@@ -81,7 +81,7 @@ List<String> _generatedKinds() {
 void main() {
   test('there is a sample for every generated kind', () {
     final kinds = _generatedKinds();
-    expect(kinds, hasLength(67));
+    expect(kinds, hasLength(68));
     expect(nodeSamples.keys.toSet(), kinds.toSet());
     for (final MapEntry(:key, :value) in nodeSamples.entries) {
       expect(Node.fromJson(value).kind, key);
@@ -134,11 +134,11 @@ void main() {
       ...nodeSamples['field']!,
       'onSubmit': {'target': '.', 'signal': 'save'},
     }, events: events);
-    await tester.enterText(find.byType(TextField), 'Final');
+    await tester.enterText(find.byType(EditableText), 'Final');
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(events, isEmpty, reason: 'typing alone sends nothing');
-    await tester.showKeyboard(find.byType(TextField));
+    await tester.showKeyboard(find.byType(EditableText));
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(events.single, {
@@ -163,15 +163,15 @@ void main() {
         'args': {'uiLive': true},
       },
     }, events: events);
-    await tester.enterText(find.byType(TextField), 'Fin');
+    await tester.enterText(find.byType(EditableText), 'Fin');
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.enterText(find.byType(TextField), 'Final');
+    await tester.enterText(find.byType(EditableText), 'Final');
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(events.map((event) => event['value']), [
       'Final',
     ], reason: 'edits within the debounce send once');
-    await tester.enterText(find.byType(TextField), 'Final draft');
+    await tester.enterText(find.byType(EditableText), 'Final draft');
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(events.map((event) => event['value']), ['Final', 'Final draft']);
@@ -208,7 +208,7 @@ void main() {
       ...nodeSamples['field']!,
       'onSubmit': {'target': '.', 'signal': 'search'},
     }, events: events);
-    await tester.enterText(find.byType(TextField), 'query');
+    await tester.enterText(find.byType(EditableText), 'query');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(events.last, {

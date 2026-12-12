@@ -21,6 +21,7 @@ import '../theme/wire_node_values.dart';
 import 'action_nodes.dart';
 import 'node_common.dart';
 import 'node_context.dart';
+import 'wire_widget_mappers.dart';
 
 // --- src/nodes/approval_card.dart ---
 Widget renderApprovalCard(ApprovalCardNode node, NodeContext ctx) {

@@ -42,7 +42,11 @@ public sealed record ButtonProps(
     string? AutomationName = null,
     bool Compact = false,
     string? Tooltip = null,
-    Command? OnClick = null)
+    Command? OnClick = null,
+    ButtonVariant? Variant = null,
+    ControlSize? Size = null,
+    bool IsLoading = false,
+    string? Shortcut = null)
     : ControlProps(IsEnabled, AutomationName), ICommandRedirect
 {
     private const string ClickSignal = "control.click";
@@ -87,8 +91,16 @@ public sealed record CheckBoxProps(
 /// <param name="OnChange">The parent's own command a change is, the way a button carries its command: the parent's Send runs it on
 /// the parent (".") in the same call, with the value asked for added as <c>isOn</c>, and the child is not reached. Null routes the
 /// change to the child, which signals Toggled (a parent that follows it reacts, which is never the person in person).</param>
-public sealed record ToggleSwitchProps(string Label, string? OnContent = null, string? OffContent = null, bool IsEnabled = true, string? AutomationName = null, bool? IsOn = null,
-    Command? OnChange = null)
+public sealed record ToggleSwitchProps(
+    string Label,
+    string? OnContent = null,
+    string? OffContent = null,
+    bool IsEnabled = true,
+    string? AutomationName = null,
+    bool? IsOn = null,
+    Command? OnChange = null,
+    bool Locked = false,
+    string? LockedReason = null)
     : ControlProps(IsEnabled, AutomationName), ICommandRedirect
 {
     private const string SetCheckedSignal = "control.setChecked";

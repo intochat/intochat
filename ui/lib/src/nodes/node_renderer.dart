@@ -141,6 +141,7 @@ abstract final class NodeRenderer {
       JsonTreeNode() => renderJsonTree(node, ctx),
       BadgeNode() => renderBadge(node, ctx),
       TagPillNode() => renderTagPill(node, ctx),
+      KeyCapNode() => renderKeyCap(node, ctx),
       FieldNode() => renderField(node, ctx),
       IntentNode() => renderIntent(node, ctx),
       ProgressNode() => renderProgress(node, ctx),

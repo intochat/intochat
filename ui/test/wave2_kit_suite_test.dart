@@ -545,7 +545,7 @@ void main() {
             find.byKey(const ValueKey('ui_kit_field_clear')),
             findsNothing,
           );
-          final searchField = find.byType(TextField).first;
+          final searchField = find.byType(EditableText).first;
           await tester.enterText(searchField, 'anthropic');
           await tester.pump();
           expect(
@@ -557,7 +557,7 @@ void main() {
           await tester.tap(find.byKey(const ValueKey('ui_kit_field_clear')));
           await tester.pump(const Duration(milliseconds: 300));
           expect(
-            tester.widget<TextField>(searchField).controller?.text,
+            tester.widget<EditableText>(searchField).controller.text,
             isEmpty,
           );
 
@@ -567,23 +567,32 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await tester.pump(const Duration(milliseconds: 300));
           expect(
-            tester.widget<TextField>(searchField).controller?.text,
+            tester.widget<EditableText>(searchField).controller.text,
             isEmpty,
           );
 
           // Secret field: obscured by default, toggle switches obscureText on/off:
-          final secretField = find.byType(TextField).last;
-          expect(tester.widget<TextField>(secretField).obscureText, isTrue);
+          final secretField = find.byType(EditableText).last;
+          expect(
+            tester.widget<EditableText>(secretField).obscureText,
+            isTrue,
+          );
           await tester.tap(
             find.byKey(const ValueKey('ui_kit_field_secret_toggle')),
           );
           await tester.pump();
-          expect(tester.widget<TextField>(secretField).obscureText, isFalse);
+          expect(
+            tester.widget<EditableText>(secretField).obscureText,
+            isFalse,
+          );
           await tester.tap(
             find.byKey(const ValueKey('ui_kit_field_secret_toggle')),
           );
           await tester.pump();
-          expect(tester.widget<TextField>(secretField).obscureText, isTrue);
+          expect(
+            tester.widget<EditableText>(secretField).obscureText,
+            isTrue,
+          );
         },
       );
 
@@ -629,6 +638,11 @@ void main() {
                   style: 'secondary',
                   icon: 'refresh-cw',
                   small: true,
+                  variant: null,
+                  size: null,
+                  loading: false,
+                  leading: null,
+                  trailing: null,
                 ),
               ),
               EmptyStateNode(

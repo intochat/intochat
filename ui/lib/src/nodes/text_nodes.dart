@@ -10,7 +10,6 @@ import '../theme/ui_colors.dart';
 import '../theme/ui_theme.dart';
 import '../design/patterns/conversation_patterns.dart' show UiStatusWord;
 import '../theme/wire_node_values.dart';
-import 'node_common.dart';
 import 'node_context.dart';
 
 // --- src/nodes/text.dart ---
@@ -225,6 +224,10 @@ Widget renderTagPill(TagPillNode node, NodeContext ctx) => UiBadge.fromWire(
   tone: nodeToneOf(node.tone),
   icon: node.icon,
 );
+
+// --- src/nodes/key_cap.dart ---
+Widget renderKeyCap(KeyCapNode node, NodeContext ctx) =>
+    UiKeyCap(keys: node.keys, flat: node.flat);
 
 // --- src/nodes/image.dart ---
 Widget renderImage(ImageNode node, NodeContext ctx) => UiImageViewer(

@@ -11,6 +11,8 @@ import '../primitives/style.dart';
 import '../theme/ui_icon.dart';
 import '../theme/wire_node_values.dart';
 import 'node_context.dart';
+import 'node_renderer.dart';
+import 'wire_widget_mappers.dart';
 
 // --- src/nodes/button.dart ---
 const _guardArgKeys = ['guardReason', 'tooltip'];
@@ -58,16 +60,31 @@ Widget renderButton(ButtonNode node, NodeContext ctx) => !node.visible
           final structuredStyle = rawStyle is Map
               ? UiStyleData.fromWire(rawStyle)
               : null;
-          final preset = parseButtonStyle(
-            rawStyle is String ? rawStyle : '',
-            node.tone,
-          );
+          final preset = node.variant != null
+              ? parseButtonVariant(node.variant!)
+              : parseButtonStyle(
+                  rawStyle is String ? rawStyle : '',
+                  node.tone,
+                );
+          final resolvedSize = node.size != null
+              ? mapControlSize(node.size!)
+              : null;
+          final leadingSlot = node.leading != null
+              ? NodeRenderer.render(node.leading!, ctx.deeper())
+              : null;
+          final trailingSlot = node.trailing != null
+              ? NodeRenderer.render(node.trailing!, ctx.deeper())
+              : null;
 
           return UiMixButton(
             key: ValueKey('button:${node.key}'),
             label: node.label,
             icon: node.icon,
             compact: node.small,
+            size: resolvedSize,
+            loading: node.loading,
+            leading: leadingSlot,
+            trailing: trailingSlot,
             tooltip: tooltip,
             style: structuredStyle,
             preset: preset,
@@ -297,6 +314,40 @@ class _FieldNodeViewState extends State<FieldNodeView> {
         ? meta['uiHelper'] as String
         : null;
     final error = meta['uiError'] is String ? meta['uiError'] as String : null;
+    final inlineSaveRaw = meta['uiInlineSave'] is String
+        ? meta['uiInlineSave'] as String
+        : null;
+    if (inlineSaveRaw != null && inlineSaveRaw.trim().isNotEmpty) {
+      final saveLabel = meta['uiSaveLabel'] is String
+          ? meta['uiSaveLabel'] as String
+          : 'Save';
+      return Semantics(
+        label: controlNameOf(node.automationName, label, node.key),
+        container: true,
+        child: UiInlineSave(
+          label: label,
+          controller: _controller,
+          placeholder: node.placeholder,
+          helper: helper,
+          error: error,
+          secret: _secret,
+          leadingIcon: node.fieldKind == FieldKind.search ? 'search' : null,
+          enabled: widget.ctx.interactive,
+          state: _dirty
+              ? IcInlineSaveState.dirty
+              : parseInlineSaveState(inlineSaveRaw),
+          saveLabel: saveLabel,
+          onChanged: (v) {
+            setState(() => _dirty = true);
+            _changed(v);
+          },
+          onSave: node.onSubmit == null
+              ? null
+              : () => _submitted(_controller.text),
+        ),
+      );
+    }
+
     final clearable =
         node.fieldKind == FieldKind.search ||
         node.fieldKind == FieldKind.text ||

@@ -1,16 +1,12 @@
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../primitives/button.dart';
-import '../design/app_tile.dart';
-import '../design/cards/approval_card.dart';
-import '../design/cards/chart_card.dart';
-import '../design/cards/draft_card.dart';
-import '../design/cards/job_card.dart';
-import '../design/cards/secret_card.dart';
-import '../primitives/display_primitives.dart' show TagTone;
+import 'app_tile.dart';
 
 /// Semantic node tone resolved across `Badge`, `TagPill`, `Text`, and `InfoBar`.
 enum UiNodeTone { neutral, accent, done, working, error }
+
+/// Resolves all C# semantic tone strings (`accent`, `ok`, `info`, `warn`, `needs-you`, `idle`, etc.).
+UiNodeTone nodeToneOf(String tone) => parseUiNodeTone(tone);
 
 enum WireMessageRole { user, assistant, other }
 
@@ -329,40 +325,6 @@ String? parseActiveConversationReply(Map<String, dynamic>? view, String entry) {
   return null;
 }
 
-ApprovalState parseApprovalState(String status) =>
-    switch (status.trim().toLowerCase()) {
-      'approved' => ApprovalState.approved,
-      'rejected' || 'denied' => ApprovalState.rejected,
-      'error' => ApprovalState.error,
-      _ => ApprovalState.pending,
-    };
-
-UiMixButtonStyle parseButtonStyle(String style, String tone) => switch (style
-    .trim()
-    .toLowerCase()) {
-  'primary' => UiMixButtonStyle.primary,
-  'ghost' => UiMixButtonStyle.ghost,
-  'danger' => UiMixButtonStyle.danger,
-  'link' => UiMixButtonStyle.link,
-  _ when parseUiNodeTone(tone) == UiNodeTone.accent => UiMixButtonStyle.primary,
-  _ => UiMixButtonStyle.secondary,
-};
-
-ChartKind parseChartKind(String kind) => switch (kind.trim().toLowerCase()) {
-  'line' => ChartKind.line,
-  'area' => ChartKind.area,
-  'pie' => ChartKind.pie,
-  _ => ChartKind.columns,
-};
-
-(String, TagTone) parseDiffChangeBadge(String changeKind) =>
-    switch (changeKind.trim().toLowerCase()) {
-      'added' || 'add' || 'a' || 'new' => ('A', TagTone.done),
-      'deleted' || 'delete' || 'removed' || 'd' => ('D', TagTone.error),
-      'renamed' || 'rename' || 'r' => ('R', TagTone.accent),
-      _ => ('M', TagTone.working),
-    };
-
 final RegExp _hunkHeaderNumbers = RegExp(
   r'@@\s*-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s*@@',
 );
@@ -375,46 +337,6 @@ final RegExp _hunkHeaderNumbers = RegExp(
     int.tryParse(match.group(2) ?? '') ?? 1,
   );
 }
-
-DraftChannel parseDraftChannel(String channel) =>
-    switch (channel.trim().toLowerCase()) {
-      'slack' => DraftChannel.slack,
-      'sms' => DraftChannel.sms,
-      _ => DraftChannel.email,
-    };
-
-DraftState parseDraftState(String status) =>
-    switch (status.trim().toLowerCase()) {
-      'sending' => DraftState.sending,
-      'sent' => DraftState.sent,
-      'scheduled' => DraftState.scheduled,
-      'discarded' => DraftState.discarded,
-      'error' => DraftState.error,
-      _ => DraftState.pending,
-    };
-
-StepStatus parseJobStepStatus(String status) =>
-    switch (status.trim().toLowerCase()) {
-      'running' => StepStatus.running,
-      'done' => StepStatus.done,
-      'failed' || 'error' => StepStatus.failed,
-      _ => StepStatus.waiting,
-    };
-
-JobState parseJobState(String status) => switch (status.trim().toLowerCase()) {
-  'done' => JobState.done,
-  'cancelled' => JobState.cancelled,
-  'error' || 'failed' => JobState.error,
-  _ => JobState.running,
-};
-
-SecretState parseSecretState(String status) =>
-    switch (status.trim().toLowerCase()) {
-      'entering' => SecretState.entering,
-      'saved' => SecretState.saved,
-      'skipped' => SecretState.skipped,
-      _ => SecretState.pending,
-    };
 
 bool isEmbedNeuronRefKind(String refKind) =>
     switch (refKind.trim().toLowerCase()) {
@@ -709,3 +631,130 @@ ParsedDeviceModelId? parseDeviceModelId(String raw) {
   if (modelId.trim().isEmpty) return null;
   return ParsedDeviceModelId(device, modelId);
 }
+
+// --- Pure wire string-to-enum parsers (keeps lib/src/nodes/ free of string literals per House Rule #21) ---
+
+enum WireApprovalState { pending, approved, rejected, error }
+
+WireApprovalState parseWireApprovalState(String status) =>
+    switch (status.trim().toLowerCase()) {
+      'approved' => WireApprovalState.approved,
+      'rejected' || 'denied' => WireApprovalState.rejected,
+      'error' => WireApprovalState.error,
+      _ => WireApprovalState.pending,
+    };
+
+enum WireInlineSaveState { idle, dirty, saving, saved, invalid }
+
+WireInlineSaveState parseWireInlineSaveState(String raw) =>
+    switch (raw.trim().toLowerCase()) {
+      'dirty' => WireInlineSaveState.dirty,
+      'saving' => WireInlineSaveState.saving,
+      'saved' => WireInlineSaveState.saved,
+      'invalid' || 'error' => WireInlineSaveState.invalid,
+      _ => WireInlineSaveState.idle,
+    };
+
+enum WireButtonStyleKind {
+  primary,
+  secondary,
+  soft,
+  ghost,
+  danger,
+  dangerPrimary,
+  link,
+}
+
+WireButtonStyleKind parseWireButtonStyleKind(String style, String tone) =>
+    switch (style.trim().toLowerCase()) {
+      'primary' => WireButtonStyleKind.primary,
+      'soft' => WireButtonStyleKind.soft,
+      'ghost' => WireButtonStyleKind.ghost,
+      'danger' || 'dangersecondary' || 'danger-secondary' =>
+        WireButtonStyleKind.danger,
+      'dangerprimary' || 'danger-primary' => WireButtonStyleKind.dangerPrimary,
+      'link' => WireButtonStyleKind.link,
+      _ when parseUiNodeTone(tone) == UiNodeTone.accent =>
+        WireButtonStyleKind.primary,
+      _ => WireButtonStyleKind.secondary,
+    };
+
+enum WireControlSizeKind { sm, md, lg }
+
+WireControlSizeKind? parseWireControlSizeKind(String? raw) =>
+    switch (raw?.trim().toLowerCase()) {
+      'sm' || 'small' || 'compact' => WireControlSizeKind.sm,
+      'md' || 'medium' || 'default' => WireControlSizeKind.md,
+      'lg' || 'large' => WireControlSizeKind.lg,
+      _ => null,
+    };
+
+enum WireChartKind { columns, line, area, pie }
+
+WireChartKind parseWireChartKind(String kind) =>
+    switch (kind.trim().toLowerCase()) {
+      'line' => WireChartKind.line,
+      'area' => WireChartKind.area,
+      'pie' => WireChartKind.pie,
+      _ => WireChartKind.columns,
+    };
+
+DiffChangeVariant parseWireDiffChangeVariant(String changeKind) =>
+    switch (changeKind.trim().toLowerCase()) {
+      'added' || 'add' || 'a' || 'new' => DiffChangeVariant.added,
+      'deleted' || 'delete' || 'removed' || 'd' => DiffChangeVariant.deleted,
+      'renamed' || 'rename' || 'r' => DiffChangeVariant.renamed,
+      _ => DiffChangeVariant.modified,
+    };
+
+enum WireDraftChannel { email, slack, sms }
+
+WireDraftChannel parseWireDraftChannel(String channel) =>
+    switch (channel.trim().toLowerCase()) {
+      'slack' => WireDraftChannel.slack,
+      'sms' => WireDraftChannel.sms,
+      _ => WireDraftChannel.email,
+    };
+
+enum WireDraftState { pending, sending, sent, scheduled, discarded, error }
+
+WireDraftState parseWireDraftState(String status) =>
+    switch (status.trim().toLowerCase()) {
+      'sending' => WireDraftState.sending,
+      'sent' => WireDraftState.sent,
+      'scheduled' => WireDraftState.scheduled,
+      'discarded' => WireDraftState.discarded,
+      'error' => WireDraftState.error,
+      _ => WireDraftState.pending,
+    };
+
+enum WireJobStepStatus { waiting, running, done, failed }
+
+WireJobStepStatus parseWireJobStepStatus(String status) =>
+    switch (status.trim().toLowerCase()) {
+      'running' => WireJobStepStatus.running,
+      'done' => WireJobStepStatus.done,
+      'failed' || 'error' => WireJobStepStatus.failed,
+      _ => WireJobStepStatus.waiting,
+    };
+
+enum WireJobState { running, done, cancelled, error }
+
+WireJobState parseWireJobState(String status) =>
+    switch (status.trim().toLowerCase()) {
+      'done' => WireJobState.done,
+      'cancelled' => WireJobState.cancelled,
+      'error' || 'failed' => WireJobState.error,
+      _ => WireJobState.running,
+    };
+
+enum WireSecretState { pending, entering, saved, skipped }
+
+WireSecretState parseWireSecretState(String status) =>
+    switch (status.trim().toLowerCase()) {
+      'entering' => WireSecretState.entering,
+      'saved' => WireSecretState.saved,
+      'skipped' => WireSecretState.skipped,
+      _ => WireSecretState.pending,
+    };
+

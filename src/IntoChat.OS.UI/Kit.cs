@@ -239,6 +239,10 @@ public static class Kit
     public static TagPill StatusChip(StatusKind status, string label)
         => StatusPill(status, label);
 
+    /// <summary>Tactile (26px) or flat (20px) keyboard shortcut keycap (<c>FigCraft</c> <c>Display/KeyCap</c>, <c>DESIGN.md</c> §11.10).</summary>
+    public static KeyCap KeyCap(string keys, bool flat = false)
+        => new(keys ?? string.Empty, flat);
+
     /// <summary>Tabular-numeral (<c>tnum</c>) KPI stat card (<see cref="StatCardNode"/>).</summary>
     public static StatCardNode Metric(
         string label,
@@ -411,17 +415,29 @@ public static class Kit
     public static ButtonBuilder PrimaryButton(string label, string? icon = null)
         => new(label, ButtonMixPreset.Primary, tone: ButtonTone.Accent, icon: icon);
 
-    /// <summary>Standard secondary button (typed <see cref="Mix.Style()"/> secondary action).</summary>
+    /// <summary>Standard secondary button (typed semantic secondary action).</summary>
     public static ButtonBuilder Button(string label, string? icon = null)
         => new(label, ButtonMixPreset.Secondary, tone: ButtonTone.Neutral, icon: icon);
 
-    /// <summary>Quiet borderless ghost button (typed <see cref="Mix.Style()"/> ghost action).</summary>
+    /// <summary>Soft accent-tinted button (<see cref="ButtonVariant.Soft"/>).</summary>
+    public static ButtonBuilder SoftButton(string label, string? icon = null)
+        => new(label, ButtonMixPreset.Soft, tone: ButtonTone.Neutral, icon: icon);
+
+    /// <summary>Quiet borderless ghost button (<see cref="ButtonVariant.Ghost"/>).</summary>
     public static ButtonBuilder GhostButton(string label, string? icon = null)
         => new(label, ButtonMixPreset.Ghost, tone: ButtonTone.Neutral, icon: icon);
 
-    /// <summary>Destructive action button (typed <see cref="Mix.Style()"/> danger action).</summary>
+    /// <summary>Framed destructive action button (<see cref="ButtonVariant.DangerSecondary"/>).</summary>
     public static ButtonBuilder DangerButton(string label, string? icon = null)
         => new(label, ButtonMixPreset.Danger, tone: ButtonTone.Neutral, icon: icon);
+
+    /// <summary>Solid high-emphasis destructive action button (<see cref="ButtonVariant.DangerPrimary"/>).</summary>
+    public static ButtonBuilder DangerPrimaryButton(string label, string? icon = null)
+        => new(label, ButtonMixPreset.DangerPrimary, tone: ButtonTone.Neutral, icon: icon);
+
+    /// <summary>Inline text link button (<see cref="ButtonVariant.Link"/>).</summary>
+    public static ButtonBuilder LinkButton(string label, string? icon = null)
+        => new(label, ButtonMixPreset.Link, tone: ButtonTone.Neutral, icon: icon);
 
     /// <summary>An icon-only button; <paramref name="tooltip"/> says what it does (name it: <c>IconButton(icon, tooltip: "...")</c>).</summary>
     public static IconButtonBuilder IconButton(string icon, string tooltip) => new(icon, tooltip);
@@ -445,6 +461,10 @@ public static class Kit
     /// <summary>Masked secret/API-key field (<see cref="FieldKind.Secret"/>), never echoed back.</summary>
     public static FieldBuilder SecretField(string label, string? placeholder = null)
         => new(label, FieldKind.Secret, placeholder);
+
+    /// <summary>Single-field inline edit-and-save input (<c>FigCraft</c> <c>Control/InlineSave</c>, <c>DESIGN.md</c> §11.4).</summary>
+    public static FieldBuilder InlineSaveField(string label, string? placeholder = null, string state = "dirty", string saveLabel = "Save")
+        => new FieldBuilder(label, FieldKind.Text, placeholder).InlineSave(state, saveLabel);
 
     // ── Rich Cards & Conversation ────────────────────────────────────────────
 

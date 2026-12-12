@@ -135,6 +135,7 @@ internal static class GalleryDocCatalog
         "brainScene" or "neuronRef" => "brain-circuit",
         "webBrowser" => "globe",
         "badge" or "tagPill" => "tag",
+        "keyCap" => "keyboard",
         "infoBar" or "toast" or "errorLine" => "bell",
         "heading" or "text" or "markdown" => "type",
         "image" => "image",
@@ -277,6 +278,22 @@ internal static class GalleryDocCatalog
                 StatusPill(StatusKind.Error, "Blocked")
             ].ToNode(),
         ],
+        "keyCap" =>
+        [
+            HStack(Space.Sm)[
+                KeyCap("⌘K"),
+                KeyCap("⇧⌘P"),
+                KeyCap("Esc", flat: true),
+                KeyCap("↵", flat: true)
+            ].ToNode(),
+        ],
+        "field" =>
+        [
+            VStack(Space.Md)[
+                InlineSaveField("Brain Endpoint", "https://api.intochat.ai/v1", state: "dirty").Value("https://api.intochat.ai/v1").Sends(LoggedExample("field", "SaveEndpoint")),
+                InlineSaveField("Synced Workspace", "/work/design/intochat-ui-kit.figcraft", state: "saved").Value("/work/design/intochat-ui-kit.figcraft").Sends(LoggedExample("field", "SaveWorkspace"))
+            ].ToNode(),
+        ],
         "intent" =>
         [
             HStack(Space.Sm)[
@@ -316,8 +333,8 @@ internal static class GalleryDocCatalog
                 [
                     ["0 · Sunk", "surfaceSunk", "#110F0B", "Docked sidebars & code wells"],
                     ["1 · Page", "surfacePage", "#17140F", "OS window background canvas"],
-                    ["2 · Card", "surfaceCard", "#211D17", "Cards & SettingsSections"],
-                    ["3 · Elevated", "surfaceElevated", "#2B261E", "Menus, popovers & hover lift"],
+                    ["2 · Card", "surfaceCard", "#2A251E", "Cards & SettingsSections"],
+                    ["3 · Elevated", "surfaceElevated", "#332D25", "Menus, popovers & hover lift"],
                 ]),
         ],
         "chart" =>

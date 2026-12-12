@@ -96,11 +96,27 @@ abstract final class UiMixTokens {
 
   static Color _strong(BuildContext context) => UiColors.of(context).strong;
   static Color _body(BuildContext context) => UiColors.of(context).body;
+  static Color _muted(BuildContext context) => UiColors.of(context).muted;
+  static Color _subtle(BuildContext context) => UiColors.of(context).subtle;
+  static Color _ink(BuildContext context) => UiColors.of(context).ink;
+  static Color _onInk(BuildContext context) => UiColors.of(context).onInk;
   static Color _hairline(BuildContext context) => UiColors.of(context).hairline;
+  static Color _borderInput(BuildContext context) =>
+      UiColors.of(context).inputBorder;
+  static Color _borderStrong(BuildContext context) =>
+      UiColors.of(context).borderStrong;
+  static Color _hoverOverlay(BuildContext context) =>
+      UiColors.of(context).hoverOverlay;
+  static Color _selectedOverlay(BuildContext context) =>
+      UiColors.of(context).selectedOverlay;
 
   static Color _done(BuildContext context) => UiColors.of(context).done;
+  static Color _doneBg(BuildContext context) => UiColors.of(context).doneBg;
   static Color _working(BuildContext context) => UiColors.of(context).working;
+  static Color _workingBg(BuildContext context) =>
+      UiColors.of(context).workingBg;
   static Color _error(BuildContext context) => UiColors.of(context).error;
+  static Color _errorBg(BuildContext context) => UiColors.of(context).errorBg;
 
   static double _spaceSmall(BuildContext context) =>
       UiTokens.of(context).spaceSmall;
@@ -108,9 +124,23 @@ abstract final class UiMixTokens {
       UiTokens.of(context).spaceMedium;
   static double _spaceLarge(BuildContext context) =>
       UiTokens.of(context).spaceLarge;
+  static double _controlHeightSm(BuildContext context) =>
+      UiTokens.of(context).buttonSmallHeight;
+  static double _controlHeightMd(BuildContext context) =>
+      UiTokens.of(context).buttonHeight;
+  static double _controlHeightLg(BuildContext context) =>
+      UiTokens.of(context).buttonLargeHeight;
+  static double _iconButtonMd(BuildContext context) =>
+      UiTokens.of(context).iconButtonSize;
+  static double _iconButtonSm(BuildContext context) =>
+      UiTokens.of(context).iconButtonSmallSize;
 
+  static Radius _smallRadius(BuildContext context) =>
+      Radius.circular(UiTokens.of(context).radiusSmall);
   static Radius _controlRadius(BuildContext context) =>
       Radius.circular(UiTokens.of(context).controlRadius);
+  static Radius _fieldRadius(BuildContext context) =>
+      Radius.circular(UiTokens.of(context).fieldRadius);
   static Radius _cardRadius(BuildContext context) =>
       Radius.circular(UiTokens.of(context).card);
   static Radius _surfaceRadius(BuildContext context) =>
@@ -140,19 +170,37 @@ abstract final class UiMixTokens {
 
   static const strong = ContextToken<Color>(_strong);
   static const body = ContextToken<Color>(_body);
+  static const muted = ContextToken<Color>(_muted);
+  static const subtle = ContextToken<Color>(_subtle);
+  static const ink = ContextToken<Color>(_ink);
+  static const onInk = ContextToken<Color>(_onInk);
   static const hairline = ContextToken<Color>(_hairline);
+  static const borderInput = ContextToken<Color>(_borderInput);
+  static const borderStrong = ContextToken<Color>(_borderStrong);
+  static const hoverOverlay = ContextToken<Color>(_hoverOverlay);
+  static const selectedOverlay = ContextToken<Color>(_selectedOverlay);
 
   static const done = ContextToken<Color>(_done);
+  static const doneBg = ContextToken<Color>(_doneBg);
   static const working = ContextToken<Color>(_working);
+  static const workingBg = ContextToken<Color>(_workingBg);
   static const error = ContextToken<Color>(_error);
+  static const errorBg = ContextToken<Color>(_errorBg);
 
-  // Spacing tokens
+  // Spacing & density tokens
   static const spaceSmall = ContextToken<double>(_spaceSmall);
   static const spaceMedium = ContextToken<double>(_spaceMedium);
   static const spaceLarge = ContextToken<double>(_spaceLarge);
+  static const controlHeightSm = ContextToken<double>(_controlHeightSm);
+  static const controlHeightMd = ContextToken<double>(_controlHeightMd);
+  static const controlHeightLg = ContextToken<double>(_controlHeightLg);
+  static const iconButtonMd = ContextToken<double>(_iconButtonMd);
+  static const iconButtonSm = ContextToken<double>(_iconButtonSm);
 
   // Radius tokens
+  static const smallRadius = ContextToken<Radius>(_smallRadius);
   static const controlRadius = ContextToken<Radius>(_controlRadius);
+  static const fieldRadius = ContextToken<Radius>(_fieldRadius);
   static const cardRadius = ContextToken<Radius>(_cardRadius);
   static const surfaceRadius = ContextToken<Radius>(_surfaceRadius);
   static const pillRadius = ContextToken<Radius>(_pillRadius);
@@ -449,14 +497,32 @@ final class UiThemeSeeds {
       UiMixTokens.recessed: c.recessed,
       UiMixTokens.strong: c.strong,
       UiMixTokens.body: c.body,
+      UiMixTokens.muted: c.muted,
+      UiMixTokens.subtle: c.subtle,
+      UiMixTokens.ink: c.ink,
+      UiMixTokens.onInk: c.onInk,
       UiMixTokens.hairline: c.hairline,
+      UiMixTokens.borderInput: c.inputBorder,
+      UiMixTokens.borderStrong: c.borderStrong,
+      UiMixTokens.hoverOverlay: c.hoverOverlay,
+      UiMixTokens.selectedOverlay: c.selectedOverlay,
       UiMixTokens.done: c.done,
+      UiMixTokens.doneBg: c.doneBg,
       UiMixTokens.working: c.working,
+      UiMixTokens.workingBg: c.workingBg,
       UiMixTokens.error: c.error,
+      UiMixTokens.errorBg: c.errorBg,
       UiMixTokens.spaceSmall: t.spaceSmall,
       UiMixTokens.spaceMedium: t.spaceMedium,
       UiMixTokens.spaceLarge: t.spaceLarge,
+      UiMixTokens.controlHeightSm: t.buttonSmallHeight,
+      UiMixTokens.controlHeightMd: t.buttonHeight,
+      UiMixTokens.controlHeightLg: t.buttonLargeHeight,
+      UiMixTokens.iconButtonMd: t.iconButtonSize,
+      UiMixTokens.iconButtonSm: t.iconButtonSmallSize,
+      UiMixTokens.smallRadius: Radius.circular(t.radiusSmall),
       UiMixTokens.controlRadius: Radius.circular(t.controlRadius),
+      UiMixTokens.fieldRadius: Radius.circular(t.fieldRadius),
       UiMixTokens.cardRadius: Radius.circular(t.card),
       UiMixTokens.surfaceRadius: Radius.circular(t.surfaceRadius),
       UiMixTokens.pillRadius: Radius.circular(t.pill),
@@ -486,6 +552,8 @@ final class UiThemeSeeds {
   int get hashCode =>
       Object.hash(preset, accent, brightness, density, radiusScale, motion);
 }
+
+typedef IcTokens = UiMixTokens;
 
 /// Provides [Theme] (`UiColors` + `UiTokens`), `mix` [MixScope], and
 /// [UiThemeScope] from a single [UiThemeSeeds] source of truth.

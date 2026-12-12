@@ -146,10 +146,8 @@ Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
                     end: Alignment.bottomCenter,
                     stops: const [0.0, 0.08],
                     colors: [
-                      c.isDark
-                          ? const Color(0x0FFFFFFF)
-                          : const Color(0x99FFFFFF),
-                      const Color(0x00FFFFFF),
+                      c.cardSpecularTop,
+                      c.cardSpecularBottom,
                     ],
                   ),
                 ),

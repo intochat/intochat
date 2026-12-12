@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
+import 'package:naked_ui/naked_ui.dart';
 
 void main() {
   const c = UiColors.intochatLight;
@@ -91,6 +92,8 @@ void main() {
       'ghost',
       'danger',
       'link',
+      'soft',
+      'dangerPrimary',
     ]);
   });
 
@@ -116,7 +119,7 @@ void main() {
       tester,
       const SizedBox(width: 300, child: UiMixField(label: 'Name')),
     );
-    await tester.tap(find.byType(TextField));
+    await tester.tap(find.byType(NakedTextField));
     await tester.pumpAndSettle();
     d = mixBox(tester, box).decoration as BoxDecoration;
     expect((d.border as Border).top.color, c.accent);
@@ -130,7 +133,7 @@ void main() {
     expect((ring.border as Border).top.color, c.focus);
   });
 
-  testWidgets('toggle track is 40x22', (tester) async {
+  testWidgets('toggle track is 36x20', (tester) async {
     await host(
       tester,
       SizedBox(
@@ -140,11 +143,11 @@ void main() {
     );
     expect(
       tester.getSize(find.byKey(const ValueKey('ui_toggle_track'))),
-      const Size(40, 22),
+      const Size(36, 20),
     );
   });
 
-  testWidgets('select trigger is 36 high with radius 12', (tester) async {
+  testWidgets('select trigger is 36 high with radius 10', (tester) async {
     await host(
       tester,
       UiMixSelect<String>(
@@ -157,7 +160,7 @@ void main() {
     final box = find.byKey(const ValueKey('ui_kit_select_box'));
     expect(tester.getSize(box).height, 36);
     final d = mixBox(tester, box).decoration as BoxDecoration;
-    expect(d.borderRadius, BorderRadius.circular(12));
+    expect(d.borderRadius, BorderRadius.circular(10));
   });
 
   testWidgets('field is named for screen readers above and folded', (
@@ -170,7 +173,7 @@ void main() {
     );
     expect(find.bySemanticsLabel(RegExp('Email')), findsOneWidget);
     expect(
-      tester.getSemantics(find.byType(TextField)).label,
+      tester.getSemantics(find.bySemanticsLabel(RegExp('Email'))).label,
       contains('Email'),
     );
     await host(
@@ -181,7 +184,7 @@ void main() {
       ),
     );
     expect(
-      tester.getSemantics(find.byType(TextField)).label,
+      tester.getSemantics(find.bySemanticsLabel(RegExp('Message'))).label,
       contains('Message'),
     );
     handle.dispose();

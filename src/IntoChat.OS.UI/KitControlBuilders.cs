@@ -106,6 +106,11 @@ public sealed class ButtonBuilder
     private Func<UiStyleBuilder, UiStyleBuilder>? _styleRefinement;
     private string? _icon;
     private bool _small;
+    private ButtonVariant? _variant;
+    private ControlSize? _size;
+    private bool _loading;
+    private Node? _leading;
+    private Node? _trailing;
     private bool _enabled = true;
     private string? _guardMessage;
     private string? _tooltip;
@@ -144,6 +149,53 @@ public sealed class ButtonBuilder
     public ButtonBuilder Small(bool small = true)
     {
         _small = small;
+        if (small && _size is null)
+        {
+            _size = ControlSize.Sm;
+        }
+        return this;
+    }
+
+    /// <summary>Sets the semantic <see cref="ButtonVariant"/> (<c>Primary</c>, <c>Secondary</c>, <c>Soft</c>, <c>Ghost</c>, <c>DangerPrimary</c>, <c>DangerSecondary</c>, <c>Link</c>).</summary>
+    public ButtonBuilder Variant(ButtonVariant variant)
+    {
+        _variant = variant;
+        return this;
+    }
+
+    /// <summary>Sets the semantic <see cref="ControlSize"/> (<c>Sm</c>, <c>Md</c>, <c>Lg</c>).</summary>
+    public ButtonBuilder Size(ControlSize size)
+    {
+        _size = size;
+        _small = size == ControlSize.Sm;
+        return this;
+    }
+
+    /// <summary>Renders an inline working spinner and disables duplicate activation while <paramref name="loading"/> is true.</summary>
+    public ButtonBuilder Loading(bool loading = true)
+    {
+        _loading = loading;
+        return this;
+    }
+
+    /// <summary>Slots a leading <see cref="Node"/> (e.g. a status badge or icon node) before the label.</summary>
+    public ButtonBuilder Leading(Node? leading)
+    {
+        _leading = leading;
+        return this;
+    }
+
+    /// <summary>Slots a trailing <see cref="Node"/> (e.g. <see cref="KeyCap"/> or count pill) after the label.</summary>
+    public ButtonBuilder Trailing(Node? trailing)
+    {
+        _trailing = trailing;
+        return this;
+    }
+
+    /// <summary>Slots a flat keyboard shortcut <see cref="KeyCap"/> inside the trailing slot (<c>DESIGN.md</c> §11.10).</summary>
+    public ButtonBuilder Shortcut(string keys)
+    {
+        _trailing = string.IsNullOrWhiteSpace(keys) ? null : new KeyCap(keys.Trim(), Flat: true);
         return this;
     }
 
@@ -255,6 +307,17 @@ public sealed class ButtonBuilder
             command = CommandMetadata.WithHint(command, _guardMessage, tooltip: null);
         }
 
+        var resolvedVariant = _variant ?? _preset switch
+        {
+            ButtonMixPreset.Primary => ButtonVariant.Primary,
+            ButtonMixPreset.Soft => ButtonVariant.Soft,
+            ButtonMixPreset.Ghost => ButtonVariant.Ghost,
+            ButtonMixPreset.DangerPrimary => ButtonVariant.DangerPrimary,
+            ButtonMixPreset.Danger => ButtonVariant.DangerSecondary,
+            ButtonMixPreset.Link => ButtonVariant.Link,
+            _ => ButtonVariant.Secondary,
+        };
+
         var style = _explicitStyle ?? (_styleRefinement is not null
             ? _styleRefinement(OsMixStyles.ForButtonPreset(_preset, _small)).Build()
             : OsMixStyles.ForButtonPreset(_preset, _small).Build());
@@ -264,6 +327,11 @@ public sealed class ButtonBuilder
             Style = style,
             Icon = _icon,
             Small = _small,
+            Variant = resolvedVariant,
+            Size = _size,
+            Loading = _loading,
+            Leading = _leading,
+            Trailing = _trailing,
         };
     }
 
@@ -318,6 +386,8 @@ public sealed class FieldBuilder : KitNode
     private string? _helper;
     private string? _error;
     private bool _liveChange;
+    private string? _inlineSaveState;
+    private string? _inlineSaveLabel;
     private readonly FieldKind _kind;
     private string? _placeholder;
     private Command? _onSubmit;
@@ -418,6 +488,16 @@ public sealed class FieldBuilder : KitNode
         return Sends(command);
     }
 
+    /// <summary>Renders the field as an inline single-field edit-and-save control (<c>FigCraft</c> <c>Control/InlineSave</c>, <c>DESIGN.md</c> §11.4).</summary>
+    /// <param name="state"><c>idle</c>, <c>dirty</c>, <c>saving</c>, <c>saved</c>, or <c>invalid</c>.</param>
+    /// <param name="saveLabel">Action pill label when idle/dirty (default <c>"Save"</c>).</param>
+    public FieldBuilder InlineSave(string state = "dirty", string saveLabel = "Save")
+    {
+        _inlineSaveState = string.IsNullOrWhiteSpace(state) ? "idle" : state.Trim();
+        _inlineSaveLabel = string.IsNullOrWhiteSpace(saveLabel) ? "Save" : saveLabel.Trim();
+        return this;
+    }
+
     public override Node ToNode()
     {
         var key = _explicitKey ?? ButtonBuilder.SlugifyKey("field", _name);
@@ -428,7 +508,9 @@ public sealed class FieldBuilder : KitNode
             _controlledValue,
             _helper,
             _error,
-            _liveChange);
+            _liveChange,
+            _inlineSaveState,
+            _inlineSaveLabel);
         var auto = ResolveFieldAutomationName(_automationName, _hasExplicitLabel, _explicitLabel, _name, _placeholder, key);
         return new Field(key, _name, _kind, _placeholder, command, auto);
     }

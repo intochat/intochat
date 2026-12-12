@@ -79,9 +79,7 @@ final class UiAcrylicSurface extends StatelessWidget {
               ? BoxDecoration(
                   border: Border(
                     top: BorderSide(
-                      color: c.isDark
-                          ? const Color(0x14FFFFFF)
-                          : const Color(0xB3FFFFFF),
+                      color: c.acrylicSpecularTop,
                       width: 1.0,
                     ),
                   ),
@@ -219,9 +217,7 @@ final class UiMixSurface extends StatelessWidget {
       if (variant == UiMixSurfaceVariant.elevated) {
         boxStyle = boxStyle.shadow(
           BoxShadowMix(
-            color: colors.isDark
-                ? const Color(0x59000000)
-                : const Color(0x1417140F),
+            color: colors.mixElevatedShadow,
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -229,9 +225,7 @@ final class UiMixSurface extends StatelessWidget {
       } else if (variant == UiMixSurfaceVariant.card) {
         boxStyle = boxStyle.shadow(
           BoxShadowMix(
-            color: colors.isDark
-                ? const Color(0x33000000)
-                : const Color(0x0D17140F),
+            color: colors.mixCardShadow,
             blurRadius: 3,
             offset: const Offset(0, 1),
           ),
@@ -254,10 +248,8 @@ final class UiMixSurface extends StatelessWidget {
                     end: Alignment.bottomCenter,
                     stops: const [0.0, 0.06],
                     colors: [
-                      colors.isDark
-                          ? const Color(0x0FFFFFFF)
-                          : const Color(0x99FFFFFF),
-                      const Color(0x00FFFFFF),
+                      colors.cardSpecularTop,
+                      colors.cardSpecularBottom,
                     ],
                   ),
                 ),

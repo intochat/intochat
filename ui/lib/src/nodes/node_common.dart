@@ -12,7 +12,7 @@ import '../design/cards/card_shell.dart';
 import '../theme/brand_visuals.dart';
 import '../theme/wire_node_values.dart';
 
-export '../theme/wire_node_values.dart' show UiNodeTone;
+export '../theme/wire_node_values.dart' show UiNodeTone, nodeToneOf;
 
 /// The kit tone for a wire tone string (`neutral`, `done`, `working`, `error`, ...).
 UiTone toneOf(String tone) => switch (nodeToneOf(tone)) {
@@ -21,9 +21,6 @@ UiTone toneOf(String tone) => switch (nodeToneOf(tone)) {
   UiNodeTone.error => UiTone.error,
   UiNodeTone.neutral || UiNodeTone.accent => UiTone.neutral,
 };
-
-/// Resolves all C# semantic tone strings (`accent`, `ok`, `info`, `warn`, `needs-you`, `idle`, etc.).
-UiNodeTone nodeToneOf(String tone) => parseUiNodeTone(tone);
 
 /// The card source line for a node's system name, upgraded with allowlisted
 /// brand/provider/capability icons emitted by C# `VisualCatalog`.

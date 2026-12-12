@@ -3,17 +3,18 @@ import 'package:flutter/services.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../theme/mix_tokens.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_icon.dart';
 import '../theme/ui_shadows.dart';
 import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
 import 'button.dart';
+import 'display_primitives.dart';
+import 'icon_button.dart';
 import 'layout_primitives.dart';
 
-/// Ghost square icon button (34x34, `radiusSmall` corners) with tooltip,
-/// semantic label, hover fill, and keyboard focus halo.
+/// Ghost square icon button (`28×28`, `radiusSmall` corners) delegating directly
+/// to canonical [UiMixIconButton] (`DESIGN.md` §11.2).
 final class UiGhostIconButton extends StatelessWidget {
   const UiGhostIconButton({
     super.key,
@@ -30,51 +31,25 @@ final class UiGhostIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final tokens = UiTokens.of(context);
-    final enabled = onPressed != null;
-    return Opacity(
-      opacity: enabled ? 1 : 0.45,
-      child: Tooltip(
-        message: label,
-        excludeFromSemantics: true,
-        child: NakedButton(
-          focusNode: focusNode,
-          enabled: enabled,
-          onPressed: onPressed,
-          semanticLabel: label,
-          builder: (context, buttonState, _) {
-            final hover = buttonState.isHovered && enabled;
-            final focused = buttonState.isFocused && enabled;
-            var s = BoxStyler()
-                .width(34)
-                .height(34)
-                .color(hover ? UiMixTokens.recessed() : Colors.transparent)
-                .borderRadius(
-                  BorderRadiusGeometryMix.circular(tokens.radiusSmall),
-                );
-            if (focused) {
-              s = s.border(
-                BoxBorderMix.all(
-                  BorderSideMix.color(UiMixTokens.accent()).width(2),
-                ),
-              );
-            }
-            return Box(
-              style: s,
-              child: Icon(icon, size: uiIconSize, color: c.body),
-            );
-          },
-        ),
-      ),
+    return UiMixIconButton(
+      icon: icon,
+      tooltip: label,
+      onPressed: onPressed,
+      focusNode: focusNode,
+      size: 28,
+      iconSize: uiIconSize,
     );
   }
 }
 
-/// Popover menu primitive: ghost trigger opening a 240 px surface menu.
-/// Children are buttons (kind 1), references (kind 5), dividers (kind 12), and
-/// section labels. Escape or tapping outside closes the popover and restores
-/// focus to its trigger.
+/// Pure headless popover menu primitive (`FigCraft` `Overlay/Menu`, `DESIGN.md` §10.6)
+/// built on `NakedMenu<int>` + `NakedMenuItem<int>` + `Mix 2.5` `BoxStyler`
+/// (zero Material `MenuAnchor` / `MenuItemButton` dependency):
+/// - `236px` chrome menu surface, `5px` outer padding, `10px` (`controlRadius`) corners
+/// - `32px` rows with `6px` (`xs`) corners, solid `accent` + `onAccent` hover highlight
+///   (or solid `error` + white on destructive actions)
+/// - Optional trailing shortcut `UiKeyCap.flat(...)`
+/// - Escape or outside tap closes the menu and restores focus to the trigger.
 final class UiMenu extends StatefulWidget {
   const UiMenu({
     super.key,
@@ -85,9 +60,6 @@ final class UiMenu extends StatefulWidget {
 
   final Map node;
   final VoidCallback? Function(Map node) action;
-
-  /// Builds a Reference (kind 5) item: a button neuron that keeps its own
-  /// activation. Without it, references are not shown.
   final Widget Function(Map node)? reference;
 
   @override
@@ -95,21 +67,15 @@ final class UiMenu extends StatefulWidget {
 }
 
 class _UiMenuState extends State<UiMenu> {
-  final _panel = FocusNode(debugLabel: 'ui menu');
   final _trigger = FocusNode(debugLabel: 'ui menu trigger');
-  final _menu = MenuController();
+  final _controller = MenuController();
 
-  void _after(FocusNode node) =>
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && node.context != null) node.requestFocus();
-      });
-
-  void _closeAfterFrame() =>
-      WidgetsBinding.instance.addPostFrameCallback((_) => _menu.close());
+  void _closeAfterFrame() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _controller.isOpen) _controller.close();
+  });
 
   @override
   void dispose() {
-    _panel.dispose();
     _trigger.dispose();
     super.dispose();
   }
@@ -126,83 +92,109 @@ class _UiMenuState extends State<UiMenu> {
     final glyph = icon == null ? null : uiIcon(icon);
     final children = (node['children'] as List? ?? const [])
         .whereType<Map>()
-        .take(512);
-    final items = <Widget>[
-      for (final child in children)
-        switch (child['kind']) {
-          1 => _UiMenuItem(node: child, onPressed: action(child)),
-          5 when widget.reference != null => Focus(
-            canRequestFocus: false,
-            skipTraversal: true,
-            onKeyEvent: (_, event) {
-              if (event is KeyDownEvent &&
-                  (event.logicalKey == LogicalKeyboardKey.enter ||
-                      event.logicalKey == LogicalKeyboardKey.numpadEnter ||
-                      event.logicalKey == LogicalKeyboardKey.space)) {
-                _closeAfterFrame();
-              }
-              return KeyEventResult.ignored;
-            },
-            child: Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerUp: (_) => _closeAfterFrame(),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: widget.reference!(child),
+        .take(512)
+        .toList();
+
+    final callbacks = <int, VoidCallback>{};
+    final items = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      final child = children[i];
+      switch (child['kind']) {
+        case 1:
+          final cb = action(child);
+          if (cb != null) callbacks[i] = cb;
+          items.add(_UiMenuItem(index: i, node: child, enabled: cb != null));
+        case 5 when widget.reference != null:
+          items.add(
+            Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: (_, event) {
+                if (event is KeyDownEvent &&
+                    (event.logicalKey == LogicalKeyboardKey.enter ||
+                        event.logicalKey == LogicalKeyboardKey.numpadEnter ||
+                        event.logicalKey == LogicalKeyboardKey.space)) {
+                  _closeAfterFrame();
+                }
+                return KeyEventResult.ignored;
+              },
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerUp: (_) => _closeAfterFrame(),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: widget.reference!(child),
+                ),
               ),
             ),
-          ),
-          5 => const SizedBox.shrink(),
-          12 => Container(
-            height: 1,
-            margin: const EdgeInsets.symmetric(vertical: 6),
-            color: c.hairline,
-          ),
-          _ => Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
-            child: Text(
-              (child['text'] as String? ?? '').toUpperCase(),
-              style: type.menuLabel,
+          );
+        case 5:
+          break;
+        case 12:
+          items.add(
+            Container(
+              height: 1,
+              margin: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+              color: c.hairline,
             ),
-          ),
-        },
-    ];
-    return MenuAnchor(
-      controller: _menu,
-      clipBehavior: Clip.none,
-      childFocusNode: _trigger,
-      onOpen: () => _after(_panel),
-      onClose: () => _after(_trigger),
-      style: const MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(Colors.transparent),
-        surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
-        shadowColor: WidgetStatePropertyAll(Colors.transparent),
-        elevation: WidgetStatePropertyAll(0),
-        padding: WidgetStatePropertyAll(EdgeInsets.zero),
+          );
+        default:
+          items.add(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 7, 10, 3),
+              child: Text(
+                (child['text'] as String? ?? '').toUpperCase(),
+                style: type.menuLabel,
+              ),
+            ),
+          );
+      }
+    }
+
+    final shadows = UiShadows.lg(uiKitShadowBase(context));
+
+    return NakedMenu<int>(
+      controller: _controller,
+      triggerFocusNode: _trigger,
+      openOnTap: false,
+      positioning: const OverlayPositionConfig(
+        side: OverlaySide.bottom,
+        alignment: OverlayAlignment.start,
+        sideOffset: 4,
       ),
-      menuChildren: [
-        Focus(
-          focusNode: _panel,
-          child: Container(
-            width: 240,
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(tokens.fieldRadius),
-              border: Border.all(color: c.hairline),
-              boxShadow: UiShadows.lg(uiKitShadowBase(context)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: items,
-            ),
+      onSelected: (idx) => callbacks[idx]?.call(),
+      overlayBuilder: (context, _) => DefaultTextStyle.merge(
+        style: type.menuItem,
+        child: Box(
+          style: BoxStyler()
+              .width(236)
+              .padding(EdgeInsetsGeometryMix.all(5))
+              .color(c.surfaceElevated)
+              .borderRadius(
+                BorderRadiusGeometryMix.circular(tokens.controlRadius),
+              )
+              .border(
+                BoxBorderMix.all(BorderSideMix.color(c.borderInput).width(1.0)),
+              )
+              .shadows([
+                for (final s in shadows)
+                  BoxShadowMix(
+                    color: s.color,
+                    blurRadius: s.blurRadius,
+                    spreadRadius: s.spreadRadius,
+                    offset: s.offset,
+                  ),
+              ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: items,
           ),
         ),
-      ],
-      builder: (context, controller, _) {
+      ),
+      builder: (context, _, _) {
         void toggle() =>
-            controller.isOpen ? controller.close() : controller.open();
+            _controller.isOpen ? _controller.close() : _controller.open();
         return glyph != null
             ? UiGhostIconButton(
                 icon: glyph,
@@ -222,61 +214,83 @@ class _UiMenuState extends State<UiMenu> {
 }
 
 class _UiMenuItem extends StatelessWidget {
-  const _UiMenuItem({required this.node, required this.onPressed});
+  const _UiMenuItem({
+    required this.index,
+    required this.node,
+    required this.enabled,
+  });
 
+  final int index;
   final Map node;
-  final VoidCallback? onPressed;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
+    final type = UiType.of(context);
+    final label = node['text'] as String? ?? '';
     final icon = node['icon'] as String?;
+    final shortcut = node['shortcut'] as String?;
+    final tone = (node['tone'] as String? ?? '').trim().toLowerCase();
+    final styleStr = (node['style'] as String? ?? '').trim().toLowerCase();
+    final isDanger =
+        tone == 'error' ||
+        tone == 'danger' ||
+        styleStr == 'danger' ||
+        styleStr == 'dangerprimary';
     final glyph = icon == null ? null : uiIcon(icon);
-    bool lit(Set<WidgetState> s) =>
-        s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
-    return MenuItemButton(
-      onPressed: onPressed,
-      style: ButtonStyle(
-        minimumSize: const WidgetStatePropertyAll(Size(0, 36)),
-        maximumSize: const WidgetStatePropertyAll(Size(double.infinity, 36)),
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: 10),
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          ),
-        ),
-        side: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.focused)
-              ? BorderSide(color: c.focus, width: 3)
-              : BorderSide.none,
-        ),
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (s) => lit(s) ? c.menuHover : Colors.transparent,
-        ),
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (s) => lit(s) ? c.strong : c.body,
-        ),
-        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-        textStyle: WidgetStatePropertyAll(UiType.of(context).menuItem),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (glyph != null) ...[
-            Icon(glyph, size: uiIconSize, color: c.muted),
-            const SizedBox(width: 10),
-          ],
-          Flexible(
-            child: Text(
-              node['text'] as String? ?? '',
-              overflow: TextOverflow.ellipsis,
+
+    return NakedMenuItem<int>(
+      value: index,
+      enabled: enabled,
+      semanticLabel: label,
+      builder: (context, state, _) {
+        final lit = (state.isHovered || state.isFocused) && !state.isDisabled;
+        final bg = lit
+            ? (isDanger ? c.error : c.accent)
+            : Colors.transparent;
+        final fg = lit
+            ? (isDanger ? Colors.white : c.onAccent)
+            : (isDanger ? c.error : c.strong);
+        final iconFg = lit
+            ? (isDanger ? Colors.white : c.onAccent)
+            : (isDanger ? c.error : c.muted);
+
+        return Opacity(
+          opacity: state.isDisabled ? 0.45 : 1.0,
+          child: Box(
+            style: BoxStyler()
+                .height(32)
+                .padding(EdgeInsetsGeometryMix.symmetric(horizontal: 10))
+                .color(bg)
+                .borderRadius(BorderRadiusGeometryMix.circular(tokens.xs)),
+            child: Row(
+              children: [
+                if (glyph != null) ...[
+                  Icon(glyph, size: 15, color: iconFg),
+                  const SizedBox(width: 9),
+                ],
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: type.menuItem.copyWith(color: fg),
+                  ),
+                ),
+                if (shortcut != null && shortcut.trim().isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  UiKeyCap.flat(
+                    shortcut.trim(),
+                    foregroundOverride: lit ? fg.withValues(alpha: 0.9) : null,
+                  ),
+                ],
+              ],
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

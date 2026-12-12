@@ -7,8 +7,11 @@ public enum ButtonMixPreset
 {
     Primary,
     Secondary,
+    Soft,
     Ghost,
+    DangerPrimary,
     Danger,
+    Link,
 }
 
 /// <summary>
@@ -41,6 +44,18 @@ public static class OsMixStyles
             .OnHover(s => s.Tone(UiTone.Elevated));
     }
 
+    /// <summary>Soft accent-tinted action button (semantic tokens only).</summary>
+    public static UiStyleBuilder SoftButton(bool small = false)
+    {
+        _ = small;
+        return Mix.Style()
+            .Tone(UiTone.AccentTint)
+            .Typography(UiTypography.Label)
+            .Elevation(UiElevation.Flat)
+            .Motion(UiMotion.Snappy)
+            .OnHover(s => s.Tone(UiTone.Accent));
+    }
+
     /// <summary>Quiet borderless toolbar/inline action button (semantic tokens only).</summary>
     public static UiStyleBuilder GhostButton(bool small = false)
     {
@@ -67,8 +82,10 @@ public static class OsMixStyles
     public static UiStyleBuilder ForButtonPreset(ButtonMixPreset preset, bool small = false) => preset switch
     {
         ButtonMixPreset.Primary => PrimaryButton(small),
+        ButtonMixPreset.Soft => SoftButton(small),
         ButtonMixPreset.Ghost => GhostButton(small),
-        ButtonMixPreset.Danger => DangerButton(small),
+        ButtonMixPreset.Danger or ButtonMixPreset.DangerPrimary => DangerButton(small),
+        ButtonMixPreset.Link => LinkAction(small),
         _ => SecondaryButton(small),
     };
 

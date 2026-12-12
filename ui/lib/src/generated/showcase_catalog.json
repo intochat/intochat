@@ -392,6 +392,31 @@
         "name": "small",
         "type": "bool",
         "default": null
+      },
+      {
+        "name": "variant",
+        "type": "ButtonVariant?",
+        "default": null
+      },
+      {
+        "name": "size",
+        "type": "ControlSize?",
+        "default": null
+      },
+      {
+        "name": "loading",
+        "type": "bool",
+        "default": null
+      },
+      {
+        "name": "leading",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "trailing",
+        "type": "Node?",
+        "default": null
       }
     ],
     "state": [],
@@ -1737,6 +1762,26 @@
         "name": "onClick",
         "type": "Map<String, Object?>",
         "default": null
+      },
+      {
+        "name": "variant",
+        "type": "ButtonVariant?",
+        "default": null
+      },
+      {
+        "name": "size",
+        "type": "ControlSize?",
+        "default": null
+      },
+      {
+        "name": "isLoading",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "shortcut",
+        "type": "String?",
+        "default": null
       }
     ],
     "state": [
@@ -2856,6 +2901,36 @@
     "commands": [],
     "signals": [],
     "examples": []
+  },
+  {
+    "kind": "keyCap",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "keys",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "flat",
+        "type": "bool",
+        "default": false
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "keyCap",
+        "keys": "⌘K"
+      },
+      {
+        "kind": "keyCap",
+        "keys": "Esc",
+        "flat": true
+      }
+    ]
   },
   {
     "kind": "listBox",
@@ -4872,6 +4947,16 @@
       {
         "name": "onChange",
         "type": "Map<String, Object?>",
+        "default": null
+      },
+      {
+        "name": "locked",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "lockedReason",
+        "type": "String?",
         "default": null
       }
     ],

@@ -16,6 +16,7 @@ import '../theme/wire_node_values.dart';
 import 'feedback_nodes.dart';
 import 'node_common.dart';
 import 'node_context.dart';
+import 'wire_widget_mappers.dart';
 
 // --- src/nodes/chart.dart ---
 

@@ -59,6 +59,16 @@ public sealed record Badge(string Label, string Tone = "neutral", string? Icon =
 [ViewNode("tagPill")]
 public sealed record TagPill(string Label, string Tone = "neutral", string? Icon = null) : Node;
 
+/// <summary>Tactile (26px) or flat (20px) keyboard shortcut keycap (<c>FigCraft</c> <c>Display/KeyCap</c>, <c>DESIGN.md</c> §11.10).</summary>
+/// <param name="Keys">The shortcut text (e.g. <c>"⌘K"</c>, <c>"Esc"</c>, <c>"↵"</c>), rendered with tabular figures.</param>
+/// <param name="Flat">True renders the compact flat slot/menu variant; false renders the 2px bottom-lip tactile cap.</param>
+[ViewNode("keyCap")]
+public sealed record KeyCap(
+    [Showcase("""{"kind":"keyCap","keys":"⌘K"}""")]
+    [Showcase("""{"kind":"keyCap","keys":"Esc","flat":true}""")]
+    string Keys,
+    bool Flat = false) : Node;
+
 /// <summary>What an editable field holds; the client picks the input and its keyboard from it.</summary>
 
 /// <param name="Ring">True draws a ring instead of a bar.</param>

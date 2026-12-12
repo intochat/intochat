@@ -206,6 +206,11 @@ ButtonNode? _errorAction(ChatThreadViewNode node, ChatThreadError error) {
       style: retry.style,
       icon: retry.icon,
       small: retry.small,
+      variant: retry.variant,
+      size: retry.size,
+      loading: retry.loading,
+      leading: retry.leading,
+      trailing: retry.trailing,
     );
   }
   final open = error.open;
@@ -223,6 +228,11 @@ ButtonNode? _errorAction(ChatThreadViewNode node, ChatThreadError error) {
     style: '',
     icon: null,
     small: true,
+    variant: ButtonVariant.secondary,
+    size: ControlSize.sm,
+    loading: false,
+    leading: null,
+    trailing: null,
   );
 }
 

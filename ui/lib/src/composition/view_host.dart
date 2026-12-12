@@ -891,6 +891,11 @@ class _ReadState extends StatelessWidget {
               style: 'secondary',
               icon: null,
               small: true,
+              variant: ButtonVariant.secondary,
+              size: ControlSize.sm,
+              loading: false,
+              leading: null,
+              trailing: null,
             ),
     );
     // The retry is the host's own action, not a command of any view: the line

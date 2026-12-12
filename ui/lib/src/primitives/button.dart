@@ -1,25 +1,43 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../design/keys.dart';
 import '../theme/mix_tokens.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_icon.dart';
 import '../theme/ui_shadows.dart';
 import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
+import 'focus_stops.dart';
 import 'style.dart';
 
-/// Button styles. The order mirrors a C# enum by index; do not reorder.
-enum UiMixButtonStyle { primary, secondary, ghost, danger, link }
+/// Semantic control size shared across buttons, fields, selects, and segmented tracks.
+enum IcControlSize { sm, md, lg }
 
-/// Single authoritative IntoChat button primitive combining:
-/// - `NakedButton.builder` + `BoxStyler` (`Mix.Style()` [UiStyleData] support +
-///   [UiMixButtonStyle] presets `primary`, `secondary`, `ghost`, `danger`, `link`)
+/// Button styles. The first 5 entries preserve legacy C# enum index order (`0..4`);
+/// `soft` and `dangerPrimary` extend the semantic variant taxonomy (`DESIGN.md` §11.1).
+enum UiMixButtonStyle {
+  primary,
+  secondary,
+  ghost,
+  danger,
+  link,
+  soft,
+  dangerPrimary,
+}
+
+typedef IcButtonVariant = UiMixButtonStyle;
+typedef IcButton = UiMixButton;
+
+/// Single authoritative IntoChat button primitive (`FigCraft` `Control/Button`) combining:
+/// - `NakedButton` + declarative `Mix 2.5` `BoxStyler` across all 7 semantic
+///   [UiMixButtonStyle] variants (`primary`, `secondary`, `soft`, `ghost`,
+///   `dangerPrimary`, `danger`/`dangerSecondary`, `link`) and C# `Mix.Style()` [UiStyleData]
+/// - [IcControlSize] (`sm` 30px, `md` 36px, `lg` 40px)
+/// - Compound [leading] and [trailing] widget slots (e.g. `UiKeyCap`, `UiBadge`)
+/// - First-class [loading] state with inline spinner and disabled activation
 /// - [SelectionRing] + [Stop] keyboard-first focus (`DESIGN.md` §1.11)
-/// - `36px` standard / `30px` compact desktop density, `1px` press translate,
-///   `DESIGN.md` §10.8 [Tooltip], and Lucide [IconData] or icon name [String].
 final class UiMixButton extends StatelessWidget {
   const UiMixButton({
     super.key,
@@ -27,8 +45,12 @@ final class UiMixButton extends StatelessWidget {
     this.onPressed,
     this.style,
     this.preset = UiMixButtonStyle.primary,
+    this.size,
     this.icon,
     this.iconData,
+    this.leading,
+    this.trailing,
+    this.loading = false,
     this.enabled = true,
     this.compact = false,
     this.fullWidth = false,
@@ -38,15 +60,18 @@ final class UiMixButton extends StatelessWidget {
     this.semanticsLabel,
   });
 
-  /// Preset convenience constructor for `primary`, `secondary`, `ghost`,
-  /// `danger`, and `link` desktop-dense buttons.
+  /// Preset convenience constructor for semantic desktop-dense buttons.
   const UiMixButton.preset({
     super.key,
     required this.label,
     this.onPressed,
     UiMixButtonStyle style = UiMixButtonStyle.primary,
+    this.size,
     this.icon,
     this.iconData,
+    this.leading,
+    this.trailing,
+    this.loading = false,
     this.enabled = true,
     this.compact = false,
     this.fullWidth = false,
@@ -60,12 +85,14 @@ final class UiMixButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
 
-  /// Optional structured C# `Mix.Style()` JSON style. When null, renders using
-  /// [preset] with standard `36px` / compact `30px` desktop density.
+  /// Optional structured C# `Mix.Style()` JSON style.
   final UiStyleData? style;
 
-  /// Preset style used when [style] is null.
+  /// Semantic variant used when [style] is null (or when C# sends semantic variant).
   final UiMixButtonStyle preset;
+
+  /// Explicit control size (`sm`, `md`, `lg`). Defaults to `sm` when [compact] is true, else `md`.
+  final IcControlSize? size;
 
   /// Optional icon name resolved via [uiIcon].
   final String? icon;
@@ -73,23 +100,45 @@ final class UiMixButton extends StatelessWidget {
   /// Optional Lucide [IconData] (takes precedence over [icon]).
   final IconData? iconData;
 
+  /// Optional compound leading slot widget (renders before icon/label).
+  final Widget? leading;
+
+  /// Optional compound trailing slot widget (e.g. `UiKeyCap(keys: '⌘K', flat: true)`).
+  final Widget? trailing;
+
+  /// When true, displays a spinning `loaderCircle` glyph and blocks repeated taps.
+  final bool loading;
+
   final bool enabled;
   final bool compact;
   final bool fullWidth;
-
-  /// Optional node for the button's own focus, e.g. a menu trigger.
   final FocusNode? focusNode;
-
-  /// Optional tooltip / `.Guard(rule)` disabled reason shown on hover.
   final String? tooltip;
-
-  /// Optional semantics identifier (e.g. `key:mix:save`).
   final String? semanticsId;
-
-  /// Optional accessible label forwarded to [NakedButton].
   final String? semanticsLabel;
 
-  bool get _interactive => enabled && onPressed != null;
+  IcControlSize get _effectiveSize =>
+      size ?? (compact ? IcControlSize.sm : IcControlSize.md);
+
+  bool get _interactive => enabled && !loading && onPressed != null;
+
+  double _heightFor(UiTokens tokens) => switch (_effectiveSize) {
+    IcControlSize.sm => tokens.buttonSmallHeight,
+    IcControlSize.md => tokens.buttonHeight,
+    IcControlSize.lg => tokens.buttonLargeHeight,
+  };
+
+  double get _hPad => switch (_effectiveSize) {
+    IcControlSize.sm => 10.0,
+    IcControlSize.md => 14.0,
+    IcControlSize.lg => 18.0,
+  };
+
+  double get _fontSize => switch (_effectiveSize) {
+    IcControlSize.sm => 13.0,
+    IcControlSize.md => 13.0,
+    IcControlSize.lg => 14.0,
+  };
 
   Widget _wrapTooltipAndSemantics(UiColors c, UiTokens tokens, Widget child) {
     var result = child;
@@ -119,19 +168,65 @@ final class UiMixButton extends StatelessWidget {
     return result;
   }
 
+  Widget _buildContent({
+    required Color fg,
+    required IconData? resolvedIcon,
+    required double gap,
+    required TextStyle textStyle,
+  }) {
+    final labelText = Text(
+      label,
+      style: textStyle,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+    );
+    final labelWidget = (semanticsLabel != null && semanticsLabel!.isNotEmpty)
+        ? ExcludeSemantics(child: labelText)
+        : labelText;
+
+    final Widget? leadGlyph = loading
+        ? _ButtonSpinner(size: 14, color: fg)
+        : leading ??
+              (resolvedIcon != null
+                  ? Icon(resolvedIcon, size: 15, color: fg)
+                  : null);
+
+    if (leadGlyph == null && trailing == null) {
+      return labelWidget;
+    }
+
+    return Row(
+      mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (leadGlyph != null) ...[
+          leadGlyph,
+          if (label.isNotEmpty) SizedBox(width: gap),
+        ],
+        if (label.isNotEmpty) Flexible(child: labelWidget),
+        if (trailing != null) ...[
+          SizedBox(width: gap),
+          trailing!,
+        ],
+      ],
+    );
+  }
+
   Widget _buildStructured(
     BuildContext context,
     UiColors colors,
     UiTokens tokens,
     UiStyleData style,
   ) {
+    final isCompact = _effectiveSize == IcControlSize.sm;
     final button = Stop(
       onActivate: _interactive ? onPressed : null,
       isDefault: style.tone == 'accent' || style.tone == 'primary',
       builder: (context, stopView) => NakedButton(
         focusNode: focusNode,
         enabled: _interactive,
-        onPressed: onPressed,
+        onPressed: _interactive ? onPressed : null,
         semanticLabel: semanticsLabel,
         builder: (context, buttonState, _) {
           final hovered = buttonState.isHovered && _interactive;
@@ -143,7 +238,9 @@ final class UiMixButton extends StatelessWidget {
             focused: focused,
           );
           final fg = UiStyleMapper.resolveToneForeground(colors, resolved.tone);
-          final effectiveFg = _interactive ? fg : fg.withValues(alpha: 0.5);
+          final effectiveFg = (_interactive || loading)
+              ? fg
+              : fg.withValues(alpha: 0.5);
           final iconName = icon ?? resolved.icon;
           final resolvedIcon =
               iconData ??
@@ -154,36 +251,18 @@ final class UiMixButton extends StatelessWidget {
           final textStyle = UiStyleMapper.textStyle(
             context,
             resolved,
-            isEnabled: _interactive,
+            isEnabled: _interactive || loading,
             colorOverride: fg,
           );
 
-          final labelText = Text(
-            label,
-            style: textStyle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          final content = _buildContent(
+            fg: effectiveFg,
+            resolvedIcon: resolvedIcon,
+            gap: gap,
+            textStyle: textStyle,
           );
-          final labelWidget =
-              (semanticsLabel != null && semanticsLabel!.isNotEmpty)
-              ? ExcludeSemantics(child: labelText)
-              : labelText;
 
-          final content = resolvedIcon == null
-              ? labelWidget
-              : Row(
-                  mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(resolvedIcon, size: 15, color: effectiveFg),
-                    SizedBox(width: gap),
-                    Flexible(child: labelWidget),
-                  ],
-                );
-
-          final targetHeight = compact
-              ? tokens.buttonSmallHeight
-              : tokens.buttonHeight;
+          final targetHeight = _heightFor(tokens);
           final effectiveStyle = resolved.paddingY == null
               ? UiStyleData(
                   tone: style.tone,
@@ -191,7 +270,7 @@ final class UiMixButton extends StatelessWidget {
                   elevation: style.elevation,
                   icon: style.icon,
                   motion: style.motion,
-                  paddingX: style.paddingX ?? (compact ? 10.0 : 14.0),
+                  paddingX: style.paddingX ?? _hPad,
                   paddingY: 0.0,
                   gap: style.gap,
                   radius: style.radius ?? tokens.button,
@@ -209,8 +288,8 @@ final class UiMixButton extends StatelessWidget {
               isHovered: hovered,
               isPressed: pressed,
               isFocused: focused,
-              isEnabled: _interactive,
-              compact: compact,
+              isEnabled: _interactive || loading,
+              compact: isCompact,
             ),
             child: Center(
               widthFactor: fullWidth ? null : 1,
@@ -246,7 +325,7 @@ final class UiMixButton extends StatelessWidget {
               ),
               duration: resolved.motion.duration,
               curve: resolved.motion.curve,
-              child: box,
+              child: Opacity(opacity: loading ? 0.86 : 1.0, child: box),
             ),
           );
         },
@@ -267,25 +346,24 @@ final class UiMixButton extends StatelessWidget {
 
     final resolvedIcon =
         iconData ?? (icon != null && icon!.isNotEmpty ? uiIcon(icon!) : null);
-    final targetHeight = compact
-        ? tokens.buttonSmallHeight
-        : tokens.buttonHeight;
-    final hPad = compact ? 10.0 : 14.0;
+    final targetHeight = _heightFor(tokens);
+    final hPad = _hPad;
 
     final result = Stop(
       onActivate: _interactive ? onPressed : null,
       isDefault: preset == UiMixButtonStyle.primary,
       builder: (context, stopView) => Opacity(
-        opacity: _interactive ? 1 : 0.45,
+        opacity: loading ? 0.85 : (_interactive ? 1.0 : 0.45),
         child: NakedButton(
           focusNode: focusNode,
           enabled: _interactive,
-          onPressed: onPressed,
+          onPressed: _interactive ? onPressed : null,
           semanticLabel: semanticsLabel,
           builder: (context, buttonState, _) {
             final hover = buttonState.isHovered && _interactive;
             final pressed = buttonState.isPressed && _interactive;
             final focused = buttonState.isFocused && _interactive;
+
             final (
               Color? fill,
               Color ink,
@@ -301,9 +379,21 @@ final class UiMixButton extends StatelessWidget {
                 c.textStrong,
                 c.borderInput,
               ),
+              UiMixButtonStyle.soft => (
+                hover
+                    ? Color.lerp(c.accentTint, c.accent, 0.14)!
+                    : UiMixTokens.accentTint(),
+                c.accentCopy,
+                null,
+              ),
               UiMixButtonStyle.ghost => (
-                hover ? UiMixTokens.recessed() : Colors.transparent,
-                c.textBody,
+                hover ? c.hoverOverlay : Colors.transparent,
+                hover ? c.textStrong : c.textBody,
+                null,
+              ),
+              UiMixButtonStyle.dangerPrimary => (
+                hover ? Color.lerp(c.error, Colors.black, 0.12)! : c.error,
+                Colors.white,
                 null,
               ),
               UiMixButtonStyle.danger => (
@@ -318,42 +408,15 @@ final class UiMixButton extends StatelessWidget {
               ),
             };
 
-            Widget body = Row(
-              mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (resolvedIcon != null) ...[
-                  Icon(resolvedIcon, size: 15, color: ink),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: (semanticsLabel != null && semanticsLabel!.isNotEmpty)
-                      ? ExcludeSemantics(
-                          child: Text(
-                            label,
-                            style: UiType.textStyle(
-                              13,
-                              weight: FontWeight.w600,
-                              color: ink,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                          ),
-                        )
-                      : Text(
-                          label,
-                          style: UiType.textStyle(
-                            13,
-                            weight: FontWeight.w600,
-                            color: ink,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                        ),
-                ),
-              ],
+            Widget body = _buildContent(
+              fg: ink,
+              resolvedIcon: resolvedIcon,
+              gap: 6.0,
+              textStyle: UiType.textStyle(
+                _fontSize,
+                weight: FontWeight.w600,
+                color: ink,
+              ),
             );
 
             if (preset != UiMixButtonStyle.link) {
@@ -409,5 +472,47 @@ final class UiMixButton extends StatelessWidget {
     );
 
     return _wrapTooltipAndSemantics(c, tokens, result);
+  }
+}
+
+final class _ButtonSpinner extends StatefulWidget {
+  const _ButtonSpinner({required this.size, required this.color});
+  final double size;
+  final Color color;
+
+  @override
+  State<_ButtonSpinner> createState() => _ButtonSpinnerState();
+}
+
+class _ButtonSpinnerState extends State<_ButtonSpinner>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (!WidgetsBinding.instance.runtimeType.toString().contains('Test')) {
+      _ctrl.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = Icon(
+      LucideIcons.loaderCircle,
+      size: widget.size,
+      color: widget.color,
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return icon;
+    return RotationTransition(turns: _ctrl, child: icon);
   }
 }

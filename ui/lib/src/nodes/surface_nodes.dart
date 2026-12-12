@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../design/app_tile.dart';
 import '../primitives/layout_primitives.dart';
+import '../primitives/list_item.dart';
 import '../primitives/style.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_icon.dart';
@@ -489,184 +490,27 @@ class _CodeSurfaceViewState extends State<_CodeSurfaceView> {
 
 // --- src/nodes/nav_item.dart ---
 
-Widget renderNavItem(NavItemNode node, NodeContext ctx) =>
-    _NavItemPill(key: ValueKey('nav:${node.key}'), node: node, ctx: ctx);
-
-class _NavItemPill extends StatefulWidget {
-  const _NavItemPill({super.key, required this.node, required this.ctx});
-
-  final NavItemNode node;
-  final NodeContext ctx;
-
-  @override
-  State<_NavItemPill> createState() => _NavItemPillState();
-}
-
-class _NavItemPillState extends State<_NavItemPill> {
-  bool _hover = false;
-  bool _focused = false;
-
-  void _activate() {
-    if (widget.ctx.interactive) {
-      pressCommand(widget.node.key, widget.node.command, widget.ctx, context);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final tokens = UiTokens.of(context);
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final duration = disableAnimations ? Duration.zero : tokens.fast;
-    final node = widget.node;
-    final selected = node.selected;
-    final interactive = widget.ctx.interactive;
-    final bg = selected
-        ? c.accentTint
-        : (_hover && interactive ? c.menuHover : Colors.transparent);
-    final fg = selected ? c.strong : (_hover ? c.strong : c.body);
-    final iconData =
-        (node.icon.isNotEmpty ? uiIcon(node.icon) : null) ??
-        LucideIcons.circleDot;
-    final hasSubtitle = node.subtitle?.trim().isNotEmpty ?? false;
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      enabled: interactive,
-      excludeSemantics: true,
-      label: controlNameOf(node.automationName, node.label, node.key),
-      child: FocusableActionDetector(
-        enabled: interactive,
-        mouseCursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
-        onShowFocusHighlight: (f) => setState(() => _focused = f),
-        onShowHoverHighlight: (h) => setState(() => _hover = h),
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              _activate();
-              return null;
-            },
-          ),
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: interactive ? _activate : null,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              if (_focused)
-                Positioned(
-                  left: -2,
-                  top: -2,
-                  right: -2,
-                  bottom: -2,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      key: ValueKey('nav_ring:${node.key}'),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(tokens.sm + 2),
-                        border: Border.all(color: c.focus, width: 3),
-                      ),
-                    ),
-                  ),
-                ),
-              AnimatedContainer(
-                duration: duration,
-                curve: tokens.ease,
-                height: hasSubtitle ? tokens.rowHeight + 18 : tokens.rowHeight,
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(tokens.sm),
-                  border: _focused
-                      ? Border.all(color: c.accent)
-                      : selected
-                      ? Border.all(color: c.accent.withValues(alpha: 0.28))
-                      : null,
-                ),
-                child: Row(
-                  children: [
-                    if (selected)
-                      Container(
-                        width: 3,
-                        height: hasSubtitle ? 20 : 15,
-                        margin: const EdgeInsets.only(left: 3, right: 6),
-                        decoration: BoxDecoration(
-                          color: c.accent,
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                      )
-                    else
-                      const SizedBox(width: 10),
-                    Icon(
-                      iconData,
-                      size: 16,
-                      color: selected ? c.accent : c.muted,
-                    ),
-                    SizedBox(width: tokens.p6),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            node.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: UiType.textStyle(
-                              13,
-                              weight: selected
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: fg,
-                            ),
-                          ),
-                          if (hasSubtitle)
-                            Text(
-                              node.subtitle!.trim(),
-                              key: ValueKey('nav_subtitle:${node.key}'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: UiType.textStyle(12, color: c.muted),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (node.badge case final badge? when badge.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? c.accent.withValues(alpha: 0.14)
-                              : c.recessed,
-                          borderRadius: BorderRadius.circular(tokens.xs),
-                        ),
-                        child: Text(
-                          badge,
-                          style: UiType.tabularStyle(
-                            12,
-                            weight: FontWeight.w600,
-                            color: selected ? c.accent : c.muted,
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(width: 10),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+Widget renderNavItem(NavItemNode node, NodeContext ctx) => Builder(
+  builder: (context) => Semantics(
+    button: true,
+    selected: node.selected,
+    enabled: ctx.interactive,
+    label: controlNameOf(node.automationName, node.label, node.key),
+    child: UiListItem(
+      key: ValueKey('nav:${node.key}'),
+      title: node.label,
+      subtitle: node.subtitle,
+      icon: node.icon.isEmpty ? 'circle-dot' : node.icon,
+      selected: node.selected,
+      enabled: ctx.interactive,
+      badge: node.badge,
+      badgeTone: node.selected ? 'accent' : 'neutral',
+      onTap: ctx.interactive
+          ? () => pressCommand(node.key, node.command, ctx, context)
+          : null,
+    ),
+  ),
+);
 
 // --- src/nodes/app_tile.dart ---
 Widget renderAppTile(AppTileNode node, NodeContext ctx) =>

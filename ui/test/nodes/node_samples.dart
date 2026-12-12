@@ -73,6 +73,7 @@ const nodeSamples = <String, Map<String, dynamic>>{
   },
   'badge': {'kind': 'badge', 'label': 'Done', 'tone': 'done'},
   'tagPill': {'kind': 'tagPill', 'label': 'Tag', 'tone': 'working'},
+  'keyCap': {'kind': 'keyCap', 'keys': '⌘K', 'flat': false},
   'field': {
     'kind': 'field',
     'key': 'title',

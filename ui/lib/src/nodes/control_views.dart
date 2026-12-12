@@ -8,29 +8,38 @@ import '../primitives/primitives.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_icon.dart';
 import '../theme/ui_theme.dart';
-import '../theme/wire_node_values.dart';
 import 'node_common.dart';
 import 'node_context.dart';
+import 'wire_widget_mappers.dart';
 
 // --- src/nodes/button_view.dart ---
 Widget renderButtonView(ButtonViewNode node, NodeContext ctx) {
   final props = ButtonProps.fromJson(ctx.childProps);
   final enabled = props.isEnabled && ctx.interactive;
-  final preset = parseButtonStyle('', props.tone ?? '');
+  final preset = props.variant != null
+      ? parseButtonVariant(props.variant!)
+      : parseButtonStyle('', props.tone ?? '');
+  final resolvedSize = props.size != null ? mapControlSize(props.size!) : null;
+  final shortcutText = props.shortcut?.trim() ?? '';
   return Semantics(
     label: controlNameOf(props.automationName, props.label, node.key),
     button: true,
-    enabled: enabled,
+    enabled: enabled && !props.isLoading,
     child: ExcludeSemantics(
       child: UiMixButton(
         key: ValueKey('buttonControl:${node.key}'),
         label: props.label,
         icon: props.icon,
         compact: props.compact,
+        size: resolvedSize,
+        loading: props.isLoading,
+        trailing: shortcutText.isNotEmpty ? UiKeyCap.flat(shortcutText) : null,
         tooltip: props.tooltip,
         preset: preset,
         enabled: enabled,
-        onPressed: enabled ? () => actButtonClick(ctx, '.') : null,
+        onPressed: enabled && !props.isLoading
+            ? () => actButtonClick(ctx, '.')
+            : null,
       ),
     ),
   );
@@ -76,6 +85,8 @@ Widget renderToggleSwitchView(ToggleSwitchViewNode node, NodeContext ctx) {
       InFlightToggle(
         value: isOn,
         enabled: props.isEnabled && ctx.interactive,
+        locked: props.locked,
+        lockedReason: props.lockedReason,
         semanticLabel: controlNameOf(
           props.automationName,
           props.label,
@@ -96,10 +107,14 @@ class InFlightToggle extends StatefulWidget {
     required this.enabled,
     required this.semanticLabel,
     required this.onChanged,
+    this.locked = false,
+    this.lockedReason,
   });
 
   final bool value;
   final bool enabled;
+  final bool locked;
+  final String? lockedReason;
   final String semanticLabel;
   final Future<Object?> Function(bool on) onChanged;
 
@@ -121,10 +136,12 @@ class _InFlightToggleState extends State<InFlightToggle> {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.enabled && !_inFlight;
+    final enabled = widget.enabled && !widget.locked && !_inFlight;
     return UiMixToggle(
       value: widget.value,
       enabled: enabled,
+      locked: widget.locked,
+      lockedReason: widget.lockedReason,
       semanticLabel: widget.semanticLabel,
       onChanged: enabled ? _change : null,
     );

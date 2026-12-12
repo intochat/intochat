@@ -25,8 +25,12 @@ public readonly struct ScreenControlKit
         bool enabled = true,
         string? tooltip = null,
         string? automationName = null,
-        Command? onClick = null)
-        => _mount(typeof(IButtonControl), key, new ButtonProps(label, tone, icon, enabled, automationName, compact, tooltip, onClick));
+        Command? onClick = null,
+        ButtonVariant? variant = null,
+        ControlSize? size = null,
+        bool loading = false,
+        string? shortcut = null)
+        => _mount(typeof(IButtonControl), key, new ButtonProps(label, tone, icon, enabled, automationName, compact, tooltip, onClick, variant, size, loading, shortcut));
 
     /// <summary>Mounts an <see cref="ISearchBoxControl"/> neuron with inline clear and instant query redirect.</summary>
     public NeuronRef SearchBox(
@@ -80,8 +84,10 @@ public readonly struct ScreenControlKit
         string? offContent = null,
         bool enabled = true,
         string? automationName = null,
-        Command? onChange = null)
-        => _mount(typeof(IToggleSwitchControl), key, new ToggleSwitchProps(label, onContent, offContent, enabled, automationName, isOn, onChange));
+        Command? onChange = null,
+        bool locked = false,
+        string? lockedReason = null)
+        => _mount(typeof(IToggleSwitchControl), key, new ToggleSwitchProps(label, onContent, offContent, enabled, automationName, isOn, onChange, locked, lockedReason));
 
     /// <summary>Mounts an <see cref="ICheckBoxControl"/> neuron.</summary>
     public NeuronRef CheckBox(

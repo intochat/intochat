@@ -50,7 +50,19 @@ enum AppLaunch { windowed, maximized }
 
 enum BadgeTone { neutral, accent, done, working, error }
 
+enum ButtonVariant {
+  primary,
+  secondary,
+  soft,
+  ghost,
+  dangerPrimary,
+  dangerSecondary,
+  link,
+}
+
 enum CanvasShape { rect, diamond, ellipse, frame, text, note, freedraw }
+
+enum ControlSize { sm, md, lg }
 
 enum DiffDiagnosticSeverity { info, warning, error }
 
@@ -97,6 +109,7 @@ sealed class Node {
     'jsonTree' => JsonTreeNode.fromJson(json),
     'badge' => BadgeNode.fromJson(json),
     'tagPill' => TagPillNode.fromJson(json),
+    'keyCap' => KeyCapNode.fromJson(json),
     'field' => FieldNode.fromJson(json),
     'intent' => IntentNode.fromJson(json),
     'progress' => ProgressNode.fromJson(json),
@@ -561,6 +574,11 @@ final class ButtonNode extends Node {
     required this.style,
     required this.icon,
     required this.small,
+    required this.variant,
+    required this.size,
+    required this.loading,
+    required this.leading,
+    required this.trailing,
   });
 
   @override
@@ -578,6 +596,11 @@ final class ButtonNode extends Node {
   final Object? style;
   final String? icon;
   final bool small;
+  final ButtonVariant? variant;
+  final ControlSize? size;
+  final bool loading;
+  final Node? leading;
+  final Node? trailing;
 
   factory ButtonNode.fromJson(Map<String, dynamic> json) => ButtonNode(
     key: _string(json['key']),
@@ -596,6 +619,15 @@ final class ButtonNode extends Node {
     style: json['style'],
     icon: _stringOrNull(json['icon']),
     small: _bool(json['small']),
+    variant: _enumOrNull(ButtonVariant.values, json['variant']),
+    size: _enumOrNull(ControlSize.values, json['size']),
+    loading: _bool(json['loading']),
+    leading: json['leading'] is Map
+        ? Node.fromJson(_map(json['leading']))
+        : null,
+    trailing: json['trailing'] is Map
+        ? Node.fromJson(_map(json['trailing']))
+        : null,
   );
 }
 
@@ -609,6 +641,10 @@ final class ButtonProps {
     required this.compact,
     required this.tooltip,
     required this.onClick,
+    required this.variant,
+    required this.size,
+    required this.isLoading,
+    required this.shortcut,
   });
 
   final bool isEnabled;
@@ -619,6 +655,10 @@ final class ButtonProps {
   final bool compact;
   final String? tooltip;
   final Command? onClick;
+  final ButtonVariant? variant;
+  final ControlSize? size;
+  final bool isLoading;
+  final String? shortcut;
 
   factory ButtonProps.fromJson(Map<String, dynamic> json) => ButtonProps(
     isEnabled: _bool(json['isEnabled'], true),
@@ -631,6 +671,10 @@ final class ButtonProps {
     onClick: json['onClick'] is Map
         ? Command.fromJson(_map(json['onClick']))
         : null,
+    variant: _enumOrNull(ButtonVariant.values, json['variant']),
+    size: _enumOrNull(ControlSize.values, json['size']),
+    isLoading: _bool(json['isLoading']),
+    shortcut: _stringOrNull(json['shortcut']),
   );
 }
 
@@ -2226,6 +2270,19 @@ final class KanbanViewNode extends Node {
   );
 }
 
+final class KeyCapNode extends Node {
+  const KeyCapNode({required this.keys, required this.flat});
+
+  @override
+  String get kind => 'keyCap';
+
+  final String keys;
+  final bool flat;
+
+  factory KeyCapNode.fromJson(Map<String, dynamic> json) =>
+      KeyCapNode(keys: _string(json['keys']), flat: _bool(json['flat']));
+}
+
 final class ListBoxItem {
   const ListBoxItem({
     required this.id,
@@ -3489,6 +3546,8 @@ final class ToggleSwitchProps {
     required this.offContent,
     required this.isOn,
     required this.onChange,
+    required this.locked,
+    required this.lockedReason,
   });
 
   final bool isEnabled;
@@ -3498,6 +3557,8 @@ final class ToggleSwitchProps {
   final String? offContent;
   final bool? isOn;
   final Command? onChange;
+  final bool locked;
+  final String? lockedReason;
 
   factory ToggleSwitchProps.fromJson(Map<String, dynamic> json) =>
       ToggleSwitchProps(
@@ -3510,6 +3571,8 @@ final class ToggleSwitchProps {
         onChange: json['onChange'] is Map
             ? Command.fromJson(_map(json['onChange']))
             : null,
+        locked: _bool(json['locked']),
+        lockedReason: _stringOrNull(json['lockedReason']),
       );
 }
 

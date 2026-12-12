@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../design/app_tile.dart';
-import '../design/keys.dart';
+import '../theme/app_tile.dart';
+import 'focus_stops.dart';
 import '../theme/brand_visuals.dart';
 import '../theme/mix_tokens.dart';
 import '../theme/ui_colors.dart';
@@ -91,45 +91,50 @@ final class UiListItem extends StatelessWidget {
 
     final row = Stop(
       onActivate: interactive ? onTap : null,
-      builder: (context, stopView) => NakedButton(
+      builder: (context, stopView) => FocusableActionDetector(
         enabled: interactive,
-        semanticLabel: title,
-        onPressed: interactive ? onTap : null,
-        builder: (context, state, _) {
-          final hovered = state.isHovered && interactive;
-          final pressed = state.isPressed && interactive;
-          final focused = state.isFocused && interactive;
+        child: NakedButton(
+          enabled: interactive,
+          semanticLabel: title,
+          onPressed: interactive ? onTap : null,
+          builder: (context, state, _) {
+            final hovered = state.isHovered && interactive;
+            final pressed = state.isPressed && interactive;
+            final focused = state.isFocused && interactive;
 
-          final fill = selected
-              ? c.accentTint
-              : pressed
-              ? c.selectedOverlay
-              : hovered
-              ? c.hoverOverlay
-              : Colors.transparent;
+            final fill = selected
+                ? c.accentTint
+                : pressed
+                ? c.selectedOverlay
+                : hovered
+                ? c.hoverOverlay
+                : Colors.transparent;
 
-          final borderColor = selected
-              ? c.accent.withValues(alpha: 0.24)
-              : Colors.transparent;
+            final borderColor = selected
+                ? c.accent.withValues(alpha: 0.24)
+                : Colors.transparent;
 
-          final style = BoxStyler()
-              .padding(
-                EdgeInsetsGeometryMix.symmetric(
-                  horizontal: 10,
-                  vertical: hasSubtitle ? 8 : 6,
-                ),
-              )
-              .borderRadius(
-                BorderRadiusGeometryMix.all(UiMixTokens.controlRadius()),
-              )
-              .color(fill)
-              .border(BoxBorderMix.all(BorderSideMix.color(borderColor)))
-              .animate(
-                AnimationConfig.curve(
-                  duration: tokens.fast,
-                  curve: tokens.ease,
-                ),
-              );
+            var style = BoxStyler()
+                .padding(
+                  EdgeInsetsGeometryMix.symmetric(
+                    horizontal: 10,
+                    vertical: hasSubtitle ? 8 : 0,
+                  ),
+                )
+                .borderRadius(
+                  BorderRadiusGeometryMix.all(UiMixTokens.controlRadius()),
+                )
+                .color(fill)
+                .border(BoxBorderMix.all(BorderSideMix.color(borderColor)))
+                .animate(
+                  AnimationConfig.curve(
+                    duration: tokens.fast,
+                    curve: tokens.ease,
+                  ),
+                );
+            if (!hasSubtitle) {
+              style = style.height(tokens.rowHeight);
+            }
 
           return SelectionRing(
             on: focused || stopView.selected,
@@ -220,6 +225,7 @@ final class UiListItem extends StatelessWidget {
             ),
           );
         },
+        ),
       ),
     );
 

@@ -49,14 +49,18 @@ internal static class CommandMetadata
         string? controlledValue,
         string? helper,
         string? error,
-        bool liveChange)
+        bool liveChange,
+        string? inlineSaveState = null,
+        string? inlineSaveLabel = null)
     {
         var hasAnyMeta =
             hasExplicitLabel ||
             controlledValue is not null ||
             !string.IsNullOrWhiteSpace(helper) ||
             !string.IsNullOrWhiteSpace(error) ||
-            liveChange;
+            liveChange ||
+            !string.IsNullOrWhiteSpace(inlineSaveState) ||
+            !string.IsNullOrWhiteSpace(inlineSaveLabel);
         if (!hasAnyMeta)
         {
             return command;
@@ -89,6 +93,16 @@ internal static class CommandMetadata
         if (liveChange)
         {
             map["uiLive"] = RuntimeProtocol.SerializeToElement(true, typeof(bool));
+        }
+
+        if (!string.IsNullOrWhiteSpace(inlineSaveState))
+        {
+            map["uiInlineSave"] = RuntimeProtocol.SerializeToElement(inlineSaveState, typeof(string));
+        }
+
+        if (!string.IsNullOrWhiteSpace(inlineSaveLabel))
+        {
+            map["uiSaveLabel"] = RuntimeProtocol.SerializeToElement(inlineSaveLabel, typeof(string));
         }
 
         return baseCommand with { Args = RuntimeProtocol.SerializeToElement(map, typeof(Dictionary<string, JsonElement>)) };

@@ -25,6 +25,7 @@ public sealed class ViewNodeAttribute(string kind) : Attribute
         ["jsonTree"] = typeof(JsonTree),
         ["badge"] = typeof(Badge),
         ["tagPill"] = typeof(TagPill),
+        ["keyCap"] = typeof(KeyCap),
         ["field"] = typeof(Field),
         ["intent"] = typeof(Intent),
         ["progress"] = typeof(Progress),
@@ -113,6 +114,7 @@ public sealed record View(string Title, Node Root)
 [JsonDerivedType(typeof(JsonTree), "jsonTree")]
 [JsonDerivedType(typeof(Badge), "badge")]
 [JsonDerivedType(typeof(TagPill), "tagPill")]
+[JsonDerivedType(typeof(KeyCap), "keyCap")]
 [JsonDerivedType(typeof(Field), "field")]
 [JsonDerivedType(typeof(Intent), "intent")]
 [JsonDerivedType(typeof(Progress), "progress")]

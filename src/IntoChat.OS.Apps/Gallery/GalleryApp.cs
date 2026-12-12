@@ -346,12 +346,23 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
         {
             "control.button" =>
             [
-                HStack(Space.Sm)[
-                    Child<IButtonControl, ButtonProps>("control.button", new ButtonProps("Send", Tone: "primary", Icon: "send")),
-                    this.Controls().Button("btn-secondary", "Secondary", icon: "sparkles", tone: "secondary"),
-                    this.Controls().Button("btn-ghost", "Ghost Action", icon: "wand-sparkles", tone: "ghost"),
-                    this.Controls().Button("btn-danger", "Delete", icon: "trash-2", tone: "danger")
-                ],
+                VStack(Space.Md)[
+                    HStack(Space.Sm)[
+                        Child<IButtonControl, ButtonProps>("control.button", new ButtonProps("Send", Tone: "primary", Icon: "send", Variant: ButtonVariant.Primary, Shortcut: "⌘↵")),
+                        this.Controls().Button("btn-secondary", "Secondary", icon: "sparkles", variant: ButtonVariant.Secondary),
+                        this.Controls().Button("btn-soft", "Soft Accent", icon: "layers", variant: ButtonVariant.Soft),
+                        this.Controls().Button("btn-ghost", "Ghost", icon: "wand-sparkles", variant: ButtonVariant.Ghost),
+                        this.Controls().Button("btn-danger", "Delete", icon: "trash-2", variant: ButtonVariant.DangerSecondary),
+                        this.Controls().Button("btn-danger-solid", "Purge", icon: "flame", variant: ButtonVariant.DangerPrimary)
+                    ],
+                    HStack(Space.Sm)[
+                        this.Controls().Button("btn-sm", "Compact Sm (30px)", size: ControlSize.Sm, variant: ButtonVariant.Secondary),
+                        this.Controls().Button("btn-md", "Standard Md (36px)", size: ControlSize.Md, variant: ButtonVariant.Secondary),
+                        this.Controls().Button("btn-lg", "Hero Lg (40px)", size: ControlSize.Lg, variant: ButtonVariant.Primary, shortcut: "⌘K"),
+                        this.Controls().Button("btn-loading", "Syncing FigCraft", variant: ButtonVariant.Soft, loading: true),
+                        this.Controls().Button("btn-disabled", "Guarded", variant: ButtonVariant.Secondary, enabled: false, tooltip: "Requires owner capability approval")
+                    ]
+                ].ToNode(),
             ],
             "checkBox" => [Child<ICheckBoxControl, CheckBoxProps>("checkBox", new CheckBoxProps("Remember me"))],
             "toggleSwitch" =>
@@ -359,6 +370,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
                 Child<IToggleSwitchControl, ToggleSwitchProps>("toggleSwitch", new ToggleSwitchProps("Wi-Fi (uncontrolled: the switch keeps its value)", "On", "Off")),
                 Child<IToggleSwitchControl, ToggleSwitchProps>(GalleryPages.ControlledSwitch,
                     new ToggleSwitchProps("Controlled: the Gallery owns this value", "On", "Off", IsOn: state.ControlledOn)),
+                this.Controls().Toggle("toggle-locked", "Vault Encryption (Locked by OS policy)", isOn: true, locked: true, lockedReason: "Enforced by DigitalBrain hardware enclave"),
                 new Text(state.ControlledOn ? "The Gallery stored: on" : "The Gallery stored: off"),
             ],
             "expander" => [Child<IExpanderControl, ExpanderProps>("expander", new ExpanderProps("Details", [new Text("Shown while expanded.")]))],

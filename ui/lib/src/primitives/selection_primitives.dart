@@ -10,6 +10,7 @@ import '../theme/ui_shadows.dart';
 import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
 import 'field.dart';
+import 'focus_stops.dart';
 import 'layout_primitives.dart';
 import 'style.dart';
 import 'ui_control_surface.dart';
@@ -290,6 +291,11 @@ class _UiMixRadioState<T> extends State<UiMixRadio<T>> {
 }
 
 // --- src/primitives/toggle.dart ---
+/// Headless switch primitive (`FigCraft` `Control/Switch`, `DESIGN.md` §11.7):
+/// - `36 × 20px` pill track (`surfaceSunk` + `borderInput` when off, `accent` when on)
+/// - `14px` circular thumb (`onAccent` when on, `borderStrong` when off)
+/// - First-class [locked] state (`lock` 13px Lucide glyph + [lockedReason] tooltip, `45%` opacity)
+/// - [Stop] + [SelectionRing] keyboard navigation.
 final class UiMixToggle extends StatefulWidget {
   const UiMixToggle({
     super.key,
@@ -297,6 +303,8 @@ final class UiMixToggle extends StatefulWidget {
     required this.onChanged,
     this.label = '',
     this.enabled = true,
+    this.locked = false,
+    this.lockedReason,
     this.style = const UiStyleData(
       tone: 'accent',
       motion: UiMotionPreset.spring,
@@ -309,6 +317,8 @@ final class UiMixToggle extends StatefulWidget {
   final ValueChanged<bool>? onChanged;
   final String label;
   final bool enabled;
+  final bool locked;
+  final String? lockedReason;
   final UiStyleData style;
   final String? semanticsId;
   final String? semanticLabel;
@@ -324,93 +334,117 @@ class _UiMixToggleState extends State<UiMixToggle> {
   @override
   Widget build(BuildContext context) {
     final colors = UiColors.of(context);
-    final isInteractive = widget.enabled && widget.onChanged != null;
+    final tokens = UiTokens.of(context);
+    final isInteractive =
+        widget.enabled && !widget.locked && widget.onChanged != null;
     final resolved = widget.style.resolve(
       hovered: _hovered && isInteractive,
       focused: _focused && isInteractive,
     );
     final activeBg = UiStyleMapper.resolveToneBackground(colors, resolved.tone);
     final trackColor = widget.value ? activeBg : colors.recessed;
+    final thumbColor = widget.value ? colors.onAccent : colors.borderStrong;
+    final borderColor = _focused
+        ? colors.accent
+        : _hovered && isInteractive
+        ? colors.accent
+        : widget.value
+        ? activeBg
+        : colors.inputBorder;
     final duration = resolved.motion.duration;
     final curve = resolved.motion.curve;
 
-    final toggle = NakedToggle(
-      value: widget.value,
-      enabled: isInteractive,
-      asSwitch: true,
-      semanticLabel:
-          widget.semanticLabel ??
-          (widget.label.isEmpty ? 'Toggle' : widget.label),
-      onChanged: isInteractive ? widget.onChanged : null,
-      onHoverChange: (hovered) {
-        if (_hovered == hovered) return;
-        setState(() => _hovered = hovered);
-      },
-      onFocusChange: (focused) {
-        if (_focused == focused) return;
-        setState(() => _focused = focused);
-      },
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Box(
-            key: const ValueKey('ui_toggle_track'),
-            style: BoxStyler()
-                .width(40)
-                .height(22)
-                .padding(EdgeInsetsGeometryMix.all(2))
-                .color(
-                  isInteractive
-                      ? trackColor
-                      : trackColor.withValues(alpha: 0.45),
-                )
-                .borderRadius(
-                  BorderRadiusGeometryMix.circular(resolved.radius ?? 999),
-                )
-                .border(
-                  BoxBorderMix.all(
-                    BorderSideMix.color(
-                      _focused
-                          ? colors.focus
-                          : _hovered && isInteractive
-                          ? colors.accent
-                          : colors.hairline,
-                    ).width(_focused ? 1.5 : 1.0),
+    Widget toggle = Stop(
+      onActivate: isInteractive ? () => widget.onChanged!(!widget.value) : null,
+      builder: (context, stopView) => NakedToggle(
+        value: widget.value,
+        enabled: isInteractive,
+        asSwitch: true,
+        semanticLabel:
+            widget.semanticLabel ??
+            (widget.label.isEmpty ? 'Toggle' : widget.label),
+        onChanged: isInteractive ? widget.onChanged : null,
+        onHoverChange: (hovered) {
+          if (_hovered == hovered) return;
+          setState(() => _hovered = hovered);
+        },
+        onFocusChange: (focused) {
+          if (_focused == focused) return;
+          setState(() => _focused = focused);
+        },
+        child: Opacity(
+          opacity: isInteractive ? 1.0 : 0.45,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.locked) ...[
+                Icon(LucideIcons.lock, size: 13, color: colors.muted),
+                const SizedBox(width: 6),
+              ],
+              SelectionRing(
+                on: _focused || stopView.selected,
+                radius: 999,
+                child: Box(
+                  key: const ValueKey('ui_toggle_track'),
+                  style: BoxStyler()
+                      .width(36)
+                      .height(20)
+                      .padding(EdgeInsetsGeometryMix.all(2))
+                      .color(trackColor)
+                      .borderRadius(
+                        BorderRadiusGeometryMix.circular(resolved.radius ?? 999),
+                      )
+                      .border(
+                        BoxBorderMix.all(
+                          BorderSideMix.color(borderColor)
+                              .width(_focused ? 1.5 : 1.0),
+                        ),
+                      )
+                      .animate(
+                        AnimationConfig.curve(duration: duration, curve: curve),
+                      ),
+                  child: AnimatedAlign(
+                    duration: duration,
+                    curve: curve,
+                    alignment: widget.value
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: thumbColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                   ),
-                )
-                .animate(
-                  AnimationConfig.curve(duration: duration, curve: curve),
-                ),
-            child: AnimatedAlign(
-              duration: duration,
-              curve: curve,
-              alignment: widget.value
-                  ? Alignment.centerRight
-                  : Alignment.centerLeft,
-              child: Container(
-                width: 16,
-                height: 16,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
                 ),
               ),
-            ),
+              if (widget.label.isNotEmpty) ...[
+                SizedBox(width: resolved.gap ?? 10),
+                Text(
+                  widget.label,
+                  style: UiType.textStyle(
+                    13.5,
+                    weight: FontWeight.w500,
+                    color: isInteractive ? colors.strong : colors.muted,
+                  ),
+                ),
+              ],
+            ],
           ),
-          if (widget.label.isNotEmpty) ...[
-            SizedBox(width: resolved.gap ?? 10),
-            Text(
-              widget.label,
-              style: TextStyle(
-                color: isInteractive ? colors.strong : colors.muted,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
+
+    final reason = widget.lockedReason?.trim();
+    if (widget.locked && reason != null && reason.isNotEmpty) {
+      toggle = Tooltip(
+        message: reason,
+        waitDuration: tokens.hintDelay,
+        child: toggle,
+      );
+    }
 
     if (widget.semanticsId == null) return toggle;
     return Semantics(
@@ -468,10 +502,10 @@ final class UiSegmentedControl<T> extends StatelessWidget {
       style: BoxStyler()
           .color(UiMixTokens.recessed())
           .padding(EdgeInsetsGeometryMix.all(3))
-          .borderRadius(BorderRadiusGeometryMix.circular(tokens.pill))
+          .borderRadius(BorderRadiusGeometryMix.circular(tokens.controlRadius))
           .border(
             BoxBorderMix.all(
-              BorderSideMix.color(UiMixTokens.hairline()).width(1.0),
+              BorderSideMix.color(c.inputBorder).width(1.0),
             ),
           ),
       child: Row(
@@ -520,26 +554,27 @@ final class UiSegmentedControl<T> extends StatelessWidget {
           final hovered = buttonState.isHovered && enabled;
           final focused = buttonState.isFocused && enabled;
 
+          final segHeight = compact ? 26.0 : 30.0;
           var thumbStyle = BoxStyler()
+              .height(segHeight)
               .padding(
                 EdgeInsetsGeometryMix.symmetric(
                   horizontal: hPad,
-                  vertical: vPad,
                 ),
               )
-              .borderRadius(BorderRadiusGeometryMix.circular(tokens.pill))
+              .borderRadius(BorderRadiusGeometryMix.circular(tokens.radiusSmall))
               .color(
                 selected
                     ? UiMixTokens.surface()
                     : hovered
-                    ? UiMixTokens.surface().withValues(alpha: 0.45)
+                    ? c.hoverOverlay
                     : Colors.transparent,
               )
               .border(
                 BoxBorderMix.all(
                   BorderSideMix.color(
                     focused
-                        ? UiMixTokens.focus()
+                        ? UiMixTokens.accent()
                         : selected
                         ? UiMixTokens.hairline()
                         : Colors.transparent,
@@ -554,13 +589,16 @@ final class UiSegmentedControl<T> extends StatelessWidget {
               );
 
           if (selected) {
-            thumbStyle = thumbStyle.shadow(
-              BoxShadowMix(
-                color: c.ink.withValues(alpha: 0.08),
-                blurRadius: 4,
-                offset: const Offset(0, 1),
-              ),
-            );
+            for (final s in UiShadows.sm(c.ink)) {
+              thumbStyle = thumbStyle.shadow(
+                BoxShadowMix(
+                  color: s.color,
+                  blurRadius: s.blurRadius,
+                  spreadRadius: s.spreadRadius,
+                  offset: s.offset,
+                ),
+              );
+            }
           }
 
           return Opacity(
@@ -568,29 +606,31 @@ final class UiSegmentedControl<T> extends StatelessWidget {
             child: Box(
               key: ValueKey('ui_segmented_option_$index'),
               style: thumbStyle,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (option.icon != null) ...[
-                    Icon(option.icon, size: 14, color: fg),
-                    SizedBox(width: tokens.p6),
-                  ],
-                  Flexible(
-                    child: Text(
-                      option.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: type.body.copyWith(
-                        fontSize: compact ? 12 : 13,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        color: fg,
+              child: Center(
+                widthFactor: 1,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (option.icon != null) ...[
+                      Icon(option.icon, size: 14, color: fg),
+                      SizedBox(width: tokens.p6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        option.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: UiType.textStyle(
+                          compact ? 12 : 13,
+                          weight: selected ? FontWeight.w600 : FontWeight.w500,
+                          color: fg,
+                          tnum: true,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
@@ -738,8 +778,8 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
                   if (match != null) widget.onChanged?.call(match.value);
                 }
               : null,
-          overlayBuilder: (context, info) => Material(
-            type: MaterialType.transparency,
+          overlayBuilder: (context, info) => DefaultTextStyle.merge(
+            style: type.body,
             child: Box(
               style: _overlayStyle(context, c, tokens, menuWidth),
               child: Column(
@@ -798,18 +838,18 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
                                     style: BoxStyler()
                                         .color(
                                           lit
-                                              ? c.menuHover
+                                              ? c.accent
                                               : Colors.transparent,
                                         )
                                         .padding(
                                           EdgeInsetsGeometryMix.symmetric(
-                                            horizontal: 12,
-                                            vertical: 8,
+                                            horizontal: 10,
+                                            vertical: 7,
                                           ),
                                         )
                                         .borderRadius(
                                           BorderRadiusGeometryMix.circular(
-                                            tokens.radiusSmall,
+                                            tokens.xs,
                                           ),
                                         ),
                                     child: Row(
@@ -822,8 +862,10 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
                                             child: optionState.isSelected
                                                 ? Icon(
                                                     LucideIcons.check,
-                                                    size: 15,
-                                                    color: c.accent,
+                                                    size: 14,
+                                                    color: lit
+                                                        ? c.onAccent
+                                                        : c.accent,
                                                   )
                                                 : null,
                                           ),
@@ -836,7 +878,17 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
                                                 item,
                                                 rowWidth,
                                               ) ??
-                                              _row(item, type, rowWidth),
+                                              _row(
+                                                item,
+                                                type,
+                                                rowWidth,
+                                                lit ? c.onAccent : c.strong,
+                                                lit
+                                                    ? c.onAccent.withValues(
+                                                        alpha: 0.8,
+                                                      )
+                                                    : c.muted,
+                                              ),
                                         ),
                                       ],
                                     ),
@@ -916,14 +968,15 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
     final c = UiColors.of(context);
     final type = UiType.of(context);
     final tokens = UiTokens.of(context);
-    final radius = tokens.fieldRadius;
+    final radius = tokens.controlRadius;
     final focused = state.isFocused;
+    final hovered = state.isHovered;
 
     final boxShadows = <BoxShadowMix>[
       if (focused)
         BoxShadowMix(
           color: UiMixTokens.focus(),
-          spreadRadius: 3.0,
+          spreadRadius: 2.5,
           blurRadius: 0.0,
         ),
       for (final s in UiShadows.xs(uiKitShadowBase(context)))
@@ -936,7 +989,7 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
     ];
 
     var boxStyle = BoxStyler()
-        .color(UiMixTokens.surface())
+        .color(hovered ? UiMixTokens.recessed() : UiMixTokens.surface())
         .height(tokens.inputHeight)
         .padding(EdgeInsetsGeometryMix.symmetric(horizontal: 12))
         .borderRadius(BorderRadiusGeometryMix.circular(radius))
@@ -944,7 +997,7 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
           BoxBorderMix.all(
             BorderSideMix.color(
               focused || state.isOpen ? UiMixTokens.accent() : c.inputBorder,
-            ).width(1.0),
+            ).width(focused || state.isOpen ? 1.5 : 1.0),
           ),
         )
         .shadows(boxShadows)
@@ -977,18 +1030,34 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
     );
   }
 
-  Widget _row(UiMixSelectItem<T> item, UiTypeSet type, double width) =>
-      SizedBox(
-        width: width,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(item.label, style: type.menuItem),
-            if (item.detail != null) Text(item.detail!, style: type.meta),
-          ],
+  Widget _row(
+    UiMixSelectItem<T> item,
+    UiTypeSet type,
+    double width, [
+    Color? labelColor,
+    Color? detailColor,
+  ]) => SizedBox(
+    width: width,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          item.label,
+          style: labelColor == null
+              ? type.menuItem
+              : type.menuItem.copyWith(color: labelColor),
         ),
-      );
+        if (item.detail != null)
+          Text(
+            item.detail!,
+            style: detailColor == null
+                ? type.meta
+                : type.meta.copyWith(color: detailColor),
+          ),
+      ],
+    ),
+  );
 }
 
 // --- src/primitives/slider.dart ---

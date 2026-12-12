@@ -130,6 +130,7 @@ public static class GalleryPages
         Node<JsonTree>("jsonTree"),
         Node<Badge>("badge"),
         Node<TagPill>("tagPill"),
+        Node<KeyCap>("keyCap"),
         Node<Field>("field"),
         Node<Intent>("intent"),
         Node<Progress>("progress"),

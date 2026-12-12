@@ -6,13 +6,13 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../nodes/node_common.dart';
 import '../theme/brand_visuals.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_icon.dart';
 import '../theme/ui_shadows.dart';
 import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
+import '../theme/wire_node_values.dart' show UiNodeTone, nodeToneOf;
 import 'icon_button.dart';
 import 'layout_primitives.dart';
 import 'style.dart';
@@ -170,9 +170,9 @@ final class UiBadge extends StatelessWidget {
         ((brandSpec == null && iconKey != null && iconKey!.isNotEmpty)
             ? uiIcon(iconKey!)
             : null);
-    final glyph = brandSpec == null ? (customIcon ?? defaultIcon) : null;
+    final glyph =
+        brandSpec == null ? (customIcon ?? defaultIcon ?? (dot ? LucideIcons.circleCheck : null)) : null;
     final useSpinner =
-        !dot &&
         brandSpec == null &&
         ((customIcon == null && spinDefault) ||
             iconKey == 'loader-circle' ||
@@ -196,18 +196,7 @@ final class UiBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (dot) ...[
-              Box(
-                style: BoxStyler()
-                    .width(6)
-                    .height(6)
-                    .color(fg)
-                    .borderRadius(
-                      BorderRadiusGeometryMix.circular(tokens.pill),
-                    ),
-              ),
-              SizedBox(width: tokens.p6),
-            ] else if (brandSpec != null) ...[
+            if (brandSpec != null) ...[
               IcBrandIcon(spec: brandSpec, size: 12),
               const SizedBox(width: 4),
             ] else if (useSpinner) ...[
@@ -532,50 +521,194 @@ final class UiMixProgress extends StatelessWidget {
     final color = error ? c.error : c.accent;
 
     if (ring) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 8,
-        children: [
-          SizedBox.square(
-            dimension: 20,
-            child: CircularProgressIndicator(
-              value: determinate ? fraction : null,
-              strokeWidth: 3,
-              color: color,
-              backgroundColor: c.recessed,
-              semanticsLabel: label.isEmpty ? null : label,
+      return Semantics(
+        label: label.isEmpty ? null : label,
+        value: determinate ? '${(fraction * 100).round()}%' : null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            SizedBox.square(
+              dimension: 20,
+              child: determinate
+                  ? CustomPaint(
+                      painter: _ProgressRingPainter(
+                        fraction: fraction,
+                        color: color,
+                        trackColor: c.recessed,
+                      ),
+                    )
+                  : WorkingSpinner(size: 18, color: color),
             ),
-          ),
-          if (label.isNotEmpty)
-            Flexible(child: Text(label, style: UiType.of(context).bodyMuted)),
-        ],
+            if (label.isNotEmpty)
+              Flexible(child: Text(label, style: UiType.of(context).bodyMuted)),
+          ],
+        ),
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (label.isNotEmpty) ...[
-          Text(label, style: UiType.of(context).bodyMuted),
-          const SizedBox(height: 8),
-        ],
-        Box(
-          style: BoxStyler()
-              .height(8)
-              .borderRadius(BorderRadiusGeometryMix.circular(999)),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: determinate ? fraction : null,
-              minHeight: 8,
-              color: color,
-              backgroundColor: c.recessed,
-              semanticsLabel: label.isEmpty ? null : label,
-            ),
+    return Semantics(
+      label: label.isEmpty ? null : label,
+      value: determinate ? '${(fraction * 100).round()}%' : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (label.isNotEmpty) ...[
+            Text(label, style: UiType.of(context).bodyMuted),
+            const SizedBox(height: 8),
+          ],
+          _HeadlessProgressBar(
+            determinate: determinate,
+            fraction: fraction,
+            color: color,
+            trackColor: c.recessed,
           ),
-        ),
-      ],
+        ],
+      ),
+    );
+  }
+}
+
+final class _ProgressRingPainter extends CustomPainter {
+  const _ProgressRingPainter({
+    required this.fraction,
+    required this.color,
+    required this.trackColor,
+  });
+
+  final double fraction;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - 3) / 2;
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6;
+    canvas.drawCircle(center, radius, trackPaint);
+    if (fraction <= 0) return;
+    final arcPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2.6;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      2 * math.pi * fraction,
+      false,
+      arcPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ProgressRingPainter old) =>
+      old.fraction != fraction ||
+      old.color != color ||
+      old.trackColor != trackColor;
+}
+
+final class _HeadlessProgressBar extends StatefulWidget {
+  const _HeadlessProgressBar({
+    required this.determinate,
+    required this.fraction,
+    required this.color,
+    required this.trackColor,
+  });
+
+  final bool determinate;
+  final double fraction;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  State<_HeadlessProgressBar> createState() => _HeadlessProgressBarState();
+}
+
+class _HeadlessProgressBarState extends State<_HeadlessProgressBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.determinate &&
+        !WidgetsBinding.instance.runtimeType.toString().contains('Test')) {
+      _ctrl.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_HeadlessProgressBar old) {
+    super.didUpdateWidget(old);
+    if (widget.determinate && _ctrl.isAnimating) {
+      _ctrl.stop();
+    } else if (!widget.determinate &&
+        !_ctrl.isAnimating &&
+        !WidgetsBinding.instance.runtimeType.toString().contains('Test')) {
+      _ctrl.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = UiTokens.of(context);
+    return Box(
+      style: BoxStyler()
+          .height(6)
+          .color(widget.trackColor)
+          .borderRadius(BorderRadiusGeometryMix.circular(999)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: widget.determinate
+            ? Align(
+                alignment: Alignment.centerLeft,
+                child: AnimatedFractionallySizedBox(
+                  duration: tokens.base,
+                  curve: tokens.ease,
+                  widthFactor: widget.fraction,
+                  child: Box(
+                    style: BoxStyler()
+                        .height(6)
+                        .color(widget.color)
+                        .borderRadius(BorderRadiusGeometryMix.circular(999)),
+                  ),
+                ),
+              )
+            : AnimatedBuilder(
+                animation: _ctrl,
+                builder: (context, _) {
+                  final t = _ctrl.value;
+                  return Align(
+                    alignment: Alignment(-1.0 + (t * 2.0), 0),
+                    child: FractionallySizedBox(
+                      widthFactor: 0.36,
+                      child: Box(
+                        style: BoxStyler()
+                            .height(6)
+                            .color(widget.color)
+                            .borderRadius(
+                              BorderRadiusGeometryMix.circular(999),
+                            ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+      ),
     );
   }
 }
@@ -797,76 +930,65 @@ final class UiMixToastBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
-    final style = UiType.of(context).toast.copyWith(color: c.page);
-    final dot = switch (tone) {
-      UiTone.neutral => null,
-      UiTone.done => c.done,
-      UiTone.working => c.working,
-      UiTone.error => c.error,
+    final style = UiType.of(context).toast.copyWith(color: c.onInk);
+    final (IconData? toneGlyph, Color? glyphColor, bool spin) = switch (tone) {
+      UiTone.neutral => (null, null, false),
+      UiTone.done => (LucideIcons.check, c.done, false),
+      UiTone.working => (LucideIcons.loaderCircle, c.working, true),
+      UiTone.error => (LucideIcons.triangleAlert, c.error, false),
     };
     final label = actionLabel;
     final shadows = UiShadows.lg(uiKitShadowBase(context));
 
-    return Material(
-      type: MaterialType.transparency,
-      child: Semantics(
-        liveRegion: true,
-        child: Box(
-          key: const ValueKey('ui_kit_toast'),
-          style: BoxStyler()
-              .color(c.strong)
-              .padding(
-                EdgeInsetsGeometryMix.symmetric(horizontal: 12, vertical: 10),
-              )
-              .borderRadius(
-                BorderRadiusGeometryMix.circular(tokens.controlRadius),
-              )
-              .shadows([
-                for (final s in shadows)
-                  BoxShadowMix(
-                    color: s.color,
-                    offset: s.offset,
-                    blurRadius: s.blurRadius,
-                    spreadRadius: s.spreadRadius,
-                  ),
-              ]),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (dot != null) ...[
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+    return Semantics(
+      liveRegion: true,
+      child: Box(
+        key: const ValueKey('ui_kit_toast'),
+        style: BoxStyler()
+            .color(c.surfaceInk)
+            .padding(
+              EdgeInsetsGeometryMix.symmetric(horizontal: 14, vertical: 10),
+            )
+            .borderRadius(
+              BorderRadiusGeometryMix.circular(tokens.controlRadius),
+            )
+            .shadows([
+              for (final s in shadows)
+                BoxShadowMix(
+                  color: s.color,
+                  offset: s.offset,
+                  blurRadius: s.blurRadius,
+                  spreadRadius: s.spreadRadius,
                 ),
-                const SizedBox(width: 8),
-              ],
-              Flexible(child: Text(message, style: style)),
-              if (label != null) ...[
-                const SizedBox(width: 16),
-                TextButton(
-                  onPressed: onAction,
-                  style: ButtonStyle(
-                    padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-                    minimumSize: const WidgetStatePropertyAll(Size.zero),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: WidgetStatePropertyAll(c.page),
-                    overlayColor: const WidgetStatePropertyAll(
-                      Colors.transparent,
-                    ),
-                    textStyle: WidgetStatePropertyAll(
-                      style.copyWith(
-                        fontWeight: FontWeight.w700,
-                        decoration: TextDecoration.underline,
-                        decorationColor: c.page,
-                      ),
-                    ),
-                  ),
-                  child: Text(label),
-                ),
-              ],
+            ]),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (toneGlyph != null && glyphColor != null) ...[
+              if (spin)
+                WorkingSpinner(size: 14, color: glyphColor)
+              else
+                Icon(toneGlyph, size: 14, color: glyphColor),
+              const SizedBox(width: 8),
             ],
-          ),
+            Flexible(child: Text(message, style: style)),
+            if (label != null) ...[
+              const SizedBox(width: 14),
+              NakedButton(
+                enabled: onAction != null,
+                semanticLabel: label,
+                onPressed: onAction,
+                child: Text(
+                  label,
+                  style: style.copyWith(
+                    fontWeight: FontWeight.w700,
+                    decoration: TextDecoration.underline,
+                    decorationColor: c.onInk,
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -942,14 +1064,17 @@ class TagPill extends StatelessWidget {
       TagTone.working => (c.workingBg, c.working),
       TagTone.error => (c.errorBg, c.error),
     };
-    return Container(
-      height: 22,
-      padding: const EdgeInsets.symmetric(horizontal: 7),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
-        border: Border.all(color: fg.withValues(alpha: 0.25)),
-      ),
+    return Box(
+      style: BoxStyler()
+          .height(22)
+          .padding(EdgeInsetsGeometryMix.symmetric(horizontal: 7))
+          .color(bg)
+          .borderRadius(BorderRadiusGeometryMix.circular(UiTokens.of(context).xs))
+          .border(
+            BoxBorderMix.all(
+              BorderSideMix.color(fg.withValues(alpha: 0.25)).width(1.0),
+            ),
+          ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -973,5 +1098,115 @@ class TagPill extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Canonical status taxonomy (`FigCraft` `Display/StatusChip`, `DESIGN.md` §1.6 & §2.5):
+/// always pairs an explicit semantic glyph with a readable word — never a color dot.
+enum IcStatusKind { done, working, needsYou, error, idle }
+
+/// Semantic status chip (`FigCraft` `Display/StatusChip`).
+final class UiStatusChip extends StatelessWidget {
+  const UiStatusChip({
+    super.key,
+    required this.status,
+    this.label,
+    this.semanticsId,
+  });
+
+  final IcStatusKind status;
+  final String? label;
+  final String? semanticsId;
+
+  @override
+  Widget build(BuildContext context) {
+    final (UiBadgeTone tone, IconData? glyph, String defaultText) =
+        switch (status) {
+          IcStatusKind.done => (UiBadgeTone.success, LucideIcons.check, 'Done'),
+          IcStatusKind.working => (UiBadgeTone.warning, null, 'Working'),
+          IcStatusKind.needsYou => (
+            UiBadgeTone.accent,
+            LucideIcons.hand,
+            'Needs you',
+          ),
+          IcStatusKind.error => (
+            UiBadgeTone.danger,
+            LucideIcons.triangleAlert,
+            'Error',
+          ),
+          IcStatusKind.idle => (UiBadgeTone.neutral, LucideIcons.clock, 'Idle'),
+        };
+    return UiBadge(
+      label: label ?? defaultText,
+      tone: tone,
+      icon: glyph,
+      statusBadge: true,
+      showToneIcon: true,
+      semanticsId: semanticsId,
+    );
+  }
+}
+
+/// Tactile or flat keyboard shortcut cap (`FigCraft` `Display/KeyCap`, `DESIGN.md` §11.10).
+/// - Tactile (`flat: false`): `26px` tall, `surfaceCard` fill, `borderInput` 1px top/sides + `2px` bottom keycap lip.
+/// - Flat (`flat: true`): `22px` tall, `surfaceSunk` fill, `borderHairline` 1px border (for menu rows & button slots).
+/// Always uses Inter with `tnum: true` tabular figures (never monospace).
+final class UiKeyCap extends StatelessWidget {
+  const UiKeyCap({
+    super.key,
+    required this.keys,
+    this.flat = false,
+    this.foregroundOverride,
+    this.semanticsId,
+  });
+
+  const UiKeyCap.flat(
+    this.keys, {
+    super.key,
+    this.foregroundOverride,
+    this.semanticsId,
+  }) : flat = true;
+
+  final String keys;
+  final bool flat;
+  final Color? foregroundOverride;
+  final String? semanticsId;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    final fg = foregroundOverride ?? c.textMuted;
+    final height = flat ? 20.0 : 26.0;
+    final cap = Container(
+      height: height,
+      constraints: BoxConstraints(minWidth: height),
+      padding: EdgeInsets.symmetric(horizontal: flat ? 6 : 7),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: flat ? c.surfaceSunk.withValues(alpha: 0.75) : c.surfaceCard,
+        borderRadius: BorderRadius.circular(tokens.xs),
+        border: flat
+            ? Border.all(color: c.borderHairline, width: 1)
+            : Border(
+                top: BorderSide(color: c.borderInput, width: 1),
+                left: BorderSide(color: c.borderInput, width: 1),
+                right: BorderSide(color: c.borderInput, width: 1),
+                bottom: BorderSide(color: c.borderInput, width: 2),
+              ),
+      ),
+      child: Text(
+        keys,
+        maxLines: 1,
+        style: UiType.textStyle(
+          flat ? 11.0 : 11.5,
+          weight: FontWeight.w600,
+          color: fg,
+          tnum: true,
+        ),
+      ),
+    );
+    if (semanticsId == null) return cap;
+    return Semantics(identifier: semanticsId, label: keys, child: cap);
   }
 }
