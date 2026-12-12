@@ -1,255 +1,226 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 480" width="100%" height="auto" role="img" aria-label="IntoChat OS x RelateDB Animated Connected Memory Architecture">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 448" width="100%" height="auto" role="img" aria-label="IntoChat x RelateDB Connected Voice-to-Voice Memory Architecture">
   <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="bgD" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#070B19"/>
       <stop offset="50%" stop-color="#0B132B"/>
       <stop offset="100%" stop-color="#080D1E"/>
     </linearGradient>
-    <linearGradient id="relateBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="relateBorderD" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#38BDF8"/>
       <stop offset="50%" stop-color="#818CF8"/>
       <stop offset="100%" stop-color="#34D399"/>
     </linearGradient>
-    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
-      <stop offset="65%" stop-color="#6366F1" stop-opacity="0.07"/>
+    <radialGradient id="coreGlowD" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.20"/>
+      <stop offset="65%" stop-color="#6366F1" stop-opacity="0.06"/>
       <stop offset="100%" stop-color="#0B132B" stop-opacity="0"/>
     </radialGradient>
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+    <filter id="glowD" x="-35%" y="-35%" width="170%" height="170%">
       <feGaussianBlur stdDeviation="4" result="blur"/>
       <feComposite in="SourceGraphic" in2="blur" operator="over"/>
     </filter>
-    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" stroke-opacity="0.55"/>
+    <pattern id="gridD" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" stroke-opacity="0.48"/>
     </pattern>
 
-    <!-- Motion paths for glowing data pulses -->
-    <path id="pIn1" d="M 270 132 C 330 132, 345 190, 412 205" fill="none"/>
-    <path id="pIn2" d="M 270 250 C 330 250, 355 250, 412 250" fill="none"/>
-    <path id="pIn3" d="M 270 368 C 330 368, 345 310, 412 295" fill="none"/>
-    <path id="pOut1" d="M 748 205 C 800 205, 810 158, 855 158" fill="none"/>
-    <path id="pOut2" d="M 748 265 C 800 265, 810 278, 855 278" fill="none"/>
-    <path id="pOut3" d="M 748 325 C 800 325, 810 386, 855 386" fill="none"/>
+    <!-- Ingestion & Recall Motion Paths -->
+    <path id="pIn1D" d="M 272 134 C 318 134, 332 184, 366 196" fill="none"/>
+    <path id="pIn2D" d="M 272 246 C 318 246, 332 246, 366 246" fill="none"/>
+    <path id="pIn3D" d="M 272 358 C 318 358, 332 308, 366 296" fill="none"/>
+    <path id="pOut1D" d="M 806 218 C 845 210, 856 168, 888 168" fill="none"/>
+    <path id="pOut2D" d="M 806 274 C 845 282, 856 320, 888 320" fill="none"/>
   </defs>
 
   <style>
     .font { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, 'Cascadia Code', Consolas, monospace; }
-    .flow-line { stroke-dasharray: 6 6; animation: dash 16s linear infinite; }
-    .graph-edge { stroke-dasharray: 4 4; animation: dash 12s linear infinite; }
-    .node-pulse { animation: breathe 3.6s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
-    .node-pulse-delay { animation: breathe 3.6s ease-in-out 1.8s infinite; transform-origin: center; transform-box: fill-box; }
-    .wave1 { animation: wave 1.3s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
-    .wave2 { animation: wave 1.3s ease-in-out 0.25s infinite; transform-origin: center; transform-box: fill-box; }
-    .wave3 { animation: wave 1.3s ease-in-out 0.5s infinite; transform-origin: center; transform-box: fill-box; }
-    @keyframes dash { to { stroke-dashoffset: -120; } }
-    @keyframes breathe { 0%, 100% { opacity: 0.88; } 50% { opacity: 1; } }
-    @keyframes wave { 0%, 100% { transform: scaleY(0.45); } 50% { transform: scaleY(1.25); } }
+    .flow-line { stroke-dasharray: 6 6; animation: dashD 15s linear infinite; }
+    .graph-edge { stroke-dasharray: 4 4; animation: dashD 12s linear infinite; }
+    .node-pulse { animation: breatheD 3.6s ease-in-out infinite; }
+    .node-pulse-delay { animation: breatheD 3.6s ease-in-out 1.8s infinite; }
+    .wave1 { animation: waveD 1.25s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+    .wave2 { animation: waveD 1.25s ease-in-out 0.25s infinite; transform-origin: center; transform-box: fill-box; }
+    .wave3 { animation: waveD 1.25s ease-in-out 0.5s infinite; transform-origin: center; transform-box: fill-box; }
+    @keyframes dashD { to { stroke-dashoffset: -120; } }
+    @keyframes breatheD { 0%, 100% { opacity: 0.9; } 50% { opacity: 1; } }
+    @keyframes waveD { 0%, 100% { transform: scaleY(0.45); } 50% { transform: scaleY(1.25); } }
   </style>
 
   <!-- Canvas Background -->
-  <rect width="1120" height="480" rx="18" fill="url(#bgGrad)"/>
-  <rect width="1120" height="480" rx="18" fill="url(#grid)"/>
-  <rect x="1" y="1" width="1118" height="478" rx="17" fill="none" stroke="#1E293B" stroke-width="1.5"/>
+  <rect width="1160" height="448" rx="18" fill="url(#bgD)"/>
+  <rect width="1160" height="448" rx="18" fill="url(#gridD)"/>
+  <rect x="1" y="1" width="1158" height="446" rx="17" fill="none" stroke="#1E293B" stroke-width="1.5"/>
 
-  <!-- Top Header Banner -->
-  <text x="36" y="42" class="font" font-size="19" font-weight="700" fill="#F8FAFC">IntoChat OS  ×  RelateDB — Sovereign Voice-to-Voice Connected Memory</text>
-  <rect x="852" y="21" width="234" height="28" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="1.2"/>
-  <circle cx="870" cy="35" r="4.5" fill="#34D399">
+  <!-- Top Header -->
+  <text x="34" y="42" class="font" font-size="19" font-weight="700" fill="#F8FAFC">IntoChat  ×  RelateDB — Connected Voice-to-Voice Workplace Memory</text>
+  <rect x="904" y="21" width="222" height="28" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="1.2"/>
+  <circle cx="923" cy="35" r="4.5" fill="#34D399">
     <animate attributeName="opacity" values="1;0.3;1" dur="1.8s" repeatCount="indefinite"/>
   </circle>
-  <text x="883" y="39" class="mono" font-size="11.5" font-weight="600" fill="#E2E8F0">Cypher 25 · &lt; 2 ms in-process</text>
+  <text x="937" y="39" class="mono" font-size="11.5" font-weight="600" fill="#E2E8F0">Cypher 25 · &lt; 2 ms</text>
 
-  <!-- ==================== LEFT COLUMN: INGESTION SOURCES ==================== -->
-  <text x="36" y="80" class="mono" font-size="11" font-weight="700" fill="#94A3B8" letter-spacing="1.2">1 · WORKPLACE SOURCES</text>
+  <!-- ==================== 1. LEFT: CLEAR SOURCES ==================== -->
+  <text x="34" y="80" class="mono" font-size="11" font-weight="700" fill="#94A3B8" letter-spacing="1.2">1 · YOUR MEETINGS</text>
 
-  <!-- Card 1: Google Calendar SQLite -->
-  <rect x="36" y="96" width="234" height="76" rx="12" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.3"/>
-  <circle cx="62" cy="124" r="12" fill="#0284C7" fill-opacity="0.25" stroke="#38BDF8" stroke-width="1.2"/>
-  <text x="57" y="128" class="mono" font-size="11" font-weight="700" fill="#38BDF8">C</text>
-  <text x="82" y="122" class="font" font-size="13.5" font-weight="700" fill="#F1F5F9">Google Calendar SQLite</text>
-  <text x="82" y="140" class="mono" font-size="11" fill="#38BDF8">1,075 meetings · 117 people</text>
-  <text x="82" y="157" class="font" font-size="10.5" fill="#94A3B8">Series, organizers &amp; attendees</text>
+  <!-- Google Calendar -->
+  <rect x="34" y="96" width="238" height="76" rx="12" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.3"/>
+  <text x="52" y="122" class="font" font-size="14" font-weight="700" fill="#F8FAFC">Google Calendar</text>
+  <text x="52" y="142" class="mono" font-size="11.5" fill="#38BDF8">1,075 meetings · 117 people</text>
+  <text x="52" y="159" class="font" font-size="11" fill="#94A3B8">SQLite export (who &amp; when)</text>
 
-  <!-- Card 2: Plaud AI Voice SQLite -->
-  <rect x="36" y="212" width="234" height="76" rx="12" fill="#0F172A" stroke="#818CF8" stroke-opacity="0.6" stroke-width="1.3"/>
-  <circle cx="62" cy="240" r="12" fill="#4F46E5" fill-opacity="0.25" stroke="#818CF8" stroke-width="1.2"/>
-  <text x="57" y="244" class="mono" font-size="11" font-weight="700" fill="#A5B4FC">P</text>
-  <text x="82" y="238" class="font" font-size="13.5" font-weight="700" fill="#F1F5F9">Plaud AI Voice SQLite</text>
-  <text x="82" y="256" class="mono" font-size="11" fill="#A5B4FC">794 recordings · 448.6 hrs</text>
-  <text x="82" y="273" class="font" font-size="10.5" fill="#94A3B8">90,319 diarized speaker turns</text>
+  <!-- AI Voice Recorder (Plaud) -->
+  <rect x="34" y="208" width="238" height="76" rx="12" fill="#0F172A" stroke="#818CF8" stroke-opacity="0.6" stroke-width="1.3"/>
+  <text x="52" y="234" class="font" font-size="14" font-weight="700" fill="#F8FAFC">AI Voice Recorder (Plaud)</text>
+  <text x="52" y="254" class="mono" font-size="11.5" fill="#A5B4FC">794 recordings · 448.6 hrs</text>
+  <text x="52" y="271" class="font" font-size="11" fill="#94A3B8">Wearable mic transcripts (SQLite)</text>
 
-  <!-- Card 3: Live Voice & Chat Episodes -->
-  <rect x="36" y="328" width="234" height="76" rx="12" fill="#0F172A" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.3"/>
-  <circle cx="62" cy="356" r="12" fill="#059669" fill-opacity="0.25" stroke="#34D399" stroke-width="1.2"/>
-  <text x="57" y="360" class="mono" font-size="11" font-weight="700" fill="#34D399">V</text>
-  <text x="82" y="354" class="font" font-size="13.5" font-weight="700" fill="#F1F5F9">Live Calls &amp; Chat Turns</text>
-  <text x="82" y="372" class="mono" font-size="11" fill="#34D399">Full-duplex WebSocket / LiveKit</text>
-  <text x="82" y="389" class="font" font-size="10.5" fill="#94A3B8">Owner trust &amp; live preferences</text>
+  <!-- Live IntoChat Calls -->
+  <rect x="34" y="320" width="238" height="76" rx="12" fill="#0F172A" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.3"/>
+  <text x="52" y="346" class="font" font-size="14" font-weight="700" fill="#F8FAFC">Live IntoChat Calls</text>
+  <text x="52" y="366" class="mono" font-size="11.5" fill="#34D399">1:1 &amp; group live transcripts</text>
+  <text x="52" y="383" class="font" font-size="11" fill="#94A3B8">Replaces ephemeral Google Meet</text>
 
-  <!-- ==================== FLOW LINES: SOURCES -> RELATE ==================== -->
-  <path d="M 270 132 C 330 132, 345 190, 412 205" fill="none" stroke="#38BDF8" stroke-width="1.6" stroke-opacity="0.55" class="flow-line"/>
-  <path d="M 270 250 C 330 250, 355 250, 412 250" fill="none" stroke="#818CF8" stroke-width="1.6" stroke-opacity="0.55" class="flow-line"/>
-  <path d="M 270 368 C 330 368, 345 310, 412 295" fill="none" stroke="#34D399" stroke-width="1.6" stroke-opacity="0.55" class="flow-line"/>
+  <!-- Ingestion Flow Lines + Animated Pulses -->
+  <path d="M 272 134 C 318 134, 332 184, 366 196" fill="none" stroke="#38BDF8" stroke-width="1.6" stroke-opacity="0.55" class="flow-line"/>
+  <path d="M 272 246 C 318 246, 332 246, 366 246" fill="none" stroke="#818CF8" stroke-width="1.6" stroke-opacity="0.55" class="flow-line"/>
+  <path d="M 272 358 C 318 358, 332 308, 366 296" fill="none" stroke="#34D399" stroke-width="1.6" stroke-opacity="0.55" class="flow-line"/>
 
-  <rect x="295" y="238" width="94" height="22" rx="6" fill="#0B132B" stroke="#475569" stroke-width="1"/>
-  <text x="303" y="253" class="mono" font-size="10" fill="#CBD5E1">UNWIND MERGE</text>
+  <circle r="4.2" fill="#38BDF8" filter="url(#glowD)"><animateMotion dur="2.5s" repeatCount="indefinite"><mpath href="#pIn1D"/></animateMotion></circle>
+  <circle r="4.2" fill="#A5B4FC" filter="url(#glowD)"><animateMotion dur="2.1s" begin="0.5s" repeatCount="indefinite"><mpath href="#pIn2D"/></animateMotion></circle>
+  <circle r="4.2" fill="#34D399" filter="url(#glowD)"><animateMotion dur="2.7s" begin="1.0s" repeatCount="indefinite"><mpath href="#pIn3D"/></animateMotion></circle>
 
-  <!-- Animated pulses along Ingestion Paths -->
-  <circle r="4.2" fill="#38BDF8" filter="url(#glow)">
-    <animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#pIn1"/></animateMotion>
-  </circle>
-  <circle r="4.2" fill="#A5B4FC" filter="url(#glow)">
-    <animateMotion dur="2.2s" begin="0.5s" repeatCount="indefinite"><mpath href="#pIn2"/></animateMotion>
-  </circle>
-  <circle r="4.2" fill="#34D399" filter="url(#glow)">
-    <animateMotion dur="2.8s" begin="1.0s" repeatCount="indefinite"><mpath href="#pIn3"/></animateMotion>
-  </circle>
+  <!-- ==================== 2. CENTER: SPACIOUS REAL RELATE GRAPH ==================== -->
+  <circle cx="586" cy="256" r="205" fill="url(#coreGlowD)"/>
+  <text x="366" y="80" class="mono" font-size="11" font-weight="700" fill="#38BDF8" letter-spacing="1.2">2 · EMBEDDED RELATEDB (SINGLE FILE: relate.rl)</text>
 
-  <!-- ==================== CENTER: EMBEDDED RELATEDB CORE ==================== -->
-  <circle cx="580" cy="256" r="185" fill="url(#coreGlow)"/>
-  <text x="412" y="80" class="mono" font-size="11" font-weight="700" fill="#38BDF8" letter-spacing="1.2">2 · EMBEDDED RELATEDB (SINGLE FILE: relate.rl)</text>
+  <!-- Wide 440px Graph Container so ZERO labels collide! -->
+  <rect x="366" y="94" width="440" height="334" rx="16" fill="#0B1124" fill-opacity="0.94" stroke="url(#relateBorderD)" stroke-width="2"/>
 
-  <rect x="412" y="94" width="336" height="332" rx="16" fill="#0B1124" fill-opacity="0.92" stroke="url(#relateBorder)" stroke-width="2"/>
+  <text x="388" y="118" class="font" font-size="12.5" font-weight="700" fill="#E2E8F0">1 Private File per User  ·  Local Disk + Azure Blob Backup</text>
+  <line x1="386" y1="132" x2="786" y2="132" stroke="#1E293B" stroke-width="1"/>
 
-  <!-- Sub-header inside Relate box -->
-  <text x="430" y="118" class="mono" font-size="11" font-weight="700" fill="#E2E8F0">Ambystech.Relate · 1 Store / Sovereign Brain</text>
-  <text x="430" y="134" class="font" font-size="10.5" fill="#94A3B8">Local SSD mmap + 30s ETag Azure Blob Checkpoints</text>
-  <line x1="428" y1="145" x2="732" y2="145" stroke="#1E293B" stroke-width="1"/>
+  <!-- Graph Edges (generous spacing: X = 434, 586, 742; Y = 176, 272, 344, 396) -->
+  <!-- :Person (434,186) -> :Meeting (586,174) -->
+  <line x1="464" y1="184" x2="554" y2="176" stroke="#38BDF8" stroke-width="1.6" stroke-opacity="0.72" class="graph-edge"/>
+  <!-- :Person (434,186) -> :Recording (586,272) -->
+  <line x1="460" y1="200" x2="556" y2="258" stroke="#818CF8" stroke-width="1.5" stroke-opacity="0.6" class="graph-edge"/>
+  <!-- :Recording (586,272) -> :Meeting (586,174) -->
+  <line x1="586" y1="242" x2="586" y2="204" stroke="#F59E0B" stroke-width="2.2" stroke-opacity="0.9"/>
+  <!-- :Meeting (586,174) -> :Series (742,174) -->
+  <line x1="618" y1="174" x2="715" y2="174" stroke="#38BDF8" stroke-width="1.5" stroke-opacity="0.6"/>
+  <!-- :Recording (586,272) -> :Topic (742,256) -->
+  <line x1="618" y1="269" x2="714" y2="259" stroke="#A855F7" stroke-width="1.6" stroke-opacity="0.75" class="graph-edge"/>
+  <!-- :Recording (586,272) -> :Action (742,340) -->
+  <line x1="615" y1="285" x2="715" y2="328" stroke="#34D399" stroke-width="1.6" stroke-opacity="0.75" class="graph-edge"/>
+  <!-- :Person (434,186) -> :Episode (434,334) -->
+  <line x1="434" y1="216" x2="434" y2="306" stroke="#34D399" stroke-width="1.5" stroke-opacity="0.6"/>
+  <!-- :Episode (434,334) -> :Decision (568,342) -->
+  <line x1="462" y1="335" x2="540" y2="340" stroke="#2DD4BF" stroke-width="1.6" stroke-opacity="0.72"/>
+  <!-- :Preference v2 -> :SUPERSEDES -> :Pref v1 -->
+  <line x1="504" y1="396" x2="660" y2="396" stroke="#F43F5E" stroke-width="1.8" stroke-dasharray="5 3" class="graph-edge"/>
 
-  <!-- Graph Ontology Edges -->
-  <!-- Person <-> Meeting -->
-  <line x1="482" y1="194" x2="578" y2="184" stroke="#38BDF8" stroke-width="1.6" stroke-opacity="0.7" class="graph-edge"/>
-  <!-- Person <-> Recording -->
-  <line x1="482" y1="194" x2="578" y2="256" stroke="#818CF8" stroke-width="1.5" stroke-opacity="0.65" class="graph-edge"/>
-  <!-- Recording -> Meeting (±10 min) -->
-  <line x1="578" y1="256" x2="578" y2="184" stroke="#F59E0B" stroke-width="2" stroke-opacity="0.85"/>
-  <!-- Meeting -> Series -->
-  <line x1="578" y1="184" x2="682" y2="184" stroke="#38BDF8" stroke-width="1.4" stroke-opacity="0.6"/>
-  <!-- Recording -> Topic -->
-  <line x1="578" y1="256" x2="682" y2="246" stroke="#A855F7" stroke-width="1.5" stroke-opacity="0.7" class="graph-edge"/>
-  <!-- Recording -> ActionItem -->
-  <line x1="578" y1="256" x2="682" y2="314" stroke="#34D399" stroke-width="1.5" stroke-opacity="0.7" class="graph-edge"/>
-  <!-- Person -> Episode -->
-  <line x1="482" y1="194" x2="482" y2="314" stroke="#34D399" stroke-width="1.4" stroke-opacity="0.6"/>
-  <!-- Episode -> Decision -->
-  <line x1="482" y1="314" x2="578" y2="330" stroke="#34D399" stroke-width="1.5" stroke-opacity="0.7"/>
-  <!-- Preference -> Supersedes Old Preference -->
-  <line x1="505" y1="382" x2="645" y2="382" stroke="#F43F5E" stroke-width="1.8" stroke-dasharray="5 3" class="graph-edge"/>
+  <!-- Pill-backed & Cleanly Centered Relationship Labels (Zero Overlap!) -->
+  <text x="509" y="169" text-anchor="middle" class="mono" font-size="8.5" font-weight="600" fill="#7DD3FC">:ATTENDED</text>
+  <text x="666" y="166" text-anchor="middle" class="mono" font-size="8.5" fill="#94A3B8">:INSTANCE_OF</text>
 
-  <!-- Edge Relationship Labels -->
-  <text x="530" y="174" text-anchor="middle" class="mono" font-size="8" fill="#7DD3FC">:ATTENDED</text>
-  <rect x="537" y="211" width="82" height="15" rx="4" fill="#1E1B4B" stroke="#F59E0B" stroke-width="0.9"/>
-  <text x="578" y="222" text-anchor="middle" class="mono" font-size="8" font-weight="700" fill="#FCD34D">:RECORDING_OF</text>
-  <text x="631" y="174" text-anchor="middle" class="mono" font-size="8" fill="#94A3B8">:INSTANCE_OF</text>
-  <text x="630" y="236" text-anchor="middle" class="mono" font-size="8" fill="#D8B4FE">:COVERS_TOPIC</text>
-  <text x="630" y="303" text-anchor="middle" class="mono" font-size="8" fill="#6EE7B7">:PRODUCED_ACTION</text>
-  <text x="581" y="373" text-anchor="middle" class="mono" font-size="8" font-weight="700" fill="#FDA4AF">:SUPERSEDES</text>
+  <!-- Highlighted :RECORDING_OF badge centered cleanly between Meeting (bottom 204) & Recording (top 242) -->
+  <rect x="539" y="214" width="94" height="17" rx="5" fill="#1E1B4B" stroke="#F59E0B" stroke-width="1"/>
+  <text x="586" y="226" text-anchor="middle" class="mono" font-size="8.5" font-weight="700" fill="#FCD34D">:RECORDING_OF</text>
 
-  <!-- Graph Ontology Nodes -->
+  <!-- :COVERS_TOPIC centered above purple line -->
+  <text x="666" y="253" text-anchor="middle" class="mono" font-size="8.5" font-weight="600" fill="#D8B4FE">:COVERS_TOPIC</text>
+
+  <!-- :PRODUCED_ACTION placed cleanly along lower green diagonal with dark pill backing -->
+  <rect x="618" y="298" width="94" height="15" rx="4" fill="#0B1124" fill-opacity="0.9"/>
+  <text x="665" y="309" text-anchor="middle" class="mono" font-size="8.2" font-weight="600" fill="#6EE7B7">:PRODUCED_ACTION</text>
+
+  <!-- :SUPERSEDES centered cleanly above red lineage arrow -->
+  <text x="582" y="388" text-anchor="middle" class="mono" font-size="8.5" font-weight="700" fill="#FDA4AF">:SUPERSEDES</text>
+
+  <!-- Graph Ontology Nodes (Bigger radii so every label fits comfortably inside!) -->
   <!-- :Person -->
   <g class="node-pulse">
-    <circle cx="482" cy="194" r="24" fill="#0C4A6E" stroke="#38BDF8" stroke-width="2"/>
-    <text x="482" y="192" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#F8FAFC">:Person</text>
-    <text x="482" y="204" text-anchor="middle" class="mono" font-size="8.5" fill="#7DD3FC">267</text>
+    <circle cx="434" cy="186" r="29" fill="#0C4A6E" stroke="#38BDF8" stroke-width="2"/>
+    <text x="434" y="183" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#F8FAFC">:Person</text>
+    <text x="434" y="197" text-anchor="middle" class="mono" font-size="9.5" fill="#7DD3FC">267</text>
   </g>
 
   <!-- :Meeting -->
   <g class="node-pulse-delay">
-    <circle cx="578" cy="184" r="26" fill="#1E3A8A" stroke="#60A5FA" stroke-width="2.2"/>
-    <text x="578" y="182" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#F8FAFC">:Meeting</text>
-    <text x="578" y="194" text-anchor="middle" class="mono" font-size="8.5" fill="#93C5FD">1,075</text>
+    <circle cx="586" cy="174" r="31" fill="#1E3A8A" stroke="#60A5FA" stroke-width="2.2"/>
+    <text x="586" y="171" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#F8FAFC">:Meeting</text>
+    <text x="586" y="186" text-anchor="middle" class="mono" font-size="9.5" fill="#93C5FD">1,075</text>
   </g>
 
   <!-- :Series -->
   <g>
-    <circle cx="682" cy="184" r="21" fill="#0F172A" stroke="#64748B" stroke-width="1.6"/>
-    <text x="682" y="182" text-anchor="middle" class="mono" font-size="8.5" font-weight="700" fill="#E2E8F0">:Series</text>
-    <text x="682" y="193" text-anchor="middle" class="mono" font-size="8" fill="#94A3B8">cal</text>
+    <circle cx="742" cy="174" r="26" fill="#0F172A" stroke="#64748B" stroke-width="1.6"/>
+    <text x="742" y="172" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#E2E8F0">:Series</text>
+    <text x="742" y="185" text-anchor="middle" class="mono" font-size="8.5" fill="#94A3B8">cal</text>
   </g>
 
   <!-- :Recording -->
   <g class="node-pulse">
-    <circle cx="578" cy="256" r="26" fill="#312E81" stroke="#818CF8" stroke-width="2.2"/>
-    <text x="578" y="254" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#F8FAFC">:Recording</text>
-    <text x="578" y="266" text-anchor="middle" class="mono" font-size="8.5" fill="#C7D2FE">794</text>
+    <circle cx="586" cy="272" r="31" fill="#312E81" stroke="#818CF8" stroke-width="2.2"/>
+    <text x="586" y="269" text-anchor="middle" class="mono" font-size="9.8" font-weight="700" fill="#F8FAFC">:Recording</text>
+    <text x="586" y="284" text-anchor="middle" class="mono" font-size="9.5" fill="#C7D2FE">794</text>
   </g>
 
   <!-- :Topic -->
   <g class="node-pulse-delay">
-    <circle cx="682" cy="246" r="23" fill="#3B0764" stroke="#C084FC" stroke-width="1.8"/>
-    <text x="682" y="244" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#F8FAFC">:Topic</text>
-    <text x="682" y="256" text-anchor="middle" class="mono" font-size="8.5" fill="#E9D5FF">7,233</text>
+    <circle cx="742" cy="256" r="28" fill="#3B0764" stroke="#C084FC" stroke-width="1.9"/>
+    <text x="742" y="253" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#F8FAFC">:Topic</text>
+    <text x="742" y="267" text-anchor="middle" class="mono" font-size="9.5" fill="#E9D5FF">7,233</text>
   </g>
 
-  <!-- :ActionItem -->
+  <!-- :Action -->
   <g class="node-pulse">
-    <circle cx="682" cy="314" r="24" fill="#064E3B" stroke="#34D399" stroke-width="1.8"/>
-    <text x="682" y="312" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#F8FAFC">:Action</text>
-    <text x="682" y="324" text-anchor="middle" class="mono" font-size="8.5" fill="#6EE7B7">5,408</text>
+    <circle cx="742" cy="340" r="28" fill="#064E3B" stroke="#34D399" stroke-width="1.9"/>
+    <text x="742" y="337" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#F8FAFC">:Action</text>
+    <text x="742" y="351" text-anchor="middle" class="mono" font-size="9.5" fill="#6EE7B7">5,408</text>
   </g>
 
   <!-- :Episode -->
   <g>
-    <circle cx="482" cy="314" r="22" fill="#064E3B" stroke="#10B981" stroke-width="1.6"/>
-    <text x="482" y="312" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#F8FAFC">:Episode</text>
-    <text x="482" y="324" text-anchor="middle" class="mono" font-size="8" fill="#6EE7B7">calls</text>
+    <circle cx="434" cy="334" r="27" fill="#064E3B" stroke="#10B981" stroke-width="1.7"/>
+    <text x="434" y="331" text-anchor="middle" class="mono" font-size="9.8" font-weight="700" fill="#F8FAFC">:Episode</text>
+    <text x="434" y="345" text-anchor="middle" class="mono" font-size="8.5" fill="#6EE7B7">calls</text>
   </g>
 
-  <!-- :Decision -->
+  <!-- :Decision (widened from r=21 to r=27 so ":Decision" fits with room to spare!) -->
   <g>
-    <circle cx="578" cy="330" r="21" fill="#134E4A" stroke="#2DD4BF" stroke-width="1.6"/>
-    <text x="578" y="333" text-anchor="middle" class="mono" font-size="8.5" font-weight="700" fill="#CCFBF1">:Decision</text>
+    <circle cx="568" cy="342" r="27" fill="#134E4A" stroke="#2DD4BF" stroke-width="1.7"/>
+    <text x="568" y="345" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#CCFBF1">:Decision</text>
   </g>
 
-  <!-- :Preference (active) -->
-  <rect x="440" y="368" width="90" height="28" rx="14" fill="#4C0519" stroke="#FB7185" stroke-width="1.6"/>
-  <text x="485" y="386" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#FFE4E6">:Preference v2</text>
+  <!-- :Preference lineage -->
+  <rect x="396" y="382" width="108" height="28" rx="14" fill="#4C0519" stroke="#FB7185" stroke-width="1.6"/>
+  <text x="450" y="400" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#FFE4E6">:Preference v2</text>
 
-  <!-- :Preference (old) -->
-  <rect x="632" y="368" width="84" height="28" rx="14" fill="#0F172A" stroke="#64748B" stroke-width="1.2" stroke-dasharray="3 2"/>
-  <text x="674" y="386" text-anchor="middle" class="mono" font-size="8.5" fill="#94A3B8">:Pref v1 (old)</text>
+  <rect x="660" y="382" width="104" height="28" rx="14" fill="#0F172A" stroke="#64748B" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="712" y="400" text-anchor="middle" class="mono" font-size="9" fill="#94A3B8">:Pref v1 (old)</text>
 
-  <!-- ==================== FLOW LINES: RELATE -> AGENT EXPERIENCES ==================== -->
-  <path d="M 748 205 C 800 205, 810 158, 855 158" fill="none" stroke="#34D399" stroke-width="1.6" stroke-opacity="0.6" class="flow-line"/>
-  <path d="M 748 265 C 800 265, 810 278, 855 278" fill="none" stroke="#38BDF8" stroke-width="1.6" stroke-opacity="0.6" class="flow-line"/>
-  <path d="M 748 325 C 800 325, 810 386, 855 386" fill="none" stroke="#F59E0B" stroke-width="1.6" stroke-opacity="0.6" class="flow-line"/>
+  <!-- ==================== 3. RIGHT: 2 CLEAN OUTCOME CARDS (LIKE OPTION A) ==================== -->
+  <path d="M 806 218 C 845 210, 856 168, 888 168" fill="none" stroke="#34D399" stroke-width="1.7" stroke-opacity="0.6" class="flow-line"/>
+  <path d="M 806 274 C 845 282, 856 320, 888 320" fill="none" stroke="#38BDF8" stroke-width="1.7" stroke-opacity="0.6" class="flow-line"/>
 
-  <circle r="4.2" fill="#34D399" filter="url(#glow)">
-    <animateMotion dur="2.1s" repeatCount="indefinite"><mpath href="#pOut1"/></animateMotion>
-  </circle>
-  <circle r="4.2" fill="#38BDF8" filter="url(#glow)">
-    <animateMotion dur="2.4s" begin="0.4s" repeatCount="indefinite"><mpath href="#pOut2"/></animateMotion>
-  </circle>
-  <circle r="4.2" fill="#FBBF24" filter="url(#glow)">
-    <animateMotion dur="2.7s" begin="0.9s" repeatCount="indefinite"><mpath href="#pOut3"/></animateMotion>
-  </circle>
+  <circle r="4.2" fill="#34D399" filter="url(#glowD)"><animateMotion dur="2.1s" repeatCount="indefinite"><mpath href="#pOut1D"/></animateMotion></circle>
+  <circle r="4.2" fill="#38BDF8" filter="url(#glowD)"><animateMotion dur="2.4s" begin="0.6s" repeatCount="indefinite"><mpath href="#pOut2D"/></animateMotion></circle>
 
-  <!-- ==================== RIGHT COLUMN: USER OUTCOMES ==================== -->
-  <text x="855" y="80" class="mono" font-size="11" font-weight="700" fill="#34D399" letter-spacing="1.2">3 · CONNECTED OUTCOMES</text>
+  <text x="888" y="80" class="mono" font-size="11" font-weight="700" fill="#34D399" letter-spacing="1.2">3 · INSTANT RECALL</text>
 
-  <!-- Outcome 1: Voice-to-Voice Memory -->
-  <rect x="855" y="114" width="231" height="88" rx="12" fill="#0F172A" stroke="#34D399" stroke-width="1.5"/>
-  <!-- Animated audio waveform bars -->
-  <rect x="873" y="136" width="4" height="18" rx="2" fill="#34D399" class="wave1"/>
-  <rect x="881" y="132" width="4" height="26" rx="2" fill="#34D399" class="wave2"/>
-  <rect x="889" y="138" width="4" height="14" rx="2" fill="#34D399" class="wave3"/>
-  <text x="903" y="146" class="font" font-size="13.5" font-weight="700" fill="#F8FAFC">Voice-to-Voice Recall</text>
-  <text x="873" y="168" class="font" font-size="11" fill="#CBD5E1">Talk live to Ino across 6 months</text>
-  <text x="873" y="185" class="font" font-size="10.5" fill="#6EE7B7">Zero re-explaining · Instant onboarding</text>
+  <!-- Voice-to-Voice Recall -->
+  <rect x="888" y="120" width="238" height="96" rx="14" fill="#0F172A" stroke="#34D399" stroke-width="1.6"/>
+  <rect x="908" y="143" width="4" height="18" rx="2" fill="#34D399" class="wave1"/>
+  <rect x="916" y="139" width="4" height="26" rx="2" fill="#34D399" class="wave2"/>
+  <rect x="924" y="145" width="4" height="14" rx="2" fill="#34D399" class="wave3"/>
+  <text x="938" y="157" class="font" font-size="14.5" font-weight="700" fill="#F8FAFC">Voice-to-Voice AI</text>
+  <text x="908" y="182" class="font" font-size="11.5" fill="#CBD5E1">Talk live to 6 months of work</text>
+  <text x="908" y="200" class="font" font-size="11" fill="#6EE7B7">Zero re-explaining context</text>
 
-  <!-- Outcome 2: 1-Prompt Deliverables -->
-  <rect x="855" y="234" width="231" height="86" rx="12" fill="#0F172A" stroke="#38BDF8" stroke-width="1.3"/>
-  <text x="873" y="260" class="font" font-size="13.5" font-weight="700" fill="#F8FAFC">1-Prompt Work Outputs</text>
-  <text x="873" y="280" class="font" font-size="11" fill="#CBD5E1">Go-live slide decks, status briefs</text>
-  <text x="873" y="297" class="font" font-size="10.5" fill="#7DD3FC">Accurate even on small/local LLMs</text>
-
-  <!-- Outcome 3: RelateDB Studio (/relate/) -->
-  <rect x="855" y="346" width="231" height="80" rx="12" fill="#0F172A" stroke="#F59E0B" stroke-opacity="0.7" stroke-width="1.3"/>
-  <text x="873" y="372" class="font" font-size="13.5" font-weight="700" fill="#F8FAFC">RelateDB Studio (/relate/)</text>
-  <text x="873" y="391" class="mono" font-size="10.5" fill="#FCD34D">EXPLAIN + Rollback Read Guard</text>
-  <text x="873" y="408" class="font" font-size="10.5" fill="#94A3B8">Interactive visual Cypher 25 explorer</text>
-
-  <!-- Footer Caption -->
-  <text x="560" y="458" text-anchor="middle" class="mono" font-size="10.5" fill="#64748B">Inspectable sample store: examples/relate/demo-memory.rl  ·  10-second verification: dotnet run examples/relate/inspect-demo.cs</text>
+  <!-- 1-Prompt Deliverables & Studio -->
+  <rect x="888" y="272" width="238" height="96" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.75" stroke-width="1.4"/>
+  <text x="908" y="304" class="font" font-size="14.5" font-weight="700" fill="#F8FAFC">1-Prompt Work Outputs</text>
+  <text x="908" y="328" class="font" font-size="11.5" fill="#CBD5E1">Go-live decks &amp; onboarding</text>
+  <text x="908" y="346" class="font" font-size="11" fill="#7DD3FC">+ Visual /relate/ Cypher Studio</text>
 </svg>
