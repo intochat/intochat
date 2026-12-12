@@ -99,9 +99,6 @@ final class UiAcrylicSurface extends StatelessWidget {
 /// Visual elevation tier for [UiMixSurface].
 enum UiMixSurfaceVariant { card, elevated, recessed }
 
-/// Alias for [UiMixSurface] (`FigCraft` `Card`).
-typedef UiCard = UiMixSurface;
-
 /// Option B `mix` Surface primitive driven by [UiMixTokens], [UiColors], and
 /// [UiTokens] for card, elevated, recessed, and glassmorphic containers.
 final class UiMixSurface extends StatelessWidget {

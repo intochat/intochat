@@ -43,6 +43,17 @@ public readonly partial struct ScreenControlKit
         => _mount(typeof(ISearchBoxControl), key, new SearchBoxProps(placeholder, value, enabled, automationName, onSearch));
 
     /// <summary>Mounts an <see cref="ITabStripControl"/> segmented/underline tab neuron.</summary>
+    [DesignComponent(
+        "Control/Segmented",
+        flutterSymbol: "UiSegmentedControl",
+        csharpSnippet: """ui.Tabs(key, items, selectedId: activeId, onSelect: onSelect)""",
+        flutterTemplate: """UiSegmentedControl(value: activeId, segments: items, onChanged: onSelect)""")]
+    [DesignComponent(
+        "Control/Tabs",
+        flutterSymbol: "UiMixTabs",
+        csharpSnippet: """ui.Tabs(key, tabs, selectedId: activeTabId)""",
+        flutterTemplate: """UiMixTabs(labels: labels, index: activeIndex, onChanged: onSelect)""",
+        CatalogKind = "tabStrip")]
     public NeuronRef Tabs(
         string key,
         IReadOnlyList<TabStripItem> items,
@@ -53,6 +64,17 @@ public readonly partial struct ScreenControlKit
         => _mount(typeof(ITabStripControl), key, new TabStripProps(items, enabled, automationName, selectedId, onSelect));
 
     /// <summary>Mounts an <see cref="IComboBoxControl"/> select dropdown neuron.</summary>
+    [DesignComponent(
+        "Control/Combobox",
+        flutterSymbol: "UiMixCombobox",
+        csharpSnippet: """ui.Select(key, header, options, selectedId: selectedId)""",
+        flutterTemplate: """UiMixCombobox(value: selected, items: items, onChanged: onSelect)""")]
+    [DesignComponent(
+        "Control/Select",
+        flutterSymbol: "UiMixSelect",
+        csharpSnippet: """ui.Select(key, header, options, selectedId: selectedId)""",
+        flutterTemplate: """UiMixSelect(value: selected, items: items, onChanged: onSelect)""",
+        CatalogKind = "comboBox")]
     public NeuronRef Select(
         string key,
         string header,
@@ -64,6 +86,12 @@ public readonly partial struct ScreenControlKit
         => _mount(typeof(IComboBoxControl), key, new ComboBoxProps(header, options, enabled, automationName, selectedId, onSelect));
 
     /// <summary>Mounts an <see cref="IListBoxControl"/> icon-rich navigation or catalog list neuron.</summary>
+    [DesignComponent(
+        "Control/Radio",
+        flutterSymbol: "UiMixRadio",
+        csharpSnippet: """ui.ListView(key, items, selectedId: selectedId, onSelect: onSelect)""",
+        flutterTemplate: """UiMixRadio(value: id, groupValue: current, onChanged: onSelect)""",
+        CatalogKind = "listBox")]
     public NeuronRef ListView(
         string key,
         IReadOnlyList<ListBoxItem> items,
@@ -76,6 +104,12 @@ public readonly partial struct ScreenControlKit
         => _mount(typeof(IListBoxControl), key, new ListBoxProps(items, selectionMode, enabled, automationName, selectedId, onSelect, showAppIcons));
 
     /// <summary>Mounts an <see cref="IToggleSwitchControl"/> neuron.</summary>
+    [DesignComponent(
+        "Control/Switch",
+        flutterSymbol: "UiMixToggle",
+        csharpSnippet: """ui.Toggle(key, label, isOn: isOn, locked: isLocked, lockedReason: reason)""",
+        flutterTemplate: """UiMixToggle(value: isOn, locked: isLocked, lockedReason: reason, onChanged: onToggle)""",
+        CatalogKind = "toggleSwitch")]
     public NeuronRef Toggle(
         string key,
         string label,
@@ -90,6 +124,12 @@ public readonly partial struct ScreenControlKit
         => _mount(typeof(IToggleSwitchControl), key, new ToggleSwitchProps(label, onContent, offContent, enabled, automationName, isOn, onChange, locked, lockedReason));
 
     /// <summary>Mounts an <see cref="ICheckBoxControl"/> neuron.</summary>
+    [DesignComponent(
+        "Control/Checkbox",
+        flutterSymbol: "UiMixCheckbox",
+        csharpSnippet: """ui.CheckBox(key, label, isOn: isChecked, onChange: onToggle)""",
+        flutterTemplate: """UiMixCheckbox(value: isChecked, onChanged: onToggle)""",
+        CatalogKind = "checkBox")]
     public NeuronRef CheckBox(
         string key,
         string label,

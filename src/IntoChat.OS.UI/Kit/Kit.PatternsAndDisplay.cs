@@ -43,10 +43,22 @@ public static partial class Kit
     };
 
     /// <summary>Alias for <see cref="StatusPill(StatusKind, string)"/> aligned with the UI Kit component catalogue.</summary>
+    [DesignComponent(
+        "Display/StatusChip",
+        flutterSymbol: "UiStatusChip",
+        csharpSnippet: """StatusChip(StatusKind.{Status}, label)""",
+        flutterTemplate: """UiStatusChip(status: IcStatusKind.{Status}, label: label)""",
+        CatalogKind = "tagPill")]
     public static TagPill StatusChip(StatusKind status, string label)
         => StatusPill(status, label);
 
     /// <summary>Tactile (26px) or flat (20px) keyboard shortcut keycap (<c>FigCraft</c> <c>Display/KeyCap</c>, <c>DESIGN.md</c> §11.10).</summary>
+    [DesignComponent(
+        "Display/KeyCap",
+        flutterSymbol: "UiKeyCap",
+        csharpSnippet: """KeyCap("⌘K", flat: {Style == 'Flat'})""",
+        flutterTemplate: """UiKeyCap(keys: "⌘K", flat: isFlat)""",
+        CatalogKind = "keyCap")]
     public static KeyCap KeyCap(string keys, bool flat = false)
         => new(keys ?? string.Empty, flat);
 
@@ -143,6 +155,12 @@ public static partial class Kit
 
     /// <summary>Creates a sidebar navigation item (forwards to <see cref="DigitalBrain.UI.Ui.NavItem"/>).</summary>
     [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+    [DesignComponent(
+        "Navigation/ListItem",
+        flutterSymbol: "UiListItem",
+        csharpSnippet: """NavItem(key, label, icon, action, selected: selected, command: onTap)""",
+        flutterTemplate: """UiListItem(title: label, selected: isSelected, icon: icon, trailing: {Trailing}, onTap: dispatch)""",
+        CatalogKind = "navItem")]
     public static NavItemNode NavItem(
         string key,
         string label,
@@ -156,6 +174,12 @@ public static partial class Kit
         => Ui.NavItem(key, label, icon, action, selected, badge, command, string.IsNullOrWhiteSpace(automationName) ? label : automationName, subtitle);
 
     /// <summary>A settings or app page: the page anatomy every Settings and app page uses.</summary>
+    [DesignComponent(
+        "Surface/SheetFrame",
+        flutterSymbol: "UiSheet",
+        csharpSnippet: """SettingsPage(key, title, sections)""",
+        flutterTemplate: """UiSheet(title: title, child: {Body}, footer: {Footer})""",
+        CatalogKind = "settingsPage")]
     public static SettingsPageNode SettingsPage(string key, string title, IReadOnlyList<Node> sections, string? line = null,
         string? backLabel = null, Command? back = null, Node? meta = null, Node? trailing = null, bool danger = false)
         => Ui.SettingsPage(key, title, sections, line, backLabel, back, meta, trailing, danger);
@@ -213,6 +237,12 @@ public static partial class Kit
         => new(title, body, suggestions.Length == 0 ? null : suggestions);
 
     /// <summary>Inline status or warning banner (<see cref="InfoBar"/>); a closable one names its <paramref name="key"/> and <paramref name="close"/> command.</summary>
+    [DesignComponent(
+        "Feedback/InfoBar",
+        flutterSymbol: "UiMixInfoBar",
+        csharpSnippet: """Banner(title, message, tone: "{Severity}")""",
+        flutterTemplate: """UiMixInfoBar(severity: "{Severity}", title: title, body: message, trailing: {Trailing})""",
+        CatalogKind = "infoBar")]
     public static InfoBar Banner(string title, string message, string tone = "neutral", Button? action = null, Command? close = null, string key = "")
         => new(title, message, tone, action, close, key);
 

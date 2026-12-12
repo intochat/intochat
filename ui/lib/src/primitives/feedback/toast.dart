@@ -117,9 +117,6 @@ class _LifetimeState extends State<_Lifetime> {
 /// Legacy alias for [UiMixToastBody].
 typedef KitToastBody = UiMixToastBody;
 
-/// CodeConnect alias for [UiMixToastBody] (`FigCraft` `Feedback/Toast`).
-typedef UiToast = UiMixToastBody;
-
 /// Option B `mix` Toast box: radius `controlRadius` (10), padding 10x12,
 /// `strong` fill, `page` text in [UiType.toast], shadow-lg.
 final class UiMixToastBody extends StatelessWidget {

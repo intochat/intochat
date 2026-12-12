@@ -7,9 +7,6 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../core/breakpoints.dart';
 
-/// CodeConnect alias for [UiSheet] (FigCraft Surface/SheetFrame).
-typedef UiSheetFrame = UiSheet;
-
 final class UiSheet extends StatelessWidget {
   const UiSheet({
     super.key,

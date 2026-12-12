@@ -46,6 +46,12 @@ public sealed record Text(string Value) : Node
 
 /// <summary>Compact status badge.</summary>
 [ViewNode("badge")]
+[DesignComponent(
+    "Display/Tag",
+    flutterSymbol: "UiBadge",
+    csharpSnippet: """new Badge("{Label}", "{Tone}")""",
+    flutterTemplate: """UiBadge(label: "{Label}", tone: UiBadgeTone.{Tone})""",
+    CatalogKind = "badge")]
 public sealed record Badge(string Label, string Tone = "neutral", string? Icon = null) : Node
 {
     /// <summary>True to draw the status as an icon and a word, no pill (DESIGN.md §1.6: never a coloured dot); the tone picks the icon.</summary>
@@ -156,6 +162,12 @@ public sealed record JsonTree(
 
 /// <summary>A transient message.</summary>
 [ViewNode("toast")]
+[DesignComponent(
+    "Feedback/Toast",
+    flutterSymbol: "UiMixToastBody",
+    csharpSnippet: """new Toast(message)""",
+    flutterTemplate: """UiMixToastBody(message: message)""",
+    CatalogKind = "toast")]
 public sealed record Toast(string Message) : Node;
 
 /// <summary>A card frame (the os <c>card</c> control): plain data with a title, a body, child nodes and optional header and footer.</summary>

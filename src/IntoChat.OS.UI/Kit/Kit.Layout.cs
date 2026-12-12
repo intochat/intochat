@@ -40,10 +40,27 @@ public static partial class Kit
         => Split(leading, trailing, leadingExtent, gap);
 
     /// <summary>Elevated card container (<see cref="DigitalBrain.UI.Card"/>). Supports <c>Card("Title", "Subtitle")[ ... ]</c>.</summary>
+    [DesignComponent(
+        "Card",
+        flutterSymbol: "UiMixSurface",
+        csharpSnippet: """Card("{Title}", "{Subtitle}")[ Heading("{Title}"), Text("{Body}") ]""",
+        flutterTemplate: """UiMixSurface(child: child)""",
+        CatalogKind = "card")]
+    [DesignComponent(
+        "Surface/CardShell",
+        flutterSymbol: "UiMixSurface",
+        csharpSnippet: """Card("{Title}", "{Subtitle}")[ {Header}, {Body}, {Footer} ]""",
+        flutterTemplate: """UiMixSurface(variant: UiMixSurfaceVariant.card, child: child)""")]
     public static CardBuilder Card(string title, string subtitle = "", params Node?[] children)
         => new(title, subtitle, children);
 
     /// <summary>Materiality surface container (<see cref="DigitalBrain.UI.Surface"/>).</summary>
+    [DesignComponent(
+        "Overlay/Popover",
+        flutterSymbol: "UiPopover",
+        csharpSnippet: """Surface(SurfaceKind.Elevated, title, subtitle)[ body ]""",
+        flutterTemplate: """UiPopover(trigger: trigger, popoverBuilder: (_) => {Body})""",
+        CatalogKind = "surface")]
     public static SurfaceBuilder Surface(
         string kind = SurfaceKind.Elevated,
         string? title = null,
@@ -73,6 +90,11 @@ public static partial class Kit
         => new(title, 6, subtitle);
 
     /// <summary>Compact WinUI-style command toolbar strip (<c>Surface("toolbar")</c>).</summary>
+    [DesignComponent(
+        "Overlay/Menu",
+        flutterSymbol: "UiMenu",
+        csharpSnippet: """Toolbar(items)""",
+        flutterTemplate: """UiMenu(node: menuNode, action: resolveAction)""")]
     public static Surface Toolbar(params Node?[] items)
         => new(StackBuilder.FilterNulls(items), "toolbar", Padding: 8);
 

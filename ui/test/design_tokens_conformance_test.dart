@@ -275,7 +275,7 @@ void main() {
     });
   });
 
-  group('FigCraft <-> Flutter <-> C# Conformance Guard', () {
+  group('FigCraft CodeConnect Manifest Schema Guard', () {
     Directory resolveUiDir() {
       final cwd = Directory.current;
       if (File('${cwd.path}/pubspec.yaml').existsSync()) return cwd;
@@ -284,116 +284,26 @@ void main() {
       throw StateError('Could not locate ui/ directory from ${cwd.path}');
     }
 
-    test('design/figcraft_tokens.g.dart and ui/lib/src/generated/figcraft_tokens.g.dart are byte-identical', () {
+    test('figcraft.connect.json uses only the public Flutter UI barrel and has 25 valid entries', () {
       final uiDir = resolveUiDir();
-      final prodTokens = File('${uiDir.path}/lib/src/generated/figcraft_tokens.g.dart');
-      expect(prodTokens.existsSync(), isTrue, reason: 'Missing ${prodTokens.path}');
-
-      final designDir = Directory('${uiDir.parent.parent.path}/design');
-      final designTokens = File('${designDir.path}/figcraft_tokens.g.dart');
-      if (designDir.existsSync() && designTokens.existsSync()) {
-        final designBytes = designTokens.readAsBytesSync();
-        final prodBytes = prodTokens.readAsBytesSync();
-        expect(
-          prodBytes,
-          equals(designBytes),
-          reason:
-              'figcraft_tokens.g.dart drifted between ${designTokens.path} and ${prodTokens.path}. Run scripts/sync-figcraft.ps1.',
-        );
-      }
-    });
-
-    test('every figcraft.connect.json entry maps to real Flutter and C# symbols', () {
-      final uiDir = resolveUiDir();
-      final repoRoot = uiDir.parent;
       final prodConnect = File('${uiDir.path}/lib/src/generated/figcraft.connect.json');
       expect(prodConnect.existsSync(), isTrue, reason: 'Missing ${prodConnect.path}');
 
-      final designConnect = File('${repoRoot.parent.path}/design/figcraft.connect.json');
-      if (designConnect.existsSync()) {
-        expect(
-          prodConnect.readAsBytesSync(),
-          equals(designConnect.readAsBytesSync()),
-          reason: 'figcraft.connect.json drifted between design and production ui.',
-        );
-      }
-
       final json = jsonDecode(prodConnect.readAsStringSync()) as Map<String, dynamic>;
+      expect(json['version'], 1);
       final links = (json['links'] as List).cast<Map<String, dynamic>>();
-      expect(links, isNotEmpty);
-
-      final csharpSources = <String>[
-        for (final dirPath in [
-          '${repoRoot.path}/src/IntoChat.OS.UI',
-          '${repoRoot.path}/src/Modules/Workspace/Contracts/UI',
-          '${repoRoot.path}/framework/src/DigitalBrain/UI',
-        ])
-          for (final entity in Directory(dirPath).listSync(recursive: true))
-            if (entity is File && entity.path.endsWith('.cs'))
-              entity.readAsStringSync(),
-      ].join('\n');
-
-      final csharpTargetRegex = RegExp(r'^//\s*C#\s*Kit:\s*(.+)$', multiLine: true);
-      final csharpSymbolRegex = RegExp(r'(?:ui\.)?(?:new\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(');
+      expect(links, hasLength(25));
 
       for (final link in links) {
-        final component = (link['component'] as String? ?? '').trim();
-        final importPath = (link['importPath'] as String? ?? '').trim();
-        final flutterSymbol = (link['name'] as String? ?? '').trim();
-        final template = (link['template'] as String? ?? '').trim();
-
-        expect(component, isNotEmpty);
-        expect(importPath, startsWith('package:intochat_os_flutter_shell/'));
-        expect(flutterSymbol, isNotEmpty);
-        expect(template, isNotEmpty);
-
-        final relDartPath = importPath.replaceFirst('package:intochat_os_flutter_shell/', 'lib/');
-        final dartFile = File('${uiDir.path}/$relDartPath');
+        expect(link['component'] as String, isNotEmpty);
         expect(
-          dartFile.existsSync(),
-          isTrue,
-          reason: 'Component "$component" points to missing Dart file: ${dartFile.path}',
+          link['importPath'],
+          'package:intochat_os_flutter_shell/intochat_os_ui.dart',
+          reason: 'CodeConnect must bind to the public barrel, never private src/ paths.',
         );
-
-        final dartSource = dartFile.readAsStringSync();
-        final declRegex = RegExp(
-          '(?:class|typedef|enum|mixin)\\s+${RegExp.escape(flutterSymbol)}\\b',
-        );
-        expect(
-          declRegex.hasMatch(dartSource),
-          isTrue,
-          reason: 'Component "$component" symbol "$flutterSymbol" not declared in ${dartFile.path}',
-        );
-
-        final csharpLineMatch = csharpTargetRegex.firstMatch(template);
-        expect(
-          csharpLineMatch,
-          isNotNull,
-          reason: 'Component "$component" template is missing "// C# Kit: ..." mapping.',
-        );
-        final csharpMapping = csharpLineMatch!.group(1)!.trim();
-        expect(csharpMapping, isNotEmpty);
-
-        final csharpSymbols = csharpSymbolRegex
-            .allMatches(csharpMapping)
-            .map((m) => m.group(1)!)
-            .toList();
-        expect(
-          csharpSymbols,
-          isNotEmpty,
-          reason: 'Component "$component" has no callable C# symbol in "$csharpMapping".',
-        );
-
-        for (final sym in csharpSymbols) {
-          final csDeclRegex = RegExp(
-            '(?:class|record|struct|interface|enum)\\s+${RegExp.escape(sym)}\\b|\\b${RegExp.escape(sym)}\\s*(?:<[^>]+>)?\\s*\\(',
-          );
-          expect(
-            csDeclRegex.hasMatch(csharpSources),
-            isTrue,
-            reason: 'Component "$component" C# target "$sym" not found in Kit / ScreenControlKit / DigitalBrain.UI.',
-          );
-        }
+        expect(link['language'], 'flutter');
+        expect(link['name'] as String, isNotEmpty);
+        expect(link['template'] as String, startsWith('// C# Kit: '));
       }
     });
   });

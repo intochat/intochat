@@ -1,4 +1,5 @@
 using DigitalBrain.UI;
+using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
@@ -10,6 +11,16 @@ namespace IntoChat.OS.Apps.Gallery;
 /// </summary>
 internal static class GalleryDocCatalog
 {
+    public const string FigCraftWorkspacePath = "/work/design/intochat-ui-kit.figcraft";
+
+    public static IReadOnlyList<DesignComponentBinding> DesignComponents { get; } =
+        DesignComponentCatalog.Discover(typeof(Kit), typeof(ScreenControlKit), typeof(Badge), typeof(Toast));
+
+    private static readonly IReadOnlyDictionary<string, DesignComponentBinding[]> ComponentsByCatalogKind =
+        DesignComponents
+            .Where(static b => !string.IsNullOrWhiteSpace(b.CatalogKind))
+            .GroupBy(static b => b.CatalogKind!, StringComparer.Ordinal)
+            .ToDictionary(static g => g.Key, static g => g.ToArray(), StringComparer.Ordinal);
     private static readonly HashSet<string> InternalControlWireViews = new(StringComparer.Ordinal)
     {
         "buttonControlView",
@@ -237,7 +248,7 @@ internal static class GalleryDocCatalog
         [
             new Collection(
             [
-                new Entry("c-1", "FigCraft UI Kit", "Synced to E:\\intochat\\design\\intochat-ui-kit.figcraft") { Trailing = "Tracked" },
+                new Entry("c-1", "FigCraft UI Kit", $"Mounted at {FigCraftWorkspacePath}") { Trailing = "Tracked" },
                 new Entry("c-2", "VectorCraft Icons", "24x24 keylined SVG assets") { Trailing = "Ready" },
             ]),
         ],
@@ -297,7 +308,7 @@ internal static class GalleryDocCatalog
         "intent" =>
         [
             HStack(Space.Sm)[
-                Button("Copy Design Path", "copy").WithIntent(IntentKind.Copy, @"E:\intochat\design\intochat-ui-kit.figcraft"),
+                Button("Copy Design Path", "copy").WithIntent(IntentKind.Copy, FigCraftWorkspacePath),
                 PrimaryButton("Open FigCraft Studio", "pen-tool").WithIntent(IntentKind.OpenWindow, "os://window/open?app=figcraft&input=%2Fwork%2Fdesign%2Fintochat-ui-kit.figcraft")
             ].ToNode(),
         ],
@@ -310,11 +321,11 @@ internal static class GalleryDocCatalog
         ],
         "infoBar" =>
         [
-            Banner("Design System Synced", "intochat-ui-kit.figcraft is tracked on disk under E:\\intochat\\design and mounted in /work/design.", "accent"),
+            Banner("Design System Synced", $"intochat-ui-kit.figcraft is mounted in the Brain workspace at {FigCraftWorkspacePath}.", "accent"),
         ],
         "toast" =>
         [
-            new Toast("Saved to E:\\intochat\\design\\intochat-ui-kit.figcraft"),
+            new Toast($"Saved to {FigCraftWorkspacePath}"),
         ],
         "card" =>
         [
@@ -429,7 +440,7 @@ internal static class GalleryDocCatalog
                 "APPEARANCE & MATERIALITY",
                 [
                     SettingRow("sr-1", "Optical Elevation", "4-tier Warm Ink & Paper surface hierarchy", StatusPill(StatusKind.Done, "Active"), icon: "layers"),
-                    SettingRow("sr-2", "Design Repo Sync", "E:\\intochat\\design\\intochat-ui-kit.figcraft", new Badge("Git Tracked", "accent"), icon: "folder-git-2"),
+                    SettingRow("sr-2", "Design Workspace Sync", FigCraftWorkspacePath, new Badge("Workspace Mounted", "accent"), icon: "folder-git-2"),
                 ]),
         ],
         "threadRow" =>
@@ -597,7 +608,13 @@ internal static class GalleryDocCatalog
                 toolbar: ui.Tabs("files", tabs, state.ActiveTab, onSelect: Sends(new SelectTab())),
                 stage: CodeBlock("Kit.cs", sourceCode, "csharp"));
             """,
-        _ => $$"""
+        _ => ComponentsByCatalogKind.TryGetValue(page.Id, out var bindings)
+            ? $"""
+            using static IntoChat.OS.UI.Kit;
+
+            {string.Join("\n\n", bindings.Select(static b => $"// FigCraft '{b.Component}' -> Flutter `{b.FlutterSymbol}`:\n{b.CSharpSnippet}"))}
+            """
+            : $$"""
             using static IntoChat.OS.UI.Kit;
 
             // Compose '{{page.Id}}' inside any Neuron Screen<TState>.Render:

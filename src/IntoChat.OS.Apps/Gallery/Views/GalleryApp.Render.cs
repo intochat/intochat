@@ -72,7 +72,7 @@ public sealed partial class GalleryApp
             .Key("open-figcraft-kit")
             .Small()
             .Shortcut("⌘O")
-            .Tooltip("Open /work/design/intochat-ui-kit.figcraft (synced with E:\\intochat\\design\\intochat-ui-kit.figcraft)")
+            .Tooltip($"Open {GalleryDocCatalog.FigCraftWorkspacePath} in FigCraft Studio")
             .WithIntent(IntentKind.OpenWindow, "os://window/open?app=figcraft&input=%2Fwork%2Fdesign%2Fintochat-ui-kit.figcraft")
             .ToNode();
 
