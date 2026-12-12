@@ -3,15 +3,20 @@
 Bounded AI Models, Providers, Role Assignments, Local Installs, Web Search, API Keys Vault, and Compute Billing domain slice.
 */
 using DigitalBrain;
+using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Rules;
+using DigitalBrain.UI;
+using DigitalBrain.UI.Commands;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Compute;
+using IntoChat.OS.Modules.Identity.Contracts.Connections;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.OS.Modules.Web;
@@ -28,7 +33,8 @@ public sealed class ModelsSettingsDomain(
     ISecretVaultPort? secretVaultPort = null,
     IEnumerable<ICredentialVault>? credentialVaults = null,
     IOptions<WebModuleOptions>? webOptions = null,
-    IConfiguration? configuration = null)
+    IConfiguration? configuration = null,
+    IConnectionSecretBinder? secretBinder = null)
 {
     private readonly ICredentialVault[] _externalVaults = credentialVaults?.ToArray() ?? [];
 
@@ -64,6 +70,8 @@ public sealed class ModelsSettingsDomain(
         }
 
         var info = await TryReadModelCatalogAsync(turn, next, next.DefaultModel);
+        var nodes = await ReadInferenceNodesAsync(turn);
+        var secretStatuses = await InspectSecretStatusesAsync(turn);
         next = next with
         {
             DefaultModel = resolveAutomaticModel && !string.IsNullOrWhiteSpace(info.AutomaticModel) ? info.AutomaticModel : next.DefaultModel,
@@ -71,11 +79,13 @@ public sealed class ModelsSettingsDomain(
             Providers = info.Providers,
             LocalOllamaEndpoint = info.LocalEndpoint,
             Device = info.Device,
+            InferenceNodes = nodes,
+            SecretStatuses = secretStatuses,
         };
         if (string.Equals(subPage, "web-tools", StringComparison.OrdinalIgnoreCase))
         {
             var (webProvider, searxngUrl) = ResolveWebSearchSettings(next, next.Variables ?? []);
-            next = next with { SecretStatuses = await InspectSecretStatusesAsync(turn), WebSearchProvider = webProvider, WebSearxngUrl = searxngUrl };
+            next = next with { WebSearchProvider = webProvider, WebSearxngUrl = searxngUrl };
         }
 
         return next;
@@ -195,11 +205,107 @@ public sealed class ModelsSettingsDomain(
 
         var secrets = await InspectSecretStatusesAsync(turn);
         var info = await TryReadModelCatalogAsync(turn, state.Models, state.Models.DefaultModel);
+        var nodes = await ReadInferenceNodesAsync(turn);
         return state with
         {
             Status = status ?? state.Status,
-            Models = state.Models.WithCatalog(info) with { SecretStatuses = secrets },
+            Models = state.Models.WithCatalog(info) with { SecretStatuses = secrets, InferenceNodes = nodes },
         };
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ConnectInferenceNodeAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        Submitted submitted)
+    {
+        ArgumentNullException.ThrowIfNull(submitted);
+        if (turn.BrainId is not { Value.Length: > 0 } brain)
+        {
+            return (state, SettingsActionResult.Refused(new Rejected("connect-inference-node", ["brain_required"], ["A signed-in brain is required to connect an inference server."])));
+        }
+
+        string Val(string k) => submitted.Values is not null && submitted.Values.TryGetValue(k, out var v) ? v?.Trim() ?? string.Empty : string.Empty;
+        var rawSlug = Val("name");
+        var title = Val("title");
+        var url = Val("url");
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var parsedUri) || parsedUri.Scheme is not ("http" or "https"))
+        {
+            return (state, SettingsActionResult.Refused(new Rejected("connect-inference-node", ["invalid_url"], ["Enter an absolute http:// or https:// endpoint (e.g. http://dgx-spark:8000/v1)."])));
+        }
+
+        var slug = NormalizeSlug(string.IsNullOrWhiteSpace(rawSlug) ? parsedUri.Host : rawSlug);
+        var displayTitle = string.IsNullOrWhiteSpace(title) ? slug : title;
+        var secretRef = submitted.SecretRefs is not null && submitted.SecretRefs.TryGetValue("token", out var sr) && !string.IsNullOrWhiteSpace(sr)
+            ? sr.Trim()
+            : null;
+
+        try
+        {
+            var key = DigitalBrain.Capabilities.Connections.ConnectionKeys.For(brain.Value, IInferenceConnection.ConnectorId, slug);
+            if (secretRef is not null && secretBinder is not null)
+            {
+                await secretBinder.BindBearerEndpointAsync(brain, IInferenceConnection.ConnectorId, key, url, displayTitle, secretRef, probe: true);
+            }
+            else
+            {
+                await turn.Brain.Get<IInferenceConnection>(IInferenceConnection.NeuronIdOf(brain, slug))
+                    .ConfigureNode(new InferenceNodeConfig(url, displayTitle, InferenceNodeKind.RemoteCluster));
+            }
+
+            var nodes = await ReadInferenceNodesAsync(turn);
+            var info = await TryReadModelCatalogAsync(turn, state.Models, state.Models.DefaultModel);
+            var nextModels = state.Models.WithCatalog(info) with { InferenceNodes = nodes };
+            return (
+                state with { Sheet = null, Models = nextModels },
+                new SettingsActionResult($"Connected inference node '{displayTitle}'.", NavigateSection: "models"));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            turn.Log.LogWarning(ex, "Connecting inference node '{Slug}' at '{Url}' failed.", slug, url);
+            return (state, SettingsActionResult.Refused(new Rejected("connect-inference-node", ["probe_failed"], [$"Could not connect '{displayTitle}': {ex.Message}"])));
+        }
+    }
+
+    private static string NormalizeSlug(string raw)
+    {
+        var chars = raw.Trim().ToLowerInvariant()
+            .Select(static ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '-')
+            .ToArray();
+        var slug = new string(chars).Trim('-');
+        return slug.Length == 0 ? "dgx-spark" : (slug.Length > 32 ? slug[..32].TrimEnd('-') : slug);
+    }
+
+    private static async Task<InferenceNodeView[]> ReadInferenceNodesAsync(SettingsTurn turn)
+    {
+        if (turn.BrainId is not { Value.Length: > 0 } brain || turn.OptionalNeuron<IConnectionCatalog>("main") is not { } catalog)
+        {
+            return [];
+        }
+
+        try
+        {
+            var view = await catalog.Project();
+            var rows = (view.Rows ?? [])
+                .Where(static r => string.Equals(r.ConnectorId, IInferenceConnection.ConnectorId, StringComparison.Ordinal))
+                .ToArray();
+            if (rows.Length == 0)
+            {
+                return [];
+            }
+
+            var list = new List<InferenceNodeView>(rows.Length);
+            foreach (var row in rows)
+            {
+                var node = await turn.Brain.Get<IInferenceConnection>(IInferenceConnection.NeuronIdOf(brain, row.ConnectionId)).ReadNode();
+                list.Add(node);
+            }
+            return [.. list];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            turn.Log.LogDebug(ex, "Reading IInferenceConnection nodes optional in Settings.");
+            return [];
+        }
     }
 
     private async Task<(SettingsAppState? Next, Rejected? Rejection)> SetRoleAsync(

@@ -9,6 +9,7 @@ internal enum StoredModelKind
     Card,
     OllamaTag,
     DeviceRoute,
+    InferenceNode,
 }
 
 // Reads persisted or wire model strings without guessing bare uncatalogued provider prefixes.
@@ -49,6 +50,13 @@ internal static class StoredModel
         {
             kind = StoredModelKind.DeviceRoute;
             value = deviceRef.ToModelId().Value;
+            return true;
+        }
+
+        if (Connections.IInferenceConnection.TryParseModelId(trimmed, out var nodeConnId, out var nodeModelId))
+        {
+            kind = StoredModelKind.InferenceNode;
+            value = Connections.IInferenceConnection.ModelIdOf(nodeConnId, nodeModelId).Value;
             return true;
         }
 

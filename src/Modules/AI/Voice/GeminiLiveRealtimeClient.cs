@@ -211,7 +211,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
                 {
                     _logger.LogSwallowed(error, "sending upstream interrupt frame to Gemini Live");
                 }
-                _output.Writer.TryWrite(new RealtimeServerMessage { Type = LocalTalk.Interrupted });
+                _output.Writer.TryWrite(new RealtimeServerMessage { Type = VoiceRealtimeMessageTypes.Interrupted });
                 return;
 #pragma warning restore OPENAI002
         }
@@ -350,7 +350,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
         {
             if (serverContent.TryGetProperty("interrupted", out var interrupted) && interrupted.ValueKind == JsonValueKind.True)
             {
-                _output.Writer.TryWrite(new RealtimeServerMessage { Type = LocalTalk.Interrupted });
+                _output.Writer.TryWrite(new RealtimeServerMessage { Type = VoiceRealtimeMessageTypes.Interrupted });
             }
 
             if (serverContent.TryGetProperty("inputTranscription", out var inputTrans)

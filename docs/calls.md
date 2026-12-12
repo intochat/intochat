@@ -80,9 +80,9 @@ instead of returning silently.
 and read instead of counting participants at each decision. `CallTurnPolicy` is the only place that
 decides whether the assistant speaks:
 
-- **1:1 with the owner** — the model already receives the audio and answers on its own turn detection.
+- **1:1 with the owner** — when a native realtime speech-to-speech model (`ModelRole.Talk`) is bound, it receives the audio and answers on its own turn detection with context and tools assembled by `VoiceContextAssembler`; when `ModelRole.Talk` is unbound (local setup, DGX Spark / `IInferenceConnection`, or cloud TTS), `CascadedBrainResponder` answers the transcribed utterance through `ConversationChatClient` and `ModelRole.Speak`.
 - **Group** — audio is never forwarded. A turn addressed to the assistant by name, or one covered by
-  Push-to-Ask, is answered from the speaker-labelled transcript; every other turn is captured only.
+  Push-to-Ask, is answered from the speaker-labelled transcript by `CascadedBrainResponder`; every other turn is captured only.
 - **No answering model** — every turn is captured and none is answered; captions continue.
 
 `CallPrompt` formats the recent lines. Tools follow the speaker, not the room:

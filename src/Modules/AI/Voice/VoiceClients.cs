@@ -59,7 +59,7 @@ internal sealed partial class VoiceClients : IVoiceClients
         IVoiceActivityDetector? vad = null,
         ILoggerFactory? loggerFactory = null,
         TimeProvider? clock = null)
-        : this(neurons, runtimes, credentials, configuration, vad, publicEndpoints, DefaultChatFactory(neurons, services, loggerFactory), loggerFactory, foundryFactory: null, clock: clock)
+        : this(neurons, runtimes, credentials, configuration, vad, publicEndpoints, DefaultChatFactory(neurons, services, loggerFactory), loggerFactory, foundryFactory: null, clock: clock, services: services)
     {
     }
 
@@ -104,7 +104,8 @@ internal sealed partial class VoiceClients : IVoiceClients
         AzureFoundryProviderFactory? foundryFactory = null,
         DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null,
         TimeProvider? clock = null,
-        Func<string, ModelCard, ISpeechToTextClient, CancellationToken, Task<ProbeResult>>? hearProbe = null)
+        Func<string, ModelCard, ISpeechToTextClient, CancellationToken, Task<ProbeResult>>? hearProbe = null,
+        IServiceProvider? services = null)
     {
         ArgumentNullException.ThrowIfNull(neurons);
         ArgumentNullException.ThrowIfNull(runtimes);
@@ -120,7 +121,9 @@ internal sealed partial class VoiceClients : IVoiceClients
         _clock = clock ?? TimeProvider.System;
         _hearProbe = hearProbe ?? ProbeSpeechToTextAsync;
 
-        _inventory = new LocalRuntimeInventory(runtimes, logger: _loggerFactory.CreateLogger<LocalRuntimeInventory>());
+        _inventory = services is not null
+            ? new LocalRuntimeInventory(services, runtimes, _loggerFactory.CreateLogger<LocalRuntimeInventory>())
+            : new LocalRuntimeInventory(runtimes, logger: _loggerFactory.CreateLogger<LocalRuntimeInventory>());
         _clientBuilder = new ProviderClientBuilder(
             credentials,
             configuration,
@@ -128,7 +131,8 @@ internal sealed partial class VoiceClients : IVoiceClients
             publicEndpoints,
             _loggerFactory,
             foundryFactory,
-            realtimeResolve);
+            realtimeResolve,
+            services);
     }
 
     private string? Topology => _configuration[IntoChatOSNames.TopologyKey];
@@ -185,10 +189,8 @@ internal sealed partial class VoiceClients : IVoiceClients
         }
 
         var vad = _vad is { Ready: true } ? _vad : new EnergyVoiceActivityDetector();
-        var toolRouter = new LocalTalkToolRouter();
-
-        var chat = await _chatFactory(brain, conversation, toolRouter.EmitAsync, ct).ConfigureAwait(false);
-        if (chat is null)
+        var probeChat = await _chatFactory(brain, conversation, null, ct).ConfigureAwait(false);
+        if (probeChat is null)
         {
             hear.Client.Dispose();
             speak.Client.Dispose();
@@ -196,8 +198,19 @@ internal sealed partial class VoiceClients : IVoiceClients
                 "Talk needs Chat: no chat model is ready.");
         }
 
-        var local = _clientBuilder.WrapLocalTalk(hear.Client, chat, speak.Client, vad, toolRouter);
-        return new TalkVoice(local, Model: null, RecordsItself: true, InputRate: 16_000, Unavailable: null);
+        if (probeChat is IDisposable disposableProbe && probeChat is Conversations.ConversationChatClient)
+        {
+            disposableProbe.Dispose();
+        }
+
+        var cascaded = new CascadedVoicePipeline(
+            hear.Client,
+            speak.Client,
+            vad,
+            async (onTool, token) => await _chatFactory(brain, conversation, onTool, token).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("No chat model is ready."));
+
+        return new TalkVoice(Client: null, Model: null, RecordsItself: true, InputRate: 16_000, Unavailable: null, Cascaded: cascaded);
     }
 
     private async Task<Voice<T>> ResolveVoiceWithProbeAsync<T>(
@@ -285,11 +298,11 @@ internal sealed partial class VoiceClients : IVoiceClients
             var card = KnownModels.Find(rawId.Trim());
             if (card is null)
             {
-                localSnapshot ??= await _inventory.ProbeAsync(ct).ConfigureAwait(false);
-                if (localSnapshot.TryGetInstalled(rawId.Trim(), out var installed))
-                {
-                    card = installed.Card;
-                }
+                var parsedBrain = BrainScope.IsValidId(brain) ? new BrainId(brain) : (BrainId?)null;
+                localSnapshot ??= await _inventory.ProbeAsync(parsedBrain, ct).ConfigureAwait(false);
+                card = localSnapshot.TryGetInstalled(rawId.Trim(), out var installed)
+                    ? installed.Card
+                    : localSnapshot.Cards.FirstOrDefault(c => string.Equals(c.Id.Value, rawId.Trim(), StringComparison.OrdinalIgnoreCase));
             }
             if (card is not null && (card.Can & ability) == ability)
             {

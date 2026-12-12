@@ -661,7 +661,6 @@ internal sealed class ConversationNeuron(
         finally { _writeGate.Release(); }
         await Publish(voiced.Value.UserSignal);
         await Publish(voiced.Value.ReplySignal);
-        await IndexVoicedTurnMemoryAsync(CallerAccount().Value, heard, reply, id);
     }
 
     public async Task Stop()
@@ -1051,37 +1050,6 @@ internal sealed class ConversationNeuron(
                 title,
                 new MemoryTurnChunkInput($"reply-{replyId}", agentHandle, agentHandle, IsOwner: false, replyText, now),
                 participants);
-        }
-    }
-
-    private async Task IndexVoicedTurnMemoryAsync(string ownerAccount, string heard, string reply, string voiceId)
-    {
-        if (Context.ClassOf("ai.personal-memory") is null) { return; }
-        var now = Clock.GetUtcNow();
-        var agentName = State.Agents.FirstOrDefault()?.AgentId ?? Sup.DefaultAgentId;
-        var title = !string.IsNullOrWhiteSpace(State.Title) ? State.Title! : $"Voice chat with {agentName}";
-        try
-        {
-            using var _ = Sup.OwnModuleIfForeign();
-            await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
-                .RecordEpisode(new MemoryEpisodeInput(
-                    EpisodeId: $"voice-{voiceId}",
-                    ConversationId: ConvId.Value,
-                    Kind: MemorySourceKind.VoiceVideoCall,
-                    Trust: MemoryTrustLevel.OwnerDirect,
-                    Title: title,
-                    StartedAt: now,
-                    EndedAt: now,
-                    Participants: [ownerAccount, agentName],
-                    Chunks:
-                    [
-                        new MemoryTurnChunkInput($"heard-{voiceId}", ownerAccount, ownerAccount, IsOwner: true, heard, now),
-                        new MemoryTurnChunkInput($"reply-{voiceId}", agentName, agentName, IsOwner: false, reply, now),
-                    ]));
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogDebug(ex, "Voiced episode memory indexing skipped for {ConversationId}.", ConvId.Value);
         }
     }
 

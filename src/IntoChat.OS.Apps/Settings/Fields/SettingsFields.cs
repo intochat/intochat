@@ -37,6 +37,7 @@ internal static class SettingsControls
     public const string WebSearchProvider = "web-search-provider";
     public const string SearxngUrl = "web-searxng-url";
     public const string McpAddForm = "mcp-add";
+    public const string InferenceNodeAddForm = "inference-node-add";
     public const string ApiKeys = "api-keys";
     public const string GitHubPat = "github-pat";
     // The owner's switch for a public tunnel to this machine's hooks listener (TunnelSwitch).
@@ -224,6 +225,21 @@ internal static class SettingsControls
             "Add MCP server",
             IsEnabled: !state.IsManaged(McpAddForm),
             AutomationName: "Add MCP server"));
+
+    public static Node InferenceNodeAddFormControl(SettingsChildren children, ModelsBillingSettingsState state)
+    {
+        var managed = SettingsRules.IsManaged(state.Variables, InferenceNodeAddForm);
+        return children.Form(InferenceNodeAddForm, new FormProps(
+            [
+                new FormInput("name", "Node slug", Value: "", Placeholder: "dgx-spark", MaxLength: 32),
+                new FormInput("title", "Display name", Value: "", Placeholder: "NVIDIA DGX Spark (LAN / Tailscale)", MaxLength: 64),
+                new FormInput("url", "OpenAI / NIM / vLLM endpoint", Value: "", Placeholder: "http://dgx-spark.tailnet:8000/v1", MaxLength: 512),
+                new FormInput("token", "Bearer / NGC API key (optional)", FormFieldKind.Secret, Placeholder: "nvapi-… or leave blank for local LAN"),
+            ],
+            "Connect & probe node",
+            IsEnabled: !managed,
+            AutomationName: "Connect DGX Spark or OpenAI-compatible server"));
+    }
 
     public static Node ProviderKeyInlineForm(
         SettingsChildren children,

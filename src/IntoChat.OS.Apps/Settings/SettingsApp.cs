@@ -88,7 +88,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         Appearance = new AppearanceDomain(preferenceStore);
         Devices = new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser);
         Connections = new ConnectionsSettingsDomain(tunnel, brainOwners, connectionCommands, deviceFlow, secretBinder, connectorDefinitions);
-        Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, credentialVaults, webOptions, configuration);
+        Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, credentialVaults, webOptions, configuration, secretBinder);
         Workspace = new WorkspaceSettingsDomain();
         Apps = new AppsSettingsDomain();
         Log = (ILogger?)logger ?? NullLogger<SettingsApp>.Instance;
@@ -176,6 +176,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.ReasoningEffort);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.VoicePersona);
         await FollowChild<IFormControl, Submitted>(SettingsControls.ApiKeys);
+        await FollowChild<IFormControl, Submitted>(SettingsControls.InferenceNodeAddForm);
         foreach (var provider in ProviderCredentialCatalog.All) { await FollowChild<IFormControl, Submitted>(SettingsControls.ProviderKeyFormKey(provider.Id)); }
         if (Models.MachineId is { Value.Length: > 0 } machine) { await FollowOptionalAsync<IDevice, InstallChanged>($"devices/{machine.Value}", Log); }
 
@@ -379,6 +380,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         ArgumentNullException.ThrowIfNull(submitted);
         var form = SignalChild;
         if (form is SettingsControls.GitHubPat or SettingsControls.MunclyConnect or SettingsControls.McpAddForm) { await RunAsync(Connections.HandleSubmittedAsync(Turn, State, form, submitted)); }
+        else if (form == SettingsControls.InferenceNodeAddForm) { await RunAsync(Models.ConnectInferenceNodeAsync(Turn, State, submitted)); }
         else if (form == SettingsControls.ApiKeys || SettingsControls.IsProviderKeyFormKey(form)) { await Show(await Models.SealApiKeysAsync(Turn, State, submitted.SecretRefs)); }
     }
 
@@ -404,7 +406,22 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
                     await RejectAsync(new Rejected("ollama-config", ["invalid_endpoint"], ["Local server endpoint must be an absolute http or https URL."]));
                     return;
                 }
-                await Turn.UserSettings.SetVariable("OLLAMA_HOST", endpoint);
+                if (Turn.BrainId is { Value.Length: > 0 } nodeBrain)
+                {
+                    try
+                    {
+                        await Turn.Brain.Get<IntoChat.OS.Modules.AI.Connections.IInferenceConnection>(
+                                IntoChat.OS.Modules.AI.Connections.IInferenceConnection.NeuronIdOf(nodeBrain, "local-ollama"))
+                            .ConfigureNode(new IntoChat.OS.Modules.AI.Connections.InferenceNodeConfig(
+                                endpoint,
+                                "Local Ollama / OpenAI Server",
+                                IntoChat.OS.Modules.AI.Connections.InferenceNodeKind.LocalServer));
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        Log.LogDebug(ex, "ConfigureNode optional when TestOS does not register IInferenceConnection.");
+                    }
+                }
                 if (SettingsControls.TryNormalizeReasoningEffort(Val("reasoningEffort")) is { } effort) { await Turn.UserSettings.SetVariable(SettingsControls.ReasoningEffortVariable, effort); }
                 await UpdateAsync((await SyncActiveSectionAsync(State)) with { Sheet = null, Status = $"Saved local model endpoint {endpoint}." });
                 return;

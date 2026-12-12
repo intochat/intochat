@@ -115,10 +115,11 @@ internal static partial class ModelDecisionPolicy
             {
                 var knownCard = KnownModels.Find(chosen.Value);
                 var isDeviceChoice = DeviceModelRef.TryParse(chosen, out _)
+                    || Connections.IInferenceConnection.TryParseModelId(chosen.Value, out _, out _)
                     || knownCard is { Where: Where.Device }
                     || (knownCard is null
                         && StoredModel.TryParse(chosen.Value, profileNames, out var kind, out _)
-                        && kind is StoredModelKind.DeviceRoute or StoredModelKind.OllamaTag);
+                        && kind is StoredModelKind.DeviceRoute or StoredModelKind.OllamaTag or StoredModelKind.InferenceNode);
 
                 if (isDeviceChoice)
                 {
@@ -167,6 +168,8 @@ internal static partial class ModelDecisionPolicy
         {
             case StoredModelKind.DeviceRoute:
                 return false;
+            case StoredModelKind.InferenceNode:
+                return true;
             case StoredModelKind.OllamaTag:
                 return true;
             case StoredModelKind.Card:
@@ -256,6 +259,10 @@ internal static partial class ModelDecisionPolicy
                 return (false, NotInstalledReason);
 
             case AiProvider.OpenAICompatible:
+                if (Connections.IInferenceConnection.TryParseModelId(card.Id.Value, out _, out _))
+                {
+                    return (true, null);
+                }
                 if (local.TryGetInstalled(card.Id.Value, out var compatHit) && compatHit.Probe.Reachable)
                 {
                     return (true, null);
@@ -802,6 +809,12 @@ internal static partial class ModelDecisionPolicy
                     modelId = parsedValue;
                     declared = Abilities.Text;
                     break;
+                case StoredModelKind.InferenceNode:
+                    provider = AiProvider.OpenAICompatible;
+                    modelId = parsedValue;
+                    preset = local.Cards.FirstOrDefault(c => string.Equals(c.Id.Value, parsedValue, StringComparison.OrdinalIgnoreCase));
+                    declared = preset?.Can ?? (Abilities.Text | Abilities.Tools);
+                    break;
                 case StoredModelKind.OllamaTag:
                     provider = AiProvider.Ollama;
                     modelId = parsedValue;
@@ -910,39 +923,46 @@ internal static partial class ModelDecisionPolicy
         }
         else if (LocalRuntimeInventory.IsDeviceProvider(provider))
         {
-            var hasInstalled = local.TryGetInstalled(modelId, out var installedHit) && installedHit.Probe.Reachable;
-            var hasReachableRuntime = local.IsProviderReachable(provider, out var firstEndpoint);
-
-            if (hasInstalled)
+            if (Connections.IInferenceConnection.TryParseModelId(modelId, out _, out _))
             {
-                endpoint ??= installedHit.Probe.Endpoint?.AbsoluteUri;
-                declared ??= installedHit.Card.Can;
-            }
-            else if (endpoint is not null)
-            {
-                endpoint = NormalizeEndpoint(endpoint, provider);
-            }
-            else if (hasReachableRuntime)
-            {
-                endpoint = firstEndpoint?.AbsoluteUri;
-            }
-            else if (readiness.HasHostChatClient && !AnyProviderConfigured(configuration, local, readiness))
-            {
-                var host = new ResolvedModel(AiProvider.Host, modelId, null, profileName, string.Empty,
-                    declared ?? preset?.Can ?? (Abilities.Text | Abilities.Tools), NormalizeReasoning(reasoning), maxTokens);
-                return new ModelDecision(host with { Revision = ComputeRevision(host) });
+                declared ??= preset?.Can ?? (Abilities.Text | Abilities.Tools);
             }
             else
             {
-                var detail = provider == AiProvider.Ollama
-                    ? $"Provider 'Ollama' is not running or model '{modelId}' is not installed."
-                    : $"Provider '{provider}' is not available for model '{modelId}'.";
-                return new ModelDecision(Model: null, UnavailableDetail: detail);
-            }
+                var hasInstalled = local.TryGetInstalled(modelId, out var installedHit) && installedHit.Probe.Reachable;
+                var hasReachableRuntime = local.IsProviderReachable(provider, out var firstEndpoint);
 
-            if (endpoint is not null)
-            {
-                endpoint = NormalizeEndpoint(endpoint, provider);
+                if (hasInstalled)
+                {
+                    endpoint ??= installedHit.Probe.Endpoint?.AbsoluteUri;
+                    declared ??= installedHit.Card.Can;
+                }
+                else if (endpoint is not null)
+                {
+                    endpoint = NormalizeEndpoint(endpoint, provider);
+                }
+                else if (hasReachableRuntime)
+                {
+                    endpoint = firstEndpoint?.AbsoluteUri;
+                }
+                else if (readiness.HasHostChatClient && !AnyProviderConfigured(configuration, local, readiness))
+                {
+                    var host = new ResolvedModel(AiProvider.Host, modelId, null, profileName, string.Empty,
+                        declared ?? preset?.Can ?? (Abilities.Text | Abilities.Tools), NormalizeReasoning(reasoning), maxTokens);
+                    return new ModelDecision(host with { Revision = ComputeRevision(host) });
+                }
+                else
+                {
+                    var detail = provider == AiProvider.Ollama
+                        ? $"Provider 'Ollama' is not running or model '{modelId}' is not installed."
+                        : $"Provider '{provider}' is not available for model '{modelId}'.";
+                    return new ModelDecision(Model: null, UnavailableDetail: detail);
+                }
+
+                if (endpoint is not null)
+                {
+                    endpoint = NormalizeEndpoint(endpoint, provider);
+                }
             }
         }
         else if (provider == AiProvider.TypeSafe)

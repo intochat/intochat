@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using DigitalBrain;
+using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Apps.Settings.Model;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Compute;
@@ -52,9 +54,9 @@ internal sealed class AiSection : ISettingsSection
             SelectedTab(subPage) switch
             {
                 "providers" => ModelsShell(ProvidersGroups(state), subPage),
-                "voice" => ModelsShell([SettingsFields.Group("voice", "Voice", context, [VoiceField(state)])], subPage),
+                "voice" => ModelsShell([VoiceRolesAndPersonaGroup(context)], subPage),
                 "web-tools" => ModelsShell([WebSearchGroup(state), SearchKeysGroup(state)], subPage),
-                _ => ModelsShell([PresetGroup(context), ModelsGroup(context), MoreGroup(context)], subPage),
+                _ => ModelsShell([PresetGroup(context), ModelsGroup(context), MemoryAndMediaRolesGroup(context)], subPage),
             },
             context);
     }
@@ -74,9 +76,9 @@ internal sealed class AiSection : ISettingsSection
             : "models";
 
     private static Node TabStrip(string selectedTab) => HStack(Space.Sm)[
-        AiTab("models", "Models", selectedTab),
-        AiTab("providers", "Providers", selectedTab),
-        AiTab("voice", "Voice", selectedTab),
+        AiTab("models", "Model roles", selectedTab),
+        AiTab("providers", "Compute & providers", selectedTab),
+        AiTab("voice", "Voice & calls", selectedTab),
         AiTab("web-tools", "Web & tools", selectedTab)];
 
     private static Node AiTab(string id, string label, string selectedTab) =>
@@ -130,63 +132,28 @@ internal sealed class AiSection : ISettingsSection
                 ],
                 Managed: SettingsRules.IsManaged(context.App.Models.Variables, SettingsControls.ReasoningEffort)),
         ],
-        description: "Captioning, speech, memory and images are on Model roles.");
+        description: "Only ready models from connected providers, local runtimes, and DGX/OpenAI servers appear in dropdowns.");
 
-    private static SettingsGroupModel MoreGroup(SettingsContext context)
-    {
-        var fields = new List<SettingsField>();
-        if (InstallsAllowed(context.App.Models))
-        {
-            fields.Add(new ActionField(
-                "models:local-server-row",
-                "Local model server",
-                "Ollama and LM Studio on this PC.",
-                _ => Button("Local server", "cpu")
-                    .Key("models:local-server")
-                    .Small()
-                    .Sends(new SettingsNavigate("models", "local-server"))
-                    .ToNode()));
-            fields.Add(new ActionField(
-                "models:local-endpoint-row",
-                "Local endpoint",
-                "Where this PC's Ollama or LM Studio listens.",
-                _ => Button("Configure endpoint", Icons.Sliders)
-                    .Key("models:endpoint-sheet")
-                    .Small()
-                    .Sends(new SettingsNavigate("models", Sheet: "ollama-config"))
-                    .ToNode()));
-        }
+    private static SettingsGroupModel MemoryAndMediaRolesGroup(SettingsContext context) => SettingsFields.Group(
+        "ai-memory-media",
+        "Memory & media roles",
+        context,
+        [
+            RoleField(context, ModelRole.Embed, "Memory embeddings", "Vector indexing and semantic recall across chats, calls, and files."),
+            RoleField(context, ModelRole.Image, "Image generation", "Generates images on demand."),
+        ]);
 
-        fields.Add(new ActionField(
-            "models:roles",
-            "Model roles",
-            "Captioning, speech, voice-to-voice, memory and images.",
-            _ => Button("Open roles", Icons.Sliders)
-                .Key("models:open-roles")
-                .Small()
-                .Sends(new SettingsNavigate("models", "roles"))
-                .ToNode()));
-        fields.Add(new ActionField(
-            "models:providers",
-            "Providers",
-            "Which model services this brain can reach.",
-            _ => Button("Open providers", "server")
-                .Key("models:open-providers")
-                .Small()
-                .Sends(new SettingsNavigate("models", "providers"))
-                .ToNode()));
-        fields.Add(new ActionField(
-            "models:keys",
-            "API keys",
-            "Seal provider keys in this brain's vault.",
-            _ => Button("Open keys & vault", Icons.KeyRound)
-                .Key("models:open-keys")
-                .Small()
-                .Sends(new SettingsNavigate("keys"))
-                .ToNode()));
-
-        return SettingsFields.Group("more", "More", context, fields);
-    }
+    private static SettingsGroupModel VoiceRolesAndPersonaGroup(SettingsContext context) => SettingsFields.Group(
+        "voice",
+        "Voice & call pipeline",
+        context,
+        [
+            VoiceField(context.App.Models),
+            RoleField(context, ModelRole.Hear, "Captioning & speech-to-text (Hear)", "Transcribes every speaker in 1:1 and group calls into live captions and call memory."),
+            RoleField(context, ModelRole.Speak, "Spoken replies (Speak)", "Synthesizes Ino's voice in group calls, local setups, and DGX Spark."),
+            RoleField(context, ModelRole.Talk, "1:1 native speech-to-speech (Talk · optional)", "Direct voice-to-voice model for 1:1 owner calls; leave unset to use Hear + Conversation + Speak."),
+        ],
+        description: "Group calls and local/DGX nodes use Hear + Conversation + Speak so Ino keeps all tools, rules, and memory.");
 
     private static SettingsPageModel RolesPage(SettingsContext context) => new(
         "models",
@@ -219,13 +186,16 @@ internal sealed class AiSection : ISettingsSection
         var state = context.App.Models;
         var rolesByKey = (state.Roles ?? []).ToDictionary(static row => row.Role);
         var row = rolesByKey.TryGetValue(role, out var existing) ? existing : SettingsProviderProjection.DefaultRoleRow(role, state);
-        var options = row.Choices
+        var selected = row.Selected ?? (role == ModelRole.Chat ? state.DefaultModel : null);
+        // Only show ready models in dropdowns (plus the currently selected ID if any, without noisy "· Not configured" spam on every option).
+        var readyChoices = row.Choices.Where(c => c.Available || string.Equals(c.Id, selected, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var visibleChoices = readyChoices.Length > 0 ? readyChoices : row.Choices;
+        var options = visibleChoices
             .Select(static choice => new ComboBoxOption(
                 choice.Id,
                 !choice.Available && !string.IsNullOrWhiteSpace(choice.Reason) ? $"{choice.Label} · {choice.Reason}" : choice.Label))
             .ToArray();
         var key = SettingsControls.RoleKey(role);
-        var selected = row.Selected ?? (role == ModelRole.Chat ? state.DefaultModel : null);
         return new ChoiceField(
             $"models:role:{role}",
             label,
@@ -248,7 +218,52 @@ internal sealed class AiSection : ISettingsSection
     private static bool InstallsAllowed(ModelsBillingSettingsState state) => !state.IsCloudTopology;
 
     private static IReadOnlyList<SettingsGroupModel> ProvidersGroups(ModelsBillingSettingsState state) =>
-        InstallsAllowed(state) ? [ProvidersGroup(state), InstallsGroup(state)] : [ProvidersGroup(state)];
+        InstallsAllowed(state)
+            ? [InferenceNodesGroup(state), ProvidersGroup(state), InstallsGroup(state)]
+            : [InferenceNodesGroup(state), ProvidersGroup(state)];
+
+    private static SettingsGroupModel InferenceNodesGroup(ModelsBillingSettingsState state)
+    {
+        var nodes = state.InferenceNodes ?? [];
+        var rows = new List<SettingsRowModel>(nodes.Length + 1);
+        foreach (var node in nodes)
+        {
+            var (kind, badge) = node.Status switch
+            {
+                ConnectionStatus.Connected => (StatusKind.Done, $"Connected · {node.Models.Length} models"),
+                ConnectionStatus.Expired => (StatusKind.NeedsYou, "Auth expired"),
+                ConnectionStatus.Failing => (StatusKind.Error, string.IsNullOrWhiteSpace(node.Detail) ? "Unreachable" : $"Failing · {node.Detail}"),
+                _ => (StatusKind.Idle, "Disconnected"),
+            };
+            rows.Add(new SettingsRowModel(
+                $"models:node:{node.ConnectionId}",
+                node.Title,
+                $"{node.Endpoint} · {node.Capabilities}",
+                Control: _ => HStack(Space.Sm)[
+                    StatusPill(kind, badge),
+                    Button("Probe", Icons.RefreshCw)
+                        .Key($"models:node-probe:{node.ConnectionId}")
+                        .Small()
+                        .Sends(new SettingsProbeConnection(IInferenceConnection.ConnectorId, node.ConnectionId)),
+                    DangerButton("Disconnect", Icons.Trash2)
+                        .Key($"models:node-disconnect:{node.ConnectionId}")
+                        .Small()
+                        .Sends(new SettingsDisconnectConnection(IInferenceConnection.ConnectorId, node.ConnectionId))
+                ]));
+        }
+
+        rows.Add(new SettingsRowModel(
+            "models:node:add",
+            "Connect NVIDIA DGX Spark or OpenAI-compatible server",
+            "Attach vLLM, NVIDIA NIM / Riva, Ollama, or llama.cpp over LAN or Tailscale with an optional vault-sealed Bearer key.",
+            Below: ctx => SettingsControls.InferenceNodeAddFormControl(ctx.Children, state)));
+
+        return new SettingsGroupModel(
+            "inference-nodes",
+            "Cluster & LAN inference nodes (DGX Spark · vLLM · NIM)",
+            rows,
+            Description: "Probe discovers /v1/models (including newly fine-tuned LoRA adapters) and makes them available across Chat, Think, Embed, Hear, and Speak.");
+    }
 
     private static SettingsGroupModel ProvidersGroup(ModelsBillingSettingsState state)
     {
@@ -264,21 +279,23 @@ internal sealed class AiSection : ISettingsSection
         foreach (var provider in providers)
         {
             var isReady = provider.Status.StartsWith("Ready", StringComparison.Ordinal);
-            var needsKey = !isReady && provider.Status.Contains("API keys", StringComparison.OrdinalIgnoreCase);
+            var credDesc = ProviderCredentialCatalog.All.FirstOrDefault(c =>
+                string.Equals(c.Id, provider.Provider.ToString(), StringComparison.OrdinalIgnoreCase));
+            var source = credDesc is not null ? ProviderCredentialCatalog.ResolveSource(state, credDesc) : CredentialSource.Unset;
+
             rows.Add(new SettingsRowModel(
                 $"models:provider:{provider.Label}",
                 provider.Label,
-                needsKey ? provider.Status : null,
-                Control: _ => needsKey
-                    ? Button("Add API key →", Icons.KeyRound)
-                        .Key($"models:provider-add-key:{provider.Provider}")
-                        .Small()
-                        .Sends(new SettingsNavigate("keys"))
-                    : StatusPill(isReady ? StatusKind.Done : StatusKind.Idle, provider.Status),
+                credDesc?.ModelsSummary,
+                Control: _ => StatusPill(isReady ? StatusKind.Done : StatusKind.Idle, provider.Status),
+                Below: credDesc is not null
+                    ? ctx => SettingsControls.ProviderKeyInlineForm(ctx.Children, state, credDesc, hasVaultKey: source == CredentialSource.Vault)
+                    : null,
                 Icon: provider.Icon));
         }
 
-        return new SettingsGroupModel("providers", "Providers", rows);
+        return new SettingsGroupModel("providers", "Cloud & on-device runtimes", rows,
+            Description: "Paste a provider API key right inline to seal it into this brain's vault and unlock its models immediately.");
     }
 
     private static SettingsGroupModel InstallsGroup(ModelsBillingSettingsState state)
@@ -619,7 +636,8 @@ public sealed record ModelsBillingSettingsState(
     IReadOnlyDictionary<string, bool>? SecretStatuses = null,
     IReadOnlyList<UserVariableEntry>? Variables = null,
     IReadOnlyList<CredentialVaultStatus>? ExternalVaults = null,
-    bool IsCloudTopology = false)
+    bool IsCloudTopology = false,
+    InferenceNodeView[]? InferenceNodes = null)
 {
     public ModelsBillingSettingsState()
         : this(AllowClientCodeSandbox: ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform())

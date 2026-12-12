@@ -112,6 +112,8 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.AddOsEgressHost(configuration);
         services.AddEgressClient(HttpSystemOne.HttpClientName, EgressPolicy.LoopbackAllowed);
         services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.LoopbackAllowed);
+        services.AddEgressClient(Connections.InferenceConnectionNeuron.HttpClientName, EgressPolicy.LoopbackAllowed);
+        services.TryAddSingleton<Connections.InferenceConnectionClients>();
         services.TryAddSingleton<HttpSystemOne>();
         services.TryAddSingleton<ModelCatalog>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();

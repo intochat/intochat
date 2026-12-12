@@ -20,13 +20,18 @@ internal sealed class TalkSessionBridge(
     TimeProvider clock,
     ILogger logger,
     IReadOnlyList<AITool>? curatedTools = null,
-    ILoggerFactory? loggerFactory = null)
+    ILoggerFactory? loggerFactory = null,
+    string? conversationId = null,
+    Calls.Application.CallRecordRecorder? recordRecorder = null)
 {
     private static readonly TimeSpan SilenceTimeout = TimeSpan.FromMinutes(2);
 
     private readonly TalkToolDispatcher _tools = TalkToolDispatcher.ForSession(transport, session, conversation, brains, brainId, logger, curatedTools, loggerFactory);
     private readonly TurnAccumulator _turnState = new();
     private readonly CallRecord _call = new();
+    private readonly List<Calls.CallTranscriptLine> _transcriptLedger = [];
+    private readonly Lock _ledgerGate = new();
+    private DateTimeOffset _startedAt;
 
     // What the call did, for the summary posted into the thread when it ends.
     internal CallRecord Call => _call;
@@ -34,6 +39,7 @@ internal sealed class TalkSessionBridge(
     public async Task RunAsync(CancellationToken sessionLimitCt)
     {
         _call.Started = clock.GetTimestamp();
+        _startedAt = clock.GetUtcNow();
         using var pumpCts = CancellationTokenSource.CreateLinkedTokenSource(sessionLimitCt);
         var lastAudioTimestamp = clock.GetTimestamp();
 
@@ -62,6 +68,7 @@ internal sealed class TalkSessionBridge(
     private async Task PostSummaryAsync()
     {
         var elapsed = clock.GetElapsedTime(_call.Started);
+        var callId = $"voice-call-{_call.Started}";
         try
         {
             var view = await conversation.Read().ConfigureAwait(false);
@@ -69,12 +76,33 @@ internal sealed class TalkSessionBridge(
             var assistantName = string.IsNullOrWhiteSpace(agent) ? "Assistant" : agent;
             var endedAt = clock.GetUtcNow();
             var summary = _call.BuildSummary(
-                roomId: $"voice-call-{_call.Started}",
+                roomId: callId,
                 duration: elapsed,
                 endedAt: endedAt,
                 assistantName: assistantName);
-            if (summary is null) { return; }
-            await conversation.PostCallSummary(summary, $"voice-call-{_call.Started}").ConfigureAwait(false);
+            if (summary is not null)
+            {
+                await conversation.PostCallSummary(summary, callId).ConfigureAwait(false);
+            }
+
+            Calls.CallTranscriptLine[] lines;
+            lock (_ledgerGate) { lines = [.. _transcriptLedger]; }
+            if (recordRecorder is not null && lines.Length > 0 && !string.IsNullOrWhiteSpace(brainId))
+            {
+                var hostBrain = new DigitalBrain.BrainId(brainId);
+                await recordRecorder.RecordAsync(
+                    hostBrain,
+                    callId,
+                    conversationId ?? "main",
+                    "voice",
+                    _startedAt,
+                    endedAt,
+                    [new Calls.CallRecordParticipantDto(brainId, brainId, brainId, Calls.CallRecordParticipantDto.RoleHost)],
+                    lines,
+                    $"Voice call · {Math.Max(1, (int)Math.Round(elapsed.TotalSeconds))} s",
+                    brainId,
+                    CancellationToken.None).ConfigureAwait(false);
+            }
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -172,7 +200,7 @@ internal sealed class TalkSessionBridge(
                     continue;
                 }
 
-                if (message.Type == LocalTalk.ToolEvent && message.RawRepresentation is TalkTool toolEvent)
+                if (message.Type == VoiceRealtimeMessageTypes.ToolEvent && message.RawRepresentation is TalkTool toolEvent)
                 {
                     await transport.SendEventAsync(toolEvent, pumpCts.Token).ConfigureAwait(false);
                     continue;
@@ -192,6 +220,16 @@ internal sealed class TalkSessionBridge(
                     var heard = transcription.Transcription.Trim();
                     _turnState.SetHeard(heard);
                     _call.Heard(heard);
+                    lock (_ledgerGate)
+                    {
+                        _transcriptLedger.Add(new Calls.CallTranscriptLine(
+                            $"heard-{_transcriptLedger.Count + 1}",
+                            brainId,
+                            brainId,
+                            heard,
+                            clock.GetUtcNow(),
+                            IsFinal: true));
+                    }
                     await transport.SendEventAsync(new TalkHeard(heard), pumpCts.Token).ConfigureAwait(false);
                     await transport.SendEventAsync(new TalkState("thinking"), pumpCts.Token).ConfigureAwait(false);
                     continue;
@@ -283,6 +321,19 @@ internal sealed class TalkSessionBridge(
 
         var (heard, reply, delegated) = _turnState.Complete();
         _call.Replied(reply);
+        if (!string.IsNullOrWhiteSpace(reply))
+        {
+            lock (_ledgerGate)
+            {
+                _transcriptLedger.Add(new Calls.CallTranscriptLine(
+                    $"reply-{turnCounter}",
+                    Calls.ICallTranscript.AssistantSpeakerId,
+                    "Assistant",
+                    reply,
+                    clock.GetUtcNow(),
+                    IsFinal: true));
+            }
+        }
         if (!talk.RecordsItself
             && !delegated
             && done?.Status != RealtimeResponseStatus.Cancelled
@@ -307,7 +358,7 @@ internal sealed class TalkSessionBridge(
 
     private static bool IsBargeInSignal(RealtimeServerMessage message)
     {
-        if (message.Type == LocalTalk.Interrupted) { return true; }
+        if (message.Type == VoiceRealtimeMessageTypes.Interrupted) { return true; }
 #pragma warning disable OPENAI002 // OpenAI.Realtime server VAD speech-started update type.
         return message.RawRepresentation is OpenAI.Realtime.RealtimeServerUpdateInputAudioBufferSpeechStarted;
 #pragma warning restore OPENAI002

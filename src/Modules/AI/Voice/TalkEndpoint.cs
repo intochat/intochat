@@ -29,7 +29,6 @@ internal static class TalkEndpoint
     internal const int ClientOutputRate = 24_000;
     internal const string BrainTurnToolName = TalkToolDispatcher.BrainTurnToolName;
     internal const int MaxBrainTurnCallsPerSession = TalkToolDispatcher.MaxBrainTurnCallsPerSession;
-    private const int HistorySaidCount = 20;
 
     private static readonly TimeSpan MaxSessionDuration = TimeSpan.FromMinutes(30);
     private static readonly string[] ForbiddenQueryAuthParameters = ["access_token", "token", "authorization", "bearer"];
@@ -104,24 +103,54 @@ internal static class TalkEndpoint
         var logger = resolvedFactory.CreateLogger("IntoChat.OS.Modules.AI.Voice.TalkEndpoint");
 
         var talk = await voice.Talk(caller!.Brain.Value, conversationId, ct).ConfigureAwait(false);
-        if (talk.Client is null)
+        if (!talk.IsReady)
         {
             using var errorTransport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), ct, logger);
             await SendErrorAndCloseAsync(errorTransport, talk.Unavailable ?? "Voice mode is unavailable.", ct).ConfigureAwait(false);
             return;
         }
 
-        using var realtimeClient = talk.Client;
-        var conversation = brain.Get<IConversation>(new NeuronId(caller.Brain, IConversation.Type, IConversation.KeyOf(conversationId)));
-        var instructions = talk.RecordsItself ? null : await BuildCloudInstructionsAsync(conversation, logger, ct).ConfigureAwait(false);
+        var convKey = IConversation.KeyOf(conversationId);
+        var conversation = brain.Get<IConversation>(new NeuronId(caller.Brain, IConversation.Type, convKey));
         var voicePersona = await VoiceSettings.ReadVoicePersonaAsync(brain, caller.Brain, ct, logger).ConfigureAwait(false);
-
-        var curatedTools = talk.RecordsItself ? null : TalkToolDispatcher.CreateCuratedVoiceTools(brain, caller.Brain);
-
-        var sessionOptions = BuildSessionOptions(talk, voicePersona, instructions, curatedTools);
+        var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
+        var recorder = http.RequestServices.GetService<Calls.Application.CallRecordRecorder>();
 
         using var sessionLimitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         sessionLimitCts.CancelAfter(MaxSessionDuration);
+
+        if (talk.Cascaded is { } cascaded)
+        {
+            using var _cascaded = cascaded;
+            using var cascadedTransport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), sessionLimitCts.Token, logger);
+            var cascadedBridge = new CascadedTalkWebSocketBridge(
+                cascadedTransport,
+                cascaded.Hear,
+                cascaded.Speak,
+                cascaded.Vad,
+                cascaded.OpenChatAsync,
+                conversation,
+                caller.Brain,
+                conversationId.Value,
+                voicePersona,
+                clock,
+                logger,
+                recorder);
+            await cascadedBridge.RunAsync(sessionLimitCts.Token).ConfigureAwait(false);
+            return;
+        }
+
+        using var realtimeClient = talk.Client!;
+        var surface = http.RequestServices.GetService<DigitalBrain.Runtime.Http.Surface.NeuronSurface>();
+        var edge = http.RequestServices.GetService<EdgeAuthority>();
+        var instructions = talk.RecordsItself
+            ? null
+            : await VoiceContextAssembler.BuildInstructionsAsync(brain, caller.Brain, conversation, "Assistant", isSoloOwnerCall: true, logger, ct).ConfigureAwait(false);
+        var curatedTools = talk.RecordsItself
+            ? null
+            : await VoiceContextAssembler.BuildVoiceToolsAsync(brain, caller.Brain, convKey, surface, edge, logger, ct).ConfigureAwait(false);
+
+        var sessionOptions = BuildSessionOptions(talk, voicePersona, instructions, curatedTools, enableInputTranscription: !talk.RecordsItself);
         using var transport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), sessionLimitCts.Token, logger);
 
         IRealtimeClientSession session;
@@ -138,8 +167,7 @@ internal static class TalkEndpoint
 
         await using (session.ConfigureAwait(false))
         {
-            var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
-            var bridge = new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger, curatedTools, resolvedFactory);
+            var bridge = new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger, curatedTools, resolvedFactory, conversationId.Value, recorder);
             await bridge.RunAsync(sessionLimitCts.Token).ConfigureAwait(false);
         }
     }
@@ -148,7 +176,8 @@ internal static class TalkEndpoint
         TalkVoice talk,
         string? voicePersona,
         string? instructions,
-        IReadOnlyList<AITool>? curatedTools)
+        IReadOnlyList<AITool>? curatedTools,
+        bool enableInputTranscription = false)
         => new()
         {
             Model = talk.Model is { Value.Length: > 0 } m
@@ -158,9 +187,12 @@ internal static class TalkEndpoint
             InputAudioFormat = new RealtimeAudioFormat("audio/pcm", talk.InputRate),
             OutputAudioFormat = new RealtimeAudioFormat("audio/pcm", ClientOutputRate),
             VoiceActivityDetection = new VoiceActivityDetectionOptions { Enabled = true, AllowInterruption = true },
-            // No input transcription: every human track is transcribed per participant, so the
-            // provider's own copy would be a second caption source (and a second Hear dependency).
-            TranscriptionOptions = null,
+            // LiveKit transcribes every track via ParticipantSpeechTranscriber (enableInputTranscription: false).
+            // Standalone /ai/talk WebSocket has no separate Hear STT loop in native S2S mode, so enable input transcription
+            // to guarantee user speech is transcribed and persisted into call memory.
+            TranscriptionOptions = enableInputTranscription
+                ? new TranscriptionOptions { ModelId = "gpt-4o-mini-transcribe" }
+                : null,
             Instructions = instructions,
             Tools = curatedTools is null ? null : [.. curatedTools],
             ToolMode = talk.RecordsItself ? null : ChatToolMode.Auto,
@@ -282,29 +314,5 @@ internal static class TalkEndpoint
 
         var host = uri.IdnHost.ToLowerInvariant();
         return uri.IsDefaultPort ? $"{uri.Scheme.ToLowerInvariant()}://{host}" : $"{uri.Scheme.ToLowerInvariant()}://{host}:{uri.Port}";
-    }
-
-    private static async Task<string> BuildCloudInstructionsAsync(IConversation conversation, ILogger logger, CancellationToken ct)
-    {
-        var sb = new StringBuilder(DefaultPersona);
-        try
-        {
-            var view = await conversation.Read().WaitAsync(ct).ConfigureAwait(false);
-            var recent = view.Entries.OfType<Said>().TakeLast(HistorySaidCount).ToArray();
-            if (recent.Length > 0)
-            {
-                sb.AppendLine().AppendLine().AppendLine("Recent conversation context:");
-                foreach (var entry in recent)
-                {
-                    sb.Append(entry.By is Participant.Human ? "User" : "Assistant").Append(": ").AppendLine(entry.Text);
-                }
-            }
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogSwallowed(error, "reading conversation history for cloud realtime instructions");
-        }
-
-        return sb.ToString();
     }
 }

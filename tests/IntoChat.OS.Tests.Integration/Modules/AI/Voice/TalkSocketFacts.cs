@@ -272,7 +272,7 @@ public sealed class TalkSocketFacts(VoiceHostFixture fixture)
         await toolCallEmitted.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
 
         // Trigger server-side barge-in while run_brain_turn is running in the background.
-        activeSession!.Emit(new RealtimeServerMessage { Type = LocalTalk.Interrupted });
+        activeSession!.Emit(new RealtimeServerMessage { Type = VoiceRealtimeMessageTypes.Interrupted });
 
         var frames = await ReadUntilAsync(ws, static frame => frame is TalkCancel, Ct);
         Assert.Contains(frames, static f => f is TalkCancel);
@@ -332,7 +332,7 @@ public sealed class TalkSocketFacts(VoiceHostFixture fixture)
     {
         var realtime = new ScriptedRealtimeClient(onFirstAudio: session =>
         {
-            session.Emit(new RealtimeServerMessage { Type = LocalTalk.Interrupted });
+            session.Emit(new RealtimeServerMessage { Type = VoiceRealtimeMessageTypes.Interrupted });
         });
 
         var stub = new StubVoiceClients(
@@ -423,7 +423,7 @@ public sealed class TalkSocketFacts(VoiceHostFixture fixture)
         {
             session.Emit(new RealtimeServerMessage
             {
-                Type = LocalTalk.ToolEvent,
+                Type = VoiceRealtimeMessageTypes.ToolEvent,
                 RawRepresentation = new TalkTool("call_local_1", "memory_search", "running", "Memory search"),
             });
             session.Emit(new ResponseCreatedRealtimeServerMessage(

@@ -69,7 +69,7 @@ internal sealed class RealtimeVoiceTurnEngine(
                 continue;
             }
 
-            if (message.Type == LocalTalk.ToolEvent && message.RawRepresentation is TalkTool toolEvent)
+            if (message.Type == VoiceRealtimeMessageTypes.ToolEvent && message.RawRepresentation is TalkTool toolEvent)
             {
                 await eventSink.PublishToolAsync(toolEvent.CallId, toolEvent.Name, toolEvent.Status, toolEvent.Label, ct).ConfigureAwait(false);
                 continue;
@@ -279,7 +279,7 @@ internal sealed class RealtimeVoiceTurnEngine(
 
     internal static bool IsBargeInSignal(RealtimeServerMessage message)
     {
-        if (message.Type == LocalTalk.Interrupted) { return true; }
+        if (message.Type == VoiceRealtimeMessageTypes.Interrupted) { return true; }
 #pragma warning disable OPENAI002
         return message.RawRepresentation is OpenAI.Realtime.RealtimeServerUpdateInputAudioBufferSpeechStarted;
 #pragma warning restore OPENAI002

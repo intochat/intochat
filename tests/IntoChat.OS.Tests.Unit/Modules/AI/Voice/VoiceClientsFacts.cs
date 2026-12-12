@@ -100,8 +100,9 @@ public sealed class VoiceClientsFacts
         var talk = await clients.Talk(Brain, Conversation, Ct);
 
         Assert.Null(talk.Unavailable);
-        Assert.NotNull(talk.Client);
-        Assert.IsType<LocalTalk>(talk.Client!.GetService<LocalTalk>());
+        Assert.Null(talk.Client);
+        Assert.NotNull(talk.Cascaded);
+        Assert.True(talk.IsReady);
         Assert.True(talk.RecordsItself);
         Assert.Equal(16_000, talk.InputRate);
     }
@@ -234,8 +235,9 @@ public sealed class VoiceClientsFacts
         var talk = await clients.Talk(Brain, Conversation, Ct);
 
         Assert.Null(talk.Unavailable);
-        Assert.NotNull(talk.Client);
-        Assert.IsType<LocalTalk>(talk.Client!.GetService<LocalTalk>());
+        Assert.Null(talk.Client);
+        Assert.NotNull(talk.Cascaded);
+        Assert.True(talk.IsReady);
         Assert.True(talk.RecordsItself);
         Assert.Equal(16_000, talk.InputRate);
     }
@@ -319,8 +321,10 @@ public sealed class VoiceClientsFacts
             });
 
         var talk = await clients.Talk(Brain, Conversation, Ct);
-        Assert.NotNull(talk.Client);
-        Assert.NotNull(capturedCallback);
+        Assert.NotNull(talk.Cascaded);
+        var dummyCallback = static (TalkTool _, CancellationToken __) => Task.CompletedTask;
+        _ = await talk.Cascaded!.OpenChatAsync(dummyCallback, Ct);
+        Assert.Same(dummyCallback, capturedCallback);
     }
 
     private static (TestOS Os, VoiceClients Clients) CreateClients(
