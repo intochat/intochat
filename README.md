@@ -4,7 +4,7 @@
 <h1 align="center">IntoChat OS</h1>
 <p align="center">
   <strong>Your personal AI operating system.</strong><br />
-  One sovereign brain with your memory, your apps, your connectors, and an agent called Ino that builds tools for you.
+  Turn 450+ hours of meetings into connected AI memory: Relate links people, topics &amp; decisions across 1,075+ calls so knowledge workers draft decks and onboard by live voice without re-explaining.
 </p>
 <p align="center">
   <a href="https://github.com/intochat/intochat/actions/workflows/ci.yaml"><img src="https://github.com/intochat/intochat/actions/workflows/ci.yaml/badge.svg" alt="CI" /></a>
