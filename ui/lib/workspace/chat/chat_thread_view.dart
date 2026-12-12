@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import '../../src/chat/model_picker.dart';
+import '../../src/chat/picked_file_bytes.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/composition/shell_activation.dart';
 import '../../src/core/friendly_error_banner.dart';
@@ -352,16 +353,16 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   Future<void> _pickAndUploadAttachment() async {
     final uploader = _uploader;
     if (uploader == null || _uploadingAttachment) return;
-    final result = await FilePicker.platform.pickFiles(
-      withData: true,
-      allowMultiple: true,
-    );
-    final files = result?.files;
-    if (files == null || files.isEmpty || !mounted) return;
     setState(() => _uploadingAttachment = true);
     try {
+      final result = await FilePicker.platform.pickFiles(
+        withData: true,
+        allowMultiple: true,
+      );
+      final files = result?.files;
+      if (files == null || files.isEmpty || !mounted) return;
       for (final picked in files) {
-        final bytes = picked.bytes;
+        final bytes = await resolvePickedFileBytes(picked);
         if (bytes == null || bytes.isEmpty) continue;
         final uploaded = await uploader(
           bytes,
