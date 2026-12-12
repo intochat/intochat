@@ -224,6 +224,23 @@ public sealed class EdgePresenceSecurityFacts
         using var mcp = McpInitializeRequest("/mcp");
         using var res = await client.SendAsync(mcp, Ct);
         Assert.Equal(expected, res.StatusCode);
+
+        if (trustLoopback)
+        {
+            // Local Aspire YARP front forwards from 127.0.0.1 / Docker host-bridge with localhost X-Forwarded-Host: admitted.
+            using var localYarp = McpInitializeRequest("/mcp");
+            localYarp.Headers.TryAddWithoutValidation("X-Forwarded-For", "172.18.0.1");
+            localYarp.Headers.TryAddWithoutValidation("X-Forwarded-Host", "localhost:5080");
+            using var localYarpRes = await client.SendAsync(localYarp, Ct);
+            Assert.Equal(HttpStatusCode.OK, localYarpRes.StatusCode);
+
+            // Public tunnel / external reverse proxy forwarding an external IP or host: strictly refused!
+            using var publicTunnel = McpInitializeRequest("/mcp");
+            publicTunnel.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.42");
+            publicTunnel.Headers.TryAddWithoutValidation("X-Forwarded-Host", "my-brain.trycloudflare.com");
+            using var publicTunnelRes = await client.SendAsync(publicTunnel, Ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, publicTunnelRes.StatusCode);
+        }
     }
 
     private static HttpRequestMessage McpInitializeRequest(string path)

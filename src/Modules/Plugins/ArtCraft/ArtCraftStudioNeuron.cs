@@ -11,6 +11,15 @@ namespace IntoChat.OS.Modules.ArtCraft;
 [Neuron("artcraft.studio")]
 internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> options) : Neuron, IArtCraftStudio
 {
+    private readonly record struct StudioProtocol(
+        string? OpenTool,
+        string RunTool,
+        string RunCommandField,
+        string? PreviewTool,
+        string? SaveTool,
+        bool SaveUsesFormat = false,
+        bool OpenUsesPathsArray = false);
+
     public async Task<ArtCraftSession> Open(string app, CancellationToken ct = default)
     {
         var studio = StudioId.Parse(app);
@@ -29,6 +38,23 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
         }
 
         return new ArtCraftSession(studio.Value, descriptor.Title, key, webPath);
+    }
+
+    public async Task<IReadOnlyList<ToolDescriptor>> ListTools(string app, string? filter = null, CancellationToken ct = default)
+    {
+        var session = await Open(app, ct);
+        var server = Brain.Get<IMcpToolConnection>(IMcpToolConnection.KeyOf(session.App));
+        var toolSet = await server.Tools(ct);
+        if (string.IsNullOrWhiteSpace(filter))
+        {
+            return toolSet.Tools;
+        }
+
+        var term = filter.Trim();
+        return [.. toolSet.Tools.Where(t =>
+            t.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || t.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || t.Description.Contains(term, StringComparison.OrdinalIgnoreCase))];
     }
 
     public async Task<ToolResult> RunTool(string app, string toolName, string argsJson = "{}", CancellationToken ct = default)
@@ -71,7 +97,7 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
 
         var session = await Open(app, ct);
         var descriptor = ArtCraftCatalog.Get(session.App);
-        var server = Brain.Get<IMcpToolConnection>(IMcpToolConnection.KeyOf(session.App));
+        var protocol = ProtocolOf(session.App);
         var storedInput = ArtCraftWorkspaceMount.ToStoredPath(documentPath);
         var defaultExt = "." + descriptor.OutputFormat;
         var storedOutput = string.IsNullOrWhiteSpace(outputPath)
@@ -81,43 +107,121 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
         var mountRoot = options.Value.WorkspaceMountRoot;
         var containerInput = ArtCraftWorkspaceMount.ToContainerPath(Id.Brain, storedInput, mountRoot);
         var containerOutput = ArtCraftWorkspaceMount.ToContainerPath(Id.Brain, storedOutput, mountRoot);
-        var isNewGradient = string.Equals(commandId.Trim(), "layer.newFillLayer.gradient", StringComparison.Ordinal);
+        var isNewGradient = string.Equals(session.App, "photocraft", StringComparison.Ordinal)
+            && string.Equals(commandId.Trim(), "layer.newFillLayer.gradient", StringComparison.Ordinal);
 
-        var openResult = await RunWithReconnectAsync(
-            session.App,
-            isNewGradient ? "doc_new" : "doc_open",
-            isNewGradient ? "{\"width\":512,\"height\":512,\"name\":\"Gradient\"}" : JsonSerializer.Serialize(new { path = containerInput }),
-            ct);
-        if (openResult.IsError)
+        int? openedDocId = null;
+        if (isNewGradient)
         {
-            throw new InvalidOperationException($"{session.Title} could not open '{storedInput}': {openResult.Text}");
+            var newRes = await RunWithReconnectAsync(session.App, "doc_new", "{\"width\":512,\"height\":512,\"name\":\"Gradient\"}", ct);
+            if (newRes.IsError)
+            {
+                throw new InvalidOperationException($"{session.Title} could not create canvas: {newRes.Text}");
+            }
+        }
+        else if (protocol.OpenTool is not null)
+        {
+            var openPayload = protocol.OpenUsesPathsArray
+                ? JsonSerializer.Serialize(new { paths = new[] { containerInput } })
+                : JsonSerializer.Serialize(new { path = containerInput });
+            var openResult = await RunWithReconnectAsync(session.App, protocol.OpenTool, openPayload, ct);
+            if (openResult.IsError)
+            {
+                throw new InvalidOperationException($"{session.Title} could not open '{storedInput}': {openResult.Text}");
+            }
+            openedDocId = TryExtractDocId(openResult.Text);
         }
 
         var normalizedParams = string.IsNullOrWhiteSpace(paramsJson) ? "{}" : paramsJson;
-        var cmdArgs = $"{{\"id\":{JsonSerializer.Serialize(commandId)},\"params\":{normalizedParams}}}";
-        var cmdResult = await server.Run("command_run", cmdArgs, ct);
+        var cmdArgs = $"{{\"{protocol.RunCommandField}\":{JsonSerializer.Serialize(commandId)},\"params\":{normalizedParams}}}";
+        var cmdResult = await RunWithReconnectAsync(session.App, protocol.RunTool, cmdArgs, ct);
         if (cmdResult.IsError)
         {
             throw new InvalidOperationException($"{session.Title} command '{commandId}' failed: {cmdResult.Text}");
         }
 
-        var previewResult = await server.Run("render_preview", "{\"format\":\"png\"}", ct);
-        var previewUrl = !previewResult.IsError && previewResult.Blobs is { Length: > 0 } blobs && !string.IsNullOrWhiteSpace(blobs[0].Data)
-            ? $"data:{blobs[0].MediaType};base64,{blobs[0].Data}"
-            : string.Empty;
-
-        var outputFormat = Path.GetExtension(storedOutput).TrimStart('.').ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(outputFormat))
+        var previewUrl = string.Empty;
+        if (protocol.PreviewTool is not null)
         {
-            outputFormat = descriptor.OutputFormat;
+            var previewArgs = string.Equals(session.App, "photocraft", StringComparison.Ordinal)
+                ? "{\"format\":\"png\"}"
+                : "{}";
+            var previewResult = await RunWithReconnectAsync(session.App, protocol.PreviewTool, previewArgs, ct);
+            if (!previewResult.IsError && previewResult.Blobs is { Length: > 0 } blobs && !string.IsNullOrWhiteSpace(blobs[0].Data))
+            {
+                previewUrl = $"data:{blobs[0].MediaType};base64,{blobs[0].Data}";
+            }
         }
 
-        var saveResult = await server.Run("doc_save", JsonSerializer.Serialize(new { path = containerOutput, format = outputFormat }), ct);
-        if (saveResult.IsError)
+        if (protocol.SaveTool is not null)
         {
-            throw new InvalidOperationException($"{session.Title} could not save '{storedOutput}': {saveResult.Text}");
+            var outputFormat = Path.GetExtension(storedOutput).TrimStart('.').ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(outputFormat))
+            {
+                outputFormat = descriptor.OutputFormat;
+            }
+
+            string saveArgs;
+            if (string.Equals(session.App, "pdfcraft", StringComparison.Ordinal))
+            {
+                saveArgs = JsonSerializer.Serialize(new { doc = openedDocId ?? 1, path = containerOutput });
+            }
+            else if (protocol.SaveUsesFormat)
+            {
+                saveArgs = JsonSerializer.Serialize(new { path = containerOutput, format = outputFormat });
+            }
+            else
+            {
+                saveArgs = JsonSerializer.Serialize(new { path = containerOutput });
+            }
+
+            var saveResult = await RunWithReconnectAsync(session.App, protocol.SaveTool, saveArgs, ct);
+            if (saveResult.IsError)
+            {
+                throw new InvalidOperationException($"{session.Title} could not save '{storedOutput}': {saveResult.Text}");
+            }
         }
 
         return new StudioEditResult(session.App, commandId, storedInput, storedOutput, previewUrl);
+    }
+
+    private static StudioProtocol ProtocolOf(string studioId) => studioId switch
+    {
+        "photocraft" => new("doc_open", "command_run", "id", "render_preview", "doc_save", SaveUsesFormat: true),
+        "filmcraft" => new("media_import", "command_run", "id", "render_preview", null, OpenUsesPathsArray: true),
+        "vectorcraft" => new("open_file", "command_run", "id", "render_preview", "export", SaveUsesFormat: true),
+        "figcraft" => new("open_file", "run_command", "command", "screenshot", "export", SaveUsesFormat: true),
+        "lightcraft" => new("import", "command_run", "id", "render_preview", "export", OpenUsesPathsArray: true),
+        "effectcraft" => new("open_project", "command_run", "id", "render_preview", "save_project"),
+        "designcraft" => new("open_document", "execute", "command", "render_page", "save_document"),
+        "pdfcraft" => new("doc_open", "command_run", "id", "render_preview", "doc_save"),
+        "wordcraft" => new("open_document", "execute", "command", "render_page", "save_document"),
+        "soundcraft" => new("open_session", "execute", "command", "screenshot", "bounce_mix"),
+        "deckcraft" => new("open_presentation", "run_command", "command", "render_slide", "export", SaveUsesFormat: true),
+        "cadcraft" => new("open", "execute", "command", "render", "save"),
+        "gridcraft" => new("open_workbook", "execute_command", "command", null, "save_workbook"),
+        "texturecraft" => new("project_open", "command_run", "id", "viewport_screenshot", "project_save"),
+        "materialcraft" => new("package_open", "command_run", "id", "view_screenshot", "material_export"),
+        _ => new("doc_open", "command_run", "id", "render_preview", "doc_save", SaveUsesFormat: true),
+    };
+
+    private static int? TryExtractDocId(string? jsonText)
+    {
+        if (string.IsNullOrWhiteSpace(jsonText)) { return null; }
+        try
+        {
+            using var doc = JsonDocument.Parse(jsonText);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && (doc.RootElement.TryGetProperty("doc", out var prop) || doc.RootElement.TryGetProperty("id", out prop))
+                && prop.TryGetInt32(out var id))
+            {
+                return id;
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
     }
 }

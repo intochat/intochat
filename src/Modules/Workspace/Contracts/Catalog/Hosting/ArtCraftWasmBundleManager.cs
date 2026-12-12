@@ -215,8 +215,8 @@ public static class ArtCraftWasmBundleManager
 
     // Bundle-size policy, not a domain constant: a studio web bundle is static assets served from this cache, so one
     // hostile or corrupt release must not fill the staging disk. Raise both numbers together when a real bundle outgrows them.
-    private const long MaxUncompressedBytes = 64L * 1024 * 1024;
-    private const int MaxEntryCount = 1024;
+    private const long MaxUncompressedBytes = 256L * 1024 * 1024;
+    private const int MaxEntryCount = 2048;
 
     private static void ExtractZipSafely(string zipPath, string destinationDir)
     {

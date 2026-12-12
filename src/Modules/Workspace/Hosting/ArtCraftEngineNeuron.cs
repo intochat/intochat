@@ -33,7 +33,7 @@ internal sealed class ArtCraftEngineNeuron(ILogger<ArtCraftEngineNeuron> logger,
     {
         try
         {
-            return Get<IArtCraftStudio>(new DigitalBrain.NeuronId(Id.Brain, IArtCraftStudio.StudioKey, IArtCraftStudio.StudioKey));
+            return Get<IArtCraftStudio>(new DigitalBrain.NeuronId(Id.Brain, "artcraft.studio", IArtCraftStudio.StudioKey));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

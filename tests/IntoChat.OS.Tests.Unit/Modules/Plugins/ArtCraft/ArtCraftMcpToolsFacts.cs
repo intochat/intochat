@@ -36,7 +36,7 @@ public sealed class ArtCraftMcpToolsFacts
         .BuildServiceProvider();
 
     [Fact]
-    public async Task ArtCraftModuleSeedsAllFifteenUpstreamStudiosWhenHosted()
+    public void ArtCraftModuleDoesNotEagerlySeedFifteenStartupMcpConnections()
     {
         var services = new ServiceCollection();
         services.AddSingleton(Options.Create(new ArtCraftModuleOptions
@@ -45,33 +45,30 @@ public sealed class ArtCraftMcpToolsFacts
             BaseUrl = "http://localhost:8000",
         }));
         ArtCraftModule.ConfigureServices(services, new ConfigurationBuilder().Build());
-        await using var provider = services.BuildServiceProvider();
+        using var provider = services.BuildServiceProvider();
 
-        var seeds = new List<McpConnectionSeed>();
-        foreach (var seedProvider in provider.GetServices<IMcpConnectionSeedProvider>())
-        {
-            if (await seedProvider.ResolveAsync(Owner, Ct) is { } seed)
-            {
-                seeds.Add(seed);
-            }
-        }
-
-        Assert.Equal(15, seeds.Count);
-        Assert.Contains(seeds, s => s.Name == "effectcraft" && s.Config.Url == "http://localhost:8000/servers/effectcraft/mcp");
-        Assert.Contains(seeds, s => s.Name == "soundcraft" && s.Config.Url == "http://localhost:8000/servers/soundcraft/mcp");
-        Assert.Contains(seeds, s => s.Name == "cadcraft" && s.Config.Url == "http://localhost:8000/servers/cadcraft/mcp");
-        Assert.Contains(seeds, s => s.Name == "materialcraft" && s.Config.Url == "http://localhost:8000/servers/materialcraft/mcp");
-        Assert.Contains(seeds, s => s.Name == "texturecraft" && s.Config.Url == "http://localhost:8000/servers/texturecraft/mcp");
+        Assert.Empty(provider.GetServices<IMcpConnectionSeedProvider>());
     }
 
     [Fact]
-    public async Task SeedProviderReturnsNullWhenBaseUrlUnsetOrDisabled()
+    public void ArtCraftOptionsResolvesAllFifteenUpstreamStudiosLazilyWhenHosted()
     {
-        var noUrl = new ArtCraftMcpSeedProvider(StudioId.Parse("effectcraft"), Options.Create(new ArtCraftModuleOptions { Host = true, BaseUrl = null }));
-        var disabled = new ArtCraftMcpSeedProvider(StudioId.Parse("effectcraft"), Options.Create(new ArtCraftModuleOptions { Host = false, BaseUrl = "http://localhost:8000" }));
+        var opts = new ArtCraftModuleOptions
+        {
+            Host = true,
+            BaseUrl = "http://localhost:8000",
+        };
 
-        Assert.Null(await noUrl.ResolveAsync(Owner, Ct));
-        Assert.Null(await disabled.ResolveAsync(Owner, Ct));
+        var resolved = ArtCraftCatalog.All
+            .Where(static d => d.HasUpstreamMcp)
+            .Select(d => (d.Id, Url: opts.ResolveMcpUrl(d.Studio)))
+            .Where(static x => x.Url is not null)
+            .ToArray();
+
+        Assert.Equal(15, resolved.Length);
+        Assert.Contains(resolved, s => s.Id == "figcraft" && s.Url == "http://localhost:8000/servers/figcraft/mcp");
+        Assert.Contains(resolved, s => s.Id == "effectcraft" && s.Url == "http://localhost:8000/servers/effectcraft/mcp");
+        Assert.Contains(resolved, s => s.Id == "vectorcraft" && s.Url == "http://localhost:8000/servers/vectorcraft/mcp");
     }
 
     [Fact]
@@ -187,10 +184,28 @@ public sealed class ArtCraftMcpToolsFacts
 
     private sealed class FakeArtCraftStudio : IArtCraftStudio
     {
+        private static readonly ToolDescriptor[] SampleTools =
+        [
+            new("command_list", "Command List", "List commands", "{\"type\":\"object\"}", true),
+            new("render_preview", "Render Preview", "Render preview PNG", "{\"type\":\"object\"}", true),
+        ];
+
         public Task<ArtCraftSession> Open(string app, CancellationToken ct = default)
         {
             var studio = StudioId.Parse(app);
             return Task.FromResult(new ArtCraftSession(studio.Value, studio.Descriptor.Title, $"owner/mcp.tool/connection/mcp/{studio.Value}", studio.Descriptor.StaticWebPath));
+        }
+
+        public Task<IReadOnlyList<ToolDescriptor>> ListTools(string app, string? filter = null, CancellationToken ct = default)
+        {
+            _ = StudioId.Parse(app);
+            IReadOnlyList<ToolDescriptor> matched = string.IsNullOrWhiteSpace(filter)
+                ? SampleTools
+                : [.. SampleTools.Where(t =>
+                    t.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                    || t.Title.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                    || t.Description.Contains(filter, StringComparison.OrdinalIgnoreCase))];
+            return Task.FromResult(matched);
         }
 
         public Task<ToolResult> RunTool(string app, string toolName, string argsJson = "{}", CancellationToken ct = default)

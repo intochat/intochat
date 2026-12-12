@@ -110,6 +110,7 @@ public static class AppAgentContractPolicy
         "IntoChat.OS.Modules.Microsoft.GitHub.IGitHubIssue",
         "IntoChat.OS.Modules.Microsoft.GitHub.IGitHubPullRequest",
         "IntoChat.OS.Modules.Mcp.IMcpToolConnection",
+        "IntoChat.OS.Modules.ArtCraft.IArtCraftStudio",
         "IntoChat.OS.Modules.Web.IWebSearch",
         "IntoChat.OS.Modules.Web.IWebRead",
         "IntoChat.OS.Modules.Microsoft.Roslyn.ICodeGraph",

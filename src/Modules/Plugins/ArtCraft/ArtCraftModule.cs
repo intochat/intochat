@@ -28,16 +28,7 @@ public sealed class ArtCraftModule : DigitalBrain.Modules.Module, IntoChat.OS.Ho
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        foreach (var descriptor in ArtCraftCatalog.All)
-        {
-            if (!descriptor.HasUpstreamMcp)
-            {
-                continue;
-            }
-
-            var studio = descriptor.Studio;
-            services.AddSingleton<IMcpConnectionSeedProvider>(
-                sp => new ArtCraftMcpSeedProvider(studio, sp.GetRequiredService<IOptions<ArtCraftModuleOptions>>()));
-        }
+        // Studio MCP connections are established lazily on demand through ArtCraftStudioNeuron.Open / artcraft_activate_studio
+        // rather than seeding 15 persistent IMcpToolConnection neurons (~880 tools) into every conversational turn.
     }
 }

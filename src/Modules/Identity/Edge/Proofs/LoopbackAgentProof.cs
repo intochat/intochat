@@ -32,8 +32,8 @@ internal sealed class LoopbackAgentProof(
             || auth.Value.Posture != IdentityPosture.Open
             || !BindPolicy.IsLocal(configuration)
             || http.Connection.RemoteIpAddress is not { } ip
-            || !IPAddress.IsLoopback(ip)
-            || IsRelayed(http.Request.Headers))
+            || !IsLoopback(ip)
+            || !IsLocalPeerOrLocalGateway(http.Request.Headers))
         {
             return null;
         }
@@ -43,11 +43,93 @@ internal sealed class LoopbackAgentProof(
         return edge.Person(login, login, new BrainId(brain));
     }
 
-    // The peer is loopback for every request a local proxy or tunnel forwards; those are not the owner's own process.
-    private static bool IsRelayed(IHeaderDictionary headers)
-        => headers.ContainsKey("X-Forwarded-For")
-            || headers.ContainsKey("X-Forwarded-Host")
-            || headers.ContainsKey("Forwarded");
+    // Direct loopback requests have no forwarding headers. In local Aspire run mode, the YARP front container
+    // (bound exclusively to 127.0.0.1:5080) forwards requests from the host machine with X-Forwarded-Host: localhost:<port>
+    // and X-Forwarded-For equal to loopback or the local Docker bridge gateway (e.g. 172.18.0.1 / 192.168.65.1).
+    // Any public tunnel (Cloudflare, ngrok, devtunnel) carries an external X-Forwarded-Host or public X-Forwarded-For and is refused.
+    private static bool IsLocalPeerOrLocalGateway(IHeaderDictionary headers)
+    {
+        if (headers.ContainsKey("Forwarded") || headers.ContainsKey("CF-Connecting-IP"))
+        {
+            return false;
+        }
+
+        var hasXff = headers.TryGetValue("X-Forwarded-For", out var xffValues);
+        var hasXfh = headers.TryGetValue("X-Forwarded-Host", out var xfhValues);
+        if (!hasXff && !hasXfh)
+        {
+            return true;
+        }
+
+        if (hasXfh)
+        {
+            foreach (var rawHost in xfhValues)
+            {
+                if (string.IsNullOrWhiteSpace(rawHost) || !IsLoopbackHostHeader(rawHost))
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (hasXff)
+        {
+            var anyHop = false;
+            foreach (var header in xffValues)
+            {
+                if (string.IsNullOrWhiteSpace(header)) { continue; }
+                foreach (var hop in header.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (!IPAddress.TryParse(hop, out var hopIp) || !IsLoopbackOrLocalContainerBridge(hopIp))
+                    {
+                        return false;
+                    }
+                    anyHop = true;
+                }
+            }
+
+            if (!anyHop)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsLoopback(IPAddress address)
+        => IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
+
+    private static bool IsLoopbackOrLocalContainerBridge(IPAddress address)
+    {
+        var normalized = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        if (IPAddress.IsLoopback(normalized))
+        {
+            return true;
+        }
+
+        if (normalized.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            return false;
+        }
+
+        var b = normalized.GetAddressBytes();
+        // Docker Desktop / Linux bridge host-gateway addresses (172.16.0.0/12, 192.168.65.0/24).
+        return (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+            || (b[0] == 192 && b[1] == 168 && b[2] == 65);
+    }
+
+    private static bool IsLoopbackHostHeader(string rawHostHeader)
+    {
+        var trimmed = rawHostHeader.Trim();
+        if (Uri.TryCreate($"http://{trimmed}", UriKind.Absolute, out var parsed))
+        {
+            return string.Equals(parsed.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+                || (IPAddress.TryParse(parsed.Host, out var hostIp) && IsLoopback(hostIp));
+        }
+
+        return false;
+    }
 
     private static string? RouteBrain(HttpContext http)
         => http.Request.RouteValues.TryGetValue("brainId", out var value)

@@ -102,18 +102,9 @@ internal sealed class ArtCraftTools(
         => McpToolResults.ExecuteAsync<ArtCraftTools>(async () =>
         {
             var stamped = Stamp(ToolsListName);
-            var session = await Studio(stamped.Brain).Open(studio, cancellationToken).ConfigureAwait(false);
-            var toolSet = await ToolConnection(stamped.Brain, session.App).Tools(cancellationToken).ConfigureAwait(false);
-            var tools = toolSet.Tools;
-            if (!string.IsNullOrWhiteSpace(filter))
-            {
-                var term = filter.Trim();
-                tools = tools
-                    .Where(t => t.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-                        || t.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
-                        || t.Description.Contains(term, StringComparison.OrdinalIgnoreCase))
-                    .ToArray();
-            }
+            var studioProxy = Studio(stamped.Brain);
+            var session = await studioProxy.Open(studio, cancellationToken).ConfigureAwait(false);
+            var tools = (await studioProxy.ListTools(session.App, filter, cancellationToken).ConfigureAwait(false)).ToArray();
 
             var containerWorkspaceRoot = $"{MountRoot}/brains/{stamped.Brain.Value}/workspace";
             var payload = new ArtCraftStudioToolsResult(

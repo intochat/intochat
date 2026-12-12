@@ -793,6 +793,7 @@ class _ViewHostState extends State<ViewHost> {
         ),
       );
     }
+    final isLocalWasmStudio = payload.uri.trim().startsWith('/artcraft/');
     return UiWebBrowser(
       part: UiWebBrowserPart(
         name: widget.name,
@@ -800,24 +801,31 @@ class _ViewHostState extends State<ViewHost> {
         title: payload.title,
       ),
       height: null,
-      connection: payload.connection,
-      error: payload.error,
-      actualUrl: payload.actualUrl,
+      connection: isLocalWasmStudio ? '' : payload.connection,
+      error: isLocalWasmStudio ? '' : payload.error,
+      actualUrl: isLocalWasmStudio ? '' : payload.actualUrl,
       // Browser reports go to the brain's browser routes
       // (IntoChatOSUiClient.webBrowser), not to the UI event route.
-      onConnect: (port, sessionId) => action(
-        WebBrowserConnectAction(
-          name: widget.name,
-          port: port,
-          sessionId: sessionId,
-        ),
-      ),
-      onDisconnect: (sessionId) => action(
-        WebBrowserDisconnectAction(name: widget.name, sessionId: sessionId),
-      ),
-      onUnavailable: (reason) => action(
-        WebBrowserUnavailableAction(name: widget.name, reason: reason),
-      ),
+      // Same-origin /artcraft/* WASM studios render directly without waiting on Playwright CDP attachment.
+      onConnect: isLocalWasmStudio
+          ? null
+          : (port, sessionId) => action(
+              WebBrowserConnectAction(
+                name: widget.name,
+                port: port,
+                sessionId: sessionId,
+              ),
+            ),
+      onDisconnect: isLocalWasmStudio
+          ? null
+          : (sessionId) => action(
+              WebBrowserDisconnectAction(name: widget.name, sessionId: sessionId),
+            ),
+      onUnavailable: isLocalWasmStudio
+          ? null
+          : (reason) => action(
+              WebBrowserUnavailableAction(name: widget.name, reason: reason),
+            ),
     );
   }
 

@@ -253,7 +253,7 @@ Widget renderWebBrowser(WebBrowserNode node, NodeContext ctx) => Semantics(
           ? constraints.maxHeight
           : node.height.clamp(160.0, 1600.0);
       return UiWebBrowser(
-        key: ValueKey('browser:${node.key}'),
+        key: ValueKey('browser:${node.key}:${node.url}'),
         part: UiWebBrowserPart(
           name: '${ctx.view}#${node.key}',
           uri: node.url,
