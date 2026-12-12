@@ -123,7 +123,7 @@ IntoChat OS embeds **RelateDB** (`Ambystech.Relate`, Cypher 25) per sovereign us
    ```
 4. **LLM / Voice provider configuration**:
    - **Zero-key local mode**: Runs out of the box against your local Ollama models (and local `WhisperLargeV3Turbo` / `SherpaOnnx Kokoro-82M` voice).
-   - **Cloud LLM & Realtime Voice (optional, judges supply their own key)**: Open **Settings → Connections / AI** in the IntoChat OS UI and enter your API key for **OpenAI** (`gpt-4.1-mini` for chat / `gpt-realtime` for live full-duplex voice-to-voice calls, as shown in the demo video) or **Anthropic** (`claude-sonnet-4-5`). No real API keys are committed to this repository.
+   - **Cloud LLM & Realtime Voice (optional, judges supply their own key)**: Open **Settings → Connections / AI** in the IntoChat OS UI (locally or at **[cloud.intochat.io](https://cloud.intochat.io)**) and enter your API key for **OpenRouter**, **OpenAI** (`gpt-4.1-mini` for chat / `gpt-realtime` for live full-duplex voice-to-voice calls, as shown in the demo video), or **Anthropic** (`claude-sonnet-4-5`). No real API keys are committed to this repository.
 5. **Explore RelateDB Studio & run tests**:
    - Drop a `calendar.sqlite` or `plaud.sqlite` export into chat with Ino, or open **RelateDB Studio** at `/relate/` on your local kernel endpoint to run read-only Cypher 25 queries and explore the live force-directed graph.
    - Run the RelateDB unit & integration test suite directly:
