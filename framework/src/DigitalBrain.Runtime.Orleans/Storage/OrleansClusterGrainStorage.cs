@@ -37,9 +37,20 @@ internal sealed class OrleansClusterGrainStorage(OrleansBrainCoordinator coordin
         var expected = ParseETag(grainState.ETag);
         var encoded = JournalPayloads.EncodeState(grainState.State);
         var write = new DigitalBrain.Kernel.RecordWrite(stateName, DigitalBrain.Kernel.StateChange.Write, encoded, expected);
-        var result = await journal.AppendRawAsync(grainId.ToString(), write, null, "", [], CancellationToken.None).ConfigureAwait(false);
-        grainState.ETag = result.Sequence.ToString(CultureInfo.InvariantCulture);
-        grainState.RecordExists = true;
+        try
+        {
+            var stamp = await journal.Records.WriteExpectedVersionAsync(grainId.ToString(), write, CancellationToken.None).ConfigureAwait(false);
+            await journal.FlushOutboxMetadataIfDirtyAsync(CancellationToken.None).ConfigureAwait(false);
+            grainState.ETag = stamp.Version.ToString(CultureInfo.InvariantCulture);
+            grainState.RecordExists = true;
+        }
+        catch (DigitalBrain.Kernel.StaleVersionException stale)
+        {
+            throw new InconsistentStateException(
+                stale.Message,
+                stale.Stored?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+                stale.Expected?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
+        }
     }
 
     public async Task ClearStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
@@ -48,10 +59,21 @@ internal sealed class OrleansClusterGrainStorage(OrleansBrainCoordinator coordin
         var journal = JournalOf(grainId);
         var expected = ParseETag(grainState.ETag);
         var write = new DigitalBrain.Kernel.RecordWrite(stateName, DigitalBrain.Kernel.StateChange.Clear, ReadOnlyMemory<byte>.Empty, expected);
-        await journal.AppendRawAsync(grainId.ToString(), write, null, "", [], CancellationToken.None).ConfigureAwait(false);
-        grainState.State = Activator.CreateInstance<T>();
-        grainState.RecordExists = false;
-        grainState.ETag = null;
+        try
+        {
+            await journal.Records.WriteExpectedVersionAsync(grainId.ToString(), write, CancellationToken.None).ConfigureAwait(false);
+            await journal.FlushOutboxMetadataIfDirtyAsync(CancellationToken.None).ConfigureAwait(false);
+            grainState.State = Activator.CreateInstance<T>();
+            grainState.RecordExists = false;
+            grainState.ETag = null;
+        }
+        catch (DigitalBrain.Kernel.StaleVersionException stale)
+        {
+            throw new InconsistentStateException(
+                stale.Message,
+                stale.Stored?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+                stale.Expected?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
+        }
     }
 
     private OrleansBrainJournal JournalOf(GrainId grainId)

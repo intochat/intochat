@@ -2,14 +2,13 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>DigitalBrain.Runtime.Orleans.Azure</PackageId>
-    <Description>Cloud topology for DigitalBrain on Azure: Table clustering and reminders, Blob grain storage, Queue streams, and Key Vault secrets.</Description>
+    <Description>Cloud topology for DigitalBrain on Azure: Table clustering and reminders, Blob grain storage, Append-Blob WAL journaling, and Key Vault secrets.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <PackageReference Include="Microsoft.Orleans.Clustering.AzureStorage" />
     <PackageReference Include="Microsoft.Orleans.Persistence.AzureStorage" />
     <PackageReference Include="Microsoft.Orleans.Reminders.AzureStorage" />
-    <PackageReference Include="Microsoft.Orleans.Streaming.AzureStorage" />
     <PackageReference Include="Microsoft.Orleans.Journaling.AzureStorage" />
     <PackageReference Include="Azure.Extensions.AspNetCore.Configuration.Secrets" />
     <PackageReference Include="Azure.Identity" />

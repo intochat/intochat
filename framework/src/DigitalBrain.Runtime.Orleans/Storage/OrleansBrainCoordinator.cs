@@ -19,7 +19,6 @@ namespace DigitalBrain.Runtime.Orleans.Storage;
 internal sealed class OrleansBrainCoordinator : IBrainResidencyStorage, IDisposable
 {
     internal const string BroadcastProviderName = "BrainUi";
-    internal const string StreamProviderName = "BrainStreams";
 
     private readonly IServiceProvider _services;
     private readonly RuntimeOptions _runtime;
@@ -233,9 +232,19 @@ internal sealed record PersistedBrainOutbox(
 [JsonSerializable(typeof(PersistedBrainOutbox))]
 internal partial class BrainOutboxJsonContext : JsonSerializerContext;
 
+internal readonly record struct AppendedSignalBatch(
+    long BatchSequence,
+    long FirstSequence,
+    Position FirstPosition,
+    DateTimeOffset At,
+    IReadOnlyList<JournaledSignal> Journaled);
+
 /// <summary>
-/// Implements <see cref="IBrainJournal"/> and <see cref="IJournalView"/> by composing the pure DDD
-/// <see cref="Journal{TSignal}"/> domain aggregate over official Orleans <see cref="IGrainStorage"/>.
+/// Implements <see cref="IBrainJournal"/> and <see cref="IJournalView"/> by composing two decoupled DDD responsibilities:
+/// <list type="number">
+/// <item><description><see cref="SealingBrainRecordStore"/>: independent per-neuron state and cursor storage with true backing ETags and zero in-memory payload caching.</description></item>
+/// <item><description><see cref="SignalJournal{TSignal}"/>: ordered per-brain signal ring buffer, retention trimming, and <see cref="SubscriptionIndex"/>.</description></item>
+/// </list>
 /// </summary>
 internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDisposable
 {
@@ -246,15 +255,15 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
     private readonly JournalPayloads _payloads;
     private readonly TimeProvider _time;
     private readonly IRetentionPolicy _retention;
-    private readonly SemaphoreSlim _writeGate = new(1, 1);
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _recordGates = new(StringComparer.Ordinal);
-    private readonly Lock _domainLock = new();
-    private readonly Journal<JournaledSignalPayload> _domain = new();
+    private readonly SemaphoreSlim _outboxGate = new(1, 1);
+    private readonly Lock _signalLock = new();
+    private readonly SignalJournal<JournaledSignalPayload> _signals = new();
     private readonly SubscriptionIndex _subscriptions = new();
-    private readonly Dictionary<string, CachedRecord> _recordCache = new(StringComparer.Ordinal);
     private readonly HashSet<string> _subscriptionOwners = new(StringComparer.Ordinal);
+    private readonly SealingBrainRecordStore _records;
 
     private volatile bool _loaded;
+    private volatile bool _outboxMetadataDirty;
     private string? _outboxETag;
     private bool _outboxExists;
     private long _signalBytes;
@@ -272,13 +281,16 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         _payloads = payloads;
         _time = time;
         _retention = retention;
+        _records = new SealingBrainRecordStore(coordinator, brain, OnRecordCommitted);
     }
 
     public BrainId Brain { get; }
 
     public JournalPayloads Payloads => _payloads;
 
-    public DigitalBrain.Kernel.Fanout? Fanout { get; set; }
+    public SealingBrainRecordStore Records => _records;
+
+    public Fanout? Fanout { get; set; }
 
     public SubscriptionIndex Subscriptions
     {
@@ -296,17 +308,17 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         get
         {
             EnsureLoadedSync();
-            lock (_domainLock) { return new Position(_domain.Position); }
+            lock (_signalLock) { return new Position(_signals.Position); }
         }
     }
 
     public Position FloorOf(NeuronId? publisher)
     {
         EnsureLoadedSync();
-        lock (_domainLock)
+        lock (_signalLock)
         {
             return publisher is { } p
-                ? new Position(_domain.FloorOf(p.ToString()))
+                ? new Position(_signals.FloorOf(p.ToString()))
                 : new Position(BrainWideFloorLocked());
         }
     }
@@ -314,20 +326,20 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
     public Position LastOf(NeuronId publisher)
     {
         EnsureLoadedSync();
-        lock (_domainLock)
+        lock (_signalLock)
         {
-            return new Position(_domain.LastPositionOf(publisher.ToString()));
+            return new Position(_signals.LastPositionOf(publisher.ToString()));
         }
     }
 
     public IEnumerable<AliasMark> Marks(NeuronId? publisher)
     {
         EnsureLoadedSync();
-        lock (_domainLock)
+        lock (_signalLock)
         {
             var pubFilter = publisher?.ToString();
             var map = new Dictionary<(string Publisher, string Alias), Position>();
-            foreach (var entry in _domain.HeldEntries)
+            foreach (var entry in _signals.HeldEntries)
             {
                 if (pubFilter is not null && !string.Equals(entry.Publisher, pubFilter, StringComparison.Ordinal))
                 {
@@ -346,19 +358,19 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
     public long SequenceAt(NeuronId publisher, Position position)
     {
         EnsureLoadedSync();
-        lock (_domainLock)
+        lock (_signalLock)
         {
-            return _domain.SequenceAt(publisher.ToString(), position.Value);
+            return _signals.SequenceAt(publisher.ToString(), position.Value);
         }
     }
 
     internal Position PositionAt(NeuronId publisher, long sequence)
     {
         EnsureLoadedSync();
-        lock (_domainLock)
+        lock (_signalLock)
         {
-            var pos = _domain.PositionAt(publisher.ToString(), sequence);
-            return pos > 0 ? new Position(pos) : new Position(_domain.Position);
+            var pos = _signals.PositionAt(publisher.ToString(), sequence);
+            return pos > 0 ? new Position(pos) : new Position(_signals.Position);
         }
     }
 
@@ -366,18 +378,18 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
     {
         ct.ThrowIfCancellationRequested();
         await EnsureLoadedAsync(ct).ConfigureAwait(false);
-        lock (_domainLock)
+        lock (_signalLock)
         {
             var pubFilter = publisher?.ToString();
             var floor = publisher is { } p
-                ? new Position(_domain.FloorOf(p.ToString()))
+                ? new Position(_signals.FloorOf(p.ToString()))
                 : new Position(BrainWideFloorLocked());
             var last = publisher is { } p2
-                ? new Position(_domain.LastPositionOf(p2.ToString()))
-                : new Position(_domain.Position);
+                ? new Position(_signals.LastPositionOf(p2.ToString()))
+                : new Position(_signals.Position);
 
             var list = new List<PositionedSignal>();
-            foreach (var entry in _domain.HeldEntries)
+            foreach (var entry in _signals.HeldEntries)
             {
                 if (pubFilter is not null && !string.Equals(entry.Publisher, pubFilter, StringComparison.Ordinal))
                 {
@@ -421,36 +433,16 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         return record is null ? null : new JournalRecord(record.Bytes, record.Version, record.StateType);
     }
 
-    private SemaphoreSlim GetRecordGate(string cacheKey)
-        => _recordGates.GetOrAdd(cacheKey, static _ => new SemaphoreSlim(1, 1));
-
     internal async Task<StoredNeuronRecord?> ReadRawRecordAsync(string ownerGrainId, string stateName, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         await EnsureLoadedAsync(ct).ConfigureAwait(false);
-
-        var cacheKey = CacheKey(ownerGrainId, stateName);
-        lock (_domainLock)
+        var loaded = await _records.ReadAsync(ownerGrainId, stateName, ct).ConfigureAwait(false);
+        if (loaded.Exists && stateName == DigitalBrain.Kernel.Subscriptions.RecordName)
         {
-            if (_recordCache.TryGetValue(cacheKey, out var fast))
-            {
-                return fast.Exists ? fast.ToStored() : null;
-            }
+            FoldSubscriptionsAndTrackOwner(ownerGrainId, loaded.Bytes, StateChange.Write);
         }
-
-        var recordGate = GetRecordGate(cacheKey);
-        await recordGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            var store = _coordinator.ResolveBackingStore(Brain.Value);
-            var key = await _coordinator.TryGetEncryptionKeyAsync(Brain.Value, store, ct).ConfigureAwait(false);
-            var loaded = await EnsureRecordLoadedLockedAsync(store, key, ownerGrainId, stateName).ConfigureAwait(false);
-            return loaded.Exists ? loaded.ToStored() : null;
-        }
-        finally
-        {
-            recordGate.Release();
-        }
+        return loaded.ToStoredOrNull();
     }
 
     public async Task<CommitResult> Append(Commit commit, CancellationToken ct = default)
@@ -480,6 +472,49 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         return new CommitResult(outcome.Sequence, outcome.FirstSignal, new Position(outcome.FirstPosition), outcome.At);
     }
 
+    internal async Task<AppendedSignalBatch> AppendSignalsOnlyAsync(
+        NeuronId publisher,
+        IReadOnlyList<Signal> signals,
+        Stamp traceStamp,
+        CancellationToken ct)
+    {
+        await EnsureLoadedAsync(ct).ConfigureAwait(false);
+        JournaledSignalPayload[] encoded = [.. signals.Select(signal =>
+            _payloads.EncodeSignal(signal) with { TraceId = traceStamp.TraceId, CausationId = traceStamp.CausationId })];
+
+        var batch = await AppendEncodedSignalsToOutboxAsync(publisher.ToString(), encoded, ct).ConfigureAwait(false);
+        var at = DateTimeOffset.FromUnixTimeMilliseconds(batch.AtUnixMs);
+        IReadOnlyList<JournaledSignal> journaled = [.. signals.Select((sig, idx) =>
+            new JournaledSignal(publisher, batch.FirstSignal + idx, sig, at, traceStamp.TraceId, traceStamp.CausationId))];
+
+        return new AppendedSignalBatch(batch.BatchSequence, batch.FirstSignal, new Position(batch.FirstPosition), at, journaled);
+    }
+
+    internal async Task FlushOutboxMetadataIfDirtyAsync(CancellationToken ct)
+    {
+        if (!_outboxMetadataDirty)
+        {
+            return;
+        }
+
+        await _outboxGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!_outboxMetadataDirty)
+            {
+                return;
+            }
+            var store = _coordinator.ResolveBackingStore(Brain.Value);
+            var key = await _coordinator.TryGetEncryptionKeyAsync(Brain.Value, store, ct).ConfigureAwait(false);
+            await PersistOutboxLockedAsync(store, key).ConfigureAwait(false);
+            _outboxMetadataDirty = false;
+        }
+        finally
+        {
+            _outboxGate.Release();
+        }
+    }
+
     internal async Task<(long Sequence, long FirstSignal, long FirstPosition, long LastSignal, long LastPosition, DateTimeOffset At)> AppendRawAsync(
         string ownerGrainId,
         RecordWrite? state,
@@ -489,173 +524,93 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (state is not null && side is not null && side.Name == state.Name)
+        {
+            throw new ArgumentException("The cursor record must be another record of the owner.", nameof(side));
+        }
+        if (signals.Length > 0)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(publisher);
+        }
+
         await EnsureLoadedAsync(ct).ConfigureAwait(false);
 
-        var now = _time.GetUtcNow();
-        var atUnixMs = now.ToUnixTimeMilliseconds();
-        TaskCompletionSource? wake = null;
-        JournalEntry<JournaledSignalPayload> decided;
-        long lastSignal;
-        long lastPos;
-
-        // Fast concurrent path for state-only Store(next) commits on ordinary data/state neurons:
-        // serialize only per (ownerGrainId, stateName) key so N distinct grains write their Azure Blob / Azurite records in parallel!
-        if (state is not null
-            && side is null
-            && signals.Length == 0
-            && state.Name != DigitalBrain.Kernel.Subscriptions.RecordName
-            && _outboxExists)
+        // Pre-validate both expected versions when writing two records together so a stale side cursor refuses the whole commit
+        // before mutating the primary state record.
+        if (state is not null && side is not null)
         {
-            var cacheKey = CacheKey(ownerGrainId, state.Name);
-            var recordGate = GetRecordGate(cacheKey);
-            await recordGate.WaitAsync(ct).ConfigureAwait(false);
-            try
+            await _records.ValidateExpectedVersionAsync(ownerGrainId, state, ct).ConfigureAwait(false);
+            await _records.ValidateExpectedVersionAsync(ownerGrainId, side, ct).ConfigureAwait(false);
+        }
+
+        long version = 0;
+        if (state is not null)
+        {
+            var stateStamp = await _records.WriteExpectedVersionAsync(ownerGrainId, state, ct).ConfigureAwait(false);
+            version = stateStamp.Version;
+        }
+        if (side is not null)
+        {
+            var sideStamp = await _records.WriteExpectedVersionAsync(ownerGrainId, side, ct).ConfigureAwait(false);
+            if (version == 0)
             {
-                var store = _coordinator.ResolveBackingStore(Brain.Value);
-                var key = await _coordinator.TryGetEncryptionKeyAsync(Brain.Value, store, ct).ConfigureAwait(false);
-                var currentState = await EnsureRecordLoadedLockedAsync(store, key, ownerGrainId, state.Name).ConfigureAwait(false);
-
-                lock (_domainLock)
-                {
-                    CheckExpectedVersion(ownerGrainId, state, currentState);
-                    decided = _domain.Decide(ownerGrainId, state, null, "", [], atUnixMs);
-                    _domain.Apply(decided);
-                }
-
-                string? nextStateETag;
-                try
-                {
-                    nextStateETag = await PersistRecordToStoreAsync(store, key, ownerGrainId, state, decided.Sequence, currentState).ConfigureAwait(false);
-                }
-                catch
-                {
-                    lock (_domainLock)
-                    {
-                        _recordCache.Remove(cacheKey);
-                        if (currentState.Exists)
-                        {
-                            SeedDomainRecordLocked(ownerGrainId, state.Name, currentState);
-                        }
-                        else
-                        {
-                            _domain.ClearRecord(ownerGrainId, state.Name);
-                        }
-                    }
-                    throw;
-                }
-
-                var dummyDirty = false;
-                lock (_domainLock)
-                {
-                    UpdateCacheAndSubscriptionsLocked(ownerGrainId, state, decided.Sequence, nextStateETag, ref dummyDirty);
-                    lastPos = _domain.Position;
-                    lastSignal = string.IsNullOrEmpty(publisher) ? 0 : _domain.LastOf(publisher);
-                }
-
-                return (decided.Sequence, decided.FirstSignal, decided.FirstPosition, lastSignal, lastPos, now);
-            }
-            finally
-            {
-                recordGate.Release();
+                version = sideStamp.Version;
             }
         }
 
-        SemaphoreSlim? stateGate = state is not null ? GetRecordGate(CacheKey(ownerGrainId, state.Name)) : null;
-        SemaphoreSlim? sideGate = side is not null ? GetRecordGate(CacheKey(ownerGrainId, side.Name)) : null;
-        if (ReferenceEquals(stateGate, sideGate)) { sideGate = null; }
+        if (signals.Length == 0)
+        {
+            await FlushOutboxMetadataIfDirtyAsync(ct).ConfigureAwait(false);
+            long currentPos;
+            long currentPubLast;
+            lock (_signalLock)
+            {
+                currentPos = _signals.Position;
+                currentPubLast = string.IsNullOrEmpty(publisher) ? 0 : _signals.LastOf(publisher);
+            }
+            return (version, currentPubLast + 1, currentPos + 1, currentPubLast, currentPos, _time.GetUtcNow());
+        }
 
-        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        var batch = await AppendEncodedSignalsToOutboxAsync(publisher, signals, ct).ConfigureAwait(false);
+        var effectiveVersion = version > 0 ? version : batch.BatchSequence;
+        var lastSignal = batch.FirstSignal + signals.Length - 1;
+        var lastPosition = batch.FirstPosition + signals.Length - 1;
+        return (effectiveVersion, batch.FirstSignal, batch.FirstPosition, lastSignal, lastPosition, DateTimeOffset.FromUnixTimeMilliseconds(batch.AtUnixMs));
+    }
+
+    private async Task<SignalBatch<JournaledSignalPayload>> AppendEncodedSignalsToOutboxAsync(
+        string publisher,
+        JournaledSignalPayload[] signals,
+        CancellationToken ct)
+    {
+        TaskCompletionSource wake;
+        SignalBatch<JournaledSignalPayload> batch;
+
+        await _outboxGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (stateGate is not null) { await stateGate.WaitAsync(ct).ConfigureAwait(false); }
-            try
+            var nowMs = _time.GetUtcNow().ToUnixTimeMilliseconds();
+            lock (_signalLock)
             {
-                if (sideGate is not null) { await sideGate.WaitAsync(ct).ConfigureAwait(false); }
-                try
-                {
-                    var store = _coordinator.ResolveBackingStore(Brain.Value);
-                    var key = await _coordinator.TryGetEncryptionKeyAsync(Brain.Value, store, ct).ConfigureAwait(false);
-
-                    CachedRecord? currentState = state is not null
-                        ? await EnsureRecordLoadedLockedAsync(store, key, ownerGrainId, state.Name).ConfigureAwait(false)
-                        : null;
-                    CachedRecord? currentSide = side is not null
-                        ? await EnsureRecordLoadedLockedAsync(store, key, ownerGrainId, side.Name).ConfigureAwait(false)
-                        : null;
-
-                    // Validate optimistic concurrency and compute sequence/positions via pure DDD aggregate BEFORE mutating storage!
-                    lock (_domainLock)
-                    {
-                        CheckExpectedVersion(ownerGrainId, state, currentState);
-                        CheckExpectedVersion(ownerGrainId, side, currentSide);
-                        decided = _domain.Decide(ownerGrainId, state, side, publisher, signals, atUnixMs);
-                    }
-
-                    var outboxDirty = signals.Length > 0;
-
-                    string? nextStateETag = currentState?.ETag;
-                    if (state is not null)
-                    {
-                        nextStateETag = await PersistRecordToStoreAsync(store, key, ownerGrainId, state, decided.Sequence, currentState!).ConfigureAwait(false);
-                    }
-
-                    string? nextSideETag = currentSide?.ETag;
-                    if (side is not null)
-                    {
-                        nextSideETag = await PersistRecordToStoreAsync(store, key, ownerGrainId, side, decided.Sequence, currentSide!).ConfigureAwait(false);
-                    }
-
-                    lock (_domainLock)
-                    {
-                        _domain.Apply(decided);
-
-                        if (state is not null)
-                        {
-                            UpdateCacheAndSubscriptionsLocked(ownerGrainId, state, decided.Sequence, nextStateETag, ref outboxDirty);
-                        }
-                        if (side is not null)
-                        {
-                            UpdateCacheAndSubscriptionsLocked(ownerGrainId, side, decided.Sequence, nextSideETag, ref outboxDirty);
-                        }
-
-                        if (signals.Length > 0)
-                        {
-                            EnforceCapacityBoundLocked();
-                            RecalculateSignalBytesLocked();
-                            wake = _appended;
-                            _appended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                            lastSignal = decided.FirstSignal + signals.Length - 1;
-                            lastPos = decided.FirstPosition + signals.Length - 1;
-                        }
-                        else
-                        {
-                            lastPos = _domain.Position;
-                            lastSignal = string.IsNullOrEmpty(publisher) ? 0 : _domain.LastOf(publisher);
-                        }
-                    }
-
-                    if (outboxDirty || !_outboxExists)
-                    {
-                        await PersistOutboxLockedAsync(store, key).ConfigureAwait(false);
-                    }
-                }
-                finally
-                {
-                    sideGate?.Release();
-                }
+                batch = _signals.Append(publisher, signals, nowMs);
+                EnforceCapacityBoundLocked();
+                RecalculateSignalBytesLocked();
+                wake = _appended;
+                _appended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             }
-            finally
-            {
-                stateGate?.Release();
-            }
+
+            var store = _coordinator.ResolveBackingStore(Brain.Value);
+            var key = await _coordinator.TryGetEncryptionKeyAsync(Brain.Value, store, ct).ConfigureAwait(false);
+            await PersistOutboxLockedAsync(store, key).ConfigureAwait(false);
+            _outboxMetadataDirty = false;
         }
         finally
         {
-            _writeGate.Release();
+            _outboxGate.Release();
         }
 
-        wake?.TrySetResult();
-        return (decided.Sequence, decided.FirstSignal, decided.FirstPosition, lastSignal, lastPos, now);
+        wake.TrySetResult();
+        return batch;
     }
 
     public async Task CheckpointAsync(CancellationToken ct = default)
@@ -663,13 +618,13 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         ct.ThrowIfCancellationRequested();
         await EnsureLoadedAsync(ct).ConfigureAwait(false);
 
-        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        await _outboxGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             KeyValuePair<string, PublisherRange>[] publishers;
-            lock (_domainLock)
+            lock (_signalLock)
             {
-                publishers = [.. _domain.SnapshotMarks()];
+                publishers = [.. _signals.SnapshotMarks()];
             }
 
             var changed = false;
@@ -692,32 +647,33 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                     continue;
                 }
 
-                lock (_domainLock)
+                lock (_signalLock)
                 {
-                    var floorPos = _domain.PositionAt(pub, floorSeq);
+                    var floorPos = _signals.PositionAt(pub, floorSeq);
                     if (floorPos <= 0)
                     {
-                        floorPos = Math.Max(_domain.FloorOf(pub), floorSeq >= range.Last ? range.LastPosition : 0);
+                        floorPos = Math.Max(_signals.FloorOf(pub), floorSeq >= range.Last ? range.LastPosition : 0);
                     }
-                    _domain.Trim(pub, floorSeq, floorPos);
+                    _signals.Trim(pub, floorSeq, floorPos);
                     changed = true;
                 }
             }
 
-            if (changed)
+            if (changed || _outboxMetadataDirty)
             {
-                lock (_domainLock)
+                lock (_signalLock)
                 {
                     RecalculateSignalBytesLocked();
                 }
                 var store = _coordinator.ResolveBackingStore(Brain.Value);
                 var key = await _coordinator.TryGetEncryptionKeyAsync(Brain.Value, store, ct).ConfigureAwait(false);
                 await PersistOutboxLockedAsync(store, key).ConfigureAwait(false);
+                _outboxMetadataDirty = false;
             }
         }
         finally
         {
-            _writeGate.Release();
+            _outboxGate.Release();
         }
     }
 
@@ -728,7 +684,7 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         CancellationToken ct)
     {
         await EnsureLoadedAsync(ct).ConfigureAwait(false);
-        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        await _outboxGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             await ephemeral.CopyAllToAsync(
@@ -736,7 +692,9 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                 (rawGrain, stateName, stored) => SealPromotedRecord(Brain.Value, rawGrain, stateName, stored, encryptionKey),
                 ct).ConfigureAwait(false);
 
-            // Re-persist outbox directly to durable store with fresh ETag and AEAD key.
+            // Reset cached stamps so subsequent durable writes fetch real durable ETags (for example Azure Blob HTTP ETags).
+            _records.ResetCachedStamps();
+
             _outboxETag = null;
             _outboxExists = false;
             var probe = new GrainState<StoredNeuronRecord>(new StoredNeuronRecord());
@@ -747,10 +705,11 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                 _outboxETag = probe.ETag;
             }
             await PersistOutboxLockedAsync(durable, encryptionKey).ConfigureAwait(false);
+            _outboxMetadataDirty = false;
         }
         finally
         {
-            _writeGate.Release();
+            _outboxGate.Release();
         }
     }
 
@@ -768,7 +727,10 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
 
         var context = string.Equals(stateName, OutboxStateName, StringComparison.Ordinal)
             ? OutboxAeadContext(brainId)
-            : RecordAeadContext(brainId, rawGrain, stateName.StartsWith("db.", StringComparison.Ordinal) ? stateName[3..] : stateName);
+            : SealingBrainRecordStore.RecordAeadContext(
+                brainId,
+                rawGrain,
+                stateName.StartsWith("db.", StringComparison.Ordinal) ? stateName[3..] : stateName);
 
         return new StoredNeuronRecord
         {
@@ -782,7 +744,7 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
     {
         if (_loaded) { return; }
 
-        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        await _outboxGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (_loaded) { return; }
@@ -798,74 +760,56 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
             {
                 _outboxExists = true;
                 _outboxETag = outboxState.ETag;
-                var rawOutbox = OpenBytes(outboxState.State.Bytes, key, OutboxAeadContext(Brain.Value));
+                var rawOutbox = SealingBrainRecordStore.OpenBytes(outboxState.State.Bytes, key, OutboxAeadContext(Brain.Value));
                 persisted = JsonSerializer.Deserialize(rawOutbox, BrainOutboxJsonContext.Default.PersistedBrainOutbox);
             }
 
-            var loadedRecords = new Dictionary<string, Dictionary<string, JournalRecord>>(StringComparer.Ordinal);
             var migratedLegacyRecords = false;
-            var maxDiscoveredVersion = persisted?.Sequence ?? 0;
             if (persisted is not null)
             {
                 if (persisted.Records is { Length: > 0 } embeddedRecords)
                 {
                     foreach (var ownerGroup in embeddedRecords)
                     {
-                        if (string.IsNullOrWhiteSpace(ownerGroup.Owner) || ownerGroup.Records is not { Length: > 0 }) { continue; }
-                        var ownerDict = new Dictionary<string, JournalRecord>(StringComparer.Ordinal);
-                        loadedRecords[ownerGroup.Owner] = ownerDict;
+                        if (string.IsNullOrWhiteSpace(ownerGroup.Owner) || ownerGroup.Records is not { Length: > 0 })
+                        {
+                            continue;
+                        }
                         foreach (var rec in ownerGroup.Records)
                         {
-                            // Migrate legacy outbox-embedded records to their own per-neuron IGrainStorage keys if not already newer in storage.
-                            var storedRec = await ReadRecordFromStoreAsync(store, key, ownerGroup.Owner, rec.Name).ConfigureAwait(false);
-                            CachedRecord effective;
-                            if (storedRec.Exists && storedRec.Version >= rec.Version)
-                            {
-                                effective = storedRec;
-                            }
-                            else
-                            {
-                                var write = new RecordWrite(rec.Name, StateChange.Write, rec.Bytes, Expected: null, rec.StateType);
-                                var migratedEtag = await PersistRecordToStoreAsync(store, key, ownerGroup.Owner, write, rec.Version, storedRec).ConfigureAwait(false);
-                                effective = new CachedRecord(true, rec.Bytes, rec.Version, rec.StateType, migratedEtag);
-                            }
-
+                            var effective = await _records.MigrateEmbeddedRecordAsync(store, key, ownerGroup.Owner, rec).ConfigureAwait(false);
                             migratedLegacyRecords = true;
-                            if (effective.Version > maxDiscoveredVersion) { maxDiscoveredVersion = effective.Version; }
-                            ownerDict[rec.Name] = new JournalRecord(effective.Bytes, effective.Version, effective.StateType);
-                            _recordCache[CacheKey(ownerGroup.Owner, rec.Name)] = effective;
-                            if (rec.Name == DigitalBrain.Kernel.Subscriptions.RecordName)
+                            if (rec.Name == DigitalBrain.Kernel.Subscriptions.RecordName && effective.Exists)
                             {
-                                _subscriptionOwners.Add(ownerGroup.Owner);
+                                lock (_signalLock) { _subscriptionOwners.Add(ownerGroup.Owner); }
                                 TryFoldSubscriptions(ownerGroup.Owner, effective.Bytes, StateChange.Write);
                             }
                         }
                     }
                 }
 
+                var hydratedOwners = new HashSet<string>(StringComparer.Ordinal);
+                lock (_signalLock)
+                {
+                    foreach (var o in _subscriptionOwners) { hydratedOwners.Add(o); }
+                }
+
                 foreach (var owner in persisted.SubscriptionOwners ?? [])
                 {
-                    if (string.IsNullOrWhiteSpace(owner) || _recordCache.ContainsKey(CacheKey(owner, DigitalBrain.Kernel.Subscriptions.RecordName)))
+                    if (string.IsNullOrWhiteSpace(owner) || !hydratedOwners.Add(owner))
                     {
                         continue;
                     }
-                    var cached = await ReadRecordFromStoreAsync(store, key, owner, DigitalBrain.Kernel.Subscriptions.RecordName).ConfigureAwait(false);
-                    _recordCache[CacheKey(owner, DigitalBrain.Kernel.Subscriptions.RecordName)] = cached;
-                    if (cached.Exists)
+                    var subRecord = await _records.ReadAsync(owner, DigitalBrain.Kernel.Subscriptions.RecordName, ct).ConfigureAwait(false);
+                    if (subRecord.Exists)
                     {
-                        if (cached.Version > maxDiscoveredVersion) { maxDiscoveredVersion = cached.Version; }
-                        _subscriptionOwners.Add(owner);
-                        if (!loadedRecords.TryGetValue(owner, out var ownerDict))
-                        {
-                            loadedRecords[owner] = ownerDict = new Dictionary<string, JournalRecord>(StringComparer.Ordinal);
-                        }
-                        ownerDict[DigitalBrain.Kernel.Subscriptions.RecordName] = new(cached.Bytes, cached.Version, cached.StateType);
-                        TryFoldSubscriptions(owner, cached.Bytes, StateChange.Write);
+                        lock (_signalLock) { _subscriptionOwners.Add(owner); }
+                        TryFoldSubscriptions(owner, subRecord.Bytes, StateChange.Write);
                     }
                 }
             }
 
-            lock (_domainLock)
+            lock (_signalLock)
             {
                 if (persisted is not null)
                 {
@@ -880,11 +824,8 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                         }
                     }
 
-                    var held = (persisted.Held ?? []).Select(static b => new JournalEntry<JournaledSignalPayload>(
+                    var held = (persisted.Held ?? []).Select(static b => new SignalBatch<JournaledSignalPayload>(
                         b.Sequence,
-                        "",
-                        null,
-                        null,
                         b.Publisher,
                         b.Signals,
                         b.FirstSignal,
@@ -894,7 +835,7 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                     var trimmed = (persisted.Trimmed ?? []).Select(static t =>
                         new TrimmedRange(t.Publisher, t.FirstPosition, t.LastPosition, t.FirstSignal, t.LastSignal));
 
-                    _domain.Restore(Math.Max(persisted.Sequence, maxDiscoveredVersion), persisted.Position, loadedRecords, marks, held, trimmed, floors);
+                    _signals.Restore(persisted.Sequence, persisted.Position, marks, held, trimmed, floors);
                     RecalculateSignalBytesLocked();
                 }
 
@@ -908,7 +849,7 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         }
         finally
         {
-            _writeGate.Release();
+            _outboxGate.Release();
         }
     }
 
@@ -920,148 +861,48 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         }
     }
 
-    private async Task<CachedRecord> EnsureRecordLoadedLockedAsync(
-        IGrainStorage store,
-        byte[]? key,
-        string ownerGrainId,
-        string stateName)
+    private void OnRecordCommitted(string ownerGrainId, RecordWrite write)
     {
-        var cacheKey = CacheKey(ownerGrainId, stateName);
-        lock (_domainLock)
+        if (write.Name != DigitalBrain.Kernel.Subscriptions.RecordName)
         {
-            if (_recordCache.TryGetValue(cacheKey, out var existing))
-            {
-                return existing;
-            }
-        }
-
-        var loaded = await ReadRecordFromStoreAsync(store, key, ownerGrainId, stateName).ConfigureAwait(false);
-        lock (_domainLock)
-        {
-            _recordCache[cacheKey] = loaded;
-            if (loaded.Exists)
-            {
-                SeedDomainRecordLocked(ownerGrainId, stateName, loaded);
-                if (stateName == DigitalBrain.Kernel.Subscriptions.RecordName)
-                {
-                    _subscriptionOwners.Add(ownerGrainId);
-                    TryFoldSubscriptions(ownerGrainId, loaded.Bytes, StateChange.Write);
-                }
-            }
-        }
-        return loaded;
-    }
-
-    private void SeedDomainRecordLocked(string ownerGrainId, string stateName, CachedRecord loaded)
-        => _domain.SeedRecord(ownerGrainId, stateName, new JournalRecord(loaded.Bytes, loaded.Version, loaded.StateType));
-
-    private async Task<CachedRecord> ReadRecordFromStoreAsync(
-        IGrainStorage store,
-        byte[]? key,
-        string ownerGrainId,
-        string stateName)
-    {
-        var grainId = ParseOrCreateGrainId(ownerGrainId);
-        var probe = new GrainState<StoredNeuronRecord>(new StoredNeuronRecord());
-        await store.ReadStateAsync(StorageStateName(stateName), grainId, probe).ConfigureAwait(false);
-        if (!probe.RecordExists || probe.State is null || (probe.State.Version == 0 && probe.State.Bytes.Length == 0))
-        {
-            return new CachedRecord(false, [], 0, null, probe.ETag);
-        }
-
-        var unsealed = OpenBytes(probe.State.Bytes, key, RecordAeadContext(Brain.Value, grainId.ToString(), stateName));
-        return new CachedRecord(true, unsealed, probe.State.Version, probe.State.StateType, probe.ETag);
-    }
-
-    private async Task<string?> PersistRecordToStoreAsync(
-        IGrainStorage store,
-        byte[]? key,
-        string ownerGrainId,
-        RecordWrite write,
-        long nextVersion,
-        CachedRecord current)
-    {
-        var grainId = ParseOrCreateGrainId(ownerGrainId);
-        var storageName = StorageStateName(write.Name);
-
-        if (write.Change == StateChange.Clear)
-        {
-            if (current.Exists)
-            {
-                var clearState = new GrainState<StoredNeuronRecord>(new StoredNeuronRecord())
-                {
-                    ETag = current.ETag,
-                    RecordExists = true,
-                };
-                await store.ClearStateAsync(storageName, grainId, clearState).ConfigureAwait(false);
-            }
-            return null;
-        }
-
-        var plaintext = write.Bytes.ToArray();
-        var storedBytes = SealBytes(plaintext, key, RecordAeadContext(Brain.Value, grainId.ToString(), write.Name));
-        var envelope = new StoredNeuronRecord
-        {
-            Bytes = storedBytes,
-            Version = nextVersion,
-            StateType = write.Type,
-        };
-        var writeState = new GrainState<StoredNeuronRecord>(envelope)
-        {
-            ETag = current.ETag,
-            RecordExists = current.Exists,
-        };
-
-        try
-        {
-            await store.WriteStateAsync(storageName, grainId, writeState).ConfigureAwait(false);
-            return writeState.ETag;
-        }
-        catch (InconsistentStateException)
-        {
-            lock (_domainLock)
-            {
-                _recordCache.Remove(CacheKey(ownerGrainId, write.Name));
-            }
-            throw;
-        }
-    }
-
-    private void UpdateCacheAndSubscriptionsLocked(
-        string ownerGrainId,
-        RecordWrite write,
-        long version,
-        string? etag,
-        ref bool outboxDirty)
-    {
-        var cacheKey = CacheKey(ownerGrainId, write.Name);
-        if (write.Change == StateChange.Clear)
-        {
-            _recordCache[cacheKey] = new CachedRecord(false, [], 0, null, null);
-            if (write.Name == DigitalBrain.Kernel.Subscriptions.RecordName)
-            {
-                if (_subscriptionOwners.Remove(ownerGrainId)) { outboxDirty = true; }
-                TryFoldSubscriptions(ownerGrainId, ReadOnlyMemory<byte>.Empty, StateChange.Clear);
-            }
             return;
         }
 
-        var bytes = write.Bytes.ToArray();
-        _recordCache[cacheKey] = new CachedRecord(true, bytes, version, write.Type, etag);
-        if (write.Name == DigitalBrain.Kernel.Subscriptions.RecordName)
+        if (write.Change == StateChange.Clear)
         {
-            if (_subscriptionOwners.Add(ownerGrainId)) { outboxDirty = true; }
-            TryFoldSubscriptions(ownerGrainId, bytes, StateChange.Write);
+            lock (_signalLock)
+            {
+                if (_subscriptionOwners.Remove(ownerGrainId))
+                {
+                    _outboxMetadataDirty = true;
+                }
+            }
+            TryFoldSubscriptions(ownerGrainId, ReadOnlyMemory<byte>.Empty, StateChange.Clear);
+            return;
         }
+
+        FoldSubscriptionsAndTrackOwner(ownerGrainId, write.Bytes, StateChange.Write);
+    }
+
+    private void FoldSubscriptionsAndTrackOwner(string ownerGrainId, ReadOnlyMemory<byte> bytes, StateChange change)
+    {
+        lock (_signalLock)
+        {
+            if (_subscriptionOwners.Add(ownerGrainId))
+            {
+                _outboxMetadataDirty = true;
+            }
+        }
+        TryFoldSubscriptions(ownerGrainId, bytes, change);
     }
 
     private async Task PersistOutboxLockedAsync(IGrainStorage store, byte[]? key)
     {
         PersistedBrainOutbox snapshot;
-        lock (_domainLock)
+        lock (_signalLock)
         {
-            var floors = _domain.SnapshotFloors();
-            var marks = _domain.SnapshotMarks()
+            var floors = _signals.SnapshotFloors();
+            var marks = _signals.SnapshotMarks()
                 .Select(kv => new PersistedPublisherMark(
                     kv.Key,
                     kv.Value.Floor,
@@ -1070,14 +911,14 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                     kv.Value.LastPosition))
                 .ToArray();
 
-            var trimmed = _domain.TrimmedRanges
+            var trimmed = _signals.TrimmedRanges
                 .TakeLast(MaxHeldEntries)
                 .Select(static t => new PersistedTrimmedRange(t.Publisher, t.FirstPosition, t.LastPosition, t.FirstSignal, t.LastSignal))
                 .ToArray();
 
-            var held = _domain.HeldEntries
+            var held = _signals.HeldEntries
                 .Select(static e => new PersistedHeldBatch(
-                    e.Sequence,
+                    e.BatchSequence,
                     e.Publisher,
                     e.Signals as JournaledSignalPayload[] ?? [.. e.Signals],
                     e.FirstSignal,
@@ -1086,8 +927,8 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                 .ToArray();
 
             snapshot = new PersistedBrainOutbox(
-                _domain.Sequence,
-                _domain.Position,
+                _signals.BatchSequence,
+                _signals.Position,
                 marks,
                 trimmed,
                 held,
@@ -1096,7 +937,7 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         }
 
         var json = JsonSerializer.SerializeToUtf8Bytes(snapshot, BrainOutboxJsonContext.Default.PersistedBrainOutbox);
-        var sealedBytes = SealBytes(json, key, OutboxAeadContext(Brain.Value));
+        var sealedBytes = SealingBrainRecordStore.SealBytes(json, key, OutboxAeadContext(Brain.Value));
         var envelope = new StoredNeuronRecord
         {
             Bytes = sealedBytes,
@@ -1126,31 +967,21 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         _outboxExists = true;
     }
 
-    private static void CheckExpectedVersion(string owner, RecordWrite? write, CachedRecord? current)
-    {
-        if (write is null) { return; }
-        long? stored = current is { Exists: true } ? current.Version : null;
-        if (stored != write.Expected)
-        {
-            throw new StaleVersionException(owner, write.Name, stored, write.Expected);
-        }
-    }
-
     private void EnforceCapacityBoundLocked()
     {
-        while (_domain.HeldEntries.Count > MaxHeldEntries)
+        while (_signals.HeldEntries.Count > MaxHeldEntries)
         {
-            var oldest = _domain.HeldEntries[0];
+            var oldest = _signals.HeldEntries[0];
             var dropEndSeq = oldest.FirstSignal + oldest.Signals.Count - 1;
             var dropEndPos = oldest.FirstPosition + oldest.Signals.Count - 1;
-            _domain.Trim(oldest.Publisher, dropEndSeq, dropEndPos);
+            _signals.Trim(oldest.Publisher, dropEndSeq, dropEndPos);
         }
     }
 
     private void RecalculateSignalBytesLocked()
     {
         long total = 0;
-        foreach (var entry in _domain.HeldEntries)
+        foreach (var entry in _signals.HeldEntries)
         {
             for (var i = 0; i < entry.Signals.Count; i++)
             {
@@ -1161,17 +992,17 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
     }
 
     private long BrainWideFloorLocked()
-        => _domain.HeldEntries.Count == 0
-            ? _domain.Position
-            : Math.Max(0, _domain.HeldEntries[0].FirstPosition - 1);
+        => _signals.HeldEntries.Count == 0
+            ? _signals.Position
+            : Math.Max(0, _signals.HeldEntries[0].FirstPosition - 1);
 
     private long CountSignalsNewerThan(string publisher, DateTimeOffset cutoff)
     {
         var cutoffMs = cutoff.ToUnixTimeMilliseconds();
-        lock (_domainLock)
+        lock (_signalLock)
         {
             long count = 0;
-            foreach (var entry in _domain.HeldEntries)
+            foreach (var entry in _signals.HeldEntries)
             {
                 if (string.Equals(entry.Publisher, publisher, StringComparison.Ordinal) && entry.AtUnixMs > cutoffMs)
                 {
@@ -1205,11 +1036,11 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         SignalPage.CheckLimit(limit);
         ct.ThrowIfCancellationRequested();
         await EnsureLoadedAsync(ct).ConfigureAwait(false);
-        lock (_domainLock)
+        lock (_signalLock)
         {
             var floor = BrainWideFloorLocked();
             var list = new List<JournaledSignal>();
-            foreach (var entry in _domain.HeldEntries)
+            foreach (var entry in _signals.HeldEntries)
             {
                 if (!NeuronId.TryParse(entry.Publisher, out var pubId)) { continue; }
                 for (var i = 0; i < entry.Signals.Count; i++)
@@ -1229,7 +1060,7 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                 }
                 if (list.Count >= limit) { break; }
             }
-            return new SignalPage(floor, _domain.Position, list);
+            return new SignalPage(floor, _signals.Position, list);
         }
     }
 
@@ -1242,12 +1073,12 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         }
         ct.ThrowIfCancellationRequested();
         await EnsureLoadedAsync(ct).ConfigureAwait(false);
-        lock (_domainLock)
+        lock (_signalLock)
         {
             var pub = publisher.ToString();
-            var mark = _domain.Marks.GetValueOrDefault(pub);
+            var mark = _signals.Marks.GetValueOrDefault(pub);
             var list = new List<JournaledSignal>();
-            foreach (var entry in _domain.HeldEntries)
+            foreach (var entry in _signals.HeldEntries)
             {
                 if (!string.Equals(entry.Publisher, pub, StringComparison.Ordinal)) { continue; }
                 for (var i = 0; i < entry.Signals.Count; i++)
@@ -1277,11 +1108,11 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         SignalPage.CheckLimit(limit);
         ct.ThrowIfCancellationRequested();
         await EnsureLoadedAsync(ct).ConfigureAwait(false);
-        lock (_domainLock)
+        lock (_signalLock)
         {
             var floor = BrainWideFloorLocked();
             var list = new List<JournaledSignal>();
-            foreach (var entry in _domain.HeldEntries)
+            foreach (var entry in _signals.HeldEntries)
             {
                 if (!NeuronId.TryParse(entry.Publisher, out var pubId)) { continue; }
                 for (var i = 0; i < entry.Signals.Count; i++)
@@ -1306,7 +1137,7 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                 }
                 if (list.Count >= limit) { break; }
             }
-            return new SignalPage(floor, _domain.Position, list);
+            return new SignalPage(floor, _signals.Position, list);
         }
     }
 
@@ -1317,17 +1148,17 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
             TimeSpan.FromMilliseconds(250),
             TimeSpan.FromSeconds(1),
             ct,
-            () => { lock (_domainLock) { return _appended.Task; } },
+            () => { lock (_signalLock) { return _appended.Task; } },
             (wait, token) => Task.Delay(wait, _time, token));
 
     internal StoredSlice ReadStoredBrainSlice(long since, int limit)
     {
         EnsureLoadedSync();
-        lock (_domainLock)
+        lock (_signalLock)
         {
             var floor = BrainWideFloorLocked();
             var list = new List<StoredSignal>();
-            foreach (var entry in _domain.HeldEntries)
+            foreach (var entry in _signals.HeldEntries)
             {
                 for (var i = 0; i < entry.Signals.Count; i++)
                 {
@@ -1338,18 +1169,18 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                 }
                 if (list.Count >= limit) { break; }
             }
-            return new StoredSlice(floor, _domain.Position, [.. list]);
+            return new StoredSlice(floor, _signals.Position, [.. list]);
         }
     }
 
     internal StoredSlice ReadStoredPublisherSlice(string publisher, long since, int limit)
     {
         EnsureLoadedSync();
-        lock (_domainLock)
+        lock (_signalLock)
         {
-            var mark = _domain.Marks.GetValueOrDefault(publisher);
+            var mark = _signals.Marks.GetValueOrDefault(publisher);
             var list = new List<StoredSignal>();
-            foreach (var entry in _domain.HeldEntries)
+            foreach (var entry in _signals.HeldEntries)
             {
                 if (!string.Equals(entry.Publisher, publisher, StringComparison.Ordinal)) { continue; }
                 for (var i = 0; i < entry.Signals.Count; i++)
@@ -1365,61 +1196,18 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
         }
     }
 
-    internal JournalRecord? TryGetCachedRecord(string ownerGrainId, string stateName)
-    {
-        EnsureLoadedSync();
-        lock (_domainLock)
-        {
-            return _recordCache.TryGetValue(CacheKey(ownerGrainId, stateName), out var rec) && rec.Exists
-                ? new JournalRecord(rec.Bytes, rec.Version, rec.StateType)
-                : null;
-        }
-    }
+    internal static string GrainOwnerKey(NeuronId id) => SealingBrainRecordStore.GrainOwnerKey(id);
 
     private GrainId OutboxGrainId() => GrainId.Create("brain.journal", Brain.Value);
 
     private static string OutboxAeadContext(string brainId) => $"brain-outbox|{brainId}";
-
-    private static string RecordAeadContext(string brainId, string canonicalGrainId, string stateName)
-        => $"brain-record|{brainId}|{canonicalGrainId}|{stateName}";
-
-    private static byte[] SealBytes(byte[] plaintext, byte[]? key, string context)
-        => key is not null && plaintext.Length > 0 ? Aead.Seal(key, context, plaintext) : plaintext;
-
-    private static byte[] OpenBytes(byte[] stored, byte[]? key, string context)
-        => key is not null && Aead.IsVersioned(stored) ? Aead.Open(key, context, stored) : stored;
 
     private Signal DecodeOrUnknown(JournaledSignalPayload payload)
         => _payloads.Types.TryResolve(payload.Type, out _)
             ? _payloads.DecodeSignal(payload)
             : new UnknownSignal(payload.Type) { Json = payload.Json };
 
-    internal static string GrainOwnerKey(NeuronId id) => $"neuron.host/{id}";
-
-    private static string CacheKey(string ownerGrainId, string stateName) => $"{ownerGrainId}|{stateName}";
-
-    private static string StorageStateName(string name) => $"db.{name}";
-
-    private static GrainId ParseOrCreateGrainId(string raw)
-    {
-        var slash = raw.IndexOf('/', StringComparison.Ordinal);
-        if (slash > 0 && slash < raw.Length - 1)
-        {
-            var prefix = raw[..slash];
-            if (prefix is "neuron" or "neuron.host" or "neuron.host.reentrant" or "neuron.host.stateless" or "synapse.held" or "brain.journal")
-            {
-                return GrainId.Create(prefix, raw[(slash + 1)..]);
-            }
-        }
-        return GrainId.Create("neuron.record", raw);
-    }
-
-    private sealed record CachedRecord(bool Exists, byte[] Bytes, long Version, string? StateType, string? ETag)
-    {
-        public StoredNeuronRecord ToStored() => new() { Bytes = Bytes, Version = Version, StateType = StateType };
-    }
-
-    public void Dispose() => _writeGate.Dispose();
+    public void Dispose() => _outboxGate.Dispose();
 }
 
 /// <summary>

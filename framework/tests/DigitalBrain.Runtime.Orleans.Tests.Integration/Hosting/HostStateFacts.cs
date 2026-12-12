@@ -221,4 +221,52 @@ public sealed class HostStateFacts(StatefulSilo silo) : IClassFixture<StatefulSi
         Assert.NotNull(parsedMigrated);
         Assert.Null(parsedMigrated!.Records);
     }
+
+    [Fact]
+    public async Task Concurrent_state_only_writes_and_signal_emitting_saves_with_live_subscribers_never_corrupt_contiguity_or_etags()
+    {
+        using var platform = TestStamp.Kernel();
+        var ct = TestContext.Current.CancellationToken;
+        const string Brain = "b-race";
+
+        // 48 concurrent state-only StoreQuiet writers (simulating MemoryBatchWriter parallel memory-entry blobs)
+        // racing simultaneously against 8 signal-emitting Counter.Add streams and repeated updates to the same state blobs!
+        var stateWave = Enumerable.Range(0, 48).Select(async idx =>
+        {
+            var counter = silo.Get<ICounter>($"{Brain}/probe.counter/entry-{idx}");
+            Assert.Equal(idx + 1, await counter.StoreQuiet(idx + 1));
+            Assert.Equal(idx + 101, await counter.StoreQuiet(idx + 101));
+        });
+
+        var signalWave = Enumerable.Range(0, 8).Select(async pubIdx =>
+        {
+            var publisher = silo.Get<ICounter>($"{Brain}/probe.counter/chat-{pubIdx}");
+            for (var turn = 1; turn <= 6; turn++)
+            {
+                var next = await publisher.Add(1);
+                Assert.Equal(turn, next);
+            }
+        });
+
+        await Task.WhenAll([.. stateWave, .. signalWave]);
+
+        // Verify all 48 state-only records and all 8*6 = 48 signals persisted contiguously with zero InvalidDataException or 412 errors.
+        for (var idx = 0; idx < 48; idx++)
+        {
+            Assert.Equal(idx + 101, await silo.Get<ICounter>($"{Brain}/probe.counter/entry-{idx}").Value());
+        }
+
+        var brainSignals = await silo.History(Brain).Read(0, 200, ct);
+        Assert.Equal(48, brainSignals.Last);
+        Assert.Equal(48, brainSignals.Signals.Count);
+        Assert.Equal(Enumerable.Range(1, 48).Select(static i => (long)i), brainSignals.Signals.Select(static s => s.Sequence));
+
+        await silo.Restart(ct);
+
+        Assert.Equal(148, await silo.Get<ICounter>($"{Brain}/probe.counter/entry-47").Value());
+        Assert.Equal(6, await silo.Get<ICounter>($"{Brain}/probe.counter/chat-7").Value());
+        var reloadedSignals = await silo.History(Brain).Read(0, 200, ct);
+        Assert.Equal(48, reloadedSignals.Last);
+        Assert.Equal(48, reloadedSignals.Signals.Count);
+    }
 }
