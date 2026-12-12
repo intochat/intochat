@@ -222,14 +222,23 @@ internal sealed class OrleansNeuronActivationFactory(
         Func<Stamp> stamp = () => new Stamp(CurrentCause.Stamp().TraceId, CurrentCause.Stamp().CausationId);
         INeuronStore store = storeFactory is not null
             ? storeFactory(id, registration, journal, nudge, stamp)
-            : new KernelNeuronStore(new KernelState(
-                id,
-                registration.StateName,
-                registration.Policy == HostPolicy.Stateless,
-                journal,
-                nudge,
-                stamp,
-                ticks.Deactivate));
+            : journal is OrleansBrainJournal orleansJournal
+                ? new OrleansNeuronStore(
+                    id,
+                    registration.StateName,
+                    registration.Policy == HostPolicy.Stateless,
+                    orleansJournal,
+                    nudge,
+                    stamp,
+                    ticks.Deactivate)
+                : new KernelNeuronStore(new KernelState(
+                    id,
+                    registration.StateName,
+                    registration.Policy == HostPolicy.Stateless,
+                    journal,
+                    nudge,
+                    stamp,
+                    ticks.Deactivate));
         if (activityTap is not null)
         {
             store = new InstrumentedNeuronStore(store, id, activityTap, time, () => CurrentCause.Stamp().TraceId);

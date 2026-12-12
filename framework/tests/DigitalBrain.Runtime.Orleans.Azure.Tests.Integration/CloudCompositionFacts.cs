@@ -115,8 +115,28 @@ public sealed class CloudCompositionFacts(AzuriteFixture azurite)
                 {
                     var gs = new GrainState<CloudTranscriptProbe>(new CloudTranscriptProbe { Text = $"{idx}:{payload50Kb}" });
                     await clusterStore.WriteStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/plaud:rec-{idx}"), gs);
+                    // Exercise consecutive update on the exact same Azure Blob ETag while signal commits race concurrently!
+                    gs.State = new CloudTranscriptProbe { Text = $"{idx}-v2:{payload50Kb}" };
+                    await clusterStore.WriteStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/plaud:rec-{idx}"), gs);
                 });
-                await Task.WhenAll(tasks);
+
+                var journalWriter = host.Services.GetRequiredService<IBrainJournalWriter>();
+                var signalTasks = Enumerable.Range(0, 8).Select(async pubIdx =>
+                {
+                    for (var s = 0; s < 4; s++)
+                    {
+                        var statePayload = System.Text.Encoding.UTF8.GetBytes($"{{\"turn\":{s}}}");
+                        var expected = wave == 0 && s == 0 ? (long?)null : wave * 4 + s;
+                        await journalWriter.Append(
+                            brainId,
+                            new JournalStateWrite($"neuron.host/{brainId}/chat.thread/t-{pubIdx}", "thread", JournalStateChange.Write, expected, statePayload, null),
+                            $"{brainId}/chat.thread/t-{pubIdx}",
+                            [new JournalSignalWrite("chat.message", System.Text.Encoding.UTF8.GetBytes($"{{\"seq\":{s}}}"))],
+                            ct);
+                    }
+                });
+
+                await Task.WhenAll([.. tasks, .. signalTasks]);
             }
 
             await host.StopAsync(ct);
@@ -142,7 +162,7 @@ public sealed class CloudCompositionFacts(AzuriteFixture azurite)
         }
 
         Assert.True(entryBlobCount >= 64, $"Expected >= 64 per-entry blobs in Azurite, found {entryBlobCount}.");
-        Assert.InRange(outboxBlobBytes, 1, 4_096);
+        Assert.InRange(outboxBlobBytes, 1, 32_768);
 
         // Restart fresh Cloud silo on Azurite and verify cold read of per-entry blob state!
         using (var host = CloudHosts.Build(storage, home.Path, new BrainStorageRegistration(), clusterId, typeof(DriveModule)))
@@ -153,8 +173,13 @@ public sealed class CloudCompositionFacts(AzuriteFixture azurite)
             await clusterStore.ReadStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/plaud:rec-63"), readBack);
             Assert.True(readBack.RecordExists);
             Assert.NotNull(readBack.State);
-            Assert.StartsWith("63:", readBack.State!.Text, StringComparison.Ordinal);
-            Assert.Equal(3 + payload50Kb.Length, readBack.State.Text.Length);
+            Assert.StartsWith("63-v2:", readBack.State!.Text, StringComparison.Ordinal);
+            Assert.Equal(6 + payload50Kb.Length, readBack.State.Text.Length);
+
+            var journalWriter = host.Services.GetRequiredService<IBrainJournalWriter>();
+            var signalPage = await journalWriter.ReadSince(brainId, 0, 200, ct);
+            Assert.Equal(64, signalPage.Last);
+            Assert.Equal(64, signalPage.Signals.Count);
             await host.StopAsync(ct);
         }
     }

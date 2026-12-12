@@ -51,15 +51,6 @@ internal static class CloudStorage
             options.ContainerName = $"{IntoChatOSNames.GrainStateContainer}-wal";
             options.BlobServiceClient = account.Blobs();
         });
-        silo.AddAzureQueueStreams(BrainStorageHosting.StreamProviderName, optionsBuilder =>
-        {
-            optionsBuilder.Configure(aq => aq.QueueServiceClient = account.Queues());
-        });
-        silo.AddAzureBlobGrainStorage("PubSubStore", options => options.Configure<IOptions<OrleansOptions>>((o, module) =>
-        {
-            o.BlobServiceClient = account.Blobs();
-            o.ContainerName = $"{module.Value.GrainStateContainer}-pubsub";
-        }));
     }
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration? configuration = null)
@@ -129,10 +120,7 @@ internal static class CloudStorage
         if (!services.Any(static d => d.ServiceType == typeof(AzuriteJournalingPreConfigured)))
         {
             services.AddSingleton(new AzuriteJournalingPreConfigured());
-            foreach (var descriptor in services.Where(static d =>
-                d.ServiceType == typeof(IJournalStorageProvider)
-                || (d.IsKeyedService && Equals(d.ServiceKey, BrainStorageHosting.StreamProviderName))
-                || (d.ServiceType == typeof(IGrainStorage) && Equals(d.ServiceKey, "PubSubStore"))).ToArray())
+            foreach (var descriptor in services.Where(static d => d.ServiceType == typeof(IJournalStorageProvider)).ToArray())
             {
                 services.Remove(descriptor);
             }
@@ -141,15 +129,6 @@ internal static class CloudStorage
                 options.ContainerName = $"{IntoChatOSNames.GrainStateContainer}-wal";
                 options.BlobServiceClient = account.Blobs();
             });
-            silo.AddAzureQueueStreams(BrainStorageHosting.StreamProviderName, optionsBuilder =>
-            {
-                optionsBuilder.Configure(aq => aq.QueueServiceClient = account.Queues());
-            });
-            silo.AddAzureBlobGrainStorage("PubSubStore", options => options.Configure<IOptions<OrleansOptions>>((o, module) =>
-            {
-                o.BlobServiceClient = account.Blobs();
-                o.ContainerName = $"{module.Value.GrainStateContainer}-pubsub";
-            }));
         }
     }
 
