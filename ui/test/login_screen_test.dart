@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:intochat_os_flutter_shell/auth/login_screen.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -247,6 +248,37 @@ void main() {
       expect(find.text('Create account'), findsNothing);
       expect(find.byKey(const Key('login-invite-only-notice')), findsOneWidget);
       expect(find.textContaining('vlad@intochat.io'), findsOneWidget);
+    },
+  );
+
+  test(
+    'AuthCapabilities detects cloudAuth even when selfRegister is closed',
+    () {
+      final closedCloud = AuthCapabilities.fromJson(const {
+        'passwordLogin': true,
+        'selfRegister': false,
+        'googleSignIn': true,
+        'basicBootstrap': false,
+      });
+      expect(closedCloud.cloudAuth, isTrue);
+      expect(closedCloud.selfRegister, isFalse);
+
+      final explicitCloud = AuthCapabilities.fromJson(const {
+        'passwordLogin': true,
+        'selfRegister': false,
+        'googleSignIn': false,
+        'basicBootstrap': false,
+        'cloudAuth': true,
+      });
+      expect(explicitCloud.cloudAuth, isTrue);
+
+      final localOs = AuthCapabilities.fromJson(const {
+        'passwordLogin': true,
+        'selfRegister': false,
+        'googleSignIn': false,
+        'basicBootstrap': true,
+      });
+      expect(localOs.cloudAuth, isFalse);
     },
   );
 }

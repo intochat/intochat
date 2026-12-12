@@ -21,9 +21,7 @@ final class AuthCapabilities {
     cloudAuth:
         cloudAuth ||
         json['cloudAuth'] == true ||
-        (json['selfRegister'] == true &&
-            json['googleSignIn'] == true &&
-            json['basicBootstrap'] != true),
+        (json['googleSignIn'] == true && json['basicBootstrap'] != true),
   );
 
   final bool passwordLogin;
