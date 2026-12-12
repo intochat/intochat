@@ -96,7 +96,7 @@ public sealed class ModelCatalog
 
     public async Task<ModelCard[]> List(BrainId? brain, Abilities need = Abilities.None, CancellationToken ct = default)
     {
-        var snapshot = await _inventory.ProbeAsync(ct).ConfigureAwait(false);
+        var snapshot = await _inventory.ProbeAsync(brain, ct).ConfigureAwait(false);
         return await _inventory.ListWithDeviceRoutesAsync(snapshot, brain, need, ct).ConfigureAwait(false);
     }
 
@@ -137,7 +137,7 @@ public sealed class ModelCatalog
     {
         var configuration = _options.CurrentValue;
         var credentials = _clientBuilder.CredentialsFor(brain?.Value);
-        var local = await _inventory.ProbeAsync(ct).ConfigureAwait(false);
+        var local = await _inventory.ProbeAsync(brain, ct).ConfigureAwait(false);
         var readiness = await _clientBuilder.ReadReadinessAsync(configuration, credentials, ct).ConfigureAwait(false);
         var deviceCards = brain is { } owner
             ? await _inventory.SafeRouteModelsAsync(owner, ct).ConfigureAwait(false)
@@ -217,6 +217,14 @@ public sealed class ModelCatalog
             if (resolved.Provider is AiProvider.Host or AiProvider.Device)
             {
                 return null;
+            }
+
+            if (Connections.IInferenceConnection.TryParseModelId(resolved.Model, out var nodeConnId, out var nodeModelId)
+                && !string.IsNullOrWhiteSpace(brainId)
+                && BrainScope.IsValidId(brainId)
+                && _services.GetService<Connections.InferenceConnectionClients>() is { } nodeClients)
+            {
+                return nodeClients.CreateEmbeddingGenerator(new BrainId(brainId), nodeConnId, nodeModelId);
             }
 
             var card = KnownModels.Find(resolved.Model);
@@ -490,8 +498,9 @@ public sealed class ModelCatalog
 
         var explicitKey = turnKey ?? ModelDecisionPolicy.Clean(person?.RoleOf(role)?.Value);
         var readiness = await _clientBuilder.ReadReadinessAsync(configuration, credentials, ct).ConfigureAwait(false);
+        var parsedBrain = !string.IsNullOrWhiteSpace(brainId) && BrainScope.IsValidId(brainId) ? new BrainId(brainId) : (BrainId?)null;
         var local = ModelDecisionPolicy.NeedsLocalProbeForExplicit(explicitKey, configuration, readiness, requiresTools)
-            ? await _inventory.ProbeAsync(ct).ConfigureAwait(false)
+            ? await _inventory.ProbeAsync(parsedBrain, ct).ConfigureAwait(false)
             : LocalRuntimeSnapshot.Empty;
 
         var decision = ModelDecisionPolicy.Decide(role, turn, person, configuration, Topology, local, readiness, requiresTools);

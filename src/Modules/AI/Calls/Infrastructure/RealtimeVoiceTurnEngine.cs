@@ -21,10 +21,9 @@ internal interface ICallEventSink
 }
 
 /// <summary>
-/// The answering half of a call: turn-taking between <see cref="IRealtimeClientSession"/>,
-/// <see cref="ICallAudioOutput"/> and <see cref="TalkToolDispatcher"/>, plus the assistant's own
-/// speech. Human captions are not produced here: every human track is transcribed by
-/// <see cref="ParticipantSpeechTranscriber"/>, so the transcript never depends on this engine.
+/// The answering half of a call: epoch-fenced turn-taking between <see cref="IRealtimeClientSession"/>,
+/// <see cref="ConversationFloor"/>, <see cref="ICallAudioOutput"/>, and <see cref="TalkToolDispatcher"/>,
+/// plus the assistant's own speech and exact played-audio barge-in truncation.
 /// </summary>
 internal sealed class RealtimeVoiceTurnEngine(
     CallId roomId,
@@ -41,21 +40,53 @@ internal sealed class RealtimeVoiceTurnEngine(
     TimeProvider clock,
     ILogger logger,
     Func<string?>? lastUtterance = null,
-    Func<string, string, Task>? onAssistantReplyFinalAsync = null)
+    Func<string, string, Task>? onAssistantReplyFinalAsync = null,
+    ConversationFloor? floor = null)
 {
+    private const int OutputSampleRate = 24_000;
+    private readonly ConversationFloor _floor = floor ?? new ConversationFloor(clock);
     private readonly SessionTurnState _turnState = new();
     private int _turnCounter;
 
-    public bool IsSpeaking => _turnState.IsSpeaking;
+    public bool IsSpeaking => _floor.IsSpeaking;
 
     /// <summary>Called for every final human utterance, whichever speaker produced it.</summary>
     public void NoteHeardText(string heard, string? speakerId = null) => _turnState.SetHeard(heard, speakerId);
 
-    public void Interrupt()
+    public FloorTransition Interrupt()
     {
+        var transition = _floor.BargeIn();
         audioOutput.ClearQueue();
         tools.CancelActive();
-        _turnState.Reset();
+        return transition;
+    }
+
+    public async Task InterruptAndNotifyAsync(CancellationToken ct)
+    {
+        var transition = Interrupt();
+        var (partialReply, activeTurnId, totalQueuedMs) = _turnState.InterruptAndSnapshot();
+        if (!string.IsNullOrWhiteSpace(partialReply) && !string.IsNullOrWhiteSpace(activeTurnId))
+        {
+            var truncated = ConversationFloor.TruncateInterruptedTranscript(partialReply, transition.TruncateAudioMs, totalQueuedMs);
+            if (!string.IsNullOrWhiteSpace(truncated))
+            {
+                callRecord.Replied(truncated);
+                await transcripts.WriteAsync(
+                    new TranscriptSegment(
+                        activeTurnId,
+                        ICallTranscript.AssistantSpeakerId,
+                        agentDisplayName,
+                        truncated,
+                        IsFinal: true,
+                        clock.GetUtcNow(),
+                        SenderIdentity: agentIdentity),
+                    ct).ConfigureAwait(false);
+            }
+        }
+
+        await SendCancelAndTruncateSafeAsync(session, transition.InterruptedItemId, transition.TruncateAudioMs, logger, ct)
+            .ConfigureAwait(false);
+        await eventSink.PublishStateAsync("listening", ct).ConfigureAwait(false);
     }
 
     public async Task RunAsync(CancellationToken ct)
@@ -64,12 +95,11 @@ internal sealed class RealtimeVoiceTurnEngine(
         {
             if (IsBargeInSignal(message))
             {
-                Interrupt();
-                await eventSink.PublishStateAsync("listening", ct).ConfigureAwait(false);
+                await InterruptAndNotifyAsync(ct).ConfigureAwait(false);
                 continue;
             }
 
-            if (message.Type == LocalTalk.ToolEvent && message.RawRepresentation is TalkTool toolEvent)
+            if (message.Type == VoiceRealtimeMessageTypes.ToolEvent && message.RawRepresentation is TalkTool toolEvent)
             {
                 await eventSink.PublishToolAsync(toolEvent.CallId, toolEvent.Name, toolEvent.Status, toolEvent.Label, ct).ConfigureAwait(false);
                 continue;
@@ -94,6 +124,13 @@ internal sealed class RealtimeVoiceTurnEngine(
 
             if (message is OutputTextAudioRealtimeServerMessage output)
             {
+                var activeEpoch = _turnState.BindOrReadEpoch(_floor.CurrentEpoch);
+                if (activeEpoch != _floor.CurrentEpoch)
+                {
+                    // Stale delta arriving from an interrupted response before upstream cancel settled.
+                    continue;
+                }
+
                 if (message.Type == RealtimeServerMessageType.OutputAudioDelta && !string.IsNullOrWhiteSpace(output.Audio))
                 {
                     byte[] pcm;
@@ -106,7 +143,13 @@ internal sealed class RealtimeVoiceTurnEngine(
 
                     if (pcm.Length >= 2)
                     {
-                        if (_turnState.MarkSpeaking())
+                        if (!_floor.TryAcceptOutboundAudio(activeEpoch, output.ItemId, pcm.Length, OutputSampleRate, out var becameSpeaking))
+                        {
+                            continue;
+                        }
+
+                        _turnState.AddQueuedAudio(pcm.Length, OutputSampleRate);
+                        if (becameSpeaking)
                         {
                             await eventSink.PublishStateAsync("speaking", ct).ConfigureAwait(false);
                         }
@@ -137,14 +180,23 @@ internal sealed class RealtimeVoiceTurnEngine(
             if (message.Type == RealtimeServerMessageType.ResponseDone)
             {
                 var done = message as ResponseCreatedRealtimeServerMessage;
+                if (done?.Status == RealtimeResponseStatus.Cancelled)
+                {
+                    _turnState.Reset();
+                    await eventSink.PublishStateAsync("listening", ct).ConfigureAwait(false);
+                    continue;
+                }
+
                 var allCalls = CollectToolCalls(done);
                 if (allCalls.Count > 0)
                 {
+                    _floor.BeginThinking();
                     DispatchToolCalls(allCalls, ct);
                     continue;
                 }
 
-                var (heard, reply, delegated, activeTurnId) = _turnState.Complete();
+                var (heard, reply, delegated, activeTurnId, completedEpoch) = _turnState.Complete();
+                _floor.CompleteTurn(completedEpoch);
                 if (!string.IsNullOrWhiteSpace(reply))
                 {
                     callRecord.Replied(reply);
@@ -161,18 +213,15 @@ internal sealed class RealtimeVoiceTurnEngine(
                             clock.GetUtcNow(),
                             SenderIdentity: agentIdentity),
                         ct).ConfigureAwait(false);
-                    if (onAssistantReplyFinalAsync is not null && done?.Status != RealtimeResponseStatus.Cancelled)
+                    if (onAssistantReplyFinalAsync is not null)
                     {
                         _ = onAssistantReplyFinalAsync(replyTurnId, reply);
                     }
 
                     if (!talk.RecordsItself
                         && !delegated
-                        && done?.Status != RealtimeResponseStatus.Cancelled
                         && talk.Model is { Value.Length: > 0 } model)
                     {
-                        // The transcript line lands just after the reply in a solo call; fall back to
-                        // the last human utterance so the exchange is still persisted.
                         var exchangeHeard = !string.IsNullOrWhiteSpace(heard) ? heard : lastUtterance?.Invoke();
                         if (!string.IsNullOrWhiteSpace(exchangeHeard))
                         {
@@ -198,9 +247,19 @@ internal sealed class RealtimeVoiceTurnEngine(
         var calls = new List<FunctionCallContent>(_turnState.TakePendingToolCalls());
         if (done?.Items is { Count: > 0 } items)
         {
-            calls.AddRange(items
+            var seenIds = calls
+                .Select(static c => c.CallId)
+                .Where(static id => !string.IsNullOrWhiteSpace(id))
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var fc in items
                 .Where(static i => i.Contents is { Count: > 0 })
-                .SelectMany(static i => i.Contents.OfType<FunctionCallContent>()));
+                .SelectMany(static i => i.Contents.OfType<FunctionCallContent>()))
+            {
+                if (string.IsNullOrWhiteSpace(fc.CallId) || seenIds.Add(fc.CallId))
+                {
+                    calls.Add(fc);
+                }
+            }
         }
 
         return calls;
@@ -231,11 +290,38 @@ internal sealed class RealtimeVoiceTurnEngine(
                 SenderIdentity: agentIdentity),
             ct);
 
-    internal static async Task SendCancelSafeAsync(IRealtimeClientSession session, ILogger logger, CancellationToken ct)
+    internal static Task SendCancelSafeAsync(IRealtimeClientSession session, ILogger logger, CancellationToken ct)
+        => SendCancelAndTruncateSafeAsync(session, interruptedItemId: null, playedAudioMs: 0, logger, ct);
+
+    internal static async Task SendCancelAndTruncateSafeAsync(
+        IRealtimeClientSession session,
+        string? interruptedItemId,
+        int playedAudioMs,
+        ILogger logger,
+        CancellationToken ct)
     {
         try
         {
+            if (session.GetService<IInterruptibleRealtimeSession>() is { } interruptible)
+            {
+                await interruptible.InterruptAndTruncateAsync(interruptedItemId, playedAudioMs, ct).ConfigureAwait(false);
+                return;
+            }
+
 #pragma warning disable OPENAI002
+            if (session.GetService<OpenAI.Realtime.RealtimeSessionClient>() is { } rawOpenAi)
+            {
+                await rawOpenAi.CancelResponseAsync(ct).ConfigureAwait(false);
+                await rawOpenAi.SendCommandAsync(new OpenAI.Realtime.RealtimeClientCommandOutputAudioBufferClear(), ct).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(interruptedItemId))
+                {
+                    await rawOpenAi
+                        .TruncateItemAsync(interruptedItemId, contentPartIndex: 0, TimeSpan.FromMilliseconds(Math.Max(0, playedAudioMs)), ct)
+                        .ConfigureAwait(false);
+                }
+                return;
+            }
+
             await session.SendAsync(
                 new RealtimeClientMessage { RawRepresentation = new OpenAI.Realtime.RealtimeClientCommandResponseCancel() },
                 ct).ConfigureAwait(false);
@@ -279,7 +365,7 @@ internal sealed class RealtimeVoiceTurnEngine(
 
     internal static bool IsBargeInSignal(RealtimeServerMessage message)
     {
-        if (message.Type == LocalTalk.Interrupted) { return true; }
+        if (message.Type == VoiceRealtimeMessageTypes.Interrupted) { return true; }
 #pragma warning disable OPENAI002
         return message.RawRepresentation is OpenAI.Realtime.RealtimeServerUpdateInputAudioBufferSpeechStarted;
 #pragma warning restore OPENAI002
@@ -294,13 +380,12 @@ internal sealed class RealtimeVoiceTurnEngine(
         private string? _heard;
         private string? _heardSpeaker;
         private string? _replyTurnId;
-        private bool _speaking;
+        private long _boundEpoch;
+        private double _queuedAudioMs;
         private bool _delegatedToBrain;
 
         public void SetHeard(string heard, string? speakerId = null)
         {
-            // The per-track final can land while the assistant is already answering this turn, so
-            // recording what was heard must not clear the reply in flight. `Complete` clears it.
             lock (_gate)
             {
                 _heard = heard;
@@ -308,9 +393,30 @@ internal sealed class RealtimeVoiceTurnEngine(
             }
         }
 
+        public long BindOrReadEpoch(long floorEpoch)
+        {
+            lock (_gate)
+            {
+                if (_boundEpoch == 0)
+                {
+                    _boundEpoch = floorEpoch;
+                }
+
+                return _boundEpoch;
+            }
+        }
+
+        public void AddQueuedAudio(int pcmByteCount, int sampleRate)
+        {
+            if (sampleRate <= 0 || pcmByteCount < 2) { return; }
+            lock (_gate)
+            {
+                _queuedAudioMs += pcmByteCount / 2.0 * 1000.0 / sampleRate;
+            }
+        }
+
         public string? PeekHeard() { lock (_gate) { return _heard; } }
         public string? PeekHeardSpeaker() { lock (_gate) { return _heardSpeaker; } }
-        public bool IsSpeaking { get { lock (_gate) { return _speaking; } } }
         public void MarkDelegatedToBrain() { lock (_gate) { _delegatedToBrain = true; } }
 
         public FunctionCallContent[] TakePendingToolCalls()
@@ -354,23 +460,30 @@ internal sealed class RealtimeVoiceTurnEngine(
             }
         }
 
-        public void Reset() { lock (_gate) { ResetUnlocked(); } }
-
-        public bool MarkSpeaking()
+        public (string PartialReply, string? ReplyTurnId, int TotalQueuedMs) InterruptAndSnapshot()
         {
             lock (_gate)
             {
-                if (_speaking) { return false; }
-                _speaking = true;
-                return true;
+                var partial = (_textReply.Length > 0 ? _textReply : _transcriptReply).ToString().Trim();
+                var turnId = _replyTurnId;
+                var totalMs = (int)Math.Round(_queuedAudioMs);
+                ResetUnlocked();
+                return (partial, turnId, totalMs);
             }
         }
 
-        public (string? Heard, string Reply, bool DelegatedToBrain, string? ReplyTurnId) Complete()
+        public void Reset() { lock (_gate) { ResetUnlocked(); } }
+
+        public (string? Heard, string Reply, bool DelegatedToBrain, string? ReplyTurnId, long Epoch) Complete()
         {
             lock (_gate)
             {
-                var result = (_heard, (_textReply.Length > 0 ? _textReply : _transcriptReply).ToString().Trim(), _delegatedToBrain, _replyTurnId);
+                var result = (
+                    _heard,
+                    (_textReply.Length > 0 ? _textReply : _transcriptReply).ToString().Trim(),
+                    _delegatedToBrain,
+                    _replyTurnId,
+                    _boundEpoch);
                 ResetUnlocked();
                 return result;
             }
@@ -381,9 +494,10 @@ internal sealed class RealtimeVoiceTurnEngine(
             _heard = null;
             _heardSpeaker = null;
             _replyTurnId = null;
+            _boundEpoch = 0;
+            _queuedAudioMs = 0;
             _textReply.Clear();
             _transcriptReply.Clear();
-            _speaking = false;
             _delegatedToBrain = false;
             _pendingToolCalls.Clear();
         }

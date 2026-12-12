@@ -254,12 +254,25 @@ internal static partial class ToolSourceTools
 
             foreach (var instance in instances)
             {
+                // Built-in ArtCraft studios (~880 combined tools across 15 servers) are loaded lazily on demand via
+                // artcraft_activate_studio or explicit AppAgent.ToolSources rather than polled on every chat turn.
+                if (IsArtCraftStudioConnectionKey(instance.Key))
+                {
+                    continue;
+                }
+
                 await AppendToolsFromSourceAsync(call, contract.FullName, instance.Key, edge, conversation, seenNames, tools, ct, log).ConfigureAwait(false);
             }
         }
 
         return tools;
     }
+
+    internal static bool IsArtCraftStudioConnectionKey(string? key)
+        => !string.IsNullOrWhiteSpace(key)
+           && ConnectionKeys.TryParse(key.Trim(), out var parsed)
+           && string.Equals(parsed.ConnectorId, "mcp", StringComparison.OrdinalIgnoreCase)
+           && IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.IsArtCraftApp(parsed.ConnectionId);
 
     private static async Task<Dictionary<string, string>> IndexToolSourceKeysAsync(
         NeuronSurface surface,

@@ -257,8 +257,8 @@ class _WindowFrameState extends State<WindowFrame> {
         final frame = Container(
           decoration: BoxDecoration(
             color: c.isGlass
-                ? c.surfaceCard.withValues(alpha: c.windowOpacity)
-                : c.surfaceCard,
+                ? c.surfacePage.withValues(alpha: c.windowOpacity)
+                : c.surfacePage,
             borderRadius: BorderRadius.circular(radius),
             border: Border.all(color: borderColor, width: zoomed ? 0 : 1),
             boxShadow: zoomed

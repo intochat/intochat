@@ -55,6 +55,7 @@ public static class McpHosting
             .WithTools<Tools.ScreenTools>(mcpSerializerOptions)
             .WithTools<Tools.CodeGraphTools>(mcpSerializerOptions)
             .WithTools<Tools.FlutterTools>(mcpSerializerOptions)
+            .WithTools<Tools.ArtCraftTools>(mcpSerializerOptions)
             .WithTools<Tools.InternalPageTools>(mcpSerializerOptions)
             .WithTools<McpCaller>(mcpSerializerOptions);
 

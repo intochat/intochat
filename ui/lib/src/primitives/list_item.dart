@@ -103,15 +103,13 @@ final class UiListItem extends StatelessWidget {
           final fill = selected
               ? c.accentTint
               : pressed
-              ? c.recessed
+              ? c.selectedOverlay
               : hovered
-              ? c.menuHover
+              ? c.hoverOverlay
               : Colors.transparent;
 
           final borderColor = selected
-              ? c.accent.withValues(alpha: 0.28)
-              : hovered
-              ? c.hairline
+              ? c.accent.withValues(alpha: 0.24)
               : Colors.transparent;
 
           final style = BoxStyler()

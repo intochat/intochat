@@ -24,10 +24,10 @@ internal class CallMemoryIndexer(INeuronProxies brains, ILogger<CallMemoryIndexe
             var memory = brains.Get<IPersonalMemory>(
                 new NeuronId(brain, "ai.personal-memory", IPersonalMemory.DefaultKey));
 
-            var humans = record.Participants
-                .Where(static p => !string.Equals(p.Role, CallRecordParticipantDto.RoleGuest, StringComparison.Ordinal))
-                .ToArray();
-            var trust = humans.Length <= 1
+            var humanCount = record.Participants.Length;
+            var hasGuests = record.Participants.Any(static p =>
+                string.Equals(p.Role, CallRecordParticipantDto.RoleGuest, StringComparison.Ordinal));
+            var trust = humanCount <= 1 && !hasGuests
                 ? MemoryTrustLevel.OwnerDirect
                 : MemoryTrustLevel.SharedParticipant;
 

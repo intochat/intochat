@@ -3,13 +3,16 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Brains;
+using IntoChat.OS.Modules.AI.Calls.Domain;
+using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
-// Full-duplex realtime audio/event bridge between a TalkWebSocketTransport and an IRealtimeClientSession.
+// Full-duplex realtime audio/event bridge between a TalkWebSocketTransport and an IRealtimeClientSession,
+// backed by ConversationFloor so barge-in epochs, tool cancellation, and played-audio truncation stay consistent.
 internal sealed class TalkSessionBridge(
     TalkWebSocketTransport transport,
     IRealtimeClientSession session,
@@ -20,20 +23,26 @@ internal sealed class TalkSessionBridge(
     TimeProvider clock,
     ILogger logger,
     IReadOnlyList<AITool>? curatedTools = null,
-    ILoggerFactory? loggerFactory = null)
+    ILoggerFactory? loggerFactory = null,
+    string? conversationId = null,
+    Calls.Application.CallRecordRecorder? recordRecorder = null)
 {
     private static readonly TimeSpan SilenceTimeout = TimeSpan.FromMinutes(2);
 
+    private readonly ConversationFloor _floor = new(clock);
     private readonly TalkToolDispatcher _tools = TalkToolDispatcher.ForSession(transport, session, conversation, brains, brainId, logger, curatedTools, loggerFactory);
     private readonly TurnAccumulator _turnState = new();
     private readonly CallRecord _call = new();
+    private readonly List<Calls.CallTranscriptLine> _transcriptLedger = [];
+    private readonly Lock _ledgerGate = new();
+    private DateTimeOffset _startedAt;
 
-    // What the call did, for the summary posted into the thread when it ends.
     internal CallRecord Call => _call;
 
     public async Task RunAsync(CancellationToken sessionLimitCt)
     {
         _call.Started = clock.GetTimestamp();
+        _startedAt = clock.GetUtcNow();
         using var pumpCts = CancellationTokenSource.CreateLinkedTokenSource(sessionLimitCt);
         var lastAudioTimestamp = clock.GetTimestamp();
 
@@ -57,24 +66,44 @@ internal sealed class TalkSessionBridge(
         await PostSummaryAsync().ConfigureAwait(false);
     }
 
-    // One assistant line in the thread when a call ends: how long it lasted, the tools it used, and what was said, under the
-    // name the thread's assistant speaks with.
     private async Task PostSummaryAsync()
     {
         var elapsed = clock.GetElapsedTime(_call.Started);
+        var callId = $"voice-call-{_call.Started}";
         try
         {
             var view = await conversation.Read().ConfigureAwait(false);
-            var agent = view.Entries.OfType<Said>().LastOrDefault(static s => s.By is Participant.Assistant)?.Sender?.DisplayName;
+            var agent = view.Entries.OfType<Said>().LastOrDefault(static s => s.By is IntoChat.OS.Modules.Flutter.Conversations.Participant.Assistant)?.Sender?.DisplayName;
             var assistantName = string.IsNullOrWhiteSpace(agent) ? "Assistant" : agent;
             var endedAt = clock.GetUtcNow();
             var summary = _call.BuildSummary(
-                roomId: $"voice-call-{_call.Started}",
+                roomId: callId,
                 duration: elapsed,
                 endedAt: endedAt,
                 assistantName: assistantName);
-            if (summary is null) { return; }
-            await conversation.PostCallSummary(summary, $"voice-call-{_call.Started}").ConfigureAwait(false);
+            if (summary is not null)
+            {
+                await conversation.PostCallSummary(summary, callId).ConfigureAwait(false);
+            }
+
+            Calls.CallTranscriptLine[] lines;
+            lock (_ledgerGate) { lines = [.. _transcriptLedger]; }
+            if (recordRecorder is not null && lines.Length > 0 && !string.IsNullOrWhiteSpace(brainId))
+            {
+                var hostBrain = new DigitalBrain.BrainId(brainId);
+                await recordRecorder.RecordAsync(
+                    hostBrain,
+                    callId,
+                    conversationId ?? "main",
+                    "voice",
+                    _startedAt,
+                    endedAt,
+                    [new Calls.CallRecordParticipantDto(brainId, brainId, brainId, Calls.CallRecordParticipantDto.RoleHost)],
+                    lines,
+                    $"Voice call · {Math.Max(1, (int)Math.Round(elapsed.TotalSeconds))} s",
+                    brainId,
+                    CancellationToken.None).ConfigureAwait(false);
+            }
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -130,13 +159,17 @@ internal sealed class TalkSessionBridge(
                             return;
 
                         case TalkInterrupt:
+                            var transition = _floor.BargeIn();
                             _tools.CancelActive();
-                            _turnState.Reset();
-#pragma warning disable OPENAI002 // OpenAI.Realtime cancel command forwarded to session.
-                            await session.SendAsync(
-                                new RealtimeClientMessage { RawRepresentation = new OpenAI.Realtime.RealtimeClientCommandResponseCancel() },
+                            RecordInterruptedPartialReply(transition.TruncateAudioMs);
+                            await RealtimeVoiceTurnEngine.SendCancelAndTruncateSafeAsync(
+                                session,
+                                transition.InterruptedItemId,
+                                transition.TruncateAudioMs,
+                                logger,
                                 pumpCts.Token).ConfigureAwait(false);
-#pragma warning restore OPENAI002
+                            await transport.SendEventAsync(new TalkCancel(), pumpCts.Token).ConfigureAwait(false);
+                            await transport.SendEventAsync(new TalkState("listening"), pumpCts.Token).ConfigureAwait(false);
                             break;
                     }
                 }
@@ -163,16 +196,23 @@ internal sealed class TalkSessionBridge(
         {
             await foreach (var message in session.GetStreamingResponseAsync(pumpCts.Token).ConfigureAwait(false))
             {
-                if (IsBargeInSignal(message))
+                if (RealtimeVoiceTurnEngine.IsBargeInSignal(message))
                 {
+                    var transition = _floor.BargeIn();
                     _tools.CancelActive();
-                    _turnState.Reset();
+                    RecordInterruptedPartialReply(transition.TruncateAudioMs);
                     pendingToolCalls.Clear();
+                    await RealtimeVoiceTurnEngine.SendCancelAndTruncateSafeAsync(
+                        session,
+                        transition.InterruptedItemId,
+                        transition.TruncateAudioMs,
+                        logger,
+                        pumpCts.Token).ConfigureAwait(false);
                     await transport.SendEventAsync(new TalkCancel(), pumpCts.Token).ConfigureAwait(false);
                     continue;
                 }
 
-                if (message.Type == LocalTalk.ToolEvent && message.RawRepresentation is TalkTool toolEvent)
+                if (message.Type == VoiceRealtimeMessageTypes.ToolEvent && message.RawRepresentation is TalkTool toolEvent)
                 {
                     await transport.SendEventAsync(toolEvent, pumpCts.Token).ConfigureAwait(false);
                     continue;
@@ -192,6 +232,17 @@ internal sealed class TalkSessionBridge(
                     var heard = transcription.Transcription.Trim();
                     _turnState.SetHeard(heard);
                     _call.Heard(heard);
+                    lock (_ledgerGate)
+                    {
+                        _transcriptLedger.Add(new Calls.CallTranscriptLine(
+                            $"heard-{_transcriptLedger.Count + 1}",
+                            brainId,
+                            brainId,
+                            heard,
+                            clock.GetUtcNow(),
+                            IsFinal: true));
+                    }
+                    _floor.BeginThinking();
                     await transport.SendEventAsync(new TalkHeard(heard), pumpCts.Token).ConfigureAwait(false);
                     await transport.SendEventAsync(new TalkState("thinking"), pumpCts.Token).ConfigureAwait(false);
                     continue;
@@ -229,8 +280,41 @@ internal sealed class TalkSessionBridge(
         }
     }
 
+    private void RecordInterruptedPartialReply(int playedAudioMs)
+    {
+        var (partial, totalMs) = _turnState.InterruptAndSnapshot();
+        if (string.IsNullOrWhiteSpace(partial))
+        {
+            return;
+        }
+
+        var truncated = ConversationFloor.TruncateInterruptedTranscript(partial, playedAudioMs, totalMs);
+        if (string.IsNullOrWhiteSpace(truncated))
+        {
+            return;
+        }
+
+        _call.Replied(truncated);
+        lock (_ledgerGate)
+        {
+            _transcriptLedger.Add(new Calls.CallTranscriptLine(
+                $"reply-interrupted-{_transcriptLedger.Count + 1}",
+                Calls.ICallTranscript.AssistantSpeakerId,
+                "Assistant",
+                truncated,
+                clock.GetUtcNow(),
+                IsFinal: true));
+        }
+    }
+
     private async Task HandleOutputDeltaAsync(RealtimeServerMessageType type, OutputTextAudioRealtimeServerMessage output, CancellationToken ct)
     {
+        var activeEpoch = _turnState.BindOrReadEpoch(_floor.CurrentEpoch);
+        if (activeEpoch != _floor.CurrentEpoch)
+        {
+            return;
+        }
+
         if (type == RealtimeServerMessageType.OutputAudioDelta && !string.IsNullOrWhiteSpace(output.Audio))
         {
             byte[] pcm;
@@ -243,7 +327,17 @@ internal sealed class TalkSessionBridge(
 
             if (pcm.Length > 0)
             {
-                if (_turnState.MarkSpeaking()) { await transport.SendEventAsync(new TalkState("speaking"), ct).ConfigureAwait(false); }
+                if (!_floor.TryAcceptOutboundAudio(activeEpoch, output.ItemId, pcm.Length, TalkEndpoint.ClientOutputRate, out var becameSpeaking))
+                {
+                    return;
+                }
+
+                _turnState.AddQueuedAudio(pcm.Length, TalkEndpoint.ClientOutputRate);
+                if (becameSpeaking)
+                {
+                    await transport.SendEventAsync(new TalkState("speaking"), ct).ConfigureAwait(false);
+                }
+
                 await transport.SendBinaryAsync(pcm, ct).ConfigureAwait(false);
             }
 
@@ -267,25 +361,59 @@ internal sealed class TalkSessionBridge(
         int turnCounter,
         CancellationToken ct)
     {
+        if (done?.Status == RealtimeResponseStatus.Cancelled)
+        {
+            pendingToolCalls.Clear();
+            _turnState.Reset();
+            await transport.SendEventAsync(new TalkState("listening"), ct).ConfigureAwait(false);
+            return;
+        }
+
         var allCalls = new List<FunctionCallContent>(pendingToolCalls);
         pendingToolCalls.Clear();
         if (done?.Items is { Count: > 0 })
         {
-            allCalls.AddRange(done.Items.Where(static i => i.Contents is { Count: > 0 }).SelectMany(static i => i.Contents.OfType<FunctionCallContent>()));
+            var seenIds = allCalls
+                .Select(static c => c.CallId)
+                .Where(static id => !string.IsNullOrWhiteSpace(id))
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var fc in done.Items
+                .Where(static i => i.Contents is { Count: > 0 })
+                .SelectMany(static i => i.Contents.OfType<FunctionCallContent>()))
+            {
+                if (string.IsNullOrWhiteSpace(fc.CallId) || seenIds.Add(fc.CallId))
+                {
+                    allCalls.Add(fc);
+                }
+            }
         }
 
         if (allCalls.Count > 0)
         {
+            _floor.BeginThinking();
             _call.UsedTools(allCalls.Select(static c => c.Name));
             _tools.DispatchInBackground(allCalls.ToArray(), _turnState.PeekHeard, _turnState.MarkDelegatedToBrain, ct);
             return;
         }
 
-        var (heard, reply, delegated) = _turnState.Complete();
+        var (heard, reply, delegated, completedEpoch) = _turnState.Complete();
+        _floor.CompleteTurn(completedEpoch);
         _call.Replied(reply);
+        if (!string.IsNullOrWhiteSpace(reply))
+        {
+            lock (_ledgerGate)
+            {
+                _transcriptLedger.Add(new Calls.CallTranscriptLine(
+                    $"reply-{turnCounter}",
+                    Calls.ICallTranscript.AssistantSpeakerId,
+                    "Assistant",
+                    reply,
+                    clock.GetUtcNow(),
+                    IsFinal: true));
+            }
+        }
         if (!talk.RecordsItself
             && !delegated
-            && done?.Status != RealtimeResponseStatus.Cancelled
             && !string.IsNullOrWhiteSpace(heard)
             && !string.IsNullOrWhiteSpace(reply)
             && talk.Model is { Value.Length: > 0 } model)
@@ -305,38 +433,51 @@ internal sealed class TalkSessionBridge(
         await transport.SendEventAsync(new TalkState("listening"), ct).ConfigureAwait(false);
     }
 
-    private static bool IsBargeInSignal(RealtimeServerMessage message)
-    {
-        if (message.Type == LocalTalk.Interrupted) { return true; }
-#pragma warning disable OPENAI002 // OpenAI.Realtime server VAD speech-started update type.
-        return message.RawRepresentation is OpenAI.Realtime.RealtimeServerUpdateInputAudioBufferSpeechStarted;
-#pragma warning restore OPENAI002
-    }
-
     private sealed class TurnAccumulator
     {
         private readonly Lock _gate = new();
         private readonly StringBuilder _textReply = new();
         private readonly StringBuilder _transcriptReply = new();
         private string? _heard;
-        private bool _speaking;
+        private long _boundEpoch;
+        private double _queuedAudioMs;
         private bool _delegatedToBrain;
 
-        public void SetHeard(string heard) { lock (_gate) { ResetUnlocked(); _heard = heard; } }
+        public void SetHeard(string heard)
+        {
+            lock (_gate)
+            {
+                ResetUnlocked();
+                _heard = heard;
+            }
+        }
+
+        public long BindOrReadEpoch(long floorEpoch)
+        {
+            lock (_gate)
+            {
+                if (_boundEpoch == 0)
+                {
+                    _boundEpoch = floorEpoch;
+                }
+
+                return _boundEpoch;
+            }
+        }
+
+        public void AddQueuedAudio(int pcmByteCount, int sampleRate)
+        {
+            if (sampleRate <= 0 || pcmByteCount < 2) { return; }
+            lock (_gate)
+            {
+                _queuedAudioMs += pcmByteCount / 2.0 * 1000.0 / sampleRate;
+            }
+        }
+
         public string? PeekHeard() { lock (_gate) { return _heard; } }
         public void MarkDelegatedToBrain() { lock (_gate) { _delegatedToBrain = true; } }
         public void AppendText(string delta) { lock (_gate) { _textReply.Append(delta); } }
         public void Reset() { lock (_gate) { ResetUnlocked(); } }
-
-        public bool MarkSpeaking()
-        {
-            lock (_gate)
-            {
-                if (_speaking) { return false; }
-                _speaking = true;
-                return true;
-            }
-        }
 
         public bool AppendTranscript(string delta)
         {
@@ -347,11 +488,26 @@ internal sealed class TalkSessionBridge(
             }
         }
 
-        public (string? Heard, string Reply, bool DelegatedToBrain) Complete()
+        public (string PartialReply, int TotalQueuedMs) InterruptAndSnapshot()
         {
             lock (_gate)
             {
-                var result = (_heard, (_textReply.Length > 0 ? _textReply : _transcriptReply).ToString().Trim(), _delegatedToBrain);
+                var partial = (_textReply.Length > 0 ? _textReply : _transcriptReply).ToString().Trim();
+                var totalMs = (int)Math.Round(_queuedAudioMs);
+                ResetUnlocked();
+                return (partial, totalMs);
+            }
+        }
+
+        public (string? Heard, string Reply, bool DelegatedToBrain, long Epoch) Complete()
+        {
+            lock (_gate)
+            {
+                var result = (
+                    _heard,
+                    (_textReply.Length > 0 ? _textReply : _transcriptReply).ToString().Trim(),
+                    _delegatedToBrain,
+                    _boundEpoch);
                 ResetUnlocked();
                 return result;
             }
@@ -360,9 +516,10 @@ internal sealed class TalkSessionBridge(
         private void ResetUnlocked()
         {
             _heard = null;
+            _boundEpoch = 0;
+            _queuedAudioMs = 0;
             _textReply.Clear();
             _transcriptReply.Clear();
-            _speaking = false;
             _delegatedToBrain = false;
         }
     }

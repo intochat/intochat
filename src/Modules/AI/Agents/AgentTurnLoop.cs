@@ -231,6 +231,25 @@ internal sealed partial class AgentTurnLoop(
         var pump = new TurnEventPump();
         var calls = new HashSet<string>(StringComparer.Ordinal);
         var additionalTools = new List<AITool>(allTools);
+        if (restricted is not null
+            && composed.Contains(typeof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio).FullName!, StringComparer.Ordinal)
+            && composed.Contains("IntoChat.OS.Modules.Mcp.IMcpToolConnection", StringComparer.Ordinal))
+        {
+            var activateStudioFn = AgentToolSet.CreateActivateArtCraftStudioFunction(
+                restricted,
+                edge,
+                plan.Conversation,
+                routableTools,
+                allTools,
+                activeTools,
+                additionalTools,
+                options,
+                _logger);
+            allTools.Add(activateStudioFn);
+            activeTools.Add(activateStudioFn);
+            additionalTools.Add(activateStudioFn);
+            options.Tools = [.. activeTools];
+        }
         var modelClient = new TurnModelClient(
             client,
             catalog,

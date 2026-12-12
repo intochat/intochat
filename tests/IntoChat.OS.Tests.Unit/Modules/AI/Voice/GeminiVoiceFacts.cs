@@ -196,7 +196,7 @@ public sealed class GeminiVoiceFacts
             }
         }
 
-        Assert.Equal(LocalTalk.Interrupted, received[0].Type);
+        Assert.Equal(VoiceRealtimeMessageTypes.Interrupted, received[0].Type);
         var itemMsg = Assert.IsType<ResponseOutputItemRealtimeServerMessage>(received[1]);
         var call = Assert.Single(itemMsg.Item!.Contents.OfType<FunctionCallContent>());
         Assert.Equal("call_gem_1", call.CallId);
@@ -255,7 +255,7 @@ public sealed class GeminiVoiceFacts
 
         await foreach (var msg in session.GetStreamingResponseAsync(Ct))
         {
-            Assert.Equal(LocalTalk.Interrupted, msg.Type);
+            Assert.Equal(VoiceRealtimeMessageTypes.Interrupted, msg.Type);
             break;
         }
     }

@@ -4,7 +4,9 @@ namespace IntoChat.OS.Modules.AI.Voice;
 
 internal static class SentenceChunker
 {
-    public static IEnumerable<string> Complete(StringBuilder pending)
+    private const int MinFirstClauseChars = 36;
+
+    public static IEnumerable<string> Complete(StringBuilder pending, bool allowFirstClauseSplit = false)
     {
         ArgumentNullException.ThrowIfNull(pending);
 
@@ -17,6 +19,7 @@ internal static class SentenceChunker
         var results = new List<string>();
         var start = 0;
         var i = 0;
+        var emittedAny = false;
 
         while (i < text.Length)
         {
@@ -28,6 +31,7 @@ internal static class SentenceChunker
                 if (sentence.Length > 0)
                 {
                     results.Add(sentence);
+                    emittedAny = true;
                 }
 
                 i++;
@@ -63,6 +67,34 @@ internal static class SentenceChunker
                 if (sentence.Length > 0)
                 {
                     results.Add(sentence);
+                    emittedAny = true;
+                }
+
+                i = end;
+                while (i < text.Length && char.IsWhiteSpace(text[i]))
+                {
+                    i++;
+                }
+
+                start = i;
+                continue;
+            }
+
+            // Fast time-to-first-audio: split the opening clause at a natural prosodic pause (, ; : —)
+            // once we have at least ~6-8 words so TTS starts speaking immediately while sentence 2 streams.
+            if (allowFirstClauseSplit
+                && !emittedAny
+                && (i - start) >= MinFirstClauseChars
+                && c is ',' or ';' or ':' or '—'
+                && i + 1 < text.Length
+                && char.IsWhiteSpace(text[i + 1]))
+            {
+                var end = i + 1;
+                var clause = text[start..end].Trim();
+                if (clause.Length > 0)
+                {
+                    results.Add(clause);
+                    emittedAny = true;
                 }
 
                 i = end;

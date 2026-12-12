@@ -34,6 +34,7 @@ import '../widgets/voice/ui_voice_input.dart';
 import 'conversation_controller.dart';
 import 'model_label.dart';
 import 'model_picker.dart';
+import 'picked_file_bytes.dart';
 import 'thread_header.dart';
 import '../design/patterns/patterns.dart';
 import 'ui_copyable_message.dart';
@@ -329,12 +330,13 @@ class _ConversationViewState extends State<ConversationView> {
   Future<void> _pickAttachment() async {
     final uploader = widget.ctx.uploadAttachment;
     if (uploader == null || _uploadingAttachment) return;
-    final result = await FilePicker.platform.pickFiles(withData: true);
-    final picked = result?.files.firstOrNull;
-    if (picked == null || picked.bytes == null || !mounted) return;
     setState(() => _uploadingAttachment = true);
     try {
-      final bytes = picked.bytes!;
+      final result = await FilePicker.platform.pickFiles(withData: true);
+      final picked = result?.files.firstOrNull;
+      if (picked == null || !mounted) return;
+      final bytes = await resolvePickedFileBytes(picked);
+      if (bytes == null || !mounted) return;
       final uploaded = await uploader(
         bytes,
         picked.name,

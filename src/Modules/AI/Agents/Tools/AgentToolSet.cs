@@ -24,9 +24,11 @@ namespace IntoChat.OS.Modules.AI.Agents.Tools;
 internal sealed class AgentToolSet
 {
     public const string ToolsSearchName = "tools_search";
+    public const string ActivateArtCraftStudioName = "artcraft_activate_studio";
     private const int InlineExternalPackLimit = 24;
     private const int InlineOsToolLimit = 16;
     private const int RoutedOsTopK = 8;
+    private const int MaxActivatedStudioTools = 32;
 
     public static IReadOnlyList<AIFunction> SelectInitial(
         IReadOnlyList<AIFunction> routableTools,
@@ -106,6 +108,83 @@ internal sealed class AgentToolSet
             },
             ToolsSearchName,
             "Search all available MCP and OS tools by English keywords and enable matching tools immediately for this turn.");
+
+    public static AIFunction CreateActivateArtCraftStudioFunction(
+        NeuronSurface restrictedSurface,
+        EdgeAuthority? edge,
+        string conversation,
+        List<AIFunction> routableTools,
+        List<AIFunction> allTools,
+        List<AITool> activeTools,
+        List<AITool> additionalTools,
+        ChatOptions turnOptions,
+        ILogger? logger = null)
+        => AIFunctionFactory.Create(
+            async (
+                [Description("ArtCraft studio identifier (e.g. 'figcraft', 'vectorcraft', 'photocraft', 'filmcraft', 'effectcraft', 'designcraft', 'cadcraft', 'materialcraft', 'texturecraft', 'soundcraft', 'deckcraft', 'pdfcraft', 'wordcraft', 'gridcraft', 'lightcraft').")] string studio,
+                [Description("Optional English keyword filter to narrow large studios like lightcraft or pdfcraft (e.g. 'export svg', 'create node', 'crop'). Leave empty for normal studios like figcraft or vectorcraft.")] string? filter = null,
+                CancellationToken ct = default) =>
+            {
+                var studioId = IntoChat.OS.Modules.ArtCraft.StudioId.Parse(studio);
+                var brainId = DigitalBrain.Brains.BrainKey.BrainOf(conversation);
+                var studioKey = string.IsNullOrWhiteSpace(brainId) ? "artcraft" : $"{brainId}/artcraft";
+                var openArgs = JsonSerializer.Serialize(new { app = studioId.Value });
+
+                await AgentTools.Marked(edge, conversation, async () =>
+                {
+                    var result = await restrictedSurface.Call(
+                        typeof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio).FullName!,
+                        studioKey,
+                        nameof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio.Open),
+                        openArgs,
+                        ct).ConfigureAwait(false);
+                    return result is { } el ? CreateBoxedElement(el) : string.Empty;
+                }).ConfigureAwait(false);
+
+                var mcpConnectionKey = $"{brainId}/connection/mcp/{studioId.Value}";
+                var loaded = await ToolSourceTools.ForKeys(restrictedSurface, [mcpConnectionKey], edge, conversation, ct, logger).ConfigureAwait(false);
+                var selected = loaded.Count <= MaxActivatedStudioTools
+                    ? loaded
+                    : string.IsNullOrWhiteSpace(filter)
+                        ? loaded.Take(MaxActivatedStudioTools).ToArray()
+                        : RankLexically(loaded, filter, MaxActivatedStudioTools);
+
+                var allNames = allTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+                var activeNames = activeTools.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+                var widened = false;
+                foreach (var fn in selected)
+                {
+                    if (allNames.Add(fn.Name))
+                    {
+                        routableTools.Add(fn);
+                        allTools.Add(fn);
+                        additionalTools.Add(fn);
+                    }
+
+                    if (activeNames.Add(fn.Name))
+                    {
+                        activeTools.Add(fn);
+                        widened = true;
+                    }
+                }
+
+                if (widened)
+                {
+                    SyncTools(activeTools, turnOptions, FunctionInvokingChatClient.CurrentContext?.Options);
+                }
+
+                return new
+                {
+                    studio = studioId.Value,
+                    title = studioId.Descriptor.Title,
+                    webUrl = studioId.Descriptor.StaticWebPath,
+                    totalStudioTools = loaded.Count,
+                    activatedCount = selected.Count,
+                    activatedTools = selected.Select(static f => new { name = f.Name, description = f.Description }).ToArray(),
+                };
+            },
+            ActivateArtCraftStudioName,
+            "Connect an ArtCraft creative studio (such as figcraft for UI/Flutter design, vectorcraft for SVG icons, photocraft, effectcraft, etc.) and immediately enable its full native MCP tools with typed JSON schemas in this turn.");
 
     public static IReadOnlyList<AIFunction> RankLexically(
         IReadOnlyList<AIFunction> pool,
@@ -249,6 +328,8 @@ internal sealed class AgentToolSet
             SyncTools(activeTools, turnOptions, contextOptions);
         }
     }
+
+    private static object CreateBoxedElement(JsonElement element) => element;
 
     private static void SyncTools(List<AITool> activeTools, ChatOptions turnOptions, ChatOptions? contextOptions)
     {

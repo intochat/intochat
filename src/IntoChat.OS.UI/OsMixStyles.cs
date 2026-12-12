@@ -36,9 +36,9 @@ public static class OsMixStyles
         return Mix.Style()
             .Tone(UiTone.Secondary)
             .Typography(UiTypography.Label)
-            .Elevation(UiElevation.Flat)
+            .Elevation(UiElevation.Subtle)
             .Motion(UiMotion.Snappy)
-            .OnHover(s => s.Tone(UiTone.Subtle));
+            .OnHover(s => s.Tone(UiTone.Elevated));
     }
 
     /// <summary>Quiet borderless toolbar/inline action button (semantic tokens only).</summary>

@@ -74,6 +74,7 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.AddHostedService<AppMenuHost>();
         services.AddNeuronProxies();
         StorageContentHosting.AddServices(services);
+        services.TryAddSingleton<IStudioDocumentNotifier, ArtCraftStudioDocumentNotifier>();
         services.TryAddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults(
             DefaultAgentId: "ino",
             LegacyAgentKeyPrefix: "ino/conversations/",

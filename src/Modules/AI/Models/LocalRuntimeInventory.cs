@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using DigitalBrain;
 using DigitalBrain.Brains;
 using DigitalBrain.Log;
+using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -104,6 +105,7 @@ internal sealed partial class LocalRuntimeInventory
             : AiProvider.OpenAICompatible;
 
     private IDeviceChatRoute? DeviceRoute => _deviceRoute ?? _services?.GetService<IDeviceChatRoute>();
+    private InferenceConnectionClients? InferenceNodes => _services?.GetService<InferenceConnectionClients>();
 
     internal ILocalRuntime[] ActiveRuntimes()
         => LocalRuntimeSurvey.Order(_localRuntimes ?? _services?.GetServices<ILocalRuntime>());
@@ -114,7 +116,10 @@ internal sealed partial class LocalRuntimeInventory
         IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyCloud,
         StringComparison.Ordinal);
 
-    internal async Task<LocalRuntimeSnapshot> ProbeAsync(CancellationToken ct)
+    internal Task<LocalRuntimeSnapshot> ProbeAsync(CancellationToken ct)
+        => ProbeAsync(brain: null, ct);
+
+    internal async Task<LocalRuntimeSnapshot> ProbeAsync(BrainId? brain, CancellationToken ct)
     {
         var runtimes = ActiveRuntimes();
         var omitUnbackedDeviceCatalog = IsCloudOnlyTopology && runtimes.Length == 0;
@@ -171,6 +176,18 @@ internal sealed partial class LocalRuntimeInventory
                 var installedEntry = new InstalledLocalModel(runtime, probe, effectiveCard);
                 installedById.TryAdd(lookupId, installedEntry);
                 installedById.TryAdd(localCard.Id.Value, installedEntry);
+            }
+        }
+
+        if (brain is { } owner && InferenceNodes is { } nodes)
+        {
+            foreach (var nodeCard in await nodes.ListModelCardsAsync(owner, ct).ConfigureAwait(false))
+            {
+                if (!indexById.ContainsKey(nodeCard.Id.Value))
+                {
+                    indexById[nodeCard.Id.Value] = cards.Count;
+                    cards.Add(nodeCard);
+                }
             }
         }
 

@@ -15,6 +15,7 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Modules.Tools;
 using IntoChat.Sdk;
 
 namespace IntoChat.OS.Kernel.Mcp;
@@ -63,4 +64,18 @@ namespace IntoChat.OS.Kernel.Mcp;
 [JsonSerializable(typeof(FlutterWidgetTree))]
 [JsonSerializable(typeof(FlutterRuntimeErrors))]
 [JsonSerializable(typeof(FlutterReloadResult))]
+[JsonSerializable(typeof(ArtCraftStudiosListResult))]
+[JsonSerializable(typeof(ArtCraftStudioSummary))]
+[JsonSerializable(typeof(ArtCraftStudioSummary[]))]
+[JsonSerializable(typeof(ArtCraftStudioToolsResult))]
+[JsonSerializable(typeof(ArtCraftToolCallResult))]
+[JsonSerializable(typeof(ToolDescriptor))]
+[JsonSerializable(typeof(ToolDescriptor[]))]
+[JsonSerializable(typeof(ToolBlob))]
+[JsonSerializable(typeof(ToolBlob[]))]
+[JsonSerializable(typeof(ArtCraftWorkspaceListResult))]
+[JsonSerializable(typeof(ArtCraftWorkspaceEntry))]
+[JsonSerializable(typeof(ArtCraftWorkspaceEntry[]))]
+[JsonSerializable(typeof(ArtCraftWorkspaceWriteResult))]
+[JsonSerializable(typeof(ArtCraftWorkspaceReadResult))]
 internal sealed partial class KernelMcpJsonContext : JsonSerializerContext;

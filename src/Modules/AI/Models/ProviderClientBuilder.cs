@@ -60,12 +60,14 @@ internal sealed class ProviderClientBuilder
         ProviderPublicEndpoints? publicEndpoints = null,
         ILoggerFactory? loggerFactory = null,
         AzureFoundryProviderFactory? foundryFactory = null,
-        DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null)
+        DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null,
+        IServiceProvider? services = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(inventory);
 
+        _services = services;
         _credentials = credentials;
         _configuration = configuration;
         _inventory = inventory;
@@ -134,7 +136,17 @@ internal sealed class ProviderClientBuilder
         }
 
         IChatClient inner;
-        if (LocalRuntimeInventory.IsDeviceProvider(resolved.Provider))
+        if (Connections.IInferenceConnection.TryParseModelId(resolved.Model, out var nodeConnId, out var nodeModelId))
+        {
+            if (string.IsNullOrWhiteSpace(brainId) || !BrainScope.IsValidId(brainId))
+            {
+                throw new NoProviderConfiguredException($"Inference node model '{resolved.Model}' requires a brain scope.");
+            }
+
+            var nodeClients = services.GetRequiredService<Connections.InferenceConnectionClients>();
+            inner = nodeClients.CreateChatClient(new DigitalBrain.BrainId(brainId), nodeConnId, nodeModelId);
+        }
+        else if (LocalRuntimeInventory.IsDeviceProvider(resolved.Provider))
         {
             inner = await CreateDeviceChatClientAsync(resolved, ct).ConfigureAwait(false);
         }
@@ -156,7 +168,9 @@ internal sealed class ProviderClientBuilder
 
         var pinned = new ChatClientBuilder(inner).ConfigureOptions(request =>
         {
-            request.ModelId = resolved.Model;
+            request.ModelId = Connections.IInferenceConnection.TryParseModelId(resolved.Model, out _, out var rawNodeModel)
+                ? rawNodeModel
+                : resolved.Model;
             if (resolved.Reasoning is not null)
             {
                 request.Reasoning = ModelDecisionPolicy.ToReasoningOptions(resolved.Reasoning);
@@ -191,6 +205,7 @@ internal sealed class ProviderClientBuilder
             Abilities.Hear,
             verb: "hear",
             fromRuntime: static (runtime, id) => runtime.Hear(id),
+            fromNode: (b, conn, m) => _services?.GetService<Connections.InferenceConnectionClients>()?.CreateSpeechToTextClient(b, conn, m),
             fromCloud: static (client, deployment) => new DeploymentNormalizingSpeechToTextClient(client.GetAudioClient(deployment).AsISpeechToTextClient()),
             fromGoogle: static (modelId, apiKey) => new GeminiSpeechToTextClient(modelId, apiKey),
             wrapTelemetry: raw => raw.AsBuilder().UseOpenTelemetry(_loggerFactory, sourceName: VoiceClients.TelemetrySource).Build(),
@@ -207,6 +222,7 @@ internal sealed class ProviderClientBuilder
             Abilities.Speak,
             verb: "speak",
             fromRuntime: static (runtime, id) => runtime.Speak(id),
+            fromNode: (b, conn, m) => _services?.GetService<Connections.InferenceConnectionClients>()?.CreateTextToSpeechClient(b, conn, m),
             fromCloud: static (client, deployment) => new DeploymentNormalizingTextToSpeechClient(client.GetAudioClient(deployment).AsITextToSpeechClient()),
             fromGoogle: static (modelId, apiKey) => new GeminiTextToSpeechClient(modelId, apiKey),
             wrapTelemetry: raw => raw.AsBuilder().UseOpenTelemetry(_loggerFactory, sourceName: VoiceClients.TelemetrySource).Build(),
@@ -250,17 +266,6 @@ internal sealed class ProviderClientBuilder
         return new TalkVoice(wrapped, card.Id, RecordsItself: false, InputRate: 24_000, Unavailable: null);
     }
 
-    internal IRealtimeClient WrapLocalTalk(
-        ISpeechToTextClient hear,
-        IChatClient chat,
-        ITextToSpeechClient speak,
-        IVoiceActivityDetector vad,
-        LocalTalkToolRouter? toolRouter = null)
-        => new LocalTalk(hear, chat, speak, vad, toolRouter: toolRouter, logger: _loggerFactory.CreateLogger<LocalTalkSession>())
-            .AsBuilder()
-            .UseOpenTelemetry(_loggerFactory, sourceName: VoiceClients.TelemetrySource)
-            .Build();
-
     private async Task<Voice<T>> CreateAudioVoiceClientAsync<T>(
         string brain,
         ModelCard card,
@@ -268,6 +273,7 @@ internal sealed class ProviderClientBuilder
         Abilities ability,
         string verb,
         Func<ILocalRuntime, ModelId, T?> fromRuntime,
+        Func<DigitalBrain.BrainId, string, string, T?> fromNode,
         Func<OpenAIClient, string, T> fromCloud,
         Func<string, string, T> fromGoogle,
         Func<T, T> wrapTelemetry,
@@ -276,6 +282,16 @@ internal sealed class ProviderClientBuilder
         if (!card.Can.HasFlag(ability))
         {
             return new Voice<T>(null, card.Id, $"{card.Name} cannot {verb} in this build.");
+        }
+
+        if (Connections.IInferenceConnection.TryParseModelId(card.Id.Value, out var nodeConnId, out var nodeModelId)
+            && BrainScope.IsValidId(brain))
+        {
+            var rawNode = fromNode(new DigitalBrain.BrainId(brain), nodeConnId, nodeModelId);
+            if (rawNode is not null)
+            {
+                return new Voice<T>(wrapTelemetry(rawNode), card.Id, Unavailable: null);
+            }
         }
 
         if (card.Where == Where.Device)
@@ -421,12 +437,13 @@ internal sealed class ProviderClientBuilder
         return (new OpenAIClient(new ApiKeyCredential(openAiKey), options), card.Id.Value, null);
     }
 
-    private async Task<(OpenAIRealtimeClient? Client, string? Error)> CreateCloudRealtimeClientAsync(
+    private async Task<(IRealtimeClient? Client, string? Error)> CreateCloudRealtimeClientAsync(
         string brain,
         ModelCard card,
         CancellationToken ct)
     {
 #pragma warning disable OPENAI001, OPENAI002 // OpenAI.Realtime client construction for OpenAI and Azure AI Foundry.
+        var sessionLogger = _loggerFactory.CreateLogger<Voice.NativeOpenAiRealtimeSession>();
         if (card.Provider == AiProvider.AzureFoundry)
         {
             try
@@ -445,7 +462,7 @@ internal sealed class ProviderClientBuilder
                 // rather than running ClientPipeline AuthenticationPolicy middlewares, so materialize a fresh Entra bearer token per session.
                 var bearerOrKey = apiKey ?? await _foundryFactory.AcquireRealtimeBearerTokenAsync(ct).ConfigureAwait(false);
                 var rawClient = new RealtimeClient(new ApiKeyCredential(bearerOrKey), realtimeOptions);
-                return (new OpenAIRealtimeClient(rawClient, AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value)), null);
+                return (new Voice.NativeOpenAiRealtimeClient(rawClient, AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value), sessionLogger), null);
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException)
             {
@@ -478,10 +495,10 @@ internal sealed class ProviderClientBuilder
                 Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(customUri),
             };
             var rawClient = new RealtimeClient(new ApiKeyCredential(openAiKey), realtimeOptions);
-            return (new OpenAIRealtimeClient(rawClient, card.Id.Value), null);
+            return (new Voice.NativeOpenAiRealtimeClient(rawClient, card.Id.Value, sessionLogger), null);
         }
 
-        return (new OpenAIRealtimeClient(openAiKey, card.Id.Value), null);
+        return (new Voice.NativeOpenAiRealtimeClient(openAiKey, card.Id.Value, sessionLogger), null);
 #pragma warning restore OPENAI001, OPENAI002
     }
 

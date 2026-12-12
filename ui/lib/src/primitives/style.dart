@@ -346,12 +346,18 @@ abstract final class UiStyleMapper {
         'primary' ||
         'accentstrong' ||
         'accent-strong' => colors.onAccent,
-        'success' ||
-        'done' ||
-        'warning' ||
-        'working' ||
-        'danger' ||
-        'error' => Colors.white,
+        'success' || 'done' =>
+          colors.done.computeLuminance() > 0.42
+              ? colors.surfaceInk
+              : Colors.white,
+        'warning' || 'working' =>
+          colors.working.computeLuminance() > 0.42
+              ? colors.surfaceInk
+              : Colors.white,
+        'danger' || 'error' =>
+          colors.error.computeLuminance() > 0.42
+              ? colors.surfaceInk
+              : Colors.white,
         'accenttint' || 'accent-tint' || 'link' => colors.accentCopy,
         'ghost' => colors.body,
         _ => colors.strong,
@@ -406,7 +412,7 @@ abstract final class UiStyleMapper {
       'display' => UiType.displayStyle(20, weight: FontWeight.w700, color: fg),
       'heading' ||
       'title' => UiType.displayStyle(15, weight: FontWeight.w700, color: fg),
-      'label' => UiType.textStyle(13.5, weight: FontWeight.w600, color: fg),
+      'label' => UiType.textStyle(13, weight: FontWeight.w600, color: fg),
       'body' => UiType.textStyle(
         14,
         weight: FontWeight.w400,
@@ -528,6 +534,9 @@ abstract final class UiStyleMapper {
     final isTintedFill =
         normalizedTone == 'accenttint' || normalizedTone == 'accent-tint';
 
+    final isSecondaryControl =
+        normalizedTone == 'secondary' || normalizedTone == 'card';
+
     final Color borderColor;
     if (activeFocus) {
       borderColor = UiMixTokens.focus.resolve(context);
@@ -535,8 +544,12 @@ abstract final class UiStyleMapper {
       borderColor = Colors.transparent;
     } else if (isTintedFill) {
       borderColor = colors.accent.withValues(alpha: 0.35);
+    } else if (isSecondaryControl) {
+      borderColor = activeHover
+          ? Color.lerp(colors.borderInput, colors.textStrong, 0.25)!
+          : colors.borderInput;
     } else if (activeHover) {
-      borderColor = colors.borderStrong;
+      borderColor = colors.borderInput;
     } else {
       borderColor = UiMixTokens.hairline.resolve(context);
     }

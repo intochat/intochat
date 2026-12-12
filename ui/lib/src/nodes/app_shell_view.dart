@@ -411,6 +411,21 @@ class _AppShellViewState extends State<AppShellView> {
               )
             : null;
 
+        final hasSideRails = showSidebar || showInspector;
+        final isEdgeToEdge =
+            node.edgeToEdge ||
+            hasSideRails ||
+            (node.body is WebBrowserNode &&
+                node.sidebar == null &&
+                node.inspector == null);
+
+        final Widget paddedMainArea = hasSideRails && !node.edgeToEdge
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                child: mainArea,
+              )
+            : mainArea;
+
         final panesRow = Row(
           crossAxisAlignment: boundedHeight
               ? CrossAxisAlignment.stretch
@@ -420,6 +435,7 @@ class _AppShellViewState extends State<AppShellView> {
               Container(
                 key: const ValueKey('shell-sidebar-pane'),
                 width: effectiveSidebar,
+                padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
                 decoration: BoxDecoration(
                   color: c.surfaceSunk,
                   border: Border(
@@ -449,7 +465,10 @@ class _AppShellViewState extends State<AppShellView> {
                       setState(() => _sidebarWidth = kShellSidebarDefaultWidth),
                 ),
             ],
-            if (boundedWidth) Expanded(child: mainArea) else mainArea,
+            if (boundedWidth)
+              Expanded(child: paddedMainArea)
+            else
+              paddedMainArea,
             if (showInspector) ...[
               UiResizableSash(
                 key: const ValueKey('shell_inspector_sash'),
@@ -472,6 +491,7 @@ class _AppShellViewState extends State<AppShellView> {
               Container(
                 key: const ValueKey('shell-inspector-pane'),
                 width: effectiveInspector,
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
                 decoration: BoxDecoration(
                   color: c.surfaceSunk,
                   border: Border(
@@ -487,11 +507,6 @@ class _AppShellViewState extends State<AppShellView> {
           ],
         );
 
-        final isEdgeToEdge =
-            node.edgeToEdge ||
-            (node.body is WebBrowserNode &&
-                node.sidebar == null &&
-                node.inspector == null);
         final paddedPanes = isEdgeToEdge
             ? panesRow
             : Padding(

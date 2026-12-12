@@ -1,0 +1,12 @@
+namespace IntoChat.OS.Modules.Apps;
+
+public interface IStudioDocumentNotifier
+{
+    void PublishDocumentUpdated(string brain, string studioId, string documentPath, string? revision = null);
+}
+
+internal sealed class ArtCraftStudioDocumentNotifier : IStudioDocumentNotifier
+{
+    public void PublishDocumentUpdated(string brain, string studioId, string documentPath, string? revision = null)
+        => ArtCraftWebEndpoints.PublishStudioDocumentUpdated(brain, studioId, documentPath, revision);
+}

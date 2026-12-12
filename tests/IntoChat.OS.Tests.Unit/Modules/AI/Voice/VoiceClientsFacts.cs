@@ -1,4 +1,4 @@
-#pragma warning disable MEAI001 // Unit tests for MEAI speech and realtime voice client resolution.
+#pragma warning disable MEAI001, OPENAI002 // Unit tests for MEAI speech and realtime voice client resolution.
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Collections.Immutable;
@@ -100,8 +100,9 @@ public sealed class VoiceClientsFacts
         var talk = await clients.Talk(Brain, Conversation, Ct);
 
         Assert.Null(talk.Unavailable);
-        Assert.NotNull(talk.Client);
-        Assert.IsType<LocalTalk>(talk.Client!.GetService<LocalTalk>());
+        Assert.Null(talk.Client);
+        Assert.NotNull(talk.Cascaded);
+        Assert.True(talk.IsReady);
         Assert.True(talk.RecordsItself);
         Assert.Equal(16_000, talk.InputRate);
     }
@@ -124,7 +125,8 @@ public sealed class VoiceClientsFacts
 
         Assert.Null(talk.Unavailable);
         Assert.NotNull(talk.Client);
-        Assert.IsType<OpenAIRealtimeClient>(talk.Client!.GetService<OpenAIRealtimeClient>());
+        Assert.IsType<NativeOpenAiRealtimeClient>(talk.Client!.GetService<NativeOpenAiRealtimeClient>());
+        Assert.NotNull(talk.Client!.GetService<OpenAI.Realtime.RealtimeClient>());
         Assert.False(talk.RecordsItself);
         Assert.Equal(KnownModels.GptRealtime.Id, talk.Model);
         Assert.Equal(24_000, talk.InputRate);
@@ -205,7 +207,8 @@ public sealed class VoiceClientsFacts
         Assert.Equal(KnownModels.FoundryGptRealtime.Id, talk.Model);
         Assert.False(talk.RecordsItself);
         Assert.Equal(24_000, talk.InputRate);
-        Assert.IsType<OpenAIRealtimeClient>(talk.Client!.GetService<OpenAIRealtimeClient>());
+        Assert.IsType<NativeOpenAiRealtimeClient>(talk.Client!.GetService<NativeOpenAiRealtimeClient>());
+        Assert.NotNull(talk.Client!.GetService<OpenAI.Realtime.RealtimeClient>());
     }
 
     [Fact]
@@ -234,8 +237,9 @@ public sealed class VoiceClientsFacts
         var talk = await clients.Talk(Brain, Conversation, Ct);
 
         Assert.Null(talk.Unavailable);
-        Assert.NotNull(talk.Client);
-        Assert.IsType<LocalTalk>(talk.Client!.GetService<LocalTalk>());
+        Assert.Null(talk.Client);
+        Assert.NotNull(talk.Cascaded);
+        Assert.True(talk.IsReady);
         Assert.True(talk.RecordsItself);
         Assert.Equal(16_000, talk.InputRate);
     }
@@ -319,8 +323,10 @@ public sealed class VoiceClientsFacts
             });
 
         var talk = await clients.Talk(Brain, Conversation, Ct);
-        Assert.NotNull(talk.Client);
-        Assert.NotNull(capturedCallback);
+        Assert.NotNull(talk.Cascaded);
+        var dummyCallback = static (TalkTool _, CancellationToken __) => Task.CompletedTask;
+        _ = await talk.Cascaded!.OpenChatAsync(dummyCallback, Ct);
+        Assert.Same(dummyCallback, capturedCallback);
     }
 
     private static (TestOS Os, VoiceClients Clients) CreateClients(

@@ -678,6 +678,11 @@ class _CallStageViewState extends State<CallStageView> {
           _session.remoteAudioLevel,
         ),
         elapsedMs: _currentElapsed.inMilliseconds,
+        onInterrupt:
+            (_session.inoPhase == CallAgentPhase.speaking &&
+                _session.capabilities.canInterrupt)
+            ? () => unawaited(_session.sendInterrupt())
+            : null,
       ),
     );
   }
@@ -1292,6 +1297,7 @@ class _CallStageViewState extends State<CallStageView> {
       pushToAskActive: _session.pushToAskActive,
       canSummonIno: _session.canSummonIno,
     );
+    final showInterruptIno = inoControl is InterruptInoControl;
     final showAskIno = inoControl is PushToAskInoControl;
     final showSummonIno = inoControl is SummonInoControl;
     final canSelectSpeaker =
@@ -1375,6 +1381,32 @@ class _CallStageViewState extends State<CallStageView> {
                   onToggle: _session.isConnected ? _session.toggleCamera : null,
                   onOpenMenu: () => _toggleDeviceMenu(_DeviceMenuKind.camera),
                   menuTooltip: 'Switch Camera',
+                ),
+              if (showInterruptIno)
+                OutlinedButton.icon(
+                  key: const ValueKey('interrupt-ino-button'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: c.textStrong,
+                    backgroundColor: c.accent.withValues(alpha: 0.2),
+                    side: BorderSide(color: c.accent),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(UiRadius.card),
+                    ),
+                  ),
+                  onPressed: () => unawaited(_session.sendInterrupt()),
+                  icon: Icon(LucideIcons.square, size: 14, color: c.accent),
+                  label: Text(
+                    'Interrupt',
+                    style: UiType.textStyle(
+                      13,
+                      weight: FontWeight.w600,
+                      color: c.textStrong,
+                    ),
+                  ),
                 ),
               if (showAskIno)
                 OutlinedButton.icon(
@@ -1476,6 +1508,7 @@ class _AudioOrbStage extends StatelessWidget {
     required this.isConnecting,
     required this.audioLevel,
     required this.elapsedMs,
+    this.onInterrupt,
   });
 
   final String title;
@@ -1485,6 +1518,7 @@ class _AudioOrbStage extends StatelessWidget {
   final bool isConnecting;
   final double audioLevel;
   final int elapsedMs;
+  final VoidCallback? onInterrupt;
 
   String get _phaseCaption {
     if (isConnecting) return 'Connecting…';
@@ -1498,7 +1532,8 @@ class _AudioOrbStage extends StatelessWidget {
       CallAgentPhase.waiting => 'Waiting for Ino…',
       CallAgentPhase.listening => 'Listening',
       CallAgentPhase.thinking => 'Thinking',
-      CallAgentPhase.speaking => 'Speaking',
+      CallAgentPhase.speaking =>
+        onInterrupt != null ? 'Speaking · Tap to interrupt' : 'Speaking',
       CallAgentPhase.failed => 'Ino unavailable',
     };
   }
@@ -1523,37 +1558,49 @@ class _AudioOrbStage extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  boxShadow: [
-                    BoxShadow(
-                      color: phaseColor.withValues(alpha: 0.18 + level * 0.18),
-                      spreadRadius: 5 + level * 12,
-                      blurRadius: 12,
-                    ),
-                  ],
-                ),
-                child: includeIno
-                    ? const UiInoTile(size: 88)
-                    : Container(
-                        width: 88,
-                        height: 88,
-                        decoration: BoxDecoration(
-                          color: c.surfaceSunk,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: phaseColor, width: 1.5),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          title.isNotEmpty ? title[0].toUpperCase() : '?',
-                          style: UiType.displayStyle(
-                            30,
-                            color: c.textStrong,
-                            weight: FontWeight.w600,
+              GestureDetector(
+                key: const ValueKey('call-orb-tap-target'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onInterrupt,
+                child: MouseRegion(
+                  cursor: onInterrupt != null
+                      ? SystemMouseCursors.click
+                      : MouseCursor.defer,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: [
+                        BoxShadow(
+                          color: phaseColor.withValues(
+                            alpha: 0.18 + level * 0.18,
                           ),
+                          spreadRadius: 5 + level * 12,
+                          blurRadius: 12,
                         ),
-                      ),
+                      ],
+                    ),
+                    child: includeIno
+                        ? const UiInoTile(size: 88)
+                        : Container(
+                            width: 88,
+                            height: 88,
+                            decoration: BoxDecoration(
+                              color: c.surfaceSunk,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: phaseColor, width: 1.5),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              title.isNotEmpty ? title[0].toUpperCase() : '?',
+                              style: UiType.displayStyle(
+                                30,
+                                color: c.textStrong,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
               ),
               const SizedBox(height: 14),
               Text(
