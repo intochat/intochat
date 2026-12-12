@@ -1,147 +1,136 @@
 <p align="center">
-  <img src="docs/assets/ic-mark.svg" alt="IntoChat OS" width="80" height="80" />
+  <img src="docs/assets/ic-mark.svg" alt="IntoChat" width="76" height="76" />
 </p>
-<h1 align="center">IntoChat OS</h1>
-<p align="center">
-  <strong>Your personal AI operating system.</strong><br />
+<h1 align="center">IntoChat — AI-Native Operating System</h1>
+<h3 align="center">
   Turn 450+ hours of meetings into connected AI memory: Relate links people, topics &amp; decisions across 1,075+ calls so you can talk to your entire work history voice-to-voice.
+</h3>
+
+<p align="center">
+  <a href="https://youtu.be/2J8rjVUrliU"><strong>🎬 Watch 2-Min Demo Video</strong></a> &nbsp;·&nbsp;
+  <a href="https://devpost.com/software/intochat"><strong>🏆 Devpost Submission</strong></a> &nbsp;·&nbsp;
+  <a href="docs/index.md"><strong>📖 Documentation</strong></a> &nbsp;·&nbsp;
+  <a href="mailto:vlad@intochat.io"><strong>✉️ Request Cloud Invite</strong></a>
 </p>
+
 <p align="center">
   <a href="https://github.com/intochat/intochat/actions/workflows/ci.yaml"><img src="https://github.com/intochat/intochat/actions/workflows/ci.yaml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/intochat/intochat" alt="License" /></a>
-  <a href="https://github.com/intochat/intochat/releases/latest"><img src="https://img.shields.io/github/v/release/intochat/intochat" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/RelateDB-Cypher_25-0EA5E9" alt="RelateDB Cypher 25" />
   <img src="https://img.shields.io/badge/.NET-11_Preview-512BD4" alt=".NET 11" />
   <img src="https://img.shields.io/badge/Flutter-3.x-02569B" alt="Flutter" />
 </p>
 
 <p align="center">
-  <a href="https://cloud.intochat.io"><strong>🚀 Try Live in Browser</strong></a> &nbsp;·&nbsp;
-  <a href="https://youtu.be/2J8rjVUrliU"><strong>🎬 2-Min Relate Demo Video</strong></a> &nbsp;·&nbsp;
-  <a href="https://os.test.intochat.io/download"><strong>⬇️ Download Hub</strong></a> &nbsp;·&nbsp;
-  <a href="docs/self-hosting.md"><strong>🐳 Self-Host &amp; Aspire</strong></a>
+  <img src="docs/assets/relate-memory-flow.svg" alt="IntoChat x RelateDB Connected Voice-to-Voice Memory Architecture" width="100%" />
 </p>
 
-<p align="center">
-  <img src="docs/assets/relate-memory-flow.svg" alt="IntoChat OS x RelateDB Connected Memory Architecture" width="100%" />
-</p>
-
----
-
-## Try in 1 Click, Own Forever
-
-Launch instantly at **[os.test.intochat.io](https://os.test.intochat.io)** or install the native shell on your device from **[os.test.intochat.io/download](https://os.test.intochat.io/download)**:
-
-| Platform | Direct Download &amp; One-Line Install |
-| :--- | :--- |
-| 🪟 **Windows (x64)** | [Installer (.exe)](https://github.com/intochat/intochat/releases/latest/download/IntoChat-Setup-win-x64.exe) *(Velopack 1-click installer with automatic delta updates)* · [Portable (.zip)](https://github.com/intochat/intochat/releases/latest/download/intochat-win-x64.zip)<br>`irm https://github.com/intochat/intochat/releases/latest/download/install.ps1 \| iex` |
-| 🍎 **macOS (Apple Silicon)** | [Disk Image (.dmg)](https://github.com/intochat/intochat/releases/latest/download/IntoChat-macos-arm64.dmg) · [Installer (.pkg)](https://github.com/intochat/intochat/releases/latest/download/IntoChat-macos-arm64.pkg) · [.tar.gz](https://github.com/intochat/intochat/releases/latest/download/intochat-osx-arm64.tar.gz)<br>`curl -fsSL https://github.com/intochat/intochat/releases/latest/download/install.sh \| sh` |
-| 🐧 **Linux (x64)** | [AppImage](https://github.com/intochat/intochat/releases/latest/download/IntoChat-linux-x86_64.AppImage) · [.tar.gz](https://github.com/intochat/intochat/releases/latest/download/intochat-linux-x64.tar.gz) |
-| 🤖 **Android** | [APK (.apk)](https://github.com/intochat/intochat/releases/latest/download/intochat-android.apk) |
-| 📱 **iOS** | [Unsigned IPA (.ipa)](https://github.com/intochat/intochat/releases/latest/download/intochat-ios-unsigned.ipa) · *Or install as PWA from Safari via Share → Add to Home Screen* |
-
-> Every shell speaks one protocol. On Android and iOS, the shell connects to your local server or cloud brain. Looking to run the container (`ghcr.io/intochat/os`) or compose a `.NET Aspire` AppHost? See [`docs/self-hosting.md`](docs/self-hosting.md).
-
----
-
-## Why IntoChat OS?
-
-### 1. One Sovereign Brain, Three Ways to Run It
-Run an ephemeral brain in **Browser RAM** for an instant trial, sign into a **Cloud Brain** (`into.chat`), or run **100% locally on your machine** (`~/.intochat`, cold start `<1.5s`, TPM/DPAPI sovereign key custody, local [Ollama](https://ollama.com) or cloud models). The shell never changes — only your brain's address does.
-
-### 2. An OS That Writes Its Own Apps
-Ask **Ino** for a tool, dashboard, or workflow → Roslyn compiles it, AST-sanitizes it, sandbox-verifies it against live scenarios, and pins an interactive reactive app directly onto your workspace. Credentials stay sealed inside connections; apps never see raw tokens.
-
-### 3. Built on DigitalBrain (`framework/`)
-Powered by the open-source [`DigitalBrain`](framework/README.md) framework: event-sourced **Neurons**, **Signals**, **Synapses**, and strict DDD boundary contracts ([core vocabulary](framework/README.md#core-vocabulary)). Modular by construction with zero monolithic lock-in.
-
----
-
-## Build & Contribute in 60 Seconds
-
-Prerequisites: the .NET SDK pinned in [`global.json`](global.json) (.NET 11 Preview), Docker (Linux containers), and [Ollama](https://ollama.com) on the host for the local profile.
-
-```bash
-dotnet run intochat.cs preflight   # verify machine, Docker, Ollama
-dotnet run intochat.cs local       # lean local profile
-dotnet run intochat.cs             # full stack with Flutter shell
-```
-
-Run from the repository root. All profiles and flags are documented at the top of [`intochat.cs`](intochat.cs).
-
-### `1 Folder = 1 Module` Architecture
-
-Adding a new connector or capability requires **zero external configuration edits**:
-
-```bash
-dotnet new digitalbrain-module
-```
-
-Drop your module folder under `src/Modules/`, implement a `Module` class with `[Module]` and `Manifest`, and compile-time source generation (`[GeneratedModuleRegistry]` / `BuiltInModuleTypes()`, plus `RegisteredModuleAttribute` for external roots) registers it into the OS catalog. Every module's README stays synchronized with its bound options and secrets via `ModuleDocumentationFacts` (`UPDATE_DOCS=1`). Read the full guide in [`docs/modules.md`](docs/modules.md).
-
-### Repository Map
-
-| Layer | Path | What Lives Here |
-| :--- | :--- | :--- |
-| **Kernel** | [`src/IntoChat.OS.Kernel`](src/IntoChat.OS.Kernel), [`src/IntoChat.OS.Sandbox`](src/IntoChat.OS.Sandbox) | Host process that runs a brain on a machine + isolated Roslyn/sandbox runtime |
-| **System Apps** | [`src/IntoChat.OS.Apps`](src/IntoChat.OS.Apps) | Ino, Creator, Desktop, Settings, Tasks, and built-in DigitalBrain apps |
-| **Modules** | [`src/Modules`](src/Modules) | 26+ modules: RelateDB (Cypher 25), AI, GitHub, Google, Postgres, Storage, Playwright, MCP, and more |
-| **Shell** | [`ui/`](ui) *(Flutter)*, [`src/IntoChat.OS.Desktop`](src/IntoChat.OS.Desktop) *(launcher)* | Cross-platform shell for Desktop, Web, and Mobile |
-| **DigitalBrain** | [`framework/`](framework/README.md) | Core runtime, primitives (Neurons, Signals, Synapses), and templates |
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <a href="docs/assets/relate-sqlite-import.png"><img src="docs/assets/relate-sqlite-import.png" alt="Drop-in Calendar &amp; Plaud SQLite Import" /></a><br />
+      <sub><strong>1 · Drop-In SQLite Sync</strong><br />1,075 Calendar meetings + 794 Plaud recordings</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="docs/assets/relate-studio-counts.png"><img src="docs/assets/relate-studio-counts.png" alt="Built-in RelateDB Studio (Cypher 25)" /></a><br />
+      <sub><strong>2 · RelateDB Studio (<code>/relate/</code>)</strong><br />7,232 topics &amp; 5,416 action items in &lt;2 ms</sub>
+    </td>
+    <td align="center" width="33%">
+      <a href="docs/assets/relate-voice-recall.png"><img src="docs/assets/relate-voice-recall.png" alt="Live Voice-to-Voice Call with Connected Memory" /></a><br />
+      <sub><strong>3 · Voice-to-Voice Recall</strong><br />Talk live to Ino across 6 months of work</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Use case
 
-Knowledge workers accumulate hundreds of hours of meetings, voice notes, and chat threads across disconnected tools (in our real-world benchmark: **1,075 Google Calendar meetings** and **794 Plaud AI recordings** / **448.6 hours** of transcripts over six months). Vector search alone retrieves isolated text chunks without understanding **who** attended **which** recurring meeting series, **which** audio transcript belongs to **which** calendar event, **who** owns open action items, or **which** newer decisions supersede older ones.
+Knowledge workers drown in scattered meeting history. Over six months at an enterprise company, our teammate accumulated **1,075 Google Calendar meetings** and **794 wearable AI voice recordings (Plaud)**—totaling **448.6 hours of calls** and **90,319 speaker turns**. Standard vector search only retrieves isolated text snippets; it loses **who** attended **which** recurring meeting series, **which** standalone audio transcript belongs to **which** calendar invite, **who** owns open action items, and **which** newer decisions replaced older ones.
 
-IntoChat OS embeds **RelateDB** (`Ambystech.Relate`, Cypher 25) per sovereign user brain so your personal AI agent (**Ino**) traverses connected people, meetings, recordings, decisions, action items, and preferences in `<2 ms`—powering both **chat** (e.g., drafting accurate go-live slide decks in one prompt) and **real-time full-duplex voice-to-voice calls** without ever re-explaining your work context.
+IntoChat solves both past and future workplace memory in one private workspace:
+- **Backfill months of history**: Drop **Google Calendar (`calendar.sqlite`)** and **AI voice recorder (`plaud.sqlite`)** exports straight into chat to connect meetings, speakers, topics, highlights, and action items automatically.
+- **Replace ephemeral video calls**: Run ongoing **1:1 and group calls directly inside IntoChat** (instead of losing context after hanging up on Google Meet), with live transcription indexed straight into your permanent Relate graph.
+- **Talk to your memory voice-to-voice (locally or with your own API key)**: Call **Ino** (your personal AI agent) and ask open-ended questions or draft go-live presentations in one prompt—without ever re-explaining your work.
+
+---
 
 ## How it uses Relate
 
 - **Mode**: `single file` (`RelateDatabase.Open(storePath)` via [`src/Modules/Infrastructure/RelateDb/`](src/Modules/Infrastructure/RelateDb/))
 - **Why this mode**: In IntoChat, each user's memory is a portable store that travels: one private `relate.rl` file per user on local disk (`~/.intochat/brains/{brain}/relate.rl`) for complete privacy, with zero sidecar files to manage. Because a single brain process serves both AI recall and our in-process Studio (`/relate/`), single-file mode's single-writer exclusivity fits naturally while making Azure Blob Storage sync (`relate-graphs/{brain}/relate.rl`) a clean single-blob upload.
 - **What the graph models**:
-  - **Calendar & Voice Archives** ([`CalendarArchiveSource.cs`](src/Modules/AI/Memory/CalendarArchiveSource.cs), [`PlaudArchiveSource.cs`](src/Modules/AI/Memory/PlaudArchiveSource.cs)): `:Calendar`, `:MeetingSeries`, `:Meeting`, `:Recording`, `:Person`, `:Topic`, `:Highlight`, and `:ActionItem`, correlating unlinked voice recordings to calendar events within ±10 minutes via `(:Recording)-[:RECORDING_OF]->(:Meeting)` using batched Cypher 25 `UNWIND ... MERGE` writes.
-  - **Live Chat & Voice Episodes** ([`EpisodeMemoryPipeline.cs`](src/Modules/AI/Memory/EpisodeMemoryPipeline.cs), [`CallMemoryIndexer.cs`](src/Modules/AI/Calls/Application/CallMemoryIndexer.cs)): `:Memory`, `:Episode`, `:Decision`, `:ActionItem`, and owner-only `:Preference` nodes recalled before every chat and live voice turn.
-  - **Auditable Belief Lineage** ([`MemoryGraphOntology.cs`](src/Modules/AI/Memory/MemoryGraphOntology.cs)): `(curr)-[:SUPERSEDES]->(prev)` edges so active queries filter `WHERE NOT ()-[:SUPERSEDES]->(n)` while keeping historical beliefs auditable, plus a built-in read-only local **RelateDB Studio** (`/relate/`, `EXPLAIN`-classified + transactionally rolled-back reads).
 
-## Setup and run
-
-1. **5-second zero-Docker RelateDB store inspection** *(only .NET 11 SDK from [`global.json`](global.json) required — zero Docker, zero API keys)*:
-   ```bash
-   git clone https://github.com/intochat/intochat.git
-   cd intochat
-   dotnet run examples/relate/inspect-demo.cs
-   # Or run any custom Cypher 25 query directly against the persistent store:
-   dotnet run examples/relate/inspect-demo.cs "MATCH (p:Person)-[:ATTENDED]->(m:Meeting) RETURN p.name, m.title"
-   ```
-2. **Full IntoChat OS stack prerequisites**: .NET 11 Preview SDK (pinned in [`global.json`](global.json)), Docker (Linux containers, for local Aspire resources), and either **[Ollama](https://ollama.com)** (100% free local inference, no API key required) or your own cloud LLM/voice API key.
-3. **Verify & start full OS locally**:
-   ```bash
-   dotnet run intochat.cs preflight   # verify SDK, Docker, and local Ollama
-   dotnet run intochat.cs local       # launch IntoChat OS local profile (or omit 'local' to launch with Flutter desktop shell)
-   ```
-4. **LLM / Voice provider configuration**:
-   - **Zero-key local mode**: Runs out of the box against your local Ollama models (and local `WhisperLargeV3Turbo` / `SherpaOnnx Kokoro-82M` voice).
-   - **Cloud LLM & Realtime Voice (optional, judges supply their own key)**: Open **Settings → Connections / AI** in the IntoChat OS UI (locally or at **[cloud.intochat.io](https://cloud.intochat.io)**) and enter your API key for **OpenRouter**, **OpenAI** (`gpt-4.1-mini` for chat / `gpt-realtime` for live full-duplex voice-to-voice calls, as shown in the demo video), or **Anthropic** (`claude-sonnet-4-5`). No real API keys are committed to this repository.
-5. **Explore RelateDB Studio & run tests**:
-   - Drop a `calendar.sqlite` or `plaud.sqlite` export into chat with Ino, or open **RelateDB Studio** at `/relate/` on your local kernel endpoint to run read-only Cypher 25 queries and explore the live force-directed graph.
-   - Run the RelateDB unit & integration test suite directly:
-     ```bash
-     dotnet test tests/IntoChat.OS.Tests.Unit --filter "FullyQualifiedName~Relate"
-     ```
-
-## Where the data lives
-
-- **Inspectable persistent sample store in this repo**: [`examples/relate/demo-memory.rl`](examples/relate/demo-memory.rl) (documented in [`examples/relate/README.md`](examples/relate/README.md) and inspectable via [`examples/relate/inspect-demo.cs`](examples/relate/inspect-demo.cs) — a sanitized single-file RelateDB store populated with the full IntoChat OS Cypher 25 memory ontology).
-- **Runtime persistent store per brain**: `~/.intochat/brains/{brainId}/relate.rl` on local runs (managed by [`RelateGraphs.cs`](src/Modules/Infrastructure/RelateDb/RelateGraphs.cs)), checkpointed every 30s when dirty to `relate-graphs/{brainId}/relate.rl` in Blob Storage / Azurite.
+| RelateDB Relationship | What Connects to What &amp; Why It Matters |
+| :--- | :--- |
+| `(:Recording)-[:RECORDING_OF]->(:Meeting)` | Temporally matches standalone voice recordings to Google Calendar meetings within a ±10-minute window ([`PlaudArchiveSource.cs`](src/Modules/AI/Memory/PlaudArchiveSource.cs)). |
+| `(:Meeting)-[:INSTANCE_OF]->(:MeetingSeries)` &amp; `[:IN_CALENDAR]->(:Calendar)` | Links daily standups and workshops across multi-month project tracks ([`CalendarArchiveSource.cs`](src/Modules/AI/Memory/CalendarArchiveSource.cs)). |
+| `(:Person)-[:ORGANIZED\|ATTENDED]->(:Meeting)` &amp; `[:SPOKE_IN]->(:Recording)` | Unifies calendar invitees (`117+` emails) with diarized voice speakers (`267` `:Person` nodes). |
+| `(:Recording)-[:COVERS_TOPIC]->(:Topic)` &amp; `[:HAS_HIGHLIGHT]->(:Highlight)` | Connects `7,232+` topics across calls so recurring initiatives surface in `&lt;2 ms`. |
+| `(:Recording\|:Episode)-[:PRODUCED_ACTION]->(:ActionItem)-[:ASSIGNED_TO]->(:Person)` | Tracks `5,416+` attributed action items and `(:Episode)-[:PRODUCED_DECISION]->(:Decision)` call outcomes ([`EpisodeMemoryPipeline.cs`](src/Modules/AI/Memory/EpisodeMemoryPipeline.cs)). |
+| `(curr:Preference)-[:SUPERSEDES]->(prev:Preference)` | Preserves auditable belief lineage while active Cypher 25 recall filters `WHERE NOT ()-[:SUPERSEDES]->(p)` ([`MemoryGraphOntology.cs`](src/Modules/AI/Memory/MemoryGraphOntology.cs)). |
 
 ---
 
-## Documentation & Community
+## Setup and run
 
-- **[Contributing Guide](CONTRIBUTING.md)** — PR workflow, architecture ratchets, and build/test commands
-- **[Module Authoring Guide](docs/modules.md)** — `1 Folder = 1 Module` model, contracts, options, and secrets
-- **[Self-Hosting & .NET Aspire](docs/self-hosting.md)** — Container hosting (`ghcr.io/intochat/os`), Aspire AppHost integration, and packages/distribution matrix
-- **[Self-Improving Loop Architecture](docs/self-improving-loop-architecture.html)** — Visual architecture of the live authoring & verification loop
-- **[Full Product Docs](docs/index.md)** · **[Framework Docs](framework/docs/README.md)** · **[Changelog](CHANGELOG.md)** · **[Security](SECURITY.md)** · **[License](LICENSE)**
+### Option A — Inspect the Relate graph in 5 seconds *(No Docker, No GPU, No API Keys)*
+
+Requires only the **.NET 11 Preview SDK** pinned in [`global.json`](global.json). Opens the persistent sample store [`examples/relate/demo-memory.rl`](examples/relate/demo-memory.rl) in-process and runs Cypher 25 queries over its nodes, connected meetings/recordings, and `[:SUPERSEDES]` lineage:
+
+```bash
+git clone https://github.com/intochat/intochat.git
+cd intochat
+dotnet run examples/relate/inspect-demo.cs
+
+# Or run any custom Cypher 25 query directly against demo-memory.rl:
+dotnet run examples/relate/inspect-demo.cs "MATCH (p:Person)-[:ATTENDED]->(m:Meeting) RETURN p.name, m.title"
+```
+
+You can also run the RelateDB unit test suite (including `EXPLAIN` + transactional read-rollback Studio guardrails):
+
+```bash
+dotnet test tests/IntoChat.OS.Tests.Unit --filter "FullyQualifiedName~Relate"
+```
+
+### Option B — Run Full IntoChat OS Locally *(100% Local AI &amp; Voice, or Use Your Own API Key)*
+
+**Prerequisites**:
+1. **.NET 11 Preview SDK** (pinned in [`global.json`](global.json))
+2. **Docker** (running Linux containers, orchestrated automatically by **.NET Aspire**)
+3. **[Ollama](https://ollama.com)** on the host machine (for zero-key local LLM &amp; embeddings)
+4. **Flutter 3.x SDK** *(optional — needed only if launching the native desktop shell; `local` also serves the web UI on `http://localhost:5080`)*
+
+```bash
+dotnet run intochat.cs preflight   # verify .NET, Docker, ports, GPU, and Ollama
+dotnet run intochat.cs local       # start local Aspire stack + pull default Ollama model if missing
+dotnet run intochat.cs             # or start full stack with native Flutter desktop shell
+```
+
+Once running, open `http://localhost:5080` (and `/relate/` on the local kernel endpoint for the interactive **RelateDB Studio** Cypher 25 graph explorer).
+
+> [!NOTE]
+> **Local Voice-to-Voice &amp; Compute Power**: IntoChat runs **100% locally** out of the box—including local voice-to-voice calls with Ino via on-device speech recognition (`WhisperLargeV3Turbo`), voice activity detection (`Silero VAD`), local `Ollama`, and neural TTS (`SherpaOnnx Kokoro-82M`). Real-time local voice latency depends on your machine's CPU/GPU compute power; on lightweight laptops, you can **Use Your Own API Key** in **Settings → Connections / AI** for **OpenRouter**, **OpenAI** (`gpt-4.1-mini` for chat / `gpt-realtime` for low-latency live voice calls), or **Anthropic** (`claude-sonnet-4-5`). No API keys are committed to this repository.
+>
+> **Hosted Cloud Access (Invite-Only)**: IntoChat is designed local-first, and public self-registration on **[cloud.intochat.io](https://cloud.intochat.io)** is closed to prevent public cloud abuse. If you are a hackathon judge or want early hosted access without running Docker locally, email **[vlad@intochat.io](mailto:vlad@intochat.io)** for an instant invite (and connect your own API key in Settings).
+
+---
+
+## Where the data lives
+
+- **Inspectable persistent sample store in this repo**: [`examples/relate/demo-memory.rl`](examples/relate/demo-memory.rl) (documented in [`examples/relate/README.md`](examples/relate/README.md) and queried by [`examples/relate/inspect-demo.cs`](examples/relate/inspect-demo.cs)).
+- **Runtime persistent store per user brain**: `~/.intochat/brains/{brainId}/relate.rl` on local runs (managed by [`RelateGraphs.cs`](src/Modules/Infrastructure/RelateDb/RelateGraphs.cs)), checkpointed automatically when dirty to `relate-graphs/{brainId}/relate.rl` in Azure Blob Storage / Azurite.
+
+---
+
+## Repository Map &amp; Documentation
+
+| Layer | Path | What Lives Here |
+| :--- | :--- | :--- |
+| **RelateDB Engine &amp; Studio** | [`src/Modules/Infrastructure/RelateDb`](src/Modules/Infrastructure/RelateDb) | Embedded `Ambystech.Relate` Cypher 25 store, read-rollback guardrails, Blob sync &amp; `/relate/` Studio |
+| **Connected Memory &amp; Voice** | [`src/Modules/AI/Memory`](src/Modules/AI/Memory), [`src/Modules/AI/Calls`](src/Modules/AI/Calls) | Calendar &amp; Plaud SQLite importers, `MemoryGraphOntology`, live call indexer &amp; voice-to-voice turn recall |
+| **Kernel &amp; Aspire Host** | [`src/IntoChat.OS.Kernel`](src/IntoChat.OS.Kernel), [`src/IntoChat.OS.AppHost`](src/IntoChat.OS.AppHost) | Sovereign brain host, isolated Roslyn app sandbox, and `.NET Aspire` orchestration |
+| **Cross-Platform Shell** | [`ui/`](ui), [`src/IntoChat.OS.Apps`](src/IntoChat.OS.Apps) | Flutter desktop/web/mobile shell and built-in Ino, Creator, Settings &amp; Tasks apps |
+| **DigitalBrain Framework** | [`framework/`](framework/README.md) | Event-sourced Neurons, Signals, Synapses &amp; `1 Folder = 1 Module` runtime |
+
+- **[Getting Started](docs/getting-started.md)** · **[Ino, Memory &amp; Voice](docs/ino-and-memory.md)** · **[Self-Hosting &amp; Aspire](docs/self-hosting.md)** · **[Module Guide](docs/modules.md)** · **[Releases](https://github.com/intochat/intochat/releases/latest)** · **[Contributing](CONTRIBUTING.md)** · **[License](LICENSE)**
