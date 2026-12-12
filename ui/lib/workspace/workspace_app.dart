@@ -288,6 +288,13 @@ class WorkspaceAppState extends State<WorkspaceApp>
         },
         onRemoteAppearanceExtras: (extras) {
           if (!mounted) return;
+          final syncedDensity = extras.density;
+          if (syncedDensity != null &&
+              syncedDensity.isNotEmpty &&
+              store.settings.density != UiDensity.fromId(syncedDensity).id) {
+            store.settings.density = syncedDensity;
+            unawaited(store.save());
+          }
           setState(() {
             _remoteAccent = extras.accent;
             _remoteDensity = extras.density;
@@ -360,10 +367,47 @@ class WorkspaceAppState extends State<WorkspaceApp>
 
   void setThemeSeeds(UiThemeSeeds seeds) {
     if (!mounted) return;
+    final densityChanged = store.settings.density != seeds.density.id;
+    if (densityChanged) {
+      store.settings.density = seeds.density.id;
+      unawaited(store.save());
+    }
     setState(() {
       _themeSeeds = seeds;
       _hasCustomThemeSeeds = true;
+      _remoteDensity = seeds.density.id;
     });
+    if (densityChanged) {
+      _persistRemoteDensity(seeds.density);
+    }
+  }
+
+  void setOsDensity(UiDensity density) {
+    if (!mounted) return;
+    if (store.settings.density != density.id) {
+      store.settings.density = density.id;
+      unawaited(store.save());
+    }
+    setState(() {
+      _remoteDensity = density.id;
+      if (_hasCustomThemeSeeds) {
+        _themeSeeds = _themeSeeds.copyWith(density: density);
+      }
+    });
+    _persistRemoteDensity(density);
+  }
+
+  void _persistRemoteDensity(UiDensity density) {
+    if (_session case final session?) {
+      unawaited(
+        session.callNeuron(
+          'IntoChat.OS.Modules.Apps.IUserSettings',
+          'settings',
+          'SetVariable',
+          ['ui.density', density.id],
+        ),
+      );
+    }
   }
 
   void resetThemeSeeds() {
@@ -834,16 +878,19 @@ class WorkspaceAppState extends State<WorkspaceApp>
       ThemeMode.light => Brightness.light,
       ThemeMode.system => platformBrightness,
     };
+    final localDensity = UiDensity.fromId(store.settings.density);
     final baseSeeds = _hasCustomThemeSeeds
         ? _themeSeeds
         : _presetOverride != null
         ? UiThemeSeeds.forPreset(
             _presetOverride!,
             brightness: effectiveBrightness,
+            density: localDensity,
           )
         : UiThemeSeeds.fromStoredTheme(
             effectiveTheme,
             brightness: effectiveBrightness,
+            density: localDensity,
           );
     final seeds = _withRemoteAppearance(baseSeeds);
     return store.settings.reducedMotion
@@ -1335,6 +1382,8 @@ class WorkspaceAppState extends State<WorkspaceApp>
                       );
                     }
                   },
+                  activeDensity: activeSeeds.density,
+                  onSelectDensity: setOsDensity,
                 ),
               Positioned.fill(
                 child: DesktopChromeOverlayHost(

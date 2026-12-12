@@ -363,6 +363,47 @@ public sealed class CreatorBehaviorWorkbenchFacts
         Assert.Contains(approvalCard.Rows, r => r.Label == "Twin Contracts" && r.Warn);
     }
 
+    [Fact]
+    public async Task CreatorBehaviorVerifier_VerifiesUpgradedUiKitControlsAndFlagsColorDotViolations()
+    {
+        const string validKitScript = """
+            var chip = StatusChip(StatusKind.Done, "Ready");
+            var btn = SoftButton("Refresh").Shortcut("⌘R");
+            var field = InlineSaveField("Endpoint", "https://api.intochat.io", state: "idle");
+            _ = (chip, btn, field);
+            await foreach (var _ in Brain.On<UserMessagePosted>(ct: ct)) { }
+            """;
+
+        Assert.Empty(CreatorBehaviorVerifier.InspectUiKitConventions(validKitScript));
+        var detected = CreatorBehaviorVerifier.DetectUiKitControls(validKitScript);
+        Assert.Contains("StatusChip", detected);
+        Assert.Contains("SoftButton", detected);
+        Assert.Contains("Shortcut", detected);
+        Assert.Contains("InlineSaveField", detected);
+
+        const string feature = """
+            Feature: UI Kit Verification
+              Scenario: Upgraded UI Kit conventions are verified
+                Given a clean DigitalBrain TestOS
+                Then script is valid
+                And script follows UI Kit conventions
+                And script uses UI Kit control "SoftButton"
+                And script uses UI Kit control "InlineSaveField"
+                And script uses UI Kit control "StatusChip"
+            """;
+
+        var caps = new BehaviorCapabilities("custom/uikit-check", CreatorBehaviorCatalog.ComputeSha256(validKitScript), [], ["conversation.user-message-posted"], [], IsValid: true, []);
+        var report = await CreatorBehaviorVerifier.RunAsync("custom/uikit-check", feature, validKitScript, caps, TestContext.Current.CancellationToken);
+        Assert.True(report.Passed, report.Summary);
+
+        const string dotScript = """
+            var bad = "🟢 Connected";
+            _ = bad;
+            """;
+        var violations = CreatorBehaviorVerifier.InspectUiKitConventions(dotScript);
+        Assert.NotEmpty(violations);
+    }
+
     private static IEnumerable<Node> AllNodes(object? value) => value switch
     {
         null or string => [],

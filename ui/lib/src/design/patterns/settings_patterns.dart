@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/ui_colors.dart';
 import '../../theme/ui_theme.dart';
+import '../../theme/ui_tokens.dart';
 
 /// A settings page's header: an optional back link, the page title
 /// (30/800 Inter Display), one line under it, and an optional trailing action.
@@ -172,6 +173,8 @@ class UiSettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    final vPad = (tokens.cardPad - 4).clamp(10.0, 20.0);
     final labelColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -200,7 +203,7 @@ class UiSettingRow extends StatelessWidget {
       ],
     );
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
+      padding: EdgeInsets.symmetric(vertical: vPad, horizontal: tokens.cardPad),
       decoration: BoxDecoration(
         border: first ? null : Border(top: BorderSide(color: c.borderHairline)),
       ),

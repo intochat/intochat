@@ -9,6 +9,7 @@ import '../primitives/icon_button.dart';
 import '../primitives/menu.dart';
 import '../primitives/style.dart';
 import '../theme/ui_icon.dart';
+import '../theme/ui_theme.dart';
 import '../theme/wire_node_values.dart';
 import 'node_context.dart';
 import 'node_renderer.dart';
@@ -118,6 +119,13 @@ Future<ActivationOutcome> pressCommand(
       context: context != null && context.mounted ? context : null,
     );
     return performed ? ActivationOutcome.accepted : ActivationOutcome.refused;
+  }
+  final densityChange = parseDensityChangeCommand(command.signal, command.args);
+  if (densityChange != null && context != null && context.mounted) {
+    final controller = UiThemeSeedsController.maybeOf(context);
+    if (controller != null) {
+      controller.setSeeds(controller.seeds.copyWith(density: densityChange));
+    }
   }
   return ctx.act(
     command.target,

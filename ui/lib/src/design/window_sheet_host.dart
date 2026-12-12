@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/ui_colors.dart';
+import '../theme/ui_tokens.dart';
 
 /// Window-scoped modal sheet host (`DESIGN.md` §10.10):
 /// renders a centered `520px` flat Warm Paper/Ink sheet over a window-scoped
@@ -24,6 +25,7 @@ class WindowSheetHost extends StatelessWidget {
     if (activeSheet == null) return child;
 
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -56,7 +58,7 @@ class WindowSheetHost extends StatelessWidget {
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(20),
+                    padding: EdgeInsets.all(tokens.sheetPad),
                     child: activeSheet,
                   ),
                 ),

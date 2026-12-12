@@ -1,6 +1,7 @@
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import 'app_tile.dart';
+import 'ui_tokens.dart' show UiDensity;
 
 /// Semantic node tone resolved across `Badge`, `TagPill`, `Text`, and `InfoBar`.
 enum UiNodeTone { neutral, accent, done, working, error }
@@ -757,4 +758,30 @@ WireSecretState parseWireSecretState(String status) =>
       'skipped' => WireSecretState.skipped,
       _ => WireSecretState.pending,
     };
+
+/// If [signal] switches OS density (`gallery.setDensity` or
+/// `settings.set-appearance` with `key == "density"`), returns the resolved
+/// [UiDensity]; otherwise returns `null`.
+UiDensity? parseDensityChangeCommand(String signal, Object? args) {
+  final normalizedSignal = signal.trim().toLowerCase();
+  if (normalizedSignal == 'gallery.setdensity') {
+    if (args is Map) {
+      final raw = args['density'] ?? args['Density'];
+      if (raw is String && raw.trim().isNotEmpty) {
+        return UiDensity.fromId(raw);
+      }
+    }
+    return null;
+  }
+  if (normalizedSignal == 'settings.set-appearance') {
+    if (args is Map) {
+      final key = '${args['key'] ?? args['Key'] ?? ''}'.trim().toLowerCase();
+      final val = args['value'] ?? args['Value'];
+      if (key == 'density' && val is String && val.trim().isNotEmpty) {
+        return UiDensity.fromId(val);
+      }
+    }
+  }
+  return null;
+}
 

@@ -98,7 +98,7 @@ internal sealed class AppsSection : ISettingsSection
             groups,
             BackLabel: "Apps",
             Back: _ => Sends(new SettingsGoBack()),
-            Trailing: _ => Button("Open app", "external-link")
+            Trailing: _ => SoftButton("Open app", "external-link")
                 .Key($"apps:open-{appId}")
                 .Small()
                 .WithIntent(IntentKind.OpenWindow, $"os://window/open?app={Uri.EscapeDataString(appId)}"),
@@ -185,7 +185,9 @@ internal sealed class AppsSection : ISettingsSection
                                 IsEnabled: row.Enabled,
                                 AutomationName: row.Label,
                                 IsOn: row.On,
-                                OnChange: Sends(new SettingsAppSettingApply(appId, row.Id, row.On))))
+                                OnChange: Sends(new SettingsAppSettingApply(appId, row.Id, row.On)),
+                                Locked: !row.Enabled,
+                                LockedReason: row.Enabled ? null : "Enforced by app manifest policy."))
                     ],
                     Below: open ? _ => Text(schema!).Mono().ToNode() : null,
                     Tag: tag);

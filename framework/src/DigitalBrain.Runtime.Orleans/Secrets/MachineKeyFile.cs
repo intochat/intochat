@@ -28,7 +28,7 @@ public static partial class MachineKeyFile
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keyFile);
         ArgumentNullException.ThrowIfNull(protector);
-        return File.Exists(keyFile) ? Decode(File.ReadAllBytes(keyFile), protector) : null;
+        return TryReadBytes(keyFile) is { } bytes ? Decode(bytes, protector) : null;
     }
 
     /// <summary>Reads the key, minting one when there is no file. When two processes mint at once, both return the key that was written first.</summary>
@@ -75,7 +75,34 @@ public static partial class MachineKeyFile
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceFile);
         ArgumentException.ThrowIfNullOrWhiteSpace(keyFile);
-        return !File.Exists(keyFile) && TryMoveNew(keyFile, File.ReadAllBytes(sourceFile));
+        return !File.Exists(keyFile) && TryReadBytes(sourceFile) is { } bytes && TryMoveNew(keyFile, bytes);
+    }
+
+    private static byte[]? TryReadBytes(string path)
+    {
+        const int maxAttempts = 6;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var buffer = new byte[checked((int)stream.Length)];
+                stream.ReadExactly(buffer);
+                return buffer;
+            }
+            catch (FileNotFoundException)
+            {
+                return null;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return null;
+            }
+            catch (IOException) when (OperatingSystem.IsWindows() && attempt < maxAttempts && File.Exists(path))
+            {
+                Thread.Sleep(attempt * 5);
+            }
+        }
     }
 
     private static string Decode(byte[] stored, IMachineKeyProtector protector)

@@ -38,7 +38,7 @@ internal sealed class WorkspaceSection : ISettingsSection
             }),
         ];
 
-        var rosterActions = roster.Select(static friend => Button(
+        var rosterActions = roster.Select(static friend => SoftButton(
                 string.IsNullOrWhiteSpace(friend.Name) ? $"Manage @{friend.Account.Value}" : $"Manage {friend.Name}", "user")
             .Key($"team:person:{friend.Account.Value}")
             .Small()
@@ -54,21 +54,21 @@ internal sealed class WorkspaceSection : ISettingsSection
                         .Small()
                         .Sends(new SettingsMintFriendCode())
                         .ToNode(),
-                    Button("Invite teammate", "user-plus")
+                    SoftButton("Invite teammate", "user-plus")
                         .Key("team:invite")
                         .Small()
                         .Sends(new SettingsNavigate("team", "", "invite"))
                         .ToNode(),
-                    Button("Inspect owner grants", "shield-check")
+                    SoftButton("Inspect owner grants", "shield-check")
                         .Key("team:owner-grants")
                         .Small()
                         .Sends(new SettingsNavigate("team", "owner"))
                         .ToNode()
                 ]),
             new("team:handle-lookup", "Look up @handle",
-                Below: ctx => SettingsControls.FriendHandleForm(ctx.Children)),
+                Below: _ => SettingsControls.FriendHandleForm()),
             new("team:redeem-code", "Redeem friend code",
-                Below: ctx => SettingsControls.FriendRedeemForm(ctx.Children)),
+                Below: _ => SettingsControls.FriendRedeemForm()),
         };
         if (!string.IsNullOrWhiteSpace(state.ActiveFriendCode))
         {
@@ -150,12 +150,12 @@ internal sealed class WorkspaceSection : ISettingsSection
             [
                 new SettingsRowModel($"team:perms:{subPage}", "Friend access",
                     Below: _ => HStack(Space.Sm)[
-                        Button(canReadFiles ? "Revoke Files Read" : "Allow Files Read", "folder")
+                        SoftButton(canReadFiles ? "Revoke Files Read" : "Allow Files Read", "folder")
                             .Key($"team:perm-files:{subPage}")
                             .Small()
                             .Sends(new SettingsSetFriendPermission(subPage, "files.read", !canReadFiles))
                             .ToNode(),
-                        Button(canUseRooms ? "Revoke Room Apps Edit" : "Allow Room Apps Edit", "check-square")
+                        SoftButton(canUseRooms ? "Revoke Room Apps Edit" : "Allow Room Apps Edit", "check-square")
                             .Key($"team:perm-rooms:{subPage}")
                             .Small()
                             .Sends(new SettingsSetFriendPermission(subPage, "rooms.edit", !canUseRooms))
@@ -243,6 +243,15 @@ internal sealed class WorkspaceSection : ISettingsSection
             [
                 new SettingsGroupModel("shortcuts", "Keyboard shortcuts",
                 [
+                    new SettingsRowModel("keyboard:palette", "Open command palette",
+                        "Desktop · Search apps, ask Ino, or run shell actions.",
+                        Control: _ => HStack(Space.Xs)[KeyCap("Ctrl+K"), KeyCap("⌘K")]),
+                    new SettingsRowModel("keyboard:window-switch", "Switch recent windows",
+                        "Desktop · Cycle open windows in MRU order.",
+                        Control: _ => HStack(Space.Xs)[KeyCap("Alt+`"), KeyCap("⌥`")]),
+                    new SettingsRowModel("keyboard:dismiss", "Dismiss modal sheet or clear search",
+                        "Settings & Desktop · Close overlays, popovers, or active sheets.",
+                        Control: _ => KeyCap("Esc")),
                     new SettingsRowModel("keyboard:table", "Keyboard shortcuts",
                         Custom: new SettingsCustomField(_ => Table(
                             "Keyboard shortcuts",

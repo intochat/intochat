@@ -32,6 +32,86 @@ public static class CreatorBehaviorVerifier
 {
     private static readonly BrainId OwnerBrain = new("owner");
 
+    /// <summary>
+    /// Canonical first-party IntoChat OS UI Kit guidance surfaced in Creator Skills Studio,
+    /// <c>@ino</c> authoring prompts, and verified by <see cref="InspectUiKitConventions"/>.
+    /// </summary>
+    public const string UiKitAuthoringGuidance =
+        "UI Kit: SoftButton (ButtonVariant.Soft) · DangerPrimaryButton (ButtonVariant.DangerPrimary) · InlineSaveField · KeyCap / .Shortcut(\"⌘K\") · locked/lockedReason Toggle · StatusChip(StatusKind.*, label) (icons + words, never color dots).";
+
+    /// <summary>
+    /// Audits C# skill or micro-app source against IntoChat OS <c>DESIGN.md</c> &amp; UI Kit guardrails,
+    /// flagging color-only status dot anti-patterns (raw colored circle glyphs without <c>StatusChip</c>/<c>StatusPill</c>/<c>StatusWord</c>).
+    /// </summary>
+    public static string[] InspectUiKitConventions(string? csharpSource)
+    {
+        if (string.IsNullOrWhiteSpace(csharpSource))
+        {
+            return [];
+        }
+
+        var violations = new List<string>();
+        string[] forbiddenColorDots = ["🟢", "🔴", "🟡", "🟠", "🔵", "🟣"];
+        foreach (var dot in forbiddenColorDots)
+        {
+            if (csharpSource.Contains(dot, StringComparison.Ordinal))
+            {
+                violations.Add($"DESIGN.md violation: replace color-only status dot '{dot}' with Kit.StatusChip(StatusKind.*, label) (icons + words, never color dots).");
+            }
+        }
+
+        // Flag raw Unicode status dot literals like "\"● Online\"" or "\"● \"" when StatusChip/StatusPill/StatusWord is available.
+        if (Regex.IsMatch(csharpSource, @"""\s*[●•]\s+(?:Online|Offline|Connected|Disconnected|Running|Stopped|Error|Healthy|Ready)\b", RegexOptions.CultureInvariant))
+        {
+            violations.Add("DESIGN.md violation: replace color/bullet status dot literal with Kit.StatusChip(StatusKind.*, label) or Kit.StatusWord(StatusKind.*, label).");
+        }
+
+        return [.. violations];
+    }
+
+    /// <summary>
+    /// Lists the upgraded first-party <c>IntoChat.OS.UI.Kit</c> &amp; <c>ScreenControlKit</c> controls
+    /// detected in <paramref name="csharpSource"/>.
+    /// </summary>
+    public static string[] DetectUiKitControls(string? csharpSource)
+    {
+        if (string.IsNullOrWhiteSpace(csharpSource))
+        {
+            return [];
+        }
+
+        (string Token, string Name)[] probes =
+        [
+            ("SoftButton", "SoftButton"),
+            ("ButtonVariant.Soft", "SoftButton"),
+            ("DangerPrimaryButton", "DangerPrimaryButton"),
+            ("ButtonVariant.DangerPrimary", "DangerPrimaryButton"),
+            ("LinkButton", "LinkButton"),
+            ("ButtonVariant.Link", "LinkButton"),
+            ("InlineSaveField", "InlineSaveField"),
+            (".InlineSave(", "InlineSaveField"),
+            ("KeyCap", "KeyCap"),
+            (".Shortcut(", "Shortcut"),
+            ("Shortcut:", "Shortcut"),
+            ("StatusChip", "StatusChip"),
+            ("StatusPill", "StatusPill"),
+            ("StatusWord", "StatusWord"),
+            ("Locked:", "LockedToggle"),
+            ("locked:", "LockedToggle"),
+        ];
+
+        var found = new List<string>();
+        foreach (var (token, name) in probes)
+        {
+            if (csharpSource.Contains(token, StringComparison.Ordinal) && !found.Contains(name, StringComparer.Ordinal))
+            {
+                found.Add(name);
+            }
+        }
+
+        return [.. found];
+    }
+
     public static GherkinFeature ParseFeature(string? featureText)
         => string.IsNullOrWhiteSpace(featureText)
             ? new GherkinFeature("Untitled Feature", [], [])
@@ -382,6 +462,33 @@ public static class CreatorBehaviorVerifier
                 {
                     throw new BddAssertionException(
                         $"Expected script '{scriptId}' to subscribe to \"{expectedSignal}\", but subscribed signals were [{string.Join(", ", capabilities.SubscribedSignals)}].");
+                }
+                return Task.CompletedTask;
+            });
+
+        runner.RegisterThen(
+            @"script follows UI Kit conventions",
+            (_, _, _) =>
+            {
+                var violations = InspectUiKitConventions(csharpSource);
+                if (violations.Length > 0)
+                {
+                    throw new BddAssertionException(string.Join(" ", violations));
+                }
+                return Task.CompletedTask;
+            });
+
+        runner.RegisterThen(
+            @"script uses UI Kit control ""(.*)""",
+            (_, args, _) =>
+            {
+                var expectedControl = args[0].Trim();
+                var detected = DetectUiKitControls(csharpSource);
+                if (!detected.Contains(expectedControl, StringComparer.OrdinalIgnoreCase)
+                    && !csharpSource.Contains(expectedControl, StringComparison.Ordinal))
+                {
+                    throw new BddAssertionException(
+                        $"Expected script '{scriptId}' to use UI Kit control \"{expectedControl}\", but detected controls were [{string.Join(", ", detected)}].");
                 }
                 return Task.CompletedTask;
             });

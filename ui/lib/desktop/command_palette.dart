@@ -10,6 +10,7 @@ class CommandPaletteEntry {
     required this.icon,
     required this.onRun,
     this.detail,
+    this.shortcut,
     this.appId,
     this.accentHex,
   });
@@ -18,6 +19,7 @@ class CommandPaletteEntry {
   final String label;
   final String kind;
   final String? detail;
+  final String? shortcut;
   final IconData icon;
   final VoidCallback onRun;
   final String? appId;
@@ -35,6 +37,8 @@ class CommandPalette extends StatefulWidget {
     this.onAskIno,
     this.onJoinCall,
     this.onCycleBarLayout,
+    this.onSelectDensity,
+    this.activeDensity,
   });
 
   final VoidCallback onClose;
@@ -43,6 +47,8 @@ class CommandPalette extends StatefulWidget {
   final ValueChanged<String>? onAskIno;
   final VoidCallback? onJoinCall;
   final VoidCallback? onCycleBarLayout;
+  final ValueChanged<UiDensity>? onSelectDensity;
+  final UiDensity? activeDensity;
 
   @override
   State<CommandPalette> createState() => _CommandPaletteState();
@@ -79,6 +85,7 @@ class _CommandPaletteState extends State<CommandPalette> {
           icon: spec.icon,
           appId: spec.id,
           accentHex: spec.accentHex,
+          shortcut: spec.id == 'settings' ? '⌘,' : null,
           onRun: () {
             widget.onClose();
             widget.onLaunchApp?.call(spec.id);
@@ -106,6 +113,25 @@ class _CommandPaletteState extends State<CommandPalette> {
           widget.onClose();
         },
       ),
+      if (widget.onSelectDensity != null)
+        for (final density in UiDensity.values)
+          CommandPaletteEntry(
+            id: 'density:${density.id}',
+            label:
+                'OS Density: ${density.label}'
+                '${widget.activeDensity == density ? ' (Active)' : ''}',
+            kind: 'Appearance',
+            detail: switch (density) {
+              UiDensity.compact => 'Row 28px · Control 32px · Card 14px',
+              UiDensity.comfortable => 'Row 32px · Control 36px · Card 18px',
+              UiDensity.spacious => 'Row 36px · Control 40px · Card 22px',
+            },
+            icon: LucideIcons.slidersHorizontal,
+            onRun: () {
+              widget.onSelectDensity!(density);
+              widget.onClose();
+            },
+          ),
     ];
 
     final filtered = q.isEmpty
@@ -225,7 +251,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                               },
                             ),
                           ),
-                          const TagPill(label: 'ESC', tone: TagTone.neutral),
+                          const UiKeyCap.flat('Esc'),
                         ],
                       ),
                     ),
@@ -309,12 +335,50 @@ class _CommandPaletteState extends State<CommandPalette> {
                                           ? TagTone.accent
                                           : TagTone.neutral,
                                     ),
+                                    if (item.shortcut != null) ...[
+                                      const SizedBox(width: 6),
+                                      UiKeyCap.flat(item.shortcut!),
+                                    ] else if (selected) ...[
+                                      const SizedBox(width: 6),
+                                      const UiKeyCap.flat('↵'),
+                                    ],
                                   ],
                                 ),
                               ),
                             ),
                           );
                         },
+                      ),
+                    ),
+                    Container(height: 1, color: c.borderHairline),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          const UiKeyCap.flat('↑↓'),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Navigate',
+                            style: UiType.textStyle(11.5, color: c.textMuted),
+                          ),
+                          const SizedBox(width: 12),
+                          const UiKeyCap.flat('↵'),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Open',
+                            style: UiType.textStyle(11.5, color: c.textMuted),
+                          ),
+                          const Spacer(),
+                          const UiKeyCap.flat('⌘K'),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Toggle',
+                            style: UiType.textStyle(11.5, color: c.textMuted),
+                          ),
+                        ],
                       ),
                     ),
                   ],

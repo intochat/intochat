@@ -32,7 +32,7 @@ internal sealed class VaultSection : ISettingsSection
                     "vault:personal",
                     "Personal encrypted vault",
                     "Sealed in this brain. Apps only ever receive a secret:// reference, never the value.",
-                    Control: _ => Button("Seal a secret", Icons.KeyRound)
+                    Control: _ => SoftButton("Seal a secret", Icons.KeyRound)
                         .Key("vault:seal")
                         .Small()
                         .WithIntent(IntentKind.OpenWindow, "os://window/secure")),

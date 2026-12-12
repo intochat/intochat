@@ -59,6 +59,8 @@ internal sealed class AppPackageCompiler
         global using DigitalBrain.Rules;
         global using DigitalBrain.Time;
         global using DigitalBrain.UI;
+        global using IntoChat.OS.UI;
+        global using static IntoChat.OS.UI.Kit;
         global using IntoChat.OS.Modules.AI.Memory;
         global using IntoChat.OS.Modules.Apps;
         global using IntoChat.OS.Modules.Apps.Scripts;

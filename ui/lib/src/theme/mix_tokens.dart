@@ -7,17 +7,7 @@ import 'ui_colors.dart';
 import 'ui_theme.dart';
 import 'ui_tokens.dart';
 
-/// Spatial density scale for spacing and control heights.
-enum UiDensity {
-  compact(0.82),
-  comfortable(1.0),
-  spacious(1.18);
-
-  const UiDensity(this.factor);
-
-  /// Multiplier applied to base spacing and control height tokens.
-  final double factor;
-}
+export 'ui_tokens.dart' show UiDensity;
 
 /// Corner radius scale for controls, cards, and surfaces.
 enum UiRadiusScale {
@@ -134,6 +124,17 @@ abstract final class UiMixTokens {
       UiTokens.of(context).iconButtonSize;
   static double _iconButtonSm(BuildContext context) =>
       UiTokens.of(context).iconButtonSmallSize;
+  static double _rowHeight(BuildContext context) =>
+      UiTokens.of(context).rowHeight;
+  static double _rowTableHeight(BuildContext context) =>
+      UiTokens.of(context).rowTableHeight;
+  static double _controlPadXSm(BuildContext context) =>
+      UiTokens.of(context).controlPadXSm;
+  static double _controlPadXMd(BuildContext context) =>
+      UiTokens.of(context).controlPadXMd;
+  static double _cardPad(BuildContext context) => UiTokens.of(context).cardPad;
+  static double _sheetPad(BuildContext context) =>
+      UiTokens.of(context).sheetPad;
 
   static Radius _smallRadius(BuildContext context) =>
       Radius.circular(UiTokens.of(context).radiusSmall);
@@ -196,6 +197,12 @@ abstract final class UiMixTokens {
   static const controlHeightLg = ContextToken<double>(_controlHeightLg);
   static const iconButtonMd = ContextToken<double>(_iconButtonMd);
   static const iconButtonSm = ContextToken<double>(_iconButtonSm);
+  static const rowHeight = ContextToken<double>(_rowHeight);
+  static const rowTableHeight = ContextToken<double>(_rowTableHeight);
+  static const controlPadXSm = ContextToken<double>(_controlPadXSm);
+  static const controlPadXMd = ContextToken<double>(_controlPadXMd);
+  static const cardPad = ContextToken<double>(_cardPad);
+  static const sheetPad = ContextToken<double>(_sheetPad);
 
   // Radius tokens
   static const smallRadius = ContextToken<Radius>(_smallRadius);
@@ -420,37 +427,44 @@ final class UiThemeSeeds {
     );
   }
 
-  /// Derives scaled [UiTokens] from [density], [radiusScale], and [motion].
+  /// Derives scaled [UiTokens] from [density] (using canonical FigCraft
+  /// `IcDensity` / `IcDensityComfortable` / `IcDensitySpacious` values),
+  /// [radiusScale], and [motion].
   UiTokens toUiTokens() {
-    if (density == UiDensity.comfortable &&
-        radiusScale == UiRadiusScale.fluent &&
-        motion == UiMotionMode.spring) {
-      return UiTokens.defaults;
+    final base = UiTokens.forDensity(density);
+    if (radiusScale == UiRadiusScale.fluent &&
+        motion == UiMotionMode.spring &&
+        density == UiDensity.comfortable) {
+      return base;
     }
-    const base = UiTokens.defaults;
     final d = density.factor;
     final r = radiusScale.factor;
     final m = motion.durationFactor;
 
     double sp(double value) => (value * d).roundToDouble();
-    double rad(double value) => (value * r).clamp(2.0, 28.0).roundToDouble();
-    Duration dur(Duration value) => m == 0.0
+    double rad(double value) => r == 1.0
+        ? value
+        : (value * r).clamp(2.0, 28.0).roundToDouble();
+    Duration dur(Duration value) => m == 1.0
+        ? value
+        : m == 0.0
         ? Duration.zero
         : Duration(milliseconds: (value.inMilliseconds * m).round());
 
     return base.copyWith(
-      p4: sp(base.p4),
-      p6: sp(base.p6),
-      p8: sp(base.p8),
-      p10: sp(base.p10),
-      p12: sp(base.p12),
-      p14: sp(base.p14),
-      p16: sp(base.p16),
-      p20: sp(base.p20),
-      p24: sp(base.p24),
-      spaceSmall: sp(base.spaceSmall),
-      spaceMedium: sp(base.spaceMedium),
-      spaceLarge: sp(base.spaceLarge),
+      p4: sp(UiTokens.defaults.p4),
+      p6: sp(UiTokens.defaults.p6),
+      p8: sp(UiTokens.defaults.p8),
+      p10: sp(UiTokens.defaults.p10),
+      p12: sp(UiTokens.defaults.p12),
+      p14: sp(UiTokens.defaults.p14),
+      p16: sp(UiTokens.defaults.p16),
+      p18: sp(UiTokens.defaults.p18),
+      p20: sp(UiTokens.defaults.p20),
+      p24: sp(UiTokens.defaults.p24),
+      spaceSmall: base.spaceSmall,
+      spaceMedium: base.spaceMedium,
+      spaceLarge: base.spaceLarge,
       bar: rad(base.bar),
       xs: rad(base.xs),
       sm: rad(base.sm),
@@ -466,11 +480,6 @@ final class UiThemeSeeds {
       fieldRadius: rad(base.fieldRadius),
       panelRadius: rad(base.panelRadius),
       modalRadius: rad(base.modalRadius),
-      buttonHeight: sp(base.buttonHeight),
-      buttonSmallHeight: sp(base.buttonSmallHeight),
-      iconButtonSize: sp(base.iconButtonSize),
-      inputHeight: sp(base.inputHeight),
-      rowHeight: sp(base.rowHeight),
       fast: dur(base.fast),
       base: dur(base.base),
       slow: dur(base.slow),
@@ -520,6 +529,12 @@ final class UiThemeSeeds {
       UiMixTokens.controlHeightLg: t.buttonLargeHeight,
       UiMixTokens.iconButtonMd: t.iconButtonSize,
       UiMixTokens.iconButtonSm: t.iconButtonSmallSize,
+      UiMixTokens.rowHeight: t.rowHeight,
+      UiMixTokens.rowTableHeight: t.rowTableHeight,
+      UiMixTokens.controlPadXSm: t.controlPadXSm,
+      UiMixTokens.controlPadXMd: t.controlPadXMd,
+      UiMixTokens.cardPad: t.cardPad,
+      UiMixTokens.sheetPad: t.sheetPad,
       UiMixTokens.smallRadius: Radius.circular(t.radiusSmall),
       UiMixTokens.controlRadius: Radius.circular(t.controlRadius),
       UiMixTokens.fieldRadius: Radius.circular(t.fieldRadius),

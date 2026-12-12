@@ -179,13 +179,37 @@ internal sealed class FoundryLocalRuntime(
     public async IAsyncEnumerable<InstallProgress> Install(ModelId id, [EnumeratorCancellation] CancellationToken ct)
     {
         var channel = Channel.CreateUnbounded<InstallProgress>();
-        var progress = new Progress<InstallProgress>(p => channel.Writer.TryWrite(p));
-        _ = InstallAsync(id, progress, ct).ContinueWith(_ => channel.Writer.TryComplete(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        var progress = new DirectChannelProgress(channel.Writer);
+        var installTask = RunInstallToChannelAsync(id, progress, channel.Writer, ct);
 
         await foreach (var item in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
         {
             yield return item;
         }
+
+        await installTask.ConfigureAwait(false);
+    }
+
+    private async Task RunInstallToChannelAsync(
+        ModelId id,
+        IProgress<InstallProgress> progress,
+        ChannelWriter<InstallProgress> writer,
+        CancellationToken ct)
+    {
+        try
+        {
+            await InstallAsync(id, progress, ct).ConfigureAwait(false);
+            writer.TryComplete();
+        }
+        catch (Exception ex)
+        {
+            writer.TryComplete(ex);
+        }
+    }
+
+    private sealed class DirectChannelProgress(ChannelWriter<InstallProgress> writer) : IProgress<InstallProgress>
+    {
+        public void Report(InstallProgress value) => writer.TryWrite(value);
     }
 
     public Task Remove(ModelId id, CancellationToken ct)

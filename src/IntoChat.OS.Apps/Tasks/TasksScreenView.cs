@@ -181,15 +181,14 @@ internal static partial class TasksScreenView
             PrimaryButton("New Task", Icons.Plus)
                 .Key("tasks:add")
                 .Small()
+                .Shortcut("⌘N")
                 .Style(s => s.Elevation(UiElevation.Raised).Motion(UiMotion.Spring))
                 .Sends(new TasksAddTask()),
-            new Button("tasks:open-ino", "Ask @Ino", Intent: AppSignals.OpenApp("ino", board.FlowIdOf(state.SelectedTaskId)))
-            {
-                Small = true,
-                Icon = Icons.Sparkles,
-                AutomationName = "Ask @Ino",
-                Style = OsMixStyles.LinkAction(),
-            },
+            LinkButton("Ask @Ino", Icons.Sparkles)
+                .Key("tasks:open-ino")
+                .Small()
+                .AutomationName("Ask @Ino")
+                .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino", board.FlowIdOf(state.SelectedTaskId)).Arg),
         ];
 
         return HStack(Space.Xs, [.. items]);

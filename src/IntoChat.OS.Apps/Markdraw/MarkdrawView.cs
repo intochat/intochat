@@ -83,6 +83,7 @@ internal static class MarkdrawView
             PrimaryButton("Save", "save")
                 .Key("save-to-files")
                 .Small()
+                .Shortcut("⌘S")
                 .Sends(new MarkdrawSave(state.ActiveDocument))
         ];
 

@@ -31,8 +31,11 @@ internal static class DesktopMasterKey
 
     private static void PrepareFolder(string keyPath)
     {
-        var folder = Path.GetDirectoryName(Path.GetFullPath(keyPath))!;
+        var fullKeyPath = Path.GetFullPath(keyPath);
+        if (File.Exists(fullKeyPath)) { return; }
+        var folder = Path.GetDirectoryName(fullKeyPath)!;
         Directory.CreateDirectory(folder);
+        if (File.Exists(fullKeyPath)) { return; }
         DesktopBootstrap.RestrictDirectoryToCurrentUser(folder);
     }
 }

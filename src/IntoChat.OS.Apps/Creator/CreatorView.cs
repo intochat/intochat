@@ -130,35 +130,35 @@ public static class CreatorView
                 lensSwitcher,
                 statusWord,
                 FlexSpacer(),
-                Button("Run Tests", Icons.Play)
+                SoftButton("Run Tests", Icons.Play)
                     .Key("behavior-run-scenarios")
                     .Small()
+                    .Shortcut("⌘↵")
                     .Sends(new CreatorRunScenarios(behaviorId)),
                 hasPendingConsent
                     ? PrimaryButton("Approve & Mount", Icons.Check)
                         .Key("behavior-approve-skill")
                         .Small()
+                        .Shortcut("⌘M")
                         .Sends(new CreatorApproveSkill(behaviorId))
                     : PrimaryButton(mountLabel, "zap")
                         .Key("behavior-hot-mount")
                         .Small()
+                        .Shortcut("⌘M")
                         .Sends(new CreatorHotMountBehavior(behaviorId, activeBehavior?.ExperienceId)),
                 GhostButton("Publish", "package")
                     .Key("behavior-share-experience")
                     .Small()
+                    .Shortcut("⌘⇧P")
                     .Sends(new CreatorOpenShareExperienceSheet(activeBehavior?.ExperienceId)),
-                new Button("open-marketplace-studio", "Marketplace ↗", Intent: AppSignals.OpenApp("marketplace", "experiences"))
-                {
-                    Small = true,
-                    Icon = "store",
-                    Style = OsMixStyles.LinkAction(),
-                },
-                new Button("ask-ino-skill", "Ask @ino ↗", Intent: AppSignals.OpenApp("ino"))
-                {
-                    Small = true,
-                    Icon = Icons.Sparkles,
-                    Style = OsMixStyles.LinkAction(),
-                }
+                LinkButton("Marketplace ↗", "store")
+                    .Key("open-marketplace-studio")
+                    .Small()
+                    .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("marketplace", "experiences").Arg),
+                LinkButton("Ask @ino ↗", Icons.Sparkles)
+                    .Key("ask-ino-skill")
+                    .Small()
+                    .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino").Arg)
             ];
         }
 
@@ -223,12 +223,11 @@ public static class CreatorView
                 .Key("replay-cursor-readout")
                 .Small()
                 .Sends(new CreatorReplay("toggle")),
-            new Button("open-tasks-studio", "Open Tasks ↗", Intent: AppSignals.OpenApp("tasks", state.ActiveRunId))
-            {
-                Small = true,
-                Icon = Icons.Sparkles,
-                Style = OsMixStyles.LinkAction(),
-            },
+            LinkButton("Open Tasks ↗", Icons.Sparkles)
+                .Key("open-tasks-studio")
+                .Small()
+                .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("tasks", state.ActiveRunId).Arg)
+                .ToButton(),
         ];
 
         // Extent index 9 gives the replay slider child a compact 144px inline width inside the single <=44px row.

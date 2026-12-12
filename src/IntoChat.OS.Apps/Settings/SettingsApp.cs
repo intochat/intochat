@@ -96,8 +96,8 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
 
     public static IReadOnlyList<SettingsSearchEntry> SearchIndex { get; } =
     [
-        new("general", "General", "appearance theme dark light auto language timezone date format", "os://window/settings?section=general", "sliders-horizontal", "Preferences"),
-        new("desktop", "Desktop & Dock", "dock pinned apps bar widgets notifications tokens clock background tone cream sand peat ink style preset", "os://window/settings?section=desktop", "monitor", "Preferences"),
+        new("general", "General", "profile display name appearance density compact comfortable spacious theme dark light auto language timezone date format", "os://window/settings?section=general", "sliders-horizontal", "Preferences"),
+        new("desktop", "Desktop & Dock", "dock pinned apps bar widgets notifications tokens clock background tone cream sand peat ink style preset density radius motion accent", "os://window/settings?section=desktop", "monitor", "Preferences"),
         new("apps", "Apps", "installed apps store link install permissions capabilities memory ino", "os://sheet/install", "layout-grid", "Capabilities & Data"),
         new("connections", "Connections", "postgres salesforce google drive github slack integrations webhook oauth reconnect devices pc", "os://window/settings?section=connections", "plug", "Capabilities & Data"),
         new("files", "Files", "storage drive local computer root desktop mode synced folders conflict naming", "os://sheet/conflict", "folder", "Capabilities & Data"),
@@ -309,6 +309,36 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
             _ => null,
         };
         if (next is not null) { await Show(next); }
+    }
+
+    [On]
+    public async Task OnInlineSave(SettingsInlineSave request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var val = request.Value?.Trim() ?? string.Empty;
+        switch (request.Field)
+        {
+            case "display-name":
+                await SavePreferences(new SettingsSavePreferences(DisplayName: val));
+                return;
+            case "searxng-url":
+                var (searxNext, searxRej) = await Models.SetSearxngUrlAsync(Turn, State, val);
+                if (searxRej is not null) { await RejectAsync(searxRej); }
+                else if (searxNext is not null) { await Show(searxNext); }
+                return;
+            case "install-model":
+                if (await Models.InstallModelAsync(Turn, State, string.IsNullOrWhiteSpace(val) ? null : val) is { } installed) { await Show(installed); }
+                return;
+            case "friend-handle":
+                await LookupHandle(new SettingsLookupHandle(val));
+                return;
+            case "friend-redeem":
+                await RedeemFriendCode(new SettingsRedeemFriendCode(val));
+                return;
+            case "ollama-endpoint":
+                await OnSubmitSheet(new SettingsSubmitSheet("ollama-config", new Dictionary<string, string> { ["endpoint"] = val }));
+                return;
+        }
     }
 
     [On]

@@ -38,6 +38,10 @@ final class EmptyHome extends StatelessWidget {
                   label: 'Ask Ino',
                   placeholder: 'Open an app, a file or a conversation…',
                   leadingIcon: 'command',
+                  suffix: const Padding(
+                    padding: EdgeInsets.only(right: 6),
+                    child: UiKeyCap.flat('⌘K'),
+                  ),
                   onSubmitted: onAsk,
                 ),
                 const SizedBox(height: 14),

@@ -29,6 +29,10 @@ public sealed record GalleryFilter(string? Value = null) : Signal;
 [Signal("gallery.clearLog")]
 public sealed record GalleryClearLog : Signal;
 
+/// <summary>Switches the live OS density mode (`compact` | `comfortable` | `spacious`) from the Gallery preview header.</summary>
+[Signal("gallery.setDensity")]
+public sealed record GallerySetDensity(string Density = "comfortable") : Signal;
+
 /// <summary>A signal a slotted control published, as the event log shows it.</summary>
 /// <param name="Control">The slot key of the control that published it.</param>
 /// <param name="Signal">The signal alias.</param>
@@ -49,6 +53,9 @@ public sealed record GalleryState
 
     /// <summary>Live filter query for the left-rail Gallery navigation list.</summary>
     public string SearchQuery { get; init; } = "";
+
+    /// <summary>Active live density preview mode (`compact`, `comfortable`, `spacious`).</summary>
+    public string Density { get; init; } = "comfortable";
 
     /// <summary>The value of the controlled switch demo: the app owns it.</summary>
     public bool ControlledOn { get; init; }
@@ -72,9 +79,10 @@ public sealed record GalleryState
     public GalleryState Logged(GalleryEvent entry) => this with { Log = [.. Log.Append(entry).TakeLast(MaxLog)] };
 
     /// <inheritdoc />
-    public bool Equals(GalleryState? other) => other is not null && Page == other.Page && SearchQuery == other.SearchQuery && ControlledOn == other.ControlledOn && Model == other.Model
+    public bool Equals(GalleryState? other) => other is not null && Page == other.Page && SearchQuery == other.SearchQuery && Density == other.Density
+        && ControlledOn == other.ControlledOn && Model == other.Model
         && Appended == other.Appended && Log.SequenceEqual(other.Log) && Cards.SequenceEqual(other.Cards);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(Page, SearchQuery, ControlledOn, Model, Appended, Log.Length);
+    public override int GetHashCode() => HashCode.Combine(Page, SearchQuery, Density, ControlledOn, Model, Appended, Log.Length);
 }

@@ -223,27 +223,36 @@ Widget _draw(
 
   Widget buildRow(BuildContext context, ShownTableRow row, int index) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     final isSelected = row.id != null && row.id == selectedId;
     final zebra = index.isOdd ? c.surfaceSunk.withValues(alpha: 0.35) : Colors.transparent;
-    final rowContent = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 12),
-      child: Row(
-        children: [
-          for (var i = 0; i < row.cells.length; i++)
-            Expanded(
-              child: Text(
-                row.cells[i],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: UiType.textStyle(
-                  13,
-                  weight: i == 0 || isSelected ? FontWeight.w500 : FontWeight.w400,
-                  color: i == 0 || isSelected ? c.textStrong : c.textBody,
-                  tnum: true,
+    final rowContent = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: tokens.rowTableHeight),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          vertical: ((tokens.rowTableHeight - 26) / 2).clamp(5.0, 12.0),
+          horizontal: tokens.controlPadXMd,
+        ),
+        child: Row(
+          children: [
+            for (var i = 0; i < row.cells.length; i++)
+              Expanded(
+                child: Text(
+                  row.cells[i],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: UiType.textStyle(
+                    13,
+                    weight: i == 0 || isSelected
+                        ? FontWeight.w500
+                        : FontWeight.w400,
+                    color: i == 0 || isSelected ? c.textStrong : c.textBody,
+                    tnum: true,
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
 

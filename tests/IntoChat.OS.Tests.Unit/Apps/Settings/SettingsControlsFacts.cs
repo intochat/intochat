@@ -122,14 +122,18 @@ public sealed class SettingsControlsFacts
 
         await settings.Request("navigate", new SettingsNavigate("team"));
         Assert.Contains(SettingsControls.FriendHandle, await settings.ReadChildJsonAsync("workspace", Brain), StringComparison.Ordinal);
-        await Send(settings, $"workspace/{SettingsControls.FriendHandle}", new Submit(new Dictionary<string, string> { ["handle"] = "@grace" }));
+        await Send(settings, ".", new SettingsInlineSave("friend-handle", "@grace"));
         Assert.Contains("Lookup: @grace not found", await settings.ReadChildJsonAsync("workspace", Brain), StringComparison.Ordinal);
 
-        await Send(settings, $"workspace/{SettingsControls.FriendRedeem}", new Submit(new Dictionary<string, string> { ["code"] = "not-a-code" }));
+        await Send(settings, ".", new SettingsInlineSave("friend-redeem", "not-a-code"));
         Assert.Contains("invalid_code", settings.App.LastRejection!.Rules);
 
         await settings.Request("set-variable", new SettingsSetVariable(SettingsControls.ManagedVariable, "quiet-hours"));
         await settings.Request("navigate", new SettingsNavigate("notifications"));
+        var managedNotifView = await settings.ReadChildViewAsync("workspace", Brain);
+        var quietSlot = Slots(managedNotifView.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/quiet-hours", StringComparison.Ordinal));
+        Assert.True(quietSlot.GetProperty("props").GetProperty("locked").GetBoolean());
+        Assert.Equal("Managed by your brain admin.", quietSlot.GetProperty("props").GetProperty("lockedReason").GetString());
         Assert.Equal(ControlProps.Disabled, (await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(settings, "workspace/quiet-hours", new SetChecked(true)))).Reason);
     }
 
@@ -169,6 +173,8 @@ public sealed class SettingsControlsFacts
                 SettingsControls.RoleKey(ModelRole.Think),
                 SettingsControls.RoleKey(ModelRole.Fast),
                 SettingsControls.ReasoningEffort,
+                SettingsControls.RoleKey(ModelRole.Embed),
+                SettingsControls.RoleKey(ModelRole.Image),
             ];
             Assert.Equal(expectedCombos, comboSlotKeys);
 

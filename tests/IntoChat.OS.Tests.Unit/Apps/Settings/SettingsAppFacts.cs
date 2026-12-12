@@ -669,7 +669,7 @@ public sealed class SettingsAppFacts
             var settings = await os.Install<SettingsApp>();
             await settings.Request("navigate", new SettingsNavigate("models", SubPage: "providers"));
 
-            await settings.SendChildCommandAsync($"models/{SettingsControls.InstallModel}", new Submit(new Dictionary<string, string> { ["model"] = KnownModels.Gemma4.Id.Value }), Brain);
+            await settings.SendChildCommandAsync(".", new SettingsInlineSave("install-model", KnownModels.Gemma4.Id.Value), Brain);
 
             Assert.Equal(KnownModels.Gemma4.Id, Assert.Single(FakeSettingsDevice.Installs));
         }
@@ -979,10 +979,10 @@ public sealed class SettingsAppFacts
 
             await settings.Request("navigate", new SettingsNavigate("models", SubPage: "web-tools"));
             await settings.SendChildCommandAsync($"models/{SettingsControls.WebSearchProvider}", new DigitalBrain.UI.Commands.Select("Searxng"), Brain);
-            await settings.SendChildCommandAsync($"models/{SettingsControls.SearxngUrl}", new Submit(new Dictionary<string, string> { ["url"] = "http://localhost:8888" }), Brain);
+            await settings.SendChildCommandAsync(".", new SettingsInlineSave("searxng-url", "http://localhost:8888"), Brain);
 
             // A URL the rule refuses is shown as the Settings banner and never stored.
-            await settings.SendChildCommandAsync($"models/{SettingsControls.SearxngUrl}", new Submit(new Dictionary<string, string> { ["url"] = "not a url" }), Brain);
+            await settings.SendChildCommandAsync(".", new SettingsInlineSave("searxng-url", "not a url"), Brain);
             Assert.NotNull(settings.App.LastRejection);
             Assert.Equal("set-searxng-url", settings.App.LastRejection!.Operation);
 

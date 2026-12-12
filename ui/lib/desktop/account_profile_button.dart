@@ -335,6 +335,7 @@ class _AccountProfileButtonState extends State<AccountProfileButton> {
           itemKey: const ValueKey('account-menu-settings'),
           icon: LucideIcons.settings,
           label: 'Settings',
+          shortcut: '⌘,',
           onTap: () => _closeAndRun(widget.onOpenSettings),
         ),
         _AccountMenuActionRow(
@@ -346,7 +347,8 @@ class _AccountProfileButtonState extends State<AccountProfileButton> {
         _AccountMenuActionRow(
           itemKey: const ValueKey('account-menu-palette'),
           icon: LucideIcons.command,
-          label: 'Command Palette (⌘K)',
+          label: 'Command Palette',
+          shortcut: '⌘K',
           onTap: () => _closeAndRun(widget.onOpenPalette),
         ),
         if (widget.onDownloadApps != null)
@@ -452,6 +454,7 @@ class _AccountMenuActionRow extends StatefulWidget {
     required this.label,
     required this.onTap,
     this.trailingIcon,
+    this.shortcut,
     this.destructive = false,
     this.accent = false,
   });
@@ -461,6 +464,7 @@ class _AccountMenuActionRow extends StatefulWidget {
   final String label;
   final VoidCallback onTap;
   final IconData? trailingIcon;
+  final String? shortcut;
   final bool destructive;
   final bool accent;
 
@@ -517,7 +521,9 @@ class _AccountMenuActionRowState extends State<_AccountMenuActionRow> {
                     ),
                   ),
                 ),
-                if (widget.trailingIcon != null)
+                if (widget.shortcut != null)
+                  UiKeyCap.flat(widget.shortcut!)
+                else if (widget.trailingIcon != null)
                   Icon(widget.trailingIcon, size: 14, color: c.accent),
               ],
             ),

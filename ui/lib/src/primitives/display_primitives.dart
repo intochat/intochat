@@ -356,6 +356,9 @@ class _UiMixChipState extends State<UiMixChip> {
 // --- src/primitives/info_bar.dart ---
 typedef UiInfoBar = UiMixInfoBar;
 
+/// CodeConnect alias for [UiMixInfoBar] (`FigCraft` `Feedback/InfoBar`).
+typedef UiCallout = UiMixInfoBar;
+
 /// Option B `mix`-styled severity-tinted message bar (`DESIGN.md` §12.4).
 /// Severity is `info|success|warning|error`; anything else renders as `info`.
 final class UiMixInfoBar extends StatelessWidget {
@@ -909,6 +912,9 @@ class _LifetimeState extends State<_Lifetime> {
 
 /// Legacy alias for [UiMixToastBody].
 typedef KitToastBody = UiMixToastBody;
+
+/// CodeConnect alias for [UiMixToastBody] (`FigCraft` `Feedback/Toast`).
+typedef UiToast = UiMixToastBody;
 
 /// Option B `mix` Toast box: radius `controlRadius` (10), padding 10x12,
 /// `strong` fill, `page` text in [UiType.toast], shadow-lg.

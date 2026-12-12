@@ -1,3 +1,4 @@
+using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Modules.AI.Models;
@@ -148,7 +149,14 @@ internal static class SettingsControls
     public static Node InlineToggle(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn, Command? onChange = null)
     {
         var managed = SettingsRules.IsManaged(variables, key);
-        return children.ToggleSwitch(key, new ToggleSwitchProps(string.Empty, IsEnabled: !managed, AutomationName: managed ? $"{label} (managed)" : label, IsOn: isOn, OnChange: onChange));
+        return children.ToggleSwitch(key, new ToggleSwitchProps(
+            string.Empty,
+            IsEnabled: !managed,
+            AutomationName: managed ? $"{label} (managed)" : label,
+            IsOn: isOn,
+            OnChange: onChange,
+            Locked: managed,
+            LockedReason: managed ? "Managed by your brain admin." : null));
     }
 
     public static Node ComboBox(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string header, string? selectedId, IReadOnlyList<ComboBoxOption> options)
@@ -179,40 +187,62 @@ internal static class SettingsControls
         return "sheet-form-" + (slug.Length > 0 ? slug : "sheet");
     }
 
-    public static Node FriendHandleForm(SettingsChildren children)
-        => children.Form(FriendHandle, new FormProps(
-            [new FormInput("handle", "Friend's @handle", Placeholder: "@handle", MaxLength: 33)],
-            "Find friend",
-            AutomationName: "Find a friend by @handle",
-            OnSubmit: Sends(new SettingsSubmitForm(FriendHandle))));
+    public static Node FriendHandleForm()
+        => InlineSaveField("Friend's @handle", "@handle", state: "idle", saveLabel: "Find friend")
+            .Key($"inline:{FriendHandle}")
+            .NoLabel()
+            .AutomationName("Find a friend by @handle")
+            .Sends(new SettingsInlineSave("friend-handle"))
+            .ToNode();
 
-    public static Node FriendRedeemForm(SettingsChildren children)
-        => children.Form(FriendRedeem, new FormProps(
-            [new FormInput("code", "Friend code", Placeholder: "ABCD-1234", MaxLength: 64)],
-            "Redeem code",
-            AutomationName: "Redeem a friend code",
-            OnSubmit: Sends(new SettingsSubmitForm(FriendRedeem))));
+    public static Node FriendRedeemForm()
+        => InlineSaveField("Friend code", "ABCD-1234", state: "idle", saveLabel: "Redeem")
+            .Key($"inline:{FriendRedeem}")
+            .NoLabel()
+            .AutomationName("Redeem a friend code")
+            .Sends(new SettingsInlineSave("friend-redeem"))
+            .ToNode();
 
-    public static Node InstallModelForm(SettingsChildren children, ModelsBillingSettingsState state)
+    public static Node InstallModelForm(ModelsBillingSettingsState state)
     {
         var managed = SettingsRules.IsManaged(state.Variables, InstallModel);
-        return children.Form(InstallModel, new FormProps(
-            [new FormInput("model", "Model ID", Placeholder: "e.g. qwen4-35b-a3b-uncensored, supertonic-3, gemma4:e2b", MaxLength: 120)],
-            "Install model",
-            IsEnabled: !managed,
-            AutomationName: "Install a model",
-            OnSubmit: Sends(new SettingsSubmitForm(InstallModel))));
+        if (managed)
+        {
+            return MutedText("Model installation is managed by your brain admin.").ToNode();
+        }
+        return InlineSaveField("Model ID", "e.g. qwen4-35b-a3b-uncensored, supertonic-3, gemma4:e2b", state: "idle", saveLabel: "Install")
+            .Key($"inline:{InstallModel}")
+            .NoLabel()
+            .AutomationName("Install a model")
+            .Sends(new SettingsInlineSave("install-model"))
+            .ToNode();
     }
 
-    public static Node SearxngUrlForm(SettingsChildren children, ModelsBillingSettingsState state)
+    public static Node SearxngUrlForm(ModelsBillingSettingsState state, string? status = null, Rejected? lastRejection = null)
     {
         var managed = SettingsRules.IsManaged(state.Variables, SearxngUrl);
-        return children.Form(SearxngUrl, new FormProps(
-            [new FormInput("url", "SearXNG URL", Value: ResolveSearxngUrl(state), Placeholder: "http://localhost:8080", MaxLength: 256)],
-            "Save SearXNG URL",
-            IsEnabled: !managed,
-            AutomationName: "SearXNG URL",
-            OnSubmit: Sends(new SettingsSubmitForm(SearxngUrl))));
+        if (managed)
+        {
+            return MutedText("SearXNG endpoint is managed by your brain admin.").ToNode();
+        }
+        var current = ResolveSearxngUrl(state);
+        var hasError = lastRejection?.Operation == "set-searxng-url";
+        var saveState = hasError
+            ? "invalid"
+            : (status ?? string.Empty).Contains("SearXNG", StringComparison.OrdinalIgnoreCase)
+                ? "saved"
+                : "idle";
+        var field = InlineSaveField("SearXNG URL", "http://localhost:8080", state: saveState, saveLabel: "Save")
+            .Key(SearxngUrl)
+            .NoLabel()
+            .Value(current)
+            .AutomationName("SearXNG URL")
+            .Sends(new SettingsInlineSave("searxng-url"));
+        if (hasError && lastRejection is { Messages.Length: > 0 })
+        {
+            field = field.Error(string.Join(" ", lastRejection.Messages));
+        }
+        return field.ToNode();
     }
 
     public static Node McpAddFormControl(SettingsChildren children, ConnectionsSettingsState state)
@@ -289,7 +319,9 @@ internal static class SettingsControls
             IsEnabled: !managed,
             AutomationName: label,
             IsOn: isOn,
-            OnChange: Sends(new SettingsSetDeviceConsent(key, isOn)))), tag: tag);
+            OnChange: Sends(new SettingsSetDeviceConsent(key, isOn)),
+            Locked: managed,
+            LockedReason: managed ? "Managed by your brain admin." : null)), tag: tag);
     }
 
     public static Node MunclyConnectForm(SettingsChildren children, ConnectionsSettingsState state)

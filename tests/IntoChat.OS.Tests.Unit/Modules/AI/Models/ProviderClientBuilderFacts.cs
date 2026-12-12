@@ -1,4 +1,4 @@
-#pragma warning disable MEAI001 // Unit tests for MEAI speech and realtime voice client construction.
+#pragma warning disable MEAI001, OPENAI002 // Unit tests for MEAI speech and realtime voice client construction.
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using IntoChat.OS.Modules.AI;
@@ -51,7 +51,8 @@ public sealed class ProviderClientBuilderFacts
         Assert.Equal(0, tokenProvider.Requests);
         var foundryTalk = await builder.CreateRealtimeClientAsync("local", KnownModels.FoundryGptRealtime, Ct);
         Assert.Null(foundryTalk.Unavailable);
-        Assert.IsType<OpenAIRealtimeClient>(foundryTalk.Client!.GetService<OpenAIRealtimeClient>());
+        Assert.IsType<NativeOpenAiRealtimeClient>(foundryTalk.Client!.GetService<NativeOpenAiRealtimeClient>());
+        Assert.NotNull(foundryTalk.Client!.GetService<OpenAI.Realtime.RealtimeClient>());
         Assert.Equal(1, tokenProvider.Requests);
     }
 

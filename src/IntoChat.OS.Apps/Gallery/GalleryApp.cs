@@ -16,11 +16,16 @@ using System.Globalization;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Invocation;
+using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Gallery;
@@ -31,7 +36,16 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
 {
     public const string AppName = "gallery";
 
+    private readonly ILogger _logger;
     private string _brain = "preview";
+
+    public GalleryApp() : this(logger: null) { }
+
+    [ActivatorUtilitiesConstructor]
+    public GalleryApp(ILogger<GalleryApp>? logger = null)
+    {
+        _logger = (ILogger?)logger ?? NullLogger<GalleryApp>.Instance;
+    }
 
     public static AppBundle Bundle => AppBundle.FromScreen<GalleryApp>(
         AppName,
@@ -57,6 +71,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
     {
         _brain = Id.Brain.Value;
         await base.OnActivate(cancellationToken);
+        await SyncDensityFromSettingsAsync(cancellationToken);
         await FollowChild<IListBoxControl, SelectionChanged>(GalleryPages.Nav);
         await FollowChild<IButtonControl, Clicked>("control.button");
         await FollowChild<ICheckBoxControl, Toggled>("checkBox");
@@ -153,6 +168,78 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
     {
         ArgumentNullException.ThrowIfNull(clear);
         return Show(State with { Log = [] });
+    }
+
+    [On]
+    public async Task SetDensity(GallerySetDensity request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var normalized = NormalizeDensity(request.Density);
+        await Show(State with { Density = normalized });
+        await ApplyBrainDensityAsync(normalized);
+    }
+
+    private static string NormalizeDensity(string? raw) => raw?.Trim().ToLowerInvariant() switch
+    {
+        "compact" => "compact",
+        "spacious" => "spacious",
+        _ => "comfortable",
+    };
+
+    private async Task SyncDensityFromSettingsAsync(CancellationToken cancellationToken)
+    {
+        var settingsId = new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey);
+        if (!Implements<IUserSettings>(settingsId))
+        {
+            return;
+        }
+
+        try
+        {
+            var stored = await Get<IUserSettings>(settingsId).Read();
+            var density = NormalizeDensity(AppearanceSettingsMapping.From(stored).Density);
+            if (!string.Equals(State.Density, density, StringComparison.Ordinal))
+            {
+                await Show(State with { Density = density });
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _ = cancellationToken;
+            _logger.LogSwallowed(ex, "reading stored OS density for Gallery preview");
+        }
+    }
+
+    private async Task ApplyBrainDensityAsync(string density)
+    {
+        var appearanceId = new NeuronId(Id.Brain, "os.appearance", IAppearanceSettings.DefaultKey);
+        if (Implements<IAppearanceSettings>(appearanceId))
+        {
+            try
+            {
+                var resolver = Get<IAppearanceSettings>(appearanceId);
+                var current = await resolver.Read();
+                await resolver.Apply(current with { Density = density });
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogSwallowed(ex, "applying OS density via IAppearanceSettings");
+            }
+        }
+
+        var settingsId = new NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey);
+        if (Implements<IUserSettings>(settingsId))
+        {
+            try
+            {
+                await Get<IUserSettings>(settingsId).SetVariable(AppearanceSettingsKeys.Density, density);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogSwallowed(ex, "writing OS density variable to os.settings");
+            }
+        }
     }
 
     [On]
@@ -266,9 +353,31 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
         var figCraftAction = GhostButton("Open in FigCraft", "pen-tool")
             .Key("open-figcraft-kit")
             .Small()
+            .Shortcut("⌘O")
             .Tooltip("Open /work/design/intochat-ui-kit.figcraft (synced with E:\\intochat\\design\\intochat-ui-kit.figcraft)")
             .WithIntent(IntentKind.OpenWindow, "os://window/open?app=figcraft&input=%2Fwork%2Fdesign%2Fintochat-ui-kit.figcraft")
             .ToNode();
+
+        var activeDensity = NormalizeDensity(state.Density);
+        (string Id, string Label, string Meta)[] densityChoices =
+        [
+            ("compact", "Compact", "28px"),
+            ("comfortable", "Comfortable", "32px"),
+            ("spacious", "Spacious", "36px"),
+        ];
+        var densitySummary = $"Row {(activeDensity == "compact" ? "28" : activeDensity == "spacious" ? "36" : "32")}px · Card {(activeDensity == "compact" ? "14" : activeDensity == "spacious" ? "22" : "18")}px";
+        var densityToolbar = HStack(Space.Sm, [
+            MutedText("OS Density").ToNode(),
+            .. densityChoices.Select(choice => ui.Button(
+                $"gallery-density-{choice.Id}",
+                $"{choice.Label} · {choice.Meta}",
+                compact: true,
+                variant: activeDensity == choice.Id ? ButtonVariant.Soft : ButtonVariant.Ghost,
+                size: ControlSize.Sm,
+                onClick: Sends(new GallerySetDensity(choice.Id)))),
+            FlexSpacer(),
+            new Badge(densitySummary),
+        ]).ToNode();
 
         var categoryBadge = new TagPill(
             GalleryDocCatalog.NavGroupOf(page),
@@ -316,6 +425,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
 
         return AppShell(
             key: "gallery-shell",
+            toolbar: densityToolbar,
             sidebar: sidebar,
             body: body,
             paneToggles: false);

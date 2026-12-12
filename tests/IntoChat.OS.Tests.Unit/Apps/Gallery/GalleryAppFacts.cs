@@ -291,6 +291,22 @@ public sealed class GalleryAppFacts
         Assert.True(checkedCommands > 0);
     }
 
+    [Fact]
+    public async Task Gallery_density_switcher_updates_gallery_state_and_brain_appearance()
+    {
+        await using var os = TestOS.Local().RegisterCatalog();
+        var gallery = await Gallery(os, GalleryPages.First);
+
+        await Send(gallery, "gallery-density-compact", new Click());
+
+        Assert.Equal("compact", gallery.App.State.Density);
+        using (os.Edge.Enter(os.Edge.Person("local", "local", Brain)))
+        {
+            var stored = await os.Get<IUserSettings>(new NeuronId(Brain, "os.settings", IUserSettings.DefaultKey)).Read();
+            Assert.Contains(stored.Variables ?? [], v => v.Key == AppearanceSettingsKeys.Density && v.Value == "compact");
+        }
+    }
+
     private static void RegisterControls(TestOS os)
         => os.Register<ButtonNeuron>().Register<CheckBoxNeuron>().Register<ExpanderNeuron>().Register<TabStripNeuron>().Register<ListBoxNeuron>()
             .Register<LiveChartNeuron>().Register<QueryTableNeuron>().Register<SampleTableSource>()

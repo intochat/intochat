@@ -105,6 +105,12 @@ final class UiAcrylicSurface extends StatelessWidget {
 /// Visual elevation tier for [UiMixSurface].
 enum UiMixSurfaceVariant { card, elevated, recessed }
 
+/// Alias for [UiMixSurface] (`FigCraft` `Card`).
+typedef UiCard = UiMixSurface;
+
+/// CodeConnect alias for [UiSheet] (`FigCraft` `Surface/SheetFrame`).
+typedef UiSheetFrame = UiSheet;
+
 /// Option B `mix` Surface primitive driven by [UiMixTokens], [UiColors], and
 /// [UiTokens] for card, elevated, recessed, and glassmorphic containers.
 final class UiMixSurface extends StatelessWidget {
@@ -139,6 +145,10 @@ final class UiMixSurface extends StatelessWidget {
     final surfaceColor = UiMixTokens.surface.resolve(context);
     final recessedColor = UiMixTokens.recessed.resolve(context);
     final spaceMedium = math.max(0.0, UiMixTokens.spaceMedium.resolve(context));
+    final cardPad = math.max(0.0, UiMixTokens.cardPad.resolve(context));
+    final defaultPad = variant == UiMixSurfaceVariant.recessed
+        ? spaceMedium
+        : cardPad;
     final cardRadius = math.max(0.0, UiMixTokens.cardRadius.resolve(context).x);
 
     final styleShadows =
@@ -175,8 +185,8 @@ final class UiMixSurface extends StatelessWidget {
         padding:
             padding ??
             EdgeInsets.symmetric(
-              horizontal: style?.paddingX ?? spaceMedium,
-              vertical: style?.paddingY ?? spaceMedium,
+              horizontal: style?.paddingX ?? defaultPad,
+              vertical: style?.paddingY ?? defaultPad,
             ),
         sigmaOverride: blurSigma ?? colors.blurSigma,
         child: child,
@@ -198,8 +208,8 @@ final class UiMixSurface extends StatelessWidget {
       final borderRadius = BorderRadiusGeometryMix.circular(effectiveRadius);
       final effectiveBorder =
           borderColor ?? UiMixTokens.hairline.resolve(context);
-      final px = math.max(0.0, style?.paddingX ?? spaceMedium);
-      final py = math.max(0.0, style?.paddingY ?? spaceMedium);
+      final px = math.max(0.0, style?.paddingX ?? defaultPad);
+      final py = math.max(0.0, style?.paddingY ?? defaultPad);
 
       var boxStyle = BoxStyler()
           .color(bg)
@@ -961,7 +971,7 @@ final class UiSheet extends StatelessWidget {
               ),
             ),
         child: Padding(
-          padding: padding ?? EdgeInsets.all(tokens.p20),
+          padding: padding ?? EdgeInsets.all(tokens.sheetPad),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1076,7 +1086,7 @@ Future<T?> showUiSheet<T>({
       child: Align(
         alignment: sideSheet ? Alignment.centerRight : Alignment.center,
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(tokens.sheetPad),
           child: Material(type: MaterialType.transparency, child: builder(ctx)),
         ),
       ),

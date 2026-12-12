@@ -241,7 +241,7 @@ internal sealed class AiSection : ISettingsSection
                 $"{node.Endpoint} · {node.Capabilities}",
                 Control: _ => HStack(Space.Sm)[
                     StatusPill(kind, badge),
-                    Button("Probe", Icons.RefreshCw)
+                    SoftButton("Probe", Icons.RefreshCw)
                         .Key($"models:node-probe:{node.ConnectionId}")
                         .Small()
                         .Sends(new SettingsProbeConnection(IInferenceConnection.ConnectorId, node.ConnectionId)),
@@ -332,7 +332,7 @@ internal sealed class AiSection : ISettingsSection
             rows.Add(new SettingsRowModel("models:install:none", "No model installs in progress."));
         }
         rows.Add(new SettingsRowModel("models:install:form", "Install a local model",
-            Below: ctx => SettingsControls.InstallModelForm(ctx.Children, state)));
+            Below: _ => SettingsControls.InstallModelForm(state)));
 
         return new SettingsGroupModel("installs", "Local installs", rows);
     }
@@ -354,7 +354,7 @@ internal sealed class AiSection : ISettingsSection
         if (string.Equals(selectedProvider, nameof(SearchProvider.Searxng), StringComparison.OrdinalIgnoreCase))
         {
             rows.Add(new SettingsRowModel("web:searxng-url", "SearXNG endpoint",
-                Below: ctx => SettingsControls.SearxngUrlForm(ctx.Children, state)));
+                Below: ctx => SettingsControls.SearxngUrlForm(state, ctx.App.Status, ctx.App.LastRejection)));
         }
 
         return new SettingsGroupModel("web-search", "Web search", rows,
@@ -373,11 +373,11 @@ internal sealed class AiSection : ISettingsSection
                 Control: _ => StatusPill(tavilyConfigured ? StatusKind.Done : StatusKind.Idle, tavilyConfigured ? "Configured" : "Not set")),
             new SettingsRowModel("web:manage", "Keys & MCP",
                 Below: _ => HStack(Space.Sm)[
-                    Button("API keys & vault", Icons.KeyRound)
+                    SoftButton("API keys & vault", Icons.KeyRound)
                         .Key("models:open-keys")
                         .Small()
                         .Sends(new SettingsNavigate("keys")),
-                    Button("Manage MCP servers", "plug")
+                    SoftButton("Manage MCP servers", "plug")
                         .Key("models:open-connections")
                         .Small()
                         .Sends(new SettingsNavigate("connections"))
@@ -444,7 +444,7 @@ internal sealed class AiSection : ISettingsSection
                 "keys:seal-custom-secret",
                 "Personal encrypted vault",
                 "Seal any custom secret or token directly into your brain vault; apps only ever receive its secret:// reference.",
-                Control: _ => Button("Seal custom secret", Icons.KeyRound)
+                Control: _ => SoftButton("Seal custom secret", Icons.KeyRound)
                     .Key("keys:open-secret-vault")
                     .Small()
                     .WithIntent(IntentKind.OpenWindow, "os://window/secure")),
@@ -454,7 +454,7 @@ internal sealed class AiSection : ISettingsSection
                 connectedVaults > 0
                     ? $"{connectedVaults} provider(s) linked; item references resolve at use."
                     : "Link 1Password Connect or Vaultwarden on the Vault page.",
-                Control: _ => Button("Open vault", Icons.KeyRound)
+                Control: _ => SoftButton("Open vault", Icons.KeyRound)
                     .Key("keys:open-vault")
                     .Small()
                     .Sends(new SettingsNavigate(VaultSection.SectionId))),
@@ -505,7 +505,7 @@ internal sealed class AiSection : ISettingsSection
                                 .Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros <= 0))
                                 .Guard(SettingsRules.ValidateBudget(0))
                                 .Sends(new SettingsSetBudget(0)),
-                            Button("Usage details", "wallet")
+                            SoftButton("Usage details", "wallet")
                                 .Key("billing-open-usage")
                                 .Small()
                                 .WithIntent(IntentKind.OpenWindow, UsageDetailsUri)

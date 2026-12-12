@@ -5,4 +5,5 @@ namespace IntoChat.OS.Apps.Gallery;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(GalleryShowcaseCommand))]
+[JsonSerializable(typeof(GallerySetDensity))]
 internal sealed partial class GalleryJson : JsonSerializerContext;

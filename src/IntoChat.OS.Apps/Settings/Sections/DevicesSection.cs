@@ -101,15 +101,15 @@ internal sealed class DevicesSection : ISettingsSection
                     .Key("settings:devices:connect-browser")
                     .Small()
                     .Sends(new SettingsLaunchBrowserPairing(state.CloudLinkUrl)),
-                Button("Copy browser link", "copy")
+                SoftButton("Copy browser link", "copy")
                     .Key("settings:devices:copy-browser-link")
                     .Small()
                     .WithIntent(IntentKind.Copy, browserLinkUrl),
-                Button(state.ShowManualPairingForm ? "Hide pairing code" : "Enter pairing code", Icons.KeyRound)
+                SoftButton(state.ShowManualPairingForm ? "Hide pairing code" : "Enter pairing code", Icons.KeyRound)
                     .Key("settings:devices:toggle-manual-code")
                     .Small()
                     .Sends(new SettingsToggleManualPairing()),
-                Button("Refresh devices", "refresh-cw")
+                SoftButton("Refresh devices", "refresh-cw")
                     .Key("settings:devices:refresh")
                     .Small()
                     .Sends(new SettingsRefreshDevices()),
@@ -172,19 +172,19 @@ internal sealed class DevicesSection : ISettingsSection
                     .Key("settings:devices:mint-code")
                     .Small()
                     .Sends(new SettingsMintEnrollmentCode(state.CloudLinkUrl)),
-                Button("Refresh devices", "refresh-cw")
+                SoftButton("Refresh devices", "refresh-cw")
                     .Key("settings:devices:refresh")
                     .Small()
                     .Sends(new SettingsRefreshDevices()),
                 !string.IsNullOrWhiteSpace(state.MintedEnrollmentCode)
-                    ? Button("Copy code", "copy")
+                    ? SoftButton("Copy code", "copy")
                         .Key("settings:devices:copy-code")
                         .Small()
                         .WithIntent(IntentKind.Copy, state.MintedEnrollmentCode!)
                         .ToNode()
                     : null,
                 !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri)
-                    ? Button("Copy handoff link", "copy")
+                    ? SoftButton("Copy handoff link", "copy")
                         .Key("settings:devices:copy-handoff")
                         .Small()
                         .WithIntent(IntentKind.Copy, state.MintedEnrollmentHandoffUri!)

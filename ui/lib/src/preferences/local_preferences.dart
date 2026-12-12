@@ -1,6 +1,11 @@
 /// A preference this device keeps. Brain-wide preferences live in the brain's
 /// settings (`IUserSettings`), not here.
-enum PreferenceStore { localTheme, localCompactSpacing, localReducedMotion }
+enum PreferenceStore {
+  localTheme,
+  localDensity,
+  localCompactSpacing,
+  localReducedMotion,
+}
 
 /// The device-local preferences. The shell implements it over its device
 /// store; values are strings: `on`/`off` for toggles, a choice id, or text.

@@ -182,6 +182,7 @@ class _TablePreviewCardState extends State<TablePreviewCard> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     final d = widget.data;
     final totalCount = d.rows.length;
     final showQuickFilter =
@@ -421,9 +422,15 @@ class _TablePreviewCardState extends State<TablePreviewCard> {
                       ? null
                       : () => widget.onSelectRow!(origIdx),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
+                    constraints: BoxConstraints(
+                      minHeight: tokens.rowTableHeight - 4,
+                    ),
+                    padding: EdgeInsets.symmetric(
                       horizontal: 6,
-                      vertical: 8,
+                      vertical: ((tokens.rowTableHeight - 28) / 2).clamp(
+                        5.0,
+                        12.0,
+                      ),
                     ),
                     decoration: BoxDecoration(
                       color: _hoverRow == origIdx ? c.hoverOverlay : null,

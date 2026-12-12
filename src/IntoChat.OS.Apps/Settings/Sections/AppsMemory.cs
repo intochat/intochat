@@ -220,7 +220,7 @@ internal static class AppsMemory
                     .Value(ctx.App.Apps.MemoryClearConfirmation)
                     .SendsOnChange(Sends(new SettingsMemoryClearInput())),
                 HStack(Space.Sm)[
-                    DangerButton("Clear all memories", Icons.Trash2)
+                    DangerPrimaryButton("Clear all memories", Icons.Trash2)
                         .Key("memory:bulk-clear")
                         .Small()
                         .Guard(SettingsRules.MemoryForgetConfirmationRule(ctx.App.Apps.MemoryClearConfirmation))

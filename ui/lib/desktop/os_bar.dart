@@ -103,10 +103,17 @@ class OsBar extends StatelessWidget {
                   tooltip: 'Search or ask  ⌘K',
                   selected: paletteOpen,
                   onTap: onTogglePalette ?? () {},
-                  child: Icon(
-                    LucideIcons.command,
-                    size: 16,
-                    color: c.textStrong,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        LucideIcons.command,
+                        size: 15,
+                        color: c.textStrong,
+                      ),
+                      const SizedBox(width: 5),
+                      const UiKeyCap.flat('⌘K'),
+                    ],
                   ),
                 ),
                 if (onToggleAllApps != null) ...[

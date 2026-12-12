@@ -346,9 +346,22 @@ class AltBacktickWindowSwitcher extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    Text(
-                      '⌥`   Release ⌥ to switch  ·  Esc to cancel',
-                      style: UiType.textStyle(12, color: c.textMuted),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const UiKeyCap.flat('⌥`'),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Release ⌥ to switch  ·  ',
+                          style: UiType.textStyle(12, color: c.textMuted),
+                        ),
+                        const UiKeyCap.flat('Esc'),
+                        const SizedBox(width: 5),
+                        Text(
+                          'to cancel',
+                          style: UiType.textStyle(12, color: c.textMuted),
+                        ),
+                      ],
                     ),
                   ],
                 ),

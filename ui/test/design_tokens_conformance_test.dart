@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
@@ -239,6 +242,156 @@ void main() {
       );
       expect(resolvedDark.preset, IcStylePreset.warmPaper);
       expect(resolvedDark.surfacePage, const Color(0xFF17140F));
+    });
+  });
+
+  group('IcDensity Mode Parity (Compact / Comfortable / Spacious)', () {
+    test('UiTokens.forDensity & UiThemeSeeds.toUiTokens match FigCraft IcDensity verbatim', () {
+      final compact = UiThemeSeeds.warmPaper
+          .copyWith(density: UiDensity.compact)
+          .toUiTokens();
+      final comfortable = UiThemeSeeds.warmPaper
+          .copyWith(density: UiDensity.comfortable)
+          .toUiTokens();
+      final spacious = UiThemeSeeds.warmPaper
+          .copyWith(density: UiDensity.spacious)
+          .toUiTokens();
+
+      expect(compact.rowHeight, IcDensityCompact.rowHeight);
+      expect(comfortable.rowHeight, IcDensityComfortable.rowHeight);
+      expect(spacious.rowHeight, IcDensitySpacious.rowHeight);
+      expect([compact.rowHeight, comfortable.rowHeight, spacious.rowHeight], [28, 32, 36]);
+
+      expect([compact.rowTableHeight, comfortable.rowTableHeight, spacious.rowTableHeight], [38, 44, 50]);
+      expect([compact.buttonSmallHeight, comfortable.buttonSmallHeight, spacious.buttonSmallHeight], [26, 30, 34]);
+      expect([compact.buttonHeight, comfortable.buttonHeight, spacious.buttonHeight], [32, 36, 40]);
+      expect([compact.buttonLargeHeight, comfortable.buttonLargeHeight, spacious.buttonLargeHeight], [36, 40, 44]);
+      expect([compact.iconButtonSize, comfortable.iconButtonSize, spacious.iconButtonSize], [24, 28, 32]);
+      expect([compact.iconButtonSmallSize, comfortable.iconButtonSmallSize, spacious.iconButtonSmallSize], [20, 24, 28]);
+      expect([compact.controlPadXSm, comfortable.controlPadXSm, spacious.controlPadXSm], [8, 10, 12]);
+      expect([compact.controlPadXMd, comfortable.controlPadXMd, spacious.controlPadXMd], [12, 14, 18]);
+      expect([compact.cardPad, comfortable.cardPad, spacious.cardPad], [14, 18, 22]);
+      expect([compact.sheetPad, comfortable.sheetPad, spacious.sheetPad], [20, 24, 28]);
+    });
+  });
+
+  group('FigCraft <-> Flutter <-> C# Conformance Guard', () {
+    Directory resolveUiDir() {
+      final cwd = Directory.current;
+      if (File('${cwd.path}/pubspec.yaml').existsSync()) return cwd;
+      final sub = Directory('${cwd.path}/ui');
+      if (File('${sub.path}/pubspec.yaml').existsSync()) return sub;
+      throw StateError('Could not locate ui/ directory from ${cwd.path}');
+    }
+
+    test('design/figcraft_tokens.g.dart and ui/lib/src/generated/figcraft_tokens.g.dart are byte-identical', () {
+      final uiDir = resolveUiDir();
+      final prodTokens = File('${uiDir.path}/lib/src/generated/figcraft_tokens.g.dart');
+      expect(prodTokens.existsSync(), isTrue, reason: 'Missing ${prodTokens.path}');
+
+      final designDir = Directory('${uiDir.parent.parent.path}/design');
+      final designTokens = File('${designDir.path}/figcraft_tokens.g.dart');
+      if (designDir.existsSync() && designTokens.existsSync()) {
+        final designBytes = designTokens.readAsBytesSync();
+        final prodBytes = prodTokens.readAsBytesSync();
+        expect(
+          prodBytes,
+          equals(designBytes),
+          reason:
+              'figcraft_tokens.g.dart drifted between ${designTokens.path} and ${prodTokens.path}. Run scripts/sync-figcraft.ps1.',
+        );
+      }
+    });
+
+    test('every figcraft.connect.json entry maps to real Flutter and C# symbols', () {
+      final uiDir = resolveUiDir();
+      final repoRoot = uiDir.parent;
+      final prodConnect = File('${uiDir.path}/lib/src/generated/figcraft.connect.json');
+      expect(prodConnect.existsSync(), isTrue, reason: 'Missing ${prodConnect.path}');
+
+      final designConnect = File('${repoRoot.parent.path}/design/figcraft.connect.json');
+      if (designConnect.existsSync()) {
+        expect(
+          prodConnect.readAsBytesSync(),
+          equals(designConnect.readAsBytesSync()),
+          reason: 'figcraft.connect.json drifted between design and production ui.',
+        );
+      }
+
+      final json = jsonDecode(prodConnect.readAsStringSync()) as Map<String, dynamic>;
+      final links = (json['links'] as List).cast<Map<String, dynamic>>();
+      expect(links, isNotEmpty);
+
+      final csharpSources = <String>[
+        File('${repoRoot.path}/src/IntoChat.OS.UI/Kit.cs').readAsStringSync(),
+        File('${repoRoot.path}/src/IntoChat.OS.UI/KitControlBuilders.cs').readAsStringSync(),
+        File('${repoRoot.path}/src/Modules/Workspace/Contracts/UI/ScreenControlKit.cs').readAsStringSync(),
+        for (final entity in Directory('${repoRoot.path}/framework/src/DigitalBrain/UI').listSync(recursive: true))
+          if (entity is File && entity.path.endsWith('.cs')) entity.readAsStringSync(),
+      ].join('\n');
+
+      final csharpTargetRegex = RegExp(r'^//\s*C#\s*Kit:\s*(.+)$', multiLine: true);
+      final csharpSymbolRegex = RegExp(r'(?:ui\.)?(?:new\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(');
+
+      for (final link in links) {
+        final component = (link['component'] as String? ?? '').trim();
+        final importPath = (link['importPath'] as String? ?? '').trim();
+        final flutterSymbol = (link['name'] as String? ?? '').trim();
+        final template = (link['template'] as String? ?? '').trim();
+
+        expect(component, isNotEmpty);
+        expect(importPath, startsWith('package:intochat_os_flutter_shell/'));
+        expect(flutterSymbol, isNotEmpty);
+        expect(template, isNotEmpty);
+
+        final relDartPath = importPath.replaceFirst('package:intochat_os_flutter_shell/', 'lib/');
+        final dartFile = File('${uiDir.path}/$relDartPath');
+        expect(
+          dartFile.existsSync(),
+          isTrue,
+          reason: 'Component "$component" points to missing Dart file: ${dartFile.path}',
+        );
+
+        final dartSource = dartFile.readAsStringSync();
+        final declRegex = RegExp(
+          '(?:class|typedef|enum|mixin)\\s+${RegExp.escape(flutterSymbol)}\\b',
+        );
+        expect(
+          declRegex.hasMatch(dartSource),
+          isTrue,
+          reason: 'Component "$component" symbol "$flutterSymbol" not declared in ${dartFile.path}',
+        );
+
+        final csharpLineMatch = csharpTargetRegex.firstMatch(template);
+        expect(
+          csharpLineMatch,
+          isNotNull,
+          reason: 'Component "$component" template is missing "// C# Kit: ..." mapping.',
+        );
+        final csharpMapping = csharpLineMatch!.group(1)!.trim();
+        expect(csharpMapping, isNotEmpty);
+
+        final csharpSymbols = csharpSymbolRegex
+            .allMatches(csharpMapping)
+            .map((m) => m.group(1)!)
+            .toList();
+        expect(
+          csharpSymbols,
+          isNotEmpty,
+          reason: 'Component "$component" has no callable C# symbol in "$csharpMapping".',
+        );
+
+        for (final sym in csharpSymbols) {
+          final csDeclRegex = RegExp(
+            '(?:class|record|struct|interface|enum)\\s+${RegExp.escape(sym)}\\b|\\b${RegExp.escape(sym)}\\s*(?:<[^>]+>)?\\s*\\(',
+          );
+          expect(
+            csDeclRegex.hasMatch(csharpSources),
+            isTrue,
+            reason: 'Component "$component" C# target "$sym" not found in Kit / ScreenControlKit / DigitalBrain.UI.',
+          );
+        }
+      }
     });
   });
 }

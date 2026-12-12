@@ -8,6 +8,7 @@ import '../primitives/primitives.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_icon.dart';
 import '../theme/ui_theme.dart';
+import '../theme/wire_node_values.dart';
 import 'node_common.dart';
 import 'node_context.dart';
 import 'wire_widget_mappers.dart';
@@ -21,25 +22,46 @@ Widget renderButtonView(ButtonViewNode node, NodeContext ctx) {
       : parseButtonStyle('', props.tone ?? '');
   final resolvedSize = props.size != null ? mapControlSize(props.size!) : null;
   final shortcutText = props.shortcut?.trim() ?? '';
-  return Semantics(
-    label: controlNameOf(props.automationName, props.label, node.key),
-    button: true,
-    enabled: enabled && !props.isLoading,
-    child: ExcludeSemantics(
-      child: UiMixButton(
-        key: ValueKey('buttonControl:${node.key}'),
-        label: props.label,
-        icon: props.icon,
-        compact: props.compact,
-        size: resolvedSize,
-        loading: props.isLoading,
-        trailing: shortcutText.isNotEmpty ? UiKeyCap.flat(shortcutText) : null,
-        tooltip: props.tooltip,
-        preset: preset,
-        enabled: enabled,
-        onPressed: enabled && !props.isLoading
-            ? () => actButtonClick(ctx, '.')
-            : null,
+  return Builder(
+    builder: (context) => Semantics(
+      label: controlNameOf(props.automationName, props.label, node.key),
+      button: true,
+      enabled: enabled && !props.isLoading,
+      child: ExcludeSemantics(
+        child: UiMixButton(
+          key: ValueKey('buttonControl:${node.key}'),
+          label: props.label,
+          icon: props.icon,
+          compact: props.compact,
+          size: resolvedSize,
+          loading: props.isLoading,
+          trailing: shortcutText.isNotEmpty ? UiKeyCap.flat(shortcutText) : null,
+          tooltip: props.tooltip,
+          preset: preset,
+          enabled: enabled,
+          onPressed: enabled && !props.isLoading
+              ? () {
+                  final onClick = props.onClick;
+                  if (onClick != null) {
+                    final nextDensity = parseDensityChangeCommand(
+                      onClick.signal,
+                      onClick.args,
+                    );
+                    if (nextDensity != null) {
+                      final controller = UiThemeSeedsController.maybeOf(
+                        context,
+                      );
+                      if (controller != null) {
+                        controller.setSeeds(
+                          controller.seeds.copyWith(density: nextDensity),
+                        );
+                      }
+                    }
+                  }
+                  unawaited(actButtonClick(ctx, '.'));
+                }
+              : null,
+        ),
       ),
     ),
   );

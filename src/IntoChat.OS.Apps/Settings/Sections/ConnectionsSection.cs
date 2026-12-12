@@ -75,7 +75,7 @@ internal sealed class ConnectionsSection : ISettingsSection
             "Connections",
             "Accounts, tool servers and devices this brain holds.",
             groups,
-            Trailing: _ => Button("Refresh", Icons.RefreshCw)
+            Trailing: _ => SoftButton("Refresh", Icons.RefreshCw)
                 .Key("conn:refresh")
                 .Small()
                 .Sends(new SettingsRefreshConnections()));
@@ -90,7 +90,7 @@ internal sealed class ConnectionsSection : ISettingsSection
             row.Subtitle,
             Control: _ => HStack(Space.Sm)[
                 StatusPill(statusKind, statusLabel),
-                Button("Probe", Icons.RefreshCw)
+                SoftButton("Probe", Icons.RefreshCw)
                     .Key($"conn:probe:{row.ConnectorId}:{row.ConnectionId}")
                     .Small()
                     .Sends(new SettingsProbeConnection(row.ConnectorId, row.ConnectionId)),
@@ -155,7 +155,7 @@ internal sealed class ConnectionsSection : ISettingsSection
                 StatusPill(
                     device.Revoked ? StatusKind.Error : device.Online ? StatusKind.Done : StatusKind.Idle,
                     device.Revoked ? "Revoked" : device.Online ? "Online" : "Offline"),
-                Button("Manage", "monitor")
+                SoftButton("Manage", "monitor")
                     .Key($"conn:device-manage:{device.MachineId}")
                     .Small()
                     .Sends(new SettingsNavigate("general", "devices"))
@@ -166,7 +166,7 @@ internal sealed class ConnectionsSection : ISettingsSection
             devices.Length > 0
                 ? "Link a new PC or revoke one on Devices."
                 : "Open Devices to link this PC or see the cloud brain's enrolled PCs.",
-            Control: _ => Button("Devices", "monitor")
+            Control: _ => SoftButton("Devices", "monitor")
                 .Key("conn:open-devices")
                 .Small()
                 .Sends(new SettingsNavigate("general", "devices"))));
@@ -186,7 +186,7 @@ internal sealed class ConnectionsSection : ISettingsSection
                     ? VStack(Space.Xs)[
                         HStack(Space.Sm)[
                             StatusPill(StatusKind.NeedsYou, $"Code: {ctx.App.Connections.DeviceFlowUserCode}"),
-                            Button("Open github.com/login/device ↗", "external-link")
+                            SoftButton("Open github.com/login/device ↗", "external-link")
                                 .Key("settings:github:device-flow-open")
                                 .Small()
                                 .WithIntent(IntentKind.OpenWindow, ctx.App.Connections.DeviceFlowVerificationUri ?? "https://github.com/login/device"),
@@ -217,15 +217,23 @@ internal sealed class ConnectionsSection : ISettingsSection
     {
         const string label = "Live GitHub and Linear updates through a public tunnel";
         var managed = state.WebhooksTunnelManaged || state.IsManaged(SettingsControls.WebhooksTunnel);
+        var locked = managed || !state.WebhooksTunnelOwner;
+        var lockedReason = managed
+            ? "Managed by deployment policy."
+            : !state.WebhooksTunnelOwner
+                ? "Only this PC's owner can toggle the public webhook tunnel."
+                : null;
         var shown = managed ? $"{label} (managed)" : state.WebhooksTunnelOwner ? label : $"{label} (this PC's owner only)";
         return VStack(Space.Xs)[
             context.Children.ToggleSwitch(SettingsControls.WebhooksTunnel,
                 new ToggleSwitchProps(
                     shown,
-                    IsEnabled: !managed && state.WebhooksTunnelOwner,
+                    IsEnabled: !locked,
                     AutomationName: label,
                     IsOn: isOn,
-                    OnChange: Sends(new SettingsSetToggle(SettingsControls.WebhooksTunnel, isOn)))),
+                    OnChange: Sends(new SettingsSetToggle(SettingsControls.WebhooksTunnel, isOn)),
+                    Locked: locked,
+                    LockedReason: lockedReason)),
             MutedText("Opens a cloudflared tunnel to this PC's webhook listener only. Off: connections catch up after each start.")
         ];
     }

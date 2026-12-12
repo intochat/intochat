@@ -295,7 +295,13 @@ internal static class SettingsShell
                     "Confirm reset",
                     AutomationName: "Confirm brain reset",
                     OnSubmit: onSubmit),
-                null),
+                [
+                    DangerPrimaryButton("Reset brain now", Icons.Trash2)
+                        .Key("settings:sheet:confirm-delete-cta")
+                        .Small()
+                        .Sends(new SettingsSubmitSheet("confirm-delete", new Dictionary<string, string> { ["confirmation"] = "RESET" }))
+                        .ToNode(),
+                ]),
 
             "conflict" => (
                 "Choose how Files resolves conflicting names during uploads and moves.",
@@ -305,9 +311,9 @@ internal static class SettingsShell
                     AutomationName: "File conflict policy",
                     OnSubmit: onSubmit),
                 [
-                    Button("Fail on conflict", "shield-alert").Key("settings:sheet:conflict-fail").Small().Sends(new SettingsSetConflictPolicy("fail")).ToNode(),
-                    Button("Keep both (rename)", "copy").Key("settings:sheet:conflict-rename").Small().Sends(new SettingsSetConflictPolicy("rename")).ToNode(),
-                    Button("Replace existing", "refresh-cw").Key("settings:sheet:conflict-overwrite").Small().Sends(new SettingsSetConflictPolicy("overwrite")).ToNode(),
+                    SoftButton("Fail on conflict", "shield-alert").Key("settings:sheet:conflict-fail").Small().Sends(new SettingsSetConflictPolicy("fail")).ToNode(),
+                    SoftButton("Keep both (rename)", "copy").Key("settings:sheet:conflict-rename").Small().Sends(new SettingsSetConflictPolicy("rename")).ToNode(),
+                    SoftButton("Replace existing", "refresh-cw").Key("settings:sheet:conflict-overwrite").Small().Sends(new SettingsSetConflictPolicy("overwrite")).ToNode(),
                 ]),
 
             _ => (

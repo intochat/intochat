@@ -150,12 +150,13 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
                                 ),
                               ),
                               const SizedBox(width: 10),
-                              UiMixButton.preset(
+                              UiMixButton(
                                 key: const ValueKey('all-apps-close-btn'),
                                 label: 'Close',
-                                style: UiMixButtonStyle.secondary,
+                                preset: UiMixButtonStyle.secondary,
                                 compact: true,
                                 iconData: LucideIcons.x,
+                                trailing: const UiKeyCap.flat('Esc'),
                                 onPressed: widget.onClose,
                               ),
                             ],

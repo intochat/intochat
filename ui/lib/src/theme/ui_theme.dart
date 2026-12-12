@@ -407,20 +407,32 @@ abstract final class UiTheme {
 
   /// Light theme for a stored palette, built directly from its [UiColors]
   /// palette so every preset renders its exact identity colors.
-  static ThemeData light(String? stored) =>
-      fromColors(UiColors.forStoredTheme(stored, brightness: Brightness.light));
+  static ThemeData light(
+    String? stored, {
+    UiDensity density = UiDensity.comfortable,
+  }) => fromColors(
+    UiColors.forStoredTheme(stored, brightness: Brightness.light),
+    density: density,
+  );
 
   /// Dark theme for a stored palette, built directly from its [UiColors]
   /// palette.
-  static ThemeData dark(String? stored) =>
-      fromColors(UiColors.forStoredTheme(stored, brightness: Brightness.dark));
+  static ThemeData dark(
+    String? stored, {
+    UiDensity density = UiDensity.comfortable,
+  }) => fromColors(
+    UiColors.forStoredTheme(stored, brightness: Brightness.dark),
+    density: density,
+  );
 
   /// Builds a complete Material 3 [ThemeData] directly from a [UiColors]
-  /// palette and [UiTokens] scale.
+  /// palette and [UiTokens] scale (or [density] preset when [tokens] is omitted).
   static ThemeData fromColors(
     UiColors c, {
-    UiTokens tokens = const UiTokens(),
+    UiTokens? tokens,
+    UiDensity density = UiDensity.comfortable,
   }) {
+    final resolvedTokens = tokens ?? UiTokens.forDensity(density);
     final brightness = c.brightness;
     final scheme = ColorScheme(
       brightness: brightness,
@@ -471,13 +483,13 @@ abstract final class UiTheme {
       labelSmall: w(base.labelSmall),
     );
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(tokens.input),
+      borderRadius: BorderRadius.circular(resolvedTokens.input),
       borderSide: BorderSide(color: c.inputBorder),
     );
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
-      extensions: [tokens, c],
+      extensions: [resolvedTokens, c],
       colorScheme: scheme,
       fontFamily: UiType.sans,
       scaffoldBackgroundColor: c.page,
@@ -494,10 +506,16 @@ abstract final class UiTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: Size(tokens.buttonHeight, tokens.buttonHeight),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          minimumSize: Size(
+            resolvedTokens.buttonHeight,
+            resolvedTokens.buttonHeight,
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: resolvedTokens.controlPadXMd,
+            vertical: 8,
+          ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(tokens.button),
+            borderRadius: BorderRadius.circular(resolvedTokens.button),
           ),
           textStyle: const TextStyle(
             fontFamily: UiType.sans,
@@ -509,13 +527,19 @@ abstract final class UiTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: Size(tokens.buttonHeight, tokens.buttonHeight),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          minimumSize: Size(
+            resolvedTokens.buttonHeight,
+            resolvedTokens.buttonHeight,
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: resolvedTokens.controlPadXMd,
+            vertical: 8,
+          ),
           backgroundColor: c.surface,
           foregroundColor: c.strong,
           side: BorderSide(color: c.inputBorder),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(tokens.button),
+            borderRadius: BorderRadius.circular(resolvedTokens.button),
           ),
           textStyle: const TextStyle(
             fontFamily: UiType.sans,
@@ -530,14 +554,17 @@ abstract final class UiTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.card),
+          borderRadius: BorderRadius.circular(resolvedTokens.card),
           side: BorderSide(color: c.hairline),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: c.surface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: resolvedTokens.controlPadXMd,
+          vertical: 8,
+        ),
         border: border,
         enabledBorder: border,
         focusedBorder: border.copyWith(
@@ -548,16 +575,16 @@ abstract final class UiTheme {
         backgroundColor: c.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.card),
+          borderRadius: BorderRadius.circular(resolvedTokens.card),
           side: BorderSide(color: c.hairline),
         ),
       ),
       tooltipTheme: TooltipThemeData(
-        waitDuration: tokens.hintDelay,
+        waitDuration: resolvedTokens.hintDelay,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: c.isDark ? c.surface : c.ink,
-          borderRadius: BorderRadius.circular(tokens.xs),
+          borderRadius: BorderRadius.circular(resolvedTokens.xs),
           border: c.isDark ? Border.all(color: c.hairline) : null,
           boxShadow: UiShadows.sm(c.ink),
         ),
@@ -573,20 +600,26 @@ abstract final class UiTheme {
   }
 
   /// IntoChat (Warm Ink & Paper) theme.
-  static ThemeData intochat(Brightness brightness) => fromColors(
+  static ThemeData intochat(
+    Brightness brightness, {
+    UiDensity density = UiDensity.comfortable,
+  }) => fromColors(
     brightness == Brightness.dark
         ? UiColors.intochatDark
         : UiColors.intochatLight,
+    density: density,
   );
 
   /// Canonical theme for one of the 7 OS [IcStylePreset] identities.
   static ThemeData forPreset(
     IcStylePreset preset, {
     Brightness brightness = Brightness.dark,
-    UiTokens tokens = const UiTokens(),
+    UiTokens? tokens,
+    UiDensity density = UiDensity.comfortable,
   }) => fromColors(
     UiColors.forPreset(preset, dark: brightness == Brightness.dark),
     tokens: tokens,
+    density: density,
   );
 
   static ThemeData baseLight() => fromColors(UiColors.intochatLight);

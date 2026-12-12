@@ -58,6 +58,21 @@ internal sealed class AppearanceSection : ISettingsSection
     private static SettingsPageModel GeneralPage(SettingsContext context)
     {
         var state = context.General;
+        var hasNameError = context.App.LastRejection?.Operation == "apply-preferences"
+            && context.App.LastRejection.Rules.Any(r => r.Contains("display_name", StringComparison.OrdinalIgnoreCase));
+        var nameSaved = !hasNameError
+            && (context.App.Status ?? string.Empty).StartsWith($"Saved: {state.DisplayName}", StringComparison.Ordinal);
+        var displayNameField = InlineSaveField("Display name", "Your name in this workspace", state: hasNameError ? "invalid" : nameSaved ? "saved" : "idle", saveLabel: "Save")
+            .Key("general:display-name-input")
+            .NoLabel()
+            .Value(state.DisplayName)
+            .AutomationName("Display name")
+            .Sends(new SettingsInlineSave("display-name"));
+        if (hasNameError && context.App.LastRejection is { Messages.Length: > 0 })
+        {
+            displayNameField = displayNameField.Error(string.Join(" ", context.App.LastRejection.Messages));
+        }
+
         return new SettingsPageModel(
             "general",
             "General",
@@ -65,6 +80,9 @@ internal sealed class AppearanceSection : ISettingsSection
             [
                 new SettingsGroupModel("preferences", string.Empty,
                 [
+                    new SettingsRowModel("general:display-name", "Display name",
+                        "Shown on your profile, messages and shared rooms.",
+                        Below: _ => displayNameField.ToNode()),
                     new SettingsRowModel("general:theme-mode", "Appearance",
                         "Light, dark, or follow your computer.",
                         Control: ctx => SettingsControls.InlineComboBox(
@@ -75,6 +93,9 @@ internal sealed class AppearanceSection : ISettingsSection
                             PrefButton(state, "mode-light", "Light", state.ThemeMode == "light", themeMode: "light"),
                             PrefButton(state, "mode-dark", "Dark", state.ThemeMode == "dark", themeMode: "dark")
                         ]),
+                    new SettingsRowModel("general:density", "Density",
+                        "Scale row heights (28 / 32 / 36 px), controls and surface padding across the OS.",
+                        Below: _ => Pills("general-density", DensityChoices, state.Density, "density")),
                     new SettingsRowModel("general:preview", "Today",
                         $"Dates, times and the clock use {state.TimeZoneLabel}.",
                         Control: _ => MutedText($"{state.DatePreview}  {state.TimePreview}  ·  {state.Language}").Tabular().ToNode()),

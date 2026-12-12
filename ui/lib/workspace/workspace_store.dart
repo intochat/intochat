@@ -2,7 +2,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
-    show LocalPreferences, PreferenceStore, UiTheme;
+    show LocalPreferences, PreferenceStore, UiDensity, UiTheme;
 
 String _text(dynamic value, String fallback) =>
     value is String ? value : fallback;
@@ -11,20 +11,43 @@ class WorkspacePreferences {
   String role = '';
   String theme = 'intochat';
   bool reducedMotion = false;
-  bool compactDensity = false;
+  String _density = 'comfortable';
+
+  String get density => _density;
+  set density(String value) {
+    _density = UiDensity.fromId(value).id;
+  }
+
+  bool get compactDensity => _density == 'compact';
+  set compactDensity(bool value) {
+    if (value) {
+      _density = 'compact';
+    } else if (_density == 'compact') {
+      _density = 'comfortable';
+    }
+  }
+
   Map<String, dynamic> toJson() => {
     'role': role,
     'theme': theme,
     'reducedMotion': reducedMotion,
     'compactDensity': compactDensity,
+    'density': _density,
   };
   WorkspacePreferences();
-  factory WorkspacePreferences.fromJson(Map<String, dynamic> json) =>
-      WorkspacePreferences()
-        ..role = _text(json['role'], '')
-        ..theme = UiTheme.paletteName(_text(json['theme'], 'intochat'))
-        ..reducedMotion = json['reducedMotion'] == true
-        ..compactDensity = json['compactDensity'] == true;
+  factory WorkspacePreferences.fromJson(Map<String, dynamic> json) {
+    final prefs = WorkspacePreferences()
+      ..role = _text(json['role'], '')
+      ..theme = UiTheme.paletteName(_text(json['theme'], 'intochat'))
+      ..reducedMotion = json['reducedMotion'] == true;
+    final rawDensity = json['density'];
+    if (rawDensity is String && rawDensity.trim().isNotEmpty) {
+      prefs.density = rawDensity;
+    } else if (json['compactDensity'] == true) {
+      prefs.density = 'compact';
+    }
+    return prefs;
+  }
 }
 
 /// Device preferences only. Workspace navigation and application data live in neurons.
@@ -87,6 +110,7 @@ final class WorkspaceLocalPreferences implements LocalPreferences {
     final settings = this.store.settings;
     return switch (store) {
       PreferenceStore.localTheme => settings.theme,
+      PreferenceStore.localDensity => settings.density,
       PreferenceStore.localCompactSpacing =>
         settings.compactDensity ? 'on' : 'off',
       PreferenceStore.localReducedMotion =>
@@ -100,6 +124,8 @@ final class WorkspaceLocalPreferences implements LocalPreferences {
     switch (store) {
       case PreferenceStore.localTheme:
         settings.theme = UiTheme.paletteName(value);
+      case PreferenceStore.localDensity:
+        settings.density = value;
       case PreferenceStore.localCompactSpacing:
         settings.compactDensity = value == 'on';
       case PreferenceStore.localReducedMotion:

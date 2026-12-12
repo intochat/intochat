@@ -128,10 +128,10 @@ final class UiMixButton extends StatelessWidget {
     IcControlSize.lg => tokens.buttonLargeHeight,
   };
 
-  double get _hPad => switch (_effectiveSize) {
-    IcControlSize.sm => 10.0,
-    IcControlSize.md => 14.0,
-    IcControlSize.lg => 18.0,
+  double _hPadFor(UiTokens tokens) => switch (_effectiveSize) {
+    IcControlSize.sm => tokens.controlPadXSm,
+    IcControlSize.md => tokens.controlPadXMd,
+    IcControlSize.lg => tokens.controlPadXMd + 4.0,
   };
 
   double get _fontSize => switch (_effectiveSize) {
@@ -270,7 +270,7 @@ final class UiMixButton extends StatelessWidget {
                   elevation: style.elevation,
                   icon: style.icon,
                   motion: style.motion,
-                  paddingX: style.paddingX ?? _hPad,
+                  paddingX: style.paddingX ?? _hPadFor(tokens),
                   paddingY: 0.0,
                   gap: style.gap,
                   radius: style.radius ?? tokens.button,
@@ -347,7 +347,7 @@ final class UiMixButton extends StatelessWidget {
     final resolvedIcon =
         iconData ?? (icon != null && icon!.isNotEmpty ? uiIcon(icon!) : null);
     final targetHeight = _heightFor(tokens);
-    final hPad = _hPad;
+    final hPad = _hPadFor(tokens);
 
     final result = Stop(
       onActivate: _interactive ? onPressed : null,

@@ -33,7 +33,7 @@ internal sealed class DangerSection : ISettingsSection
                         .Key("danger:export-brain")
                         .Small()
                         .Sends(new SettingsExportBrain()),
-                    Button("Restore brain archive", "upload")
+                    SoftButton("Restore brain archive", "upload")
                         .Key("danger:import-brain")
                         .Small()
                         .Sends(new SettingsImportBrain()),
@@ -108,7 +108,7 @@ internal sealed class DangerSection : ISettingsSection
                             ? StatusPill(StatusKind.Error, "Ino's running flows will be cancelled. This cannot be undone: Resume does not restart them.")
                             : StatusPill(StatusKind.Idle, "Running flows are kept and wait at their next step."),
                         HStack(Space.Sm)[
-                            DangerButton(state.CancelInoFlows ? "Stop Ino and cancel flows" : "Stop Ino now", "power-off")
+                            DangerPrimaryButton(state.CancelInoFlows ? "Stop Ino and cancel flows" : "Stop Ino now", "power-off")
                                 .Key("danger:stop-ino-confirm")
                                 .Small()
                                 .Sends(new SettingsStopIno(state.CancelInoFlows, Confirmed: true)),

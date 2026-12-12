@@ -25,7 +25,7 @@ internal sealed class DataSection : ISettingsSection
             new("files:computer", "This computer", "The local disk root this PC shares.",
                 Control: _ => Text("Connected").Muted()),
             new("files:conflicts", "File conflicts", "Keep both versions, or resolve a conflicted revision.",
-                Control: _ => Button("Resolve", "git-compare")
+                Control: _ => SoftButton("Resolve", "git-compare")
                     .Key("files:conflict-sheet")
                     .Small()
                     .Sends(new SettingsNavigate("files", "", "conflict"))),

@@ -16,6 +16,36 @@ export '../generated/figcraft_tokens.g.dart'
         IcDensityComfortable,
         IcDensitySpacious;
 
+/// Alias for [IcDensity], which FigCraft exports as the `Compact` mode base class.
+typedef IcDensityCompact = IcDensity;
+
+/// Spatial density scale for spacing, row heights, paddings, and control heights.
+enum UiDensity {
+  compact(0.82, 'compact', 'Compact'),
+  comfortable(1.0, 'comfortable', 'Comfortable'),
+  spacious(1.18, 'spacious', 'Spacious');
+
+  const UiDensity(this.factor, this.id, this.label);
+
+  /// Multiplier applied to general spacing tokens.
+  final double factor;
+
+  /// Canonical persisted wire identifier (`compact`, `comfortable`, `spacious`).
+  final String id;
+
+  /// Human-readable display label.
+  final String label;
+
+  /// Resolves a stored density identifier, defaulting to [UiDensity.comfortable].
+  static UiDensity fromId(String? raw) {
+    final normalized = raw?.trim().toLowerCase();
+    for (final value in values) {
+      if (value.id == normalized) return value;
+    }
+    return UiDensity.comfortable;
+  }
+}
+
 /// Unified spatial, geometry, sizing, and motion design tokens carried on
 /// [ThemeData.extensions], backed by FigCraft `IcFoundation` and `IcDensity`.
 @immutable
@@ -65,6 +95,11 @@ class UiTokens extends ThemeExtension<UiTokens> {
     this.titleBarHeight = 38,
     this.osBarHeight = 32,
     this.rowHeight = IcDensityComfortable.rowHeight,
+    this.rowTableHeight = IcDensityComfortable.rowTableHeight,
+    this.controlPadXSm = IcDensityComfortable.controlPadXSm,
+    this.controlPadXMd = IcDensityComfortable.controlPadXMd,
+    this.cardPad = IcDensityComfortable.cardPad,
+    this.sheetPad = IcDensityComfortable.sheetPad,
     this.tagPillHeight = 22,
     this.ease = const Cubic(0.2, 0.8, 0.2, 1),
     this.spring = const Cubic(0.16, 1.0, 0.3, 1.0),
@@ -113,6 +148,11 @@ class UiTokens extends ThemeExtension<UiTokens> {
       titleBarHeight,
       osBarHeight,
       rowHeight,
+      rowTableHeight,
+      controlPadXSm,
+      controlPadXMd,
+      cardPad,
+      sheetPad,
       tagPillHeight;
   final Duration fast,
       base,
@@ -127,6 +167,54 @@ class UiTokens extends ThemeExtension<UiTokens> {
   final Curve ease, spring;
 
   static const defaults = UiTokens();
+
+  /// Compact density preset backed directly by FigCraft [IcDensityCompact].
+  static const compact = UiTokens(
+    spaceSmall: 7,
+    spaceMedium: 13,
+    spaceLarge: 20,
+    buttonSmallHeight: IcDensityCompact.controlHeightSm,
+    buttonHeight: IcDensityCompact.controlHeightMd,
+    buttonLargeHeight: IcDensityCompact.controlHeightLg,
+    iconButtonSize: IcDensityCompact.controlIconBtn,
+    iconButtonSmallSize: IcDensityCompact.controlIconBtnSm,
+    inputHeight: IcDensityCompact.controlHeightMd,
+    rowHeight: IcDensityCompact.rowHeight,
+    rowTableHeight: IcDensityCompact.rowTableHeight,
+    controlPadXSm: IcDensityCompact.controlPadXSm,
+    controlPadXMd: IcDensityCompact.controlPadXMd,
+    cardPad: IcDensityCompact.cardPad,
+    sheetPad: IcDensityCompact.sheetPad,
+  );
+
+  /// Comfortable density preset backed directly by FigCraft [IcDensityComfortable].
+  static const comfortable = defaults;
+
+  /// Spacious density preset backed directly by FigCraft [IcDensitySpacious].
+  static const spacious = UiTokens(
+    spaceSmall: 9,
+    spaceMedium: 19,
+    spaceLarge: 28,
+    buttonSmallHeight: IcDensitySpacious.controlHeightSm,
+    buttonHeight: IcDensitySpacious.controlHeightMd,
+    buttonLargeHeight: IcDensitySpacious.controlHeightLg,
+    iconButtonSize: IcDensitySpacious.controlIconBtn,
+    iconButtonSmallSize: IcDensitySpacious.controlIconBtnSm,
+    inputHeight: IcDensitySpacious.controlHeightMd,
+    rowHeight: IcDensitySpacious.rowHeight,
+    rowTableHeight: IcDensitySpacious.rowTableHeight,
+    controlPadXSm: IcDensitySpacious.controlPadXSm,
+    controlPadXMd: IcDensitySpacious.controlPadXMd,
+    cardPad: IcDensitySpacious.cardPad,
+    sheetPad: IcDensitySpacious.sheetPad,
+  );
+
+  /// Returns the canonical FigCraft-backed [UiTokens] preset for [density].
+  static UiTokens forDensity(UiDensity density) => switch (density) {
+    UiDensity.compact => compact,
+    UiDensity.comfortable => comfortable,
+    UiDensity.spacious => spacious,
+  };
 
   static UiTokens of(BuildContext context) =>
       Theme.of(context).extension<UiTokens>() ?? defaults;
@@ -177,6 +265,11 @@ class UiTokens extends ThemeExtension<UiTokens> {
     double? titleBarHeight,
     double? osBarHeight,
     double? rowHeight,
+    double? rowTableHeight,
+    double? controlPadXSm,
+    double? controlPadXMd,
+    double? cardPad,
+    double? sheetPad,
     double? tagPillHeight,
     Curve? ease,
     Curve? spring,
@@ -230,6 +323,11 @@ class UiTokens extends ThemeExtension<UiTokens> {
     titleBarHeight: titleBarHeight ?? this.titleBarHeight,
     osBarHeight: osBarHeight ?? this.osBarHeight,
     rowHeight: rowHeight ?? this.rowHeight,
+    rowTableHeight: rowTableHeight ?? this.rowTableHeight,
+    controlPadXSm: controlPadXSm ?? this.controlPadXSm,
+    controlPadXMd: controlPadXMd ?? this.controlPadXMd,
+    cardPad: cardPad ?? this.cardPad,
+    sheetPad: sheetPad ?? this.sheetPad,
     tagPillHeight: tagPillHeight ?? this.tagPillHeight,
     ease: ease ?? this.ease,
     spring: spring ?? this.spring,
@@ -302,6 +400,11 @@ class UiTokens extends ThemeExtension<UiTokens> {
       titleBarHeight: lerpDouble(titleBarHeight, other.titleBarHeight, t)!,
       osBarHeight: lerpDouble(osBarHeight, other.osBarHeight, t)!,
       rowHeight: lerpDouble(rowHeight, other.rowHeight, t)!,
+      rowTableHeight: lerpDouble(rowTableHeight, other.rowTableHeight, t)!,
+      controlPadXSm: lerpDouble(controlPadXSm, other.controlPadXSm, t)!,
+      controlPadXMd: lerpDouble(controlPadXMd, other.controlPadXMd, t)!,
+      cardPad: lerpDouble(cardPad, other.cardPad, t)!,
+      sheetPad: lerpDouble(sheetPad, other.sheetPad, t)!,
       tagPillHeight: lerpDouble(tagPillHeight, other.tagPillHeight, t)!,
       ease: t < 0.5 ? ease : other.ease,
       spring: t < 0.5 ? spring : other.spring,
@@ -384,11 +487,18 @@ class UiTokens extends ThemeExtension<UiTokens> {
           other.modalRadius == modalRadius &&
           other.buttonHeight == buttonHeight &&
           other.buttonSmallHeight == buttonSmallHeight &&
+          other.buttonLargeHeight == buttonLargeHeight &&
           other.iconButtonSize == iconButtonSize &&
+          other.iconButtonSmallSize == iconButtonSmallSize &&
           other.inputHeight == inputHeight &&
           other.titleBarHeight == titleBarHeight &&
           other.osBarHeight == osBarHeight &&
           other.rowHeight == rowHeight &&
+          other.rowTableHeight == rowTableHeight &&
+          other.controlPadXSm == controlPadXSm &&
+          other.controlPadXMd == controlPadXMd &&
+          other.cardPad == cardPad &&
+          other.sheetPad == sheetPad &&
           other.tagPillHeight == tagPillHeight &&
           other.ease == ease &&
           other.spring == spring &&
@@ -442,11 +552,18 @@ class UiTokens extends ThemeExtension<UiTokens> {
     modalRadius,
     buttonHeight,
     buttonSmallHeight,
+    buttonLargeHeight,
     iconButtonSize,
+    iconButtonSmallSize,
     inputHeight,
     titleBarHeight,
     osBarHeight,
     rowHeight,
+    rowTableHeight,
+    controlPadXSm,
+    controlPadXMd,
+    cardPad,
+    sheetPad,
     tagPillHeight,
     ease,
     spring,

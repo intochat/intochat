@@ -55,13 +55,16 @@ class CardShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     final focused = PromptKeys.maybeOf(context)?.focused ?? false;
     final docked = PromptScope.maybeOf(context)?.docked ?? false;
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: docked ? double.infinity : width),
       child: AnimatedContainer(
-        duration: UiTokens.of(context).fast,
-        padding: EdgeInsets.all(focused ? 17.5 : 18),
+        duration: tokens.fast,
+        padding: EdgeInsets.all(
+          focused ? tokens.cardPad - 0.5 : tokens.cardPad,
+        ),
         decoration: BoxDecoration(
           color: c.surfaceCard,
           borderRadius: BorderRadius.circular(

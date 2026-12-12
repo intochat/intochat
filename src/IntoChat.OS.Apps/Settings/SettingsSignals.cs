@@ -210,6 +210,10 @@ public sealed record SettingsSetToggle(string Key = "", bool IsOn = false) : Sig
 [Signal("settings.set-appearance")]
 public sealed record SettingsSetAppearance(string Key = "", string Value = "") : Signal;
 
+// Inline single-field save from Kit.InlineSaveField (Field value arrives as "value" on the payload).
+[Signal("settings.inline-save")]
+public sealed record SettingsInlineSave(string Field = "", string? Value = null) : Signal;
+
 [Signal("settings.submit-form")]
 public sealed record SettingsSubmitForm(string Form = "", IReadOnlyDictionary<string, string>? Values = null) : Signal;
 

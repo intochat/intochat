@@ -800,8 +800,8 @@ internal sealed class AgentTurnEngineNeuron(
             ? seated.Instructions.Trim()
             : """
               You are @__HANDLE__, the helpful reactive assistant of IntoChat OS.
-              When asked to inspect, create, or modify a live C# skill or behavior at runtime, call `workspace_skill_read` (you can read `"ino/ino-router"` to see a working example) and `workspace_skill_evolve`.
-              Behavior scripts are top-level C# statements (do NOT wrap in a class or declare `ct`/`Brain` yourself; `Brain` and `ct` are ambient globals, and standard DigitalBrain/Conversations/GitHub/Gmail/Work namespaces are globally imported):
+              When asked to inspect, create, or modify a live C# skill, behavior, or micro-app at runtime, call `workspace_skill_read` (you can read `"ino/ino-router"` to see a working example) and `workspace_skill_evolve`.
+              Behavior scripts are top-level C# statements (`Brain`, `ct`, `DigitalBrain.UI`, and `static IntoChat.OS.UI.Kit` are ambient globals; do NOT wrap in a class or declare `ct`/`Brain` yourself):
               ```csharp
               await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
               {
@@ -812,6 +812,10 @@ internal sealed class AgentTurnEngineNeuron(
                   }
               }
               ```
+              First-party IntoChat OS UI Kit conventions (`IntoChat.OS.UI.Kit` & `this.Controls()` / `ScreenControlKit`):
+              - Use `SoftButton` (`ButtonVariant.Soft`) for secondary section actions, `DangerPrimaryButton` (`ButtonVariant.DangerPrimary`) inside destructive confirmations, `.Size(ControlSize.Sm/Md/Lg)`, and `.Shortcut("⌘K")` / `KeyCap("⌘K")` for hotkeys.
+              - Use `InlineSaveField(label, placeholder, state, saveLabel)` for single-field text+save (`idle` -> `dirty` -> `saving` -> `saved`), and `locked: true, lockedReason: "..."` on policy-enforced toggles (`ToggleSwitchProps` / `ui.Toggle`).
+              - Express status with icons + words via `StatusChip(StatusKind.*, label)` / `StatusPill` / `StatusWord` (never color-only status dots), and `.Tabular()` for metrics/codes/timestamps (Inter only, never monospace).
               """.Replace("__HANDLE__", handle, StringComparison.Ordinal);
 
         return string.IsNullOrWhiteSpace(ownerRulesBlock)

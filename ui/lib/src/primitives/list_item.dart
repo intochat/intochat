@@ -117,8 +117,10 @@ final class UiListItem extends StatelessWidget {
             var style = BoxStyler()
                 .padding(
                   EdgeInsetsGeometryMix.symmetric(
-                    horizontal: 10,
-                    vertical: hasSubtitle ? 8 : 0,
+                    horizontal: tokens.controlPadXSm,
+                    vertical: hasSubtitle
+                        ? (tokens.rowHeight - 16).clamp(4.0, 12.0) / 2
+                        : 0,
                   ),
                 )
                 .borderRadius(

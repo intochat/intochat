@@ -10,6 +10,7 @@ namespace IntoChat.OS.Apps.Settings;
 [JsonSerializable(typeof(SettingsUnfriend))]
 [JsonSerializable(typeof(SettingsLookupHandle))]
 [JsonSerializable(typeof(SettingsSetFriendPermission))]
+[JsonSerializable(typeof(SettingsInlineSave))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class SettingsJson : JsonSerializerContext;
 

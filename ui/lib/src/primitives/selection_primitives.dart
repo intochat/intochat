@@ -657,6 +657,10 @@ final class UiMixSelectItem<T> {
   final String? detail;
 }
 
+/// Searchable combobox alias for [UiMixSelect], which provides inline search
+/// filtering backed by `NakedSelect<T>` + `Mix 2.5`.
+typedef UiMixCombobox<T> = UiMixSelect<T>;
+
 /// Figma select backed by `NakedSelect<T>` + `NakedSelectOption<T>` and Mix 2.5
 /// `BoxStyler`: a full-width 48 high box, radius 12, `inputBorder`, with a
 /// 3 px `focus` ring. A null [onChanged] disables it. Lists over eight items

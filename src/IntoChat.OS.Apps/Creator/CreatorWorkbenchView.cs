@@ -79,6 +79,12 @@ public static class CreatorWorkbenchView
             banners.Add(Banner("Runtime Error", behavior.LastError, tone: "error"));
         }
 
+        var uiKitViolations = CreatorBehaviorVerifier.InspectUiKitConventions(behavior.CSharpSource);
+        if (uiKitViolations.Length > 0)
+        {
+            banners.Add(Banner("UI Kit Guardrail", string.Join("\n", uiKitViolations), tone: "warn"));
+        }
+
         var toolbarRow = HStack(Space.Sm)[
             RenderSkillTabBar(state, behavior, parsedFeature.Scenarios.Count, controls),
             FlexSpacer(),
@@ -198,11 +204,14 @@ public static class CreatorWorkbenchView
 
     private static Node RenderBehaviorScriptPane(CreatorWorkspaceState state, CreatorBehaviorEntry behavior)
         => state.ShowScriptEditor
-            ? MultilineField(behavior.FileName, "// await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { ... }")
-                .Key("behavior-script-editor")
-                .NoLabel()
-                .Value(behavior.CSharpSource)
-                .SendsOnChange(new CreatorEditBehaviorScript(behavior.ScriptId))
+            ? VStack(Space.Xs)[
+                MutedText(CreatorBehaviorVerifier.UiKitAuthoringGuidance),
+                MultilineField(behavior.FileName, "// await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { ... }")
+                    .Key("behavior-script-editor")
+                    .NoLabel()
+                    .Value(behavior.CSharpSource)
+                    .SendsOnChange(new CreatorEditBehaviorScript(behavior.ScriptId))
+            ]
             : CodeBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 560);
 
     private static Node RenderFeatureSpecPane(
