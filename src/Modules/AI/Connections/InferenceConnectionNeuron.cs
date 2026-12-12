@@ -195,6 +195,49 @@ internal sealed class InferenceConnectionNeuron : ConnectionNeuron<InferenceConn
             response.Usage?.OutputTokenCount);
     }
 
+    public async IAsyncEnumerable<InferenceChatStreamUpdate> StreamChat(
+        InferenceChatRequest request,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.ModelId);
+        EnsureReady();
+
+        var token = await TryReadOptionalTokenAsync(ct).ConfigureAwait(true);
+        var client = CreateOpenAiClient(Snapshot.Endpoint, token).GetChatClient(request.ModelId).AsIChatClient();
+        var messages = MapMessages(request.Messages);
+        var options = new ChatOptions
+        {
+            ModelId = request.ModelId,
+            MaxOutputTokens = request.MaxOutputTokens,
+            Temperature = request.Temperature,
+        };
+        if (request.Tools is { Length: > 0 })
+        {
+            options.Tools = [.. request.Tools.Select(BuildSchemaOnlyTool)];
+        }
+
+        await foreach (var update in client.GetStreamingResponseAsync(messages, options, ct).ConfigureAwait(true))
+        {
+            var calls = update.Contents
+                .OfType<FunctionCallContent>()
+                .Select(static fc => new InferenceChatToolCall(
+                    fc.CallId,
+                    fc.Name,
+                    fc.Arguments is null ? "{}" : JsonSerializer.Serialize(fc.Arguments)))
+                .ToArray();
+            var usage = update.Contents.OfType<UsageContent>().FirstOrDefault()?.Details;
+            if (!string.IsNullOrEmpty(update.Text) || calls.Length > 0 || usage is not null)
+            {
+                yield return new InferenceChatStreamUpdate(
+                    string.IsNullOrEmpty(update.Text) ? null : update.Text,
+                    calls.Length > 0 ? calls : null,
+                    usage?.InputTokenCount,
+                    usage?.OutputTokenCount);
+            }
+        }
+    }
+
     public async Task<float[][]> GenerateEmbeddings(string modelId, string[] inputs, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelId);

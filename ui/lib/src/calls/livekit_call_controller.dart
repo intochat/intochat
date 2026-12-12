@@ -992,13 +992,42 @@ class LiveKitCallController extends ChangeNotifier
     });
   }
 
-  /// Publishes an `interrupt` control payload on `ino.call.control`.
+  /// Publishes an `interrupt` control payload on `ino.call.control`, briefly flushes WebRTC playout,
+  /// and automatically re-enables remote audio playout so subsequent replies are never left muted.
   @override
   Future<void> sendInterrupt() async {
     if (_disposed) return;
     _inoState = 'listening';
-    unawaited(_setInoPlayoutEnabled(false));
+    _remoteAudioLevel = 0.0;
+    _markActiveInoCaptionInterrupted();
+    _activeTools.removeWhere((t) => t.status == 'running');
+    _safeNotify();
+    unawaited(_flushAndRestoreInoPlayout());
     await _publishControlPayload(const <String, dynamic>{'type': 'interrupt'});
+  }
+
+  void _markActiveInoCaptionInterrupted() {
+    for (var i = _captions.length - 1; i >= 0; i--) {
+      final entry = _captions[i];
+      if (entry.speaker == 'Ino' && !entry.isFinal) {
+        final nextText = entry.text.endsWith('—') ? entry.text : '${entry.text}—';
+        _captions[i] = CallCaptionEntry(
+          turnId: entry.turnId,
+          speaker: entry.speaker,
+          text: nextText,
+          isFinal: true,
+        );
+        break;
+      }
+    }
+  }
+
+  Future<void> _flushAndRestoreInoPlayout() async {
+    await _setInoPlayoutEnabled(false);
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+    if (!_disposed && !_speakerMuted) {
+      await _setInoPlayoutEnabled(true);
+    }
   }
 
   Future<void> _setInoPlayoutEnabled(bool enabled) async {

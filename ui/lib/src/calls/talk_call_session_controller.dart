@@ -262,9 +262,13 @@ class TalkCallSessionController extends ChangeNotifier
         if (state != TalkPhase.speaking) {
           _remoteAudioLevel = 0.0;
         }
+        if (state == TalkPhase.listening) {
+          _finalizeActiveReplyCaption(interrupted: false);
+        }
         _safeNotify();
       case TalkHeardEvent(:final text):
         final trimmed = text.trim();
+        _finalizeActiveReplyCaption(interrupted: false);
         _replyBuffer = '';
         _activeReplyTurnId = null;
         _activeTools.clear();
@@ -308,6 +312,7 @@ class TalkCallSessionController extends ChangeNotifier
         out.flush();
         _phase = TalkPhase.listening;
         _remoteAudioLevel = 0.0;
+        _finalizeActiveReplyCaption(interrupted: true);
         _activeTools.removeWhere((t) => t.status == 'running');
         _safeNotify();
       case TalkErrorEvent(:final message):
@@ -396,12 +401,37 @@ class TalkCallSessionController extends ChangeNotifier
   @override
   Future<void> summonIno() async {}
 
+  void _finalizeActiveReplyCaption({required bool interrupted}) {
+    final turnId = _activeReplyTurnId;
+    if (turnId == null) return;
+    final idx = _captions.indexWhere((c) => c.turnId == turnId);
+    if (idx >= 0) {
+      final existing = _captions[idx];
+      if (!existing.isFinal) {
+        final nextText = interrupted && !existing.text.endsWith('—')
+            ? '${existing.text}—'
+            : existing.text;
+        _captions[idx] = CallCaptionEntry(
+          turnId: existing.turnId,
+          speaker: existing.speaker,
+          text: nextText,
+          isFinal: true,
+        );
+      }
+    }
+    _replyBuffer = '';
+    _activeReplyTurnId = null;
+  }
+
   @override
   Future<void> sendInterrupt() async {
     if (_disposed) return;
+    _socket?.interrupt();
     out.flush();
     _phase = TalkPhase.listening;
     _remoteAudioLevel = 0.0;
+    _finalizeActiveReplyCaption(interrupted: true);
+    _activeTools.removeWhere((t) => t.status == 'running');
     _safeNotify();
   }
 

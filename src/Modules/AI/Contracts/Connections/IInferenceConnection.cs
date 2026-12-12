@@ -105,6 +105,9 @@ public interface IInferenceConnection : IConnection
     [CallTimeout(120_000)]
     Task<InferenceChatReply> CompleteChat(InferenceChatRequest request, CancellationToken ct = default);
 
+    [CallTimeout(120_000)]
+    IAsyncEnumerable<InferenceChatStreamUpdate> StreamChat(InferenceChatRequest request, CancellationToken ct = default);
+
     [CallTimeout(60_000)]
     Task<float[][]> GenerateEmbeddings(string modelId, string[] inputs, CancellationToken ct = default);
 
@@ -147,5 +150,12 @@ public sealed record InferenceChatToolCall(
 public sealed record InferenceChatReply(
     [property: Id(0)] string Text,
     [property: Id(1)] InferenceChatToolCall[] ToolCalls,
+    [property: Id(2)] long? InputTokens = null,
+    [property: Id(3)] long? OutputTokens = null);
+
+[GenerateSerializer, Alias("ai.inference-node-chat-delta")]
+public sealed record InferenceChatStreamUpdate(
+    [property: Id(0)] string? TextDelta = null,
+    [property: Id(1)] InferenceChatToolCall[]? ToolCalls = null,
     [property: Id(2)] long? InputTokens = null,
     [property: Id(3)] long? OutputTokens = null);

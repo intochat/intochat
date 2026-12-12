@@ -442,8 +442,15 @@ void main() {
         );
         await tester.pump();
 
-        // 1:1 call while speaking: natural voice barge-in handles interruption, so neither Ask Ino nor Interrupt button is shown.
+        // 1:1 call while speaking: Interrupt button and tap-to-interrupt orb are exposed, while Ask Ino is hidden.
         expect(find.byKey(const ValueKey('ask-ino-button')), findsNothing);
+        final interruptBtn = find.byKey(const ValueKey('interrupt-ino-button'));
+        expect(interruptBtn, findsOneWidget);
+        await tester.ensureVisible(interruptBtn);
+        await tester.tap(interruptBtn);
+        await tester.pump();
+        expect(session.interruptCalls, 1);
+        expect(session.inoPhase, CallAgentPhase.listening);
         expect(
           find.byKey(const ValueKey('interrupt-ino-button')),
           findsNothing,
@@ -456,7 +463,12 @@ void main() {
         );
 
         // Toggle transcript rail open and verify zero overflow.
-        await tester.tap(find.byKey(const ValueKey('call-transcript-toggle')));
+        final transcriptToggle = find.byKey(
+          const ValueKey('call-transcript-toggle'),
+        );
+        await tester.ensureVisible(transcriptToggle);
+        await tester.pump();
+        await tester.tap(transcriptToggle);
         await tester.pump();
         expect(
           find.byKey(const ValueKey('call-transcript-rail')),
@@ -592,10 +604,18 @@ void main() {
     expect(controller.activeTools.single.label, 'Checked memory');
     expect(out.pushed.length, 1);
 
-    // Interrupt and speaker mute flush output.
+    // Interrupt sends wire interrupt frame, marks active caption final with em-dash, and flushes output.
+    final outboundBeforeInterrupt = channel.outbound.length;
     await controller.sendInterrupt();
     expect(controller.inoPhase, CallAgentPhase.listening);
     expect(out.flushCount, 1);
+    expect(channel.outbound.length, outboundBeforeInterrupt + 1);
+    expect(
+      jsonDecode(channel.outbound.last as String),
+      {'type': 'interrupt'},
+    );
+    expect(controller.captions.last.isFinal, isTrue);
+    expect(controller.captions.last.text, 'Hi there!—');
 
     await controller.toggleSpeakerMute();
     expect(controller.isSpeakerMuted, isTrue);

@@ -112,7 +112,7 @@ internal sealed class GeminiLiveRealtimeClient : IRealtimeClient
     }
 }
 
-internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
+internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession, IInterruptibleRealtimeSession
 {
     private const int MaxServerFrameBytes = 4 * 1024 * 1024;
 
@@ -203,18 +203,31 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
 
 #pragma warning disable OPENAI002 // OpenAI.Realtime cancel command forwarded by TalkEndpoint on tap-to-interrupt.
             case RealtimeClientMessage { RawRepresentation: OpenAI.Realtime.RealtimeClientCommandResponseCancel }:
-                try
-                {
-                    await SendJsonAsync(BuildInterruptJson(), cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception error) when (error is WebSocketException or ObjectDisposedException or OperationCanceledException)
-                {
-                    _logger.LogSwallowed(error, "sending upstream interrupt frame to Gemini Live");
-                }
-                _output.Writer.TryWrite(new RealtimeServerMessage { Type = VoiceRealtimeMessageTypes.Interrupted });
+                await InterruptAndTruncateAsync(interruptedItemId: null, playedAudioMs: 0, cancellationToken).ConfigureAwait(false);
                 return;
 #pragma warning restore OPENAI002
         }
+    }
+
+    public async Task InterruptAndTruncateAsync(string? interruptedItemId, int playedAudioMs, CancellationToken ct)
+    {
+        _ = interruptedItemId;
+        _ = playedAudioMs;
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await SendJsonAsync(BuildInterruptJson(), ct).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is WebSocketException or ObjectDisposedException or OperationCanceledException)
+        {
+            _logger.LogSwallowed(error, "sending upstream interrupt frame to Gemini Live");
+        }
+
+        _output.Writer.TryWrite(new RealtimeServerMessage { Type = VoiceRealtimeMessageTypes.Interrupted });
     }
 
     public async IAsyncEnumerable<RealtimeServerMessage> GetStreamingResponseAsync(

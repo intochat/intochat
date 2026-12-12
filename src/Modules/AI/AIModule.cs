@@ -146,6 +146,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<CallArchiveSync>();
         services.AddHealthChecks().AddCheck<LiveKitHealthCheck>("livekit", tags: ["ready"]);
         services.TryAddSingleton<Conversations.IConversationMigrationService, Conversations.ConversationMigrationService>();
+        services.TryAddSingleton<IntoChat.OS.Modules.Flutter.Conversations.IConversationTurnRouter, Conversations.DirectConversationTurnRouter>();
     }
 
     // The calling brain's model list for the shell's model picker; never endpoints or secrets. The

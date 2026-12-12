@@ -367,7 +367,8 @@ internal sealed class InoLiveKitSessionHost(
                     Unavailable: "The assistant is not in this call.")
                 : await voiceClients.Talk(hostBrain.Value, parsedConv, ct).ConfigureAwait(false);
             var inputRate = talk.InputRate;
-            var floor = new CallFloor();
+            var locale = await VoiceLocalePolicy.ResolveForBrainAsync(neuronProxies, hostBrain, logger, ct).ConfigureAwait(false);
+            var floor = new ConversationFloor(clock);
             TalkToolDispatcher? tools = null;
             RealtimeVoiceTurnEngine? turnEngine = null;
             answerReason = talk.Unavailable;
@@ -446,9 +447,15 @@ internal sealed class InoLiveKitSessionHost(
                         .BuildVoiceToolsAsync(neuronProxies, hostBrain, convKey, surface, edge, logger, ct)
                         .ConfigureAwait(false);
                     var instructions = await VoiceContextAssembler
-                        .BuildInstructionsAsync(neuronProxies, hostBrain, conversationSlot, AgentDisplayName, call.IsSoloOwnerCall, logger, ct)
+                        .BuildInstructionsAsync(neuronProxies, hostBrain, conversationSlot, AgentDisplayName, call.IsSoloOwnerCall, logger, ct, locale)
                         .ConfigureAwait(false);
-                    var sessionOptions = TalkEndpoint.BuildSessionOptions(talk, resolvedVoice, instructions, curatedTools);
+                    var sessionOptions = TalkEndpoint.BuildSessionOptions(
+                        talk,
+                        resolvedVoice,
+                        instructions,
+                        curatedTools,
+                        enableInputTranscription: false,
+                        speechLanguage: locale.IsoCode);
 
                     realtimeSession = await realtimeClient.CreateSessionAsync(sessionOptions, ct).ConfigureAwait(false);
                     var answerer = realtimeSession;
@@ -477,7 +484,8 @@ internal sealed class InoLiveKitSessionHost(
                         callRecord,
                         clock,
                         logger,
-                        lastUtterance: () => Volatile.Read(ref lastFinalUtterance));
+                        lastUtterance: () => Volatile.Read(ref lastFinalUtterance),
+                        floor: floor);
                 }
             }
 
@@ -498,23 +506,21 @@ internal sealed class InoLiveKitSessionHost(
                 if (cmd.Kind == CallControlCommandKind.Interrupt)
                 {
                     cascadedResponder?.Interrupt();
-                    turnEngine?.Interrupt();
-                    if (realtimeSession is not null)
-                    {
-                        _ = RealtimeVoiceTurnEngine.SendCancelSafeAsync(realtimeSession, logger, ct);
-                    }
+                    _ = turnEngine is not null
+                        ? turnEngine.InterruptAndNotifyAsync(ct)
+                        : eventSink.PublishStateAsync("listening", ct);
                 }
                 else if (cmd.Kind == CallControlCommandKind.PushToAsk)
                 {
-                    floor.Ask(cmd.Active);
+                    floor.Ask(cmd.Active, out var interrupted);
                     if (cmd.Active)
                     {
                         cascadedResponder?.Interrupt();
                         audioBridge?.ClearQueue();
                         tools?.CancelActive();
-                        if (realtimeSession is not null)
+                        if (turnEngine is not null && interrupted is not null)
                         {
-                            _ = RealtimeVoiceTurnEngine.SendCancelSafeAsync(realtimeSession, logger, ct);
+                            _ = turnEngine.InterruptAndNotifyAsync(ct);
                         }
                     }
                     else if (realtimeSession is not null && call.Audience is CallAudience.SoloOwner)
@@ -550,6 +556,7 @@ internal sealed class InoLiveKitSessionHost(
                                 voiceClients,
                                 callRecord,
                                 logger,
+                                speechLanguage: locale.IsoCode,
                                 onUtteranceAsync: async (utterance, token) =>
                                 {
                                     // Every human track is transcribed, whether or not the assistant is
@@ -568,12 +575,18 @@ internal sealed class InoLiveKitSessionHost(
                                         token).ConfigureAwait(false);
                                     if (!utterance.IsFinal)
                                     {
-                                        // Interim speech detected while cascaded responder is speaking -> barge-in immediately!
+                                        // Local track energy + interim speech detected while Ino is speaking:
+                                        // immediately barge in on BOTH cascaded TTS and Realtime S2S (in solo calls)!
                                         if (cascadedResponder is { IsSpeaking: true })
                                         {
                                             cascadedResponder.Interrupt();
                                             await eventSink.PublishStateAsync("listening", token).ConfigureAwait(false);
                                         }
+                                        else if (turnEngine is { IsSpeaking: true } && call.Audience is CallAudience.SoloOwner)
+                                        {
+                                            await turnEngine.InterruptAndNotifyAsync(token).ConfigureAwait(false);
+                                        }
+
                                         return;
                                     }
 
@@ -712,7 +725,13 @@ internal sealed class InoLiveKitSessionHost(
 
                 if (turnEngine is not null && realtimeSession is not null && call.IsSoloOwnerCall && !talk.RecordsItself)
                 {
-                    _ = RealtimeVoiceTurnEngine.SendCreateResponseSafeAsync(realtimeSession, logger, ct);
+                    // Send an explicit language-pinned greeting prompt rather than an empty-buffer response.create
+                    // so mic unmuting noise/clicks never cause the model to hallucinate Spanish or Finnish!
+                    _ = RealtimeVoiceTurnEngine.SendUserPromptAndCreateResponseSafeAsync(
+                        realtimeSession,
+                        locale.BuildInitialGreetingPrompt(),
+                        logger,
+                        ct);
                 }
 
                 if (turnEngine is not null)

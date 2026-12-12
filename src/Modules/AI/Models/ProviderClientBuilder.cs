@@ -437,12 +437,13 @@ internal sealed class ProviderClientBuilder
         return (new OpenAIClient(new ApiKeyCredential(openAiKey), options), card.Id.Value, null);
     }
 
-    private async Task<(OpenAIRealtimeClient? Client, string? Error)> CreateCloudRealtimeClientAsync(
+    private async Task<(IRealtimeClient? Client, string? Error)> CreateCloudRealtimeClientAsync(
         string brain,
         ModelCard card,
         CancellationToken ct)
     {
 #pragma warning disable OPENAI001, OPENAI002 // OpenAI.Realtime client construction for OpenAI and Azure AI Foundry.
+        var sessionLogger = _loggerFactory.CreateLogger<Voice.NativeOpenAiRealtimeSession>();
         if (card.Provider == AiProvider.AzureFoundry)
         {
             try
@@ -461,7 +462,7 @@ internal sealed class ProviderClientBuilder
                 // rather than running ClientPipeline AuthenticationPolicy middlewares, so materialize a fresh Entra bearer token per session.
                 var bearerOrKey = apiKey ?? await _foundryFactory.AcquireRealtimeBearerTokenAsync(ct).ConfigureAwait(false);
                 var rawClient = new RealtimeClient(new ApiKeyCredential(bearerOrKey), realtimeOptions);
-                return (new OpenAIRealtimeClient(rawClient, AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value)), null);
+                return (new Voice.NativeOpenAiRealtimeClient(rawClient, AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value), sessionLogger), null);
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException)
             {
@@ -494,10 +495,10 @@ internal sealed class ProviderClientBuilder
                 Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(customUri),
             };
             var rawClient = new RealtimeClient(new ApiKeyCredential(openAiKey), realtimeOptions);
-            return (new OpenAIRealtimeClient(rawClient, card.Id.Value), null);
+            return (new Voice.NativeOpenAiRealtimeClient(rawClient, card.Id.Value, sessionLogger), null);
         }
 
-        return (new OpenAIRealtimeClient(openAiKey, card.Id.Value), null);
+        return (new Voice.NativeOpenAiRealtimeClient(openAiKey, card.Id.Value, sessionLogger), null);
 #pragma warning restore OPENAI001, OPENAI002
     }
 

@@ -31,11 +31,13 @@ internal sealed class CascadedTalkWebSocketBridge(
     string? voicePersona,
     TimeProvider clock,
     ILogger logger,
-    CallRecordRecorder? recordRecorder = null)
+    CallRecordRecorder? recordRecorder = null,
+    VoiceLocalePolicy? locale = null)
 {
     private const int InputSampleRate = TalkEndpoint.ClientInputRate;
     private static readonly TimeSpan SilenceTimeout = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan BargeInDuration = TimeSpan.FromMilliseconds(280);
+    private static readonly TimeSpan BargeInDuration = TimeSpan.FromMilliseconds(220);
+    private readonly VoiceLocalePolicy _locale = locale ?? VoiceLocalePolicy.DefaultEnglish;
 
     public async Task RunAsync(CancellationToken sessionLimitCt)
     {
@@ -159,7 +161,8 @@ internal sealed class CascadedTalkWebSocketBridge(
         try
         {
             using var wavStream = new MemoryStream(Pcm16.Wav(pcmSegment.Span, InputSampleRate), writable: false);
-            var speech = await hear.GetTextAsync(wavStream, options: null, ct).ConfigureAwait(false);
+            var sttOptions = new SpeechToTextOptions { SpeechLanguage = _locale.IsoCode };
+            var speech = await hear.GetTextAsync(wavStream, sttOptions, ct).ConfigureAwait(false);
             heard = speech.Text?.Trim();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

@@ -238,11 +238,101 @@ internal sealed class InferenceConnectionClients(
             ChatOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            var response = await GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
-            foreach (var msg in response.Messages)
+            ArgumentNullException.ThrowIfNull(messages);
+            var req = BuildTurnRequest(messages, modelId, options);
+            using var _ = edge is { Current: null } ? edge.Enter(edge.Module(AIModule.ModuleName, brain)) : null;
+
+            await foreach (var delta in connection.StreamChat(req, cancellationToken).ConfigureAwait(false))
             {
-                yield return new ChatResponseUpdate(msg.Role, msg.Contents) { ModelId = response.ModelId };
+                var contents = new List<AIContent>();
+                if (!string.IsNullOrEmpty(delta.TextDelta))
+                {
+                    contents.Add(new TextContent(delta.TextDelta));
+                }
+
+                if (delta.ToolCalls is { Length: > 0 } calls)
+                {
+                    foreach (var tc in calls)
+                    {
+                        Dictionary<string, object?>? args = null;
+                        if (!string.IsNullOrWhiteSpace(tc.ArgumentsJson))
+                        {
+                            try { args = JsonSerializer.Deserialize<Dictionary<string, object?>>(tc.ArgumentsJson); }
+                            catch (JsonException) { args = null; }
+                        }
+                        contents.Add(new FunctionCallContent(tc.CallId, tc.Name, args));
+                    }
+                }
+
+                if (delta.InputTokens is not null || delta.OutputTokens is not null)
+                {
+                    contents.Add(new UsageContent(new UsageDetails
+                    {
+                        InputTokenCount = delta.InputTokens,
+                        OutputTokenCount = delta.OutputTokens,
+                    }));
+                }
+
+                if (contents.Count > 0)
+                {
+                    yield return new ChatResponseUpdate(ChatRole.Assistant, contents) { ModelId = modelId };
+                }
             }
+        }
+
+        private static InferenceChatRequest BuildTurnRequest(
+            IEnumerable<ChatMessage> messages,
+            string fallbackModelId,
+            ChatOptions? options)
+        {
+            var turnMessages = new List<InferenceChatTurnMessage>();
+            foreach (var msg in messages)
+            {
+                var fcs = msg.Contents.OfType<FunctionCallContent>().ToArray();
+                var frs = msg.Contents.OfType<FunctionResultContent>().ToArray();
+                if (fcs.Length > 0)
+                {
+                    foreach (var fc in fcs)
+                    {
+                        turnMessages.Add(new InferenceChatTurnMessage(
+                            "assistant",
+                            msg.Text ?? string.Empty,
+                            fc.CallId,
+                            fc.Name,
+                            fc.Arguments is null ? "{}" : JsonSerializer.Serialize(fc.Arguments)));
+                    }
+                }
+                else if (frs.Length > 0)
+                {
+                    foreach (var fr in frs)
+                    {
+                        turnMessages.Add(new InferenceChatTurnMessage(
+                            "tool",
+                            fr.Result?.ToString() ?? string.Empty,
+                            fr.CallId));
+                    }
+                }
+                else
+                {
+                    turnMessages.Add(new InferenceChatTurnMessage(msg.Role.Value, msg.Text ?? string.Empty));
+                }
+            }
+
+            InferenceChatToolSpec[]? toolSpecs = null;
+            if (options?.Tools is { Count: > 0 } tools)
+            {
+                toolSpecs = tools
+                    .OfType<AIFunctionDeclaration>()
+                    .Select(static f => new InferenceChatToolSpec(f.Name, f.Description, f.JsonSchema.GetRawText()))
+                    .ToArray();
+            }
+
+            return new InferenceChatRequest(
+                options?.ModelId ?? fallbackModelId,
+                [.. turnMessages],
+                toolSpecs,
+                options?.MaxOutputTokens,
+                options?.Temperature);
         }
 
         public object? GetService(Type serviceType, object? serviceKey = null)

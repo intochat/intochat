@@ -113,6 +113,7 @@ internal static class TalkEndpoint
         var convKey = IConversation.KeyOf(conversationId);
         var conversation = brain.Get<IConversation>(new NeuronId(caller.Brain, IConversation.Type, convKey));
         var voicePersona = await VoiceSettings.ReadVoicePersonaAsync(brain, caller.Brain, ct, logger).ConfigureAwait(false);
+        var locale = await Calls.Domain.VoiceLocalePolicy.ResolveForBrainAsync(brain, caller.Brain, logger, ct).ConfigureAwait(false);
         var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
         var recorder = http.RequestServices.GetService<Calls.Application.CallRecordRecorder>();
 
@@ -135,7 +136,8 @@ internal static class TalkEndpoint
                 voicePersona,
                 clock,
                 logger,
-                recorder);
+                recorder,
+                locale);
             await cascadedBridge.RunAsync(sessionLimitCts.Token).ConfigureAwait(false);
             return;
         }
@@ -145,12 +147,18 @@ internal static class TalkEndpoint
         var edge = http.RequestServices.GetService<EdgeAuthority>();
         var instructions = talk.RecordsItself
             ? null
-            : await VoiceContextAssembler.BuildInstructionsAsync(brain, caller.Brain, conversation, "Assistant", isSoloOwnerCall: true, logger, ct).ConfigureAwait(false);
+            : await VoiceContextAssembler.BuildInstructionsAsync(brain, caller.Brain, conversation, "Assistant", isSoloOwnerCall: true, logger, ct, locale).ConfigureAwait(false);
         var curatedTools = talk.RecordsItself
             ? null
             : await VoiceContextAssembler.BuildVoiceToolsAsync(brain, caller.Brain, convKey, surface, edge, logger, ct).ConfigureAwait(false);
 
-        var sessionOptions = BuildSessionOptions(talk, voicePersona, instructions, curatedTools, enableInputTranscription: !talk.RecordsItself);
+        var sessionOptions = BuildSessionOptions(
+            talk,
+            voicePersona,
+            instructions,
+            curatedTools,
+            enableInputTranscription: !talk.RecordsItself,
+            speechLanguage: locale.IsoCode);
         using var transport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), sessionLimitCts.Token, logger);
 
         IRealtimeClientSession session;
@@ -177,7 +185,8 @@ internal static class TalkEndpoint
         string? voicePersona,
         string? instructions,
         IReadOnlyList<AITool>? curatedTools,
-        bool enableInputTranscription = false)
+        bool enableInputTranscription = false,
+        string? speechLanguage = null)
         => new()
         {
             Model = talk.Model is { Value.Length: > 0 } m
@@ -189,9 +198,15 @@ internal static class TalkEndpoint
             VoiceActivityDetection = new VoiceActivityDetectionOptions { Enabled = true, AllowInterruption = true },
             // LiveKit transcribes every track via ParticipantSpeechTranscriber (enableInputTranscription: false).
             // Standalone /ai/talk WebSocket has no separate Hear STT loop in native S2S mode, so enable input transcription
-            // to guarantee user speech is transcribed and persisted into call memory.
+            // with explicit SpeechLanguage ("en" default) so Whisper never drifts into Spanish or Finnish on noise bursts.
             TranscriptionOptions = enableInputTranscription
-                ? new TranscriptionOptions { ModelId = "gpt-4o-mini-transcribe" }
+                ? new TranscriptionOptions
+                {
+                    ModelId = "gpt-4o-mini-transcribe",
+                    SpeechLanguage = string.IsNullOrWhiteSpace(speechLanguage)
+                        ? Calls.Domain.VoiceLocalePolicy.DefaultEnglish.IsoCode
+                        : speechLanguage,
+                }
                 : null,
             Instructions = instructions,
             Tools = curatedTools is null ? null : [.. curatedTools],

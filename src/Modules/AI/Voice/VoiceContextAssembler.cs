@@ -4,6 +4,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Modules.AI.Agents.Tools;
+using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Behaviors;
@@ -14,7 +15,7 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.AI.Voice;
 
 /// <summary>
-/// Single authority for assembling voice &amp; call instructions, owner memory/rules, and direct
+/// Single authority for assembling voice &amp; call instructions, owner memory/rules, language policy, and direct
 /// <see cref="AgentTools"/> (<see cref="NeuronSurface"/>) so native Speech-to-Speech sessions
 /// share the same brain context and contract tools as <see cref="AgentTurnEngineNeuron"/>.
 /// </summary>
@@ -34,13 +35,15 @@ internal static class VoiceContextAssembler
         string agentDisplayName,
         bool isSoloOwnerCall,
         ILogger logger,
-        CancellationToken ct)
+        CancellationToken ct,
+        VoiceLocalePolicy? localeOverride = null)
     {
+        var locale = localeOverride ?? await VoiceLocalePolicy.ResolveForBrainAsync(neurons, hostBrain, logger, ct).ConfigureAwait(false);
         var sb = new StringBuilder(TalkEndpoint.DefaultPersona);
-        sb.AppendLine();
+        sb.AppendLine().AppendLine(locale.BuildSystemDirective());
         if (isSoloOwnerCall)
         {
-            sb.Append("When the call begins, greet the user briefly in one natural sentence.");
+            sb.Append($"When greeted at call start, welcome the user briefly in {locale.DisplayLanguage} in one natural sentence.");
         }
         else
         {
@@ -56,7 +59,7 @@ internal static class VoiceContextAssembler
                 sb.AppendLine().AppendLine().AppendLine("Recent conversation context:");
                 foreach (var entry in recent)
                 {
-                    sb.Append(entry.By is Participant.Human ? "User" : "Assistant")
+                    sb.Append(entry.By is IntoChat.OS.Modules.Flutter.Conversations.Participant.Human ? "User" : "Assistant")
                         .Append(": ")
                         .AppendLine(entry.Text);
                 }

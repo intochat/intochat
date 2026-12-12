@@ -1,4 +1,4 @@
-#pragma warning disable MEAI001 // Unit tests for MEAI speech and realtime voice client resolution.
+#pragma warning disable MEAI001, OPENAI002 // Unit tests for MEAI speech and realtime voice client resolution.
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Collections.Immutable;
@@ -125,7 +125,8 @@ public sealed class VoiceClientsFacts
 
         Assert.Null(talk.Unavailable);
         Assert.NotNull(talk.Client);
-        Assert.IsType<OpenAIRealtimeClient>(talk.Client!.GetService<OpenAIRealtimeClient>());
+        Assert.IsType<NativeOpenAiRealtimeClient>(talk.Client!.GetService<NativeOpenAiRealtimeClient>());
+        Assert.NotNull(talk.Client!.GetService<OpenAI.Realtime.RealtimeClient>());
         Assert.False(talk.RecordsItself);
         Assert.Equal(KnownModels.GptRealtime.Id, talk.Model);
         Assert.Equal(24_000, talk.InputRate);
@@ -206,7 +207,8 @@ public sealed class VoiceClientsFacts
         Assert.Equal(KnownModels.FoundryGptRealtime.Id, talk.Model);
         Assert.False(talk.RecordsItself);
         Assert.Equal(24_000, talk.InputRate);
-        Assert.IsType<OpenAIRealtimeClient>(talk.Client!.GetService<OpenAIRealtimeClient>());
+        Assert.IsType<NativeOpenAiRealtimeClient>(talk.Client!.GetService<NativeOpenAiRealtimeClient>());
+        Assert.NotNull(talk.Client!.GetService<OpenAI.Realtime.RealtimeClient>());
     }
 
     [Fact]

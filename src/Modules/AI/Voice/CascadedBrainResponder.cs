@@ -169,6 +169,7 @@ internal sealed class CascadedBrainResponder(
                 }
             }, ct);
 
+            var emittedFirstChunk = false;
             try
             {
                 await foreach (var update in chat.GetStreamingResponseAsync(messages, options: null, ct).ConfigureAwait(false))
@@ -197,8 +198,9 @@ internal sealed class CascadedBrainResponder(
                             ct).ConfigureAwait(false);
                     }
 
-                    foreach (var sentence in SentenceChunker.Complete(pending))
+                    foreach (var sentence in SentenceChunker.Complete(pending, allowFirstClauseSplit: !emittedFirstChunk))
                     {
+                        emittedFirstChunk = true;
                         await sentences.Writer.WriteAsync(sentence, ct).ConfigureAwait(false);
                     }
                 }
