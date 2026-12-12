@@ -5,12 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../primitives/button.dart';
-import '../primitives/icon_button.dart';
-import '../theme/ui_colors.dart';
-import '../theme/ui_shadows.dart';
-import '../theme/ui_theme.dart';
-import '../theme/ui_tokens.dart';
+import '../primitives/actions/button.dart';
+import '../primitives/actions/icon_button.dart';
+import '../theme/colors/ui_colors.dart';
+import '../theme/tokens/ui_shadows.dart';
+import '../theme/mix/ui_theme.dart';
+import '../theme/tokens/ui_tokens.dart';
 import 'friendly_error_formatter.dart';
 
 /// Bounded, overflow-proof Warm Ink & Paper error banner (`DESIGN.md §14.7`).

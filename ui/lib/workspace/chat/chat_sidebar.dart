@@ -5,11 +5,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/design/patterns/session_patterns.dart';
 import '../../src/design/patterns/ui_avatar.dart';
-import '../../src/primitives/field.dart';
-import '../../src/primitives/icon_button.dart';
-import '../../src/theme/ui_colors.dart';
-import '../../src/theme/ui_theme.dart';
-import '../../src/theme/ui_tokens.dart';
+import '../../src/primitives/primitives.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
 import '../friends/friends_client.dart';
 import 'chat_workspace_client.dart';
 import 'chat_workspace_controller.dart';

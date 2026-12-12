@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/scene_palette.dart';
-import '../theme/ui_colors.dart';
+import '../theme/icons/scene_palette.dart';
+import '../theme/colors/ui_colors.dart';
 import 'brain_viz_models.dart';
 
 /// Theme-aware color palette for the 3D Whole-Brain Observatory.

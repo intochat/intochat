@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:intochat_os_flutter_shell/desktop/guest_status_pill.dart';
-import 'package:intochat_os_flutter_shell/desktop/live_desktop_shell.dart';
-import 'package:intochat_os_flutter_shell/desktop/os_bar.dart';
+import 'package:intochat_os_flutter_shell/desktop/guest/guest_status_pill.dart';
+import 'package:intochat_os_flutter_shell/desktop/shell/live_desktop_shell.dart';
+import 'package:intochat_os_flutter_shell/desktop/bar/os_bar.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 

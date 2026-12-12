@@ -5,7 +5,7 @@ library;
 
 export 'controls.dart';
 export 'conversation_patterns.dart';
-export 'prompt_dock.dart';
+export 'prompt_dock_surface.dart';
 export 'session_patterns.dart';
 export 'settings_patterns.dart';
 export 'ui_avatar.dart';

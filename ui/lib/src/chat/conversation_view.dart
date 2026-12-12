@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import '../design/prompt_dock.dart';
-import '../design/split_stage_canvas.dart';
-import '../design/voice_huddle_strip.dart';
+import '../design/stage/prompt_dock.dart';
+import '../design/stage/split_stage_canvas.dart';
+import '../design/stage/voice_huddle_strip.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -13,21 +13,20 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../core/friendly_error_banner.dart';
 import '../core/friendly_error_formatter.dart';
 import '../core/mention_parser.dart';
-import '../primitives/display_primitives.dart';
+import '../primitives/primitives.dart';
 import '../design/keys.dart';
-import '../primitives/button.dart';
 import '../composition/shell_activation.dart';
-import '../theme/ui_colors.dart';
-import '../theme/ui_theme.dart';
-import '../theme/ui_tokens.dart';
-import '../nodes/action_nodes.dart';
-import '../nodes/feedback_nodes.dart';
+import '../theme/colors/ui_colors.dart';
+import '../theme/mix/ui_theme.dart';
+import '../theme/tokens/ui_tokens.dart';
+import '../nodes/actions/button_nodes.dart';
+import '../nodes/feedback/empty_and_error_nodes.dart';
 
-import '../nodes/node_common.dart';
+import '../nodes/core/node_common.dart';
 import '../nodes/node_context.dart';
-import '../nodes/node_renderer.dart';
-import '../theme/brand_visuals.dart';
-import '../theme/wire_node_values.dart';
+import '../nodes/core/node_renderer.dart';
+import '../theme/icons/brand_visuals.dart';
+import '../wire/wire.dart';
 import '../calls/call_api.dart';
 import '../calls/call_overlay_shell.dart';
 import '../widgets/voice/ui_voice_input.dart';

@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../theme/ui_colors.dart';
-import '../theme/ui_theme.dart';
-import '../theme/ui_tokens.dart';
-import '../theme/brand_visuals.dart';
-import '../theme/wire_node_values.dart';
-export '../theme/wire_node_values.dart'
+import '../theme/colors/ui_colors.dart';
+import '../theme/mix/ui_theme.dart';
+import '../theme/tokens/ui_tokens.dart';
+import '../theme/icons/brand_visuals.dart';
+import '../wire/wire.dart';
+export '../wire/wire.dart'
     show isApiKeyModelNote, resolveKeyedProviderId;
 
 enum _AbilityFilter {

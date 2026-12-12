@@ -3,13 +3,12 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../../primitives/display_primitives.dart';
-import '../../primitives/icon_button.dart';
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_shadows.dart';
-import '../../theme/ui_theme.dart';
-import '../../theme/ui_tokens.dart';
-import '../../theme/wire_node_values.dart' show UiNodeTone;
+import '../../primitives/primitives.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_shadows.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../wire/wire.dart' show UiNodeTone;
 
 /// Compact framed tag / status pill (DESIGN.md §11.8).
 class UiTag extends StatelessWidget {

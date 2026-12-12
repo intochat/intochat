@@ -6,7 +6,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lottie/lottie.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../theme/scene_palette.dart';
+import '../../theme/icons/scene_palette.dart';
 
 /// S10 — Ino Orb v2: stateful 3D Lottie sphere (`assets/lottie/orbit.lottie`)
 /// that reacts to [PresenceState] and live voice [audioLevel] (0..1) with

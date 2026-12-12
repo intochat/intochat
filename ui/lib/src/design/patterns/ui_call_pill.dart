@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_shadows.dart';
-import '../../theme/ui_theme.dart';
-import '../../theme/ui_tokens.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_shadows.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
 
 /// Compact Warm Ink & Paper active-call pill (`DESIGN.md §13.5`).
 /// Renders on `surfaceInk` with `onInk` text, a `radio` Lucide icon in `done`,

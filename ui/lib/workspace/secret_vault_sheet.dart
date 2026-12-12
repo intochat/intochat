@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../src/core/ui_client.dart' show UiRequestException;
-import '../src/nodes/control_views.dart' show secretStoreFailureText;
+import '../src/nodes/controls/form_view.dart' show secretStoreFailureText;
 
 /// The shell's Secret Vault sheet for `os://window/secure`: works the same in
 /// the browser and on desktop because the secret goes straight to the vault

@@ -323,11 +323,14 @@ void main() {
       expect(links, isNotEmpty);
 
       final csharpSources = <String>[
-        File('${repoRoot.path}/src/IntoChat.OS.UI/Kit.cs').readAsStringSync(),
-        File('${repoRoot.path}/src/IntoChat.OS.UI/KitControlBuilders.cs').readAsStringSync(),
-        File('${repoRoot.path}/src/Modules/Workspace/Contracts/UI/ScreenControlKit.cs').readAsStringSync(),
-        for (final entity in Directory('${repoRoot.path}/framework/src/DigitalBrain/UI').listSync(recursive: true))
-          if (entity is File && entity.path.endsWith('.cs')) entity.readAsStringSync(),
+        for (final dirPath in [
+          '${repoRoot.path}/src/IntoChat.OS.UI',
+          '${repoRoot.path}/src/Modules/Workspace/Contracts/UI',
+          '${repoRoot.path}/framework/src/DigitalBrain/UI',
+        ])
+          for (final entity in Directory(dirPath).listSync(recursive: true))
+            if (entity is File && entity.path.endsWith('.cs'))
+              entity.readAsStringSync(),
       ].join('\n');
 
       final csharpTargetRegex = RegExp(r'^//\s*C#\s*Kit:\s*(.+)$', multiLine: true);

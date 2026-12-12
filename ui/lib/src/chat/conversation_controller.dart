@@ -5,7 +5,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../core/neuron_method_caller.dart';
 import '../nodes/node_context.dart';
-import '../theme/wire_node_values.dart';
+import '../wire/wire.dart';
 import '../widgets/voice/audio_out.dart';
 import '../widgets/voice/mic_stream.dart';
 import '../widgets/voice/talk_socket.dart';

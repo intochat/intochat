@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../src/theme/ui_colors.dart';
-import '../../src/theme/ui_theme.dart';
-import '../../src/theme/ui_tokens.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
 import 'files_browser_client.dart';
 import 'files_workspace_controller.dart';
 

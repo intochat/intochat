@@ -2,8 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../keys.dart';
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_theme.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/mix/ui_theme.dart';
 import 'card_shell.dart';
 
 class ChoiceOption {

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/desktop/desktop_adaptive_shell.dart';
-import 'package:intochat_os_flutter_shell/desktop/desktop_overlays.dart';
-import 'package:intochat_os_flutter_shell/desktop/guest_status_pill.dart';
-import 'package:intochat_os_flutter_shell/desktop/app_catalog_launcher.dart';
-import 'package:intochat_os_flutter_shell/desktop/compact_places.dart';
+import 'package:intochat_os_flutter_shell/desktop/shell/desktop_adaptive_shell.dart';
+import 'package:intochat_os_flutter_shell/desktop/bar/desktop_overlays.dart';
+import 'package:intochat_os_flutter_shell/desktop/guest/guest_status_pill.dart';
+import 'package:intochat_os_flutter_shell/desktop/launcher/app_catalog_launcher.dart';
+import 'package:intochat_os_flutter_shell/desktop/shell/compact_places.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 

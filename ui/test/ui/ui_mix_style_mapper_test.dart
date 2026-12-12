@@ -4,10 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/src/nodes/action_nodes.dart';
-import 'package:intochat_os_flutter_shell/src/nodes/surface_nodes.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/actions/button_nodes.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/layout/surface_node.dart';
 
-import 'package:intochat_os_flutter_shell/src/primitives/ui_control_surface.dart';
 
 void main() {
   testWidgets(

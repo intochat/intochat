@@ -1,12 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../primitives/focus_stops.dart';
-import '../theme/ui_colors.dart';
-import '../theme/ui_theme.dart';
-import '../theme/ui_tokens.dart';
+import '../primitives/core/focus_stops.dart';
+import '../theme/colors/ui_colors.dart';
+import '../theme/mix/ui_theme.dart';
+import '../theme/tokens/ui_tokens.dart';
 
-export '../primitives/focus_stops.dart';
+export '../primitives/core/focus_stops.dart';
 
 class PromptScope extends InheritedWidget {
   const PromptScope({

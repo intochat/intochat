@@ -1,0 +1,119 @@
+using DigitalBrain.UI;
+using IntoChat.OS.UI.Dispatch;
+
+namespace IntoChat.OS.UI;
+
+public static partial class Kit
+{
+    // ── Layout ───────────────────────────────────────────────────────────────
+
+    /// <summary>Vertical stack (<see cref="Column"/>). Supports both <c>VStack(a, b)</c> and <c>VStack(gap: Space.Sm)[ a, b ]</c>.</summary>
+    public static StackBuilder VStack(double gap, params Node?[] children)
+        => new(vertical: true, gap: gap, padding: 0, children: children);
+
+    /// <summary>Vertical stack (<see cref="Column"/>) with default 12px gap.</summary>
+    public static StackBuilder VStack(params Node?[] children)
+        => new(vertical: true, gap: Space.Md, padding: 0, children: children);
+
+    /// <summary>Horizontal stack (<see cref="Row"/>). Supports both <c>HStack(a, b)</c> and <c>HStack(gap: Space.Sm)[ a, b ]</c>.</summary>
+    public static StackBuilder HStack(double gap, params Node?[] children)
+        => new(vertical: false, gap: gap, padding: 0, children: children);
+
+    /// <summary>Horizontal stack (<see cref="Row"/>) with default 12px gap.</summary>
+    public static StackBuilder HStack(params Node?[] children)
+        => new(vertical: false, gap: Space.Md, padding: 0, children: children);
+
+    /// <summary>Multi-column grid (<see cref="DigitalBrain.UI.Grid"/>).</summary>
+    public static GridBuilder Grid(int columns, double gap = Space.Md, params Node?[] children)
+        => new(columns, gap, children);
+
+    /// <summary>Two-pane desktop split view (<see cref="SplitPane"/>).</summary>
+    public static SplitPane Split(Node leading, Node trailing, double leadingExtent = 280, double gap = Space.Lg)
+    {
+        ArgumentNullException.ThrowIfNull(leading);
+        ArgumentNullException.ThrowIfNull(trailing);
+        return new SplitPane(leading, trailing, leadingExtent, gap);
+    }
+
+    /// <summary>Responsive two-pane split view (<see cref="SplitPane"/>) collapsing cleanly on narrow viewports in the renderer.</summary>
+    public static SplitPane ResponsiveSplit(Node leading, Node trailing, double leadingExtent = 260, double gap = Space.Lg)
+        => Split(leading, trailing, leadingExtent, gap);
+
+    /// <summary>Elevated card container (<see cref="DigitalBrain.UI.Card"/>). Supports <c>Card("Title", "Subtitle")[ ... ]</c>.</summary>
+    public static CardBuilder Card(string title, string subtitle = "", params Node?[] children)
+        => new(title, subtitle, children);
+
+    /// <summary>Materiality surface container (<see cref="DigitalBrain.UI.Surface"/>).</summary>
+    public static SurfaceBuilder Surface(
+        string kind = SurfaceKind.Elevated,
+        string? title = null,
+        string? subtitle = null,
+        double padding = 18,
+        params Node?[] children)
+        => new(kind, title, subtitle, padding, children);
+
+    /// <summary>Standard window/section header bar pairing a display heading with trailing action controls.</summary>
+    public static Row HeaderBar(string title, string? subtitle = null, params Node?[] actions)
+    {
+        var trailing = StackBuilder.FilterNulls(actions);
+        if (trailing.Count == 0)
+        {
+            return new Row([new Heading(title, 2, subtitle)]) { Gap = Space.Md };
+        }
+
+        return new Row([new Heading(title, 2, subtitle), new Spacer(0), .. trailing]) { Gap = Space.Sm };
+    }
+
+    /// <summary>Flexible horizontal/vertical spacer (<c>size: 0</c>) that expands to push trailing items to the far edge.</summary>
+    public static Spacer FlexSpacer()
+        => new(0);
+
+    /// <summary>Left-aligned uppercase eyebrow section header (<c>level: 6</c>) that never clips inside narrow sidebars.</summary>
+    public static Heading SectionHeader(string title, string? subtitle = null)
+        => new(title, 6, subtitle);
+
+    /// <summary>Compact WinUI-style command toolbar strip (<c>Surface("toolbar")</c>).</summary>
+    public static Surface Toolbar(params Node?[] items)
+        => new(StackBuilder.FilterNulls(items), "toolbar", Padding: 8);
+
+    /// <summary>WinUI-style navigation breadcrumb bar separating items with chevron dividers (<c>Surface("breadcrumb")</c>).</summary>
+    public static Surface Breadcrumb(params Node?[] segments)
+        => new(StackBuilder.FilterNulls(segments), "breadcrumb", Padding: 0);
+
+    /// <summary>An image from a URL or a <c>data:image/*;base64,...</c> URL (<see cref="DigitalBrain.UI.Image"/>); zoom and rotation stay in the client.</summary>
+    public static Image Image(string url, string caption = "", double height = 320, ImageFit fit = ImageFit.Contain)
+        => new(url ?? string.Empty, caption ?? string.Empty, height, fit);
+
+    /// <summary>Read-only JSON drawn as a tree (<see cref="DigitalBrain.UI.JsonTree"/>); expanding and filtering stay in the client.</summary>
+    public static JsonTree JsonTree(string title, string json)
+        => new(title ?? string.Empty, json ?? string.Empty);
+
+    /// <summary>Recessed monospace code viewer with line numbers and one-click copy (<c>Surface("code:...")</c>).</summary>
+    public static Surface CodeBlock(string title, string code, string language = "csharp", double maxHeight = 360)
+        => new([], $"code:{language}", title, code, maxHeight);
+
+    /// <summary>Bounded scrollable container (<c>Surface("scroll")</c>).</summary>
+    public static Surface ScrollBox(Node child, double maxHeight = 360)
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        return new Surface([child], "scroll", Padding: maxHeight);
+    }
+
+    /// <summary>Live App Studio device/viewport frame (<c>Surface("studio-frame:...")</c>) for previewing mounted apps or units.</summary>
+    public static Surface StudioFrame(string title, string? subtitle, double? viewportWidth, params Node?[] children)
+    {
+        var kind = viewportWidth is > 0
+            ? $"studio-frame:{viewportWidth.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+            : "studio-frame";
+        return new Surface(StackBuilder.FilterNulls(children), kind, title, subtitle, 16);
+    }
+
+    /// <summary>Fixed spacer (<see cref="DigitalBrain.UI.Spacer"/>).</summary>
+    public static Spacer Spacer(double size = Space.Md)
+        => new(size);
+
+    /// <summary>Hairline section divider (<see cref="DigitalBrain.UI.Divider"/>).</summary>
+    public static Divider Divider(string? label = null)
+        => new(label);
+
+}

@@ -1,9 +1,9 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart' hide Focus;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
-import 'package:intochat_os_flutter_shell/desktop/presence_layer.dart';
+import 'package:intochat_os_flutter_shell/desktop/shell/presence_layer.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 Presence presence(PresenceState state, {Focus? focus, int revision = 1}) =>

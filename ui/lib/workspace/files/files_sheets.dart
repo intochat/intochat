@@ -2,13 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../src/primitives/button.dart';
-import '../../src/primitives/field.dart';
-import '../../src/primitives/icon_button.dart';
-import '../../src/theme/ui_colors.dart';
-import '../../src/theme/ui_shadows.dart';
-import '../../src/theme/ui_theme.dart';
-import '../../src/theme/ui_tokens.dart';
+import '../../src/primitives/primitives.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/tokens/ui_shadows.dart';
+import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
 import 'files_workspace_controller.dart';
 
 Widget _dialogFrame(

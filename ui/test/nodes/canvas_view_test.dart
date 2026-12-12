@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/src/nodes/canvas_view.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/data/canvas_view.dart';
 
 CanvasViewNode _sampleCanvasNode() => const CanvasViewNode(
   key: 'canvas',

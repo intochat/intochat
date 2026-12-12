@@ -6,13 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/composition/brain_session_controller.dart';
-import '../../src/primitives/button.dart';
-import '../../src/primitives/field.dart';
-import '../../src/primitives/icon_button.dart';
-import '../../src/primitives/resizable_sash.dart';
-import '../../src/theme/ui_colors.dart';
-import '../../src/theme/ui_theme.dart';
-import '../../src/theme/ui_tokens.dart';
+import '../../src/primitives/primitives.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
 import 'files_browser_client.dart';
 import 'files_content_view.dart';
 import 'files_quick_view.dart';

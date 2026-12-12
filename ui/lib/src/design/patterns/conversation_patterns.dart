@@ -3,12 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../theme/ui_colors.dart';
-import '../../theme/wire_node_values.dart' show UiNodeTone;
-import '../../theme/ui_theme.dart';
-import '../../theme/ui_tokens.dart';
-import '../../primitives/breakpoints.dart';
-import '../../primitives/display_primitives.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../wire/wire.dart' show UiNodeTone;
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../primitives/primitives.dart';
 import 'controls.dart';
 import 'ui_avatar.dart';
 

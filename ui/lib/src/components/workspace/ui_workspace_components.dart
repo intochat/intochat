@@ -2,9 +2,9 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_tokens.dart';
-import '../../theme/wire_node_values.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../wire/wire.dart';
 
 /// Smooth 180ms ticker-driven transition (`fade-through`, `shared-axis-x`,
 /// `shared-axis-z`, `camera-fly-to`) that starts settled (`value: 1`) on mount,

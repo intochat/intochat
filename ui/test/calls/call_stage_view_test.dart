@@ -10,8 +10,8 @@ import 'package:intochat_os_flutter_shell/src/calls/call_session_controller.dart
 import 'package:intochat_os_flutter_shell/src/calls/call_stage_view.dart';
 import 'package:intochat_os_flutter_shell/src/calls/media_device_controller.dart';
 import 'package:intochat_os_flutter_shell/src/calls/talk_call_session_controller.dart';
-import 'package:intochat_os_flutter_shell/src/theme/ui_colors.dart';
-import 'package:intochat_os_flutter_shell/src/theme/ui_theme.dart';
+import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
+import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/widgets/voice/audio_out.dart';
 import 'package:intochat_os_flutter_shell/src/widgets/voice/mic_stream.dart';
 import 'package:intochat_os_flutter_shell/src/widgets/voice/talk_socket.dart';

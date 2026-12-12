@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/src/chat/conversation_view.dart';
 import 'package:intochat_os_flutter_shell/src/generated/node_models.dart';
 import 'package:intochat_os_flutter_shell/src/nodes/node_context.dart';
-import 'package:intochat_os_flutter_shell/src/nodes/pattern_nodes.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/patterns/settings_pattern_nodes.dart';
 
 Widget _wrap(Widget child, {Size size = const Size(720, 540)}) {
   return MaterialApp(

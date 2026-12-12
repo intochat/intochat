@@ -7,11 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
 import '../connections/connect_window.dart';
-import '../desktop/account_profile_button.dart';
-import '../desktop/command_palette.dart';
-import '../desktop/desktop_overlays.dart';
-import '../desktop/guest_status_pill.dart';
-import '../desktop/live_desktop_shell.dart';
+import '../desktop/bar/account_profile_button.dart';
+import '../desktop/launcher/command_palette.dart';
+import '../desktop/bar/desktop_overlays.dart';
+import '../desktop/guest/guest_status_pill.dart';
+import '../desktop/shell/live_desktop_shell.dart';
 import '../src/calls/call_api.dart';
 import '../src/calls/call_overlay_shell.dart';
 import 'apps/app_activations.dart';

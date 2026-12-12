@@ -1,13 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../primitives/button.dart';
-import '../../primitives/display_primitives.dart';
+import '../../primitives/primitives.dart';
 import '../keys.dart';
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_theme.dart';
-import '../../theme/ui_shadows.dart';
-import '../../theme/ui_tokens.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_shadows.dart';
+import '../../theme/tokens/ui_tokens.dart';
 
 /// The app a card comes from, shown small at the top of the card.
 class CardSource {

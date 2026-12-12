@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/src/brain_viz/brain_viz.dart';
-import 'package:intochat_os_flutter_shell/src/theme/ui_theme.dart';
+import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 
 void main() {
   test('BrainLayoutEngine settles on Tier 0/1 topology and wakes on topology update', () async {

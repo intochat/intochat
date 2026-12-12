@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Color;
 
-import '../theme/scene_palette.dart';
+import '../theme/icons/scene_palette.dart';
 
 enum BrainNodeStatus {
   active,

@@ -3,12 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../primitives/display_primitives.dart';
-import '../primitives/layout_primitives.dart';
-import '../theme/ui_colors.dart';
-import '../theme/ui_shadows.dart';
-import '../theme/ui_theme.dart';
-import '../theme/ui_tokens.dart';
+import '../primitives/primitives.dart';
+import '../theme/colors/ui_colors.dart';
+import '../theme/tokens/ui_shadows.dart';
+import '../theme/mix/ui_theme.dart';
+import '../theme/tokens/ui_tokens.dart';
 import 'brain_viz_models.dart';
 import 'brain_viz_theme.dart';
 

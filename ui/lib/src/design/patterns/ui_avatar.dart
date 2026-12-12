@@ -3,9 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_shadows.dart';
-import '../../theme/ui_theme.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_shadows.dart';
+import '../../theme/mix/ui_theme.dart';
 
 /// Person avatar on `surfaceInk` with `onInk` initials and an optional Lucide
 /// status icon badge (never a colour dot, `DESIGN.md §1.6 & §15.7`).

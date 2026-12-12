@@ -4,8 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
-import '../theme/ui_tokens.dart';
-import '../theme/ui_theme.dart';
+import '../theme/tokens/ui_tokens.dart';
+import '../theme/mix/ui_theme.dart';
 import 'active_pulse_pool.dart';
 import 'brain_viz_models.dart';
 import 'brain_viz_theme.dart';

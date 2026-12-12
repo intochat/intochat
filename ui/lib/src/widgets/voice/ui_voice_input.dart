@@ -6,7 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
-import '../../theme/ui_colors.dart';
+import '../../theme/colors/ui_colors.dart';
 
 import 'voice_file_io.dart'
     if (dart.library.js_interop) 'voice_file_web.dart'

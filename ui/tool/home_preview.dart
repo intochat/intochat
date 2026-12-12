@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intochat_os_flutter_shell/desktop/empty_home.dart';
+import 'package:intochat_os_flutter_shell/desktop/shell/empty_home.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 /// Visual harness for the empty home. It is a preview entrypoint, not a

@@ -6,10 +6,10 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../nodes/node_context.dart';
-import '../theme/ui_colors.dart';
-import '../theme/ui_theme.dart';
-import '../theme/ui_tokens.dart';
-import '../theme/wire_node_values.dart';
+import '../theme/colors/ui_colors.dart';
+import '../theme/mix/ui_theme.dart';
+import '../theme/tokens/ui_tokens.dart';
+import '../wire/wire.dart';
 import '../widgets/voice/audio_out.dart';
 
 /// Playable voice-note clip bubble for Ino chat messages.

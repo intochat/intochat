@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/desktop/command_palette.dart';
+import 'package:intochat_os_flutter_shell/desktop/launcher/command_palette.dart';
 
 // Settings is the only appearance writer now; the palette keeps the two shell commands that
 // are not a second way to change the theme (bar layout and joining a call).

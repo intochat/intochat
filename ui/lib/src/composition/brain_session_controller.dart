@@ -8,10 +8,10 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import '../brain_viz/brain_viz_models.dart';
 import '../brain_viz/grpc_brain_telemetry_data_source.dart';
 import '../core/neuron_method_caller.dart';
-import '../design/app_tile.dart' show IcAppIcon;
-import '../design/smart_app_tile_spec.dart';
+import '../design/app_icon/ic_app_icon.dart' show IcAppIcon;
+import '../design/app_icon/smart_app_tile_spec.dart';
 import '../nodes/node_context.dart';
-import '../theme/ui_tokens.dart' show BarLayout, DesktopTone, IcStylePreset;
+import '../theme/tokens/ui_tokens.dart' show BarLayout, DesktopTone, IcStylePreset;
 import 'folded_apps.dart';
 import 'shell_activation.dart';
 
