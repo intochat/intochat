@@ -4,7 +4,7 @@
 <h1 align="center">IntoChat OS</h1>
 <p align="center">
   <strong>Your personal AI operating system.</strong><br />
-  Turn 450+ hours of meetings into connected AI memory: Relate links people, topics &amp; decisions across 1,075+ calls so knowledge workers draft decks and onboard by live voice without re-explaining.
+  Turn 450+ hours of meetings into connected AI memory: Relate links people, topics &amp; decisions across 1,075+ calls so you can talk to your entire work history voice-to-voice.
 </p>
 <p align="center">
   <a href="https://github.com/intochat/intochat/actions/workflows/ci.yaml"><img src="https://github.com/intochat/intochat/actions/workflows/ci.yaml/badge.svg" alt="CI" /></a>
@@ -15,9 +15,14 @@
 </p>
 
 <p align="center">
-  <a href="https://os.test.intochat.io"><strong>🚀 Try Live in Browser (No Sign-Up)</strong></a> <em>(WebAssembly / Web sandbox)</em> &nbsp;·&nbsp;
+  <a href="https://cloud.intochat.io"><strong>🚀 Try Live in Browser</strong></a> &nbsp;·&nbsp;
+  <a href="https://youtu.be/2J8rjVUrliU"><strong>🎬 2-Min Relate Demo Video</strong></a> &nbsp;·&nbsp;
   <a href="https://os.test.intochat.io/download"><strong>⬇️ Download Hub</strong></a> &nbsp;·&nbsp;
   <a href="docs/self-hosting.md"><strong>🐳 Self-Host &amp; Aspire</strong></a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/relate-memory-flow.svg" alt="IntoChat OS x RelateDB Connected Memory Architecture" width="100%" />
 </p>
 
 ---
@@ -102,18 +107,24 @@ IntoChat OS embeds **RelateDB** (`Ambystech.Relate`, Cypher 25) per sovereign us
 
 ## Setup and run
 
-1. **Prerequisites**: .NET 11 Preview SDK (pinned in [`global.json`](global.json)), Docker (Linux containers, for local Aspire resources), and either **[Ollama](https://ollama.com)** (100% free local inference, no API key required) or your own cloud LLM/voice API key.
-2. **Verify & start locally**:
+1. **5-second zero-Docker RelateDB store inspection** *(only .NET 11 SDK from [`global.json`](global.json) required — zero Docker, zero API keys)*:
    ```bash
    git clone https://github.com/intochat/intochat.git
    cd intochat
+   dotnet run examples/relate/inspect-demo.cs
+   # Or run any custom Cypher 25 query directly against the persistent store:
+   dotnet run examples/relate/inspect-demo.cs "MATCH (p:Person)-[:ATTENDED]->(m:Meeting) RETURN p.name, m.title"
+   ```
+2. **Full IntoChat OS stack prerequisites**: .NET 11 Preview SDK (pinned in [`global.json`](global.json)), Docker (Linux containers, for local Aspire resources), and either **[Ollama](https://ollama.com)** (100% free local inference, no API key required) or your own cloud LLM/voice API key.
+3. **Verify & start full OS locally**:
+   ```bash
    dotnet run intochat.cs preflight   # verify SDK, Docker, and local Ollama
    dotnet run intochat.cs local       # launch IntoChat OS local profile (or omit 'local' to launch with Flutter desktop shell)
    ```
-3. **LLM / Voice provider configuration**:
-   - **Zero-key local mode**: Runs out of the box against your local Ollama models (and local Whisper / SherpaOnnx Kokoro voice).
-   - **Cloud LLM & Realtime Voice (optional)**: Open **Settings → Connections / AI** in the IntoChat OS UI and enter your own API key for **OpenAI** (e.g., `gpt-4.1-mini` / `gpt-realtime` for live voice-to-voice calls) or **Anthropic** (`claude-sonnet-4-5`). No API keys are committed to this repository.
-4. **Explore RelateDB & run tests**:
+4. **LLM / Voice provider configuration**:
+   - **Zero-key local mode**: Runs out of the box against your local Ollama models (and local `WhisperLargeV3Turbo` / `SherpaOnnx Kokoro-82M` voice).
+   - **Cloud LLM & Realtime Voice (optional, judges supply their own key)**: Open **Settings → Connections / AI** in the IntoChat OS UI and enter your API key for **OpenAI** (`gpt-4.1-mini` for chat / `gpt-realtime` for live full-duplex voice-to-voice calls, as shown in the demo video) or **Anthropic** (`claude-sonnet-4-5`). No real API keys are committed to this repository.
+5. **Explore RelateDB Studio & run tests**:
    - Drop a `calendar.sqlite` or `plaud.sqlite` export into chat with Ino, or open **RelateDB Studio** at `/relate/` on your local kernel endpoint to run read-only Cypher 25 queries and explore the live force-directed graph.
    - Run the RelateDB unit & integration test suite directly:
      ```bash
@@ -122,7 +133,7 @@ IntoChat OS embeds **RelateDB** (`Ambystech.Relate`, Cypher 25) per sovereign us
 
 ## Where the data lives
 
-- **Inspectable persistent sample store in this repo**: [`examples/relate/demo-memory.rl`](examples/relate/demo-memory.rl) (documented in [`examples/relate/README.md`](examples/relate/README.md) — a sanitized single-file RelateDB store populated with the full IntoChat OS Cypher 25 memory ontology).
+- **Inspectable persistent sample store in this repo**: [`examples/relate/demo-memory.rl`](examples/relate/demo-memory.rl) (documented in [`examples/relate/README.md`](examples/relate/README.md) and inspectable via [`examples/relate/inspect-demo.cs`](examples/relate/inspect-demo.cs) — a sanitized single-file RelateDB store populated with the full IntoChat OS Cypher 25 memory ontology).
 - **Runtime persistent store per brain**: `~/.intochat/brains/{brainId}/relate.rl` on local runs (managed by [`RelateGraphs.cs`](src/Modules/Infrastructure/RelateDb/RelateGraphs.cs)), checkpointed every 30s when dirty to `relate-graphs/{brainId}/relate.rl` in Blob Storage / Azurite.
 
 ---
