@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:intochat_os_flutter_shell/auth/login_screen.dart';
 import 'package:flutter/material.dart';
@@ -233,6 +233,20 @@ void main() {
       await tester.tap(find.byKey(const Key('login-submit')));
       await tester.pumpAndSettle();
       expect(verifiedCode, '123456');
+    },
+  );
+
+  testWidgets(
+    'closed self-registration displays invite-only contact notice instead of Create account link',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LoginScreen(emailMode: true, onSubmit: (_, _) async => null),
+        ),
+      );
+      expect(find.text('Create account'), findsNothing);
+      expect(find.byKey(const Key('login-invite-only-notice')), findsOneWidget);
+      expect(find.textContaining('vlad@intochat.io'), findsOneWidget);
     },
   );
 }

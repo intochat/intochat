@@ -20,18 +20,17 @@ using OrleansSdk = Orleans;
 namespace DigitalBrain.Runtime.Orleans;
 
 /// <summary>
-/// Registers official Orleans grain storage (<c>cluster</c>), <c>Orleans.Streams</c>, <c>Orleans.BroadcastChannel</c>,
+/// Registers official Orleans grain storage (<c>cluster</c>), <c>Orleans.BroadcastChannel</c>,
 /// and <c>Orleans.Journaling</c> (<c>DurableGrain</c>) for DigitalBrain neurons without any custom binary <c>BrainLog</c> files.
 /// </summary>
 public static class BrainStorageHosting
 {
     public const string BroadcastProviderName = "BrainUi";
-    public const string StreamProviderName = "BrainStreams";
     public static ISiloBuilder AddBrainStorage(this ISiloBuilder silo, params Assembly[] signalAssemblies)
     {
         ArgumentNullException.ThrowIfNull(silo);
         AddBrainStorageServices(silo.Services, signalAssemblies);
-        ConfigureOrleansStreamsBroadcastAndJournaling(silo);
+        ConfigureOrleansBroadcastAndJournaling(silo);
         return silo;
     }
 
@@ -65,23 +64,14 @@ public static class BrainStorageHosting
     public static IServiceCollection AddDefaultJournalFormatResolvers(this IServiceCollection services)
         => AddJournalFormatResolver(services, BrainJournalPrimitiveJsonContext.Default);
 
-    private static void ConfigureOrleansStreamsBroadcastAndJournaling(ISiloBuilder silo)
+    private static void ConfigureOrleansBroadcastAndJournaling(ISiloBuilder silo)
     {
         if (!silo.Services.Any(static d => d.ServiceType == typeof(OrleansPrimitivesRegistered)))
         {
             silo.Services.AddSingleton(new OrleansPrimitivesRegistered());
             silo.AddBroadcastChannel(OrleansBrainCoordinator.BroadcastProviderName, static o => o.FireAndForgetDelivery = false);
 
-            // Default in-memory streams & volatile journaling if Azure / CloudStorage did not already bind AzureQueueStreams & AzureBlobJournalStorage.
-            if (!silo.Services.Any(static d => d.IsKeyedService && Equals(d.ServiceKey, OrleansBrainCoordinator.StreamProviderName)))
-            {
-                silo.AddMemoryStreams(OrleansBrainCoordinator.StreamProviderName);
-                if (!silo.Services.Any(static d => d.ServiceType == typeof(IGrainStorage) && Equals(d.ServiceKey, "PubSubStore")))
-                {
-                    silo.AddMemoryGrainStorage("PubSubStore");
-                }
-            }
-
+            // Default volatile journaling if Azure / CloudStorage did not already bind AzureBlobJournalStorage.
             if (!silo.Services.Any(static d => d.ServiceType == typeof(IJournalStorageProvider)))
             {
                 silo.AddVolatileJournalStorage();

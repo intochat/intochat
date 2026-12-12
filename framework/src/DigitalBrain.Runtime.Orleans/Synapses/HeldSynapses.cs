@@ -40,11 +40,13 @@ internal sealed class HeldSynapses(
         var journal = coordinator.For(stream.Subscriber.Brain.Value);
         var now = time.GetUtcNow();
         Position? start = null;
-        var existing = await LoadSubscriptionsAsync(journal, JournalId(stream), ct).ConfigureAwait(false);
+        var journalId = JournalId(stream);
+        var existing = await LoadSubscriptionsAsync(journal, journalId, ct).ConfigureAwait(false);
         if (existing.Of(stream.Source) is null)
         {
             var floor = journal.ReadStoredBrainSlice(journal.Last.Value, 1).Floor;
-            start = Resume(journal, stream, floor) ?? (from > 0 ? new Position(from) : journal.Last);
+            start = (await ResumeAsync(journal, stream, floor, ct).ConfigureAwait(false))
+                ?? (from > 0 ? new Position(from) : journal.Last);
         }
         await ChangeAsync(journal, stream, held =>
         {
@@ -155,13 +157,18 @@ internal sealed class HeldSynapses(
             ? new NeuronId(record.Brain, record.Type, record.Key[..hash]) : null;
     }
 
-    private static Position? Resume(OrleansBrainJournal journal, HeldStream stream, long floor)
+    private static async Task<Position?> ResumeAsync(OrleansBrainJournal journal, HeldStream stream, long floor, CancellationToken ct)
     {
         var subscriber = stream.Subscriber;
         var self = JournalId(stream);
         var siblings = StreamsOf(journal, subscriber).Where(held => held.Subscriber != self);
-        var cachedSelf = Subscriptions.Decode(subscriber, journal.TryGetCachedRecord(Owner(subscriber), Subscriptions.RecordName)?.Bytes ?? ReadOnlyMemory<byte>.Empty);
-        var cursors = siblings.Append(cachedSelf)
+        var legacySelf = journal.Subscriptions.Of(subscriber);
+        if (legacySelf is null)
+        {
+            var legacyRaw = await journal.ReadRawRecordAsync(Owner(subscriber), Subscriptions.RecordName, ct).ConfigureAwait(false);
+            legacySelf = Subscriptions.Decode(subscriber, legacyRaw?.Bytes ?? ReadOnlyMemory<byte>.Empty);
+        }
+        var cursors = siblings.Append(legacySelf)
             .SelectMany(held => held.Entries)
             .Where(entry => entry.Cursor.Value >= floor)
             .Select(entry => entry.Cursor.Value)

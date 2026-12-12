@@ -12,7 +12,7 @@ namespace DigitalBrain.Runtime.Orleans.Azure;
 
 /// <summary>
 /// Hosted in the cloud: Azure Table clustering and reminders, Azure Blob grain storage for <c>platform</c> and every module grain
-/// store, Azure Queue streams (<c>BrainStreams</c>), and Azure Append-Blob WAL journaling (<c>DurableGrain</c>).
+/// store, and Azure Append-Blob WAL journaling (<c>DurableGrain</c>).
 /// </summary>
 public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
 {
@@ -183,21 +183,12 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
             }));
         }
 
-        // Official Orleans DurableGrain WAL over Azure Append Blobs + Azure Queue Streams
+        // Official Orleans DurableGrain WAL over Azure Append Blobs
         silo.AddAzureBlobJournalStorage(options =>
         {
             options.ContainerName = $"{_options.GrainStateContainer}-wal";
             options.BlobServiceClient = account.Blobs();
         });
-        silo.AddAzureQueueStreams(BrainStorageHosting.StreamProviderName, optionsBuilder =>
-        {
-            optionsBuilder.Configure(aq => aq.QueueServiceClient = account.Queues());
-        });
-        silo.AddAzureBlobGrainStorage("PubSubStore", options => options.Configure(o =>
-        {
-            o.BlobServiceClient = account.Blobs();
-            o.ContainerName = $"{_options.GrainStateContainer}-pubsub";
-        }));
 
         // Replaced by the host-bound registration, which ConfigureTopologySilo runs after this.
         silo.Services.AddKeyedSingleton<IGrainStorage>(_options.ClusterGrainStorage, new UnregisteredClusterStorage());

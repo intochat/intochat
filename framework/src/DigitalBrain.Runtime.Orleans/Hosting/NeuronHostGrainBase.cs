@@ -55,14 +55,23 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
         IBrainJournal journal,
         ISignalNudge nudge,
         Func<Stamp> stamp)
-        => new KernelNeuronStore(new KernelState(
-            id,
-            registration.StateName,
-            registration.Policy == HostPolicy.Stateless,
-            journal,
-            nudge,
-            stamp,
-            ((IHostTicks)this).Deactivate));
+        => journal is OrleansBrainJournal orleansJournal
+            ? new OrleansNeuronStore(
+                id,
+                registration.StateName,
+                registration.Policy == HostPolicy.Stateless,
+                orleansJournal,
+                nudge,
+                stamp,
+                ((IHostTicks)this).Deactivate)
+            : new KernelNeuronStore(new KernelState(
+                id,
+                registration.StateName,
+                registration.Policy == HostPolicy.Stateless,
+                journal,
+                nudge,
+                stamp,
+                ((IHostTicks)this).Deactivate));
 
     /// <inheritdoc />
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
