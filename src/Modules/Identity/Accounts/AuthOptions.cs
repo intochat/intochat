@@ -61,6 +61,16 @@ public sealed class GoogleOAuthOptions
 {
     public string ClientId { get; set; } = "";
     public string ClientSecret { get; set; } = "";
+
+    // When false, only already-registered principals (or AllowedEmails) may sign in via Google OAuth;
+    // uninvited new Google accounts redirect to /?auth_error=invite_only instead of auto-provisioning a brain.
+    public bool AllowRegistration { get; set; } = true;
+    public string[] AllowedEmails { get; set; } = [];
+
+    public bool IsEmailAllowedToRegister(string email)
+        => AllowRegistration
+            || AllowedEmails.Any(allowed => !string.IsNullOrWhiteSpace(allowed)
+                && string.Equals(allowed.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase));
 }
 
 public sealed class ServiceSignerOptions

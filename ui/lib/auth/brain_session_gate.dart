@@ -154,8 +154,11 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
         store.clearStoredCredentials();
       }
       if (mounted) {
-        final googleFailed =
-            fromStartup && Uri.base.queryParameters['auth_error'] == 'google';
+        final authError = fromStartup
+            ? Uri.base.queryParameters['auth_error']
+            : null;
+        final googleFailed = authError == 'google';
+        final inviteOnly = authError == 'invite_only';
         final stepUpChallengeId = fromStartup
             ? Uri.base.queryParameters['challengeId']?.trim()
             : null;
@@ -170,7 +173,9 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
             );
             _loginError = null;
           } else {
-            _loginError = googleFailed
+            _loginError = inviteOnly
+                ? 'IntoChat Cloud is invite-only. Email vlad@intochat.io to request access, or run IntoChat locally.'
+                : googleFailed
                 ? 'Google sign-in failed. Please try again.'
                 : fromStartup && credentials == null
                 ? null

@@ -137,10 +137,16 @@ internal static class GoogleOAuthSignIn
         else
         {
             var provisioning = http.RequestServices.GetRequiredService<IIdentityClient>();
+            var existing = await provisioning.CompleteRegistration(principalId).WaitAsync(http.RequestAborted).ConfigureAwait(false);
+            if (existing is null && !(auth.Value.Google?.IsEmailAllowedToRegister(email) ?? true))
+            {
+                return InviteOnly();
+            }
+
             BrainProvision provision;
             try
             {
-                provision = await provisioning.CompleteRegistration(principalId).WaitAsync(http.RequestAborted).ConfigureAwait(false)
+                provision = existing
                     ?? await provisioning.RegisterPrincipal(principalId, displayName).WaitAsync(http.RequestAborted).ConfigureAwait(false);
             }
             catch (InvalidOperationException)
@@ -182,6 +188,7 @@ internal static class GoogleOAuthSignIn
     }
 
     private static IResult Failed() => Results.Redirect("/?auth_error=google");
+    private static IResult InviteOnly() => Results.Redirect("/?auth_error=invite_only");
 
     private sealed class ConfigureGoogleOptions(IOptions<AuthOptions> auth) : IPostConfigureOptions<GoogleOptions>
     {

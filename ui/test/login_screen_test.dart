@@ -235,4 +235,27 @@ void main() {
       expect(verifiedCode, '123456');
     },
   );
+
+  testWidgets(
+    'closed self-registration displays invite-only contact notice instead of Create account link',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LoginScreen(
+            emailMode: true,
+            onSubmit: (_, _) async => null,
+          ),
+        ),
+      );
+      expect(find.text('Create account'), findsNothing);
+      expect(
+        find.byKey(const Key('login-invite-only-notice')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('vlad@intochat.io'),
+        findsOneWidget,
+      );
+    },
+  );
 }

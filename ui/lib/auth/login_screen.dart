@@ -445,6 +445,14 @@ final class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       ),
+                    ] else ...[
+                      const SizedBox(height: 24),
+                      Text(
+                        'Cloud access is invite-only. Contact vlad@intochat.io to request an account, or run IntoChat locally.',
+                        key: const Key('login-invite-only-notice'),
+                        textAlign: TextAlign.center,
+                        style: type.bodyMuted,
+                      ),
                     ],
                   ],
                 ),
