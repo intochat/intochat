@@ -10,6 +10,7 @@ TestResults/
 .vs/
 logs/
 .codegraph/
+.archify/
 .digitalbrain/
 .intochat-os/
 .agents/
