@@ -270,21 +270,22 @@ internal sealed partial class EpisodeMemoryPipeline(
                     .OrderByDescending(static t => t.Length)
                     .Take(5)
                     .ToArray();
-                foreach (var token in tokens)
+                if (tokens.Length > 0)
                 {
+                    var parameters = new Dictionary<string, object?> { ["tokens"] = tokens };
                     var epRes = await graph.QueryRead(
                         """
                         MATCH (p:Person)-[:PARTICIPATED_IN]->(e:Episode)
-                        WHERE toLower(p.name) CONTAINS $q OR toLower(coalesce(p.email, '')) CONTAINS $q OR toLower(e.title) CONTAINS $q
+                        WHERE ANY(tok IN $tokens WHERE toLower(p.name) CONTAINS tok OR toLower(coalesce(p.email, '')) CONTAINS tok OR toLower(e.title) CONTAINS tok)
                         OPTIONAL MATCH (e)-[:PRODUCED_DECISION]->(d:Decision)
                         OPTIONAL MATCH (e)-[:PRODUCED_ACTION]->(a:ActionItem)
                         RETURN p.name AS person, e.title AS title, e.occurredAt AS at, e.summary AS summary,
                                collect(DISTINCT d.text) AS decisions, collect(DISTINCT a.text) AS actions
                         ORDER BY e.occurredAt DESC
-                        LIMIT 4
+                        LIMIT 6
                         """,
-                        new Dictionary<string, object?> { ["q"] = token },
-                        maxRows: 4,
+                        parameters,
+                        maxRows: 6,
                         ct: ct).ConfigureAwait(false);
                     if (epRes.Succeeded)
                     {
@@ -306,16 +307,16 @@ internal sealed partial class EpisodeMemoryPipeline(
                     var mtgRes = await graph.QueryRead(
                         """
                         MATCH (m:Meeting)
-                        WHERE toLower(m.title) CONTAINS $q
-                           OR EXISTS { MATCH (p:Person)-[:ATTENDED]->(m) WHERE toLower(p.name) CONTAINS $q OR toLower(coalesce(p.email, '')) CONTAINS $q }
+                        WHERE ANY(tok IN $tokens WHERE toLower(m.title) CONTAINS tok)
+                           OR EXISTS { MATCH (p:Person)-[:ATTENDED]->(m) WHERE ANY(tok IN $tokens WHERE toLower(p.name) CONTAINS tok OR toLower(coalesce(p.email, '')) CONTAINS tok) }
                         OPTIONAL MATCH (rec:Recording)-[:RECORDING_OF]->(m)
                         OPTIONAL MATCH (rec)-[:PRODUCED_ACTION]->(act:ActionItem)
                         RETURN m.title AS title, coalesce(rec.summary, '') AS summary, collect(DISTINCT act.text) AS actions
                         ORDER BY m.startAtMs DESC
-                        LIMIT 3
+                        LIMIT 5
                         """,
-                        new Dictionary<string, object?> { ["q"] = token },
-                        maxRows: 3,
+                        parameters,
+                        maxRows: 5,
                         ct: ct).ConfigureAwait(false);
                     if (mtgRes.Succeeded)
                     {

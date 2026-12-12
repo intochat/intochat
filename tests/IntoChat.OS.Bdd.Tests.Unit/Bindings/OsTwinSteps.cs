@@ -431,8 +431,10 @@ public sealed class OsTwinSteps
     private void EnsureOsTwinsInitialized()
     {
         EnsureOptionsConfigured();
+        var box = _context.Os.Services.GetRequiredService<TwinOsBox>();
         _ = _context.EnsureInitialized("os-twins", os =>
         {
+            box.Os = os;
             os.Register(typeof(AppsModule).Assembly);
             os.Register(typeof(AIModule).Assembly);
             os.Register(typeof(GitHubModule).Assembly);
@@ -503,16 +505,34 @@ public sealed class OsTwinSteps
             ?? throw new InvalidOperationException("Expected FakeGitHub to be registered as IModuleIntegrations<GitHubModule>.");
     }
 
+    private sealed class TwinOsBox
+    {
+        public TestOS? Os { get; set; }
+    }
+
     private static ServiceProvider BuildTestServices()
     {
-        var config = new ConfigurationBuilder().Build();
+        var box = new TwinOsBox();
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+            [
+                new KeyValuePair<string, string?>(IntoChat.OS.Host.Configuration.IntoChatOSNames.HomeKey, ":memory:"),
+                new KeyValuePair<string, string?>(IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey, IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyCloud),
+            ])
+            .Build();
         var services = new ServiceCollection();
+        services.AddSingleton(box);
         AppsModule.ConfigureServices(services, config);
         RoslynModule.ConfigureServices(services, config);
         AIModule.ConfigureServices(services, config);
+        services.RemoveAll<IntoChat.OS.Modules.Flutter.Conversations.IConversationTurnRouter>();
         services.RemoveAll<IModelInference>();
         services.RemoveAll<Microsoft.Extensions.AI.IChatClient>();
         services.AddSingleton<IModelInference, DeterministicModelInference>();
+        services.RemoveAll<DigitalBrain.Access.EdgeAuthority>();
+        services.AddSingleton(_ => box.Os!.Edge);
+        services.RemoveAll<INeuronProxies>();
+        services.AddSingleton(_ => box.Os!.Proxies);
         services.RemoveAll<ISecretRedactor>();
         services.AddSingleton<ISecretRedactor>(NoSecretsRedactor.Instance);
         services.AddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());

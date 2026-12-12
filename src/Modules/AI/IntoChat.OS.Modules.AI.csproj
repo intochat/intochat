@@ -2,7 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Description>Intelligence and compute bounded context: multi-provider LLM and embedding clients, agents, memory, voice, local device runtimes, and device link.</Description>
-    <NoWarn>$(NoWarn);CA1812;MEAI001</NoWarn>
+    <NoWarn>$(NoWarn);CA1812;MEAI001;MAAI001</NoWarn>
     <RuntimeIdentifiers Condition="$([MSBuild]::IsOSPlatform('Windows'))">win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>

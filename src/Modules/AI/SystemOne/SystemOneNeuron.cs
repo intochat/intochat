@@ -16,7 +16,7 @@ namespace IntoChat.OS.Modules.AI;
 [Neuron("ai.systemone")]
 internal sealed class SystemOneNeuron(
     HttpSystemOne? client = null,
-    IModelInference? inference = null,
+    IServiceProvider? services = null,
     IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null,
     EdgeAuthority? edgeAuthority = null,
     ILogger<SystemOneNeuron>? logger = null) : DigitalBrain.Neurons.Neuron, ISystemOne
@@ -126,7 +126,7 @@ internal sealed class SystemOneNeuron(
             var escalatedRequest = request with { Questions = abstained };
             var escalated = client is not null && await client.IsReadyAsync(ct).ConfigureAwait(true)
                 ? await client.Ask(escalatedRequest, ct).ConfigureAwait(true)
-                : await LocalSystemOneEscalator.TryAskAsync(inference, Id.Brain.Value, escalatedRequest, ct, _logger).ConfigureAwait(true);
+                : await LocalSystemOneEscalator.TryAskAsync(services, Id.Brain, escalatedRequest, ct, _logger).ConfigureAwait(true);
 
             if (escalated is not null)
             {

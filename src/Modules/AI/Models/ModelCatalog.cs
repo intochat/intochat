@@ -270,9 +270,53 @@ public sealed class ModelCatalog
         bool rejectDowngradedThink = false,
         CancellationToken ct = default)
     {
+        if (brain is { Value.Length: > 0 } ephemeralBrain
+            && explicitSelection is null
+            && role == ModelRole.Chat
+            && _services.GetService<IBrainResidencyRegistry>() is { } residency
+            && residency.TryGetEphemeral(ephemeralBrain.Value, out _))
+        {
+            try
+            {
+                var fastResolved = await Decide(ephemeralBrain.Value, ModelRole.Fast, null, requiresTools, ct).ConfigureAwait(false);
+                if (fastResolved.Provider != AiProvider.Host || _clientBuilder.HasHostChatClient)
+                {
+                    return await BuildRoleClientAsync(
+                        brain,
+                        ModelRole.Fast,
+                        explicitSelection,
+                        requiresTools,
+                        fastResolved,
+                        invokesTools,
+                        configureFunctionInvocation,
+                        ollamaContextWindowTokens,
+                        ct).ConfigureAwait(false);
+                }
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
         var resolved = await Decide(brain?.Value, role, explicitSelection, requiresTools, ct).ConfigureAwait(false);
         if (resolved.Provider == AiProvider.Host && !_clientBuilder.HasHostChatClient)
         {
+            if (_services.GetService<IModelInference>() is { } fallbackInference)
+            {
+                return await ResolveViaModelInferenceAsync(
+                    fallbackInference,
+                    brain,
+                    explicitSelection,
+                    requiresTools,
+                    invokesTools,
+                    configureFunctionInvocation,
+                    ollamaContextWindowTokens,
+                    _logger,
+                    _loggerFactory,
+                    role,
+                    ct).ConfigureAwait(false);
+            }
+
             throw new NoProviderConfiguredException(
                 $"No configured tool-capable AI model or local Ollama server is available for role '{role}'.");
         }
@@ -292,6 +336,9 @@ public sealed class ModelCatalog
 
         return await BuildRoleClientAsync(
             brain,
+            role,
+            explicitSelection,
+            requiresTools,
             resolved,
             invokesTools,
             configureFunctionInvocation,
@@ -318,6 +365,9 @@ public sealed class ModelCatalog
 
         return await BuildRoleClientAsync(
             brain,
+            role,
+            explicitSelection: null,
+            requiresTools,
             frontier,
             invokesTools,
             configureFunctionInvocation,
@@ -327,8 +377,8 @@ public sealed class ModelCatalog
 
     /// <summary>
     /// Resolves a role client from <paramref name="services"/> via <see cref="ModelCatalog"/> when registered,
-    /// or falls back to adapting a standalone <see cref="IModelInference"/> registration when running without a catalog.
-    /// Other modules reach it through <see cref="IModelRoleClients"/>.
+    /// or falls back to a directly registered MEAI <see cref="IChatClient"/> or standalone <see cref="IModelInference"/>
+    /// registration when running in a minimal unit/TestOS container.
     /// </summary>
     internal static async Task<ResolvedRoleClient> ResolveRoleClientAsync(
         IServiceProvider? services,
@@ -363,53 +413,118 @@ public sealed class ModelCatalog
             }
             catch (Exception ex) when (!ct.IsCancellationRequested
                 && !rejectDowngradedThink
-                && services.GetService<IModelInference>() is not null and not InferenceService
-                && ex is ArgumentException or InvalidOperationException or NotSupportedException or ProviderUnavailableException)
+                && (services.GetService<IChatClient>() is not null || services.GetService<IModelInference>() is not null)
+                && ex is ArgumentException or InvalidOperationException or NotSupportedException or ProviderUnavailableException or NoProviderConfiguredException)
             {
-                log.LogWarning(ex, "ModelCatalog resolution failed for role '{Role}'; falling back to registered IModelInference seam.", role);
+                log.LogDebug(ex, "ModelCatalog resolution fell back to host test seam for role '{Role}'.", role);
             }
+        }
+
+        if (services?.GetService<IChatClient>() is { } hostChatClient)
+        {
+            var modelName = !string.IsNullOrWhiteSpace(explicitSelection?.Model) ? explicitSelection.Model.Trim() : "host";
+            var desc = new ModelDescriptor(
+                nameof(AiProvider.Host),
+                modelName,
+                Profile: null,
+                Revision: "1",
+                CapabilitySupport.Supported,
+                CapabilitySupport.Supported,
+                CapabilitySupport.Supported,
+                Temperature: CapabilitySupport.Supported,
+                TopP: CapabilitySupport.Supported);
+            var resolved = new ResolvedModel(
+                AiProvider.Host,
+                modelName,
+                Endpoint: null,
+                Profile: null,
+                Revision: "1",
+                Capabilities: Abilities.Text | Abilities.Tools | Abilities.Vision,
+                Reasoning: explicitSelection?.Reasoning,
+                MaxOutputTokens: explicitSelection?.MaxOutputTokens);
+            IChatClient client = new NonDisposingHostChatClient(hostChatClient);
+            if (invokesTools || configureFunctionInvocation is not null)
+            {
+                client = new ChatClientBuilder(client)
+                    .UseFunctionInvocation(resolvedLoggerFactory, configureFunctionInvocation)
+                    .Build();
+            }
+
+            return new ResolvedRoleClient(client, resolved, desc, explicitSelection);
         }
 
         if (services?.GetService<IModelInference>() is { } inference)
         {
-            var candidates = new List<ModelSelection?>();
-            if (explicitSelection is not null)
-            {
-                candidates.Add(explicitSelection);
-            }
-            candidates.Add(null);
+            return await ResolveViaModelInferenceAsync(
+                inference,
+                brain,
+                explicitSelection,
+                requiresTools,
+                invokesTools,
+                configureFunctionInvocation,
+                ollamaContextWindowTokens,
+                log,
+                resolvedLoggerFactory,
+                role,
+                ct).ConfigureAwait(false);
+        }
 
-            foreach (var candidate in candidates)
+        throw new NoProviderConfiguredException(
+            $"No configured tool-capable AI model or local Ollama server is available for role '{role}'.");
+    }
+
+    private static async Task<ResolvedRoleClient> ResolveViaModelInferenceAsync(
+        IModelInference inference,
+        BrainId? brain,
+        ModelSelection? explicitSelection,
+        bool requiresTools,
+        bool invokesTools,
+        Action<FunctionInvokingChatClient>? configureFunctionInvocation,
+        int? ollamaContextWindowTokens,
+        ILogger log,
+        ILoggerFactory resolvedLoggerFactory,
+        ModelRole role,
+        CancellationToken ct)
+    {
+        var candidates = new List<ModelSelection?>();
+        if (explicitSelection is not null)
+        {
+            candidates.Add(explicitSelection);
+        }
+        candidates.Add(null);
+
+        foreach (var candidate in candidates)
+        {
+            try
             {
-                try
+                var desc = await inference.Describe(candidate, model: null, cancellationToken: ct, brainId: brain?.Value).ConfigureAwait(false);
+                if (desc is null)
                 {
-                    var desc = await inference.Describe(candidate, model: null, cancellationToken: ct, brainId: brain?.Value).ConfigureAwait(false);
-                    var isHost = string.Equals(desc.Provider, nameof(AiProvider.Host), StringComparison.OrdinalIgnoreCase);
-                    if ((!requiresTools || desc.Tools == CapabilitySupport.Supported)
-                        && (!isHost || services.GetService<IChatClient>() is not null))
+                    continue;
+                }
+                if (!requiresTools || desc.Tools == CapabilitySupport.Supported)
+                {
+                    var provider = Enum.TryParse<AiProvider>(desc.Provider, ignoreCase: true, out var parsed)
+                        ? parsed
+                        : AiProvider.Host;
+                    var resolved = new ResolvedModel(provider, desc.Model, Endpoint: null, Profile: desc.Profile, Revision: desc.Revision,
+                        Capabilities: desc.Tools == CapabilitySupport.Supported ? Abilities.Text | Abilities.Tools : Abilities.Text,
+                        Reasoning: null, MaxOutputTokens: null);
+                    var effectiveCtx = ResolveOllamaContextWindow(provider == AiProvider.Ollama, ollamaContextWindowTokens, desc);
+                    IChatClient client = new InferenceChatClient(inference, candidate, brain?.Value, effectiveCtx);
+                    if (invokesTools || configureFunctionInvocation is not null)
                     {
-                        var provider = Enum.TryParse<AiProvider>(desc.Provider, ignoreCase: true, out var parsed)
-                            ? parsed
-                            : AiProvider.Host;
-                        var resolved = new ResolvedModel(provider, desc.Model, Endpoint: null, Profile: desc.Profile, Revision: desc.Revision,
-                            Capabilities: desc.Tools == CapabilitySupport.Supported ? Abilities.Text | Abilities.Tools : Abilities.Text,
-                            Reasoning: null, MaxOutputTokens: null);
-                        var effectiveCtx = ResolveOllamaContextWindow(provider == AiProvider.Ollama, ollamaContextWindowTokens, desc);
-                        IChatClient client = new InferenceChatClient(inference, candidate, brain?.Value, effectiveCtx);
-                        if (invokesTools || configureFunctionInvocation is not null)
-                        {
-                            client = new ChatClientBuilder(client)
-                                .UseFunctionInvocation(resolvedLoggerFactory, configureFunctionInvocation)
-                                .Build();
-                        }
-
-                        return new ResolvedRoleClient(client, resolved, desc, candidate);
+                        client = new ChatClientBuilder(client)
+                            .UseFunctionInvocation(resolvedLoggerFactory, configureFunctionInvocation)
+                            .Build();
                     }
+
+                    return new ResolvedRoleClient(client, resolved, desc, candidate);
                 }
-                catch (Exception ex) when (!ct.IsCancellationRequested && ex is ArgumentException or InvalidOperationException or NotSupportedException or ProviderUnavailableException)
-                {
-                    log.LogWarning(ex, "Configured IModelInference candidate '{Model}' could not resolve.", candidate?.Model ?? "default");
-                }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is ArgumentException or InvalidOperationException or NotSupportedException or ProviderUnavailableException)
+            {
+                log.LogWarning(ex, "Configured IModelInference candidate '{Model}' could not resolve.", candidate?.Model ?? "default");
             }
         }
 
@@ -417,8 +532,16 @@ public sealed class ModelCatalog
             $"No configured tool-capable AI model or local Ollama server is available for role '{role}'.");
     }
 
+    private sealed class NonDisposingHostChatClient(IChatClient inner) : DelegatingChatClient(inner)
+    {
+        protected override void Dispose(bool disposing) { }
+    }
+
     private async Task<ResolvedRoleClient> BuildRoleClientAsync(
         BrainId? brain,
+        ModelRole role,
+        ModelSelection? explicitSelection,
+        bool requiresTools,
         ResolvedModel resolved,
         bool invokesTools,
         Action<FunctionInvokingChatClient>? configureFunctionInvocation,
@@ -430,16 +553,73 @@ public sealed class ModelCatalog
         ModelDescriptor desc;
         IChatClient client;
 
-        if (inference is not null and not InferenceService)
+        if (inference is not null)
         {
             // Custom IModelInference seam (e.g. test spy/router): route through InferenceChatClient so it observes every turn.
             desc = await inference.Describe(selection, model: null, cancellationToken: ct, brainId: brain?.Value).ConfigureAwait(false);
             var effectiveCtx = ResolveOllamaContextWindow(resolved.Provider == AiProvider.Ollama, ollamaContextWindowTokens, desc);
             client = new InferenceChatClient(inference, selection, brain?.Value, effectiveCtx);
         }
+        else if (resolved.Provider == AiProvider.Device)
+        {
+            var (deviceClient, unavailableReason) = await TryCreateDeviceRouteClientAsync(brain?.Value, resolved, ct).ConfigureAwait(false);
+            if (deviceClient is null)
+            {
+                resolved = await ResolveCloudFallbackAsync(
+                    brain?.Value,
+                    role,
+                    explicitSelection ?? selection,
+                    requiresTools,
+                    resolved.Model,
+                    unavailableReason ?? "offline",
+                    ct).ConfigureAwait(false);
+                selection = ToSelection(resolved);
+                desc = Describe(resolved);
+                client = await CreateClient(brain?.Value, resolved, ct, invokesTools: false).ConfigureAwait(false);
+            }
+            else
+            {
+                desc = Describe(resolved);
+                var deviceModelId = resolved.Model;
+                var brainKey = brain?.Value;
+                var selForFallback = explicitSelection ?? selection;
+                client = new DeviceFailoverChatClient(
+                    deviceClient,
+                    async (reason, currentOpts, token) =>
+                    {
+                        var cloudResolved = await ResolveCloudFallbackAsync(
+                            brainKey,
+                            role,
+                            selForFallback,
+                            requiresTools,
+                            deviceModelId,
+                            reason,
+                            token).ConfigureAwait(false);
+                        var cloudClient = await CreateClient(brainKey, cloudResolved, token, invokesTools: false).ConfigureAwait(false);
+                        ChatOptions? rebuilt = null;
+                        if (currentOpts is not null)
+                        {
+                            rebuilt = currentOpts.Clone();
+                            rebuilt.ModelId = cloudResolved.Model;
+                        }
+                        return (cloudClient, rebuilt);
+                    });
+            }
+        }
         else
         {
-            desc = Describe(resolved);
+            desc = resolved.Provider == AiProvider.Host
+                ? new ModelDescriptor(
+                    resolved.Provider.ToString(),
+                    resolved.Model,
+                    null,
+                    resolved.Revision,
+                    CapabilitySupport.Supported,
+                    CapabilitySupport.Supported,
+                    CapabilitySupport.Supported,
+                    Temperature: CapabilitySupport.Supported,
+                    TopP: CapabilitySupport.Supported)
+                : Describe(resolved);
             var effectiveCtx = ResolveOllamaContextWindow(resolved.Provider == AiProvider.Ollama, ollamaContextWindowTokens, desc);
             client = await CreateClient(brain?.Value, resolved, ct, invokesTools: false).ConfigureAwait(false);
             if (effectiveCtx is { } ctx)

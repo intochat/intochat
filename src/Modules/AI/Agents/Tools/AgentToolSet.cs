@@ -26,9 +26,35 @@ internal sealed class AgentToolSet
     public const string ToolsSearchName = "tools_search";
     public const string ActivateArtCraftStudioName = "artcraft_activate_studio";
     private const int InlineExternalPackLimit = 24;
-    private const int InlineOsToolLimit = 16;
+    private const int InlineOsToolLimit = 18;
     private const int RoutedOsTopK = 8;
     private const int MaxActivatedStudioTools = 32;
+
+    /// <summary>
+    /// Tier 0 language-agnostic core OS tools always included when a non-English/0-score prompt would otherwise
+    /// fall back to an arbitrary alphabetical slice.
+    /// </summary>
+    internal static readonly HashSet<string> Tier0CorePinnedToolNames = new(StringComparer.Ordinal)
+    {
+        "ai_brain_memory_search_memory",
+        "ai_brain_memory_read_memory_detail",
+        "ai_brain_memory_remember_fact_or_rule",
+        "ai_brain_memory_person_brief",
+        "ai_memory_search",
+        "ai_memory_expand",
+        "ai_memory_remember_fact",
+        "ai_memory_remember_preference",
+        "ai_personal_memory_search",
+        "ai_personal_memory_person_brief",
+        "files_list",
+        "files_read",
+        "tasks_list",
+        "tasks_create",
+        "web_search",
+        "web_read",
+        "focus_point",
+        "workspace_skill_read",
+    };
 
     public static IReadOnlyList<AIFunction> SelectInitial(
         IReadOnlyList<AIFunction> routableTools,
@@ -42,16 +68,19 @@ internal sealed class AgentToolSet
             return [];
         }
 
-        // Partition user-connected external integrations (Muncly CRM, MCP servers) from internal OS contract/operation tools
-        // so Cyrillic/multilingual prompts ("сколько у меня контактов?") never slice an explicit user integration in half!
+        // Partition user-connected external integrations (Muncly CRM, MCP servers) and open workspace app OperationTools
+        // from internal OS contract tools so Cyrillic/multilingual prompts never slice active integrations or open apps!
         var externalSourceTools = routableTools
             .Where(static t => t is ToolSourceTools.ToolSourceFunction)
             .ToArray();
+        var openAppOperationTools = routableTools
+            .Where(static t => t is OperationTool)
+            .ToArray();
         var internalOsTools = routableTools
-            .Where(static t => t is not ToolSourceTools.ToolSourceFunction)
+            .Where(static t => t is not ToolSourceTools.ToolSourceFunction and not OperationTool)
             .ToArray();
 
-        var selected = new List<AIFunction>(Math.Min(routableTools.Count, InlineExternalPackLimit + RoutedOsTopK + 8));
+        var selected = new List<AIFunction>(Math.Min(routableTools.Count, InlineExternalPackLimit + InlineOsToolLimit + 8));
 
         if (externalSourceTools.Length <= InlineExternalPackLimit)
         {
@@ -59,7 +88,16 @@ internal sealed class AgentToolSet
         }
         else
         {
-            selected.AddRange(RankLexically(externalSourceTools, inputText, InlineExternalPackLimit));
+            var positiveExternal = RankLexically(externalSourceTools, inputText, InlineExternalPackLimit, requirePositiveScore: true);
+            selected.AddRange(positiveExternal.Count > 0 ? positiveExternal : externalSourceTools.Take(InlineExternalPackLimit));
+        }
+
+        foreach (var opTool in openAppOperationTools.Take(12))
+        {
+            if (!selected.Contains(opTool))
+            {
+                selected.Add(opTool);
+            }
         }
 
         if (internalOsTools.Length <= InlineOsToolLimit || !hasMetaDiscovery)
@@ -71,9 +109,34 @@ internal sealed class AgentToolSet
         }
         else
         {
-            foreach (var tool in RankLexically(internalOsTools, inputText, RoutedOsTopK))
+            var positiveMatches = RankLexically(internalOsTools, inputText, RoutedOsTopK, requirePositiveScore: true);
+            if (positiveMatches.Count > 0)
             {
-                if (!selected.Contains(tool)) { selected.Add(tool); }
+                // English / matching lexical query: keep tight top-K + essential read/discovery tools without dragging unrequested write tools.
+                foreach (var tool in positiveMatches)
+                {
+                    if (!selected.Contains(tool)) { selected.Add(tool); }
+                }
+            }
+            else
+            {
+                // Non-English / Cyrillic / CJK / zero-lexical-match query: pin Tier 0 language-agnostic core tools
+                // instead of falling back to an alphabetical 0-score slice!
+                foreach (var core in internalOsTools)
+                {
+                    if (Tier0CorePinnedToolNames.Contains(core.Name) && !selected.Contains(core))
+                    {
+                        selected.Add(core);
+                    }
+                }
+
+                if (selected.Count == externalSourceTools.Length + Math.Min(12, openAppOperationTools.Length))
+                {
+                    foreach (var tool in internalOsTools.Take(RoutedOsTopK))
+                    {
+                        if (!selected.Contains(tool)) { selected.Add(tool); }
+                    }
+                }
             }
         }
 

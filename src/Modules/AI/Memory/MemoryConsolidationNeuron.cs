@@ -30,17 +30,39 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
         var episode = Episode(settled.UserText, settled.Reply);
         if (episode.Length > 0)
         {
-            if (MemoryScopes.IsAgentAssignable(settled.MemoryScopeKey))
+            if (Context.ClassOf(IBrainMemory.NeuronType) is not null)
             {
-                await CaptureAsync(settled.MemoryScopeKey!, settled.AgentId, episode);
+                try
+                {
+                    await Brain.Get<IBrainMemory>(IBrainMemory.DefaultKey)
+                        .RecordSettledTurn(
+                            settled.ConversationId,
+                            settled.RunId,
+                            settled.AgentId,
+                            settled.UserText,
+                            settled.Reply,
+                            settled.MemoryScopeKey,
+                            settled.SquadScopeKey);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    _logger.LogDebug(error, "Unified IBrainMemory consolidation skipped for turn {RunId}; falling back.", settled.RunId);
+                }
             }
-
-            if (MemoryScopes.TryParse(settled.SquadScopeKey, out var kind, out _) && kind == MemoryScopeKind.SquadShared)
+            else
             {
-                await CaptureAsync(settled.SquadScopeKey!, settled.AgentId, episode);
-            }
+                if (MemoryScopes.IsAgentAssignable(settled.MemoryScopeKey))
+                {
+                    await CaptureAsync(settled.MemoryScopeKey!, settled.AgentId, episode);
+                }
 
-            await CapturePersonalEpisodeAsync(settled);
+                if (MemoryScopes.TryParse(settled.SquadScopeKey, out var kind, out _) && kind == MemoryScopeKind.SquadShared)
+                {
+                    await CaptureAsync(settled.SquadScopeKey!, settled.AgentId, episode);
+                }
+
+                await CapturePersonalEpisodeAsync(settled);
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(settled.SingleTool) && !string.IsNullOrWhiteSpace(settled.UserText))
@@ -76,27 +98,14 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
             }
             if (chunks.Count == 0) { return; }
 
-            // Maintain rolling per-conversation transcript grain (conv:{conversationId}) alongside turn episode consolidation
-            var convTitle = $"Chat with {agentName}";
-            foreach (var chunk in chunks)
-            {
-                await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
-                    .RecordTurnChunk(
-                        settled.ConversationId,
-                        MemorySourceKind.AssistantChat,
-                        MemoryTrustLevel.OwnerDirect,
-                        convTitle,
-                        chunk,
-                        [ownerName, agentName]);
-            }
-
+            var dailyEpisodeId = $"daily-{settled.ConversationId}-{now:yyyy-MM-dd}";
             await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
                 .RecordEpisode(new MemoryEpisodeInput(
-                    EpisodeId: $"turn-{settled.ConversationId}-{settled.RunId}",
+                    EpisodeId: dailyEpisodeId,
                     ConversationId: settled.ConversationId,
                     Kind: MemorySourceKind.AssistantChat,
                     Trust: MemoryTrustLevel.OwnerDirect,
-                    Title: $"Chat with {agentName}",
+                    Title: $"Chat with {agentName} ({now:yyyy-MM-dd})",
                     StartedAt: now,
                     EndedAt: now,
                     Participants: [ownerName, agentName],

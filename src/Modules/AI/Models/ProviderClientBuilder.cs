@@ -124,9 +124,17 @@ internal sealed class ProviderClientBuilder
 
         if (resolved.Provider == AiProvider.Host)
         {
-            var hostClient = services.GetService<IChatClient>()
-                ?? throw new NoProviderConfiguredException("No AI provider is configured.");
-            return new NonDisposingChatClient(hostClient);
+            if (services.GetService<IChatClient>() is { } hostClient)
+            {
+                return new NonDisposingChatClient(hostClient);
+            }
+
+            if (services.GetService<IModelInference>() is { } hostInference)
+            {
+                return new InferenceChatClient(hostInference, selection: null, brainId);
+            }
+
+            throw new NoProviderConfiguredException("No AI provider is configured.");
         }
 
         if (resolved.Provider == AiProvider.Device)

@@ -1,10 +1,12 @@
 using System.Globalization;
+using DigitalBrain;
 using DigitalBrain.Log;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -12,7 +14,7 @@ namespace IntoChat.OS.Modules.AI.SystemOne;
 
 // Local System-2 fallback for SystemOneNeuron when VENN abstains and no hosted TypeSafe
 // endpoint is configured. Uses the brain's already-loaded chat model (e.g. gemma4:12b)
-// through IModelInference with a compact JSON-only decision prompt so System One works out-of-the-box on Day 1.
+// through IModelRoleClients (MEAI IChatClient) with a compact JSON-only decision prompt so System One works out-of-the-box on Day 1.
 internal static class LocalSystemOneEscalator
 {
     private const string SystemPrompt =
@@ -24,25 +26,30 @@ internal static class LocalSystemOneEscalator
         + "For noul questions return {\"noul\":0.0-1.0}.";
 
     internal static async Task<SystemOneResult?> TryAskAsync(
-        IModelInference? inference,
-        string brainId,
+        IServiceProvider? services,
+        BrainId brain,
         SystemOneRequest request,
         CancellationToken ct,
         ILogger? logger = null)
     {
-        if (inference is null || request.Questions.Count == 0)
+        if (services is null || request.Questions.Count == 0)
         {
             return null;
         }
 
         var log = logger ?? NullLogger.Instance;
 
-        ModelDescriptor descriptor;
+        IModelRoleClient resolved;
         try
         {
-            descriptor = await inference.Describe(null, null, ct, brainId).ConfigureAwait(false);
-            if (descriptor.Provider == nameof(AiProvider.Device))
+            var roleClients = services.GetService<IModelRoleClients>();
+            resolved = roleClients is not null
+                ? await roleClients.ResolveAsync(brain, ModelRole.Chat, ct: ct).ConfigureAwait(false)
+                : await ModelCatalog.ResolveRoleClientAsync(services, brain, ModelRole.Chat, ct: ct).ConfigureAwait(false);
+            if (resolved.Model.Provider == AiProvider.Device
+                || string.Equals(resolved.Descriptor.Provider, nameof(AiProvider.Device), StringComparison.OrdinalIgnoreCase))
             {
+                resolved.Dispose();
                 return null;
             }
         }
@@ -51,26 +58,36 @@ internal static class LocalSystemOneEscalator
             return null;
         }
 
-        InferenceResult? last = null;
-        IReadOnlyDictionary<string, JsonElement> reply;
-        try
+        using (resolved)
         {
-            // A classifier is not asked twice: a reply it cannot read leaves the questions unanswered.
-            reply = await ModelReply.Ask((inner, token) => inference.Generate(inner, null, token, brainId), descriptor,
-                [new AiMessage("system", [new AiText(SystemPrompt)]), new AiMessage("user", [new AiText(BuildPrompt(request))])],
-                SystemOneJson.Default.DictionaryStringJsonElement, maxCorrections: 0, ct,
-                options: descriptor.Temperature == CapabilitySupport.Supported ? new InferenceOptions(Temperature: 0f) : null,
-                observe: result => last = result).ConfigureAwait(false);
-        }
-        catch (InvalidDataException error)
-        {
-            log.LogSwallowed(error, "malformed System One escalation output");
-            reply = new Dictionary<string, JsonElement>();
-        }
+            InferenceResult? last = null;
+            IReadOnlyDictionary<string, JsonElement> reply;
+            try
+            {
+                // A classifier is not asked twice: a reply it cannot read leaves the questions unanswered.
+                reply = await ModelReply.Ask(
+                    resolved.GenerateAsync,
+                    resolved.Descriptor,
+                    [new AiMessage("system", [new AiText(SystemPrompt)]), new AiMessage("user", [new AiText(BuildPrompt(request))])],
+                    SystemOneJson.Default.DictionaryStringJsonElement,
+                    maxCorrections: 0,
+                    ct,
+                    options: resolved.Descriptor.Temperature == CapabilitySupport.Supported ? new InferenceOptions(Temperature: 0f) : null,
+                    observe: result => last = result).ConfigureAwait(false);
+            }
+            catch (InvalidDataException error)
+            {
+                log.LogSwallowed(error, "malformed System One escalation output");
+                reply = new Dictionary<string, JsonElement>();
+            }
 
-        var answers = ParseAnswers(reply, request.Questions);
-        return new SystemOneResult(last?.Model ?? descriptor.Model, answers,
-            (int)(last?.Usage?.InputTokens ?? 0), (int)(last?.Usage?.OutputTokens ?? 0));
+            var answers = ParseAnswers(reply, request.Questions);
+            return new SystemOneResult(
+                last?.Model ?? resolved.Descriptor.Model,
+                answers,
+                (int)(last?.Usage?.InputTokens ?? 0),
+                (int)(last?.Usage?.OutputTokens ?? 0));
+        }
     }
 
     internal static string BuildPrompt(SystemOneRequest request)

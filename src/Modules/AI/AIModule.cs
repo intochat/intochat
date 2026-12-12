@@ -102,7 +102,15 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalFormatResolver(services, WorkJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ICredentialResolver, LayeredCredentialResolver>();
-        services.TryAddSingleton<IAiCredentials, RegistrationCredentials>();
+        services.TryAddSingleton<IAiCredentials>(sp =>
+            sp.GetService<IModuleIntegrations<AIModule>>() is { } integrations
+                ? new RegistrationCredentials(
+                    integrations,
+                    sp.GetRequiredService<TimeProvider>(),
+                    sp.GetService<IntoChat.OS.Modules.Identity.Contracts.Entries.IBrainProviderKeys>(),
+                    sp.GetService<EdgeAuthority>(),
+                    sp.GetService<ICredentialResolver>())
+                : new FixedAiCredentials());
         services.TryAddSingleton<BrainKeyAvailability>();
         services.TryAddSingleton<ProviderPublicEndpoints>();
         services.TryAddSingleton<IPriceList, ModelPriceList>();
@@ -118,8 +126,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<ModelCatalog>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
         services.TryAddSingleton<Workflows.IOfferedWorkflows, Workflows.OfferedWorkflows>();
-        services.TryAddSingleton<InferenceService>();
-        services.TryAddSingleton<IModelInference>(provider => provider.GetRequiredService<InferenceService>());
         services.TryAddSingleton<NeuronSurface>();
         services.AddSingleton<ICapabilitySource, AiModelCapabilities>();
         var topology = configuration[IntoChatOSNames.TopologyKey];

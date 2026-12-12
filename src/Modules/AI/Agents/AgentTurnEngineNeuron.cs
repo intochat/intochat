@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Text;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Conversations;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
@@ -14,21 +14,25 @@ using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Venn;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using DigitalBrain.UI;
+using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.AI;
 
 /// <summary>
-/// Kernel Substrate turn engine neuron (<c>ai.turn-engine</c>, Option D Two-Plane OS).
-/// Enforces <c>security.posture</c> interrupts, assembles all 10 agent contexts + owner rules,
-/// runs the real <see cref="AgentTurnLoop"/> (or <see cref="ILLM.StreamTurn"/> when a test LLM is bound),
-/// and streams replies into <see cref="IConversation"/>.
+/// Kernel Substrate turn engine neuron (<c>ai.turn-engine</c>, Two-Plane DDD OS).
+/// Enforces <c>security.posture</c> interrupts, slices conversations atomically via <see cref="IConversation.BeginTurnSlice"/>,
+/// preloads unified memory &amp; System-1 tool precedents, executes the <see cref="global::Microsoft.Agents.AI"/> runtime,
+/// persists compaction checkpoints via <see cref="IConversation.AppendCompactionCheckpoint"/>, and streams replies.
 /// </summary>
 [Neuron("ai.turn-engine")]
 internal sealed class AgentTurnEngineNeuron(
@@ -41,6 +45,7 @@ internal sealed class AgentTurnEngineNeuron(
     private const int MaxModelCalls = 16;
 
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeTurns = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Task<AgentTurnOutcome>> _inFlightByMessageKey = new(StringComparer.Ordinal);
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AgentTurnEngineNeuron>.Instance;
 
     public Task CancelTurnAsync(string replyId)
@@ -67,10 +72,41 @@ internal sealed class AgentTurnEngineNeuron(
             OriginPersonAccount: routed.OriginPersonAccount));
     }
 
-    public async Task<AgentTurnOutcome> ExecuteTurnAsync(AgentTurnRequest request, CancellationToken ct = default)
+    public Task<AgentTurnOutcome> ExecuteTurnAsync(AgentTurnRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var conversationKey = NormalizeConversationKey(request.ConversationKey, Id.Brain);
+        if (string.IsNullOrWhiteSpace(request.MessageId))
+        {
+            return ExecuteTurnCoreAsync(request, conversationKey, ct);
+        }
 
+        var dedupKey = $"{conversationKey}::{request.MessageId.Trim()}";
+        var task = _inFlightByMessageKey.GetOrAdd(dedupKey, _ => RunDeduplicatedAsync(dedupKey, request, conversationKey, ct));
+        return task;
+    }
+
+    private async Task<AgentTurnOutcome> RunDeduplicatedAsync(
+        string dedupKey,
+        AgentTurnRequest request,
+        string conversationKey,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await ExecuteTurnCoreAsync(request, conversationKey, ct).ConfigureAwait(true);
+        }
+        finally
+        {
+            _inFlightByMessageKey.TryRemove(dedupKey, out _);
+        }
+    }
+
+    private async Task<AgentTurnOutcome> ExecuteTurnCoreAsync(
+        AgentTurnRequest request,
+        string conversationKey,
+        CancellationToken ct)
+    {
         // Kernel-enforced security.posture gate: no Cortex script may bypass owner pause.
         if (Context.ClassOf("agent-context") is not null)
         {
@@ -93,52 +129,41 @@ internal sealed class AgentTurnEngineNeuron(
 
         var defaultAgent = (services?.GetService<ConversationDefaults>() ?? ConversationDefaults.Generic).DefaultAgentId;
         var handle = string.IsNullOrWhiteSpace(request.AgentHandle) ? defaultAgent : request.AgentHandle.Trim().TrimStart('@');
-        var conversationKey = NormalizeConversationKey(request.ConversationKey, Id.Brain);
         var conversation = Brain.Get<IConversation>(conversationKey);
 
-        ConversationView? view = null;
-        AgentDefinition? seated = null;
-        try
-        {
-            view = await conversation.Read().ConfigureAwait(true);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogDebug(ex, "Could not read conversation view for {ConversationKey}; continuing with empty transcript.", conversationKey);
-        }
-
-        var currentSaid = !string.IsNullOrWhiteSpace(request.MessageId)
-            ? view?.Entries.OfType<Said>().LastOrDefault(s => !s.Deleted && string.Equals(s.Id.Value, request.MessageId, StringComparison.Ordinal))
-            : null;
-        if (!string.IsNullOrWhiteSpace(request.MessageId)
-            && EntryIds.RunOf(new EntryId(request.MessageId.Trim())) is { } existingRunId)
-        {
-            var existingReplyId = EntryIds.Reply(existingRunId);
-            if (view?.Entries.Any(e => e.Id == existingReplyId) == true)
-            {
-                return new AgentTurnOutcome(true, ReplyMessageId: existingReplyId.Value);
-            }
-        }
-        if (string.IsNullOrWhiteSpace(request.UserMessage) && currentSaid?.Attachments is not { Length: > 0 })
+        // Quick validation before opening a reply run when UserMessage is blank and no attachment was posted.
+        if (string.IsNullOrWhiteSpace(request.UserMessage) && string.IsNullOrWhiteSpace(request.MessageId))
         {
             return new AgentTurnOutcome(false, Error: "UserMessage or an attachment is required.");
         }
 
-        try
+        var slice = await conversation.BeginTurnSlice(handle, request.MessageId, ct).ConfigureAwait(true);
+        if (slice.AlreadyAnswered)
         {
-            seated = await conversation.ReadSeatedAgent(handle, ct).ConfigureAwait(true);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogDebug(ex, "Could not read seated agent '{Handle}' for {ConversationKey}.", handle, conversationKey);
+            return new AgentTurnOutcome(true, ReplyMessageId: slice.Reply.EntryId.Value);
         }
 
-        var isSharedRoom = view?.TrustPosture == ThreadTrustPosture.CrossBrainShared;
+        if (slice.Reply.Revision == slice.PriorRevision)
+        {
+            // Pre-cancelled by Stop() before BeginTurnSlice arrived.
+            return new AgentTurnOutcome(false, ReplyMessageId: slice.Reply.EntryId.Value, Error: "Stopped by caller.");
+        }
+
+        var replyHandle = slice.Reply;
+        var currentSaid = slice.CurrentSaid;
+        if (string.IsNullOrWhiteSpace(request.UserMessage) && currentSaid?.Attachments is not { Length: > 0 })
+        {
+            await conversation.FailReply(replyHandle.ReplyId, "UserMessage or an attachment is required.", ct).ConfigureAwait(true);
+            return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: "UserMessage or an attachment is required.");
+        }
+
+        var seated = slice.SeatedAgent;
+        var isSharedRoom = slice.TrustPosture == ThreadTrustPosture.CrossBrainShared;
         if (isSharedRoom)
         {
             seated = SharedRoomAgentPolicy.Confine(
-                seated ?? SharedRoomAgentPolicy.CreateRoomAgent(view?.Title),
-                view?.Title);
+                seated ?? SharedRoomAgentPolicy.CreateRoomAgent(slice.Title),
+                slice.Title);
             SharedRoomAgentPolicy.AssertConfined(seated);
         }
 
@@ -156,50 +181,81 @@ internal sealed class AgentTurnEngineNeuron(
         var attachmentStore = services?.GetService<FileAttachmentStore>();
         var supportsVision = DoesModelSupportVision(resolvedModel, services?.GetService<ModelCatalog>());
 
-        AiMessage[] transcript = [];
-        string? windowSummary = null;
-        Func<AttachmentRef, AiContent?> attachmentResolver = static _ => null;
-        if (view?.Entries is { Length: > 0 } entries)
+        // Load attachment bytes ONLY for post-summary entries + the current prompt (eliminating 1,024-entry read amplification).
+        var postSummaryEntries = slice.PostSummaryEntries;
+        var activeSaids = postSummaryEntries.OfType<Said>().ToList();
+        if (currentSaid is not null && !activeSaids.Contains(currentSaid))
         {
-            var allSaid = entries.OfType<Said>().ToList();
-            if (currentSaid is not null && !allSaid.Contains(currentSaid))
-            {
-                allSaid.Add(currentSaid);
-            }
+            activeSaids.Add(currentSaid);
+        }
+
+        Func<AttachmentRef, AiContent?> attachmentResolver = static _ => null;
+        if (activeSaids.Count > 0)
+        {
             attachmentResolver = await ModelContext.CreateStoreResolverAsync(
                 Id.Brain,
-                allSaid,
+                activeSaids,
                 attachmentStore,
                 supportsVision,
                 ct).ConfigureAwait(true);
+        }
 
-            var historyEntries = !string.IsNullOrWhiteSpace(request.MessageId)
-                ? entries.Where(e => !string.Equals(e.Id.Value, request.MessageId, StringComparison.Ordinal)).ToArray()
-                : entries;
-            var window = ModelContext.FromEntries(historyEntries, attachmentResolver, forceSpeakerAttribution: isSharedRoom);
-            transcript = window.Messages.Length <= 24 ? window.Messages : window.Messages[^24..];
-            windowSummary = window.Summary;
+        var window = ModelContext.FromEntries(postSummaryEntries, attachmentResolver, forceSpeakerAttribution: isSharedRoom);
+        var transcript = window.Messages;
+        var windowSummary = !string.IsNullOrWhiteSpace(slice.LatestSummary) ? slice.LatestSummary : window.Summary;
+        if (!isSharedRoom && seated?.MaxHistoryMessages is int maxHistory and > 0 && transcript.Length > maxHistory)
+        {
+            var overflow = transcript[..^maxHistory];
+            transcript = transcript[^maxHistory..];
+            var summaryText = "Earlier conversation summary: " + string.Join(
+                " | ",
+                overflow.Select(static m => $"{m.Role}: {string.Concat(m.Content.OfType<AiText>().Select(static t => t.Text))}"));
+
+            var explicitSummaryCtx = seated.Contexts?.FirstOrDefault(static c =>
+                c.EndsWith("conversation.summary", StringComparison.Ordinal)
+                && !string.Equals(c, "context/conversation.summary", StringComparison.Ordinal));
+            var hasOnlySummaryCtx = seated.Contexts is { Length: 1 } && seated.Contexts[0].EndsWith("conversation.summary", StringComparison.Ordinal);
+            var targetSummaryCtx = explicitSummaryCtx ?? (hasOnlySummaryCtx ? seated.Contexts![0] : null);
+            if (targetSummaryCtx is not null && Context.ClassOf("agent-context") is not null)
+            {
+                try
+                {
+                    var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, targetSummaryCtx));
+                    await ctx.Set(new ContextEntry("summary", summaryText, [], [])).WaitAsync(ct).ConfigureAwait(true);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogDebug(ex, "Writing seated conversation summary context failed.");
+                }
+            }
+            else
+            {
+                windowSummary = string.IsNullOrWhiteSpace(windowSummary)
+                    ? summaryText["Earlier conversation summary: ".Length..]
+                    : windowSummary + " | " + summaryText["Earlier conversation summary: ".Length..];
+            }
         }
 
         var ownerRulesBlock = string.Empty;
+        SystemOneHint? fastPathHint = null;
         var recallQuery = !string.IsNullOrWhiteSpace(request.UserMessage)
             ? request.UserMessage
             : (currentSaid is not null ? ConversationSupport.SummarizePrompt(currentSaid.Text, currentSaid.Attachments) : string.Empty);
         if (!isSharedRoom)
         {
-            transcript = await FoldSummaryIfNeededAsync(transcript, seated?.MaxHistoryMessages, contexts, ct).ConfigureAwait(true);
-            ownerRulesBlock = await LoadMemoryAndPopulateContextAsync(recallQuery, contexts, ct).ConfigureAwait(true);
+            var seatedCtxCount = seated?.Contexts?.Length ?? 0;
+            var explicitRecallCtx = seated?.Contexts?.FirstOrDefault(c =>
+                c.EndsWith("memory.recall", StringComparison.Ordinal)
+                && (!string.Equals(c, "context/memory.recall", StringComparison.Ordinal) || seatedCtxCount <= 2));
+            var memoryTask = LoadMemoryBlockAsync(recallQuery, explicitRecallCtx, ct);
+            var fastPathTask = TryResolveSystemOneHintAsync(recallQuery);
+            await Task.WhenAll(memoryTask, fastPathTask).ConfigureAwait(true);
+            ownerRulesBlock = await memoryTask.ConfigureAwait(true);
+            fastPathHint = await fastPathTask.ConfigureAwait(true);
         }
 
         var instructions = BuildInstructions(handle, seated, ownerRulesBlock);
 
-        var beforeView = view;
-        var replyHandle = await conversation.BeginReply(handle, request.MessageId, ct).ConfigureAwait(true);
-        if (beforeView is not null && replyHandle.Revision == beforeView.Revision)
-        {
-            // BeginReply returned without advancing revision because the run was pre-cancelled by Stop() before BeginReply arrived.
-            return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: "Stopped by caller.");
-        }
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _activeTurns[replyHandle.ReplyId] = turnCts;
         var turnCt = turnCts.Token;
@@ -216,9 +272,11 @@ internal sealed class AgentTurnEngineNeuron(
             var modelInference = inference ?? scopedServices?.GetService<IModelInference>();
             var hasCatalog = scopedServices?.GetService<ModelCatalog>() is not null;
             var canRunTurnLoop = hasCatalog
-                && (scopedServices?.GetService<IChatClient>() is not null || modelInference is InferenceService);
+                && (scopedServices?.GetService<IChatClient>() is not null
+                    || modelInference is not null
+                    || scopedServices?.GetService<IAiCredentials>() is not null);
 
-            var edge = scopedServices!.GetService<EdgeAuthority>();
+            var edge = scopedServices?.GetService<EdgeAuthority>();
             var capturedCaller = Context.Caller;
             if (!isSharedRoom && edge is not null)
             {
@@ -228,11 +286,6 @@ internal sealed class AgentTurnEngineNeuron(
                 }
                 else if (capturedCaller?.For is null)
                 {
-                    // The conversation neuron resolved this author from the kernel-stamped entry (a Said by a person, or
-                    // the caller it admitted), and the router carried it here: the turn acts for an observed person.
-                    // Always resolve the brain's verified BrainOwnerStamp first because ExternalSignIn / OAuth principals
-                    // have PrincipalId ("ext-<hash>") != AccountId ("account-ext-<hash>"), whereas OriginPersonAccount
-                    // carries only AccountId.
                     var stampedAuthor = string.IsNullOrWhiteSpace(request.OriginPersonAccount)
                         ? null
                         : request.OriginPersonAccount.Trim();
@@ -273,9 +326,6 @@ internal sealed class AgentTurnEngineNeuron(
                     }
                     else
                     {
-                        // A caller with no kernel-stamped person and a brain whose directory resolves no owner has no
-                        // person behind the turn to act for; inventing one would defeat the stamped-caller check in
-                        // AgentTools.Marked, which refuses a tool call that has no person.
                         var refusal = $"No person is behind this turn on brain '{Id.Brain.Value}': the caller carries no kernel-stamped person and the brain directory resolved no owner.";
                         _logger.LogWarning(ownerStampFailure, "Refusing agent turn for {ConversationKey} on brain {BrainId}: {Refusal}", conversationKey, Id.Brain.Value, refusal);
                         await conversation.FailReply(replyHandle.ReplyId, refusal, turnCt).ConfigureAwait(true);
@@ -284,18 +334,26 @@ internal sealed class AgentTurnEngineNeuron(
                 }
             }
 
+            var inputSender = isSharedRoom && !string.IsNullOrWhiteSpace(request.OriginPersonAccount)
+                ? new SenderIdentity(request.OriginPersonAccount.Trim(), request.OriginPersonAccount.Trim(), SenderKind.Human)
+                : null;
+            var inputText = isSharedRoom && inputSender is not null
+                ? FrameRoomSpeakerText(inputSender, request.UserMessage)
+                : request.UserMessage;
+            var inputContents = currentSaid is not null
+                ? ModelContext.ProjectSaidContent(currentSaid with { Text = inputText }, attachmentResolver)
+                : [new AiText(inputText)];
+            var inputMessage = new AiMessage("user", inputContents) { Sender = inputSender };
+
+            EntryId? checkpointAnchor = postSummaryEntries.Length >= 8
+                ? postSummaryEntries[^Math.Min(4, postSummaryEntries.Length)].Id
+                : null;
+            Func<string, CancellationToken, Task>? onCompactionSummary = checkpointAnchor is { } anchorId
+                ? (summaryText, persistCt) => conversation.AppendCompactionCheckpoint(handle, anchorId, summaryText, persistCt)
+                : null;
+
             if (canRunTurnLoop)
             {
-                var inputSender = isSharedRoom && !string.IsNullOrWhiteSpace(request.OriginPersonAccount)
-                    ? new SenderIdentity(request.OriginPersonAccount.Trim(), request.OriginPersonAccount.Trim(), SenderKind.Human)
-                    : null;
-                var inputText = isSharedRoom && inputSender is not null
-                    ? FrameRoomSpeakerText(inputSender, request.UserMessage)
-                    : request.UserMessage;
-                var inputContents = currentSaid is not null
-                    ? ModelContext.ProjectSaidContent(currentSaid with { Text = inputText }, attachmentResolver)
-                    : [new AiText(inputText)];
-                var inputMessage = new AiMessage("user", inputContents) { Sender = inputSender };
                 var plan = new TurnPlan(
                     ScopeId: Id.Brain.Value,
                     Conversation: conversationKey,
@@ -304,7 +362,7 @@ internal sealed class AgentTurnEngineNeuron(
                     Summary: windowSummary,
                     Input: inputMessage,
                     Instructions: instructions,
-                    Contracts: isSharedRoom ? [] : contracts,
+                    Contracts: contracts,
                     Contexts: contexts,
                     Model: resolvedModel,
                     Options: null,
@@ -314,6 +372,9 @@ internal sealed class AgentTurnEngineNeuron(
                     AgentName = handle,
                     IncludeComponentOperations = !isSharedRoom && (seated?.IncludeComponentOperations ?? true),
                     MemoryScopeKey = isSharedRoom ? null : (seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}"),
+                    PreferredContracts = isSharedRoom ? null : seated?.PreferredContracts,
+                    FastPath = fastPathHint,
+                    OnCompactionSummary = onCompactionSummary,
                 };
 
                 var loop = new AgentTurnLoop(
@@ -321,6 +382,20 @@ internal sealed class AgentTurnEngineNeuron(
                     logger: loggerFactory?.CreateLogger<AgentTurnLoop>(),
                     loggerFactory: loggerFactory);
                 var completedTools = new List<string>();
+                var deltaBuffer = new StringBuilder();
+
+                async Task FlushDeltasAsync()
+                {
+                    if (deltaBuffer.Length == 0)
+                    {
+                        return;
+                    }
+
+                    var batch = deltaBuffer.ToString();
+                    deltaBuffer.Clear();
+                    streamedAny = true;
+                    await conversation.StreamDelta(replyHandle.ReplyId, batch, turnCt).ConfigureAwait(true);
+                }
 
                 await using var enumerator = loop.Run(plan, turnCt).GetAsyncEnumerator(turnCt);
                 while (true)
@@ -341,23 +416,36 @@ internal sealed class AgentTurnEngineNeuron(
                             actualModelId = selected.Model.Model;
                             break;
                         case AgentTurnEvent.TextChunk { Content.Length: > 0 } chunk:
-                            streamedAny = true;
-                            await conversation.StreamDelta(replyHandle.ReplyId, chunk.Content, turnCt).ConfigureAwait(true);
+                            deltaBuffer.Append(chunk.Content);
+                            // Coalesce micro-tokens up to 48 chars while flushing immediately once a phrase boundary or chunk arrives.
+                            if (deltaBuffer.Length >= 48 || chunk.Content.IndexOfAny([' ', '\n', '.', '!', '?']) >= 0)
+                            {
+                                await FlushDeltasAsync().ConfigureAwait(true);
+                            }
                             break;
                         case AgentTurnEvent.ToolStarted toolStarted:
+                            await FlushDeltasAsync().ConfigureAwait(true);
                             await conversation.RecordToolCall(replyHandle.ReplyId, toolStarted.CallId, toolStarted.Name, toolStarted.Arguments, turnCt).ConfigureAwait(true);
                             break;
                         case AgentTurnEvent.ToolCompleted toolCompleted:
+                            await FlushDeltasAsync().ConfigureAwait(true);
                             completedTools.Add(toolCompleted.Name);
                             await conversation.RecordToolResult(replyHandle.ReplyId, toolCompleted.CallId, toolCompleted.Name, toolCompleted.Result, ok: true, turnCt).ConfigureAwait(true);
                             break;
                         case AgentTurnEvent.ToolFailed toolFailed:
+                            await FlushDeltasAsync().ConfigureAwait(true);
                             await conversation.RecordToolResult(replyHandle.ReplyId, toolFailed.CallId, toolFailed.Name, toolFailed.Message, ok: false, turnCt).ConfigureAwait(true);
                             break;
+                        case AgentTurnEvent.Completed:
+                        case AgentTurnEvent.Finished:
+                            await FlushDeltasAsync().ConfigureAwait(true);
+                            break;
                         case AgentTurnEvent.TurnFailed { Cancelled: true }:
+                            await FlushDeltasAsync().ConfigureAwait(true);
                             cancelledByStop = true;
                             break;
                         case AgentTurnEvent.TurnFailed failed:
+                            await FlushDeltasAsync().ConfigureAwait(true);
                             failureError = failed.Message;
                             if (!streamedAny && !turnCt.IsCancellationRequested)
                             {
@@ -367,6 +455,7 @@ internal sealed class AgentTurnEngineNeuron(
                     }
                 }
 
+                await FlushDeltasAsync().ConfigureAwait(true);
                 if (completedTools.Count == 1)
                 {
                     singleTool = completedTools[0];
@@ -374,23 +463,41 @@ internal sealed class AgentTurnEngineNeuron(
             }
             else
             {
+                // Minimal TestOS fallback when tests bind a fake [Neuron("ai.llm")] without ModelCatalog in DI:
+                // adapt ILLM directly into ChatClientAgent so 100% of turns run through Microsoft.Agents.AI without ILLM.StreamTurn.
                 var llm = Brain.Get<ILLM>();
-                var fallbackPrompt = !string.IsNullOrWhiteSpace(request.UserMessage) ? request.UserMessage : recallQuery;
+                using var llmAdapter = new LlmContractChatClient(llm, resolvedModel);
+                var historyMessages = new List<ChatMessage>(transcript.Length + 1);
+                if (!string.IsNullOrWhiteSpace(windowSummary))
+                {
+                    historyMessages.Add(new(ChatRole.System, "Earlier conversation summary:\n" + windowSummary.Trim()));
+                }
+                historyMessages.AddRange(transcript.Select(InferenceMapping.ToChatMessage));
+
+                var agent = new global::Microsoft.Agents.AI.ChatClientAgent(
+                    llmAdapter,
+                    new global::Microsoft.Agents.AI.ChatClientAgentOptions
+                    {
+                        Name = handle,
+                        UseProvidedChatClientAsIs = true,
+                        ChatOptions = new ChatOptions
+                        {
+                            Instructions = instructions,
+                            ModelId = resolvedModel?.Model,
+                        },
+                        ChatHistoryProvider = new FixedHistoryProvider(historyMessages),
+                    },
+                    loggerFactory);
+
                 using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
                 {
-                    await foreach (var delta in llm.StreamTurn(
-                        fallbackPrompt,
-                        instructions,
-                        contracts,
-                        conversationKey,
-                        resolvedModel,
-                        includeOpenAppOperations: !isSharedRoom,
-                        turnCt).ConfigureAwait(true))
+                    var session = await agent.CreateSessionAsync(turnCt).ConfigureAwait(true);
+                    await foreach (var update in agent.RunStreamingAsync([InferenceMapping.ToChatMessage(inputMessage)], session, cancellationToken: turnCt).ConfigureAwait(true))
                     {
-                        if (!string.IsNullOrEmpty(delta))
+                        if (!string.IsNullOrEmpty(update.Text))
                         {
                             streamedAny = true;
-                            await conversation.StreamDelta(replyHandle.ReplyId, delta, turnCt).ConfigureAwait(true);
+                            await conversation.StreamDelta(replyHandle.ReplyId, update.Text, turnCt).ConfigureAwait(true);
                         }
                     }
                 }
@@ -435,40 +542,78 @@ internal sealed class AgentTurnEngineNeuron(
         return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
     }
 
-    private async Task<AiMessage[]> FoldSummaryIfNeededAsync(AiMessage[] transcript, int? maxHistoryMessages, string[] contexts, CancellationToken ct)
+    private async Task<SystemOneHint?> TryResolveSystemOneHintAsync(string userMessage)
     {
-        if (maxHistoryMessages is not > 0 || transcript.Length <= maxHistoryMessages.Value)
+        if (string.IsNullOrWhiteSpace(userMessage) || Context.ClassOf("ai.venn") is null)
         {
-            return transcript;
+            return null;
         }
 
-        var max = maxHistoryMessages.Value;
-        var overflow = transcript[..^max];
-        var kept = transcript[^max..];
-
-        if (contexts.Contains("context/conversation.summary", StringComparer.Ordinal) && Context.ClassOf("agent-context") is not null)
+        var options = services?.GetService<IOptions<AIOptions>>()?.Value.SystemOne;
+        if (options is { FastPath: false })
         {
-            try
-            {
-                var summaryText = "Earlier conversation summary: " + string.Join(
-                    " | ",
-                    overflow.Select(static m => $"{m.Role}: {string.Concat(m.Content.OfType<AiText>().Select(static t => t.Text))}"));
-                var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, "context/conversation.summary"));
-                await ctx.Set(new ContextEntry("summary", summaryText, [], [])).WaitAsync(ct).ConfigureAwait(true);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogDebug(ex, "Writing conversation summary context failed.");
-            }
+            return null;
         }
 
-        return kept;
+        var minConfidence = options?.FastPathConfidence ?? 0.92;
+        try
+        {
+            var choice = await Brain.Get<IVennSystemOne>(MemoryConsolidationNeuron.ToolPrecedentsKey)
+                .ChooseForText(userMessage)
+                .ConfigureAwait(true);
+            if (!choice.Abstained
+                && !string.IsNullOrWhiteSpace(choice.ChosenAction)
+                && choice.Confidence >= minConfidence)
+            {
+                return new SystemOneHint(choice.ChosenAction, choice.Confidence);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "System-1 tool precedent lookup skipped.");
+        }
+
+        return null;
     }
 
-    private async Task<string> LoadMemoryAndPopulateContextAsync(string userMessage, string[] contexts, CancellationToken ct)
+    private async Task<string> LoadMemoryBlockAsync(string userMessage, string? explicitRecallContextKey, CancellationToken ct)
     {
         using var recallSpan = MemoryTelemetry.Source.StartActivity("memory.turn.preload");
         recallSpan?.SetTag("brain.id", Id.Brain.Value);
+
+        if (Context.ClassOf(IBrainMemory.NeuronType) is not null)
+        {
+            try
+            {
+                var unified = await Brain.Get<IBrainMemory>(IBrainMemory.DefaultKey)
+                    .AssembleTurnPack(userMessage, activeScope: "owner", limit: 8, ct: ct)
+                    .WaitAsync(ct)
+                    .ConfigureAwait(true);
+                recallSpan?.SetTag("memory.recall_lines", unified.RecalledLines.Length);
+                recallSpan?.SetTag("memory.owner_rules", unified.StandingRules.Length);
+
+                if (explicitRecallContextKey is not null
+                    && unified.RecalledLines.Length > 0
+                    && Context.ClassOf("agent-context") is not null)
+                {
+                    try
+                    {
+                        var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, explicitRecallContextKey));
+                        await ctx.Set(new ContextEntry("recall", string.Join('\n', unified.RecalledLines), [], [])).WaitAsync(ct).ConfigureAwait(true);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _logger.LogDebug(ex, "Writing seated memory recall context failed.");
+                    }
+                }
+
+                return unified.FormattedInstructionsBlock;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Unified IBrainMemory turn preload skipped; falling back to direct memory grains.");
+            }
+        }
 
         var packTask = TryRecallPackAsync(userMessage, ct);
         var personalTask = TryBuildPersonalTurnContextAsync(userMessage, ct);
@@ -514,23 +659,6 @@ internal sealed class AgentTurnEngineNeuron(
             }
         }
 
-        var wroteRecallContext = false;
-        if (recallLines.Count > 0
-            && contexts.Contains("context/memory.recall", StringComparer.Ordinal)
-            && Context.ClassOf("agent-context") is not null)
-        {
-            try
-            {
-                var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, "context/memory.recall"));
-                await ctx.Set(new ContextEntry("recall", string.Join('\n', recallLines), [], [])).WaitAsync(ct).ConfigureAwait(true);
-                wroteRecallContext = true;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogDebug(ex, "Writing memory recall context failed.");
-            }
-        }
-
         var sb = new StringBuilder();
         if (pack?.OwnerRules is { Length: > 0 } ownerRules)
         {
@@ -569,12 +697,21 @@ internal sealed class AgentTurnEngineNeuron(
             }
         }
 
-        // Inject episodic hits into system instructions ONLY when context/memory.recall was not active/written
-        // (for example, fallback test LLMs without AgentContextNeuron), avoiding duplicate prompt injection!
-        var hasTurnLoopContext = services?.GetService<ModelCatalog>() is not null
-            && (services?.GetService<IChatClient>() is not null || inference is InferenceService);
-        if ((!wroteRecallContext || !hasTurnLoopContext) && recallLines.Count > 0)
+        if (recallLines.Count > 0)
         {
+            if (explicitRecallContextKey is not null && Context.ClassOf("agent-context") is not null)
+            {
+                try
+                {
+                    var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, explicitRecallContextKey));
+                    await ctx.Set(new ContextEntry("recall", string.Join('\n', recallLines), [], [])).WaitAsync(ct).ConfigureAwait(true);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogDebug(ex, "Writing seated memory recall context failed.");
+                }
+            }
+
             if (sb.Length > 0) { sb.AppendLine(); }
             sb.AppendLine("Relevant personal memory (conversations, calls, meetings):");
             foreach (var line in recallLines.Take(8))
@@ -689,8 +826,6 @@ internal sealed class AgentTurnEngineNeuron(
             return card.Can.HasFlag(Abilities.Vision);
         }
 
-        // When model is resolved later via catalog RoleMap (e.g. default Chat model), allow vision projection unless explicitly known non-vision;
-        // AgentTurnLoop strips unsupported binary images cleanly if the final resolved model lacks Vision.
         return catalog is not null || selection?.Model is null;
     }
 
@@ -715,5 +850,77 @@ internal sealed class AgentTurnEngineNeuron(
         return trimmed.StartsWith(brain.Value + "/", StringComparison.Ordinal)
             ? trimmed
             : new NeuronId(brain, "conversation", trimmed.TrimStart('/')).FullKey();
+    }
+
+    private sealed class FixedHistoryProvider(IReadOnlyList<ChatMessage> history) : global::Microsoft.Agents.AI.ChatHistoryProvider
+    {
+        protected override ValueTask<IEnumerable<ChatMessage>> ProvideChatHistoryAsync(
+            InvokingContext context,
+            CancellationToken cancellationToken = default)
+            => new(history);
+    }
+
+    private sealed class LlmContractChatClient(ILLM llm, ModelSelection? selection) : IChatClient
+    {
+        public async Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            var req = BuildInferenceRequest(messages, options, selection);
+            var result = await llm.Generate(req, cancellationToken).ConfigureAwait(true);
+            return new ChatResponse([.. result.Messages.Select(InferenceMapping.ToChatMessage)])
+            {
+                ModelId = result.Model ?? req.Model?.Model,
+            };
+        }
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var req = BuildInferenceRequest(messages, options, selection);
+            await foreach (var update in llm.GenerateStreaming(req, cancellationToken).ConfigureAwait(true))
+            {
+                var text = string.Concat((update.Content ?? []).OfType<AiText>().Select(static t => t.Text));
+                if (text.Length > 0)
+                {
+                    yield return new ChatResponseUpdate(ChatRole.Assistant, text)
+                    {
+                        ModelId = update.Model ?? req.Model?.Model,
+                    };
+                }
+            }
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+
+        private static InferenceRequest BuildInferenceRequest(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options,
+            ModelSelection? fallbackSelection)
+        {
+            var aiMessages = new List<AiMessage>();
+            if (!string.IsNullOrWhiteSpace(options?.Instructions))
+            {
+                aiMessages.Add(new AiMessage("system", [new AiText(options.Instructions)]));
+            }
+
+            foreach (var msg in messages)
+            {
+                aiMessages.Add(InferenceMapping.FromChatMessage(msg));
+            }
+
+            var model = !string.IsNullOrWhiteSpace(options?.ModelId)
+                ? (fallbackSelection is null ? new ModelSelection(options.ModelId) : fallbackSelection with { Model = options.ModelId })
+                : fallbackSelection;
+
+            return new InferenceRequest([.. aiMessages], model);
+        }
     }
 }

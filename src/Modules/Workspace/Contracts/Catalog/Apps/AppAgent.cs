@@ -97,6 +97,7 @@ public static class AppAgentContractPolicy
         typeof(IData).FullName!,
         typeof(IFiles).FullName!,
         typeof(IFocus).FullName!,
+        "IntoChat.OS.Modules.AI.Memory.IBrainMemory",
         "IntoChat.OS.Modules.AI.Memory.IMemory",
         "IntoChat.OS.Modules.AI.Memory.IMemoryEntry",
         "IntoChat.OS.Modules.AI.Memory.IPersonalMemory",
@@ -135,8 +136,15 @@ public static class AppAgentContractPolicy
         "context/personal.standing",
     ];
 
+    private static readonly string[] AdditionalAllowedContracts =
+    [
+        "IntoChat.OS.Modules.AI.Memory.IMemoryEntry",
+        "IntoChat.OS.Modules.AI.Memory.ISessionJournal",
+    ];
+
     /// <summary>The universal agent capability baseline, in the order agents are given it.</summary>
-    public static string[] UniversalBaselineContracts => [.. CuratedContracts];
+    public static string[] UniversalBaselineContracts =>
+        [.. CuratedContracts.Where(static c => !AdditionalAllowedContracts.Contains(c, StringComparer.Ordinal))];
 
     /// <summary>The universal owner-trusted agent context baseline.</summary>
     public static string[] UniversalBaselineContexts => [.. CuratedContexts];

@@ -1,17 +1,14 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Runtime.ExceptionServices;
 using System.Text.Json;
-using System.Threading.Channels;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Workspace;
 using IntoChat.OS.Modules.Web;
 using Microsoft.Extensions.AI;
@@ -19,13 +16,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Surface;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 
-// Providers propose calls; this is the single, bounded tool invocation loop. It is pulled, not
-// pushed: the consumer persists each event before asking for the next, so nothing external starts
+// Providers propose calls; this is the single, bounded agent invocation façade backed by Microsoft.Agents.AI (ChatClientAgent).
+// It is pulled, not pushed: the consumer persists each event before asking for the next, so nothing external starts
 // before the agent has written what came before it. A failure becomes the last event; Run never throws.
 internal sealed partial class AgentTurnLoop(
     IServiceProvider services,
@@ -47,7 +42,7 @@ internal sealed partial class AgentTurnLoop(
         while (true)
         {
             // An async iterator does not carry Activity.Current between steps; each step runs under the turn so its spans nest.
-            if (turn is not null) { System.Diagnostics.Activity.Current = turn; }
+            if (turn is not null) { Activity.Current = turn; }
             try { if (!await steps.MoveNextAsync()) { break; } }
             catch (Exception error)
             {
@@ -62,7 +57,7 @@ internal sealed partial class AgentTurnLoop(
             }
             yield return steps.Current;
         }
-        if (failure is not null) { turn?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, failure.Message); yield return failure; }
+        if (failure is not null) { turn?.SetStatus(ActivityStatusCode.Error, failure.Message); yield return failure; }
     }
 
     internal static IReadOnlyList<AIFunction> Boosted(IReadOnlyList<AIFunction> routed, IReadOnlyList<AIFunction> pool, string[]? preferredContracts, SystemOneHint? fastPath)
@@ -85,8 +80,8 @@ internal sealed partial class AgentTurnLoop(
         {
             throw new ArgumentException("A plan restricted to OnlyTools cannot also compose contracts, tool sources or component operations.", nameof(plan));
         }
+
         yield return new AgentTurnEvent.Started(plan.RunId);
-        string? currentCall = null;
         var contexts = await ReadContexts(plan.Contexts, DigitalBrain.Brains.BrainKey.BrainOf(plan.Conversation), ct);
         // An interrupt from a user or the platform stops the turn before anything else is prepared; one written by an app or the model is not an order.
         if (contexts.FirstOrDefault(IsTrustedInterrupt) is { } interrupt)
@@ -94,7 +89,11 @@ internal sealed partial class AgentTurnLoop(
             yield return new AgentTurnEvent.TurnFailed("Blocked: " + interrupt.Text, false);
             yield break;
         }
-        var overrides = contexts.Where(entry => entry.EffectiveTags.Contains(ContextTags.Inference)).Select(entry => InferenceOverride.Parse(entry.Text)).ToArray();
+
+        var overrides = contexts
+            .Where(entry => entry.EffectiveTags.Contains(ContextTags.Inference))
+            .Select(entry => InferenceOverride.Parse(entry.Text))
+            .ToArray();
         var surface = services.GetService<NeuronSurface>();
         // B06: Callable tools come from the agent definition's declared contracts, scoped ToolSources, and installed components' operations; context entries never widen tools.
         string[] composed = surface is null
@@ -183,7 +182,7 @@ internal sealed partial class AgentTurnLoop(
         {
             var useNativeWebSearch = restricted is not null
                 && resolved.Provider == AiProvider.Anthropic
-                && composed.Contains(typeof(IWebSearch).FullName!, StringComparer.Ordinal)
+                && Array.Exists(composed, static c => string.Equals(c, typeof(IWebSearch).FullName, StringComparison.Ordinal))
                 && await IsNativeWebSearchEnabledAsync(restricted, edge, plan.Conversation, ct);
             if (useNativeWebSearch)
             {
@@ -195,7 +194,11 @@ internal sealed partial class AgentTurnLoop(
             var inputText = string.Join(" ", plan.Input.Content.OfType<AiText>().Select(static part => part.Text));
             var routed = AgentToolSet.SelectInitial(routableTools, inputText, plan.PreferredContracts, plan.FastPath, hasMetaDiscovery: meta.Count > 0);
             activeTools.AddRange(meta);
-            activeTools.AddRange(routed);
+            foreach (var fn in routed)
+            {
+                var readOnly = (fn as ContractTool)?.Schema.ReadOnly ?? false;
+                activeTools.Add(ToolApproval.WithApprovalIfNeeded(fn, readOnly, plan.RequireApprovalForWrites));
+            }
             if (useNativeWebSearch)
             {
                 activeTools.Add(new HostedWebSearchTool());
@@ -210,30 +213,35 @@ internal sealed partial class AgentTurnLoop(
             activeTools.Add(searchFn);
             options.Tools = [.. activeTools];
         }
+
         yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);
         client ??= await catalog.CreateClient(effectivePlan.ScopeId, resolved, ct);
-        var messages = new List<ChatMessage>();
+
+        var historyMessages = new List<ChatMessage>(effectivePlan.Transcript.Length + 1);
         if (!string.IsNullOrWhiteSpace(effectivePlan.Summary))
         {
-            messages.Add(new(ChatRole.System, "Earlier conversation summary:\n" + effectivePlan.Summary.Trim()));
+            historyMessages.Add(new(ChatRole.System, "Earlier conversation summary:\n" + effectivePlan.Summary.Trim()));
         }
+        historyMessages.AddRange(effectivePlan.Transcript.Select(InferenceMapping.ToChatMessage));
+
+        var knowledgeMessages = new List<ChatMessage>();
         // Only untagged entries are knowledge for the model; tagged ones are acted on above or belong to other consumers.
-        foreach (var entry in contexts.Where(entry => entry.EffectiveTags.Length == 0 && entry.Text.Length > 0)) { messages.Add(new(ChatRole.System, entry.Text)); }
+        foreach (var entry in contexts.Where(entry => entry.EffectiveTags.Length == 0 && entry.Text.Length > 0))
+        {
+            knowledgeMessages.Add(new(ChatRole.System, entry.Text));
+        }
         if (effectivePlan.FastPath is { } hint && activeTools.OfType<AIFunction>().Any(tool => string.Equals(tool.Name, hint.Tool, StringComparison.Ordinal)))
         {
-            messages.Add(new(ChatRole.System, hint.Instruction));
+            knowledgeMessages.Add(new(ChatRole.System, hint.Instruction));
             turn?.SetTag("intochat.system_one.tool", hint.Tool);
             turn?.SetTag("intochat.system_one.confidence", hint.Confidence);
         }
-        messages.AddRange(effectivePlan.Transcript.Select(InferenceMapping.ToChatMessage));
-        messages.Add(InferenceMapping.ToChatMessage(effectivePlan.Input));
 
-        var pump = new TurnEventPump();
-        var calls = new HashSet<string>(StringComparer.Ordinal);
+        var inputMessage = InferenceMapping.ToChatMessage(effectivePlan.Input);
         var additionalTools = new List<AITool>(allTools);
         if (restricted is not null
-            && composed.Contains(typeof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio).FullName!, StringComparer.Ordinal)
-            && composed.Contains("IntoChat.OS.Modules.Mcp.IMcpToolConnection", StringComparer.Ordinal))
+            && Array.Exists(composed, static c => string.Equals(c, typeof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio).FullName, StringComparison.Ordinal))
+            && Array.Exists(composed, static c => string.Equals(c, "IntoChat.OS.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
         {
             var activateStudioFn = AgentToolSet.CreateActivateArtCraftStudioFunction(
                 restricted,
@@ -250,204 +258,58 @@ internal sealed partial class AgentTurnLoop(
             additionalTools.Add(activateStudioFn);
             options.Tools = [.. activeTools];
         }
-        var modelClient = new TurnModelClient(
-            client,
-            catalog,
-            effectivePlan,
-            selection,
-            settings,
-            resolved,
-            allTools,
-            activeTools,
-            additionalTools,
-            calls,
-            pump,
-            turn,
-            openApps);
-        client = null; // Ownership transferred to modelClient / invokingClient.
 
-        using var pumpCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var runCt = pumpCts.Token;
-
-        var budgetExhausted = false;
-        async Task RunInvokingLoopAsync()
+        ResolvedRoleClient? summarizerLease = null;
+        if (effectivePlan.OnCompactionSummary is not null
+            && historyMessages.Count >= TurnCompactionFactory.DefaultSummarizeMessageThreshold)
         {
-            if (turn is not null) { Activity.Current = turn; }
             try
             {
-                using var invokingClient = new ChatClientBuilder(modelClient)
-                    .UseFunctionInvocation(loggerFactory, cfg =>
-                    {
-                        cfg.MaximumIterationsPerRequest = plan.MaxModelCalls;
-                        cfg.MaximumConsecutiveErrorsPerRequest = 0;
-                        cfg.AllowConcurrentInvocation = false;
-                        cfg.AdditionalTools = additionalTools;
-                        cfg.FunctionInvoker = async (context, invocationCt) =>
-                        {
-                            var call = context.CallContent;
-                            // The consumer persists the started call before pulling the next event, so the tool never runs unrecorded.
-                            await pump.EmitAndAwaitConsumedAsync(
-                                new AgentTurnEvent.ToolStarted(call.CallId, call.Name, ToolJson.Serialize(call.Arguments)),
-                                invocationCt);
-
-                            if (context.Function is UnavailableToolFunction)
-                            {
-                                var unavailable = new Dictionary<string, object?>
-                                {
-                                    ["isError"] = true,
-                                    ["code"] = "tool_unavailable",
-                                    ["tool"] = call.Name,
-                                    ["message"] = "This tool is not available in this turn.",
-                                };
-                                await pump.EmitAndAwaitConsumedAsync(
-                                    new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, ToolJson.Serialize(unavailable)),
-                                    invocationCt);
-                                if (modelClient.ModelCalls >= plan.MaxModelCalls)
-                                {
-                                    budgetExhausted = true;
-                                    context.Terminate = true;
-                                }
-                                return unavailable;
-                            }
-
-                            currentCall = call.CallId;
-                            object? result = null;
-                            var serialized = "";
-                            ExceptionDispatchInfo? fault = null;
-                            var sensitive = SensitiveTelemetry;
-                            var toolSpan = AgentTelemetry.Tool(call, sensitive, (context.Function as ContractTool)?.Schema);
-                            try
-                            {
-                                result = await context.Function.InvokeAsync(context.Arguments, invocationCt);
-                                invocationCt.ThrowIfCancellationRequested();
-                                serialized = ToolJson.Serialize(result);
-                                AgentTelemetry.Result(toolSpan, serialized, sensitive);
-                            }
-                            catch (Exception error)
-                            {
-                                LogToolInvocationFaulted(_logger, error);
-                                AgentTelemetry.Failed(toolSpan, error);
-                                fault = ExceptionDispatchInfo.Capture(error);
-                            }
-                            finally
-                            {
-                                currentCall = null;
-                                toolSpan?.Dispose();
-                            }
-
-                            if (fault is not null)
-                            {
-                                var cancelled = fault.SourceException is OperationCanceledException;
-                                if (!cancelled) { fault.SourceException.Data["AgentToolFailed"] = true; }
-                                pump.TryEmit(new AgentTurnEvent.ToolFailed(call.CallId, call.Name, cancelled ? "tool_cancelled" : "tool_failed",
-                                    cancelled ? "The tool call was interrupted." : fault.SourceException.Message));
-                                fault.Throw();
-                            }
-
-                            if (string.Equals(context.Function.Name, AgentTools.SearchName, StringComparison.Ordinal))
-                            {
-                                AgentToolSet.WidenFromNeuronsSearch(result, serialized, routableTools, activeTools, options, context.Options, _logger);
-                            }
-                            else if (operationProxies is not null
-                                && ToolPolicy.TryExtractLaunchedAppId(context.Function.Name, call.Arguments) is { } launchedAppId)
-                            {
-                                AgentToolSet.WidenOperationsForLaunchedApp(
-                                    launchedAppId,
-                                    edge,
-                                    operationProxies,
-                                    plan.Conversation,
-                                    routableTools,
-                                    allTools,
-                                    activeTools,
-                                    additionalTools,
-                                    options,
-                                    context.Options,
-                                    _logger);
-                            }
-
-                            await pump.EmitAndAwaitConsumedAsync(
-                                new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, serialized),
-                                invocationCt);
-                            if (modelClient.ModelCalls >= plan.MaxModelCalls)
-                            {
-                                budgetExhausted = true;
-                                context.Terminate = true;
-                            }
-                            return result;
-                        };
-                    })
-                    .Build();
-
-                ChatResponse response;
-                if (plan.Streaming)
-                {
-                    var updates = new List<ChatResponseUpdate>();
-                    await foreach (var update in invokingClient.GetStreamingResponseAsync(messages, options, runCt))
-                    {
-                        updates.Add(update);
-                    }
-                    response = updates.ToChatResponse();
-                }
-                else
-                {
-                    response = await invokingClient.GetResponseAsync(messages, options, runCt);
-                }
-
-                runCt.ThrowIfCancellationRequested();
-                if (budgetExhausted || response.Messages.LastOrDefault()?.Contents.OfType<FunctionCallContent>().Any() == true)
-                {
-                    throw new InvalidOperationException("The agent reached its model-call budget.");
-                }
-
-                var usage = response.Usage;
-                pump.TryEmit(new AgentTurnEvent.Completed(
-                    [.. response.Messages.Select(InferenceMapping.FromChatMessage)],
-                    usage is null ? null : new(usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount)));
-                pump.TryEmit(new AgentTurnEvent.Finished());
+                var scopeBrain = DigitalBrain.Brains.BrainScope.IsValidId(effectivePlan.ScopeId)
+                    ? new DigitalBrain.BrainId(effectivePlan.ScopeId)
+                    : (DigitalBrain.BrainId?)null;
+                summarizerLease = await catalog.ResolveRoleClientAsync(scopeBrain, ModelRole.Fast, requiresTools: false, ct: ct);
             }
-            finally
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                pump.Complete();
+                _logger.LogDebug(ex, "Fast summarizer role client unavailable; falling back to active turn client for compaction.");
             }
         }
 
-        var runTask = RunInvokingLoopAsync();
-        var runTaskAwaited = false;
-        TaskCompletionSource? pendingAck = null;
         try
         {
-            while (await pump.Reader.WaitToReadAsync(ct))
+            await foreach (var ev in InoAgentRuntime.ExecuteAsync(
+                client,
+                catalog,
+                effectivePlan,
+                selection,
+                settings,
+                resolved,
+                options,
+                historyMessages,
+                knowledgeMessages,
+                inputMessage,
+                routableTools,
+                allTools,
+                activeTools,
+                additionalTools,
+                openApps,
+                edge,
+                operationProxies,
+                SensitiveTelemetry,
+                turn,
+                _logger,
+                loggerFactory,
+                summarizerClient: summarizerLease?.Client ?? (effectivePlan.OnCompactionSummary is not null ? client : null),
+                onCompactionSummary: effectivePlan.OnCompactionSummary,
+                ct: ct))
             {
-                while (pump.Reader.TryRead(out var item))
-                {
-                    pendingAck = item.Ack;
-                    yield return item.Event;
-                    pendingAck?.TrySetResult();
-                    pendingAck = null;
-                }
+                yield return ev;
             }
-
-            runTaskAwaited = true;
-            await runTask;
         }
         finally
         {
-            pendingAck?.TrySetCanceled(CancellationToken.None);
-            await pumpCts.CancelAsync();
-            if (!runTaskAwaited)
-            {
-                try
-                {
-                    await runTask;
-                }
-                catch (OperationCanceledException)
-                {
-                }
-                catch (Exception error)
-                {
-                    LogBackgroundLoopCleanupFailed(_logger, error);
-                }
-            }
+            summarizerLease?.Dispose();
         }
     }
 
@@ -465,8 +327,6 @@ internal sealed partial class AgentTurnLoop(
         var effectivePlan = plan;
         if (resolved.Provider == AiProvider.Host)
         {
-            // The deployment's own client: provider-neutral settings pass through, provider
-            // settings it cannot honor fail here rather than being dropped.
             descriptor = new ModelDescriptor(resolved.Provider.ToString(), resolved.Model, null,
                 resolved.Revision, CapabilitySupport.Supported, CapabilitySupport.Supported, CapabilitySupport.Supported,
                 Temperature: CapabilitySupport.Supported, TopP: CapabilitySupport.Supported);
@@ -571,14 +431,38 @@ internal sealed partial class AgentTurnLoop(
     private async Task<List<ContextEntry>> ReadContexts(string[] keys, string brain, CancellationToken ct)
     {
         if (keys.Length == 0) { return []; }
-        // A context is a plain neuron (06-05), reached by its os key "{brain}/{key}".
+        var hasGrainFactory = services.GetService<Orleans.IGrainFactory>() is not null;
+        var proxies = services.GetService<DigitalBrain.Neurons.INeuronProxies>();
         async Task<IEnumerable<ContextEntry>> Read(string key)
         {
             try
             {
-                var snapshot = readContext is not null
-                    ? await readContext(key, ct)
-                    : await SiloNeurons.Get<IAgentContext>(services, key).Read().WaitAsync(ct);
+                ContextSnapshot snapshot;
+                if (readContext is not null)
+                {
+                    snapshot = await readContext(key, ct);
+                }
+                else if (hasGrainFactory)
+                {
+                    snapshot = await SiloNeurons.Get<IAgentContext>(services, key).Read().WaitAsync(ct);
+                }
+                else if (proxies is not null)
+                {
+                    var targetBrain = DigitalBrain.Brains.BrainKey.BrainOf(key);
+                    if (string.IsNullOrWhiteSpace(targetBrain))
+                    {
+                        targetBrain = brain;
+                    }
+                    var contextKey = !string.IsNullOrWhiteSpace(targetBrain) && key.StartsWith(targetBrain + "/", StringComparison.Ordinal)
+                        ? key[(targetBrain.Length + 1)..]
+                        : key;
+                    var contextId = new DigitalBrain.NeuronId(new DigitalBrain.BrainId(targetBrain), "agent-context", contextKey);
+                    snapshot = await proxies.Get<IAgentContext>(contextId).Read().WaitAsync(ct);
+                }
+                else
+                {
+                    snapshot = await SiloNeurons.Get<IAgentContext>(services, key).Read().WaitAsync(ct);
+                }
                 return snapshot.Entries;
             }
             catch (Exception error) when (error is not OperationCanceledException)
@@ -587,7 +471,6 @@ internal sealed partial class AgentTurnLoop(
                 return [];
             }
         }
-        // The reads overlap; Task.WhenAll keeps the results in the order of keys.
         return [.. (await Task.WhenAll(keys.Select(key => Read(Absolute(brain, key))))).SelectMany(entries => entries)];
     }
 
@@ -621,12 +504,6 @@ internal sealed partial class AgentTurnLoop(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: agent turn step failed")]
     private static partial void LogTurnStepFailed(ILogger logger, Exception error);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: agent tool invocation faulted before rethrow")]
-    private static partial void LogToolInvocationFaulted(ILogger logger, Exception error);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: agent turn background loop cleanup")]
-    private static partial void LogBackgroundLoopCleanupFailed(ILogger logger, Exception error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: reading IWebSearch.Provider for native search decision")]
     private static partial void LogWebSearchProviderReadFailed(ILogger logger, Exception error);

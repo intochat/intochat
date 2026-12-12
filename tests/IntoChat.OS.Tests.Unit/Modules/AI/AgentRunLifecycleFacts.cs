@@ -178,8 +178,13 @@ public sealed class AgentRunLifecycleFacts
 
         public async IAsyncEnumerable<InferenceUpdate> GenerateStreaming(InferenceRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            yield return new InferenceUpdate("assistant", [new AiText("First token ")], "stop", null, null, null, "fake");
-            await Task.CompletedTask;
+            yield return new InferenceUpdate("assistant", [new AiText("First token ")], null, null, null, null, "fake");
+            await Task.Yield();
+            ChunkStreamed?.TrySetResult();
+            if (HoldAfterChunk is { } hold)
+            {
+                await hold.Task.WaitAsync(cancellationToken);
+            }
         }
 
         public Task<string> Ask(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
@@ -189,24 +194,6 @@ public sealed class AgentRunLifecycleFacts
         {
             yield return "First token ";
             await Task.CompletedTask;
-        }
-
-        public async IAsyncEnumerable<string> StreamTurn(
-            string prompt,
-            string? systemPrompt = null,
-            string[]? toolContracts = null,
-            string? conversationKey = null,
-            ModelSelection? model = null,
-            bool includeOpenAppOperations = false,
-            [EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            yield return "First token ";
-            await Task.Yield();
-            ChunkStreamed?.TrySetResult();
-            if (HoldAfterChunk is { } hold)
-            {
-                await hold.Task.WaitAsync(cancellationToken);
-            }
         }
 
         public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)

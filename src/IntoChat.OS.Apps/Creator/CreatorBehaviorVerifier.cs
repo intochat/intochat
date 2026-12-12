@@ -157,8 +157,7 @@ public static class CreatorBehaviorVerifier
             .ConfigureTestOS(options =>
             {
                 options.DefaultBrain = OwnerBrain;
-                var provider = BuildScenarioServices();
-                options.Services = provider;
+                options.Services = BuildScenarioServices();
             });
 
         runner.RegisterGiven(
@@ -398,8 +397,10 @@ public static class CreatorBehaviorVerifier
         bool includeCompanionDefaults,
         CancellationToken ct)
     {
+        var box = ctx.Os.Services.GetRequiredService<ScenarioOsBox>();
         ctx.EnsureInitialized("creator-behavior-os", os =>
         {
+            box.Os = os;
             os.Register(typeof(AIModule).Assembly);
             os.Register(typeof(AppsModule).Assembly);
             var scope = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
@@ -522,18 +523,63 @@ public static class CreatorBehaviorVerifier
             : IConversation.KeyOf(ConversationId.Parse(trimmed));
     }
 
+    private sealed class ScenarioOsBox
+    {
+        public TestOS? Os { get; set; }
+    }
+
+    private sealed class ScenarioCallerAmbient(ScenarioOsBox box) : DigitalBrain.Access.ICallerAmbient
+    {
+        public DigitalBrain.Access.Caller? Current => box.Os?.Edge.Current;
+    }
+
+    private sealed class ScenarioObserver(BrainType[] types) : IBrainObserver
+    {
+        public IAsyncEnumerable<BrainInstance> Instances<T>(CancellationToken cancellationToken) where T : class
+            => AsyncEnumerable.Empty<BrainInstance>();
+        public IAsyncEnumerable<BrainInstance> Instances(string? type, CancellationToken cancellationToken = default)
+            => AsyncEnumerable.Empty<BrainInstance>();
+        public Task<BrainType[]> Types(CancellationToken cancellationToken = default) => Task.FromResult(types);
+        public Task<string[]> Brains(CancellationToken cancellationToken = default) => Task.FromResult<string[]>([]);
+        public Task<ObservedWire[]> Wires(CancellationToken cancellationToken = default) => Task.FromResult<ObservedWire[]>([]);
+        public IAsyncEnumerable<SignalDelivery> Deliveries(CancellationToken cancellationToken = default) => AsyncEnumerable.Empty<SignalDelivery>();
+        public Task<JsonElement?> State(NeuronId id, CancellationToken cancellationToken = default) => Task.FromResult<JsonElement?>(null);
+    }
+
     private static ServiceProvider BuildScenarioServices()
     {
+        var box = new ScenarioOsBox();
         var config = new ConfigurationBuilder()
-            .AddInMemoryCollection([new KeyValuePair<string, string?>(IntoChat.OS.Host.Configuration.IntoChatOSNames.HomeKey, ":memory:")])
+            .AddInMemoryCollection(
+            [
+                new KeyValuePair<string, string?>(IntoChat.OS.Host.Configuration.IntoChatOSNames.HomeKey, ":memory:"),
+                new KeyValuePair<string, string?>(IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey, IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyCloud),
+            ])
             .Build();
         var services = new ServiceCollection();
+        services.AddSingleton(box);
         AIModule.ConfigureServices(services, config);
         AppsModule.ConfigureServices(services, config);
         CreatorTwinScenarioBindings.ConfigureTwinServices(services, config);
+        services.RemoveAll<IntoChat.OS.Modules.Flutter.Conversations.IConversationTurnRouter>();
         services.RemoveAll<IModelInference>();
         services.RemoveAll<Microsoft.Extensions.AI.IChatClient>();
-        services.AddSingleton<IModelInference>(DeterministicScenarioModelInference.Instance);
+        services.AddSingleton<Microsoft.Extensions.AI.IChatClient>(DeterministicScenarioChatClient.Instance);
+        services.RemoveAll<DigitalBrain.Access.EdgeAuthority>();
+        services.AddSingleton(_ => box.Os!.Edge);
+        services.RemoveAll<DigitalBrain.Neurons.INeuronProxies>();
+        services.AddSingleton(_ => box.Os!.Proxies);
+        services.RemoveAll<DigitalBrain.Runtime.Http.Surface.NeuronSurface>();
+        services.AddSingleton(_ =>
+        {
+            var compiled = new IntoChat.OS.Host.Kernel.CompiledTypes([typeof(AIModule).Assembly, typeof(AppsModule).Assembly]);
+            var observer = new ScenarioObserver(compiled.Entries);
+            return new DigitalBrain.Runtime.Http.Surface.NeuronSurface(
+                box.Os!.Proxies,
+                observer,
+                new IntoChat.OS.Host.Kernel.NeuronTypeSearch(observer, [], null),
+                callers: new ScenarioCallerAmbient(box));
+        });
         services.RemoveAll<ISecretRedactor>();
         services.AddSingleton<ISecretRedactor>(NoopSecretRedactor.Instance);
         services.AddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
@@ -588,34 +634,21 @@ public static class CreatorBehaviorVerifier
         }
     }
 
-    private sealed class DeterministicScenarioModelInference : IModelInference
+    private sealed class DeterministicScenarioChatClient : Microsoft.Extensions.AI.IChatClient
     {
-        public static DeterministicScenarioModelInference Instance { get; } = new();
+        public static DeterministicScenarioChatClient Instance { get; } = new();
 
-        public bool HasProfile(string name) => false;
-
-        public Task<ModelDescriptor> Describe(
-            ModelSelection? selection,
-            ModelId? model,
-            CancellationToken cancellationToken,
-            string? brainId)
-            => Task.FromResult(new ModelDescriptor(
-                "deterministic",
-                model?.Value ?? "echo",
-                null,
-                "1",
-                CapabilitySupport.Supported,
-                CapabilitySupport.Unsupported,
-                CapabilitySupport.Supported));
-
-        public Task<InferenceResult> Generate(
-            InferenceRequest request,
-            ModelId? model,
-            CancellationToken cancellationToken,
-            string? brainId)
+        public Task<Microsoft.Extensions.AI.ChatResponse> GetResponseAsync(
+            IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages,
+            Microsoft.Extensions.AI.ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
         {
-            var prompt = LastUserPrompt(request);
-            var schema = request.Options?.ResponseSchemaJson;
+            cancellationToken.ThrowIfCancellationRequested();
+            var list = messages.ToList();
+            var prompt = LastUserPrompt(list);
+            var schema = options?.ResponseFormat is Microsoft.Extensions.AI.ChatResponseFormatJson { Schema: { ValueKind: not JsonValueKind.Undefined and not JsonValueKind.Null } el }
+                ? el.GetRawText()
+                : null;
             string text;
             if (prompt.Contains("Questions:", StringComparison.Ordinal) && prompt.Contains("- route:", StringComparison.Ordinal))
             {
@@ -629,27 +662,54 @@ public static class CreatorBehaviorVerifier
                     : $"Echo: {prompt}";
             }
 
-            return Task.FromResult(new InferenceResult(
-                [new AiMessage("assistant", [new AiText(text)])],
-                "stop",
-                new InferenceUsage(1, 1, 2),
-                "resp-1",
-                model?.Value ?? "echo"));
+            return Task.FromResult(new Microsoft.Extensions.AI.ChatResponse(new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.Assistant, text))
+            {
+                ModelId = options?.ModelId ?? "echo",
+                ResponseId = "resp-1",
+                FinishReason = Microsoft.Extensions.AI.ChatFinishReason.Stop,
+                Usage = new Microsoft.Extensions.AI.UsageDetails { InputTokenCount = 1, OutputTokenCount = 1, TotalTokenCount = 2 },
+            });
         }
 
-        public async IAsyncEnumerable<InferenceUpdate> GenerateStreaming(
-            InferenceRequest request,
-            ModelId? model,
-            [EnumeratorCancellation] CancellationToken cancellationToken,
-            string? brainId)
+        public async IAsyncEnumerable<Microsoft.Extensions.AI.ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages,
+            Microsoft.Extensions.AI.ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _ = brainId;
-            var prompt = LastUserPrompt(request);
-            yield return new InferenceUpdate("assistant", [new AiText("Echo: ")], null, null, "resp-1", Model: model?.Value ?? "echo");
-            await Task.Yield();
-            yield return new InferenceUpdate("assistant", [new AiText(prompt)], "stop", null, "resp-1", Model: model?.Value ?? "echo");
+            var response = await GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+            var full = response.Text;
+            var modelId = options?.ModelId ?? "echo";
+            if (full.StartsWith("Echo: ", StringComparison.Ordinal) && full.Length > 6)
+            {
+                yield return new Microsoft.Extensions.AI.ChatResponseUpdate(Microsoft.Extensions.AI.ChatRole.Assistant, "Echo: ")
+                {
+                    ModelId = modelId,
+                    ResponseId = "resp-1",
+                };
+                await Task.Yield();
+                yield return new Microsoft.Extensions.AI.ChatResponseUpdate(Microsoft.Extensions.AI.ChatRole.Assistant, full[6..])
+                {
+                    ModelId = modelId,
+                    ResponseId = "resp-1",
+                    FinishReason = Microsoft.Extensions.AI.ChatFinishReason.Stop,
+                };
+            }
+            else
+            {
+                yield return new Microsoft.Extensions.AI.ChatResponseUpdate(Microsoft.Extensions.AI.ChatRole.Assistant, full)
+                {
+                    ModelId = modelId,
+                    ResponseId = "resp-1",
+                    FinishReason = Microsoft.Extensions.AI.ChatFinishReason.Stop,
+                };
+            }
         }
+
+        public object? GetService(Type serviceType, object? serviceKey = null)
+            => serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+
+        public void Dispose() { }
 
         private static string ClassifyScenarioJson(string prompt, string schema)
         {
@@ -683,17 +743,17 @@ public static class CreatorBehaviorVerifier
             return """{"intent":"reply"}""";
         }
 
-        private static string LastUserPrompt(InferenceRequest request)
+        private static string LastUserPrompt(IReadOnlyList<Microsoft.Extensions.AI.ChatMessage> messages)
         {
-            for (var i = request.Messages.Count - 1; i >= 0; i--)
+            for (var i = messages.Count - 1; i >= 0; i--)
             {
-                var msg = request.Messages[i];
-                if (!string.Equals(msg.Role, "user", StringComparison.OrdinalIgnoreCase))
+                var msg = messages[i];
+                if (msg.Role != Microsoft.Extensions.AI.ChatRole.User)
                 {
                     continue;
                 }
 
-                var text = string.Join(string.Empty, msg.Content.OfType<AiText>().Select(static t => t.Text));
+                var text = msg.Text;
                 if (!string.IsNullOrEmpty(text))
                 {
                     return text;

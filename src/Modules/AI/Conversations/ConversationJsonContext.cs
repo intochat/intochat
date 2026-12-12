@@ -13,6 +13,7 @@ namespace IntoChat.OS.Modules.AI.Conversations;
 [JsonSerializable(typeof(CallSummaryDto))]
 [JsonSerializable(typeof(CallTranscriptLineDto))]
 [JsonSerializable(typeof(ReplyHandle))]
+[JsonSerializable(typeof(TurnSlice))]
 [JsonSerializable(typeof(UiCardPayload))]
 [JsonSerializable(typeof(ConversationChanged))]
 [JsonSerializable(typeof(ConversationTyping))]

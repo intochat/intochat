@@ -481,7 +481,8 @@ public sealed class CallRoomFacts
 
         public async IAsyncEnumerable<IntoChat.OS.Modules.AI.Inference.InferenceUpdate> GenerateStreaming(IntoChat.OS.Modules.AI.Inference.InferenceRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            yield return new IntoChat.OS.Modules.AI.Inference.InferenceUpdate("assistant", [new IntoChat.OS.Modules.AI.Inference.AiText("Reply")], "stop", null, null, null, "stub");
+            var prompt = request.Messages.LastOrDefault(static m => m.Role == "user")?.Content.OfType<IntoChat.OS.Modules.AI.Inference.AiText>().FirstOrDefault()?.Text ?? string.Empty;
+            yield return new IntoChat.OS.Modules.AI.Inference.InferenceUpdate("assistant", [new IntoChat.OS.Modules.AI.Inference.AiText($"Echo: {prompt}")], "stop", null, null, null, "stub");
             await Task.CompletedTask;
         }
 
@@ -489,19 +490,6 @@ public sealed class CallRoomFacts
             => Task.FromResult($"Echo: {prompt}");
 
         public async IAsyncEnumerable<string> StreamAsync(string prompt, string? systemPrompt = null, ModelSelection? model = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            yield return $"Echo: {prompt}";
-            await Task.CompletedTask;
-        }
-
-        public async IAsyncEnumerable<string> StreamTurn(
-            string prompt,
-            string? systemPrompt = null,
-            string[]? toolContracts = null,
-            string? conversationKey = null,
-            ModelSelection? model = null,
-            bool includeOpenAppOperations = false,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             yield return $"Echo: {prompt}";
             await Task.CompletedTask;

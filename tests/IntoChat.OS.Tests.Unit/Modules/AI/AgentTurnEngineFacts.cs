@@ -152,20 +152,37 @@ public sealed class AgentTurnEngineFacts
     [Fact]
     public async Task ExecuteTurnConfinesSharedRoomAndReportsFailureOutcomeOnException()
     {
-        var services = new ServiceCollection()
+        var recordingClient = new CapturingTurnChatClient();
+        var collection = new ServiceCollection()
             .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
-            .AddSingleton(TimeProvider.System)
-            .BuildServiceProvider();
+            .AddSingleton(TimeProvider.System);
+        collection.AddOptions<AIOptions>();
+        collection.AddSingleton<IAiCredentials>(new FixedAiCredentials());
+        collection.AddSingleton<ModelCatalog>();
+        collection.AddSingleton<IChatClient>(recordingClient);
+
+        TestOS? osRef = null;
+        var compiled = new IntoChat.OS.Host.Kernel.CompiledTypes([typeof(IConversation).Assembly, typeof(IntoChat.OS.Modules.Apps.IFiles).Assembly]);
+        var observer = new StubObserver(compiled.Entries);
+        collection.AddSingleton<DigitalBrain.Runtime.Http.Surface.NeuronSurface>(_ =>
+            new DigitalBrain.Runtime.Http.Surface.NeuronSurface(
+                osRef!.Proxies,
+                observer,
+                new IntoChat.OS.Host.Kernel.NeuronTypeSearch(observer, [], null),
+                callers: new EdgeCallerAmbient(osRef!.Edge)));
+        collection.AddSingleton(_ => osRef!.Edge);
+        collection.AddSingleton(_ => osRef!.Proxies);
+        var services = collection.BuildServiceProvider();
 
         await using var os = TestOS.Local(o =>
         {
             o.DefaultBrain = OwnerBrain;
             o.Services = services;
         });
+        osRef = os;
         os.Register<ConversationNeuron>();
         os.Register<MemoryNeuron>();
         os.Register<AgentTurnEngineNeuron>();
-        os.Register<FakeStreamingLlmNeuron>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
 
@@ -181,17 +198,15 @@ public sealed class AgentTurnEngineFacts
             MemoryScopeKey = "memory/bots/private",
         });
 
-        FakeStreamingLlmNeuron.LastContracts = null;
-        FakeStreamingLlmNeuron.LastIncludeOpenAppOperations = null;
         var ok = await os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
             new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/shared-confined", "@ino hello", "m-shared"),
             Ct);
         Assert.True(ok.Succeeded);
-        Assert.NotNull(FakeStreamingLlmNeuron.LastContracts);
-        Assert.Equal([typeof(IConversation).FullName!], FakeStreamingLlmNeuron.LastContracts!);
-        Assert.False(FakeStreamingLlmNeuron.LastIncludeOpenAppOperations);
+        Assert.NotNull(recordingClient.LastToolNames);
+        Assert.DoesNotContain(recordingClient.LastToolNames!, static t => t.StartsWith("files_", StringComparison.Ordinal));
+        Assert.Contains(recordingClient.LastToolNames!, static t => t.StartsWith("conversation_", StringComparison.Ordinal));
 
-        FakeStreamingLlmNeuron.ThrowOnStream = true;
+        recordingClient.ThrowOnStream = true;
         try
         {
             var failed = await os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
@@ -202,7 +217,7 @@ public sealed class AgentTurnEngineFacts
         }
         finally
         {
-            FakeStreamingLlmNeuron.ThrowOnStream = false;
+            recordingClient.ThrowOnStream = false;
         }
     }
 
@@ -329,19 +344,30 @@ public sealed class AgentTurnEngineFacts
     private sealed class FakeStreamingLlmNeuron : Neuron, ILLM
     {
         public static ModelSelection? LastModel { get; set; }
-        public static string[]? LastContracts { get; set; }
-        public static bool? LastIncludeOpenAppOperations { get; set; }
         public static bool ThrowOnStream { get; set; }
 
         public Task<ModelDescriptor> Describe(ModelSelection? selection = null)
             => Task.FromResult(new ModelDescriptor("fake", "fake", "fake", "1", CapabilitySupport.Supported, CapabilitySupport.Supported, CapabilitySupport.Supported));
 
         public Task<InferenceResult> Generate(InferenceRequest request, CancellationToken cancellationToken = default)
-            => Task.FromResult(new InferenceResult([new AiMessage("assistant", [new AiText("Hello from real turn engine!")])], "stop", null, null, "fake"));
+        {
+            LastModel = request.Model;
+            if (ThrowOnStream)
+            {
+                throw new InvalidOperationException("Simulated LLM failure");
+            }
+            return Task.FromResult(new InferenceResult([new AiMessage("assistant", [new AiText("Hello from real turn engine!")])], "stop", null, null, request.Model?.Model ?? "fake"));
+        }
 
         public async IAsyncEnumerable<InferenceUpdate> GenerateStreaming(InferenceRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            yield return new InferenceUpdate("assistant", [new AiText("Hello from real turn engine!")], "stop", null, null, null, "fake");
+            LastModel = request.Model;
+            if (ThrowOnStream)
+            {
+                throw new InvalidOperationException("Simulated LLM failure");
+            }
+            yield return new InferenceUpdate("assistant", [new AiText("Hello from ")], null, null, null, null, request.Model?.Model ?? "fake");
+            yield return new InferenceUpdate("assistant", [new AiText("real turn engine!")], "stop", null, null, null, request.Model?.Model ?? "fake");
             await Task.CompletedTask;
         }
 
@@ -350,27 +376,7 @@ public sealed class AgentTurnEngineFacts
 
         public async IAsyncEnumerable<string> StreamAsync(string prompt, string? systemPrompt = null, ModelSelection? model = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            yield return "Hello from ";
-            yield return "real turn engine!";
-            await Task.CompletedTask;
-        }
-
-        public async IAsyncEnumerable<string> StreamTurn(
-            string prompt,
-            string? systemPrompt = null,
-            string[]? toolContracts = null,
-            string? conversationKey = null,
-            ModelSelection? model = null,
-            bool includeOpenAppOperations = false,
-            [EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
             LastModel = model;
-            LastContracts = toolContracts;
-            LastIncludeOpenAppOperations = includeOpenAppOperations;
-            if (ThrowOnStream)
-            {
-                throw new InvalidOperationException("Simulated LLM failure");
-            }
             yield return "Hello from ";
             yield return "real turn engine!";
             await Task.CompletedTask;
@@ -378,6 +384,61 @@ public sealed class AgentTurnEngineFacts
 
         public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
             => Task.FromResult("""{"intent":"reply"}""");
+    }
+
+    private sealed class CapturingTurnChatClient : IChatClient
+    {
+        public string[]? LastToolNames { get; private set; }
+        public bool ThrowOnStream { get; set; }
+
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            LastToolNames = [.. (options?.Tools ?? []).Select(static t => t.Name)];
+            if (ThrowOnStream)
+            {
+                throw new InvalidOperationException("Simulated LLM failure");
+            }
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Hello from real turn engine!")));
+        }
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            LastToolNames = [.. (options?.Tools ?? []).Select(static t => t.Name)];
+            if (ThrowOnStream)
+            {
+                throw new InvalidOperationException("Simulated LLM failure");
+            }
+            yield return new ChatResponseUpdate(ChatRole.Assistant, "Hello from real turn engine!");
+            await Task.CompletedTask;
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() { }
+    }
+
+    private sealed class EdgeCallerAmbient(EdgeAuthority edge) : DigitalBrain.Access.ICallerAmbient
+    {
+        public Caller? Current => edge.Current;
+    }
+
+    private sealed class StubObserver(DigitalBrain.Kernel.BrainType[] types) : DigitalBrain.Kernel.IBrainObserver
+    {
+        public IAsyncEnumerable<DigitalBrain.Kernel.BrainInstance> Instances<T>(CancellationToken cancellationToken) where T : class
+            => AsyncEnumerable.Empty<DigitalBrain.Kernel.BrainInstance>();
+        public IAsyncEnumerable<DigitalBrain.Kernel.BrainInstance> Instances(string? type, CancellationToken cancellationToken = default)
+            => AsyncEnumerable.Empty<DigitalBrain.Kernel.BrainInstance>();
+        public Task<DigitalBrain.Kernel.BrainType[]> Types(CancellationToken cancellationToken = default) => Task.FromResult(types);
+        public Task<string[]> Brains(CancellationToken cancellationToken = default) => Task.FromResult<string[]>([]);
+        public Task<DigitalBrain.Kernel.ObservedWire[]> Wires(CancellationToken cancellationToken = default) => Task.FromResult<DigitalBrain.Kernel.ObservedWire[]>([]);
+        public IAsyncEnumerable<DigitalBrain.Kernel.SignalDelivery> Deliveries(CancellationToken cancellationToken = default) => AsyncEnumerable.Empty<DigitalBrain.Kernel.SignalDelivery>();
+        public Task<System.Text.Json.JsonElement?> State(NeuronId id, CancellationToken cancellationToken = default) => Task.FromResult<System.Text.Json.JsonElement?>(null);
     }
 
     // Only the turn-loop gate is needed here: the refusal must keep the turn from ever reaching a model call.

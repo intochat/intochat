@@ -450,7 +450,13 @@ public sealed class MemoryImportPipelineFacts
 
         public Task<IntoChat.OS.Modules.AI.Inference.ModelDescriptor> Describe(ModelSelection? selection = null) => throw new NotSupportedException();
         public Task<IntoChat.OS.Modules.AI.Inference.InferenceResult> Generate(IntoChat.OS.Modules.AI.Inference.InferenceRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public IAsyncEnumerable<IntoChat.OS.Modules.AI.Inference.InferenceUpdate> GenerateStreaming(IntoChat.OS.Modules.AI.Inference.InferenceRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public async IAsyncEnumerable<IntoChat.OS.Modules.AI.Inference.InferenceUpdate> GenerateStreaming(IntoChat.OS.Modules.AI.Inference.InferenceRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            LastCapturedFor = Context.Caller?.For;
+            yield return new IntoChat.OS.Modules.AI.Inference.InferenceUpdate("assistant", [new IntoChat.OS.Modules.AI.Inference.AiText("Yes, I have full access to your memories.")], "stop", null, null, null, request.Model?.Model);
+            await Task.CompletedTask;
+        }
+
         public Task<string> Ask(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default) => Task.FromResult("ok");
         public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default) => Task.FromResult("{}");
 
@@ -460,9 +466,6 @@ public sealed class MemoryImportPipelineFacts
             yield return "Yes, I have full access to your memories.";
             await Task.CompletedTask;
         }
-
-        public IAsyncEnumerable<string> StreamTurn(string prompt, string? systemPrompt = null, string[]? toolContracts = null, string? conversationKey = null, ModelSelection? model = null, bool includeOpenAppOperations = false, CancellationToken cancellationToken = default)
-            => StreamAsync(prompt, systemPrompt, model, cancellationToken);
     }
 
     private sealed class StubOAuthIdentityClient(string brainId, string accountId, string principalId)

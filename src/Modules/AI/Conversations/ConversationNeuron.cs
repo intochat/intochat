@@ -455,6 +455,160 @@ internal sealed class ConversationNeuron(
         finally { _writeGate.Release(); }
     }
 
+    public async Task<TurnSlice> BeginTurnSlice(string agentHandle, string? inReplyToId = null, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(agentHandle);
+        RequireSameBrain();
+
+        if (State.TrustPosture != ThreadTrustPosture.CrossBrainShared && await Sup.TryImportLegacyAsync(State, CallerAccount()) is { } imported)
+        {
+            await _writeGate.WaitAsync(ct);
+            try { await CommitAsync(imported.NextState, announce: imported.Announce); }
+            finally { _writeGate.Release(); }
+        }
+
+        var cleanHandle = agentHandle.Trim();
+        var token = cleanHandle.TrimStart('@');
+        var replyId = !string.IsNullOrWhiteSpace(inReplyToId) && EntryIds.RunOf(new EntryId(inReplyToId.Trim())) is { } parsed ? parsed : Guid.NewGuid().ToString("N");
+        var entryId = EntryIds.Reply(replyId);
+
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            CancelWatchdog();
+            var priorRevision = State.Revision;
+            var seated = State.Agents.FirstOrDefault(a =>
+                string.Equals(a.AgentId, token, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(a.Definition.Handle?.TrimStart('@'), token, StringComparison.OrdinalIgnoreCase))?.Definition;
+
+            var currentSaid = !string.IsNullOrWhiteSpace(inReplyToId)
+                ? State.Log.Select(static l => l.Entry).OfType<Said>().LastOrDefault(s => !s.Deleted && string.Equals(s.Id.Value, inReplyToId.Trim(), StringComparison.Ordinal))
+                : null;
+
+            if (!string.IsNullOrWhiteSpace(inReplyToId) && State.Log.Any(item => item.Entry.Id == entryId))
+            {
+                return new TurnSlice(
+                    new ReplyHandle(replyId, entryId, cleanHandle, priorRevision),
+                    priorRevision,
+                    State.TrustPosture,
+                    State.Title,
+                    seated,
+                    currentSaid,
+                    LatestSummary: null,
+                    SummaryUpTo: null,
+                    PostSummaryEntries: [],
+                    AlreadyAnswered: true);
+            }
+
+            var summaryIndex = ConversationLog.LastSummaryIndex(State.Log);
+            string? latestSummary = null;
+            EntryId? summaryUpTo = null;
+            var startIndex = 0;
+            if (summaryIndex >= 0 && State.Log[summaryIndex].Entry is Summarized sum)
+            {
+                latestSummary = sum.Summary;
+                summaryUpTo = sum.UpTo;
+                startIndex = ConversationLog.CoveredEndIndex(State.Log, summaryIndex) + 1;
+            }
+
+            var postSummary = new List<ConversationEntry>(Math.Max(0, State.Log.Length - startIndex));
+            for (var i = startIndex; i < State.Log.Length; i++)
+            {
+                var entry = State.Log[i].Entry;
+                if (entry is Summarized)
+                {
+                    continue;
+                }
+                if (!string.IsNullOrWhiteSpace(inReplyToId) && string.Equals(entry.Id.Value, inReplyToId.Trim(), StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                postSummary.Add(entry);
+            }
+
+            var (nextState, startedHandle, preCancelled) = AgentRunLifecycle.Begin(
+                State,
+                replyId,
+                entryId,
+                cleanHandle,
+                Clock.GetUtcNow(),
+                TraceContext.Current?.TraceId);
+            if (preCancelled)
+            {
+                return new TurnSlice(
+                    startedHandle,
+                    priorRevision,
+                    State.TrustPosture,
+                    State.Title,
+                    seated,
+                    currentSaid,
+                    latestSummary,
+                    summaryUpTo,
+                    [.. postSummary]);
+            }
+
+            TrackStartedReply(replyId);
+            if (!string.IsNullOrWhiteSpace(inReplyToId)) { TrackStartedReply(inReplyToId.Trim()); }
+            _replies[replyId] = new ConversationSupport.ReplyBuffer(cleanHandle, entryId);
+            await CommitAsync(nextState, announce: true);
+            return new TurnSlice(
+                new ReplyHandle(replyId, entryId, cleanHandle, State.Revision),
+                priorRevision,
+                State.TrustPosture,
+                State.Title,
+                seated,
+                currentSaid,
+                latestSummary,
+                summaryUpTo,
+                [.. postSummary]);
+        }
+        finally { _writeGate.Release(); }
+    }
+
+    public async Task AppendCompactionCheckpoint(string agentHandle, EntryId upTo, string summaryMarkdown, CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        if (string.IsNullOrWhiteSpace(summaryMarkdown) || string.IsNullOrWhiteSpace(upTo.Value))
+        {
+            return;
+        }
+
+        var cleanAgent = string.IsNullOrWhiteSpace(agentHandle) ? Sup.DefaultAgentId : agentHandle.Trim().TrimStart('@');
+        var maskedSummary = await Sup.Mask(summaryMarkdown.Trim());
+        if (string.IsNullOrWhiteSpace(maskedSummary))
+        {
+            return;
+        }
+
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            if (!State.Log.Any(item => item.Entry.Id == upTo))
+            {
+                return;
+            }
+
+            var lastSummaryIndex = ConversationLog.LastSummaryIndex(State.Log);
+            if (lastSummaryIndex >= 0 && State.Log[lastSummaryIndex].Entry is Summarized existing && existing.UpTo == upTo)
+            {
+                return;
+            }
+
+            var summaryEntry = new Summarized(
+                EntryIds.Summary(Guid.NewGuid().ToString("N")),
+                new Participant.Assistant(cleanAgent),
+                Clock.GetUtcNow(),
+                maskedSummary,
+                upTo);
+            var next = State with
+            {
+                Log = ConversationLog.Append(State.Log, State.Revision + 1, summaryEntry),
+            };
+            await CommitAsync(next, announce: false);
+        }
+        finally { _writeGate.Release(); }
+    }
+
     public async Task StreamDelta(string replyId, string textDelta, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -714,7 +868,7 @@ internal sealed class ConversationNeuron(
         }
         finally { _writeGate.Release(); }
         await Publish(signal);
-        ScheduleDefaultAgentWatchdog(signal);
+        RouteOrScheduleWatchdog(signal);
         return newRunId;
     }
 

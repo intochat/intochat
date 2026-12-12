@@ -460,8 +460,14 @@ public sealed class CreativeStudioComponentFacts
         public Task<InferenceResult> Generate(InferenceRequest request, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public IAsyncEnumerable<InferenceUpdate> GenerateStreaming(InferenceRequest request, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
+        public async IAsyncEnumerable<InferenceUpdate> GenerateStreaming(InferenceRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var prompt = request.Messages.LastOrDefault(static m => m.Role == "user")?.Content.OfType<AiText>().FirstOrDefault()?.Text ?? string.Empty;
+            await foreach (var chunk in StreamAsync(prompt, null, request.Model, cancellationToken))
+            {
+                yield return new InferenceUpdate("assistant", [new AiText(chunk)], null, null, null, null, request.Model?.Model);
+            }
+        }
 
         public Task<string> Ask(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
         {
@@ -478,16 +484,6 @@ public sealed class CreativeStudioComponentFacts
             yield return prompt;
             await Task.Yield();
         }
-
-        public IAsyncEnumerable<string> StreamTurn(
-            string prompt,
-            string? systemPrompt = null,
-            string[]? toolContracts = null,
-            string? conversationKey = null,
-            ModelSelection? model = null,
-            bool includeOpenAppOperations = false,
-            CancellationToken cancellationToken = default)
-            => StreamAsync(prompt, systemPrompt, model, cancellationToken);
 
         public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
         {

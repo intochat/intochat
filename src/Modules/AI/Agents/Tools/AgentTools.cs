@@ -33,23 +33,35 @@ internal static class AgentTools
             NeuronSurfaceTools.ContextDescription),
     ];
 
+    internal static readonly HashSet<string> InternalOrchestrationMethods =
+    [
+        nameof(IntoChat.OS.Modules.AI.Memory.IBrainMemory.AssembleTurnPack),
+        nameof(IntoChat.OS.Modules.AI.Memory.IBrainMemory.RecordSettledTurn),
+    ];
+
     // An agent with its own memory scope reads and writes memory there: its memory tools are keyed to that scope, never chosen by the model.
     public static IReadOnlyList<ContractTool> For(EdgeAuthority? edge, NeuronSurface surface, IReadOnlyList<Type> contracts, string conversation, string? memoryScopeKey = null)
     {
         var tools = new List<ContractTool>();
         foreach (var contract in contracts)
         {
+            var isBrainMemory = contract == typeof(IntoChat.OS.Modules.AI.Memory.IBrainMemory);
             foreach (var schema in ToolSchemas.Of(contract))
             {
+                if (isBrainMemory && InternalOrchestrationMethods.Contains(schema.Method))
+                {
+                    continue;
+                }
                 tools.Add(new ContractTool(Scoped(schema, memoryScopeKey), edge, surface, conversation));
             }
         }
         return tools;
     }
 
-    // Memory, its session journal and its working memory all follow the agent's scope.
+    // Memory, its session journal, working memory and unified brain memory all follow the agent's scope.
     private static readonly HashSet<string> ScopedContracts =
     [
+        typeof(IntoChat.OS.Modules.AI.Memory.IBrainMemory).FullName!,
         typeof(IntoChat.OS.Modules.AI.Memory.IMemory).FullName!,
         typeof(IntoChat.OS.Modules.AI.Memory.ISessionJournal).FullName!,
         typeof(IntoChat.OS.Modules.AI.Memory.IWorkingMemory).FullName!,

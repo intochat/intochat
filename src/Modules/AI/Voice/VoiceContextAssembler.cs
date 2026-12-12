@@ -23,6 +23,7 @@ internal static class VoiceContextAssembler
 {
     private static readonly Type[] VoiceDirectContracts =
     [
+        typeof(IBrainMemory),
         typeof(IPersonalMemory),
         typeof(ITasks),
         typeof(IBehaviorAuthoring),
@@ -73,6 +74,24 @@ internal static class VoiceContextAssembler
         if (!isSoloOwnerCall)
         {
             return sb.ToString();
+        }
+
+        try
+        {
+            var unified = await neurons
+                .Get<IBrainMemory>(new NeuronId(hostBrain, IBrainMemory.NeuronType, IBrainMemory.DefaultKey))
+                .AssembleTurnPack("today recent calls conversations rules preferences", activeScope: "owner", limit: 6, ct)
+                .WaitAsync(ct)
+                .ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(unified.FormattedInstructionsBlock))
+            {
+                sb.AppendLine().AppendLine().Append(unified.FormattedInstructionsBlock);
+                return sb.ToString();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Unified IBrainMemory preload skipped for voice session instructions; falling back.");
         }
 
         try

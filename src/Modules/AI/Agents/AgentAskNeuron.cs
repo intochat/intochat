@@ -6,56 +6,219 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Inference;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Orleans;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 
 [GenerateSerializer, Alias("ai.ask-state")]
-internal sealed record AgentAskState([property: Id(0)] string? Answer)
+internal sealed record AgentAskState(
+    [property: Id(0)] string? Answer,
+    [property: Id(1)] string? ModelId = null,
+    [property: Id(2)] string[]? ToolsCalled = null)
 {
     public AgentAskState() : this((string?)null) { }
 }
 
 // The key is the caller's idempotency key: the answer is stored before it is returned, so a repeated ask (after a crash or a
-// retry) returns the same text and the model is called once.
+// retry) returns the same text/structured outcome and the model is called once.
 [Neuron("ai.ask")]
 internal sealed class AgentAskNeuron(
-    IModelInference inference,
+    IModelInference? inference = null,
     IServiceProvider? services = null,
     ILogger<AgentAskNeuron>? logger = null,
     ILoggerFactory? loggerFactory = null) : Neuron<AgentAskState>, IAgentAsk
 {
-    private const int MaxToolModelCalls = 8;
+    private const int DefaultMaxToolModelCalls = 8;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AgentAskNeuron>.Instance;
 
     public async Task<string> Ask(string instructions, string question, string? model = null, string[]? toolSources = null)
     {
-        if (State.Answer is { } kept) { return kept; }
-        ArgumentException.ThrowIfNullOrWhiteSpace(question);
-
-        var tools = await ResolveToolsAsync(toolSources).ConfigureAwait(true);
-        string answer;
-        if (tools.Count > 0 && services?.GetService<ModelCatalog>() is not null)
+        if (State.Answer is { } kept)
         {
-            answer = await AnswerWithToolsAsync(instructions, question, model, tools).ConfigureAwait(true);
+            return kept;
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(question);
+        var result = await AskAgent(new AgentAskRequest(
+            Prompt: question,
+            Instructions: instructions,
+            ToolSources: toolSources,
+            Model: model,
+            MaxSteps: DefaultMaxToolModelCalls)).ConfigureAwait(true);
+        return result.Answer;
+    }
+
+    public async Task<AgentAskResult> AskAgent(AgentAskRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (State.Answer is { } kept)
+        {
+            return new AgentAskResult(kept, State.ModelId, State.ToolsCalled);
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Prompt);
+        var maxSteps = Math.Clamp(request.MaxSteps <= 0 ? DefaultMaxToolModelCalls : request.MaxSteps, 1, 32);
+        var validatedContracts = ValidateRequestedContracts(request.Contracts);
+        var normalizedToolSources = NormalizeToolSources(request.ToolSources, Id.Brain.Value);
+
+        var (effectiveInstructions, effectiveModel, effectiveMemoryScope) = await BuildEffectiveContextAsync(request, ct).ConfigureAwait(true);
+
+        string answer;
+        string? actualModel = effectiveModel;
+        string[]? toolsCalled = null;
+
+        var hasCatalog = services?.GetService<ModelCatalog>() is not null
+            && (services.GetService<IChatClient>() is not null
+                || inference is not null
+                || services.GetService<IModelInference>() is not null
+                || services.GetService<IAiCredentials>() is not null);
+
+        var scopedTools = validatedContracts.Length == 0 && normalizedToolSources.Length > 0
+            ? await ResolveToolsAsync(normalizedToolSources, ct).ConfigureAwait(true)
+            : [];
+
+        var shouldRunAgentLoop = hasCatalog && (validatedContracts.Length > 0 || scopedTools.Count > 0);
+        if (shouldRunAgentLoop)
+        {
+            var (loopAnswer, loopModel, called) = await RunScopedAgentLoopAsync(
+                effectiveInstructions,
+                request.Prompt,
+                effectiveModel,
+                validatedContracts,
+                validatedContracts.Length > 0 ? normalizedToolSources : null,
+                scopedTools,
+                effectiveMemoryScope,
+                maxSteps,
+                ct).ConfigureAwait(true);
+            answer = loopAnswer;
+            actualModel = loopModel ?? actualModel;
+            toolsCalled = called;
+
+            if (!string.IsNullOrWhiteSpace(request.ResponseSchemaJson))
+            {
+                answer = await CoerceJsonSchemaAsync(answer, request.ResponseSchemaJson!, effectiveInstructions, effectiveModel, ct).ConfigureAwait(true);
+            }
         }
         else
         {
-            var chosen = string.IsNullOrWhiteSpace(model) ? (ModelId?)null : new ModelId(model);
-            answer = await ModelReply.Answer((request, ct) => inference.Generate(request, chosen, ct, Id.Brain.Value), instructions, question, CancellationToken.None).ConfigureAwait(true);
+            (answer, actualModel) = await AnswerDirectAsync(
+                effectiveInstructions,
+                request.Prompt,
+                effectiveModel,
+                request.ResponseSchemaJson,
+                ct).ConfigureAwait(true);
         }
 
-        await Store(new AgentAskState(answer)).ConfigureAwait(true);
-        return answer;
+        await Store(new AgentAskState(answer, actualModel, toolsCalled)).ConfigureAwait(true);
+        return new AgentAskResult(answer, actualModel, toolsCalled);
     }
 
-    private async Task<IReadOnlyList<AIFunction>> ResolveToolsAsync(string[]? toolSources)
+    private static string[] ValidateRequestedContracts(string[]? requested)
     {
-        if (toolSources is not { Length: > 0 } || services is null)
+        if (requested is not { Length: > 0 })
+        {
+            return [];
+        }
+
+        var list = new List<string>(requested.Length);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in requested)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var contract = raw.Trim();
+            if (!AppAgentContractPolicy.IsAllowedContract(contract))
+            {
+                throw new UnauthorizedAccessException(
+                    $"Contract '{contract}' is not permitted for IAgentAsk skill delegation (fail-closed least-privilege policy).");
+            }
+
+            if (seen.Add(contract))
+            {
+                list.Add(contract);
+            }
+        }
+
+        return [.. list];
+    }
+
+    private async Task<(string Instructions, string? Model, string? MemoryScope)> BuildEffectiveContextAsync(
+        AgentAskRequest request,
+        CancellationToken ct)
+    {
+        var instructions = request.Instructions?.Trim() ?? string.Empty;
+        var model = string.IsNullOrWhiteSpace(request.Model) ? null : request.Model.Trim();
+        var memoryScope = string.IsNullOrWhiteSpace(request.MemoryScope) ? null : request.MemoryScope.Trim();
+
+        if (!string.IsNullOrWhiteSpace(request.SpecialistHandle))
+        {
+            var handle = request.SpecialistHandle.Trim().TrimStart('@').ToLowerInvariant();
+            memoryScope ??= $"memory/bots/{handle}";
+            if (string.IsNullOrWhiteSpace(instructions))
+            {
+                instructions = $"You are @{handle}, a focused specialist agent executing a bounded skill step.";
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(memoryScope))
+        {
+            if (!MemoryScopes.IsValid(memoryScope))
+            {
+                throw new ArgumentException($"Invalid memory scope '{memoryScope}'.", nameof(request));
+            }
+
+            try
+            {
+                if (Context.ClassOf(IBrainMemory.NeuronType) is not null && string.Equals(memoryScope, IMemory.DefaultKey, StringComparison.Ordinal))
+                {
+                    var pack = await Brain.Get<IBrainMemory>(IBrainMemory.DefaultKey)
+                        .AssembleTurnPack(request.Prompt, activeScope: "owner", limit: 6, ct: ct)
+                        .ConfigureAwait(true);
+                    if (!string.IsNullOrWhiteSpace(pack.FormattedInstructionsBlock))
+                    {
+                        instructions = string.IsNullOrWhiteSpace(instructions)
+                            ? pack.FormattedInstructionsBlock
+                            : instructions + "\n\n" + pack.FormattedInstructionsBlock;
+                    }
+                }
+                else if (Context.ClassOf("ai.memory") is not null)
+                {
+                    var hits = await Brain.Get<IMemory>(memoryScope).Search(request.Prompt, limit: 6).ConfigureAwait(true);
+                    if (hits.Length > 0)
+                    {
+                        var sb = new StringBuilder(instructions);
+                        if (sb.Length > 0) { sb.AppendLine().AppendLine(); }
+                        sb.AppendLine("Recalled memory:");
+                        foreach (var hit in hits)
+                        {
+                            sb.Append("- ").AppendLine(hit.Snippet);
+                        }
+                        instructions = sb.ToString().Trim();
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Memory recall skipped for ai.ask key {Key}.", Id.Key);
+            }
+        }
+
+        return (instructions, model, memoryScope);
+    }
+
+    private async Task<IReadOnlyList<AIFunction>> ResolveToolsAsync(string[] normalizedSources, CancellationToken ct)
+    {
+        if (normalizedSources.Length == 0 || services is null)
         {
             return [];
         }
@@ -66,16 +229,10 @@ internal sealed class AgentAskNeuron(
             return [];
         }
 
-        var normalized = NormalizeToolSources(toolSources, Id.Brain.Value);
-        if (normalized.Length == 0)
-        {
-            return [];
-        }
-
         try
         {
             var edge = services.GetService<EdgeAuthority>();
-            return await ToolSourceTools.ForKeys(surface, normalized, edge, Id.FullKey(), CancellationToken.None, _logger).ConfigureAwait(true);
+            return await ToolSourceTools.ForKeys(surface, normalizedSources, edge, Id.FullKey(), ct, _logger).ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -119,7 +276,16 @@ internal sealed class AgentAskNeuron(
         return [.. keys];
     }
 
-    private async Task<string> AnswerWithToolsAsync(string? instructions, string question, string? model, IReadOnlyList<AIFunction> tools)
+    private async Task<(string Answer, string? ModelId, string[] ToolsCalled)> RunScopedAgentLoopAsync(
+        string instructions,
+        string question,
+        string? model,
+        string[] contracts,
+        string[]? toolSources,
+        IReadOnlyList<AIFunction> onlyTools,
+        string? memoryScope,
+        int maxSteps,
+        CancellationToken ct)
     {
         var plan = new TurnPlan(
             ScopeId: Id.Brain.Value,
@@ -128,27 +294,53 @@ internal sealed class AgentAskNeuron(
             Transcript: [],
             Summary: null,
             Input: new AiMessage("user", [new AiText(question)]),
-            Instructions: instructions ?? string.Empty,
-            Contracts: [],
+            Instructions: instructions,
+            Contracts: contracts,
             Contexts: [],
             Model: string.IsNullOrWhiteSpace(model) ? null : new ModelSelection(model),
             Options: null,
-            MaxModelCalls: MaxToolModelCalls,
+            MaxModelCalls: maxSteps,
             Streaming: false)
         {
             AgentName = "ai.ask",
-            OnlyTools = tools,
+            ToolSources = contracts.Length > 0 && toolSources is { Length: > 0 } ? toolSources : null,
+            OnlyTools = contracts.Length == 0 && onlyTools.Count > 0 ? onlyTools : null,
+            MemoryScopeKey = memoryScope,
         };
 
+        var edge = services?.GetService<EdgeAuthority>();
+        var caller = Context.Caller;
         var text = new StringBuilder();
+        var calledTools = new List<string>();
+        string? selectedModel = model;
         AgentTurnEvent.TurnFailed? failure = null;
-        await foreach (var ev in new AgentTurnLoop(
+
+        var loop = new AgentTurnLoop(
             services!,
             logger: loggerFactory?.CreateLogger<AgentTurnLoop>(),
-            loggerFactory: loggerFactory).Run(plan, CancellationToken.None).ConfigureAwait(true))
+            loggerFactory: loggerFactory);
+
+        await using var enumerator = loop.Run(plan, ct).GetAsyncEnumerator(ct);
+        while (true)
         {
-            switch (ev)
+            bool moved;
+            using (edge is not null && caller is not null ? edge.Enter(caller) : null)
             {
+                moved = await enumerator.MoveNextAsync().ConfigureAwait(true);
+            }
+            if (!moved)
+            {
+                break;
+            }
+
+            switch (enumerator.Current)
+            {
+                case AgentTurnEvent.ModelSelected selected when !string.IsNullOrWhiteSpace(selected.Model.Model):
+                    selectedModel = selected.Model.Model;
+                    break;
+                case AgentTurnEvent.ToolCompleted completed:
+                    calledTools.Add(completed.Name);
+                    break;
                 case AgentTurnEvent.TextChunk chunk:
                     text.Append(chunk.Content);
                     break;
@@ -163,6 +355,112 @@ internal sealed class AgentAskNeuron(
             throw new InvalidOperationException(failure.Message);
         }
 
-        return text.ToString().Trim();
+        return (text.ToString().Trim(), selectedModel, [.. calledTools]);
+    }
+
+    private async Task<(string Answer, string? ModelId)> AnswerDirectAsync(
+        string instructions,
+        string prompt,
+        string? model,
+        string? responseSchemaJson,
+        CancellationToken ct)
+    {
+        var effectivePrompt = string.IsNullOrWhiteSpace(responseSchemaJson)
+            ? prompt
+            : $"{prompt}\n\nReply with one valid JSON object matching this JSON schema:\n{responseSchemaJson}";
+
+        var testInference = inference ?? services?.GetService<IModelInference>();
+        if (testInference is not null && services?.GetService<ModelCatalog>() is null)
+        {
+            var chosen = string.IsNullOrWhiteSpace(model) ? (ModelId?)null : new ModelId(model);
+            var reply = await ModelReply.Answer(
+                (req, token) => testInference.Generate(
+                    string.IsNullOrWhiteSpace(responseSchemaJson)
+                        ? req
+                        : req with { Options = (req.Options ?? new InferenceOptions()) with { ResponseSchemaJson = responseSchemaJson } },
+                    chosen,
+                    token,
+                    Id.Brain.Value),
+                instructions,
+                effectivePrompt,
+                ct).ConfigureAwait(true);
+
+            if (!string.IsNullOrWhiteSpace(responseSchemaJson))
+            {
+                reply = ModelReply.Object(reply).GetRawText();
+            }
+
+            return (reply, model);
+        }
+
+        if (services?.GetService<ModelCatalog>() is not null)
+        {
+            var selection = string.IsNullOrWhiteSpace(model) ? null : new ModelSelection(model);
+            using var lease = await ModelCatalog.ResolveRoleClientAsync(
+                services,
+                Id.Brain,
+                ModelRole.Chat,
+                explicitSelection: selection,
+                ct: ct).ConfigureAwait(true);
+            var settings = !string.IsNullOrWhiteSpace(responseSchemaJson) && lease.Descriptor.StructuredOutput == CapabilitySupport.Supported
+                ? new InferenceOptions(ResponseSchemaJson: responseSchemaJson)
+                : null;
+            var options = InferenceMapping.CreateOptions(lease.Model, settings, lease.Descriptor);
+
+            var chatMessages = new List<ChatMessage>(2);
+            if (!string.IsNullOrWhiteSpace(instructions))
+            {
+                chatMessages.Add(new(ChatRole.System, instructions));
+            }
+            chatMessages.Add(new(ChatRole.User, effectivePrompt));
+
+            var response = await lease.Client.GetResponseAsync(chatMessages, options, ct).ConfigureAwait(true);
+            var answer = (response.Text ?? string.Empty).Trim();
+            if (!string.IsNullOrWhiteSpace(responseSchemaJson))
+            {
+                answer = ModelReply.Object(answer).GetRawText();
+            }
+
+            return (answer, response.ModelId ?? lease.Model.Model);
+        }
+
+        if (Context.ClassOf("ai.llm") is not null)
+        {
+            var llm = Brain.Get<ILLM>();
+            var selection = string.IsNullOrWhiteSpace(model) ? null : new ModelSelection(model);
+            if (!string.IsNullOrWhiteSpace(responseSchemaJson))
+            {
+                var json = await llm.ClassifyJson(prompt, responseSchemaJson, instructions, selection, ct).ConfigureAwait(true);
+                return (ModelReply.Object(json).GetRawText(), model);
+            }
+
+            var answer = await llm.Ask(prompt, instructions, selection, ct).ConfigureAwait(true);
+            return (answer, model);
+        }
+
+        throw new NoProviderConfiguredException("No configured AI model provider is available for IAgentAsk.");
+    }
+
+    private async Task<string> CoerceJsonSchemaAsync(
+        string candidate,
+        string schemaJson,
+        string instructions,
+        string? model,
+        CancellationToken ct)
+    {
+        try
+        {
+            return ModelReply.Object(candidate).GetRawText();
+        }
+        catch (InvalidDataException)
+        {
+            var (repaired, _) = await AnswerDirectAsync(
+                instructions,
+                $"Convert the following agent findings into one JSON object matching the required schema:\n\n{candidate}",
+                model,
+                schemaJson,
+                ct).ConfigureAwait(true);
+            return repaired;
+        }
     }
 }

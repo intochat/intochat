@@ -75,8 +75,16 @@ public interface IConversation
         => throw new NotSupportedException();
 
     [Interleaves]
+    Task<TurnSlice> BeginTurnSlice(string agentHandle, string? inReplyToId = null, CancellationToken ct = default)
+        => throw new NotSupportedException();
+
+    [Interleaves]
     Task StreamDelta(string replyId, string textDelta, CancellationToken ct = default)
         => throw new NotSupportedException();
+
+    [Interleaves]
+    Task AppendCompactionCheckpoint(string agentHandle, EntryId upTo, string summaryMarkdown, CancellationToken ct = default)
+        => Task.CompletedTask;
 
     [Interleaves]
     Task CompleteReply(string replyId, UiCardPayload[]? cards = null, string? singleTool = null, CancellationToken ct = default, string? modelId = null)

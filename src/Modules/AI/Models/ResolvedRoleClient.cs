@@ -71,7 +71,8 @@ internal sealed class InferenceChatClient(
     IModelInference inference,
     ModelSelection? selection,
     string? brainId,
-    int? ollamaContextWindowTokens = null) : IChatClient
+    int? ollamaContextWindowTokens = null,
+    ModelId? pinnedModel = null) : IChatClient
 {
     public async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
@@ -79,7 +80,7 @@ internal sealed class InferenceChatClient(
         CancellationToken cancellationToken = default)
     {
         var req = BuildRequest(messages, options);
-        var result = await inference.Generate(req, model: null, cancellationToken: cancellationToken, brainId: brainId)
+        var result = await inference.Generate(req, model: pinnedModel, cancellationToken: cancellationToken, brainId: brainId)
             .ConfigureAwait(false);
 
         return new ChatResponse(result.Messages.Select(InferenceMapping.ToChatMessage).ToList())
@@ -104,7 +105,7 @@ internal sealed class InferenceChatClient(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var req = BuildRequest(messages, options);
-        await foreach (var update in inference.GenerateStreaming(req, model: null, cancellationToken: cancellationToken, brainId: brainId)
+        await foreach (var update in inference.GenerateStreaming(req, model: pinnedModel, cancellationToken: cancellationToken, brainId: brainId)
             .WithCancellation(cancellationToken)
             .ConfigureAwait(false))
         {
@@ -153,14 +154,19 @@ internal sealed class InferenceChatClient(
         var provider = effectiveCtx is { } ctx
             ? new OllamaInferenceOptions(ContextWindowTokens: ctx)
             : null;
+        string? responseSchemaJson = options?.ResponseFormat is ChatResponseFormatJson { Schema: { ValueKind: not JsonValueKind.Undefined and not JsonValueKind.Null } schemaEl }
+            ? schemaEl.GetRawText()
+            : null;
         var inferenceOptions = options?.Temperature is not null
             || options?.TopP is not null
             || options?.MaxOutputTokens is not null
+            || responseSchemaJson is not null
             || provider is not null
             ? new InferenceOptions(
                 Temperature: options?.Temperature,
                 TopP: options?.TopP,
                 MaxOutputTokens: options?.MaxOutputTokens,
+                ResponseSchemaJson: responseSchemaJson,
                 Provider: provider)
             : null;
 

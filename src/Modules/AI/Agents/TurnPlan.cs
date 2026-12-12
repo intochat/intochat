@@ -28,6 +28,8 @@ internal sealed record TurnPlan(
     public string? MemoryScopeKey { get; init; }
     public string[]? PreferredContracts { get; init; }
     public SystemOneHint? FastPath { get; init; }
+    public bool RequireApprovalForWrites { get; init; }
+    public Func<string, CancellationToken, Task>? OnCompactionSummary { get; init; }
 
     // The turn's whole tool set when set: no contract, tool source or component operation is composed beside it, and a call
     // to any other name is answered tool_unavailable. A plan that also asks for those sources is refused.
