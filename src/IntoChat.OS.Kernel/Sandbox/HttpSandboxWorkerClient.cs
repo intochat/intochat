@@ -89,6 +89,20 @@ internal sealed class HttpSandboxWorkerClient(
             enrollKeyOverride,
             cancellationToken);
 
+    public Task<EvaluateRuleWireResponse> EvaluateRuleAsync(
+        string workerBaseUrl,
+        EvaluateRuleWireRequest request,
+        CancellationToken cancellationToken = default,
+        string? enrollKeyOverride = null)
+        => PostAsync(
+            workerBaseUrl,
+            "/rules/evaluate",
+            request,
+            SandboxWireJsonContext.Default.EvaluateRuleWireRequest,
+            SandboxWireJsonContext.Default.EvaluateRuleWireResponse,
+            enrollKeyOverride,
+            cancellationToken);
+
     public Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
         string workerBaseUrl,
         string operation,

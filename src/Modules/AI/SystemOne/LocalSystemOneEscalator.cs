@@ -39,22 +39,28 @@ internal static class LocalSystemOneEscalator
 
         var log = logger ?? NullLogger.Instance;
 
-        IModelRoleClient resolved;
+        IModelRoleClient? resolved = null;
         try
         {
             var roleClients = services.GetService<IModelRoleClients>();
-            resolved = roleClients is not null
+            try
+            {
+                resolved = roleClients is not null
+                    ? await roleClients.ResolveAsync(brain, ModelRole.Fast, ct: ct).ConfigureAwait(false)
+                    : await ModelCatalog.ResolveRoleClientAsync(services, brain, ModelRole.Fast, ct: ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is NoProviderConfiguredException or ProviderUnavailableException or InvalidOperationException)
+            {
+                resolved = null;
+            }
+
+            resolved ??= roleClients is not null
                 ? await roleClients.ResolveAsync(brain, ModelRole.Chat, ct: ct).ConfigureAwait(false)
                 : await ModelCatalog.ResolveRoleClientAsync(services, brain, ModelRole.Chat, ct: ct).ConfigureAwait(false);
-            if (resolved.Model.Provider == AiProvider.Device
-                || string.Equals(resolved.Descriptor.Provider, nameof(AiProvider.Device), StringComparison.OrdinalIgnoreCase))
-            {
-                resolved.Dispose();
-                return null;
-            }
         }
         catch (Exception ex) when (ex is NoProviderConfiguredException or ProviderUnavailableException or InvalidOperationException)
         {
+            resolved?.Dispose();
             return null;
         }
 

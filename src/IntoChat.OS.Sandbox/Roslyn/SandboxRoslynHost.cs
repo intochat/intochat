@@ -25,6 +25,7 @@ internal sealed class SandboxRoslynHost : IRoslynSandboxBridge, IDisposable
     private readonly WorktreeRoslynAnalyzer _worktreeAnalyzer;
     private readonly DevBoxRoslynService _devBoxService;
     private readonly SandboxScriptCompiler _scriptCompiler;
+    private readonly SandboxRuleExecutor _ruleExecutor;
     private readonly IOptions<RoslynModuleOptions> _options;
     private readonly string[] _explicitSandboxRoots;
 
@@ -34,7 +35,8 @@ internal sealed class SandboxRoslynHost : IRoslynSandboxBridge, IDisposable
         TimeProvider? clock = null,
         ILoggerFactory? loggerFactory = null,
         string[]? explicitSandboxRoots = null,
-        SandboxScriptCompiler? scriptCompiler = null)
+        SandboxScriptCompiler? scriptCompiler = null,
+        SandboxRuleExecutor? ruleExecutor = null)
     {
         var logFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _options = options ?? Options.Create(new RoslynModuleOptions());
@@ -55,6 +57,7 @@ internal sealed class SandboxRoslynHost : IRoslynSandboxBridge, IDisposable
         _worktreeAnalyzer = new WorktreeRoslynAnalyzer();
         _devBoxService = new DevBoxRoslynService(logFactory.CreateLogger<DevBoxRoslynService>());
         _scriptCompiler = scriptCompiler ?? SandboxScriptCompiler.Shared;
+        _ruleExecutor = ruleExecutor ?? new SandboxRuleExecutor(_scriptCompiler);
         _explicitSandboxRoots = NormalizeRoots(explicitSandboxRoots ?? ParseConfiguredSandboxRoots());
     }
 
@@ -145,8 +148,14 @@ internal sealed class SandboxRoslynHost : IRoslynSandboxBridge, IDisposable
         return Task.FromResult(_scriptCompiler.Compile(request));
     }
 
+    public Task<EvaluateRuleWireResponse> EvaluateRuleAsync(
+        EvaluateRuleWireRequest request,
+        CancellationToken ct = default)
+        => _ruleExecutor.EvaluateAsync(request, ct);
+
     public void Dispose()
     {
+        _ruleExecutor.Dispose();
         _watcher.Dispose();
         _workspace.Dispose();
     }

@@ -13,6 +13,12 @@ internal interface IMemoryEmbedder
 {
     Task<float[]> EmbedAsync(string text, CancellationToken ct = default);
 
+    async Task<IReadOnlyList<(string ModelId, float[] Vector, float Weight)>> EmbedParallelCompassesAsync(string text, CancellationToken ct = default)
+    {
+        var single = await EmbedAsync(text, ct).ConfigureAwait(false);
+        return [("default-compass", single, 1.0f)];
+    }
+
     async Task<float[][]> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
     {
         var result = new float[texts.Count][];
@@ -172,9 +178,169 @@ internal sealed class HybridMemoryEmbedder(
             return new float[LocalDimension];
         }
 
-        var semantic = await TryEmbedWithModelRoleAsync(text, ct).ConfigureAwait(false)
-            ?? await TryEmbedWithRuntimeAsync(text, ct).ConfigureAwait(false);
-        return semantic ?? LocalDeterministicEmbed(text);
+        var compasses = await EmbedParallelCompassesAsync(text, ct).ConfigureAwait(false);
+        if (compasses.Count == 0)
+        {
+            return LocalDeterministicEmbed(text);
+        }
+
+        if (compasses.Count == 1 && compasses[0].Vector.Length == LocalDimension)
+        {
+            return compasses[0].Vector;
+        }
+
+        var aligner = services?.GetService(typeof(DigitalBrain.Graph.ProcrustesCompassAligner)) as DigitalBrain.Graph.ProcrustesCompassAligner
+            ?? new DigitalBrain.Graph.ProcrustesCompassAligner(LocalDimension);
+        return aligner.ComputeAlignedCentroid(
+            [.. compasses.Select(static c => ((string?)c.ModelId, c.Vector, c.Weight))]);
+    }
+
+    public async Task<IReadOnlyList<(string ModelId, float[] Vector, float Weight)>> EmbedParallelCompassesAsync(string text, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [("local-deterministic", new float[LocalDimension], 1.0f)];
+        }
+
+        var aligner = services?.GetService(typeof(DigitalBrain.Graph.ProcrustesCompassAligner)) as DigitalBrain.Graph.ProcrustesCompassAligner;
+        var tasks = new List<Task<(string ModelId, float[]? Vector, float Weight)>>(4);
+
+        var roleTask = TryEmbedNamedWithModelRoleAsync(text, aligner, ct);
+        tasks.Add(roleTask);
+
+        if (runtimes is not null)
+        {
+            foreach (var rt in runtimes)
+            {
+                tasks.Add(TryEmbedAllRuntimeCardsAsync(rt, text, aligner, ct));
+            }
+        }
+
+        var deterministicVec = LocalDeterministicEmbed(text);
+        var structuralVec = (text.Contains('{', StringComparison.Ordinal) || text.Contains(';', StringComparison.Ordinal) || text.Contains('(', StringComparison.Ordinal))
+            ? DigitalBrain.Graph.SpectralLaplacianBasis.DecomposeStructuralTree(text).CanonicalSpectralEmbedding
+            : null;
+
+        var completed = await Task.WhenAll(tasks).ConfigureAwait(false);
+        var results = new List<(string ModelId, float[] Vector, float Weight)>(completed.Length + 2);
+        var seenModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (modelId, vec, weight) in completed)
+        {
+            if (vec is { Length: > 0 } && seenModels.Add(modelId))
+            {
+                results.Add((modelId, vec, weight));
+            }
+        }
+
+        // Always fuse deterministic subword/stem compass (and structural Laplacian basis for code/JSON)
+        // so exact technical identifiers + neural semantic paraphrases reinforce simultaneously
+        var detWeight = results.Count > 0 ? 0.35f : 1.0f;
+        results.Add(("local-deterministic", deterministicVec, detWeight));
+        if (structuralVec is { Length: > 0 })
+        {
+            results.Add(("laplacian-structural", structuralVec, 0.25f));
+        }
+
+        return results;
+    }
+
+    private async Task<(string ModelId, float[]? Vector, float Weight)> TryEmbedNamedWithModelRoleAsync(
+        string text,
+        DigitalBrain.Graph.ProcrustesCompassAligner? aligner,
+        CancellationToken ct)
+    {
+        var vec = await TryEmbedWithModelRoleAsync(text, ct).ConfigureAwait(false);
+        if (vec is { Length: > 0 } && aligner is not null && vec.Length != aligner.TargetDimensions && !aligner.IsCalibrated("model-role-embed"))
+        {
+            await TryAutoCalibrateGeneratorAsync("model-role-embed", async batch =>
+            {
+                if (services?.GetService(typeof(ModelCatalog)) is not ModelCatalog catalog) { return null; }
+                var gen = await catalog.TryCreateEmbeddingGeneratorAsync(brainId: null, ct).ConfigureAwait(false);
+                if (gen is null) { return null; }
+                var res = await gen.GenerateAsync(batch, cancellationToken: ct).ConfigureAwait(false);
+                return [.. res.Select(static r => r.Vector.ToArray())];
+            }, aligner).ConfigureAwait(false);
+        }
+
+        return ("model-role-embed", vec, 1.0f);
+    }
+
+    private async Task<(string ModelId, float[]? Vector, float Weight)> TryEmbedAllRuntimeCardsAsync(
+        ILocalRuntime runtime,
+        string text,
+        DigitalBrain.Graph.ProcrustesCompassAligner? aligner,
+        CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(LocalEmbedTimeout);
+        try
+        {
+            await foreach (var card in runtime.Installed(cts.Token).ConfigureAwait(false))
+            {
+                if (!card.Can.HasFlag(Abilities.Embed))
+                {
+                    continue;
+                }
+
+                using var generator = runtime.Embed(card.Id);
+                if (generator is null)
+                {
+                    continue;
+                }
+
+                var modelKey = $"{runtime.Id}:{card.Id.Value}";
+                var generated = await generator.GenerateAsync([text], cancellationToken: cts.Token).ConfigureAwait(false);
+                if (generated.Count > 0 && generated[0].Vector.Length > 0)
+                {
+                    var vec = generated[0].Vector.ToArray();
+                    NormalizeInPlace(vec);
+                    if (aligner is not null && vec.Length != aligner.TargetDimensions && !aligner.IsCalibrated(modelKey))
+                    {
+                        var capturedGen = generator;
+                        await TryAutoCalibrateGeneratorAsync(modelKey, async batch =>
+                        {
+                            var anchorGen = await capturedGen.GenerateAsync(batch, cancellationToken: cts.Token).ConfigureAwait(false);
+                            return [.. anchorGen.Select(static r => r.Vector.ToArray())];
+                        }, aligner).ConfigureAwait(false);
+                    }
+
+                    return (modelKey, vec, 1.0f);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogSwallowed(error, "probing local runtime for multi-compass embedding");
+        }
+
+        return ($"{runtime.Id}:none", null, 0f);
+    }
+
+    private async Task TryAutoCalibrateGeneratorAsync(
+        string modelKey,
+        Func<IReadOnlyList<string>, Task<float[][]?>> batchEmbed,
+        DigitalBrain.Graph.ProcrustesCompassAligner aligner)
+    {
+        try
+        {
+            var anchors = DigitalBrain.Graph.ProcrustesCompassAligner.DefaultAnchorCorpus;
+            var encAnchors = await batchEmbed(anchors).ConfigureAwait(false);
+            if (encAnchors is null || encAnchors.Length != anchors.Count)
+            {
+                return;
+            }
+
+            var refAnchors = anchors.Select(LocalDeterministicEmbed).ToArray();
+            aligner.CalibrateEncoder(modelKey, encAnchors, refAnchors);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogSwallowed(error, "calibrating Procrustes anchor basis for embedding compass");
+        }
     }
 
     private async Task<float[]?> TryEmbedWithModelRoleAsync(string text, CancellationToken ct)

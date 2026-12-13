@@ -115,6 +115,7 @@ final class BrainVizPalette {
     BrainVizEdgeKind.memoryWrite => memoryMagenta,
     BrainVizEdgeKind.relation => relateTeal,
     BrainVizEdgeKind.confirmation => confirmationAmber,
+    BrainVizEdgeKind.inhibits => faultCrimson,
   };
 
   Color colorForNode(BrainVizNode node) {

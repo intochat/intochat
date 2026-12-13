@@ -137,6 +137,21 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
             worker.EnrollKey).ConfigureAwait(false);
     }
 
+    public async Task<EvaluateRuleWireResponse> EvaluateRuleAsync(
+        EvaluateRuleWireRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
+
+        var worker = await ResolveWorkerAsync(_workerClient.ResolveKernelCallbackUrl(), ct).ConfigureAwait(false);
+        return await _workerClient.EvaluateRuleAsync(
+            worker.WorkerUrl,
+            request,
+            ct,
+            worker.EnrollKey).ConfigureAwait(false);
+    }
+
     public Task<SandboxDeploymentResult> DeployBehaviorAsync(
         BrainId brainId,
         string scriptId,

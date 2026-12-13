@@ -51,6 +51,7 @@ class WholeBrainRenderEngine {
   Float32List _dimEdgeLines = Float32List(1024 * 4);
   Float32List _activeEdgeLines = Float32List(1024 * 4);
   Float32List _highlightEdgeLines = Float32List(512 * 4);
+  Float32List _inhibitEdgeLines = Float32List(256 * 4);
 
   // Preallocated batched point buffers [x0, y0, ...].
   Float32List _dustPoints = Float32List(4096 * 2);
@@ -495,6 +496,7 @@ class WholeBrainRenderEngine {
     var dimCount = 0;
     var activeCount = 0;
     var hlCount = 0;
+    var inhibitCount = 0;
 
     for (var i = 0; i < edges.length; i++) {
       final e = edges[i];
@@ -528,7 +530,20 @@ class WholeBrainRenderEngine {
           e.toId == hoveredElementId ||
           (traceNodeIds.contains(e.fromId) && traceNodeIds.contains(e.toId));
 
-      if (isHighlighted) {
+      if (e.kind == BrainVizEdgeKind.inhibits) {
+        if ((inhibitCount + 1) * 4 > _inhibitEdgeLines.length) {
+          _inhibitEdgeLines = _growFloat32(
+            _inhibitEdgeLines,
+            _inhibitEdgeLines.length * 2,
+          );
+        }
+        final b = inhibitCount * 4;
+        _inhibitEdgeLines[b] = x0;
+        _inhibitEdgeLines[b + 1] = y0;
+        _inhibitEdgeLines[b + 2] = x1;
+        _inhibitEdgeLines[b + 3] = y1;
+        inhibitCount++;
+      } else if (isHighlighted) {
         if ((hlCount + 1) * 4 > _highlightEdgeLines.length) {
           _highlightEdgeLines = _growFloat32(
             _highlightEdgeLines,
@@ -598,6 +613,17 @@ class WholeBrainRenderEngine {
       canvas.drawRawPoints(
         ui.PointMode.lines,
         Float32List.sublistView(_highlightEdgeLines, 0, hlCount * 4),
+        _linePaint,
+      );
+    }
+
+    if (inhibitCount > 0) {
+      _linePaint
+        ..color = palette.faultCrimson.withValues(alpha: 0.82)
+        ..strokeWidth = 1.9;
+      canvas.drawRawPoints(
+        ui.PointMode.lines,
+        Float32List.sublistView(_inhibitEdgeLines, 0, inhibitCount * 4),
         _linePaint,
       );
     }

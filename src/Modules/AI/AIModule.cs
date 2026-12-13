@@ -77,6 +77,21 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
             : Path.Combine(
                 homeRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"),
                 "vectors");
+        var sovereignHome = IntoChat.OS.Host.Strategies.SovereignHome.Resolve(configuration);
+        services.TryAddSingleton(sovereignHome);
+        services.TryAddSingleton(static _ => new DigitalBrain.Graph.ProcrustesCompassAligner());
+        services.TryAddSingleton(sp => new IntoChat.OS.Host.Storage.SlabBrainVectorStore(
+            sp.GetService<IntoChat.OS.Host.Strategies.SovereignHome>() ?? sovereignHome,
+            sp.GetService<DigitalBrain.Identity.Local.Custody.IMasterKeyCustody>()));
+        services.TryAddSingleton<DigitalBrain.State.IBrainVectorStore>(static sp =>
+            sp.GetRequiredService<IntoChat.OS.Host.Storage.SlabBrainVectorStore>());
+        services.TryAddSingleton(sp => new IntoChat.OS.Host.Storage.SovereignGraphBCsrStore(
+            sp.GetService<IntoChat.OS.Host.Strategies.SovereignHome>() ?? sovereignHome,
+            sp.GetService<DigitalBrain.Identity.Local.Custody.IMasterKeyCustody>()));
+        services.TryAddSingleton<DigitalBrain.State.IBrainCasStore>(sp =>
+            new IntoChat.OS.Host.Storage.SealedCasBlobStore(
+                sp.GetService<IntoChat.OS.Host.Strategies.SovereignHome>() ?? sovereignHome,
+                sp.GetService<DigitalBrain.Identity.Local.Custody.IMasterKeyCustody>()));
         services.TryAddSingleton<IMemoryEmbedder>(sp => new HybridMemoryEmbedder(
             sp.GetServices<IntoChat.OS.Modules.Devices.ILocalRuntime>(),
             sp,
@@ -85,6 +100,9 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
             new LocalHybridVectorMemoryIndex(
                 vectorRoot,
                 sp.GetRequiredService<IMemoryEmbedder>(),
+                sp.GetRequiredService<DigitalBrain.State.IBrainVectorStore>(),
+                sp.GetRequiredService<DigitalBrain.Graph.ProcrustesCompassAligner>(),
+                sp.GetService<DigitalBrain.Identity.Local.Custody.IMasterKeyCustody>(),
                 sp.GetRequiredService<ILogger<LocalHybridVectorMemoryIndex>>()));
         services.TryAddSingleton<IVectorMemoryIndex>(sp =>
             new QdrantHybridVectorMemoryIndex(
@@ -170,6 +188,72 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapGet("/ai/models", async (HttpContext http, INeuronProxies brain) => Results.Ok(await brain.Get<IModelCatalog>(
             CatalogKey(StampedCaller(http))).List()));
+        endpoints.MapGet("/ai/gi/scorecard", async (HttpContext http, Resonance.BrainResonanceCoordinator coordinator, CancellationToken ct) =>
+        {
+            if (StampedCaller(http) is not { } caller)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            await coordinator.EnsureHydratedAsync(caller.Brain, ct).ConfigureAwait(false);
+            return Results.Json(coordinator.GetReadinessScorecard(caller.Brain), AiModuleWebJsonContext.Default.JarvisReadinessScorecard);
+        });
+        endpoints.MapPost("/ai/gi/sleep", async (HttpContext http, Resonance.BrainResonanceCoordinator coordinator, CancellationToken ct) =>
+        {
+            if (StampedCaller(http) is not { } caller)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var report = await coordinator.RunSleepConsolidationAsync(caller.Brain, ct: ct).ConfigureAwait(false);
+            return Results.Json(report, AiModuleWebJsonContext.Default.SleepConsolidationReport);
+        });
+        endpoints.MapGet("/ai/gi/skills/export", async (HttpContext http, Resonance.BrainResonanceCoordinator coordinator, CancellationToken ct) =>
+        {
+            if (StampedCaller(http) is not { } caller)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            await coordinator.EnsureHydratedAsync(caller.Brain, ct).ConfigureAwait(false);
+            return Results.Json(coordinator.ExportPromotedSkillBundle(caller.Brain), AiModuleWebJsonContext.Default.PromotedSkillMeshBundle);
+        });
+        endpoints.MapPost("/ai/gi/skills/import", async (HttpContext http, Resonance.BrainResonanceCoordinator coordinator, CancellationToken ct) =>
+        {
+            if (StampedCaller(http) is not { } caller)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var bundle = await System.Text.Json.JsonSerializer.DeserializeAsync(http.Request.Body, AiModuleWebJsonContext.Default.PromotedSkillMeshBundle, ct).ConfigureAwait(false);
+            if (bundle is null)
+            {
+                return Results.BadRequest();
+            }
+
+            var imported = await coordinator.ImportPromotedSkillBundleAsync(caller.Brain, bundle, ct).ConfigureAwait(false);
+            return Results.Ok(imported);
+        });
         endpoints.MapCallsEndpoints();
         MeshDirectCallSignalBroker.MapEndpoints(endpoints);
         endpoints.MapPost("/ai/transcriptions", async http =>

@@ -380,6 +380,54 @@
         }
       }
     },
+    "/ai/gi/scorecard": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/gi/skills/export": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/gi/skills/import": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/gi/sleep": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/ai/models": {
       "get": {
         "tags": [
@@ -3106,6 +3154,58 @@
       "post": {
         "tags": [
           "Untyped"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/mesh/v1/calls/{callId}/signal": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/mesh/v1/calls/{callId}/signal/{peerId}": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "peerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
           "200": {

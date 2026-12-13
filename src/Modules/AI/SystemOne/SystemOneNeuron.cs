@@ -19,6 +19,8 @@ internal sealed class SystemOneNeuron(
     IServiceProvider? services = null,
     IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null,
     EdgeAuthority? edgeAuthority = null,
+    Resonance.BrainResonanceCoordinator? resonance = null,
+    Memory.IMemoryEmbedder? embedder = null,
     ILogger<SystemOneNeuron>? logger = null) : DigitalBrain.Neurons.Neuron, ISystemOne
 {
     private const int MaxSummaryChars = 2000;
@@ -91,12 +93,15 @@ internal sealed class SystemOneNeuron(
         var abstained = new Dictionary<string, SystemOneQuestion>(StringComparer.Ordinal);
         var venn = Venn;
 
+        // Enrich closed-world decision state with active 3-hop Graph B personal context when available
+        var enrichedState = await EnrichStateWithResonanceAsync(request.State, ct).ConfigureAwait(true);
+
         // 1. Fast path: in-process VENN (<1ms, zero external dependencies).
-        if (!string.IsNullOrWhiteSpace(request.State))
+        if (!string.IsNullOrWhiteSpace(enrichedState))
         {
             foreach (var (key, question) in request.Questions)
             {
-                var answer = await TryAnswerWithVennAsync(venn, key, request.State, question).ConfigureAwait(true);
+                var answer = await TryAnswerWithVennAsync(venn, key, enrichedState, question).ConfigureAwait(true);
                 if (answer is not null)
                 {
                     answers[key] = answer;
@@ -119,11 +124,11 @@ internal sealed class SystemOneNeuron(
         var inputTokens = 0;
         var outputTokens = 0;
 
-        // 2. Escalate only abstained questions (hosted TypeSafe if ready, else local System 2 LLM).
+        // 2. Escalate only abstained questions (hosted TypeSafe if ready, else local LocalJev / Fast device or System 2 model).
         if (abstained.Count > 0)
         {
             using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
-            var escalatedRequest = request with { Questions = abstained };
+            var escalatedRequest = request with { State = enrichedState, Questions = abstained };
             var escalated = client is not null && await client.IsReadyAsync(ct).ConfigureAwait(true)
                 ? await client.Ask(escalatedRequest, ct).ConfigureAwait(true)
                 : await LocalSystemOneEscalator.TryAskAsync(services, Id.Brain, escalatedRequest, ct, _logger).ConfigureAwait(true);
@@ -137,7 +142,7 @@ internal sealed class SystemOneNeuron(
                 foreach (var (key, answer) in escalated.Answers)
                 {
                     answers[key] = answer;
-                    await LearnFromEscalationAsync(venn, key, request.State, answer).ConfigureAwait(true);
+                    await LearnFromEscalationAsync(venn, key, enrichedState, answer).ConfigureAwait(true);
                 }
             }
         }
@@ -189,6 +194,47 @@ internal sealed class SystemOneNeuron(
         }
     }
 
+    private async ValueTask<string> EnrichStateWithResonanceAsync(string rawState, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(rawState))
+        {
+            return rawState;
+        }
+
+        var coord = resonance ?? services?.GetService(typeof(Resonance.BrainResonanceCoordinator)) as Resonance.BrainResonanceCoordinator;
+        if (coord is null || coord.ArenaFor(Id.Brain).NodeCount == 0)
+        {
+            return rawState;
+        }
+
+        try
+        {
+            var emb = embedder ?? services?.GetService(typeof(Memory.IMemoryEmbedder)) as Memory.IMemoryEmbedder;
+            var vec = emb is not null
+                ? await emb.EmbedAsync(rawState, ct).ConfigureAwait(true)
+                : Memory.HybridMemoryEmbedder.LocalDeterministicEmbed(rawState);
+            var wave = await coord.ResonateFromSensoryInputAsync(
+                Id.Brain,
+                [vec],
+                lexicalQuery: rawState,
+                learnHebbian: false,
+                topKSpotlight: 6,
+                ct: ct).ConfigureAwait(true);
+            if (wave.ActiveNodes.Count == 0)
+            {
+                return rawState;
+            }
+
+            var contextTags = string.Join(", ", wave.ActiveNodes.Take(5).Select(static n => $"{n.NodeId}({n.Activation:F2})"));
+            return $"{rawState}\n[ResonantBrainContext: {contextTags}]";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Graph B context enrichment for SystemOneNeuron skipped.");
+            return rawState;
+        }
+    }
+
     private static async Task LearnFromEscalationAsync(
         IVennSystemOne venn,
         string domain,
@@ -200,11 +246,15 @@ internal sealed class SystemOneNeuron(
             return;
         }
 
-        if (answer is SystemOneAnswer.Choice choice
-            && choice.Confidence >= LearnConfidenceThreshold
-            && !string.IsNullOrWhiteSpace(choice.Value))
+        switch (answer)
         {
-            await venn.LearnFromText(domain, state, choice.Value, choice.Confidence, autoCompile: true).ConfigureAwait(true);
+            case SystemOneAnswer.Choice choice when choice.Confidence >= LearnConfidenceThreshold && !string.IsNullOrWhiteSpace(choice.Value):
+                await venn.LearnFromText(domain, state, choice.Value, choice.Confidence, autoCompile: true).ConfigureAwait(true);
+                break;
+            case SystemOneAnswer.Noul noul when noul.Value is >= 0.85 or <= 0.15:
+                var action = noul.Value >= 0.85 ? domain : $"not:{domain}";
+                await venn.LearnFromText(domain, state, action, noul.Value >= 0.85 ? 1.0 : 0.9, autoCompile: true).ConfigureAwait(true);
+                break;
         }
     }
 

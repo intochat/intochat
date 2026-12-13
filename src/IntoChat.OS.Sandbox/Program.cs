@@ -95,9 +95,11 @@ builder.Services.AddSingleton(sp =>
     return new AppSandboxHost(factory.CreateClient("SandboxKernel"), config, logger);
 });
 builder.Services.AddSingleton<SandboxScriptCompiler>();
+builder.Services.AddSingleton<SandboxRuleExecutor>(sp => new SandboxRuleExecutor(sp.GetRequiredService<SandboxScriptCompiler>()));
 builder.Services.AddSingleton<SandboxRoslynHost>(sp => new SandboxRoslynHost(
     loggerFactory: sp.GetRequiredService<ILoggerFactory>(),
-    scriptCompiler: sp.GetRequiredService<SandboxScriptCompiler>()));
+    scriptCompiler: sp.GetRequiredService<SandboxScriptCompiler>(),
+    ruleExecutor: sp.GetRequiredService<SandboxRuleExecutor>()));
 
 builder.Services.AddSingleton(TimeProvider.System);
 EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
@@ -213,6 +215,11 @@ var compiler = app.MapGroup("/compiler");
 RequireEnrollKey(compiler, enrollKeyBytes);
 compiler.MapPost("/compile", (CompileScriptWireRequest request, SandboxScriptCompiler svc) =>
     Results.Json(svc.Compile(request), SandboxWireJsonContext.Default.CompileScriptWireResponse));
+
+var rules = app.MapGroup("/rules");
+RequireEnrollKey(rules, enrollKeyBytes);
+rules.MapPost("/evaluate", async (EvaluateRuleWireRequest request, SandboxRuleExecutor executor, CancellationToken ct) =>
+    Results.Json(await executor.EvaluateAsync(request, ct).ConfigureAwait(false), SandboxWireJsonContext.Default.EvaluateRuleWireResponse));
 
 var roslyn = app.MapGroup("/roslyn");
 RequireEnrollKey(roslyn, enrollKeyBytes);

@@ -15,7 +15,10 @@ namespace IntoChat.OS.Modules.AI.Memory;
 /// </summary>
 [Neuron(NeuronType)]
 [Reacts(typeof(IConversation), typeof(TurnSettled))]
-internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuron>? logger = null) : Neuron
+internal sealed class MemoryConsolidationNeuron(
+    Resonance.BrainResonanceCoordinator? resonance = null,
+    IMemoryEmbedder? embedder = null,
+    ILogger<MemoryConsolidationNeuron>? logger = null) : Neuron
 {
     internal const string NeuronType = "ai.memory.consolidator";
     internal const string ToolPrecedentsKey = "tools";
@@ -77,6 +80,24 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
                 _logger.LogWarning(error, "System-1 precedent for turn {RunId} could not be learned.", settled.RunId);
             }
         }
+
+        // Autonomous post-turn Resonance consolidation & background Sleep trigger when delta threshold reached
+        if (resonance is not null && !string.IsNullOrWhiteSpace(settled.UserText))
+        {
+            try
+            {
+                var arena = resonance.ArenaFor(Id.Brain);
+                if (arena.PendingDeltaEdgeCount >= 128)
+                {
+                    _ = await resonance.RunSleepConsolidationAsync(Id.Brain).ConfigureAwait(true);
+                }
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                _logger.LogDebug(error, "Background Resonance Sleep consolidation skipped for turn {RunId}.", settled.RunId);
+            }
+        }
+        _ = embedder;
     }
 
     private async Task CapturePersonalEpisodeAsync(TurnSettled settled)

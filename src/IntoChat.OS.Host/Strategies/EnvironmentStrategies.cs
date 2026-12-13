@@ -60,6 +60,10 @@ public sealed record SovereignHome(
 
     public string BrainVectorSlabPath(string brainId) => Path.Combine(BrainDirectory(brainId), "vectors.slab");
 
+    public string BrainVectorWalPath(string brainId) => Path.Combine(BrainDirectory(brainId), "vectors.wal");
+
+    public string BrainGraphBCsrPath(string brainId) => Path.Combine(BrainDirectory(brainId), "graphb.csr");
+
     public string BrainCasDirectory(string brainId) => Path.Combine(BrainDirectory(brainId), "cas");
 
     public string SystemSqliteConnectionString => IsInMemory

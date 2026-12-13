@@ -197,6 +197,7 @@ enum BrainVizNodeKind {
         'memory_rule' ||
         'owner_rule' ||
         'rule' ||
+        'resonance_rule' ||
         'resonance_abstraction' => BrainVizNodeKind.memoryRule,
         'memory_fact' ||
         'fact' ||
@@ -215,14 +216,16 @@ enum BrainVizEdgeKind {
   memoryRead,
   memoryWrite,
   relation,
-  confirmation;
+  confirmation,
+  inhibits;
 
   static BrainVizEdgeKind parse(String raw) => switch (raw
       .trim()
       .toLowerCase()) {
     'invoke' || 'call' || 'neuron_invoke' => BrainVizEdgeKind.invoke,
     'memory_read' || 'read' => BrainVizEdgeKind.memoryRead,
-    'memory_write' || 'write' || 'inhibits' => BrainVizEdgeKind.memoryWrite,
+    'memory_write' || 'write' => BrainVizEdgeKind.memoryWrite,
+    'inhibits' || 'inhibit' => BrainVizEdgeKind.inhibits,
     'relation' || 'relate' || 'edge' || 'hebbian' => BrainVizEdgeKind.relation,
     'confirmation' ||
     'gate' ||
