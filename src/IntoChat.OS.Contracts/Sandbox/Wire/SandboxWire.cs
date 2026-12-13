@@ -80,6 +80,30 @@ public sealed record CompileScriptWireResponse(
     string[] PersonOnlyCalls,
     string[] Errors);
 
+// Out-of-process Jailed Fractal RuleExpression compilation & cached execution wire (/rules/evaluate inside IntoChat.OS.Sandbox).
+public sealed record PlannedRuleCapabilityWire(string ToolOrContractName, string ArgumentsJson);
+
+public sealed record EvaluateRuleWireRequest(
+    string RuleId,
+    string CSharpExpressionSource,
+    long Seed,
+    Dictionary<string, string> ContextBindings,
+    string? Utterance = null,
+    Dictionary<string, float>? ActiveFrontier = null,
+    int TimeoutMs = 50,
+    long MaxAllocatedBytes = 262_144);
+
+public sealed record EvaluateRuleWireResponse(
+    bool Succeeded,
+    bool Abstained,
+    string CompiledSha256,
+    string? ResultValueJson,
+    string? ResponseText,
+    PlannedRuleCapabilityWire[] PlannedCalls,
+    long ElapsedMicroseconds,
+    long AllocatedBytes,
+    string[] Errors);
+
 // NDJSON frame the host writes to the --unit-host worker's stdin (ops, and replies to its callbacks).
 public sealed record UnitHostFrameRequest(
     string Id,
@@ -125,6 +149,9 @@ public sealed record UnitHostFrameResponse(
 [JsonSerializable(typeof(SourceFileEntry))]
 [JsonSerializable(typeof(CompileScriptWireRequest))]
 [JsonSerializable(typeof(CompileScriptWireResponse))]
+[JsonSerializable(typeof(PlannedRuleCapabilityWire))]
+[JsonSerializable(typeof(EvaluateRuleWireRequest))]
+[JsonSerializable(typeof(EvaluateRuleWireResponse))]
 public sealed partial class SandboxWireJsonContext : JsonSerializerContext;
 
 // --unit-host stdio wire: Web defaults, nulls omitted.

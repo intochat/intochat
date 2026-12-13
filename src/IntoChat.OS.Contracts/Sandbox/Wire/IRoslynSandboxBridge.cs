@@ -20,4 +20,9 @@ public interface IRoslynSandboxBridge
     Task<CompileScriptWireResponse> CompileBehaviorAsync(
         CompileScriptWireRequest request,
         CancellationToken ct = default);
+
+    Task<EvaluateRuleWireResponse> EvaluateRuleAsync(
+        EvaluateRuleWireRequest request,
+        CancellationToken ct = default)
+        => throw new NotSupportedException("Rule evaluation is not configured on this IRoslynSandboxBridge instance.");
 }

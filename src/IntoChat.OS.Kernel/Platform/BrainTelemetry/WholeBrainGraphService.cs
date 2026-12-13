@@ -214,28 +214,72 @@ public sealed class WholeBrainGraphService(
             return;
         }
 
+        var scorecard = coordinator.GetReadinessScorecard(brain);
         var delta = coordinator.GetLatestVizDelta(brain);
+        var arena = coordinator.ArenaFor(brain);
+
+        // Expose live GI Readiness Scorecard sentinel node under lobe:memory so WholeBrainScene HUD & click-inspection surface System-1 Offload % and D_B.
+        if (scorecard.NodeCount > 0 || scorecard.PromotedRuleCount > 0 || delta is not null)
+        {
+            var hudSummary = $"S1 {scorecard.System1OffloadPercent:F0}% · D_B {scorecard.FractalDimension:F2} · {scorecard.PromotedRuleCount} rules";
+            graph.UpsertNode(
+                "res:gi:scorecard",
+                $"GI Resonance ({scorecard.System1OffloadPercent:F0}% S1)",
+                "resonance_abstraction",
+                tier: 2,
+                "lobe:memory",
+                hudSummary,
+                weight: 1.45,
+                active: scorecard.System1FastPathHits > 0);
+            graph.UpsertEdge("res:orbit:scorecard", "lobe:memory", "res:gi:scorecard", "constellation", "GI");
+        }
+
+        lock (arena)
+        {
+            foreach (var (ruleId, rule) in arena.Rules.Take(24))
+            {
+                var vizRuleId = $"res:{ruleId}";
+                graph.UpsertNode(
+                    vizRuleId,
+                    Truncate(ruleId, 42),
+                    "resonance_rule",
+                    tier: 2,
+                    "lobe:memory",
+                    $"L{rule.HierarchyLevel} Rule (score={rule.VerificationScore:F2})",
+                    weight: Math.Clamp(1.0 + rule.Score * 0.5, 1.0, 2.0),
+                    active: true);
+                graph.UpsertEdge($"res:rule-orbit:{ruleId}", "res:gi:scorecard", vizRuleId, "hebbian", $"L{rule.HierarchyLevel}");
+            }
+        }
+
         if (delta is null)
         {
             return;
         }
 
         var activeSet = delta.ActiveNodes.ToDictionary(static n => n.NodeId, static n => n.Activation, StringComparer.Ordinal);
-        foreach (var (nodeId, activation, level) in delta.ActiveNodes.Take(40))
+        foreach (var (nodeId, activation, level) in delta.ActiveNodes.Take(48))
         {
             var vizId = $"res:{nodeId}";
+            var isRule = nodeId.StartsWith("rule:", StringComparison.Ordinal);
+            var isOverride = nodeId.StartsWith("override:", StringComparison.Ordinal);
+            var nodeKind = isRule
+                ? "resonance_rule"
+                : level > 0 || isOverride
+                    ? "resonance_abstraction"
+                    : "resonance_concept";
             graph.UpsertNode(
                 vizId,
                 nodeId,
-                level > 0 ? "resonance_abstraction" : "resonance_concept",
+                nodeKind,
                 tier: 2,
                 "lobe:memory",
                 $"L{level} (D_B={delta.FractalDimension:F2})",
-                weight: Math.Clamp(0.5 + activation, 0.5, 2.0),
+                weight: Math.Clamp(0.55 + activation, 0.55, 2.0),
                 active: activation >= 0.22f);
         }
 
-        foreach (var (fromId, toId, weight, _) in delta.UpdatedSynapses.Take(80))
+        foreach (var (fromId, toId, weight, _) in delta.UpdatedSynapses.Take(96))
         {
             if (MathF.Abs(weight) < 0.08f)
             {
@@ -246,12 +290,14 @@ public sealed class WholeBrainGraphService(
             var v = $"res:{toId}";
             if (!graph.HasNode(u))
             {
-                graph.UpsertNode(u, fromId, "resonance_concept", tier: 2, "lobe:memory", "GraphB", 0.6, activeSet.ContainsKey(fromId));
+                var uKind = fromId.StartsWith("rule:", StringComparison.Ordinal) ? "resonance_rule" : "resonance_concept";
+                graph.UpsertNode(u, fromId, uKind, tier: 2, "lobe:memory", "GraphB", 0.65, activeSet.ContainsKey(fromId));
             }
 
             if (!graph.HasNode(v))
             {
-                graph.UpsertNode(v, toId, "resonance_concept", tier: 2, "lobe:memory", "GraphB", 0.6, activeSet.ContainsKey(toId));
+                var vKind = toId.StartsWith("rule:", StringComparison.Ordinal) ? "resonance_rule" : "resonance_concept";
+                graph.UpsertNode(v, toId, vKind, tier: 2, "lobe:memory", "GraphB", 0.65, activeSet.ContainsKey(toId));
             }
 
             var kind = weight < 0f ? "inhibits" : "hebbian";
@@ -370,6 +416,10 @@ public sealed class WholeBrainGraphService(
         {
             resolvedKind = string.IsNullOrWhiteSpace(kind) ? "relate_node" : kind;
             (title, stateJson) = await InspectRelateElementAsync(brain, elementId, ct).ConfigureAwait(false);
+        }
+        else if (elementId.StartsWith("res:", StringComparison.Ordinal))
+        {
+            (title, resolvedKind, stateJson, csharpSource) = InspectResonanceElement(brain, elementId, kind);
         }
         else if (elementId.StartsWith("lobe:", StringComparison.Ordinal))
         {
@@ -531,7 +581,10 @@ public sealed class WholeBrainGraphService(
         SemaphoreSlim writeGate,
         CancellationToken ct)
     {
+        var coordinator = _services.GetService<IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator>();
+        var targetBrain = new BrainId(brainId);
         var lastVersion = _hub?.GetTopologyVersion(brainId) ?? 0;
+        var lastResonanceTick = coordinator?.GetLatestVizDelta(targetBrain)?.Tick ?? -1L;
         var lastRefresh = _time.GetUtcNow();
 
         while (!ct.IsCancellationRequested)
@@ -539,12 +592,14 @@ public sealed class WholeBrainGraphService(
             await Task.Delay(TopologyCheckTick, ct).ConfigureAwait(false);
             var now = _time.GetUtcNow();
             var version = _hub?.GetTopologyVersion(brainId) ?? 0;
-            if (version == lastVersion && now - lastRefresh < TopologyRefreshInterval)
+            var resTick = coordinator?.GetLatestVizDelta(targetBrain)?.Tick ?? -1L;
+            if (version == lastVersion && resTick == lastResonanceTick && now - lastRefresh < TopologyRefreshInterval)
             {
                 continue;
             }
 
             lastVersion = version;
+            lastResonanceTick = resTick;
             lastRefresh = now;
 
             var nextSnapshot = await BuildSnapshotAsync(brainId, includeTier2Constellations, ct).ConfigureAwait(false);
@@ -1132,6 +1187,78 @@ public sealed class WholeBrainGraphService(
             new RelateNodeInspectionDto(node.ElementId, node.Labels, BrainTelemetryJsonContext.ToJsonObject(node.Properties)),
             BrainTelemetryJsonContext.Default.RelateNodeInspectionDto);
         return (title, json);
+    }
+
+    private (string Title, string ResolvedKind, string StateJson, string CSharpSource) InspectResonanceElement(
+        BrainId brain,
+        string elementId,
+        string requestedKind)
+    {
+        if (_services.GetService<IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator>() is not { } coordinator)
+        {
+            return (elementId, string.IsNullOrWhiteSpace(requestedKind) ? "resonance_concept" : requestedKind, "{}", string.Empty);
+        }
+
+        var scorecard = coordinator.GetReadinessScorecard(brain);
+        var rawNodeId = elementId["res:".Length..];
+        if (string.Equals(rawNodeId, "gi:scorecard", StringComparison.Ordinal))
+        {
+            var scoreJson = JsonSerializer.Serialize(
+                new ResonanceNodeInspectionDto(
+                    "gi:scorecard",
+                    "gi_scorecard",
+                    HierarchyLevel: 1,
+                    Activation: 1.0f,
+                    System1OffloadPercent: scorecard.System1OffloadPercent,
+                    FractalDimension: scorecard.FractalDimension,
+                    PromotedRuleCount: scorecard.PromotedRuleCount,
+                    RuleId: scorecard.HeadMerkleCommitCid,
+                    VerificationScore: null,
+                    CompiledSha256: scorecard.HeadMerkleCommitCid),
+                BrainTelemetryJsonContext.Default.ResonanceNodeInspectionDto);
+            return ($"GI Readiness ({scorecard.System1OffloadPercent:F1}% S1 Offload)", "resonance_abstraction", scoreJson, string.Empty);
+        }
+
+        var arena = coordinator.ArenaFor(brain);
+        lock (arena)
+        {
+            _ = arena.TryGetNodeSlot(rawNodeId, out var slot);
+            if (arena.Rules.TryGetValue(rawNodeId, out var rule))
+            {
+                var ruleJson = JsonSerializer.Serialize(
+                    new ResonanceNodeInspectionDto(
+                        rawNodeId,
+                        "resonance_rule",
+                        rule.HierarchyLevel,
+                        slot.Activation,
+                        scorecard.System1OffloadPercent,
+                        scorecard.FractalDimension,
+                        scorecard.PromotedRuleCount,
+                        rule.RuleId,
+                        rule.VerificationScore,
+                        rule.CompiledSha256),
+                    BrainTelemetryJsonContext.Default.ResonanceNodeInspectionDto);
+                return (rule.RuleId, "resonance_rule", ruleJson, rule.CSharpExpressionSource);
+            }
+
+            var kind = string.IsNullOrWhiteSpace(requestedKind)
+                ? (slot.HierarchyLevel > 0 ? "resonance_abstraction" : "resonance_concept")
+                : requestedKind;
+            var nodeJson = JsonSerializer.Serialize(
+                new ResonanceNodeInspectionDto(
+                    rawNodeId,
+                    kind,
+                    slot.HierarchyLevel,
+                    slot.Activation,
+                    scorecard.System1OffloadPercent,
+                    scorecard.FractalDimension,
+                    scorecard.PromotedRuleCount,
+                    RuleId: null,
+                    VerificationScore: null,
+                    CompiledSha256: null),
+                BrainTelemetryJsonContext.Default.ResonanceNodeInspectionDto);
+            return (rawNodeId, kind, nodeJson, string.Empty);
+        }
     }
 
     private async Task<string> TryReadTracePayloadAsync(BrainId brain, string traceId, CancellationToken ct)

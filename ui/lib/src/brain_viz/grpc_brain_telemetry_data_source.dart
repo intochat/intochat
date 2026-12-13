@@ -217,22 +217,26 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
     );
   }
 
-  BrainVizEdge _mapEdgeProto(pb.BrainEdgeProto proto) => BrainVizEdge(
-    id: proto.id,
-    fromId: proto.sourceId,
-    toId: proto.targetId,
-    kind: BrainVizEdgeKind.parse(proto.kind),
-    signalAlias: proto.label,
-    tier:
-        proto.sourceId.startsWith('mem:') ||
-            proto.targetId.startsWith('mem:') ||
-            proto.sourceId.startsWith('relate:') ||
-            proto.targetId.startsWith('relate:') ||
-            proto.sourceId.startsWith('res:') ||
-            proto.targetId.startsWith('res:')
-        ? 2
-        : 1,
-  );
+  BrainVizEdge _mapEdgeProto(pb.BrainEdgeProto proto) {
+    final parsedWeight = double.tryParse(proto.label)?.abs();
+    return BrainVizEdge(
+      id: proto.id,
+      fromId: proto.sourceId,
+      toId: proto.targetId,
+      kind: BrainVizEdgeKind.parse(proto.kind),
+      signalAlias: proto.label,
+      weight: parsedWeight != null && parsedWeight > 0 ? parsedWeight : 1.0,
+      tier:
+          proto.sourceId.startsWith('mem:') ||
+              proto.targetId.startsWith('mem:') ||
+              proto.sourceId.startsWith('relate:') ||
+              proto.targetId.startsWith('relate:') ||
+              proto.sourceId.startsWith('res:') ||
+              proto.targetId.startsWith('res:')
+          ? 2
+          : 1,
+    );
+  }
 
   BrainSignalFlight _mapFlightProto(pb.SignalFlightProto proto) {
     final latencyMs = proto.durationUs.toInt() / 1000.0;

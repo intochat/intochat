@@ -53,5 +53,10 @@ public sealed class RoslynModule : DigitalBrain.Modules.Module
             CompileScriptWireRequest request,
             CancellationToken ct = default)
             => inner.CompileBehaviorAsync(request, ct);
+
+        public Task<EvaluateRuleWireResponse> EvaluateRuleAsync(
+            EvaluateRuleWireRequest request,
+            CancellationToken ct = default)
+            => inner.EvaluateRuleAsync(request, ct);
     }
 }

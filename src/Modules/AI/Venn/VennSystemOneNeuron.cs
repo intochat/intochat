@@ -4,9 +4,13 @@ using IntoChat.OS.Modules.AI.Memory;
 namespace IntoChat.OS.Modules.AI.Venn;
 
 [Neuron("ai.venn")]
-internal sealed class VennSystemOneNeuron(IMemoryEmbedder? embedder = null, TimeProvider? clock = null) : Neuron<VennSystemOneState>, IVennSystemOne
+internal sealed class VennSystemOneNeuron(
+    IMemoryEmbedder? embedder = null,
+    DigitalBrain.Graph.ProcrustesCompassAligner? aligner = null,
+    TimeProvider? clock = null) : Neuron<VennSystemOneState>, IVennSystemOne
 {
     private const int MaxPrecedents = 4096;
+    private readonly DigitalBrain.Graph.ProcrustesCompassAligner _aligner = aligner ?? new DigitalBrain.Graph.ProcrustesCompassAligner();
 
     private async Task<float[]> EmbedTextAsync(string contextText)
     {
@@ -15,9 +19,10 @@ internal sealed class VennSystemOneNeuron(IMemoryEmbedder? embedder = null, Time
             return [];
         }
 
-        return embedder is not null
+        var raw = embedder is not null
             ? await embedder.EmbedAsync(contextText).ConfigureAwait(true)
             : HybridMemoryEmbedder.LocalDeterministicEmbed(contextText);
+        return _aligner.Project(modelId: null, raw);
     }
 
     public async Task<VennSystemOneState> LearnFromText(
@@ -134,7 +139,12 @@ internal sealed class VennSystemOneNeuron(IMemoryEmbedder? embedder = null, Time
             return Task.FromResult(new VennChoiceResult(null, 0.0, Abstained: true, new Dictionary<string, double>()));
         }
 
-        var query = Normalize(queryEmbedding);
+        var sampleDim = prototypes[0].Centroid.Length;
+        var query = queryEmbedding.Length == sampleDim
+            ? Normalize(queryEmbedding)
+            : sampleDim == _aligner.TargetDimensions
+                ? Normalize(_aligner.Project(modelId: null, queryEmbedding))
+                : Normalize(queryEmbedding);
         var allowed = candidateActions is { Length: > 0 }
             ? candidateActions.ToHashSet(StringComparer.Ordinal)
             : null;
@@ -191,7 +201,12 @@ internal sealed class VennSystemOneNeuron(IMemoryEmbedder? embedder = null, Time
             return Task.FromResult(new VennScoreResult(0.0, 0.0, Abstained: true, 0));
         }
 
-        var query = Normalize(queryEmbedding);
+        var sampleDim = precedents[0].Embedding.Length;
+        var query = queryEmbedding.Length == sampleDim
+            ? Normalize(queryEmbedding)
+            : sampleDim == _aligner.TargetDimensions
+                ? Normalize(_aligner.Project(modelId: null, queryEmbedding))
+                : Normalize(queryEmbedding);
         var weightedScore = 0.0;
         var weightSum = 0.0;
         var maxSim = 0.0;

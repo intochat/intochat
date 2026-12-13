@@ -2,13 +2,14 @@
 #:project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
-// Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|stage-os|package-desktop|package-mobile|package-release|package-dry-run|package-os|boot-vm|test-mesh-vms|verify-os-iso|verify-reproducible-os|<config>.json] [-- <AppHost arguments>]` from the repository root.
+// Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|gi-scorecard|stage-os|package-desktop|package-mobile|package-release|package-dry-run|package-os|boot-vm|test-mesh-vms|verify-os-iso|verify-reproducible-os|<config>.json] [-- <AppHost arguments>]` from the repository root.
 using System.Diagnostics;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Aspire.Hosting.Distribution;
 using IntoChat.OS.Aspire.Hosting.Virtualization;
 using IntoChat.OS.Host.Boot;
 using IntoChat.OS.LocalSetup;
+using Microsoft.Extensions.Configuration;
 
 var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
 var appHost = Path.Combine(root, "src", "IntoChat.OS.AppHost", "IntoChat.OS.AppHost.csproj");
@@ -39,6 +40,9 @@ switch (args)
 
     case ["boot-vm", .. var vmArgs]:
         return RunBootVmPreviewOrLaunch(root, vmArgs);
+
+    case ["gi-scorecard", .. var giArgs]:
+        return await RunGiScorecardAsync(giArgs);
 }
 
 var command = LauncherCommand.Parse(args);
@@ -258,5 +262,79 @@ static int RunBootVmPreviewOrLaunch(string repoRoot, string[] vmArgs)
     var qemuBin = QemuMotherboardRunner.ResolveQemuBinary(arch);
     var qemuArgs = QemuMotherboardRunner.BuildQemuArguments(spec, Path.Combine(spec.SwtpmStateDirectory, "swtpm.sock"));
     Console.WriteLine($"{qemuBin} {string.Join(' ', qemuArgs)}");
+    return 0;
+}
+
+static async Task<int> RunGiScorecardAsync(string[] giArgs)
+{
+    string? url = null;
+    string? homePath = null;
+    var brainId = "owner";
+    string? masterKeyBase64 = Environment.GetEnvironmentVariable("INTOCHAT_MASTER_KEY_BASE64");
+
+    for (var i = 0; i < giArgs.Length; i++)
+    {
+        switch (giArgs[i].ToLowerInvariant())
+        {
+            case "--url" when i + 1 < giArgs.Length:
+                url = giArgs[++i];
+                break;
+            case "--home" when i + 1 < giArgs.Length:
+                homePath = giArgs[++i];
+                break;
+            case "--brain" when i + 1 < giArgs.Length:
+                brainId = giArgs[++i];
+                break;
+            case "--master-key" when i + 1 < giArgs.Length:
+                masterKeyBase64 = giArgs[++i];
+                break;
+        }
+    }
+
+    if (!string.IsNullOrWhiteSpace(url))
+    {
+        using var http = new HttpClient();
+        var endpoint = url.TrimEnd('/') + "/ai/gi/scorecard";
+        var json = await http.GetStringAsync(endpoint);
+        Console.WriteLine(json);
+        return 0;
+    }
+
+    var cfgDict = new Dictionary<string, string?>();
+    if (!string.IsNullOrWhiteSpace(homePath))
+    {
+        cfgDict[IntoChat.OS.Host.Configuration.IntoChatOSNames.HomeKey] = homePath;
+    }
+
+    var cfg = new ConfigurationBuilder()
+        .AddInMemoryCollection(cfgDict)
+        .Build();
+    var home = IntoChat.OS.Host.Strategies.SovereignHome.Resolve(cfg);
+    var csrPath = home.BrainGraphBCsrPath(brainId);
+
+    Console.WriteLine($"=== Jarvis Node-GI Readiness Scorecard ({brainId}) ===");
+    Console.WriteLine($"  Home Root   : {home.RootPath} ({home.Mode})");
+    Console.WriteLine($"  GraphB CSR  : {csrPath} (exists={File.Exists(csrPath)})");
+
+    if (!File.Exists(csrPath))
+    {
+        Console.WriteLine("  Status      : Cold start (0 persisted Graph B synapses yet).");
+        return 0;
+    }
+
+    var custody = !string.IsNullOrWhiteSpace(masterKeyBase64)
+        ? (DigitalBrain.Identity.Local.Custody.IMasterKeyCustody)new DigitalBrain.Identity.Local.Custody.ConfiguredMasterKeyCustody(Convert.FromBase64String(masterKeyBase64))
+        : null;
+    var csrStore = new IntoChat.OS.Host.Storage.SovereignGraphBCsrStore(home, custody);
+    var coordinator = new IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator(csrStore: csrStore);
+    await coordinator.EnsureHydratedAsync(new DigitalBrain.BrainId(brainId));
+    var score = coordinator.GetReadinessScorecard(new DigitalBrain.BrainId(brainId));
+
+    Console.WriteLine($"  Nodes / Edges         : {score.NodeCount:N0} nodes / {score.EdgeCount:N0} synapses");
+    Console.WriteLine($"  Consolidated Patterns : {score.ConsolidatedPatternCount:N0}");
+    Console.WriteLine($"  Promoted C# Rules     : {score.PromotedRuleCount:N0} (rejected foils: {score.RejectedPoisonedRuleCount:N0})");
+    Console.WriteLine($"  Fractal Dimension D_B : {score.FractalDimension:F3} (healthy band [1.20, 1.80])");
+    Console.WriteLine($"  System-1 Offload %    : {score.System1OffloadPercent:F1}% ({score.System1FastPathHits} S1 / {score.System2TeacherEscalations} S2)");
+    Console.WriteLine($"  Head Merkle Commit    : {score.HeadMerkleCommitCid ?? "(none)"}");
     return 0;
 }

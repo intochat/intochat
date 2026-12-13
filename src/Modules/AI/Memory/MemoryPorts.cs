@@ -102,8 +102,21 @@ internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logge
         try
         {
             await graph.Mutate(
-                "MATCH (n) WHERE n.memoryId = $id DETACH DELETE n",
-                new Dictionary<string, object?> { ["id"] = id.Value },
+                """
+                MERGE (ctx:ContextRay {id: $ctxId})
+                SET ctx.kind = 'inhibited', ctx.inhibitedAtMs = $nowMs, ctx.targetMemoryId = $id
+                WITH ctx
+                MATCH (n) WHERE n.memoryId = $id
+                SET n.inhibited = true, n.inhibitedAtMs = $nowMs
+                MERGE (ctx)-[r:INHIBITS]->(n)
+                SET r.weight = -1.0, r.updatedUnixMs = $nowMs
+                """,
+                new Dictionary<string, object?>
+                {
+                    ["id"] = id.Value,
+                    ["ctxId"] = $"ctx:inhibit:{id.Value}",
+                    ["nowMs"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                },
                 ct).ConfigureAwait(false);
             await graph.FlushCheckpointAsync(ct).ConfigureAwait(false);
         }
@@ -111,7 +124,7 @@ internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logge
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            logger.LogSwallowed(ex, "RelateDB node cleanup on ForgetEntry skipped.");
+            logger.LogSwallowed(ex, "RelateDB inhibitory forgetting edge write on ForgetEntry skipped.");
         }
     }
 

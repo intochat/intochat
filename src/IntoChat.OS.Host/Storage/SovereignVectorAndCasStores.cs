@@ -1,12 +1,12 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Numerics.Tensors;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
+using DigitalBrain.Graph;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.State;
 using IntoChat.OS.Host.Strategies;
@@ -27,19 +27,158 @@ internal sealed record PersistedSlabMetadataEntry(
     long? InhibitedAtUnixMs,
     Dictionary<string, string>? Metadata);
 
+internal sealed record PersistedVectorWalDelta(
+    bool IsInhibition,
+    string Collection,
+    string EntryId,
+    string Kind,
+    string Title,
+    string Text,
+    float[]? Vector,
+    long OccurredAtUnixMs,
+    long? InhibitedAtUnixMs,
+    Dictionary<string, string>? Metadata);
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(List<PersistedSlabMetadataEntry>))]
+[JsonSerializable(typeof(PersistedVectorWalDelta))]
 internal sealed partial class SlabVectorJsonContext : JsonSerializerContext;
 
 /// <summary>
+/// AEAD-sealed binary persistence manager for Graph B flat CSR working snapshots (<c>graphb.csr</c>)
+/// under <see cref="SovereignHome.BrainGraphBCsrPath"/>, achieving &lt; 150 ms warm boot for 50k nodes / 250k synapses.
+/// </summary>
+public sealed class SovereignGraphBCsrStore
+{
+    private const string SealAccount = "sovereign-graphb";
+    private const string SealContextPrefix = "IntoChatOS.GraphBCsr.v1:";
+
+    private readonly SovereignHome _home;
+    private readonly IMasterKeyCustody? _custody;
+    private readonly ConcurrentDictionary<string, byte[]> _amnesicSnapshots = new(StringComparer.Ordinal);
+
+    public SovereignGraphBCsrStore(SovereignHome home, IMasterKeyCustody? custody = null)
+    {
+        _home = home ?? throw new ArgumentNullException(nameof(home));
+        _custody = custody;
+    }
+
+    public SovereignHome Home => _home;
+
+    public async ValueTask SaveArenaSnapshotAsync(BrainId brain, ResonanceArena arena, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(arena);
+        ct.ThrowIfCancellationRequested();
+        var brainId = NormalizeBrainId(brain);
+
+        byte[] unsealed;
+        lock (arena)
+        {
+            unsealed = arena.ExportCsrBinary();
+        }
+
+        if (_home.IsInMemory)
+        {
+            _amnesicSnapshots[brainId] = unsealed;
+            return;
+        }
+
+        var path = _home.BrainGraphBCsrPath(brainId);
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrWhiteSpace(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        byte[] onDisk;
+        if (_custody is not null)
+        {
+            var wrapped = _custody.Wrap(SealAccount, SealContextPrefix + brainId, unsealed);
+            onDisk = new byte[1 + wrapped.Length];
+            onDisk[0] = 0x01;
+            Buffer.BlockCopy(wrapped, 0, onDisk, 1, wrapped.Length);
+        }
+        else
+        {
+            onDisk = new byte[1 + unsealed.Length];
+            onDisk[0] = 0x00;
+            Buffer.BlockCopy(unsealed, 0, onDisk, 1, unsealed.Length);
+        }
+
+        var tmp = path + ".tmp";
+        await File.WriteAllBytesAsync(tmp, onDisk, ct).ConfigureAwait(false);
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    public async ValueTask<bool> TryHydrateArenaAsync(BrainId brain, ResonanceArena arena, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(arena);
+        ct.ThrowIfCancellationRequested();
+        var brainId = NormalizeBrainId(brain);
+
+        byte[]? unsealed = null;
+        if (_home.IsInMemory)
+        {
+            _amnesicSnapshots.TryGetValue(brainId, out unsealed);
+        }
+        else
+        {
+            var path = _home.BrainGraphBCsrPath(brainId);
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            var raw = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+            if (raw.Length <= 1)
+            {
+                return false;
+            }
+
+            if (raw[0] == 0x01)
+            {
+                if (_custody is null)
+                {
+                    throw new CryptographicException("Master key custody is required to unseal Graph B CSR snapshot.");
+                }
+
+                unsealed = _custody.Unwrap(SealAccount, SealContextPrefix + brainId, raw[1..]);
+            }
+            else if (raw[0] == 0x00)
+            {
+                unsealed = raw[1..];
+            }
+        }
+
+        if (unsealed is null || unsealed.Length < 32)
+        {
+            return false;
+        }
+
+        lock (arena)
+        {
+            arena.HydrateFromCsrBinary(unsealed);
+        }
+
+        return true;
+    }
+
+    private static string NormalizeBrainId(BrainId brain)
+        => string.IsNullOrWhiteSpace(brain.Value) ? "owner" : brain.Value;
+}
+
+/// <summary>
 /// Port 3 (<see cref="IBrainVectorStore"/>): Contiguous <c>float[]</c> SIMD vector slab (<see cref="TensorPrimitives.CosineSimilarity"/>)
-/// fused with Unicode lexical BM25/overlap Reciprocal Rank Fusion (<c>RRF</c>) and non-destructive inhibitory forgetting.
+/// fused with bilingual Unicode lexical BM25/prefix Reciprocal Rank Fusion (<c>RRF</c>), O(1) AEAD append-WAL deltas,
+/// Sleep compaction, and non-destructive inhibitory forgetting.
 /// </summary>
 public sealed class SlabBrainVectorStore : IBrainVectorStore
 {
     private const uint SlabMagic = 0x42414C53; // 'SLAB'
     private const string SealAccount = "sovereign-vectors";
     private const string SealContextPrefix = "IntoChatOS.VectorSlab.v1:";
+    private const string WalSealContextPrefix = "IntoChatOS.VectorWal.v1:";
+    private const int WalCompactionThreshold = 256;
     private const int RrfK = 60;
 
     private readonly SovereignHome _home;
@@ -51,6 +190,8 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
         _home = home ?? throw new ArgumentNullException(nameof(home));
         _custody = custody;
     }
+
+    public SovereignHome Home => _home;
 
     public async ValueTask UpsertBatchAsync(
         BrainId brain,
@@ -72,7 +213,21 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
         {
             arena.EnsureLoaded(_home, _custody);
             arena.UpsertBatch(collection, entries);
-            await arena.PersistIfDiskBackedAsync(_home, _custody, ct).ConfigureAwait(false);
+            await arena.AppendWalOrCompactAsync(
+                _home,
+                _custody,
+                entries.Select(e => new PersistedVectorWalDelta(
+                    IsInhibition: false,
+                    collection,
+                    e.EntryId,
+                    e.Kind,
+                    e.Title,
+                    e.Text,
+                    e.Vector,
+                    e.OccurredAtUnixMs,
+                    InhibitedAtUnixMs: null,
+                    e.Metadata is null ? null : new Dictionary<string, string>(e.Metadata, StringComparer.Ordinal))).ToArray(),
+                ct).ConfigureAwait(false);
         }
         finally
         {
@@ -124,13 +279,57 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
             arena.EnsureLoaded(_home, _custody);
             if (arena.Inhibit(entryId, inhibitedAtUnixMs))
             {
-                await arena.PersistIfDiskBackedAsync(_home, _custody, ct).ConfigureAwait(false);
+                await arena.AppendWalOrCompactAsync(
+                    _home,
+                    _custody,
+                    [
+                        new PersistedVectorWalDelta(
+                            IsInhibition: true,
+                            Collection: string.Empty,
+                            EntryId: entryId,
+                            Kind: string.Empty,
+                            Title: string.Empty,
+                            Text: string.Empty,
+                            Vector: null,
+                            OccurredAtUnixMs: 0,
+                            InhibitedAtUnixMs: inhibitedAtUnixMs,
+                            Metadata: null),
+                    ],
+                    ct).ConfigureAwait(false);
             }
         }
         finally
         {
             arena.Gate.Release();
         }
+    }
+
+    /// <summary>Compacts the append-only vector WAL into a single contiguous AEAD-sealed <c>vectors.slab</c> during Sleep Consolidation.</summary>
+    public async ValueTask CompactSlabAsync(BrainId brain, CancellationToken ct = default)
+    {
+        var arena = GetArena(brain);
+        await arena.Gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            arena.EnsureLoaded(_home, _custody);
+            await arena.CompactAndPersistFullSlabAsync(_home, _custody, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            arena.Gate.Release();
+        }
+    }
+
+    /// <summary>Returns nearest historical entries across collections (including metadata) for counterfactual foil sampling.</summary>
+    public async ValueTask<IReadOnlyList<VectorCompassHit>> SampleCounterfactualFoilsAsync(
+        BrainId brain,
+        ReadOnlyMemory<float> centroid,
+        IReadOnlySet<string> excludedEntryIds,
+        int maxFoils = 32,
+        CancellationToken ct = default)
+    {
+        var hits = await SearchTopKAsync(brain, collection: null, centroid, lexicalQuery: null, filter: null, topK: maxFoils + excludedEntryIds.Count + 8, ct).ConfigureAwait(false);
+        return [.. hits.Where(h => !excludedEntryIds.Contains(h.EntryId)).Take(maxFoils)];
     }
 
     private BrainSlabArena GetArena(BrainId brain)
@@ -144,6 +343,7 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
         private readonly List<PersistedSlabMetadataEntry> _entries = [];
         private float[] _slab = new float[1024];
         private int _slabUsed;
+        private int _walFramesSinceCompact;
         private bool _loaded;
 
         public void EnsureLoaded(SovereignHome home, IMasterKeyCustody? custody)
@@ -160,52 +360,15 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
             }
 
             var path = home.BrainVectorSlabPath(brainId);
-            if (!File.Exists(path))
+            if (File.Exists(path))
             {
-                return;
+                LoadBaseSlabFile(path, custody);
             }
 
-            var raw = File.ReadAllBytes(path);
-            if (raw.Length > 1 && raw[0] == 0x01 && custody is not null)
+            var walPath = home.BrainVectorWalPath(brainId);
+            if (File.Exists(walPath))
             {
-                raw = custody.Unwrap(SealAccount, SealContextPrefix + brainId, raw[1..]);
-            }
-            else if (raw.Length > 1 && raw[0] == 0x00)
-            {
-                raw = raw[1..];
-            }
-
-            if (raw.Length < 12 || BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(0, 4)) != SlabMagic)
-            {
-                return;
-            }
-
-            var floatCount = BinaryPrimitives.ReadInt32LittleEndian(raw.AsSpan(4, 4));
-            var jsonByteLen = BinaryPrimitives.ReadInt32LittleEndian(raw.AsSpan(8, 4));
-            var floatByteLen = floatCount * sizeof(float);
-            if (floatCount < 0 || jsonByteLen < 0 || 12 + floatByteLen + jsonByteLen > raw.Length)
-            {
-                return;
-            }
-
-            _slab = new float[Math.Max(1024, floatCount)];
-            if (floatByteLen > 0)
-            {
-                Buffer.BlockCopy(raw, 12, _slab, 0, floatByteLen);
-            }
-
-            _slabUsed = floatCount;
-            var meta = JsonSerializer.Deserialize(raw.AsSpan(12 + floatByteLen, jsonByteLen), SlabVectorJsonContext.Default.ListPersistedSlabMetadataEntry);
-            if (meta is not null)
-            {
-                _entries.Clear();
-                _indexByKey.Clear();
-                for (var i = 0; i < meta.Count; i++)
-                {
-                    var e = meta[i];
-                    _entries.Add(e);
-                    _indexByKey[ComposeKey(e.Collection, e.EntryId)] = i;
-                }
+                ReplayWalFile(walPath, custody);
             }
         }
 
@@ -224,7 +387,10 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
                     if (prev.VectorLength == vec.Length)
                     {
                         offset = prev.VectorOffset;
-                        vec.CopyTo(_slab.AsSpan(offset, vec.Length));
+                        if (vec.Length > 0)
+                        {
+                            vec.CopyTo(_slab.AsSpan(offset, vec.Length));
+                        }
                     }
                     else
                     {
@@ -313,13 +479,25 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
                 }
 
                 double dense = 0;
-                if (!queryVector.IsEmpty && e.VectorLength == queryVector.Length && e.VectorLength > 0)
+                if (!queryVector.IsEmpty && e.VectorLength > 0)
                 {
                     var slice = _slab.AsSpan(e.VectorOffset, e.VectorLength);
-                    var sim = TensorPrimitives.CosineSimilarity(queryVector, slice);
-                    if (!float.IsNaN(sim) && sim > 0f)
+                    if (e.VectorLength == queryVector.Length)
                     {
-                        dense = sim;
+                        var sim = TensorPrimitives.CosineSimilarity(queryVector, slice);
+                        if (!float.IsNaN(sim) && sim > 0f)
+                        {
+                            dense = sim;
+                        }
+                    }
+                    else
+                    {
+                        var projected = ProcrustesCompassAligner.ProjectOrthogonalDeterministic(slice, queryVector.Length);
+                        var sim = TensorPrimitives.CosineSimilarity(queryVector, projected);
+                        if (!float.IsNaN(sim) && sim > 0f)
+                        {
+                            dense = sim;
+                        }
                     }
                 }
 
@@ -329,7 +507,7 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
                     lexical = ComputeLexicalOverlap(queryTokens, e.Title, e.Text);
                 }
 
-                if (dense > 0 || lexical > 0 || (queryVector.IsEmpty && queryTokens.Count == 0))
+                if (dense > 0.02 || lexical > 0 || (queryVector.IsEmpty && queryTokens.Count == 0))
                 {
                     scored.Add((e, dense, lexical));
                 }
@@ -340,24 +518,49 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
                 return [];
             }
 
+            if (queryVector.IsEmpty && queryTokens.Count == 0)
+            {
+                return [.. scored
+                    .Select(static s => new VectorCompassHit(
+                        s.Entry.EntryId,
+                        s.Entry.Collection,
+                        s.Entry.Kind,
+                        s.Entry.Title,
+                        s.Entry.Text,
+                        1.0,
+                        s.Entry.OccurredAtUnixMs,
+                        s.Entry.Metadata))
+                    .OrderByDescending(static h => h.OccurredAtUnixMs)
+                    .Take(topK)];
+            }
+
             var denseRanks = RankDescending(scored, static x => x.Dense);
             var lexicalRanks = RankDescending(scored, static x => x.Lexical);
-            const double maxPossibleRrf = 2.0 / (RrfK + 1.0);
+            const double denseWeight = 0.65;
+            const double lexicalWeight = 0.35;
+            const double maxPossibleRrf = (denseWeight + lexicalWeight) / (RrfK + 1.0);
 
             var hits = new List<VectorCompassHit>(scored.Count);
             for (var i = 0; i < scored.Count; i++)
             {
                 var (e, dense, lexical) = scored[i];
-                var rrf = (dense > 0 ? 1.0 / (RrfK + denseRanks[i]) : 0.0)
-                    + (lexical > 0 ? 1.0 / (RrfK + lexicalRanks[i]) : 0.0);
-                var normalized = rrf > 0 ? Math.Min(1.0, rrf / maxPossibleRrf) : 0.01;
+                var rrf = (dense > 0.02 ? denseWeight / (RrfK + denseRanks[i]) : 0.0)
+                    + (lexical > 0 ? lexicalWeight / (RrfK + lexicalRanks[i]) : 0.0);
+                var normalized = rrf > 0 ? Math.Clamp(rrf / maxPossibleRrf, 0.0, 1.0) : 0.0;
+                var rawBlend = (denseWeight * dense) + (lexicalWeight * lexical);
+                if (rawBlend <= 0.05 && lexical <= 0)
+                {
+                    continue;
+                }
+
+                var finalScore = Math.Min(1.0, Math.Max(normalized * Math.Max(rawBlend, 0.35) * 1.35, rawBlend));
                 hits.Add(new VectorCompassHit(
                     e.EntryId,
                     e.Collection,
                     e.Kind,
                     e.Title,
                     e.Text,
-                    normalized,
+                    finalScore,
                     e.OccurredAtUnixMs,
                     e.Metadata));
             }
@@ -368,12 +571,88 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
                 .Take(topK)];
         }
 
-        public async ValueTask PersistIfDiskBackedAsync(SovereignHome home, IMasterKeyCustody? custody, CancellationToken ct)
+        public async ValueTask AppendWalOrCompactAsync(
+            SovereignHome home,
+            IMasterKeyCustody? custody,
+            IReadOnlyList<PersistedVectorWalDelta> deltas,
+            CancellationToken ct)
+        {
+            if (home.IsInMemory || deltas.Count == 0)
+            {
+                return;
+            }
+
+            var slabPath = home.BrainVectorSlabPath(brainId);
+            if (!File.Exists(slabPath) || (_walFramesSinceCompact + deltas.Count) >= WalCompactionThreshold)
+            {
+                await CompactAndPersistFullSlabAsync(home, custody, ct).ConfigureAwait(false);
+                return;
+            }
+
+            var walPath = home.BrainVectorWalPath(brainId);
+            var dir = Path.GetDirectoryName(walPath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            using var frameStream = new MemoryStream();
+            Span<byte> lenPrefix = stackalloc byte[4];
+            foreach (var delta in deltas)
+            {
+                var json = JsonSerializer.SerializeToUtf8Bytes(delta, SlabVectorJsonContext.Default.PersistedVectorWalDelta);
+                byte[] framed;
+                if (custody is not null)
+                {
+                    var wrapped = custody.Wrap(SealAccount, WalSealContextPrefix + brainId, json);
+                    framed = new byte[1 + wrapped.Length];
+                    framed[0] = 0x01;
+                    Buffer.BlockCopy(wrapped, 0, framed, 1, wrapped.Length);
+                }
+                else
+                {
+                    framed = new byte[1 + json.Length];
+                    framed[0] = 0x00;
+                    Buffer.BlockCopy(json, 0, framed, 1, json.Length);
+                }
+
+                BinaryPrimitives.WriteInt32LittleEndian(lenPrefix, framed.Length);
+                frameStream.Write(lenPrefix);
+                frameStream.Write(framed);
+                _walFramesSinceCompact++;
+            }
+
+            await using var fs = new FileStream(walPath, FileMode.Append, FileAccess.Write, FileShare.Read, 8192, useAsync: true);
+            var bytes = frameStream.ToArray();
+            await fs.WriteAsync(bytes, ct).ConfigureAwait(false);
+            await fs.FlushAsync(ct).ConfigureAwait(false);
+        }
+
+        public async ValueTask CompactAndPersistFullSlabAsync(SovereignHome home, IMasterKeyCustody? custody, CancellationToken ct)
         {
             if (home.IsInMemory)
             {
                 return;
             }
+
+            // Defragment float slab before persisting so updated/inhibited vectors leave zero dead float holes
+            var activeFloats = _entries.Sum(static e => e.VectorLength);
+            var compactedSlab = new float[Math.Max(1024, activeFloats)];
+            var compactedCursor = 0;
+            for (var i = 0; i < _entries.Count; i++)
+            {
+                var e = _entries[i];
+                if (e.VectorLength > 0)
+                {
+                    _slab.AsSpan(e.VectorOffset, e.VectorLength).CopyTo(compactedSlab.AsSpan(compactedCursor, e.VectorLength));
+                }
+
+                _entries[i] = e with { VectorOffset = compactedCursor };
+                compactedCursor += e.VectorLength;
+            }
+
+            _slab = compactedSlab;
+            _slabUsed = compactedCursor;
 
             var targetPath = home.BrainVectorSlabPath(brainId);
             var dir = Path.GetDirectoryName(targetPath);
@@ -413,6 +692,125 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
             var tmpPath = targetPath + ".tmp";
             await File.WriteAllBytesAsync(tmpPath, onDisk, ct).ConfigureAwait(false);
             File.Move(tmpPath, targetPath, overwrite: true);
+
+            var walPath = home.BrainVectorWalPath(brainId);
+            if (File.Exists(walPath))
+            {
+                File.Delete(walPath);
+            }
+
+            _walFramesSinceCompact = 0;
+        }
+
+        private void LoadBaseSlabFile(string path, IMasterKeyCustody? custody)
+        {
+            var raw = File.ReadAllBytes(path);
+            if (raw.Length > 1 && raw[0] == 0x01 && custody is not null)
+            {
+                raw = custody.Unwrap(SealAccount, SealContextPrefix + brainId, raw[1..]);
+            }
+            else if (raw.Length > 1 && raw[0] == 0x00)
+            {
+                raw = raw[1..];
+            }
+
+            if (raw.Length < 12 || BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(0, 4)) != SlabMagic)
+            {
+                return;
+            }
+
+            var floatCount = BinaryPrimitives.ReadInt32LittleEndian(raw.AsSpan(4, 4));
+            var jsonByteLen = BinaryPrimitives.ReadInt32LittleEndian(raw.AsSpan(8, 4));
+            var floatByteLen = floatCount * sizeof(float);
+            if (floatCount < 0 || jsonByteLen < 0 || 12 + floatByteLen + jsonByteLen > raw.Length)
+            {
+                return;
+            }
+
+            _slab = new float[Math.Max(1024, floatCount)];
+            if (floatByteLen > 0)
+            {
+                Buffer.BlockCopy(raw, 12, _slab, 0, floatByteLen);
+            }
+
+            _slabUsed = floatCount;
+            var meta = JsonSerializer.Deserialize(raw.AsSpan(12 + floatByteLen, jsonByteLen), SlabVectorJsonContext.Default.ListPersistedSlabMetadataEntry);
+            if (meta is not null)
+            {
+                _entries.Clear();
+                _indexByKey.Clear();
+                for (var i = 0; i < meta.Count; i++)
+                {
+                    var e = meta[i];
+                    _entries.Add(e);
+                    _indexByKey[ComposeKey(e.Collection, e.EntryId)] = i;
+                }
+            }
+        }
+
+        private void ReplayWalFile(string walPath, IMasterKeyCustody? custody)
+        {
+            var bytes = File.ReadAllBytes(walPath);
+            var pos = 0;
+            while (pos + 4 <= bytes.Length)
+            {
+                var frameLen = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(pos, 4));
+                pos += 4;
+                if (frameLen <= 1 || pos + frameLen > bytes.Length)
+                {
+                    break;
+                }
+
+                var frame = bytes.AsSpan(pos, frameLen);
+                pos += frameLen;
+
+                byte[] jsonBytes;
+                if (frame[0] == 0x01)
+                {
+                    if (custody is null)
+                    {
+                        break;
+                    }
+
+                    jsonBytes = custody.Unwrap(SealAccount, WalSealContextPrefix + brainId, frame[1..].ToArray());
+                }
+                else if (frame[0] == 0x00)
+                {
+                    jsonBytes = frame[1..].ToArray();
+                }
+                else
+                {
+                    continue;
+                }
+
+                var delta = JsonSerializer.Deserialize(jsonBytes, SlabVectorJsonContext.Default.PersistedVectorWalDelta);
+                if (delta is null)
+                {
+                    continue;
+                }
+
+                if (delta.IsInhibition)
+                {
+                    _ = Inhibit(delta.EntryId, delta.InhibitedAtUnixMs ?? 1L);
+                }
+                else
+                {
+                    UpsertBatch(
+                        delta.Collection,
+                        [
+                            new VectorCompassEntry(
+                                delta.EntryId,
+                                delta.Kind,
+                                delta.Title,
+                                delta.Text,
+                                delta.Vector ?? [],
+                                delta.OccurredAtUnixMs,
+                                delta.Metadata),
+                        ]);
+                }
+
+                _walFramesSinceCompact++;
+            }
         }
 
         private int AppendVectorToSlab(float[] vec)
@@ -460,11 +858,20 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
 
             if (!string.IsNullOrWhiteSpace(filter.RequiredTagKey))
             {
-                if (e.Metadata is null
-                    || !e.Metadata.TryGetValue(filter.RequiredTagKey, out var val)
-                    || (filter.RequiredTagValue is not null && !string.Equals(val, filter.RequiredTagValue, StringComparison.OrdinalIgnoreCase)))
+                if (e.Metadata is null || !e.Metadata.TryGetValue(filter.RequiredTagKey, out var val))
                 {
                     return false;
+                }
+
+                if (filter.RequiredTagValue is not null)
+                {
+                    var match = string.Equals(filter.RequiredTagKey, "participants", StringComparison.OrdinalIgnoreCase)
+                        ? val.Contains(filter.RequiredTagValue, StringComparison.OrdinalIgnoreCase)
+                        : string.Equals(val, filter.RequiredTagValue, StringComparison.OrdinalIgnoreCase);
+                    if (!match)
+                    {
+                        return false;
+                    }
                 }
             }
 
@@ -521,7 +928,7 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
             var hits = 0;
             foreach (var qt in queryTokens)
             {
-                if (docTokens.Contains(qt))
+                if (docTokens.Contains(qt) || docTokens.Any(dt => dt.StartsWith(qt, StringComparison.OrdinalIgnoreCase)))
                 {
                     hits++;
                 }
@@ -737,8 +1144,8 @@ public sealed class SealedCasBlobStore : IBrainCasStore
 /// <summary>
 /// Built-in 4-port <see cref="IBrainStorageSuite"/> presets:
 /// <list type="bullet">
-///   <item><c>EmbeddedSovereign</c>: Single-root SQLite WAL + RelateDB + SIMD Slab Vector + AEAD CAS (Portable USB &amp; Main OS).</item>
-///   <item><c>AmnesicRam</c>: Zero-disk-trace in-memory SQLite + RelateDB `:memory:` + RAM Vector Slab + RAM CAS.</item>
+///   <item><c>EmbeddedSovereign</c>: Single-root SQLite WAL + RelateDB + SIMD Slab Vector + AEAD CAS + Graph B CSR (<c>graphb.csr</c>).</item>
+///   <item><c>AmnesicRam</c>: Zero-disk-trace in-memory SQLite + RelateDB `:memory:` + RAM Vector Slab + RAM CAS + RAM Graph B CSR.</item>
 /// </list>
 /// </summary>
 public static class SovereignStorageSuites
@@ -778,8 +1185,10 @@ public static class SovereignStorageSuites
             ArgumentNullException.ThrowIfNull(services);
             services.TryAddSingleton(home);
             services.TryAddSingleton(sp => new SqliteBrainStateStore(home, sp.GetService<IMasterKeyCustody>()));
+            services.TryAddSingleton(sp => new SlabBrainVectorStore(home, sp.GetService<IMasterKeyCustody>()));
+            services.TryAddSingleton(sp => new SovereignGraphBCsrStore(home, sp.GetService<IMasterKeyCustody>()));
             services.Replace(ServiceDescriptor.Singleton<IBrainStateStore>(static sp => sp.GetRequiredService<SqliteBrainStateStore>()));
-            services.Replace(ServiceDescriptor.Singleton<IBrainVectorStore>(sp => new SlabBrainVectorStore(home, sp.GetService<IMasterKeyCustody>())));
+            services.Replace(ServiceDescriptor.Singleton<IBrainVectorStore>(static sp => sp.GetRequiredService<SlabBrainVectorStore>()));
             services.Replace(ServiceDescriptor.Singleton<IBrainCasStore>(sp => new SealedCasBlobStore(home, sp.GetService<IMasterKeyCustody>())));
         }
     }

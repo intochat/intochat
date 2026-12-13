@@ -1,7 +1,14 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DigitalBrain;
+using DigitalBrain.Graph;
+using DigitalBrain.Identity.Local.Custody;
+using DigitalBrain.State;
+using IntoChat.OS.Host.Storage;
+using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.Infrastructure.Qdrant;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -11,7 +18,7 @@ namespace IntoChat.OS.Modules.AI.Memory;
 
 /// <summary>
 /// Brain-partitioned hybrid vector + bilingual lexical memory index port
-/// (backed by Qdrant when configured, with a durable disk-backed local hybrid implementation for zero-Docker runs).
+/// (backed by <see cref="IBrainVectorStore"/> / <see cref="SlabBrainVectorStore"/> locally, with optional Qdrant remote mirror).
 /// </summary>
 internal interface IVectorMemoryIndex
 {
@@ -20,7 +27,7 @@ internal interface IVectorMemoryIndex
 
     Task UpsertAsync(string brainId, string collection, VectorMemoryDocument document, CancellationToken ct = default);
 
-    async Task UpsertBatchAsync(DigitalBrain.BrainId brain, string collection, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct = default)
+    async Task UpsertBatchAsync(BrainId brain, string collection, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct = default)
     {
         foreach (var document in documents)
         {
@@ -57,10 +64,10 @@ internal sealed record PersistedVectorRecord(
     VectorMemoryDocument Document);
 
 /// <summary>
-/// Durable disk-backed bilingual (EN + RU Unicode) hybrid BM25/lexical + cosine vector index
-/// with exact date-window filtering and zero 14-day recency decay penalty.
-/// When <paramref name="rootDirectory"/> is provided, documents are persisted as JSONL under
-/// <c>{rootDirectory}/{brainId}/vectors.jsonl</c> and reloaded automatically across restarts.
+/// Unified local hybrid BM25/lexical + SIMD cosine vector index delegating all storage, AEAD sealing,
+/// append-WAL durability, and non-destructive inhibitory forgetting directly to <see cref="IBrainVectorStore"/>
+/// (<see cref="SlabBrainVectorStore"/>) so personal memory, Venn System-1, and Graph B Resonance share one canonical 384-d vector slab.
+/// Automatically migrates any pre-existing legacy <c>vectors.jsonl</c> file on first brain access.
 /// </summary>
 internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 {
@@ -69,10 +76,6 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
     internal const double MinHybridScore = 0.05;
     internal const int RrfK = 60;
 
-    /// <summary>
-    /// Reciprocal Rank Fusion (<c>RRF(d) = 1/(k + rank_dense) + 1/(k + rank_lexical)</c>) normalized to <c>[0, 1]</c>,
-    /// eliminating raw cosine scale drift across 384/768/1536-dim embedding models while guaranteeing exact lexical matches surface.
-    /// </summary>
     internal static IReadOnlyList<(T Item, double Score)> FuseByReciprocalRank<T>(
         IReadOnlyList<(T Item, double Dense, double Lexical)> candidates)
     {
@@ -97,6 +100,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         {
             rrf[denseOrder[rank].Idx] += DenseWeight * (1.0 / (RrfK + rank + 1));
         }
+
         for (var rank = 0; rank < lexOrder.Length; rank++)
         {
             rrf[lexOrder[rank].Idx] += LexicalWeight * (1.0 / (RrfK + rank + 1));
@@ -116,15 +120,15 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         return results;
     }
 
-    private readonly string? _rootDirectory;
+    private readonly string? _legacyRootDirectory;
+    private readonly IBrainVectorStore _vectorStore;
     private readonly IMemoryEmbedder? _embedder;
+    private readonly ProcrustesCompassAligner _aligner;
     private readonly ILogger _logger;
-    private readonly ConcurrentDictionary<(string BrainId, string Collection, string Id), VectorMemoryDocument> _docs = new();
-    private readonly ConcurrentDictionary<string, bool> _loadedBrains = new(StringComparer.Ordinal);
-    private readonly object _ioLock = new();
+    private readonly ConcurrentDictionary<string, byte> _migratedBrains = new(StringComparer.Ordinal);
 
     public LocalHybridVectorMemoryIndex(string? rootDirectory = null, ILogger<LocalHybridVectorMemoryIndex>? logger = null)
-        : this(rootDirectory, embedder: null, logger: logger)
+        : this(rootDirectory, embedder: null, vectorStore: null, aligner: null, custody: null, logger: logger)
     {
     }
 
@@ -132,11 +136,42 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         string? rootDirectory,
         IMemoryEmbedder? embedder,
         ILogger<LocalHybridVectorMemoryIndex>? logger = null)
+        : this(rootDirectory, embedder, vectorStore: null, aligner: null, custody: null, logger: logger)
     {
-        _rootDirectory = rootDirectory;
-        _embedder = embedder;
-        _logger = (ILogger?)logger ?? NullLogger<LocalHybridVectorMemoryIndex>.Instance;
     }
+
+    internal LocalHybridVectorMemoryIndex(
+        string? rootDirectory,
+        IMemoryEmbedder? embedder,
+        IBrainVectorStore? vectorStore,
+        ProcrustesCompassAligner? aligner = null,
+        IMasterKeyCustody? custody = null,
+        ILogger<LocalHybridVectorMemoryIndex>? logger = null)
+    {
+        _legacyRootDirectory = rootDirectory;
+        _embedder = embedder;
+        _aligner = aligner ?? new ProcrustesCompassAligner();
+        _logger = (ILogger?)logger ?? NullLogger<LocalHybridVectorMemoryIndex>.Instance;
+
+        _vectorStore = vectorStore is not null
+            ? vectorStore
+            : string.IsNullOrWhiteSpace(rootDirectory)
+                ? new SlabBrainVectorStore(
+                    new SovereignHome(
+                        SovereignPersistenceMode.PortableAmnesic,
+                        Path.Combine(Path.GetTempPath(), "intochat-amnesic-vec-" + Guid.NewGuid().ToString("N")),
+                        IsInMemory: true,
+                        MasterKeyCustodyKind.EphemeralRam))
+                : new SlabBrainVectorStore(
+                    new SovereignHome(
+                        SovereignPersistenceMode.InstalledMainOs,
+                        rootDirectory,
+                        IsInMemory: false,
+                        MasterKeyCustodyKind.Tpm),
+                    custody);
+    }
+
+    public IBrainVectorStore BackingStore => _vectorStore;
 
     public async Task UpsertAsync(string brainId, string collection, VectorMemoryDocument document, CancellationToken ct = default)
     {
@@ -144,50 +179,63 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         ArgumentNullException.ThrowIfNull(document);
 
-        EnsureLoaded(brainId);
-        var enriched = document;
-        if (enriched.DenseVector is not { Length: > 0 })
-        {
-            var text = $"{enriched.Title} {enriched.Text}".Trim();
-            var vector = _embedder is not null
-                ? await _embedder.EmbedAsync(text, ct).ConfigureAwait(false)
-                : HybridMemoryEmbedder.LocalDeterministicEmbed(text);
-            enriched = enriched with { DenseVector = vector };
-        }
-
-        _docs[(brainId, collection, enriched.Id)] = enriched;
-        PersistRecords(brainId, collection, [enriched]);
+        await EnsureLegacyMigratedAsync(brainId, ct).ConfigureAwait(false);
+        var enriched = (await EmbedMissingAsync(_embedder, [document], _aligner, ct).ConfigureAwait(false))[0];
+        await _vectorStore.UpsertBatchAsync(
+            new BrainId(brainId),
+            collection,
+            [ToCompassEntry(enriched)],
+            ct).ConfigureAwait(false);
     }
 
-    public async Task UpsertBatchAsync(DigitalBrain.BrainId brain, string collection, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct = default)
+    public async Task UpsertBatchAsync(BrainId brain, string collection, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct = default)
     {
-        var brainId = brain.Value;
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         ArgumentNullException.ThrowIfNull(documents);
         if (documents.Count == 0) { return; }
 
-        EnsureLoaded(brainId);
-        var enriched = await EmbedMissingAsync(_embedder, documents, ct).ConfigureAwait(false);
-        foreach (var doc in enriched)
-        {
-            _docs[(brainId, collection, doc.Id)] = doc;
-        }
-        PersistRecords(brainId, collection, enriched);
+        await EnsureLegacyMigratedAsync(brain.Value, ct).ConfigureAwait(false);
+        var enriched = await EmbedMissingAsync(_embedder, documents, _aligner, ct).ConfigureAwait(false);
+        var batch = enriched.Select(ToCompassEntry).ToArray();
+        await _vectorStore.UpsertBatchAsync(brain, collection, batch, ct).ConfigureAwait(false);
     }
 
-    internal static async Task<VectorMemoryDocument[]> EmbedMissingAsync(IMemoryEmbedder? embedder, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct)
+    internal static async Task<VectorMemoryDocument[]> EmbedMissingAsync(
+        IMemoryEmbedder? embedder,
+        IReadOnlyList<VectorMemoryDocument> documents,
+        ProcrustesCompassAligner? aligner,
+        CancellationToken ct)
     {
+        var proj = aligner ?? new ProcrustesCompassAligner();
         var missing = documents.Where(static d => d.DenseVector is not { Length: > 0 }).ToArray();
-        var texts = missing.Select(static d => $"{d.Title} {d.Text}".Trim()).ToArray();
-        var vectors = embedder is not null
-            ? await embedder.EmbedBatchAsync(texts, ct).ConfigureAwait(false)
-            : texts.Select(HybridMemoryEmbedder.LocalDeterministicEmbed).ToArray();
         var byDoc = new Dictionary<VectorMemoryDocument, float[]>(ReferenceEqualityComparer.Instance);
-        for (var i = 0; i < missing.Length; i++)
+
+        if (missing.Length > 0)
         {
-            byDoc[missing[i]] = vectors[i];
+            var texts = missing.Select(static d => $"{d.Title} {d.Text}".Trim()).ToArray();
+            var rawVectors = embedder is not null
+                ? await embedder.EmbedBatchAsync(texts, ct).ConfigureAwait(false)
+                : texts.Select(HybridMemoryEmbedder.LocalDeterministicEmbed).ToArray();
+            for (var i = 0; i < missing.Length; i++)
+            {
+                byDoc[missing[i]] = proj.Project(modelId: null, rawVectors[i]);
+            }
         }
-        return [.. documents.Select(d => byDoc.TryGetValue(d, out var v) ? d with { DenseVector = v } : d)];
+
+        return [.. documents.Select(d =>
+        {
+            if (byDoc.TryGetValue(d, out var v))
+            {
+                return d with { DenseVector = v };
+            }
+
+            if (d.DenseVector is { Length: > 0 } existing && existing.Length != proj.TargetDimensions)
+            {
+                return d with { DenseVector = proj.Project(modelId: null, existing) };
+            }
+
+            return d;
+        })];
     }
 
     public async Task<PersonalMemoryHit[]> SearchAsync(string brainId, PersonalMemorySearchRequest request, CancellationToken ct = default)
@@ -197,199 +245,223 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 
         using var activity = MemoryTelemetry.Source.StartActivity("memory.vector.local_search");
         activity?.SetTag("brain.id", brainId);
-        EnsureLoaded(brainId);
+        await EnsureLegacyMigratedAsync(brainId, ct).ConfigureAwait(false);
 
         DateTimeOffset? from = DateTimeOffset.TryParse(request.FromIso, out var f) ? f : null;
         DateTimeOffset? to = DateTimeOffset.TryParse(request.ToIso, out var t) ? t : null;
-        var queryTokens = TokenizeBilingual(request.Query);
         var limit = Math.Clamp(request.Limit, 1, 50);
 
-        float[]? queryVector = null;
-        if (queryTokens.Count > 0 || !string.IsNullOrWhiteSpace(request.Query))
+        float[] queryVector = [];
+        if (!string.IsNullOrWhiteSpace(request.Query))
         {
-            queryVector = _embedder is not null
+            var rawVec = _embedder is not null
                 ? await _embedder.EmbedAsync(request.Query, ct).ConfigureAwait(false)
                 : HybridMemoryEmbedder.LocalDeterministicEmbed(request.Query);
+            queryVector = _aligner.Project(modelId: null, rawVec);
         }
 
-        var candidates = new List<((string Collection, VectorMemoryDocument Doc) Entry, double Dense, double Lexical)>();
-        foreach (var ((docBrain, collection, _), doc) in _docs)
+        var filter = new VectorCompassFilter(
+            Kind: string.IsNullOrWhiteSpace(request.Kind) ? null : request.Kind,
+            FromUnixMs: from?.ToUnixTimeMilliseconds(),
+            ToUnixMs: to?.ToUnixTimeMilliseconds());
+
+        // Over-fetch slightly when secondary metadata filters (Project / Person) are requested
+        var fetchLimit = (!string.IsNullOrWhiteSpace(request.Project) || !string.IsNullOrWhiteSpace(request.Person))
+            ? Math.Max(limit * 4, 64)
+            : limit;
+
+        var hits = await _vectorStore.SearchTopKAsync(
+            new BrainId(brainId),
+            collection: null,
+            queryVector,
+            request.Query,
+            filter,
+            fetchLimit,
+            ct).ConfigureAwait(false);
+
+        var results = new List<PersonalMemoryHit>(Math.Min(hits.Count, limit));
+        foreach (var hit in hits)
         {
-            if (!string.Equals(docBrain, brainId, StringComparison.Ordinal)) { continue; }
-            if (!string.IsNullOrWhiteSpace(request.Kind) && !string.Equals(doc.Kind, request.Kind, StringComparison.OrdinalIgnoreCase)) { continue; }
-            if (!string.IsNullOrWhiteSpace(request.Project) && !string.Equals(doc.Project, request.Project, StringComparison.OrdinalIgnoreCase)) { continue; }
+            var meta = hit.Metadata;
+            if (!string.IsNullOrWhiteSpace(request.Project))
+            {
+                var proj = meta?.GetValueOrDefault("project");
+                if (!string.Equals(proj, request.Project, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+            }
+
+            var participants = ParseParticipantsMeta(meta?.GetValueOrDefault("participants"));
             if (!string.IsNullOrWhiteSpace(request.Person)
-                && (doc.Participants is null || !doc.Participants.Any(p => p.Contains(request.Person, StringComparison.OrdinalIgnoreCase))))
+                && (participants is null || !participants.Any(p => p.Contains(request.Person, StringComparison.OrdinalIgnoreCase))))
             {
                 continue;
             }
-            if (from is not null && (doc.OccurredAt is null || doc.OccurredAt < from)) { continue; }
-            if (to is not null && (doc.OccurredAt is null || doc.OccurredAt > to)) { continue; }
 
-            if (queryTokens.Count > 0)
-            {
-                var lexical = ScoreLexical(queryTokens, doc.Title, doc.Text);
-                var docVector = doc.DenseVector is { Length: > 0 } dv
-                    ? dv
-                    : HybridMemoryEmbedder.LocalDeterministicEmbed($"{doc.Title} {doc.Text}".Trim());
-                var cosine = queryVector is not null
-                    ? Math.Clamp(HybridMemoryScorer.CosineSimilarity(queryVector, docVector), 0.0, 1.0)
-                    : 0.0;
-                if ((DenseWeight * cosine) + (LexicalWeight * lexical) <= MinHybridScore && lexical <= 0) { continue; }
-                candidates.Add(((collection, doc), cosine, lexical));
-            }
-            else
-            {
-                candidates.Add(((collection, doc), 1.0, 1.0));
-            }
-        }
+            var snippet = hit.Text.Length <= 240 ? hit.Text : hit.Text[..240] + "…";
+            var occurredAt = hit.OccurredAtUnixMs > 0
+                ? DateTimeOffset.FromUnixTimeMilliseconds(hit.OccurredAtUnixMs)
+                : (DateTimeOffset?)null;
 
-        var fused = queryTokens.Count > 0
-            ? FuseByReciprocalRank(candidates)
-            : [.. candidates.Select(static c => (c.Entry, Score: 1.0))];
-
-        var scored = new List<PersonalMemoryHit>(fused.Count);
-        foreach (var ((collection, doc), score) in fused)
-        {
-            var snippet = doc.Text.Length <= 240 ? doc.Text : doc.Text[..240] + "…";
-            scored.Add(new PersonalMemoryHit(
-                Id: doc.Id,
-                Collection: collection,
-                Kind: doc.Kind,
-                Title: doc.Title,
+            results.Add(new PersonalMemoryHit(
+                Id: hit.EntryId,
+                Collection: hit.Collection,
+                Kind: hit.Kind,
+                Title: hit.Title,
                 Snippet: snippet,
-                Score: score,
-                OccurredAt: doc.OccurredAt,
-                RecordingFileId: doc.RecordingFileId,
-                MeetingEventRef: doc.MeetingEventRef,
-                Participants: doc.Participants,
-                Language: doc.Language,
-                MemoryId: doc.MemoryId ?? doc.Id));
+                Score: hit.Score,
+                OccurredAt: occurredAt,
+                RecordingFileId: meta?.GetValueOrDefault("recordingFileId"),
+                MeetingEventRef: meta?.GetValueOrDefault("meetingEventRef"),
+                Participants: participants,
+                Language: meta?.GetValueOrDefault("language"),
+                MemoryId: meta?.GetValueOrDefault("memoryId") ?? hit.EntryId));
+
+            if (results.Count >= limit)
+            {
+                break;
+            }
         }
 
-        activity?.SetTag("memory.hits_count", Math.Min(scored.Count, limit));
-        return scored
-            .OrderByDescending(static h => h.Score)
-            .ThenByDescending(static h => h.OccurredAt ?? DateTimeOffset.MinValue)
-            .Take(limit)
-            .ToArray();
+        activity?.SetTag("memory.hits_count", results.Count);
+        return [.. results];
     }
 
-    public Task DeleteByMemoryIdAsync(string brainId, string memoryId, CancellationToken ct = default)
+    /// <summary>
+    /// Non-destructive inhibitory forgetting: inhibits the target entry inside <see cref="IBrainVectorStore"/>
+    /// instead of physically rewriting JSONL files, keeping lineage auditable while suppressing future recall.
+    /// </summary>
+    public async Task DeleteByMemoryIdAsync(string brainId, string memoryId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
-        if (string.IsNullOrWhiteSpace(memoryId)) { return Task.CompletedTask; }
-        EnsureLoaded(brainId);
-        var target = memoryId.Trim();
-        var removed = false;
-        foreach (var (key, doc) in _docs)
-        {
-            if (string.Equals(key.BrainId, brainId, StringComparison.Ordinal)
-                && (string.Equals(doc.MemoryId, target, StringComparison.Ordinal)
-                    || string.Equals(doc.Id, target, StringComparison.Ordinal)))
-            {
-                if (_docs.TryRemove(key, out _)) { removed = true; }
-            }
-        }
-        if (removed)
-        {
-            RewriteBrainRecords(brainId);
-        }
-        return Task.CompletedTask;
+        if (string.IsNullOrWhiteSpace(memoryId)) { return; }
+        await EnsureLegacyMigratedAsync(brainId, ct).ConfigureAwait(false);
+        await _vectorStore.InhibitEntryAsync(
+            new BrainId(brainId),
+            memoryId.Trim(),
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            ct).ConfigureAwait(false);
     }
 
-    private void RewriteBrainRecords(string brainId)
+    internal async Task<IReadOnlyList<(string Collection, VectorMemoryDocument Document)>> ReadBrainDocumentsAsync(string brainId, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(_rootDirectory)) { return; }
-        var path = BrainFilePath(brainId);
-        var block = new StringBuilder();
-        foreach (var ((b, col, _), doc) in _docs)
-        {
-            if (string.Equals(b, brainId, StringComparison.Ordinal))
-            {
-                block.Append(JsonSerializer.Serialize(new PersistedVectorRecord(b, col, doc), AiModuleWebJsonContext.Default.PersistedVectorRecord)).Append(Environment.NewLine);
-            }
-        }
-        lock (_ioLock)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, block.ToString(), Encoding.UTF8);
-        }
+        await EnsureLegacyMigratedAsync(brainId, ct).ConfigureAwait(false);
+        var hits = await _vectorStore.SearchTopKAsync(new BrainId(brainId), null, ReadOnlyMemory<float>.Empty, null, null, 4096, ct).ConfigureAwait(false);
+        return [.. hits.Select(h => (h.Collection, new VectorMemoryDocument(
+            Id: h.EntryId,
+            Kind: h.Kind,
+            Title: h.Title,
+            Text: h.Text,
+            OccurredAt: h.OccurredAtUnixMs > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(h.OccurredAtUnixMs) : null,
+            RecordingFileId: h.Metadata?.GetValueOrDefault("recordingFileId"),
+            MeetingEventRef: h.Metadata?.GetValueOrDefault("meetingEventRef"),
+            Participants: ParseParticipantsMeta(h.Metadata?.GetValueOrDefault("participants")),
+            Project: h.Metadata?.GetValueOrDefault("project"),
+            Language: h.Metadata?.GetValueOrDefault("language"),
+            ConversationId: h.Metadata?.GetValueOrDefault("conversationId"),
+            Speaker: h.Metadata?.GetValueOrDefault("speaker"),
+            Trust: h.Metadata?.GetValueOrDefault("trust"),
+            MemoryId: h.Metadata?.GetValueOrDefault("memoryId") ?? h.EntryId)))];
     }
 
-    internal IReadOnlyList<(string Collection, VectorMemoryDocument Document)> ReadBrainDocuments(string brainId)
+    private static VectorCompassEntry ToCompassEntry(VectorMemoryDocument doc)
     {
-        EnsureLoaded(brainId);
-        var list = new List<(string, VectorMemoryDocument)>();
-        foreach (var ((b, col, _), doc) in _docs)
+        var meta = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            if (string.Equals(b, brainId, StringComparison.Ordinal))
+            ["memoryId"] = string.IsNullOrWhiteSpace(doc.MemoryId) ? doc.Id : doc.MemoryId!,
+        };
+        if (!string.IsNullOrWhiteSpace(doc.RecordingFileId)) { meta["recordingFileId"] = doc.RecordingFileId; }
+        if (!string.IsNullOrWhiteSpace(doc.MeetingEventRef)) { meta["meetingEventRef"] = doc.MeetingEventRef; }
+        if (doc.Participants is { Length: > 0 }) { meta["participants"] = JsonSerializer.Serialize(doc.Participants, AiModuleWebJsonContext.Default.StringArray); }
+        if (!string.IsNullOrWhiteSpace(doc.Project)) { meta["project"] = doc.Project; }
+        if (!string.IsNullOrWhiteSpace(doc.Language)) { meta["language"] = doc.Language; }
+        if (!string.IsNullOrWhiteSpace(doc.ConversationId)) { meta["conversationId"] = doc.ConversationId; }
+        if (!string.IsNullOrWhiteSpace(doc.Speaker)) { meta["speaker"] = doc.Speaker; }
+        if (!string.IsNullOrWhiteSpace(doc.Trust)) { meta["trust"] = doc.Trust; }
+
+        return new VectorCompassEntry(
+            EntryId: doc.Id,
+            Kind: doc.Kind,
+            Title: doc.Title,
+            Text: doc.Text,
+            Vector: doc.DenseVector ?? [],
+            OccurredAtUnixMs: doc.OccurredAt?.ToUnixTimeMilliseconds() ?? 0L,
+            Metadata: meta);
+    }
+
+    private static string[]? ParseParticipantsMeta(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        if (raw.StartsWith('['))
+        {
+            try
             {
-                list.Add((col, doc));
+                return JsonSerializer.Deserialize(raw, AiModuleWebJsonContext.Default.StringArray);
+            }
+            catch (JsonException)
+            {
             }
         }
 
-        return list;
+        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
-    private void EnsureLoaded(string brainId)
+    private async ValueTask EnsureLegacyMigratedAsync(string brainId, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(_rootDirectory) || !_loadedBrains.TryAdd(brainId, true))
+        if (string.IsNullOrWhiteSpace(_legacyRootDirectory) || !_migratedBrains.TryAdd(brainId, 1))
         {
             return;
         }
 
-        var path = BrainFilePath(brainId);
-        if (!File.Exists(path))
-        {
-            return;
-        }
-
-        lock (_ioLock)
-        {
-            foreach (var line in File.ReadLines(path, Encoding.UTF8))
-            {
-                if (string.IsNullOrWhiteSpace(line)) { continue; }
-                try
-                {
-                    var rec = JsonSerializer.Deserialize(line, AiModuleWebJsonContext.Default.PersistedVectorRecord);
-                    if (rec is not null)
-                    {
-                        _docs[(rec.BrainId, rec.Collection, rec.Document.Id)] = rec.Document;
-                    }
-                }
-                catch (JsonException ex)
-                {
-                    LogSkippedMalformedVectorLine(_logger, ex, brainId);
-                }
-            }
-        }
-    }
-
-    private void PersistRecords(string brainId, string collection, IReadOnlyList<VectorMemoryDocument> documents)
-    {
-        if (string.IsNullOrWhiteSpace(_rootDirectory) || documents.Count == 0)
-        {
-            return;
-        }
-
-        var path = BrainFilePath(brainId);
-        var block = new StringBuilder();
-        foreach (var document in documents)
-        {
-            block.Append(JsonSerializer.Serialize(new PersistedVectorRecord(brainId, collection, document), AiModuleWebJsonContext.Default.PersistedVectorRecord)).Append(Environment.NewLine);
-        }
-        lock (_ioLock)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.AppendAllText(path, block.ToString(), Encoding.UTF8);
-        }
-    }
-
-    private string BrainFilePath(string brainId)
-    {
         var safeBrain = string.Concat(brainId.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
-        return Path.Combine(_rootDirectory!, safeBrain, "vectors.jsonl");
+        var legacyJsonl = Path.Combine(_legacyRootDirectory, safeBrain, "vectors.jsonl");
+        if (!File.Exists(legacyJsonl))
+        {
+            return;
+        }
+
+        var byCollection = new Dictionary<string, List<VectorMemoryDocument>>(StringComparer.Ordinal);
+        foreach (var line in await File.ReadAllLinesAsync(legacyJsonl, Encoding.UTF8, ct).ConfigureAwait(false))
+        {
+            if (string.IsNullOrWhiteSpace(line)) { continue; }
+            try
+            {
+                var rec = JsonSerializer.Deserialize(line, AiModuleWebJsonContext.Default.PersistedVectorRecord);
+                if (rec is not null && string.Equals(rec.BrainId, brainId, StringComparison.Ordinal))
+                {
+                    if (!byCollection.TryGetValue(rec.Collection, out var list))
+                    {
+                        list = [];
+                        byCollection[rec.Collection] = list;
+                    }
+
+                    list.Add(rec.Document);
+                }
+            }
+            catch (JsonException ex)
+            {
+                LogSkippedMalformedVectorLine(_logger, ex, brainId);
+            }
+        }
+
+        var brain = new BrainId(brainId);
+        foreach (var (col, docs) in byCollection)
+        {
+            var enriched = await EmbedMissingAsync(_embedder, docs, _aligner, ct).ConfigureAwait(false);
+            await _vectorStore.UpsertBatchAsync(brain, col, [.. enriched.Select(ToCompassEntry)], ct).ConfigureAwait(false);
+        }
+
+        // Rename migrated plaintext file so future boots use only AEAD SlabBrainVectorStore
+        var migratedArchive = legacyJsonl + ".migrated";
+        if (!File.Exists(migratedArchive))
+        {
+            File.Move(legacyJsonl, migratedArchive);
+        }
     }
 
     internal static HashSet<string> TokenizeBilingual(string? text)
@@ -410,6 +482,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
                 sb.Clear();
             }
         }
+
         if (sb.Length >= 2) { tokens.Add(sb.ToString()); }
         return tokens;
     }
@@ -428,6 +501,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
                 matched++;
             }
         }
+
         return matched == 0 ? 0.0 : (double)matched / queryTokens.Count;
     }
 
@@ -437,8 +511,8 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 
 /// <summary>
 /// Qdrant-backed hybrid vector + lexical memory index that embeds via <see cref="IMemoryEmbedder"/>,
-/// mirrors durable local storage in <see cref="LocalHybridVectorMemoryIndex"/>, upserts/searches Qdrant
-/// when a remote endpoint is configured, and degrades gracefully to the local hybrid index on outage.
+/// mirrors durable local storage in <see cref="LocalHybridVectorMemoryIndex"/> (<see cref="SlabBrainVectorStore"/>),
+/// upserts/searches Qdrant when a remote endpoint is configured, and degrades gracefully to the local slab on outage.
 /// </summary>
 internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
 {
@@ -484,13 +558,6 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         return new Guid(hash.AsSpan(0, 16));
     }
 
-    /// <summary>
-    /// Maps a logical memory collection name and dense vector dimension to its physical Qdrant collection name.
-    /// Legacy 384-dim feature-hashed vectors (<see cref="HybridMemoryEmbedder.LocalDimension"/>) retain the base collection
-    /// names (<c>brain_episodic_summaries</c> / <c>brain_transcript_chunks</c>), whereas semantic neural embeddings
-    /// (e.g., 768-dim <c>embeddinggemma</c> or 1536-dim <c>text-embedding-3-small</c>) route to dimension-versioned
-    /// collections (<c>{collection}_v2_{vectorSize}</c>) so incompatible vector spaces and dimensions never collide.
-    /// </summary>
     internal static string ResolveRemoteCollectionName(string logicalCollection, int vectorSize)
         => vectorSize > 0 && vectorSize != HybridMemoryEmbedder.LocalDimension
             ? $"{logicalCollection}_v2_{vectorSize}"
@@ -506,18 +573,19 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         activity?.SetTag("brain.id", brainId);
         activity?.SetTag("qdrant.collection", collection);
 
+        // Always keep local Sovereign SlabBrainVectorStore warm for Graph B Resonance & offline sovereignty
+        await _fallback.UpsertAsync(brainId, collection, document, ct).ConfigureAwait(false);
+        if (!IsRemoteConfigured || _qdrant is null)
+        {
+            return;
+        }
+
         var vector = document.DenseVector is { Length: > 0 } existing
             ? existing
             : await _embedder.EmbedAsync($"{document.Title} {document.Text}".Trim(), ct).ConfigureAwait(false);
         var enriched = ReferenceEquals(vector, document.DenseVector)
             ? document
             : document with { DenseVector = vector };
-
-        if (!IsRemoteConfigured || _qdrant is null)
-        {
-            await _fallback.UpsertAsync(brainId, collection, enriched, ct).ConfigureAwait(false);
-            return;
-        }
 
         try
         {
@@ -529,12 +597,11 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Qdrant upsert failed for brain '{BrainId}' collection '{Collection}'; falling back to local vector index.", brainId, collection);
-            await _fallback.UpsertAsync(brainId, collection, enriched, ct).ConfigureAwait(false);
+            _logger.LogWarning(ex, "Qdrant upsert failed for brain '{BrainId}' collection '{Collection}'; local slab already updated.", brainId, collection);
         }
     }
 
-    public async Task UpsertBatchAsync(DigitalBrain.BrainId brain, string collection, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct = default)
+    public async Task UpsertBatchAsync(BrainId brain, string collection, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct = default)
     {
         var brainId = brain.Value;
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
@@ -546,13 +613,13 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         activity?.SetTag("qdrant.collection", collection);
         activity?.SetTag("qdrant.points_count", documents.Count);
 
-        var enriched = await LocalHybridVectorMemoryIndex.EmbedMissingAsync(_embedder, documents, ct).ConfigureAwait(false);
+        await _fallback.UpsertBatchAsync(brain, collection, documents, ct).ConfigureAwait(false);
         if (!IsRemoteConfigured || _qdrant is null)
         {
-            await _fallback.UpsertBatchAsync(brain, collection, enriched, ct).ConfigureAwait(false);
             return;
         }
 
+        var enriched = await LocalHybridVectorMemoryIndex.EmbedMissingAsync(_embedder, documents, aligner: null, ct).ConfigureAwait(false);
         try
         {
             foreach (var group in enriched.GroupBy(static d => d.DenseVector!.Length))
@@ -570,8 +637,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Qdrant batch upsert failed for brain '{BrainId}' collection '{Collection}'; falling back to local vector index.", brainId, collection);
-            await _fallback.UpsertBatchAsync(brain, collection, enriched, ct).ConfigureAwait(false);
+            _logger.LogWarning(ex, "Qdrant batch upsert failed for brain '{BrainId}' collection '{Collection}'; local slab already updated.", brainId, collection);
         }
     }
 
@@ -676,7 +742,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Qdrant search failed for brain '{BrainId}'; falling back to local hybrid vector index.", brainId);
+            _logger.LogWarning(ex, "Qdrant search failed for brain '{BrainId}'; falling back to local slab vector index.", brainId);
             return await _fallback.SearchAsync(brainId, request, ct).ConfigureAwait(false);
         }
     }
@@ -763,7 +829,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
 
         try
         {
-            var docs = _fallback.ReadBrainDocuments(brainId);
+            var docs = await _fallback.ReadBrainDocumentsAsync(brainId, CancellationToken.None).ConfigureAwait(false);
             foreach (var (logicalCollection, doc) in docs)
             {
                 if (doc.DenseVector?.Length == targetVectorSize)
@@ -816,7 +882,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         if (doc.OccurredAt is { } occurredAt)
         {
             payload["occurredAt"] = occurredAt.ToString("O");
-            payload["occurredAtMs"] = occurredAt.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            payload["occurredAtMs"] = occurredAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
         }
         if (!string.IsNullOrWhiteSpace(doc.RecordingFileId)) { payload["recordingFileId"] = doc.RecordingFileId; }
         if (!string.IsNullOrWhiteSpace(doc.MeetingEventRef)) { payload["meetingEventRef"] = doc.MeetingEventRef; }

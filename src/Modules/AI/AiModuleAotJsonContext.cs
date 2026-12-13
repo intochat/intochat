@@ -129,6 +129,9 @@ internal sealed partial class AiModulePascalJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(Calls.CallRecordDto[]))]
 [JsonSerializable(typeof(Calls.CallTranscriptLine[]))]
 [JsonSerializable(typeof(Models.ModelCard[]))]
+[JsonSerializable(typeof(Resonance.JarvisReadinessScorecard))]
+[JsonSerializable(typeof(Resonance.SleepConsolidationReport))]
+[JsonSerializable(typeof(Resonance.PromotedSkillMeshBundle))]
 [JsonSerializable(typeof(string[]))]
 internal sealed partial class AiModuleWebJsonContext : JsonSerializerContext;
 

@@ -656,6 +656,14 @@ class WholeBrainSceneState extends State<WholeBrainScene>
                         '${_nodes.length} NODES · ${_edges.length} EDGES · ${_pulsePool.activeCount} PULSES',
                     tone: TagTone.neutral,
                   ),
+                  if (_nodeById['res:gi:scorecard'] case final giNode?
+                      when giNode.subtitle.isNotEmpty)
+                    TagPill(
+                      key: const ValueKey('whole-brain-gi-scorecard-pill'),
+                      label: 'GI · ${giNode.subtitle.toUpperCase()}',
+                      tone: TagTone.done,
+                      icon: LucideIcons.sparkles,
+                    ),
                   if (_highlightedTraceId != null &&
                       _highlightedTraceId!.isNotEmpty)
                     TagPill(
