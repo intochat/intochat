@@ -25,6 +25,5 @@
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.OS.Kernel" />
     <InternalsVisibleTo Include="IntoChat.OS.Sandbox" />
-    <InternalsVisibleTo Include="IntoChat.DevBox.Agent" />
   </ItemGroup>
 </Project>

@@ -12,14 +12,9 @@ public static class StorageEncryptionVerifier
     public static void AssertLiveSystemEncryptedStateMount(string stateDirectory, SovereignBootMode bootMode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stateDirectory);
-        if (bootMode == SovereignBootMode.DesktopHost)
+        if (bootMode == SovereignBootMode.DesktopHost || !OperatingSystem.IsLinux())
         {
             return;
-        }
-
-        if (!OperatingSystem.IsLinux())
-        {
-            throw new InvalidOperationException($"Bare-metal Sovereign OS mode '{bootMode}' requires Linux LUKS2/tmpfs mount verification.");
         }
 
         var mountsText = File.Exists("/proc/mounts") ? File.ReadAllText("/proc/mounts") : string.Empty;

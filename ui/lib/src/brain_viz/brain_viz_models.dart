@@ -194,8 +194,14 @@ enum BrainVizNodeKind {
         'twin' || 'aggregate' || 'aggregate_twin' => BrainVizNodeKind.twin,
         'screen' || 'app' => BrainVizNodeKind.screen,
         'script' || 'behavior' || 'behavior_script' => BrainVizNodeKind.script,
-        'memory_rule' || 'owner_rule' || 'rule' => BrainVizNodeKind.memoryRule,
-        'memory_fact' || 'fact' || 'memory' => BrainVizNodeKind.memoryFact,
+        'memory_rule' ||
+        'owner_rule' ||
+        'rule' ||
+        'resonance_abstraction' => BrainVizNodeKind.memoryRule,
+        'memory_fact' ||
+        'fact' ||
+        'memory' ||
+        'resonance_concept' => BrainVizNodeKind.memoryFact,
         'memory_episode' || 'episode' => BrainVizNodeKind.memoryEpisode,
         'relate_node' || 'relatedb' || 'relate' => BrainVizNodeKind.relateNode,
         _ => BrainVizNodeKind.unknown,
@@ -211,17 +217,18 @@ enum BrainVizEdgeKind {
   relation,
   confirmation;
 
-  static BrainVizEdgeKind parse(String raw) =>
-      switch (raw.trim().toLowerCase()) {
-        'invoke' || 'call' || 'neuron_invoke' => BrainVizEdgeKind.invoke,
-        'memory_read' || 'read' => BrainVizEdgeKind.memoryRead,
-        'memory_write' || 'write' => BrainVizEdgeKind.memoryWrite,
-        'relation' || 'relate' || 'edge' => BrainVizEdgeKind.relation,
-        'confirmation' ||
-        'gate' ||
-        'confirmation_gate' => BrainVizEdgeKind.confirmation,
-        _ => BrainVizEdgeKind.signal,
-      };
+  static BrainVizEdgeKind parse(String raw) => switch (raw
+      .trim()
+      .toLowerCase()) {
+    'invoke' || 'call' || 'neuron_invoke' => BrainVizEdgeKind.invoke,
+    'memory_read' || 'read' => BrainVizEdgeKind.memoryRead,
+    'memory_write' || 'write' || 'inhibits' => BrainVizEdgeKind.memoryWrite,
+    'relation' || 'relate' || 'edge' || 'hebbian' => BrainVizEdgeKind.relation,
+    'confirmation' ||
+    'gate' ||
+    'confirmation_gate' => BrainVizEdgeKind.confirmation,
+    _ => BrainVizEdgeKind.signal,
+  };
 }
 
 /// Activity kind for live and replayed 3D Bezier comet pulses.

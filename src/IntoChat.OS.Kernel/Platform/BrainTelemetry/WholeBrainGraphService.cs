@@ -39,8 +39,8 @@ public sealed class WholeBrainGraphService(
     public const int MaxTier2RelateEdges = 80;
 
     private static readonly TimeSpan ActiveNodeWindow = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan TopologyCheckTick = TimeSpan.FromMilliseconds(250);
-    private static readonly TimeSpan TopologyRefreshInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan TopologyCheckTick = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan TopologyRefreshInterval = TimeSpan.FromMilliseconds(1500);
     private const int MaxFlightBatchSize = 512;
 
     private readonly IBrainObserver _observer = observer ?? throw new ArgumentNullException(nameof(observer));
@@ -200,10 +200,63 @@ public sealed class WholeBrainGraphService(
         {
             await AddTier2MemoryAsync(brain, graph, contractByAlias, ct).ConfigureAwait(false);
             await AddTier2RelateDbAsync(brain, graph, ct).ConfigureAwait(false);
+            AddTier2ResonanceConstellation(brain, graph);
         }
 
         graph.PropagateLobeActivity();
         return graph.BuildSnapshot(nowMs, maxTier: includeTier2Constellations ? 2 : 1);
+    }
+
+    private void AddTier2ResonanceConstellation(BrainId brain, BrainTopologyGraph graph)
+    {
+        if (_services.GetService<IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator>() is not { } coordinator)
+        {
+            return;
+        }
+
+        var delta = coordinator.GetLatestVizDelta(brain);
+        if (delta is null)
+        {
+            return;
+        }
+
+        var activeSet = delta.ActiveNodes.ToDictionary(static n => n.NodeId, static n => n.Activation, StringComparer.Ordinal);
+        foreach (var (nodeId, activation, level) in delta.ActiveNodes.Take(40))
+        {
+            var vizId = $"res:{nodeId}";
+            graph.UpsertNode(
+                vizId,
+                nodeId,
+                level > 0 ? "resonance_abstraction" : "resonance_concept",
+                tier: 2,
+                "lobe:memory",
+                $"L{level} (D_B={delta.FractalDimension:F2})",
+                weight: Math.Clamp(0.5 + activation, 0.5, 2.0),
+                active: activation >= 0.22f);
+        }
+
+        foreach (var (fromId, toId, weight, _) in delta.UpdatedSynapses.Take(80))
+        {
+            if (MathF.Abs(weight) < 0.08f)
+            {
+                continue;
+            }
+
+            var u = $"res:{fromId}";
+            var v = $"res:{toId}";
+            if (!graph.HasNode(u))
+            {
+                graph.UpsertNode(u, fromId, "resonance_concept", tier: 2, "lobe:memory", "GraphB", 0.6, activeSet.ContainsKey(fromId));
+            }
+
+            if (!graph.HasNode(v))
+            {
+                graph.UpsertNode(v, toId, "resonance_concept", tier: 2, "lobe:memory", "GraphB", 0.6, activeSet.ContainsKey(toId));
+            }
+
+            var kind = weight < 0f ? "inhibits" : "hebbian";
+            graph.UpsertEdge($"res:{fromId}->{toId}", u, v, kind, weight.ToString("F2", CultureInfo.InvariantCulture));
+        }
     }
 
     /// <summary>Streams initial snapshot, optional replay batch, live topology deltas, and 60Hz signal flight batches.</summary>

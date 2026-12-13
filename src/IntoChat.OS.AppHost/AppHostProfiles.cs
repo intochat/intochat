@@ -33,7 +33,7 @@ internal static class AppHostProfiles
             .Postgres(ResourceBacking.Off)
             .ClickHouse(ResourceBacking.Off)
             .Playwright(ResourceBacking.Off)
-            .ArtCraft(ResourceBacking.LocalContainer)
-            .Azurite(ResourceBacking.LocalContainer)
-            .Sandbox(ResourceBacking.LocalContainer));
+            .Azurite(ResourceBacking.Off)
+            .ArtCraft(ResourceBacking.Off)
+            .Sandbox(ResourceBacking.Off));
 }

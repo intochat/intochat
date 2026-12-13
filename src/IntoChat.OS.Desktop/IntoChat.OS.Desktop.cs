@@ -17,8 +17,19 @@ using Velopack.Sources;
 VelopackApp.Build().Run();
 
 var packageRoot = AppContext.BaseDirectory;
+var amnesicFlag = args.Contains("--amnesic");
+if (amnesicFlag)
+{
+    Environment.SetEnvironmentVariable(DesktopBootstrap.HomeEnvVar, ":amnesic:");
+}
+
 var homeDir = DesktopBootstrap.ResolveHomeDirectory();
 var layout = DesktopBootstrap.ResolveLayout(homeDir);
+var isRemovableOrAmnesic = amnesicFlag
+    || string.Equals(homeDir, ":amnesic:", StringComparison.OrdinalIgnoreCase)
+    || string.Equals(homeDir, ":memory:", StringComparison.OrdinalIgnoreCase)
+    || DesktopBootstrap.IsPathOnRemovableDrive(homeDir)
+    || DesktopBootstrap.IsPathOnRemovableDrive(packageRoot);
 var port = DesktopBootstrap.ResolvePort();
 var kernelUrl = new Uri($"http://127.0.0.1:{port}/");
 var headless = DesktopBootstrap.IsHeadless(args);
@@ -108,7 +119,8 @@ try
             layout,
             masterKey,
             presenceToken,
-            Path.Combine(layout.LogsDirectory, "kernel.log"));
+            Path.Combine(layout.LogsDirectory, "kernel.log"),
+            detachPipes: kernelOnly);
         DesktopBootstrap.WriteKernelPidRecord(
             layout.KernelPidFilePath,
             ownedKernel.Id,
@@ -140,7 +152,8 @@ try
     }
 
     using var shutdownCoordinator = new DesktopShutdownCoordinator(
-        () => StopProcessesForOsShutdown(ownedKernel, shellProcess, layout, kernelUrl.Port));
+        () => StopProcessesForOsShutdown(ownedKernel, shellProcess, layout, kernelUrl.Port),
+        terminateOnRemovableMediaYank: isRemovableOrAmnesic);
     using var shutdownListener = DesktopShutdownListener.Start(shutdownCoordinator);
 
     // Verify kernel health concurrently while the Flutter shell initializes its graphics/engine in parallel.
@@ -455,15 +468,19 @@ static async Task<bool> Healthy(HttpClient http, Uri kernel)
     }
 }
 
-static Process StartKernel(string osDirectory, Uri url, DesktopLayout layout, string masterKey, string presenceToken, string log)
+static Process StartKernel(string osDirectory, Uri url, DesktopLayout layout, string masterKey, string presenceToken, string log, bool detachPipes = false)
 {
-    var start = DesktopBootstrap.BuildKernelStartInfo(osDirectory, url, layout, masterKey, presenceToken);
+    var start = DesktopBootstrap.BuildKernelStartInfo(osDirectory, url, layout, masterKey, presenceToken, redirectOutput: !detachPipes);
     var kernel = Process.Start(start) ?? throw new InvalidOperationException("Could not start the OS.");
-    var writer = new StreamWriter(log, append: true) { AutoFlush = true };
-    kernel.OutputDataReceived += (_, line) => Append(writer, line.Data);
-    kernel.ErrorDataReceived += (_, line) => Append(writer, line.Data);
-    kernel.BeginOutputReadLine();
-    kernel.BeginErrorReadLine();
+    if (!detachPipes)
+    {
+        var writer = new StreamWriter(log, append: true) { AutoFlush = true };
+        kernel.OutputDataReceived += (_, line) => Append(writer, line.Data);
+        kernel.ErrorDataReceived += (_, line) => Append(writer, line.Data);
+        kernel.BeginOutputReadLine();
+        kernel.BeginErrorReadLine();
+    }
+
     return kernel;
 }
 

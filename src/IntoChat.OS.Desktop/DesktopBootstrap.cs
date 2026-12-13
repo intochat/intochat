@@ -57,17 +57,59 @@ internal static class DesktopBootstrap
     public static string ModuleEnabledEnvVar(string moduleId)
         => $"IntoChatOS__Modules__{moduleId}__Enabled";
 
-    public static string ResolveHomeDirectory(Func<string, string?>? getEnv = null, string? userProfileOverride = null)
+    public static bool IsPathOnRemovableDrive(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(path));
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                return false;
+            }
+
+            var drive = new DriveInfo(root);
+            return drive.IsReady && drive.DriveType == DriveType.Removable;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    public static string ResolveHomeDirectory(Func<string, string?>? getEnv = null, string? userProfileOverride = null, string? baseDirectoryOverride = null)
     {
         var readEnv = getEnv ?? Environment.GetEnvironmentVariable;
         if (readEnv(HomeEnvVar) is { Length: > 0 } configuredHome && !string.IsNullOrWhiteSpace(configuredHome))
         {
-            return Path.GetFullPath(configuredHome.Trim());
+            var trimmed = configuredHome.Trim();
+            if (string.Equals(trimmed, ":amnesic:", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, ":memory:", StringComparison.OrdinalIgnoreCase))
+            {
+                return trimmed;
+            }
+
+            return Path.GetFullPath(trimmed);
         }
 
         if (readEnv(LegacyDesktopDataEnvVar) is { Length: > 0 } legacyHome && !string.IsNullOrWhiteSpace(legacyHome))
         {
             return Path.GetFullPath(legacyHome.Trim());
+        }
+
+        var baseDir = !string.IsNullOrWhiteSpace(baseDirectoryOverride) ? baseDirectoryOverride : AppContext.BaseDirectory;
+        if (IsPathOnRemovableDrive(baseDir))
+        {
+            var trimmedBase = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseDir));
+            var parent = Path.GetDirectoryName(trimmedBase);
+            var portableRoot = !string.IsNullOrWhiteSpace(parent) && string.Equals(Path.GetFileName(trimmedBase), "bin", StringComparison.OrdinalIgnoreCase)
+                ? parent
+                : trimmedBase;
+            return Path.Combine(portableRoot, "state");
         }
 
         var profile = !string.IsNullOrWhiteSpace(userProfileOverride)
@@ -79,9 +121,13 @@ internal static class DesktopBootstrap
     public static DesktopLayout ResolveLayout(string homeDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(homeDirectory);
-        var root = Path.GetFullPath(homeDirectory);
+        var isVolatile = string.Equals(homeDirectory.Trim(), ":amnesic:", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(homeDirectory.Trim(), ":memory:", StringComparison.OrdinalIgnoreCase);
+        var root = isVolatile
+            ? Path.Combine(Path.GetTempPath(), "intochat-amnesic-run")
+            : Path.GetFullPath(homeDirectory);
         return new DesktopLayout(
-            HomeDirectory: root,
+            HomeDirectory: isVolatile ? homeDirectory.Trim() : root,
             SecretsDirectory: Path.Combine(root, "secrets"),
             MasterKeyPath: Path.Combine(root, "secrets", "master.key"),
             LegacyMasterKeyPath: Path.Combine(root, "master-key.dpapi"),
@@ -555,23 +601,30 @@ internal static class DesktopBootstrap
     {
         if (OperatingSystem.IsWindows())
         {
-            using var identity = WindowsIdentity.GetCurrent();
-            var ownerSid = identity.User;
-            if (ownerSid is null)
+            try
             {
-                return;
-            }
+                using var identity = WindowsIdentity.GetCurrent();
+                var ownerSid = identity.User;
+                if (ownerSid is null)
+                {
+                    return;
+                }
 
-            var directoryInfo = new DirectoryInfo(directoryPath);
-            var security = new DirectorySecurity();
-            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-            security.AddAccessRule(new FileSystemAccessRule(
-                ownerSid,
-                FileSystemRights.FullControl,
-                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-                PropagationFlags.None,
-                AccessControlType.Allow));
-            directoryInfo.SetAccessControl(security);
+                var directoryInfo = new DirectoryInfo(directoryPath);
+                var security = new DirectorySecurity();
+                security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                security.AddAccessRule(new FileSystemAccessRule(
+                    ownerSid,
+                    FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                    PropagationFlags.None,
+                    AccessControlType.Allow));
+                directoryInfo.SetAccessControl(security);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException or UnauthorizedAccessException)
+            {
+                // Removable exFAT / FAT32 USB drives do not support NTFS ACLs.
+            }
         }
         else
         {
@@ -583,23 +636,30 @@ internal static class DesktopBootstrap
     {
         if (OperatingSystem.IsWindows())
         {
-            using var identity = WindowsIdentity.GetCurrent();
-            var ownerSid = identity.User;
-            if (ownerSid is null)
+            try
             {
-                return;
-            }
+                using var identity = WindowsIdentity.GetCurrent();
+                var ownerSid = identity.User;
+                if (ownerSid is null)
+                {
+                    return;
+                }
 
-            var fileInfo = new FileInfo(filePath);
-            var security = new FileSecurity();
-            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-            security.AddAccessRule(new FileSystemAccessRule(
-                ownerSid,
-                FileSystemRights.FullControl,
-                InheritanceFlags.None,
-                PropagationFlags.None,
-                AccessControlType.Allow));
-            fileInfo.SetAccessControl(security);
+                var fileInfo = new FileInfo(filePath);
+                var security = new FileSecurity();
+                security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                security.AddAccessRule(new FileSystemAccessRule(
+                    ownerSid,
+                    FileSystemRights.FullControl,
+                    InheritanceFlags.None,
+                    PropagationFlags.None,
+                    AccessControlType.Allow));
+                fileInfo.SetAccessControl(security);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException or UnauthorizedAccessException)
+            {
+                // Removable exFAT / FAT32 USB drives do not support NTFS ACLs.
+            }
         }
         else
         {
@@ -613,7 +673,9 @@ internal static class DesktopBootstrap
         DesktopLayout layout,
         string masterKey,
         string presenceToken,
-        Func<string, string?>? getEnv = null)
+        Func<string, string?>? getEnv = null,
+        bool redirectOutput = true,
+        string? portablePassphrase = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(osDirectory);
         ArgumentNullException.ThrowIfNull(kernelUrl);
@@ -623,13 +685,24 @@ internal static class DesktopBootstrap
 
         var readEnv = getEnv ?? Environment.GetEnvironmentVariable;
         var exeName = OperatingSystem.IsWindows() ? "IntoChat.OS.Kernel.exe" : "IntoChat.OS.Kernel";
-        var start = new ProcessStartInfo(Path.Combine(osDirectory, exeName))
+        var exePath = Path.Combine(osDirectory, exeName);
+        if (!File.Exists(exePath))
+        {
+            var flatCandidate = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(osDirectory)) ?? osDirectory, exeName);
+            if (File.Exists(flatCandidate))
+            {
+                osDirectory = Path.GetDirectoryName(flatCandidate)!;
+                exePath = flatCandidate;
+            }
+        }
+
+        var start = new ProcessStartInfo(exePath)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = osDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
+            RedirectStandardOutput = redirectOutput,
+            RedirectStandardError = redirectOutput,
         };
 
         var environment = start.Environment;
@@ -641,13 +714,15 @@ internal static class DesktopBootstrap
         var manifestPath = Path.Combine(layout.RunDirectory, "kernel.manifest.json");
         Directory.CreateDirectory(layout.RunDirectory);
         RestrictDirectoryToCurrentUser(layout.RunDirectory);
+        var effectivePortablePassphrase = portablePassphrase ?? readEnv(DesktopMasterKey.PortablePassphraseEnvVar);
         var manifest = new IntoChat.OS.Contracts.KernelBootManifest(
             HomeDirectory: layout.HomeDirectory,
             MasterKey: masterKey,
             PresenceTokenFile: layout.PresenceFilePath,
             PresenceTokenHash: PresenceProof.ComputeTokenHash(presenceToken),
             Port: kernelUrl.Port,
-            AllowLanMobile: allowLan);
+            AllowLanMobile: allowLan,
+            PortablePassphrase: string.IsNullOrWhiteSpace(effectivePortablePassphrase) ? null : effectivePortablePassphrase);
         IntoChat.OS.Contracts.KernelBootManifest.Write(manifestPath, manifest);
         RestrictFileToCurrentUser(manifestPath);
         start.ArgumentList.Add($"--manifest={manifestPath}");

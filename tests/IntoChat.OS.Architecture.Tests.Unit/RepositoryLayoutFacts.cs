@@ -130,7 +130,6 @@ public sealed class RepositoryLayoutFacts
 
     private static readonly HashSet<string> NonArchitectureSolutionProjects = new(StringComparer.Ordinal)
     {
-        "IntoChat.DevBox.Agent",
         "IntoChat.OS.Desktop",
         "IntoChat.OS.Sandbox",
     };

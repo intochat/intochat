@@ -22,6 +22,6 @@ Secrets (names only; values are sealed per brain, never configuration):
 
 None.
 
-Contracts: assembly `IntoChat.SystemLifecycle.Contracts` (`ISystemUpdate`).
+Contracts: assembly `IntoChat.SystemLifecycle` (`IBareMetalBlockTarget`, `IPartitionLayoutProbe`, `ISiliconProbeSource`, `ISystemUpdatePayloadSource`, `ISystemUpdate`).
 Hosting: runs in process.
 <!-- END GENERATED -->

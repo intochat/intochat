@@ -2,9 +2,12 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Host.ServiceDefaults;
+using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Sandbox;
 using IntoChat.OS.Sandbox.Compiler;
+using IntoChat.OS.Sandbox.DevBox;
 using IntoChat.OS.Sandbox.Roslyn;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -96,8 +99,16 @@ builder.Services.AddSingleton<SandboxRoslynHost>(sp => new SandboxRoslynHost(
     loggerFactory: sp.GetRequiredService<ILoggerFactory>(),
     scriptCompiler: sp.GetRequiredService<SandboxScriptCompiler>()));
 
+builder.Services.AddSingleton(TimeProvider.System);
+EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
+builder.Services.AddEgressClient("devbox.preview", EgressPolicy.LoopbackAllowed);
+builder.Services.AddSingleton<IDevBoxRoslynEngine, DevBoxRoslynService>();
+builder.Services.AddSingleton<DevBoxAspireSupervisor>();
+builder.Services.AddSingleton<DevBoxWorkspaceEngine>();
+
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, DevBoxWireJson.Default);
     options.SerializerOptions.TypeInfoResolverChain.Insert(0, RoslynWireJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxWireJsonContext.Default);
 });
@@ -207,6 +218,76 @@ var roslyn = app.MapGroup("/roslyn");
 RequireEnrollKey(roslyn, enrollKeyBytes);
 roslyn.MapPost("/{operation}", (string operation, HttpContext http, SandboxRoslynHost host, CancellationToken cancellationToken) =>
     host.DispatchHttpAsync(operation, http, cancellationToken));
+
+var devBoxToken = app.Configuration["DEVBOX_AGENT_TOKEN"];
+var devBoxTokenBytes = !string.IsNullOrWhiteSpace(devBoxToken)
+    ? Encoding.UTF8.GetBytes(devBoxToken)
+    : enrollKeyBytes;
+
+static bool IsAuthorizedDevBoxRequest(HttpContext http, byte[] expectedBytes)
+{
+    static bool Matches(string? candidate, byte[] expected)
+    {
+        var bytes = Encoding.UTF8.GetBytes(candidate ?? string.Empty);
+        return bytes.Length == expected.Length && CryptographicOperations.FixedTimeEquals(bytes, expected);
+    }
+
+    if (http.Request.Headers.TryGetValue("X-DevBox-Token", out var provided) && provided.Count == 1)
+    {
+        return Matches(provided[0], expectedBytes);
+    }
+
+    if (http.Request.Headers.TryGetValue("X-Sandbox-Enroll-Key", out var enroll) && enroll.Count == 1)
+    {
+        return Matches(enroll[0], expectedBytes);
+    }
+
+    if (http.Request.Headers.TryGetValue("Authorization", out var authHeaders) && authHeaders.Count == 1)
+    {
+        var rawAuth = authHeaders[0] ?? string.Empty;
+        if (rawAuth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            return Matches(rawAuth["Bearer ".Length..].Trim(), expectedBytes);
+        }
+    }
+
+    return false;
+}
+
+static void RequireDevBoxToken(IEndpointConventionBuilder endpointBuilder, byte[]? expectedBytes)
+{
+    if (expectedBytes is null)
+    {
+        return;
+    }
+
+    endpointBuilder.AddEndpointFilter(async (context, next) =>
+    {
+        if (!IsAuthorizedDevBoxRequest(context.HttpContext, expectedBytes))
+        {
+            return Results.Unauthorized();
+        }
+
+        return await next(context).ConfigureAwait(false);
+    });
+}
+
+var devboxApi = app.MapGroup("/devbox/v1");
+RequireDevBoxToken(devboxApi, devBoxTokenBytes);
+devboxApi.MapPost("/execute", async (DevBoxAgentRequest request, DevBoxWorkspaceEngine engine, CancellationToken ct) =>
+{
+    var response = await engine.ExecuteAsync(request, ct).ConfigureAwait(false);
+    return Results.Ok(response);
+});
+
+var devboxPreview = app.Map("/preview/{sessionKey}/{resource}/{**restPath}", (
+    HttpContext http,
+    string sessionKey,
+    string resource,
+    string? restPath,
+    DevBoxAspireSupervisor supervisor,
+    CancellationToken ct) => supervisor.ProxyPreviewAsync(http, sessionKey, resource, restPath, ct));
+RequireDevBoxToken(devboxPreview, devBoxTokenBytes);
 
 app.Lifetime.ApplicationStarted.Register(() =>
 {

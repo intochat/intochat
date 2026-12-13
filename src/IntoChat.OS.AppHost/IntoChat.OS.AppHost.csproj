@@ -29,7 +29,6 @@
     <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Components/Aspire/IntoChat.Aspire.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Components/Mesh/IntoChat.Mesh.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../Components/SystemLifecycle/Contracts/IntoChat.SystemLifecycle.Contracts.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Components/SystemLifecycle/IntoChat.SystemLifecycle.csproj" IsAspireProjectResource="false" />
   </ItemGroup>
   <ItemGroup>

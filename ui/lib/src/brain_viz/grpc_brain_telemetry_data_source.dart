@@ -227,7 +227,9 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
         proto.sourceId.startsWith('mem:') ||
             proto.targetId.startsWith('mem:') ||
             proto.sourceId.startsWith('relate:') ||
-            proto.targetId.startsWith('relate:')
+            proto.targetId.startsWith('relate:') ||
+            proto.sourceId.startsWith('res:') ||
+            proto.targetId.startsWith('res:')
         ? 2
         : 1,
   );

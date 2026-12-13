@@ -91,6 +91,11 @@ public sealed class BrainStorageKeys(IBrainKeyCustody custody, IOptions<BrainSto
                 return Task.FromResult<byte[]?>(cached);
             }
 
+            if (string.IsNullOrWhiteSpace(options.Value.Directory))
+            {
+                return Task.FromResult<byte[]?>(null);
+            }
+
             var directory = DirectoryOf(brainId);
             var path = Path.Combine(directory, "brain.key");
             if (!File.Exists(path))
@@ -120,6 +125,13 @@ public sealed class BrainStorageKeys(IBrainKeyCustody custody, IOptions<BrainSto
             if (_cache.TryGetValue(brainId, out cached))
             {
                 return Task.FromResult(cached);
+            }
+
+            if (string.IsNullOrWhiteSpace(options.Value.Directory))
+            {
+                var ephemeralKey = RandomNumberGenerator.GetBytes(32);
+                _cache[brainId] = ephemeralKey;
+                return Task.FromResult(ephemeralKey);
             }
 
             var directory = DirectoryOf(brainId);

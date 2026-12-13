@@ -9,6 +9,8 @@ internal sealed class DesktopShutdownCoordinator : IDisposable
     public const uint WmClose = 0x0010;
     public const uint WmQueryEndSession = 0x0011;
     public const uint WmEndSession = 0x0016;
+    public const uint WmDeviceChange = 0x0219;
+    public const nint DbtDeviceRemoveComplete = 0x8004;
 
     public const uint CtrlCEvent = 0;
     public const uint CtrlBreakEvent = 1;
@@ -18,16 +20,18 @@ internal sealed class DesktopShutdownCoordinator : IDisposable
 
     private readonly Action _onShutdown;
     private readonly TimeSpan _waitTimeout;
+    private readonly bool _terminateOnRemovableMediaYank;
     private readonly CancellationTokenSource _shutdownCts = new();
     private readonly ManualResetEventSlim _completed = new(initialState: false);
     private int _triggered;
     private int _disposed;
 
-    public DesktopShutdownCoordinator(Action onShutdown, TimeSpan? waitTimeout = null)
+    public DesktopShutdownCoordinator(Action onShutdown, TimeSpan? waitTimeout = null, bool terminateOnRemovableMediaYank = false)
     {
         ArgumentNullException.ThrowIfNull(onShutdown);
         _onShutdown = onShutdown;
         _waitTimeout = waitTimeout ?? TimeSpan.FromSeconds(5);
+        _terminateOnRemovableMediaYank = terminateOnRemovableMediaYank;
     }
 
     public bool ShutdownTriggered => Volatile.Read(ref _triggered) != 0;
@@ -61,6 +65,15 @@ internal sealed class DesktopShutdownCoordinator : IDisposable
             case WmClose:
                 TriggerShutdownAndWait();
                 result = 0;
+                return true;
+
+            case WmDeviceChange:
+                if (wParam == DbtDeviceRemoveComplete && _terminateOnRemovableMediaYank)
+                {
+                    TriggerShutdownAndWait();
+                }
+
+                result = 1;
                 return true;
 
             default:

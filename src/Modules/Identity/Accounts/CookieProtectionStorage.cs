@@ -39,16 +39,40 @@ public static class CookieProtectionStorage
         services.TryAddSingleton<ProtectionContainer>();
         services.AddOptions<KeyManagementOptions>().Configure<ProtectionContainer, IServiceProvider, ILogger<BlobKeyRepository>>((keys, store, sp, logger) =>
         {
-            if (store.Container is { } container)
-            {
-                keys.XmlRepository = new BlobKeyRepository(
+            keys.XmlRepository = store.Container is { } container
+                ? new BlobKeyRepository(
                     container.GetBlobClient(KeysBlobName),
                     sp.GetService<IMasterKeyCustody>(),
-                    logger);
-            }
+                    logger)
+                : sp.GetService<DigitalBrain.State.IBrainStateStore>() is { } stateStore
+                    ? new IntoChat.OS.Host.Storage.BrainStateDataProtectionRepository(stateStore)
+                    : new EphemeralInMemoryXmlRepository();
         });
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ContainerStartup>());
         return services;
+    }
+
+    internal sealed class EphemeralInMemoryXmlRepository : IXmlRepository
+    {
+        private readonly Lock _gate = new();
+        private readonly List<XElement> _elements = [];
+
+        public IReadOnlyCollection<XElement> GetAllElements()
+        {
+            lock (_gate)
+            {
+                return [.. _elements.Select(static e => new XElement(e))];
+            }
+        }
+
+        public void StoreElement(XElement element, string friendlyName)
+        {
+            ArgumentNullException.ThrowIfNull(element);
+            lock (_gate)
+            {
+                _elements.Add(new XElement(element));
+            }
+        }
     }
 
     internal sealed class ProtectionContainer(IServiceProvider provider, IOptions<IdentityHostOptions> host)

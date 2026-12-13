@@ -31,9 +31,27 @@ public sealed class RoslynModule : DigitalBrain.Modules.Module
             .Validate(options => !string.IsNullOrWhiteSpace(options.WorkspaceKey), "Roslyn workspace key must not be empty.")
             .ValidateOnStart();
         services.TryAddSingleton<IRoslynSandboxBridge>(static _ =>
-            IRoslynSandboxBridge.TestDefault ?? UnconfiguredRoslynSandboxBridge.Instance);
+            IRoslynSandboxBridge.TestDefault is { } shared
+                ? new NonOwningRoslynSandboxBridge(shared)
+                : UnconfiguredRoslynSandboxBridge.Instance);
         services.TryAddSingleton<IDevBoxRoslynEngine, SandboxBridgeDevBoxRoslyn>();
         services.TryAddSingleton<IWorktreeRoslyn, SandboxBridgeWorktreeRoslyn>();
         services.AddHostedService<WorkspaceWarmup>();
+    }
+
+    private sealed class NonOwningRoslynSandboxBridge(IRoslynSandboxBridge inner) : IRoslynSandboxBridge
+    {
+        public Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
+            string operation,
+            TRequest request,
+            System.Text.Json.Serialization.Metadata.JsonTypeInfo<TRequest> requestTypeInfo,
+            System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResponse> responseTypeInfo,
+            CancellationToken ct = default)
+            => inner.CallRoslynAsync(operation, request, requestTypeInfo, responseTypeInfo, ct);
+
+        public Task<CompileScriptWireResponse> CompileBehaviorAsync(
+            CompileScriptWireRequest request,
+            CancellationToken ct = default)
+            => inner.CompileBehaviorAsync(request, ct);
     }
 }

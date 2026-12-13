@@ -25,7 +25,7 @@ public sealed partial class EgressFacts
     internal const int FactoryClientsCap = 19;
 
     // The one OS file that may name the person's own machine: it derives the host from the bind policy (BindPolicy.IsLocal).
-    internal static readonly string OwnMachineDoor = Repository.SourceFolder + "/IntoChat.OS.ServiceDefaults/ServiceDefaults/EgressHosting.cs";
+    internal static readonly string OwnMachineDoor = Repository.SourceFolder + "/IntoChat.OS.Host/ServiceDefaults/EgressHosting.cs";
 
     [Fact]
     public void FactoryClientsStayAtOrBelowTheCap()

@@ -60,26 +60,29 @@ public sealed class RelateDbModule : DigitalBrain.Modules.Module
                     throw new InvalidOperationException("Sovereign OS requires an explicit encrypted IntoChatOS:Home path for RelateDB (Path.GetTempPath() fallback is forbidden).");
                 }
 
-                var resolvedHome = StateHome.Resolve(config, options).Path;
+                var resolvedHome = StateHome.Resolve(config, options);
                 var bootMode = KernelCmdlineParser.TryParseMode(config[IntoChatOSNames.BootModeKey], out var parsedMode)
                     ? parsedMode
                     : SovereignBootMode.Installed;
-                if (OperatingSystem.IsLinux())
+                if (resolvedHome.IsInMemory)
                 {
-                    StorageEncryptionVerifier.AssertLiveSystemEncryptedStateMount(resolvedHome, bootMode);
+                    return new RelateGraphs(null, checkpoints, sp.GetRequiredService<ILogger<RelateGraphService>>(), isSovereignTopology: false);
                 }
 
-                var sovereignRoots = new BrainWorkspaceRoots(resolvedHome, Path.Combine(resolvedHome, "run"));
+                StorageEncryptionVerifier.AssertLiveSystemEncryptedStateMount(resolvedHome.Path, bootMode);
+
+                var sovereignRoots = new BrainWorkspaceRoots(resolvedHome.Path, Path.Combine(resolvedHome.Path, "run"));
                 return new RelateGraphs(sovereignRoots, checkpoints, sp.GetRequiredService<ILogger<RelateGraphService>>(), isSovereignTopology: true);
             }
 
             // On Cloud (or when Blob storage is bound without a local SSD workspace), put the mmap .rl file on fast container /tmp SSD
             // so RelateDB never mmaps over SMB/Azure Files while checkpointing durably to Blob Storage.
+            var resolved = string.IsNullOrWhiteSpace(config[options.HomeKey]) ? null : StateHome.Resolve(config, options);
             var roots = isCloud
                 ? new BrainWorkspaceRoots(Path.Combine(Path.GetTempPath(), "intochat-relate-ssd"), Path.GetTempPath())
-                : (string.IsNullOrWhiteSpace(config[options.HomeKey])
+                : (resolved is null || resolved.IsInMemory
                     ? null
-                    : new BrainWorkspaceRoots(StateHome.Resolve(config, options).Path, Path.GetTempPath()));
+                    : new BrainWorkspaceRoots(resolved.Path, Path.GetTempPath()));
             return new RelateGraphs(roots, checkpoints, sp.GetRequiredService<ILogger<RelateGraphService>>(), isSovereignTopology: false);
         });
     }

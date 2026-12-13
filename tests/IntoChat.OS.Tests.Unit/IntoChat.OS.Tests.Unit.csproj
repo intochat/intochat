@@ -5,10 +5,12 @@
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain.Deployment.Pulumi/DigitalBrain.Deployment.Pulumi.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Testing.Bdd/DigitalBrain.Testing.Bdd.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="CsCheck" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Reqnroll.xUnit.v3" />
     <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
     <AdditionalFiles Include="../../eng/BannedTimeSymbols.txt" />
   </ItemGroup>
@@ -28,6 +30,7 @@
     <None Include="Components/Aspire/Golden/*" CopyToOutputDirectory="PreserveNewest" Link="AspireGolden/%(Filename)%(Extension)" />
     <None Include="Modules/Workspace/Friends/Golden/*" CopyToOutputDirectory="PreserveNewest" Link="FriendsGolden/%(Filename)%(Extension)" />
     <None Include="Modules/Workspace/Authoring/StoredBuild/*" CopyToOutputDirectory="PreserveNewest" Link="StoredBuild/%(Filename)%(Extension)" />
+    <Content Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/IntoChat.OS/IntoChat.OS.csproj" />
@@ -47,7 +50,6 @@
     <ProjectReference Include="../../src/Components/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />
     <ProjectReference Include="../../src/Components/ComputeFabric/IntoChat.ComputeFabric.csproj" />
     <ProjectReference Include="../../src/Components/Mesh/IntoChat.Mesh.csproj" />
-    <ProjectReference Include="../../src/Components/SystemLifecycle/Contracts/IntoChat.SystemLifecycle.Contracts.csproj" />
     <ProjectReference Include="../../src/Components/SystemLifecycle/IntoChat.SystemLifecycle.csproj" />
     <ProjectReference Include="../../src/Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../../src/Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />

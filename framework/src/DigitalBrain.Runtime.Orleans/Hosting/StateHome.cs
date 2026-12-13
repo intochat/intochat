@@ -10,27 +10,45 @@ public sealed record StateHome
     /// <summary>The default folder name under the user folder of <see cref="RuntimeOptions.Default"/>.</summary>
     public const string DefaultDirectoryName = ".digitalbrain";
 
-    private StateHome(string path) => Path = path;
+    /// <summary>Special token indicating volatile RAM-only persistence with zero physical disk writes.</summary>
+    public const string AmnesicToken = ":amnesic:";
 
-    /// <summary>The Home folder.</summary>
+    /// <summary>Special token indicating in-memory persistence with zero physical disk writes.</summary>
+    public const string MemoryToken = ":memory:";
+
+    private StateHome(string path, bool isInMemory = false)
+    {
+        Path = path;
+        IsInMemory = isInMemory;
+    }
+
+    /// <summary>The Home folder (or empty string when <see cref="IsInMemory"/> is true).</summary>
     public string Path { get; }
 
-    /// <summary><c>&lt;Home&gt;/state</c>.</summary>
-    public string State => System.IO.Path.Combine(Path, "state");
+    /// <summary>True when configured with <c>:amnesic:</c> or <c>:memory:</c> so zero directories or files are created on disk.</summary>
+    public bool IsInMemory { get; }
 
-    /// <summary><c>&lt;Home&gt;/secrets</c>, owner-only.</summary>
-    public string Secrets => System.IO.Path.Combine(Path, "secrets");
+    /// <summary><c>&lt;Home&gt;/state</c> (empty when <see cref="IsInMemory"/> is true).</summary>
+    public string State => IsInMemory ? string.Empty : System.IO.Path.Combine(Path, "state");
 
-    /// <summary><c>&lt;Home&gt;/apps</c>.</summary>
-    public string Apps => System.IO.Path.Combine(Path, "apps");
+    /// <summary><c>&lt;Home&gt;/secrets</c>, owner-only (empty when <see cref="IsInMemory"/> is true).</summary>
+    public string Secrets => IsInMemory ? string.Empty : System.IO.Path.Combine(Path, "secrets");
 
-    /// <summary><c>&lt;Home&gt;/logs</c>.</summary>
-    public string Logs => System.IO.Path.Combine(Path, "logs");
+    /// <summary><c>&lt;Home&gt;/apps</c> (empty when <see cref="IsInMemory"/> is true).</summary>
+    public string Apps => IsInMemory ? string.Empty : System.IO.Path.Combine(Path, "apps");
 
-    /// <summary><c>&lt;Home&gt;/settings.json</c>.</summary>
-    public string SettingsFile => System.IO.Path.Combine(Path, "settings.json");
+    /// <summary><c>&lt;Home&gt;/logs</c> (empty when <see cref="IsInMemory"/> is true).</summary>
+    public string Logs => IsInMemory ? string.Empty : System.IO.Path.Combine(Path, "logs");
 
-    /// <summary>Resolves Home; a leading <c>~</c> expands to the user folder.</summary>
+    /// <summary><c>&lt;Home&gt;/settings.json</c> (empty when <see cref="IsInMemory"/> is true).</summary>
+    public string SettingsFile => IsInMemory ? string.Empty : System.IO.Path.Combine(Path, "settings.json");
+
+    /// <summary>True when <paramref name="configured"/> denotes volatile RAM-only state (<c>:amnesic:</c> or <c>:memory:</c>).</summary>
+    public static bool IsVolatileToken(string? configured)
+        => string.Equals(configured?.Trim(), AmnesicToken, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(configured?.Trim(), MemoryToken, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Resolves Home; a leading <c>~</c> expands to the user folder, and <c>:amnesic:</c> / <c>:memory:</c> resolve to an in-memory instance.</summary>
     /// <param name="configuration">The configuration holding the home key.</param>
     /// <param name="options">Names the home key and the default folder; null means <see cref="RuntimeOptions.Default"/>.</param>
     /// <exception cref="InvalidOperationException">The value is relative or names an existing file. Names the key only.</exception>
@@ -40,6 +58,10 @@ public sealed record StateHome
         var configured = configuration?[options.HomeKey];
         if (string.IsNullOrWhiteSpace(configured)) { return Default(options); }
         configured = configured.Trim();
+        if (IsVolatileToken(configured))
+        {
+            return new StateHome(string.Empty, isInMemory: true);
+        }
         if (configured == "~" || configured.StartsWith("~/", StringComparison.Ordinal) || configured.StartsWith("~\\", StringComparison.Ordinal))
         {
             configured = System.IO.Path.Combine(UserFolder(), configured.Length > 2 ? configured[2..] : string.Empty);
@@ -66,20 +88,31 @@ public sealed record StateHome
         return new(System.IO.Path.Combine(UserFolder(), options.DefaultHomeDirectoryName));
     }
 
-    /// <summary>Creates state, secrets, apps and logs; secrets is readable only by the current user.</summary>
+    /// <summary>Creates state, secrets, apps and logs unless <see cref="IsInMemory"/> is true; secrets is readable only by the current user.</summary>
     public StateHome EnsureCreated()
     {
+        if (IsInMemory)
+        {
+            return this;
+        }
         Directory.CreateDirectory(State);
         Directory.CreateDirectory(Apps);
         Directory.CreateDirectory(Logs);
         if (OperatingSystem.IsWindows())
         {
             var info = Directory.CreateDirectory(Secrets);
-            var security = new DirectorySecurity();
-            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-            security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl,
-                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-            info.SetAccessControl(security);
+            try
+            {
+                var security = new DirectorySecurity();
+                security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+                info.SetAccessControl(security);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException or UnauthorizedAccessException)
+            {
+                // Removable exFAT / FAT32 filesystems do not support NTFS discretionary ACLs; custody seals secrets cryptographically at rest.
+            }
         }
         else
         {

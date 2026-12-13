@@ -14,7 +14,8 @@ public sealed record KernelBootManifest(
     string PresenceTokenHash,
     int Port = 5080,
     bool AllowLanMobile = false,
-    string? SocketPath = null)
+    string? SocketPath = null,
+    string? PortablePassphrase = null)
 {
     public string BindUrl => AllowLanMobile ? $"http://0.0.0.0:{Port}" : $"http://127.0.0.1:{Port}";
     public string AuthPosture => AllowLanMobile ? "Paired" : "Open";
@@ -35,6 +36,35 @@ public sealed record KernelBootManifest(
         var json = File.ReadAllText(path);
         return JsonSerializer.Deserialize(json, KernelBootManifestJsonContext.Default.KernelBootManifest)
             ?? throw new InvalidDataException($"Invalid KernelBootManifest at '{path}'.");
+    }
+
+    public static KernelBootManifest ReadAndZeroize(string path)
+    {
+        var manifest = Read(path);
+        try
+        {
+            var info = new FileInfo(path);
+            if (info.Exists && info.Length > 0)
+            {
+                ZeroizeFileContents(path, (int)Math.Min(info.Length, 16_384));
+            }
+
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Could not zeroize boot manifest '{0}': {1}", path, ex.Message);
+        }
+
+        return manifest;
+    }
+
+    private static void ZeroizeFileContents(string path, int length)
+    {
+        var zeros = new byte[length];
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        fs.Write(zeros, 0, zeros.Length);
+        fs.Flush(flushToDisk: true);
     }
 }
 

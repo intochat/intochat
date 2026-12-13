@@ -22,6 +22,13 @@ public static class PresenceFile
 
         if (Usable(setting(HomeKey)) is { } home)
         {
+            var trimmed = home.Trim();
+            if (string.Equals(trimmed, ":amnesic:", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, ":memory:", StringComparison.OrdinalIgnoreCase))
+            {
+                return (null, false);
+            }
+
             return (Under(home), true);
         }
 

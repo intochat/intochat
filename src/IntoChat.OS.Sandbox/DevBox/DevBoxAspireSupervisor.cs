@@ -9,7 +9,7 @@ using IntoChat.OS.Modules.Apps.DevBox;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 
-namespace IntoChat.DevBox.Agent;
+namespace IntoChat.OS.Sandbox.DevBox;
 
 internal sealed class DevBoxAspireSupervisor(
     IEgress egress,

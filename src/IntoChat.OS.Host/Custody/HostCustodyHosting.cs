@@ -1,10 +1,13 @@
+using System.Security.Cryptography;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Custody.Ephemeral;
+using IntoChat.OS.Host.Custody.Portable;
 using IntoChat.OS.Host.Custody.Tpm2;
+using IntoChat.OS.Host.Strategies;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -13,6 +16,9 @@ namespace IntoChat.OS.Host.Custody;
 
 public static class HostCustodyHosting
 {
+    public const string PortablePassphraseConfigurationKey = "IntoChatOS:Custody:Passphrase";
+    public const string PortablePassphraseEnvironmentVariable = "INTOCHAT_PORTABLE_PASSPHRASE";
+
     public static IServiceCollection AddHostMasterKeyCustody(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -23,11 +29,16 @@ public static class HostCustodyHosting
             ?? configuration[IntoChatOSNames.CustodyConfigurationKey];
         var topology = configuration[IntoChatOSNames.TopologyKey];
         var isSovereign = IntoChatOSNames.IsSovereignTopology(topology);
+        var rawHome = configuration[IntoChatOSNames.HomeKey];
 
         MasterKeyCustodyKind? requestedKind = null;
         if (Enum.TryParse<MasterKeyCustodyKind>(custodyRaw, ignoreCase: true, out var parsedKind))
         {
             requestedKind = parsedKind;
+        }
+        else if (SovereignHome.IsAmnesicToken(rawHome))
+        {
+            requestedKind = MasterKeyCustodyKind.EphemeralRam;
         }
         else if (isSovereign && KernelCmdlineParser.TryParseMode(configuration[IntoChatOSNames.BootModeKey], out var bootMode))
         {
@@ -38,6 +49,13 @@ public static class HostCustodyHosting
                 SovereignBootMode.Ephemeral or SovereignBootMode.Installer => MasterKeyCustodyKind.EphemeralRam,
                 _ => null,
             };
+        }
+        else if (!string.IsNullOrWhiteSpace(rawHome)
+            && SovereignHome.IsPathOnRemovableDrive(rawHome)
+            && (!string.IsNullOrWhiteSpace(configuration[PortablePassphraseConfigurationKey])
+                || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(PortablePassphraseEnvironmentVariable))))
+        {
+            requestedKind = MasterKeyCustodyKind.PortableFido2;
         }
 
         if (requestedKind == MasterKeyCustodyKind.Tpm)
@@ -54,6 +72,12 @@ public static class HostCustodyHosting
                     : throw new InvalidOperationException("Linux TPM 2.0 Resource Manager (/dev/tpmrm0) is not available on this machine."));
             }
         }
+        else if (requestedKind == MasterKeyCustodyKind.PortableFido2)
+        {
+            services.RemoveAll<IMasterKeyCustody>();
+            services.TryAddSingleton(sp => EnrollOrUnlockPortableCustody(sp.GetService<IConfiguration>() ?? configuration, sp.GetService<IFido2HmacSecretProvider>()));
+            services.AddSingleton<IMasterKeyCustody>(static sp => sp.GetRequiredService<PortableFido2Argon2Custody>());
+        }
         else if (requestedKind == MasterKeyCustodyKind.EphemeralRam)
         {
             services.RemoveAll<IMasterKeyCustody>();
@@ -62,6 +86,55 @@ public static class HostCustodyHosting
         }
 
         return services;
+    }
+
+    public static PortableFido2Argon2Custody EnrollOrUnlockPortableCustody(
+        IConfiguration configuration,
+        IFido2HmacSecretProvider? fido2Provider = null,
+        PortableCustodyKdfParameters? kdfOverride = null,
+        bool enforceProductionFloor = true)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var home = SovereignHome.Resolve(configuration);
+        var passphrase = configuration[PortablePassphraseConfigurationKey]
+            ?? Environment.GetEnvironmentVariable(PortablePassphraseEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(passphrase))
+        {
+            throw new InvalidOperationException(
+                $"PortableFido2 custody requires a passphrase via '{PortablePassphraseConfigurationKey}' or '{PortablePassphraseEnvironmentVariable}'.");
+        }
+
+        var headerPath = home.PortableCustodyHeaderPath;
+        if (File.Exists(headerPath))
+        {
+            var json = File.ReadAllText(headerPath);
+            var header = PortableFido2Argon2Custody.DeserializeHeaderJson(json);
+            return PortableFido2Argon2Custody.Unlock(
+                header,
+                passphrase,
+                fido2Provider,
+                enforceProductionFloor: enforceProductionFloor);
+        }
+
+        var enrolled = PortableFido2Argon2Custody.EnrollNew(
+            passphrase,
+            kdfOverride,
+            fido2Provider,
+            enforceProductionFloor: enforceProductionFloor);
+        if (!home.IsInMemory)
+        {
+            var dir = Path.GetDirectoryName(headerPath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            var tmp = headerPath + ".tmp";
+            File.WriteAllText(tmp, enrolled.SerializeHeaderJson());
+            File.Move(tmp, headerPath, overwrite: true);
+        }
+
+        return enrolled;
     }
 
     public static MasterKeyCustodyKind ResolveCustodyKind(IMasterKeyCustody custody)

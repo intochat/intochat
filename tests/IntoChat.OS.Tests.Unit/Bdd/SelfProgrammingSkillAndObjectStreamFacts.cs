@@ -358,6 +358,9 @@ public sealed class SelfProgrammingSkillAndObjectStreamFacts
             .AddInMemoryCollection([new KeyValuePair<string, string?>(IntoChat.OS.Host.Configuration.IntoChatOSNames.HomeKey, ":memory:")])
             .Build();
         var services = new ServiceCollection();
+        services.AddSingleton<IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge>(
+            static _ => new IntoChat.OS.Sandbox.Roslyn.SandboxRoslynHost(
+                scriptCompiler: IntoChat.OS.Sandbox.Compiler.SandboxScriptCompiler.Shared));
         AIModule.ConfigureServices(services, config);
         AppsModule.ConfigureServices(services, config);
         GitHubModule.ConfigureServices(services, config);

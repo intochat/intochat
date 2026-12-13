@@ -71,13 +71,6 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
             // configuration names is passed through; without one the silo stops naming IntoChatOS:Cloud:KeyVault.
             brain.AddProjection(new CloudTopology(accountConnectionString, HostConfiguration.HostKey(builder.Configuration, IntoChatOSNames.CloudKeyVaultConfigurationKey)));
         }
-        else
-        {
-            // Local/local+cloud run with Azurite emulator enabled: keep the local topology (so /relate/, local disk and local
-            // checkout remain active) while projecting the Azurite storage account connection string for Azure Blob grain storage,
-            // Azure Queue streams, and Azure Table reminders.
-            brain.AddProjection(new LocalAzuriteStorage(accountConnectionString));
-        }
     }
 
     // Aspire's per-service AzureBlobStorageResource.ConnectionStringExpression includes ONLY BlobEndpoint; passing that single
@@ -106,12 +99,6 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
     {
         public override void Apply<TResource>(IResourceBuilder<TResource> builder)
             => builder.WithEnvironment(ModuleConfiguration.EnvironmentName(GrainStateContainerKey), container);
-    }
-
-    private sealed class LocalAzuriteStorage(ReferenceExpression accountConnectionString) : IntoChatOSModuleProjection
-    {
-        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
-            => builder.WithEnvironment(ModuleConfiguration.EnvironmentName(IntoChatOSNames.CloudStorageConfigurationKey), accountConnectionString);
     }
 
     private sealed class CloudTopology(ReferenceExpression accountConnectionString, string? keyVault) : IntoChatOSModuleProjection

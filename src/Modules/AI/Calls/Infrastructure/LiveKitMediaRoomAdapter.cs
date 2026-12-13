@@ -20,8 +20,9 @@ public sealed class LiveKitOptions
     public const string DefaultDevKey = "devkey";
     public const string DefaultDevSecret = "secret";
 
-    // Defaults match `livekit/livekit-server --dev` in Aspire AppHost (loopback dev only).
-    public string ServerUrl { get; set; } = "ws://localhost:7880";
+    // Empty by default so zero-Docker Local, Portable USB, and Sovereign OS runs never probe a non-existent container;
+    // Aspire AppHost LiveKitResource.WithReference or Cloud configuration explicitly sets LiveKit:ServerUrl when an SFU is active.
+    public string ServerUrl { get; set; } = string.Empty;
     public string? InternalUrl { get; set; }
     public string ApiKey { get; set; } = DefaultDevKey;
     public string ApiSecret { get; set; } = DefaultDevSecret;

@@ -438,7 +438,8 @@ public sealed class OsTwinSteps
             os.Register(typeof(AppsModule).Assembly);
             os.Register(typeof(AIModule).Assembly);
             os.Register(typeof(GitHubModule).Assembly);
-            os.Register(typeof(OsTwinSteps).Assembly);
+            os.Register<FakeInfraNeuron>();
+            os.Register<IntoChat.OS.Tests.Support.Fakes.Linear.FakeLinearCatalog>();
             var scope = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
             _context.TrackDisposable(scope);
         });

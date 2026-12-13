@@ -72,7 +72,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddLogging();
         var homeRoot = configuration[IntoChatOSNames.HomeKey];
-        var vectorRoot = string.Equals(homeRoot, ":memory:", StringComparison.OrdinalIgnoreCase)
+        var vectorRoot = IntoChat.OS.Host.Strategies.SovereignHome.IsAmnesicToken(homeRoot)
             ? null
             : Path.Combine(
                 homeRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"),
@@ -144,6 +144,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
             sp.GetService<TimeProvider>()));
         services.TryAddSingleton<ICallRoomRepository, NeuronCallRoomRepository>();
         services.TryAddSingleton<LiveKitMediaRoomAdapter>();
+        services.TryAddSingleton<MeshDirectCallSignalBroker>();
         services.TryAddSingleton<ICallTransport>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
         services.TryAddSingleton<IMediaRoomPort>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
         services.TryAddSingleton<InoLiveKitSessionHost>();
@@ -157,6 +158,9 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.AddHealthChecks().AddCheck<LiveKitHealthCheck>("livekit", tags: ["ready"]);
         services.TryAddSingleton<Conversations.IConversationMigrationService, Conversations.ConversationMigrationService>();
         services.TryAddSingleton<IntoChat.OS.Modules.Flutter.Conversations.IConversationTurnRouter, Conversations.DirectConversationTurnRouter>();
+        services.TryAddSingleton<Resonance.SandboxedRuleExpressionEvaluator>();
+        services.TryAddSingleton<DigitalBrain.Hosting.IRuleExpressionEvaluator>(static sp => sp.GetRequiredService<Resonance.SandboxedRuleExpressionEvaluator>());
+        services.TryAddSingleton<Resonance.BrainResonanceCoordinator>();
     }
 
     // The calling brain's model list for the shell's model picker; never endpoints or secrets. The
@@ -167,6 +171,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         endpoints.MapGet("/ai/models", async (HttpContext http, INeuronProxies brain) => Results.Ok(await brain.Get<IModelCatalog>(
             CatalogKey(StampedCaller(http))).List()));
         endpoints.MapCallsEndpoints();
+        MeshDirectCallSignalBroker.MapEndpoints(endpoints);
         endpoints.MapPost("/ai/transcriptions", async http =>
         {
             var result = await TranscribeAsync(

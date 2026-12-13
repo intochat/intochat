@@ -95,4 +95,62 @@ public sealed class SovereignSecurityRatchetFacts
             }
         }
     }
+
+    private static readonly HashSet<string> AllowedModulePlatformAdapterFiles = new(StringComparer.Ordinal)
+    {
+        "src/Modules/AI/Contracts/Devices/Routing/IConnectedComputeRouter.cs",
+        "src/Modules/AI/Devices/DevicesModule.cs",
+        "src/Modules/AI/Devices/DevicesOptions.cs",
+        "src/Modules/AI/Devices/Link/DeviceCredentials.cs",
+        "src/Modules/AI/Devices/Link/LocalPcResourceExecutor.cs",
+        "src/Modules/AI/Devices/Runtimes/LlamaCpp/LlamaCppModels.cs",
+        "src/Modules/AI/Devices/Runtimes/LlamaCpp/LlamaCppRuntime.cs",
+        "src/Modules/Identity/Accounts/AccountSession.cs",
+        "src/Modules/Identity/Accounts/PresenceProofValidator.cs",
+        "src/Modules/Infrastructure/Storage/ConfinedDiskCoordinator.cs",
+        "src/Modules/Infrastructure/Storage/ConfinedDiskStorage.cs",
+        "src/Modules/Infrastructure/Storage/ConfinedRemovableMediaMounter.cs",
+        "src/Modules/Infrastructure/Storage/LocalDiskNeuron.cs",
+        "src/Modules/Infrastructure/Storage/LocalVolumes.cs",
+        "src/Modules/Infrastructure/Windows/LocalWindowsDeviceBootstrap.cs",
+        "src/Modules/Infrastructure/Windows/WindowsEndpoints.cs",
+        "src/Modules/Infrastructure/Windows/WindowsNeuron.cs",
+        "src/Modules/Plugins/GitHub/WorkTree/GitCommandRunner.cs",
+        "src/Modules/Plugins/GitHub/WorkTree/SandboxVolumeHost.cs",
+        "src/Modules/Plugins/GitHub/WorkTree/WorkTreeGitInspector.cs",
+        "src/Modules/Plugins/Webhooks/CloudflaredBinary.cs",
+        "src/Modules/Workspace/DevBox/DevBoxWorkspaceCore.cs",
+    };
+
+    [Fact]
+    public void DomainModulesDoNotIntroduceNewOperatingSystemBranchesAndCorePortsResideInFrameworkAndHost()
+    {
+        Assert.Equal("DigitalBrain", typeof(DigitalBrain.State.IBrainStateStore).Assembly.GetName().Name);
+        Assert.Equal("DigitalBrain", typeof(DigitalBrain.State.IBrainGraphStore).Assembly.GetName().Name);
+        Assert.Equal("DigitalBrain", typeof(DigitalBrain.State.IBrainVectorStore).Assembly.GetName().Name);
+        Assert.Equal("DigitalBrain", typeof(DigitalBrain.State.IBrainCasStore).Assembly.GetName().Name);
+        Assert.Equal("DigitalBrain", typeof(DigitalBrain.Hosting.IDigitalBrainBuilder).Assembly.GetName().Name);
+        Assert.Equal("IntoChat.OS.Host", typeof(IntoChat.OS.Host.Strategies.EnvironmentProfile).Assembly.GetName().Name);
+
+        var offenders = new List<string>();
+        foreach (var file in Repository.SourceFiles(Repository.ModulesRoot, "*.cs"))
+        {
+            var rel = Repository.Relative(file);
+            var text = File.ReadAllText(file);
+            var hasOsBranch = text.Contains("OperatingSystem.IsWindows(", StringComparison.Ordinal)
+                || text.Contains("OperatingSystem.IsLinux(", StringComparison.Ordinal)
+                || text.Contains("OperatingSystem.IsMacOS(", StringComparison.Ordinal)
+                || text.Contains("OperatingSystem.IsAndroid(", StringComparison.Ordinal)
+                || text.Contains("OperatingSystem.IsIOS(", StringComparison.Ordinal);
+            if (hasOsBranch && !AllowedModulePlatformAdapterFiles.Contains(rel))
+            {
+                offenders.Add(rel);
+            }
+        }
+
+        Assert.True(
+            offenders.Count == 0,
+            "New OperatingSystem.Is* branch introduced inside src/Modules (use IntoChat.OS.Host.Strategies ports instead):\n"
+            + string.Join('\n', offenders));
+    }
 }

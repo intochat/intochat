@@ -3,7 +3,7 @@ using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Modules.Workspace.DevBox;
 
-namespace IntoChat.DevBox.Agent;
+namespace IntoChat.OS.Sandbox.DevBox;
 
 internal sealed class DevBoxWorkspaceEngine(
     IDevBoxRoslynEngine roslynEngine,

@@ -37,7 +37,7 @@ public sealed class MachineKeyConfigurationSource : IConfigurationSource
     public IMachineKeyProtector Protector { get; }
 
     /// <summary>The key file.</summary>
-    public string KeyFile => Path.Combine(Home.Secrets, FileName);
+    public string KeyFile => Home.IsInMemory ? string.Empty : Path.Combine(Home.Secrets, FileName);
 
     /// <inheritdoc />
     public IConfigurationProvider Build(IConfigurationBuilder builder) => new KeySource(this);
@@ -47,6 +47,10 @@ public sealed class MachineKeyConfigurationSource : IConfigurationSource
     public string? ResolveKey()
     {
         if (!string.IsNullOrWhiteSpace(Existing?[Options.MasterKeyKey])) { return null; }
+        if (Home.IsInMemory)
+        {
+            return Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(MachineKeyFile.KeyLength));
+        }
         try
         {
             return MachineKeyFile.LoadOrMint(KeyFile, Home.State, Protector, () => Home.EnsureCreated());

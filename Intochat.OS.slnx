@@ -37,9 +37,7 @@
   <Project Path="src/Components/ComputeFabric/IntoChat.ComputeFabric.csproj" />
   <Project Path="src/Components/Mesh/Contracts/IntoChat.Mesh.Contracts.csproj" />
   <Project Path="src/Components/Mesh/IntoChat.Mesh.csproj" />
-  <Project Path="src/Components/SystemLifecycle/Contracts/IntoChat.SystemLifecycle.Contracts.csproj" />
   <Project Path="src/Components/SystemLifecycle/IntoChat.SystemLifecycle.csproj" />
-  <Project Path="src/IntoChat.DevBox.Agent/IntoChat.DevBox.Agent.csproj" />
   <Project Path="src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
   <Project Path="src/IntoChat.OS.Apps/IntoChat.OS.Apps.csproj" />
   <Project Path="src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
@@ -48,7 +46,6 @@
   <Project Path="src/IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
   <Project Path="src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
   <Project Path="src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
-  <Project Path="src/IntoChat.OS.ServiceDefaults/IntoChat.OS.ServiceDefaults.csproj" />
   <Project Path="src/IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
   <Project Path="src/IntoChat.OS/IntoChat.OS.csproj" />
   <Project Path="src/Modules/AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
@@ -65,7 +62,6 @@
   <Project Path="src/Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
   <Project Path="src/Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
   <Project Path="tests/IntoChat.OS.Architecture.Tests.Unit/IntoChat.OS.Architecture.Tests.Unit.csproj" />
-  <Project Path="tests/IntoChat.OS.Bdd.Tests.Unit/IntoChat.OS.Bdd.Tests.Unit.csproj" />
   <Project Path="tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj" />
   <Project Path="tests/IntoChat.OS.Tests.E2E/IntoChat.OS.Tests.E2E.csproj" />
   <Project Path="tests/IntoChat.OS.Tests.Integration/IntoChat.OS.Tests.Integration.csproj" />

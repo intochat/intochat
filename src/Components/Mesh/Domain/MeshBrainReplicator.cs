@@ -17,14 +17,20 @@ public sealed class MeshBrainReplicator
     private readonly MeshPeerClient _client;
     private readonly TimeProvider _clock;
     private readonly int _chunkSizeBytes;
+    private readonly bool _useFastCdc;
 
-    public MeshBrainReplicator(MeshPeerClient client, TimeProvider? clock = null, int chunkSizeBytes = DefaultChunkSizeBytes)
+    public MeshBrainReplicator(
+        MeshPeerClient client,
+        TimeProvider? clock = null,
+        int chunkSizeBytes = DefaultChunkSizeBytes,
+        bool useFastCdc = true)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(chunkSizeBytes, 0);
         _client = client;
         _clock = clock ?? TimeProvider.System;
         _chunkSizeBytes = chunkSizeBytes;
+        _useFastCdc = useFastCdc;
     }
 
     public async Task<MeshReplicationReceipt> ReplicateAsync(
@@ -44,18 +50,40 @@ public sealed class MeshBrainReplicator
         ArgumentNullException.ThrowIfNull(grant);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sequence);
 
-        var chunks = ChunkCount(plaintextSnapshot.Length, _chunkSizeBytes);
-        var orderedCids = new List<ShardCid>(chunks);
+        IReadOnlyList<(int Offset, int Length)> ranges;
+        if (_useFastCdc && plaintextSnapshot.Length > 0)
+        {
+            var avg = Math.Clamp(_chunkSizeBytes, 1024, FastCdcChunker.DefaultMaxSize);
+            var min = Math.Max(256, avg / 4);
+            var max = Math.Max(avg, avg * 4);
+            ranges = FastCdcChunker.Chunk(plaintextSnapshot.Span, min, avg, max);
+        }
+        else
+        {
+            var count = ChunkCount(plaintextSnapshot.Length, _chunkSizeBytes);
+            var fixedRanges = new List<(int, int)>(count);
+            for (var i = 0; i < count; i++)
+            {
+                var off = i * _chunkSizeBytes;
+                var len = Math.Min(_chunkSizeBytes, plaintextSnapshot.Length - off);
+                fixedRanges.Add((off, len));
+            }
+
+            ranges = fixedRanges;
+        }
+
+        var orderedCids = new List<ShardCid>(ranges.Count);
         long totalCiphertextBytes = 0;
         var uploadedCount = 0;
 
-        for (var i = 0; i < chunks; i++)
+        for (var i = 0; i < ranges.Count; i++)
         {
-            var offset = i * _chunkSizeBytes;
-            var length = Math.Min(_chunkSizeBytes, plaintextSnapshot.Length - offset);
+            var (offset, length) = ranges[i];
             var slice = plaintextSnapshot.Slice(offset, length);
 
-            var (cid, ciphertext) = ZeroKnowledgeShardSealer.SealShard(ownerMasterKey.Span, brainId, i, slice.Span);
+            var (cid, ciphertext) = _useFastCdc
+                ? FastCdcMerkleSyncEngine.SealChunkEnvelope(ownerMasterKey.Span, brainId.Value, slice.Span)
+                : ZeroKnowledgeShardSealer.SealShard(ownerMasterKey.Span, brainId, i, slice.Span);
             orderedCids.Add(cid);
             totalCiphertextBytes += ciphertext.Length;
 
@@ -105,7 +133,23 @@ public sealed class MeshBrainReplicator
             var ciphertext = await _client.GetShardAsync(peerEndpointUri, grant, cid, ct).ConfigureAwait(false)
                 ?? throw new KeyNotFoundException($"Missing encrypted shard '{cid}' at index {i} on peer '{peerEndpointUri}'.");
 
-            var plaintext = ZeroKnowledgeShardSealer.OpenShard(ownerMasterKey.Span, brainId, i, cid, ciphertext);
+            byte[] plaintext;
+            if (_useFastCdc)
+            {
+                try
+                {
+                    plaintext = FastCdcMerkleSyncEngine.OpenChunkEnvelope(ownerMasterKey.Span, brainId.Value, cid, ciphertext);
+                }
+                catch (CryptographicException)
+                {
+                    plaintext = ZeroKnowledgeShardSealer.OpenShard(ownerMasterKey.Span, brainId, i, cid, ciphertext);
+                }
+            }
+            else
+            {
+                plaintext = ZeroKnowledgeShardSealer.OpenShard(ownerMasterKey.Span, brainId, i, cid, ciphertext);
+            }
+
             output.Write(plaintext, 0, plaintext.Length);
         }
 
