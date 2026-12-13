@@ -47,6 +47,13 @@ public static class DevBoxTunnelProtocol
 [JsonSerializable(typeof(AspireSpanErrored))]
 [JsonSerializable(typeof(DevBoxAgentRequest))]
 [JsonSerializable(typeof(DevBoxAgentResponse))]
+[JsonSerializable(typeof(InoWorktreeSession))]
+[JsonSerializable(typeof(InoWorktreeSession[]))]
+[JsonSerializable(typeof(InoDartDiagnostic))]
+[JsonSerializable(typeof(InoDartDiagnostic[]))]
+[JsonSerializable(typeof(InoDartOutlineItem))]
+[JsonSerializable(typeof(InoDartOutlineItem[]))]
+[JsonSerializable(typeof(InoWorktreeCommitResult))]
 public sealed partial class DevBoxJson : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
@@ -86,6 +93,13 @@ public sealed partial class DevBoxJson : JsonSerializerContext;
 [JsonSerializable(typeof(AspireSpanErrored))]
 [JsonSerializable(typeof(DevBoxAgentRequest))]
 [JsonSerializable(typeof(DevBoxAgentResponse))]
+[JsonSerializable(typeof(InoWorktreeSession))]
+[JsonSerializable(typeof(InoWorktreeSession[]))]
+[JsonSerializable(typeof(InoDartDiagnostic))]
+[JsonSerializable(typeof(InoDartDiagnostic[]))]
+[JsonSerializable(typeof(InoDartOutlineItem))]
+[JsonSerializable(typeof(InoDartOutlineItem[]))]
+[JsonSerializable(typeof(InoWorktreeCommitResult))]
 public sealed partial class DevBoxWireJson : JsonSerializerContext;
 
 [GenerateSerializer, Alias("devbox.wire.request")]

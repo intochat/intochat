@@ -80,10 +80,28 @@ public sealed record SystemOneGateDecision(
     string? GroundedReplyText,
     IReadOnlyList<PlannedRuleCapabilityWire> PlannedCalls,
     double ElapsedMilliseconds,
-    ResonanceWaveResult Wave);
+    ResonanceWaveResult Wave,
+    string? ResonantPlaybookBlock = null,
+    string[]? PreferredToolHints = null);
+
+/// <summary>
+/// Learned or seeded high-cohesion engineering/design playbook stored in Graph B &amp; <see cref="IBrainVectorStore"/>
+/// so creative multi-step turns (build-break diagnosis, FigCraft UI redesign, module refactoring) inject exact architectural
+/// laws, target files, and ordered tool recipes in &lt; 10 ms on Turn 1.
+/// </summary>
+public sealed record EngineeringPlaybook(
+    string PlaybookId,
+    string Title,
+    string[] TriggerConcepts,
+    string[] OrderedToolRecipe,
+    string[] TargetFilesAndArtifacts,
+    string[] StandingConstraints,
+    float QualityScore = 1.0f);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ConsciousnessDagCommit))]
+[JsonSerializable(typeof(EngineeringPlaybook))]
+[JsonSerializable(typeof(EngineeringPlaybook[]))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
@@ -96,7 +114,7 @@ internal sealed partial class ResonanceCheckpointJsonContext : JsonSerializerCon
 /// </summary>
 public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandboxBridge = null) : IRuleExpressionEvaluator
 {
-    public const int MaxAllowedLines = 15;
+    public const int MaxAllowedLines = 30;
 
     private static readonly string[] ForbiddenTokens =
     [
@@ -272,6 +290,37 @@ public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandb
     {
         // Used only in isolated unit tests when no out-of-process IntoChat.OS.Sandbox bridge is wired
         var sha = ComputeSourceSha256(rule.CSharpExpressionSource);
+        if (bindings.TryGetValue("anchors", out var anchorCsv) && !string.IsNullOrWhiteSpace(anchorCsv))
+        {
+            var anchors = anchorCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (anchors.Length > 0 && !anchors.Any(a => utterance.Contains(a, StringComparison.OrdinalIgnoreCase)))
+            {
+                return new EvaluateRuleWireResponse(true, Abstained: true, sha, null, null, [], 4, 0, []);
+            }
+        }
+
+        if (bindings.TryGetValue("__synthesized_step_count", out var rawStepCount)
+            && int.TryParse(rawStepCount, NumberStyles.Integer, CultureInfo.InvariantCulture, out var stepCount)
+            && stepCount >= 2)
+        {
+            var replyTemplate = bindings.GetValueOrDefault("__synthesized_reply_template", "Completed workflow.");
+            if (!TryBindMultiStepTemplates(utterance, bindings, stepCount, replyTemplate, out var plannedSteps, out var boundMultiReply))
+            {
+                return new EvaluateRuleWireResponse(true, Abstained: true, sha, null, null, [], 5, 0, []);
+            }
+
+            return new EvaluateRuleWireResponse(
+                true,
+                Abstained: false,
+                sha,
+                JsonSerializer.Serialize(boundMultiReply, ResonanceCheckpointJsonContext.Default.String),
+                boundMultiReply,
+                plannedSteps,
+                10,
+                0,
+                []);
+        }
+
         if (bindings.TryGetValue("__synthesized_tool", out var toolName))
         {
             var argsTemplate = bindings.GetValueOrDefault("__synthesized_args_template", "{}");
@@ -288,6 +337,70 @@ public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandb
         }
 
         return new EvaluateRuleWireResponse(true, Abstained: false, sha, $"\"{sha}\"", sha, [], 5, 0, []);
+    }
+
+    private static bool TryBindMultiStepTemplates(
+        string utterance,
+        IReadOnlyDictionary<string, string> bindings,
+        int stepCount,
+        string replyTemplate,
+        out PlannedRuleCapabilityWire[] planned,
+        out string boundReply)
+    {
+        planned = [];
+        boundReply = replyTemplate;
+        var slotValues = new Dictionary<int, string>();
+        var slotCount = int.TryParse(bindings.GetValueOrDefault("__slot_count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var sc) ? sc : 0;
+
+        for (var s = 0; s < slotCount; s++)
+        {
+            string? extracted = null;
+            if (bindings.TryGetValue($"__slot_{s}_regex", out var pattern) && !string.IsNullOrWhiteSpace(pattern))
+            {
+                var m = Regex.Match(utterance, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                if (m.Success && m.Groups["val"].Success)
+                {
+                    extracted = m.Groups["val"].Value.Trim(' ', '.', ',', '!', '?', '"', '\'');
+                }
+            }
+
+            if (extracted is null && bindings.TryGetValue($"__slot_{s}_candidates", out var candCsv) && !string.IsNullOrWhiteSpace(candCsv))
+            {
+                foreach (var candidate in candCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (utterance.Contains(candidate, StringComparison.OrdinalIgnoreCase))
+                    {
+                        extracted = ExtractExactCaseToken(utterance, candidate);
+                        break;
+                    }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(extracted))
+            {
+                return false;
+            }
+
+            slotValues[s] = extracted;
+            boundReply = boundReply.Replace($"{{SLOT_{s}}}", extracted, StringComparison.Ordinal);
+        }
+
+        var list = new PlannedRuleCapabilityWire[stepCount];
+        for (var step = 0; step < stepCount; step++)
+        {
+            var tool = bindings.GetValueOrDefault($"__step_{step}_tool", string.Empty);
+            var tpl = bindings.GetValueOrDefault($"__step_{step}_args", "{}");
+            foreach (var (sIdx, val) in slotValues)
+            {
+                var escaped = val.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+                tpl = tpl.Replace($"{{SLOT_{sIdx}}}", escaped, StringComparison.Ordinal);
+            }
+
+            list[step] = new PlannedRuleCapabilityWire(tool, tpl);
+        }
+
+        planned = list;
+        return true;
     }
 
     internal static bool TryBindTemplateSlots(
@@ -409,6 +522,197 @@ public sealed class BrainResonanceCoordinator
     public ResonanceVizDelta? GetLatestVizDelta(BrainId brain)
         => _latestDeltas.GetValueOrDefault(NormalizeBrainId(brain));
 
+    public IReadOnlyList<EngineeringPlaybook> GetRegisteredPlaybooks(BrainId brain)
+        => [.. ContextFor(brain).PlaybooksById.Values.OrderByDescending(static p => p.QualityScore)];
+
+    /// <summary>
+    /// Registers or upgrades an <see cref="EngineeringPlaybook"/> inside Graph B (<c>playbook:{id}</c> wired to concept &amp; tool synapses),
+    /// <see cref="IBrainVectorStore"/>, and <see cref="IBrainGraphStore"/> so open-ended coding/design queries immediately wake its
+    /// tool recipe, target files, and architectural invariants on Turn 1.
+    /// </summary>
+    public async ValueTask RegisterEngineeringPlaybookAsync(
+        BrainId brain,
+        EngineeringPlaybook playbook,
+        float[]? embedding = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(playbook);
+        ArgumentException.ThrowIfNullOrWhiteSpace(playbook.PlaybookId);
+
+        await EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
+        var ctx = ContextFor(brain);
+        var nodeId = playbook.PlaybookId.StartsWith("playbook:", StringComparison.Ordinal)
+            ? playbook.PlaybookId
+            : $"playbook:{playbook.PlaybookId}";
+        var normalized = playbook with { PlaybookId = nodeId };
+
+        if (ctx.PlaybooksById.TryGetValue(nodeId, out var existing) && existing.QualityScore > normalized.QualityScore)
+        {
+            return;
+        }
+
+        ctx.PlaybooksById[nodeId] = normalized;
+        var conceptNodes = normalized.TriggerConcepts
+            .Where(static c => !string.IsNullOrWhiteSpace(c))
+            .Select(static c => c.StartsWith("concept:", StringComparison.Ordinal) ? c : $"concept:{c.Trim().ToLowerInvariant()}")
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        var toolNodes = normalized.OrderedToolRecipe
+            .Where(static t => !string.IsNullOrWhiteSpace(t))
+            .Select(static t => $"tool:{t.Trim()}")
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        lock (ctx.Arena)
+        {
+            foreach (var c in conceptNodes)
+            {
+                ctx.Arena.UpsertSynapse(c, nodeId, Math.Clamp(0.68f * normalized.QualityScore, 0.25f, 0.96f), bidirectional: true);
+            }
+
+            foreach (var t in toolNodes)
+            {
+                ctx.Arena.UpsertSynapse(nodeId, t, 0.72f, bidirectional: false);
+            }
+        }
+
+        var summaryBody = $"[EngineeringPlaybook] {normalized.Title} | Triggers: {string.Join(", ", normalized.TriggerConcepts)} | Tools: {string.Join(" -> ", normalized.OrderedToolRecipe)} | Files: {string.Join(", ", normalized.TargetFilesAndArtifacts)} | Laws: {string.Join("; ", normalized.StandingConstraints)}";
+        var vec = embedding is { Length: > 0 }
+            ? (embedding.Length == _aligner.TargetDimensions ? embedding : _aligner.Project(null, embedding))
+            : HybridMemoryEmbedder.LocalDeterministicEmbed(summaryBody);
+        var nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
+
+        if (_vectorStore is not null && vec.Length > 0)
+        {
+            var serializedPlaybook = JsonSerializer.Serialize(normalized, ResonanceCheckpointJsonContext.Default.EngineeringPlaybook);
+            await _vectorStore.UpsertBatchAsync(
+                brain,
+                "gi_playbooks",
+                [
+                    new VectorCompassEntry(
+                        nodeId,
+                        "engineering_playbook",
+                        normalized.Title,
+                        summaryBody,
+                        vec,
+                        nowMs,
+                        new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["playbookJson"] = serializedPlaybook,
+                        }),
+                ],
+                ct).ConfigureAwait(false);
+        }
+
+        if (_graphStore is not null)
+        {
+            var serializedPlaybook = JsonSerializer.Serialize(normalized, ResonanceCheckpointJsonContext.Default.EngineeringPlaybook);
+            var edges = conceptNodes
+                .Select(c => new GraphEdgeRecord(c, nodeId, "TRIGGERS_PLAYBOOK", 0.75f, nowMs))
+                .Concat(toolNodes.Select(t => new GraphEdgeRecord(nodeId, t, "RECOMMENDS_TOOL", 0.78f, nowMs)))
+                .ToArray();
+            await _graphStore.UpsertGraphBatchAsync(
+                brain,
+                [
+                    new GraphNodeRecord(
+                        nodeId,
+                        ["EngineeringPlaybook", "Skill"],
+                        new Dictionary<string, object?>
+                        {
+                            ["title"] = normalized.Title,
+                            ["playbookJson"] = serializedPlaybook,
+                            ["quality"] = normalized.QualityScore,
+                        }),
+                ],
+                edges,
+                ct).ConfigureAwait(false);
+        }
+    }
+
+    private static (string? Block, string[]? PreferredTools) ResolveResonantPlaybookContext(
+        BrainCognitiveContext ctx,
+        ResonanceWaveResult wave,
+        string utterance)
+    {
+        if (ctx.PlaybooksById.IsEmpty)
+        {
+            return (null, null);
+        }
+
+        var activeMap = wave.ActiveNodes.ToDictionary(static n => n.NodeId, static n => n.Activation, StringComparer.Ordinal);
+        var keywords = ExtractKeywords(utterance).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var scored = new List<(EngineeringPlaybook Playbook, float Score)>();
+
+        foreach (var pb in ctx.PlaybooksById.Values)
+        {
+            activeMap.TryGetValue(pb.PlaybookId, out var directAct);
+            var conceptMatches = 0;
+            foreach (var trig in pb.TriggerConcepts)
+            {
+                var clean = trig.StartsWith("concept:", StringComparison.Ordinal) ? trig["concept:".Length..] : trig;
+                if (keywords.Contains(clean) || utterance.Contains(clean, StringComparison.OrdinalIgnoreCase))
+                {
+                    conceptMatches++;
+                }
+                else if (activeMap.TryGetValue($"concept:{clean.ToLowerInvariant()}", out var cAct) && cAct >= 0.25f)
+                {
+                    conceptMatches++;
+                }
+            }
+
+            if (directAct < 0.18f && conceptMatches == 0)
+            {
+                continue;
+            }
+
+            var totalScore = (directAct * 0.65f + MathF.Min(1.0f, conceptMatches * 0.30f)) * Math.Clamp(pb.QualityScore, 0.5f, 1.5f);
+            if (totalScore >= 0.28f)
+            {
+                scored.Add((pb, totalScore));
+            }
+        }
+
+        if (scored.Count == 0)
+        {
+            return (null, null);
+        }
+
+        var top = scored.OrderByDescending(static s => s.Score).Take(2).ToArray();
+        var sb = new StringBuilder();
+        sb.AppendLine("Graph B Resonant Engineering & Design Playbooks (woken in <10ms from GI memory):");
+        var preferredTools = new List<string>();
+
+        foreach (var (pb, score) in top)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"- [{pb.Title}] (resonance={score:F2}): ");
+            if (pb.OrderedToolRecipe.Length > 0)
+            {
+                sb.Append("Tool recipe: ").Append(string.Join(" -> ", pb.OrderedToolRecipe)).Append(". ");
+                foreach (var t in pb.OrderedToolRecipe)
+                {
+                    if (!preferredTools.Contains(t, StringComparer.Ordinal))
+                    {
+                        preferredTools.Add(t);
+                    }
+                }
+            }
+
+            if (pb.TargetFilesAndArtifacts.Length > 0)
+            {
+                sb.Append("Key files/artifacts: ").Append(string.Join(", ", pb.TargetFilesAndArtifacts)).Append(". ");
+            }
+
+            if (pb.StandingConstraints.Length > 0)
+            {
+                sb.Append("Mandatory invariants: ").Append(string.Join(" | ", pb.StandingConstraints));
+            }
+
+            sb.AppendLine();
+        }
+
+        return (sb.ToString().TrimEnd(), preferredTools.Count > 0 ? [.. preferredTools] : null);
+    }
+
     /// <summary>Ensures Graph B is hydrated once per brain from <c>graphb.csr</c> (warm boot &lt; 150 ms) or <c>RelateDB</c> (cold boot).</summary>
     public async ValueTask EnsureHydratedAsync(BrainId brain, CancellationToken ct = default)
     {
@@ -451,6 +755,39 @@ public sealed class BrainResonanceCoordinator
                 }
             }
 
+            if (_vectorStore is not null)
+            {
+                try
+                {
+                    var storedPlaybooks = await _vectorStore.SearchTopKAsync(
+                        brain,
+                        collection: "gi_playbooks",
+                        queryVector: ReadOnlyMemory<float>.Empty,
+                        lexicalQuery: null,
+                        filter: null,
+                        topK: 128,
+                        ct).ConfigureAwait(false);
+                    foreach (var hit in storedPlaybooks)
+                    {
+                        if (hit.Metadata is not null
+                            && hit.Metadata.TryGetValue("playbookJson", out var pbJson)
+                            && !string.IsNullOrWhiteSpace(pbJson))
+                        {
+                            var parsedPb = JsonSerializer.Deserialize(pbJson, ResonanceCheckpointJsonContext.Default.EngineeringPlaybook);
+                            if (parsedPb is not null)
+                            {
+                                ctx.PlaybooksById[parsedPb.PlaybookId] = parsedPb;
+                            }
+                        }
+                    }
+                }
+                catch (JsonException)
+                {
+                    // Ignore malformed legacy playbook metadata during hydration; fresh playbooks overwrite cleanly.
+                    Interlocked.Exchange(ref ctx.Hydrated, ctx.Hydrated);
+                }
+            }
+
             Volatile.Write(ref ctx.Hydrated, 1);
         }
         finally
@@ -477,7 +814,7 @@ public sealed class BrainResonanceCoordinator
         await EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
         var ctx = ContextFor(brain);
         var arena = ctx.Arena;
-        var centroid = ResonanceArena.ComputeParallelCentroid(compassEmbeddings, targetDimensions: 0, aligner: null);
+        var centroid = ResonanceArena.ComputeParallelCentroid(compassEmbeddings, targetDimensions: 0, aligner: _aligner);
         var seeds = new List<(string NodeId, float Activation)>();
 
         if (_vectorStore is not null && (centroid.Length > 0 || !string.IsNullOrWhiteSpace(lexicalQuery)))
@@ -599,8 +936,9 @@ public sealed class BrainResonanceCoordinator
 
         if (candidates.Count == 0)
         {
+            var (pbBlock, pbTools) = ResolveResonantPlaybookContext(ctx, wave, utterance);
             sw.Stop();
-            return new SystemOneGateDecision(false, null, null, 0f, 0f, 0f, null, [], sw.Elapsed.TotalMilliseconds, wave);
+            return new SystemOneGateDecision(false, null, null, 0f, 0f, 0f, null, [], sw.Elapsed.TotalMilliseconds, wave, pbBlock, pbTools);
         }
 
         var ordered = candidates.OrderByDescending(static c => c.Activation * (0.5f + c.Cohesion)).ToArray();
@@ -610,8 +948,9 @@ public sealed class BrainResonanceCoordinator
 
         if (winCohesion < DefaultGateMinCohesion || (ordered.Length > 1 && margin < DefaultGateRunnerUpMargin))
         {
+            var (pbBlock, pbTools) = ResolveResonantPlaybookContext(ctx, wave, utterance);
             sw.Stop();
-            return new SystemOneGateDecision(false, null, winner.RuleId, winCohesion, margin, winInhib, null, [], sw.Elapsed.TotalMilliseconds, wave);
+            return new SystemOneGateDecision(false, null, winner.RuleId, winCohesion, margin, winInhib, null, [], sw.Elapsed.TotalMilliseconds, wave, pbBlock, pbTools);
         }
 
         var frontierDict = wave.ActiveNodes.ToDictionary(static n => n.NodeId, static n => n.Activation, StringComparer.Ordinal);
@@ -619,7 +958,7 @@ public sealed class BrainResonanceCoordinator
             winner,
             utterance: utterance,
             activeFrontier: frontierDict,
-            timeoutMs: 25,
+            timeoutMs: 75,
             ct: ct).ConfigureAwait(false);
 
         sw.Stop();
@@ -628,7 +967,8 @@ public sealed class BrainResonanceCoordinator
 
         if (!eval.Succeeded || eval.Abstained)
         {
-            return new SystemOneGateDecision(false, null, winner.RuleId, winCohesion, margin, winInhib, null, [], elapsedMs, wave);
+            var (pbBlock, pbTools) = ResolveResonantPlaybookContext(ctx, wave, utterance);
+            return new SystemOneGateDecision(false, null, winner.RuleId, winCohesion, margin, winInhib, null, [], elapsedMs, wave, pbBlock, pbTools);
         }
 
         Interlocked.Increment(ref ctx.System1FastPathHits);
@@ -824,7 +1164,8 @@ public sealed class BrainResonanceCoordinator
                 continue;
             }
 
-            var candidate = SynthesizeDeterministicAstRule(cluster, clusterSig);
+            var foils = episodes.Where(e => !cluster.Any(c => string.Equals(c.EpisodeId, e.EpisodeId, StringComparison.Ordinal))).Take(32).ToArray();
+            var candidate = SynthesizeDeterministicAstRule(cluster, clusterSig, foils);
             if (candidate is null && optionalTeacherSynthesizer is not null)
             {
                 var teacherCSharp = await optionalTeacherSynthesizer(cluster, ct).ConfigureAwait(false);
@@ -845,7 +1186,6 @@ public sealed class BrainResonanceCoordinator
                 continue;
             }
 
-            var foils = episodes.Where(e => !cluster.Any(c => string.Equals(c.EpisodeId, e.EpisodeId, StringComparison.Ordinal))).Take(32).ToArray();
             var verification = await VerifyCandidateRuleCounterfactuallyAsync(candidate, foils, cluster, requirePositiveMatches: true, ct).ConfigureAwait(false);
             if (!verification.Passed)
             {
@@ -858,7 +1198,7 @@ public sealed class BrainResonanceCoordinator
             {
                 CompiledSha256 = verification.CompiledSha256,
                 VerificationScore = verification.Score,
-                HierarchyLevel = 1,
+                HierarchyLevel = Math.Max(1, candidate.HierarchyLevel),
             };
 
             var governedNodes = cluster
@@ -1177,13 +1517,17 @@ public sealed class BrainResonanceCoordinator
                     return (false, sha, 0f);
                 }
 
+                var simulatedOutputs = new List<Dictionary<string, string>>(ep.ToolCalls.Count);
                 for (var i = 0; i < ep.ToolCalls.Count; i++)
                 {
+                    var resolvedPlannedArgs = ResolveStepDataflowPlaceholders(res.PlannedCalls[i].ArgumentsJson, simulatedOutputs, escapeForJson: true);
                     if (!string.Equals(ep.ToolCalls[i].ToolName, res.PlannedCalls[i].ToolOrContractName, StringComparison.Ordinal)
-                        || !JsonStructurallyEqual(ep.ToolCalls[i].ArgumentsJson, res.PlannedCalls[i].ArgumentsJson))
+                        || !JsonStructurallyEqual(ep.ToolCalls[i].ArgumentsJson, resolvedPlannedArgs))
                     {
                         return (false, sha, 0f);
                     }
+
+                    simulatedOutputs.Add(ExtractFlatJsonResultFields(ep.ToolCalls[i].ResultJson));
                 }
             }
         }
@@ -1275,7 +1619,10 @@ public sealed class BrainResonanceCoordinator
     /// invariant parameters from parametric slots, extracts domain anchor keywords for out-of-domain abstention,
     /// and emits a pure 5-12 LOC C# <see cref="RuleExpression"/> verified by Roslyn + 32-foil replay.
     /// </summary>
-    private static RuleExpression? SynthesizeDeterministicAstRule(IReadOnlyList<CognitiveEpisodeTrace> cluster, string clusterSig)
+    private static RuleExpression? SynthesizeDeterministicAstRule(
+        IReadOnlyList<CognitiveEpisodeTrace> cluster,
+        string clusterSig,
+        IReadOnlyList<CognitiveEpisodeTrace> foils)
     {
         if (cluster.Count == 0)
         {
@@ -1283,7 +1630,7 @@ public sealed class BrainResonanceCoordinator
         }
 
         var first = cluster[0];
-        var anchorWords = ExtractClusterIntentAnchors(cluster);
+        var anchorWords = ExtractClusterIntentAnchors(cluster, foils);
         if (anchorWords.Length == 0)
         {
             return null;
@@ -1378,9 +1725,10 @@ public sealed class BrainResonanceCoordinator
             bindings["__synthesized_reply_template"] = replyTemplate;
             bindings["__slot_count"] = slotIdx.ToString(CultureInfo.InvariantCulture);
 
-            // Remove slot values from anchor words so unseen parametric values still match the intent anchor!
+            // Remove slot values (and sub-tokens of path/identifier slot values) from anchor words so unseen parametric values still match pure intent anchors!
             var allSlotVals = keys.SelectMany(k => parsedArgs.Select(p => p![k].RawText)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var cleanAnchors = anchorWords.Where(a => !allSlotVals.Contains(a)).ToArray();
+            var slotSubTokens = allSlotVals.SelectMany(ExtractKeywords).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var cleanAnchors = anchorWords.Where(a => !allSlotVals.Contains(a) && !slotSubTokens.Contains(a)).ToArray();
             if (cleanAnchors.Length > 0)
             {
                 bindings["anchors"] = string.Join('|', cleanAnchors);
@@ -1413,7 +1761,309 @@ public sealed class BrainResonanceCoordinator
                 AllowedCapabilities: [toolName]);
         }
 
+        // Case C: Multi-Step Workflow & Output-to-Input Dataflow Induction (2..6 chained tool calls!)
+        if (first.ToolCalls.Count is >= 2 and <= 6 && cluster.All(c => c.ToolCalls.Count == first.ToolCalls.Count))
+        {
+            return SynthesizeMultiStepWorkflowRule(cluster, clusterSig, anchorWords, bindings);
+        }
+
         return null;
+    }
+
+    private static RuleExpression? SynthesizeMultiStepWorkflowRule(
+        IReadOnlyList<CognitiveEpisodeTrace> cluster,
+        string clusterSig,
+        string[] anchorWords,
+        Dictionary<string, string> bindings)
+    {
+        var stepCount = cluster[0].ToolCalls.Count;
+        var parsedByEpisode = new Dictionary<string, (string RawText, string JsonLiteral, bool IsRawLiteral)>[cluster.Count][];
+        var outputsByEpisode = new Dictionary<string, string>[cluster.Count][];
+
+        for (var e = 0; e < cluster.Count; e++)
+        {
+            parsedByEpisode[e] = new Dictionary<string, (string RawText, string JsonLiteral, bool IsRawLiteral)>[stepCount];
+            outputsByEpisode[e] = new Dictionary<string, string>[stepCount];
+            for (var s = 0; s < stepCount; s++)
+            {
+                var parsed = ParseFlatJsonArgs(cluster[e].ToolCalls[s].ArgumentsJson);
+                if (parsed is null)
+                {
+                    return null;
+                }
+
+                parsedByEpisode[e][s] = parsed;
+                outputsByEpisode[e][s] = ExtractFlatJsonResultFields(cluster[e].ToolCalls[s].ResultJson);
+            }
+        }
+
+        var slotIdx = 0;
+        var allSlotWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var replyTemplate = string.IsNullOrWhiteSpace(cluster[0].ReplyText)
+            ? $"Executed {stepCount}-step workflow."
+            : cluster[0].ReplyText;
+        var allowedTools = new List<string>(stepCount);
+
+        for (var s = 0; s < stepCount; s++)
+        {
+            var toolName = cluster[0].ToolCalls[s].ToolName;
+            if (!cluster.All(c => string.Equals(c.ToolCalls[s].ToolName, toolName, StringComparison.Ordinal)))
+            {
+                return null;
+            }
+
+            allowedTools.Add(toolName);
+            var keys = parsedByEpisode[0][s].Keys.OrderBy(static k => k, StringComparer.Ordinal).ToArray();
+            var stepParts = new List<string>(keys.Length);
+
+            foreach (var key in keys)
+            {
+                var distinctVals = Enumerable.Range(0, cluster.Count)
+                    .Select(e => parsedByEpisode[e][s][key])
+                    .DistinctBy(static v => v.RawText, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+
+                // 1. Check if this argument comes from an earlier step's JSON result field (dataflow: Step p.$.prop -> Step s.key!)
+                string? matchedUpstreamPlaceholder = null;
+                if (s > 0)
+                {
+                    for (var prev = s - 1; prev >= 0 && matchedUpstreamPlaceholder is null; prev--)
+                    {
+                        var candidateProps = outputsByEpisode[0][prev].Keys;
+                        foreach (var propName in candidateProps)
+                        {
+                            var matchesAll = true;
+                            for (var e = 0; e < cluster.Count; e++)
+                            {
+                                var argRaw = parsedByEpisode[e][s][key].RawText;
+                                if (string.IsNullOrWhiteSpace(argRaw)
+                                    || !outputsByEpisode[e][prev].TryGetValue(propName, out var outVal)
+                                    || !string.Equals(argRaw, outVal, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    matchesAll = false;
+                                    break;
+                                }
+                            }
+
+                            // Only treat as upstream dataflow when the value did NOT come directly from the user utterance (or varies across runs from tool output)
+                            if (matchesAll && !cluster.All((ep) => ep.Utterance.Contains(outputsByEpisode[0][prev][propName], StringComparison.OrdinalIgnoreCase)))
+                            {
+                                matchedUpstreamPlaceholder = $"{{STEP_{prev}_$.{propName}}}";
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (matchedUpstreamPlaceholder is not null)
+                {
+                    var isRaw = parsedByEpisode[0][s][key].IsRawLiteral;
+                    stepParts.Add(isRaw
+                        ? $"\"{EscapeCSharp(key)}\":{matchedUpstreamPlaceholder}"
+                        : $"\"{EscapeCSharp(key)}\":\"{matchedUpstreamPlaceholder}\"");
+                    var sampleUpstream = parsedByEpisode[0][s][key].RawText;
+                    if (!string.IsNullOrWhiteSpace(sampleUpstream) && replyTemplate.Contains(sampleUpstream, StringComparison.OrdinalIgnoreCase))
+                    {
+                        replyTemplate = Regex.Replace(replyTemplate, Regex.Escape(sampleUpstream), matchedUpstreamPlaceholder, RegexOptions.IgnoreCase);
+                    }
+
+                    continue;
+                }
+
+                // 2. Constant parameter across all episodes
+                if (distinctVals.Length == 1 && !cluster.All(c => c.Utterance.Contains(distinctVals[0].RawText, StringComparison.OrdinalIgnoreCase)))
+                {
+                    stepParts.Add($"\"{EscapeCSharp(key)}\":{distinctVals[0].JsonLiteral}");
+                    continue;
+                }
+
+                // 3. Parametric utterance slot (reuse existing slot index if the exact same per-episode values were already bound in an earlier step!)
+                var perEpisodeVals = Enumerable.Range(0, cluster.Count).Select(e => parsedByEpisode[e][s][key].RawText).ToArray();
+                if (!cluster.Select((ep, idx) => (ep, val: perEpisodeVals[idx]))
+                    .All(pair => !string.IsNullOrWhiteSpace(pair.val) && pair.ep.Utterance.Contains(pair.val, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return null;
+                }
+
+                foreach (var v in perEpisodeVals) { allSlotWords.Add(v); }
+
+                var existingSlot = -1;
+                for (var prevSlot = 0; prevSlot < slotIdx; prevSlot++)
+                {
+                    var prevCands = bindings[$"__slot_{prevSlot}_ep_vals"].Split('\u001F');
+                    if (prevCands.Length == perEpisodeVals.Length
+                        && prevCands.Zip(perEpisodeVals).All(static p => string.Equals(p.First, p.Second, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        existingSlot = prevSlot;
+                        break;
+                    }
+                }
+
+                int activeSlot;
+                if (existingSlot >= 0)
+                {
+                    activeSlot = existingSlot;
+                }
+                else
+                {
+                    activeSlot = slotIdx++;
+                    bindings[$"__slot_{activeSlot}_regex"] = InduceSlotRegex(cluster, perEpisodeVals);
+                    bindings[$"__slot_{activeSlot}_candidates"] = string.Join('|', distinctVals.Select(static v => v.RawText));
+                    bindings[$"__slot_{activeSlot}_ep_vals"] = string.Join('\u001F', perEpisodeVals);
+                }
+
+                var isNumericOrBool = parsedByEpisode[0][s][key].IsRawLiteral;
+                stepParts.Add(isNumericOrBool
+                    ? $"\"{EscapeCSharp(key)}\":{{SLOT_{activeSlot}}}"
+                    : $"\"{EscapeCSharp(key)}\":\"{{SLOT_{activeSlot}}}\"");
+
+                var firstVal = perEpisodeVals[0];
+                if (!string.IsNullOrWhiteSpace(firstVal) && replyTemplate.Contains(firstVal, StringComparison.OrdinalIgnoreCase))
+                {
+                    replyTemplate = Regex.Replace(replyTemplate, Regex.Escape(firstVal), $"{{SLOT_{activeSlot}}}", RegexOptions.IgnoreCase);
+                }
+            }
+
+            bindings[$"__step_{s}_tool"] = toolName;
+            bindings[$"__step_{s}_args"] = "{" + string.Join(',', stepParts) + "}";
+        }
+
+        // Also bind any upstream step output fields referenced in the final grounded reply!
+        for (var prev = stepCount - 1; prev >= 0; prev--)
+        {
+            foreach (var (propName, sampleVal) in outputsByEpisode[0][prev])
+            {
+                if (sampleVal.Length >= 3
+                    && !allSlotWords.Contains(sampleVal)
+                    && replyTemplate.Contains(sampleVal, StringComparison.OrdinalIgnoreCase)
+                    && cluster.All(ep => ep.ReplyText.Length > 0))
+                {
+                    replyTemplate = Regex.Replace(replyTemplate, Regex.Escape(sampleVal), $"{{STEP_{prev}_$.{propName}}}", RegexOptions.IgnoreCase);
+                }
+            }
+        }
+
+        var slotSubTokens = allSlotWords.SelectMany(ExtractKeywords).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var cleanAnchors = anchorWords.Where(a => !allSlotWords.Contains(a) && !slotSubTokens.Contains(a)).ToArray();
+        if (cleanAnchors.Length > 0)
+        {
+            bindings["anchors"] = string.Join('|', cleanAnchors);
+        }
+
+        bindings["__synthesized_step_count"] = stepCount.ToString(CultureInfo.InvariantCulture);
+        bindings["__synthesized_reply_template"] = replyTemplate;
+        bindings["__slot_count"] = slotIdx.ToString(CultureInfo.InvariantCulture);
+
+        const string csharpChain = """
+            if (!ctx["anchors"].Split('|').Any(a => utterance.Contains(a, StringComparison.OrdinalIgnoreCase))) return Abstain("no_anchor");
+            var sc = int.Parse(ctx["__slot_count"], CultureInfo.InvariantCulture);
+            var slots = new string[sc];
+            for (var i = 0; i < sc; i++) {
+                var m = Regex.Match(utterance, ctx[$"__slot_{i}_regex"], RegexOptions.IgnoreCase);
+                var v = m.Success ? m.Groups["val"].Value : ctx[$"__slot_{i}_candidates"].Split('|').FirstOrDefault(c => utterance.Contains(c, StringComparison.OrdinalIgnoreCase));
+                if (string.IsNullOrWhiteSpace(v)) return Abstain($"missing_slot_{i}");
+                slots[i] = v;
+            }
+            var n = int.Parse(ctx["__synthesized_step_count"], CultureInfo.InvariantCulture);
+            var calls = new (string Tool, string ArgsJson)[n];
+            var rep = ctx["__synthesized_reply_template"];
+            for (var i = 0; i < sc; i++) rep = rep.Replace($"{{SLOT_{i}}}", slots[i]);
+            for (var s = 0; s < n; s++) {
+                var a = ctx[$"__step_{s}_args"];
+                for (var i = 0; i < sc; i++) a = a.Replace($"{{SLOT_{i}}}", JsonEscape(slots[i]));
+                calls[s] = (ctx[$"__step_{s}_tool"], a);
+            }
+            return CallMany(calls, rep);
+            """;
+
+        return new RuleExpression(
+            $"rule:chain:{stepCount}steps:{clusterSig}",
+            csharpChain,
+            Seed: cluster.Count,
+            ContextBindings: bindings,
+            Score: 0.96f,
+            HierarchyLevel: 2,
+            AllowedCapabilities: [.. allowedTools.Distinct(StringComparer.Ordinal)]);
+    }
+
+    public static Dictionary<string, string> ExtractFlatJsonResultFields(string? resultJson)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(resultJson))
+        {
+            return map;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(resultJson);
+            FlattenJsonElement(doc.RootElement, prefix: string.Empty, map, depth: 0);
+        }
+        catch (JsonException)
+        {
+        }
+
+        return map;
+    }
+
+    public static string ResolveStepDataflowPlaceholders(
+        string template,
+        IReadOnlyList<Dictionary<string, string>> completedStepOutputs,
+        bool escapeForJson)
+    {
+        if (string.IsNullOrEmpty(template) || !template.Contains("{STEP_", StringComparison.Ordinal))
+        {
+            return template;
+        }
+
+        var resolved = template;
+        for (var prev = 0; prev < completedStepOutputs.Count; prev++)
+        {
+            foreach (var (propName, val) in completedStepOutputs[prev])
+            {
+                var token = $"{{STEP_{prev}_$.{propName}}}";
+                if (resolved.Contains(token, StringComparison.Ordinal))
+                {
+                    var repl = escapeForJson
+                        ? val.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)
+                        : val;
+                    resolved = resolved.Replace(token, repl, StringComparison.Ordinal);
+                }
+            }
+        }
+
+        return resolved;
+    }
+
+    private static void FlattenJsonElement(JsonElement el, string prefix, Dictionary<string, string> target, int depth)
+    {
+        if (depth > 3)
+        {
+            return;
+        }
+
+        if (el.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in el.EnumerateObject())
+            {
+                var key = prefix.Length == 0 ? prop.Name : $"{prefix}.{prop.Name}";
+                FlattenJsonElement(prop.Value, key, target, depth + 1);
+            }
+        }
+        else if (el.ValueKind == JsonValueKind.String)
+        {
+            if (prefix.Length > 0 && el.GetString() is { Length: > 0 } s)
+            {
+                target[prefix] = s;
+            }
+        }
+        else if (el.ValueKind is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)
+        {
+            if (prefix.Length > 0)
+            {
+                target[prefix] = el.GetRawText();
+            }
+        }
     }
 
     private static string InduceSlotRegex(IReadOnlyList<CognitiveEpisodeTrace> cluster, string[] slotValues)
@@ -1563,7 +2213,9 @@ public sealed class BrainResonanceCoordinator
         }
     }
 
-    private static string[] ExtractClusterIntentAnchors(IReadOnlyList<CognitiveEpisodeTrace> cluster)
+    private static string[] ExtractClusterIntentAnchors(
+        IReadOnlyList<CognitiveEpisodeTrace> cluster,
+        IReadOnlyList<CognitiveEpisodeTrace> foils)
     {
         var freq = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var ep in cluster)
@@ -1574,13 +2226,18 @@ public sealed class BrainResonanceCoordinator
             }
         }
 
-        // Prefer words shared across multiple episodes, plus top domain verbs/nouns from all episodes in the cluster
-        // so paraphrased variants ("push", "deploy", "ship") all serve as valid intent anchors!
-        return [.. freq
+        var ranked = freq
             .OrderByDescending(static kv => kv.Value)
             .ThenByDescending(static kv => kv.Key.Length)
             .Select(static kv => kv.Key)
-            .Take(12)];
+            .ToArray();
+
+        // Prefer contrastive domain anchors that do NOT substring-match any out-of-cluster foil utterance (matching the rule's own Contains check!)
+        var discriminative = ranked
+            .Where(w => !foils.Any(f => f.Utterance.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            .Take(12)
+            .ToArray();
+        return discriminative.Length > 0 ? discriminative : [.. ranked.Take(12)];
     }
 
     private static string BuildToolSchemaSignature(CognitiveEpisodeTrace ep)
@@ -1898,6 +2555,7 @@ public sealed class BrainResonanceCoordinator
         public int TotalEpisodesRecorded;
         public ConcurrentDictionary<string, string> PromotedClusterSignatures { get; } = new(StringComparer.Ordinal);
         public ConcurrentDictionary<string, ConsciousnessDagCommit> CommitsByCid { get; } = new(StringComparer.Ordinal);
+        public ConcurrentDictionary<string, EngineeringPlaybook> PlaybooksById { get; } = new(StringComparer.Ordinal);
         public List<(string[] TriggerConcepts, string[] InhibitedRules, string RawText)> OverrideTriggers { get; } = [];
 
         public void RecordEpisode(CognitiveEpisodeTrace trace)

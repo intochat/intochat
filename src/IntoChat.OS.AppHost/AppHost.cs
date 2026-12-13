@@ -11,10 +11,10 @@ builder.AddIntoChatOSPipelines();
 var qdrant = builder.AddQdrant("qdrant").WithExplicitStart();
 var livekit = builder.AddLiveKit("livekit").WithExplicitStart();
 
-var brain = builder.AddDigitalBrain("os", AIProfile.Cloud)
+var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis)
     .WithFast(KnownModels.DeepSeekV41Flash)
     .WithBalanced(KnownModels.DeepSeekV41Flash)
-    .WithReasoning(KnownModels.Gpt56Luna)
+    .WithReasoning(KnownModels.DeepSeekV41Flash)
     .WithCompass(KnownModels.TextEmbedding3Small);
 
 var kernel = builder.AddIntoChatKernel(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")

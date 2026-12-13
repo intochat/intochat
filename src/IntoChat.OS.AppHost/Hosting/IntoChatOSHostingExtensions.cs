@@ -27,6 +27,8 @@ public static class IntoChatOSHostingExtensions
 
     // A vendor credential the host can run without. An empty value is not seeded, so the integration
     // stays unconfigured instead of the whole operating system refusing to start.
+    // In run mode, transparently falls back to legacy "Modules-{name}" user-secrets (e.g. Parameters:Modules-openrouter-api-key)
+    // when the unprefixed "Parameters:{name}" key is unset.
     public static IResourceBuilder<ParameterResource> AddOptionalParameter(this IDistributedApplicationBuilder builder, string name, bool secret = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -35,6 +37,15 @@ public static class IntoChatOSHostingExtensions
         {
             return builder.CreateResourceBuilder(existing);
         }
+
+        if (builder.ExecutionContext.IsRunMode
+            && !name.StartsWith("Modules-", StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(builder.Configuration[$"Parameters:{name}"])
+            && builder.Configuration[$"Parameters:Modules-{name}"] is { Length: > 0 } legacyValue)
+        {
+            builder.Configuration[$"Parameters:{name}"] = legacyValue;
+        }
+
         var parameter = builder.AddParameter(name, secret: secret);
         return builder.ExecutionContext.IsRunMode ? parameter.AsOptional() : parameter;
     }

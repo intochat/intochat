@@ -15,15 +15,20 @@ namespace IntoChat.OS.AppHost;
 /// </summary>
 public sealed class DigitalBrainAspireCockpit
 {
-    public DigitalBrainAspireCockpit(string name, IResourceBuilder<IntoChatOSResource> os)
+    private AIProfile _profile;
+
+    public DigitalBrainAspireCockpit(string name, IResourceBuilder<IntoChatOSResource> os, AIProfile initialProfile)
     {
         Name = name;
         Os = os;
+        _profile = initialProfile;
     }
 
     public string Name { get; }
 
     public IResourceBuilder<IntoChatOSResource> Os { get; }
+
+    public AIProfile EffectiveProfile => _profile;
 
     public ModelCard? FastModel { get; private set; }
 
@@ -36,25 +41,35 @@ public sealed class DigitalBrainAspireCockpit
     public DigitalBrainAspireCockpit WithFast(ModelCard model)
     {
         FastModel = model;
+        ApplyRole(ModelRole.Fast, model);
         return this;
     }
 
     public DigitalBrainAspireCockpit WithBalanced(ModelCard model)
     {
         BalancedModel = model;
+        ApplyRole(ModelRole.Chat, model);
         return this;
     }
 
     public DigitalBrainAspireCockpit WithReasoning(ModelCard model)
     {
         ReasoningModel = model;
+        ApplyRole(ModelRole.Think, model);
         return this;
     }
 
     public DigitalBrainAspireCockpit WithCompass(ModelCard embeddingModel)
     {
         CompassModel = embeddingModel;
+        ApplyRole(ModelRole.Embed, embeddingModel);
         return this;
+    }
+
+    private void ApplyRole(ModelRole role, ModelCard card)
+    {
+        _profile = _profile.With(role, card);
+        Os.WithAI(ai => ai.Profile(_profile));
     }
 }
 
@@ -68,8 +83,14 @@ public static class FluentCockpitHostingExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        var os = builder.AddIntoChatOS(name, baseProfile ?? AIProfile.Cloud, hosting);
-        return new DigitalBrainAspireCockpit(name, os);
+        var profile = baseProfile ?? AIProfile.SovereignJarvis;
+        if (profile.HasDevice && profile.HasCloud && string.IsNullOrWhiteSpace(builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]))
+        {
+            builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey] = IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyLocalCloud;
+        }
+
+        var os = builder.AddIntoChatOS(name, profile, hosting);
+        return new DigitalBrainAspireCockpit(name, os, profile);
     }
 
     public static IResourceBuilder<TResource> WithSovereignDeveloperCommands<TResource>(

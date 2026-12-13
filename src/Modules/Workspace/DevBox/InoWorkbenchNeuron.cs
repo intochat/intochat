@@ -1,0 +1,802 @@
+using System.Globalization;
+using System.Security;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Storage.Confinement;
+using DigitalBrain.Contracts;
+using DigitalBrain.Neurons;
+using DigitalBrain.State;
+using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Modules.Apps.DevBox;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace IntoChat.OS.Modules.Workspace.DevBox;
+
+[GenerateSerializer, Alias("ino.workbench.state")]
+[ExportableState]
+internal sealed record InoWorkbenchState
+{
+    [Id(0)] public InoWorktreeSession[] Worktrees { get; init; } = [];
+    [Id(1)] public string? DefaultRepositoryPath { get; init; }
+}
+
+[Neuron("ino.workbench")]
+internal sealed partial class InoWorkbenchNeuron(
+    ILocalDevBoxExecutor localExecutor,
+    IProcessRunner processes,
+    IConfiguration? configuration = null,
+    TimeProvider? clock = null,
+    ILogger<InoWorkbenchNeuron>? logger = null) : Neuron<InoWorkbenchState>, IInoWorkbench
+{
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<InoWorkbenchNeuron>.Instance;
+
+    [GeneratedRegex(@"^(?<indent>\s*)(?:abstract\s+|sealed\s+|base\s+|final\s+|interface\s+|mixin\s+)*(?<kind>class|mixin|enum|extension|typedef)\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex DartTypeRegex();
+
+    [GeneratedRegex(@"^\s*(?:@override\s+)?(?:static\s+)?(?:Future<[^>]+>|Stream<[^>]+>|Widget|[A-Za-z_][A-Za-z0-9_<>,?]*)\s+(?<name>[a-z_][A-Za-z0-9_]*)\s*\(", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex DartMethodRegex();
+
+    public async Task<InoWorktreeSession> PrepareWorktree(
+        string goal,
+        string? repositoryPath = null,
+        string? baseRef = null,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(goal);
+
+        var repoRoot = ResolveRepositoryRoot(repositoryPath);
+        var slug = SanitizeGoalSlug(goal);
+        var shortId = Guid.NewGuid().ToString("N")[..6];
+        var branchName = $"ino/{slug}-{shortId}";
+        var worktreeId = $"wt-{slug}-{shortId}";
+
+        var resolvedBaseRef = string.IsNullOrWhiteSpace(baseRef)
+            ? await ReadCurrentBranchOrHeadAsync(repoRoot, ct).ConfigureAwait(true)
+            : ValidateGitRef(baseRef);
+
+        var baseShaRes = await RunGitAsync(repoRoot, ["rev-parse", "--verify", $"{resolvedBaseRef}^{{commit}}"], ct).ConfigureAwait(true);
+        if (baseShaRes.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Could not resolve base ref '{resolvedBaseRef}' in '{repoRoot}': {baseShaRes.Error}");
+        }
+        var baseSha = baseShaRes.Output.Trim();
+
+        var worktreesDir = ResolveWorktreesContainerDirectory(repoRoot);
+        Directory.CreateDirectory(worktreesDir);
+        var wtPath = PathConfinement.ResolveUnder(worktreesDir, worktreeId, refuseLinks: true);
+        if (Directory.Exists(wtPath))
+        {
+            _ = await RunGitAsync(repoRoot, ["worktree", "remove", "--force", wtPath], ct).ConfigureAwait(true);
+        }
+
+        _ = await RunGitAsync(repoRoot, ["worktree", "prune"], ct).ConfigureAwait(true);
+        var addRes = await RunGitAsync(repoRoot, ["worktree", "add", "--no-track", "-B", branchName, wtPath, baseSha], ct).ConfigureAwait(true);
+        if (addRes.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Failed creating isolated worktree '{branchName}' at '{wtPath}': {addRes.Error}");
+        }
+
+        var originRes = await RunGitAsync(repoRoot, ["remote", "get-url", "origin"], ct).ConfigureAwait(true);
+        var originUrl = originRes.ExitCode == 0 && !string.IsNullOrWhiteSpace(originRes.Output)
+            ? StripUrlCredentials(originRes.Output.Trim())
+            : null;
+
+        var session = new InoWorktreeSession(
+            WorktreeId: worktreeId,
+            BranchName: branchName,
+            BaseRef: resolvedBaseRef,
+            BaseSha: baseSha,
+            RepositoryPath: repoRoot,
+            WorktreePath: wtPath,
+            OriginUrl: originUrl);
+
+        var updated = State.Worktrees
+            .Where(w => !string.Equals(w.WorktreeId, worktreeId, StringComparison.OrdinalIgnoreCase))
+            .Append(session)
+            .ToArray();
+        await Store(State with { Worktrees = updated, DefaultRepositoryPath = State.DefaultRepositoryPath ?? repoRoot }).ConfigureAwait(true);
+        return session;
+    }
+
+    [ReadOnlyCall]
+    public Task<InoWorktreeSession[]> ListWorktrees(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        RequireOwnerOrTrustedInoCaller();
+        var alive = State.Worktrees.Where(static w => Directory.Exists(w.WorktreePath)).ToArray();
+        return Task.FromResult(alive);
+    }
+
+    public async Task<bool> CleanupWorktree(string worktreeId, CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(worktreeId);
+
+        var match = State.Worktrees.FirstOrDefault(w => string.Equals(w.WorktreeId, worktreeId.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+        {
+            return false;
+        }
+
+        if (Directory.Exists(match.RepositoryPath))
+        {
+            _ = await RunGitAsync(match.RepositoryPath, ["worktree", "remove", "--force", match.WorktreePath], ct).ConfigureAwait(true);
+            _ = await RunGitAsync(match.RepositoryPath, ["worktree", "prune"], ct).ConfigureAwait(true);
+        }
+
+        if (Directory.Exists(match.WorktreePath))
+        {
+            try
+            {
+                Directory.Delete(match.WorktreePath, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogDebug(ex, "Best-effort worktree directory delete skipped for {Path}.", match.WorktreePath);
+            }
+        }
+
+        var remaining = State.Worktrees
+            .Where(w => !string.Equals(w.WorktreeId, match.WorktreeId, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        await Store(State with { Worktrees = remaining }).ConfigureAwait(true);
+        return true;
+    }
+
+    [ReadOnlyCall]
+    public async Task<string> ReadFile(string relativePath, string? worktreeId = null, CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: false);
+        var full = PathConfinement.ResolveUnder(root, NormalizeRelative(relativePath), refuseLinks: true);
+        if (!File.Exists(full))
+        {
+            throw new FileNotFoundException($"File '{relativePath}' does not exist in '{root}'.");
+        }
+
+        return await File.ReadAllTextAsync(full, Encoding.UTF8, ct).ConfigureAwait(true);
+    }
+
+    public async Task<string> WriteFile(string relativePath, string content, string worktreeId, CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        ArgumentNullException.ThrowIfNull(content);
+        var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: true);
+        var full = PathConfinement.ResolveUnder(root, NormalizeRelative(relativePath), refuseLinks: true);
+        EnsureNotGitPointerOrRestricted(full, root);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        await File.WriteAllTextAsync(full, content, new UTF8Encoding(false), ct).ConfigureAwait(true);
+        return $"Wrote {content.Length} chars to '{relativePath}' in worktree '{worktreeId}'.";
+    }
+
+    public async Task<string> ReplaceInFile(
+        string relativePath,
+        string targetText,
+        string replacementText,
+        string worktreeId,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        ArgumentException.ThrowIfNullOrEmpty(targetText);
+        ArgumentNullException.ThrowIfNull(replacementText);
+
+        var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: true);
+        var full = PathConfinement.ResolveUnder(root, NormalizeRelative(relativePath), refuseLinks: true);
+        EnsureNotGitPointerOrRestricted(full, root);
+        if (!File.Exists(full))
+        {
+            throw new FileNotFoundException($"File '{relativePath}' does not exist in worktree '{worktreeId}'.");
+        }
+
+        var original = await File.ReadAllTextAsync(full, Encoding.UTF8, ct).ConfigureAwait(true);
+        var idx = original.IndexOf(targetText, StringComparison.Ordinal);
+        if (idx < 0)
+        {
+            // Try normalized CRLF <-> LF match if exact line-ending differed
+            var normOrig = original.Replace("\r\n", "\n", StringComparison.Ordinal);
+            var normTarget = targetText.Replace("\r\n", "\n", StringComparison.Ordinal);
+            if (!normOrig.Contains(normTarget, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Target text was not found in '{relativePath}'. Read the file first to confirm exact lines.");
+            }
+
+            var normRepl = replacementText.Replace("\r\n", "\n", StringComparison.Ordinal);
+            var updatedNorm = ReplaceFirst(normOrig, normTarget, normRepl);
+            var usesCrLf = original.Contains("\r\n", StringComparison.Ordinal);
+            var finalContent = usesCrLf ? updatedNorm.Replace("\n", "\r\n", StringComparison.Ordinal) : updatedNorm;
+            await File.WriteAllTextAsync(full, finalContent, new UTF8Encoding(false), ct).ConfigureAwait(true);
+            return $"Updated '{relativePath}' in worktree '{worktreeId}'.";
+        }
+
+        var updated = ReplaceFirst(original, targetText, replacementText);
+        await File.WriteAllTextAsync(full, updated, new UTF8Encoding(false), ct).ConfigureAwait(true);
+        return $"Updated '{relativePath}' in worktree '{worktreeId}'.";
+    }
+
+    [ReadOnlyCall]
+    public async Task<DevBoxDiagnosticHit[]> RoslynDiagnostics(
+        string? relativePath = null,
+        string? projectName = null,
+        string? worktreeId = null,
+        int limit = 60,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: false);
+        var resp = await localExecutor.ExecuteAsync(
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                "ino-wb",
+                "roslyn.diagnostics",
+                WorkspaceRoot: root,
+                RelativePath: relativePath,
+                ProjectName: projectName,
+                Limit: Math.Clamp(limit, 1, 200)),
+            ct).ConfigureAwait(true);
+        if (!resp.Ok)
+        {
+            throw new InvalidOperationException(resp.Error ?? "Roslyn diagnostics failed.");
+        }
+
+        return resp.Diagnostics ?? [];
+    }
+
+    [ReadOnlyCall]
+    public async Task<DevBoxSymbolHit[]> RoslynSearchSymbols(
+        string query,
+        string? worktreeId = null,
+        int limit = 40,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(query);
+        var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: false);
+        var resp = await localExecutor.ExecuteAsync(
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                "ino-wb",
+                "roslyn.search",
+                WorkspaceRoot: root,
+                SymbolQuery: query,
+                Limit: Math.Clamp(limit, 1, 100)),
+            ct).ConfigureAwait(true);
+        if (!resp.Ok)
+        {
+            throw new InvalidOperationException(resp.Error ?? "Roslyn symbol search failed.");
+        }
+
+        return resp.Symbols ?? [];
+    }
+
+    [ReadOnlyCall]
+    public async Task<DevBoxOutlineItem[]> RoslynOutline(
+        string relativePath,
+        string? worktreeId = null,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: false);
+        var resp = await localExecutor.ExecuteAsync(
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                "ino-wb",
+                "roslyn.outline",
+                WorkspaceRoot: root,
+                RelativePath: relativePath),
+            ct).ConfigureAwait(true);
+        if (!resp.Ok)
+        {
+            throw new InvalidOperationException(resp.Error ?? "Roslyn outline failed.");
+        }
+
+        return resp.Outline ?? [];
+    }
+
+    [ReadOnlyCall]
+    public async Task<DevBoxCallerHit[]> RoslynCallers(
+        string symbolId,
+        string? worktreeId = null,
+        int limit = 40,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(symbolId);
+        var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: false);
+        var resp = await localExecutor.ExecuteAsync(
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                "ino-wb",
+                "roslyn.callers",
+                WorkspaceRoot: root,
+                SymbolId: symbolId,
+                Limit: Math.Clamp(limit, 1, 100)),
+            ct).ConfigureAwait(true);
+        if (!resp.Ok)
+        {
+            throw new InvalidOperationException(resp.Error ?? "Roslyn callers query failed.");
+        }
+
+        return resp.Callers ?? [];
+    }
+
+    public async Task<DevBoxRoslynEditResult> RoslynApplyEdits(
+        DevBoxRoslynEdit[] edits,
+        string worktreeId,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentNullException.ThrowIfNull(edits);
+        var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: true);
+        var resp = await localExecutor.ExecuteAsync(
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                "ino-wb",
+                "roslyn.apply-edits",
+                WorkspaceRoot: root,
+                Edits: edits),
+            ct).ConfigureAwait(true);
+        return resp.EditResult ?? new DevBoxRoslynEditResult(resp.Ok, [], [], string.Empty, resp.Error);
+    }
+
+    [ReadOnlyCall]
+    public async Task<InoDartOutlineItem[]> DartOutline(
+        string relativePath,
+        string? worktreeId = null,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        var text = await ReadFile(relativePath, worktreeId, ct).ConfigureAwait(true);
+        var lines = text.Split('\n');
+        var items = new List<InoDartOutlineItem>();
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var rawLine = lines[i].TrimEnd('\r');
+            var typeMatch = DartTypeRegex().Match(rawLine);
+            if (typeMatch.Success)
+            {
+                items.Add(new InoDartOutlineItem(
+                    typeMatch.Groups["kind"].Value,
+                    typeMatch.Groups["name"].Value,
+                    rawLine.Trim().TrimEnd('{').Trim(),
+                    i + 1));
+                continue;
+            }
+
+            var methodMatch = DartMethodRegex().Match(rawLine);
+            if (methodMatch.Success)
+            {
+                var name = methodMatch.Groups["name"].Value;
+                if (name is not ("if" or "for" or "while" or "switch" or "catch" or "return"))
+                {
+                    items.Add(new InoDartOutlineItem(
+                        "method",
+                        name,
+                        rawLine.Trim().TrimEnd('{').Trim(),
+                        i + 1));
+                }
+            }
+        }
+
+        return [.. items];
+    }
+
+    [ReadOnlyCall]
+    public async Task<InoDartDiagnostic[]> DartAnalyze(
+        string subDirectory = "ui",
+        string? worktreeId = null,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: false);
+        var targetDir = string.IsNullOrWhiteSpace(subDirectory) || subDirectory == "."
+            ? root
+            : PathConfinement.ResolveUnder(root, NormalizeRelative(subDirectory), refuseLinks: true);
+
+        if (!Directory.Exists(targetDir))
+        {
+            return [];
+        }
+
+        var cmdRes = await RunProcessWithTimeoutAsync(
+            OperatingSystem.IsWindows() ? "cmd.exe" : "dart",
+            OperatingSystem.IsWindows() ? ["/c", "dart", "analyze", "--format=machine"] : ["analyze", "--format=machine"],
+            targetDir,
+            timeoutSeconds: 180,
+            ct).ConfigureAwait(true);
+
+        var combined = (cmdRes.Output + "\n" + cmdRes.Error).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var diags = new List<InoDartDiagnostic>();
+        foreach (var line in combined)
+        {
+            // Machine format: SEVERITY|TYPE|ERROR_CODE|FILE_PATH|LINE|COLUMN|LENGTH|ERROR_MESSAGE
+            var parts = line.Split('|');
+            if (parts.Length >= 8
+                && int.TryParse(parts[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var ln)
+                && int.TryParse(parts[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out var col))
+            {
+                var relFile = Path.IsPathRooted(parts[3]) ? Path.GetRelativePath(root, parts[3]).Replace('\\', '/') : parts[3].Replace('\\', '/');
+                diags.Add(new InoDartDiagnostic(
+                    Code: parts[2],
+                    Severity: parts[0],
+                    Message: string.Join("|", parts.Skip(7)),
+                    RelativePath: relFile,
+                    Line: ln,
+                    Column: col));
+            }
+        }
+
+        return [.. diags];
+    }
+
+    public async Task<DevBoxCommandResult> RunCommand(
+        string executable,
+        string[] args,
+        string? workingSubdir = null,
+        string? worktreeId = null,
+        int timeoutSeconds = 300,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
+        ArgumentNullException.ThrowIfNull(args);
+
+        var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: false);
+        var resp = await localExecutor.ExecuteAsync(
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                "ino-wb",
+                "exec",
+                WorkspaceRoot: root,
+                Executable: executable,
+                Args: args,
+                WorkingSubdir: workingSubdir,
+                TimeoutSeconds: Math.Clamp(timeoutSeconds, 5, 900)),
+            ct).ConfigureAwait(true);
+
+        if (!resp.Ok && resp.CommandResult is null)
+        {
+            throw new InvalidOperationException(resp.Error ?? $"Command '{executable}' failed.");
+        }
+
+        return resp.CommandResult ?? new DevBoxCommandResult(0, string.Empty, string.Empty, 0);
+    }
+
+    public async Task<InoWorktreeCommitResult> CommitAndPushWorktree(
+        string worktreeId,
+        string commitMessage,
+        bool pushToRemote = true,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(worktreeId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(commitMessage);
+
+        var session = RequireWorktreeSession(worktreeId);
+        if (!session.BranchName.StartsWith("ino/", StringComparison.Ordinal))
+        {
+            throw new SecurityException($"Refusing to commit or push branch '{session.BranchName}': branch must start with 'ino/'.");
+        }
+
+        var dotGitPath = Path.Combine(session.WorktreePath, ".git");
+        if (!File.Exists(dotGitPath) || (File.GetAttributes(dotGitPath) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+        {
+            throw new SecurityException($"Worktree '{session.WorktreePath}' failed .git pointer integrity check.");
+        }
+
+        var statusRes = await RunGitAsync(session.WorktreePath, ["status", "--porcelain=v1", "-uall"], ct).ConfigureAwait(true);
+        if (statusRes.ExitCode != 0)
+        {
+            return new InoWorktreeCommitResult(false, session.BranchName, "", [], "", false, null, statusRes.Error);
+        }
+
+        var headBeforeRes = await RunGitAsync(session.WorktreePath, ["rev-parse", "HEAD"], ct).ConfigureAwait(true);
+        var headBefore = headBeforeRes.ExitCode == 0 ? headBeforeRes.Output.Trim() : "";
+
+        if (!string.IsNullOrWhiteSpace(statusRes.Output))
+        {
+            var addRes = await RunGitAsync(session.WorktreePath, ["add", "-A"], ct).ConfigureAwait(true);
+            if (addRes.ExitCode != 0)
+            {
+                return new InoWorktreeCommitResult(false, session.BranchName, "", [], "", false, null, addRes.Error);
+            }
+
+            var cleanMsg = commitMessage.Replace('\r', ' ').Replace('\n', ' ').Trim();
+            var commitRes = await RunGitAsync(
+                session.WorktreePath,
+                [
+                    "-c", "user.name=Ino",
+                    "-c", "user.email=ino@intochat.io",
+                    "-c", "commit.gpgsign=false",
+                    "commit", "--no-verify", "-m", cleanMsg,
+                ],
+                ct).ConfigureAwait(true);
+            if (commitRes.ExitCode != 0)
+            {
+                return new InoWorktreeCommitResult(false, session.BranchName, "", [], "", false, null, commitRes.Error);
+            }
+        }
+        else if (string.Equals(headBefore, session.BaseSha, StringComparison.OrdinalIgnoreCase))
+        {
+            return new InoWorktreeCommitResult(false, session.BranchName, headBefore, [], "", false, null, "No modified files in worktree to commit.");
+        }
+
+        var headAfterRes = await RunGitAsync(session.WorktreePath, ["rev-parse", "HEAD"], ct).ConfigureAwait(true);
+        var commitSha = headAfterRes.ExitCode == 0 ? headAfterRes.Output.Trim() : "";
+
+        var filesRes = await RunGitAsync(session.WorktreePath, ["diff", "--name-only", $"{session.BaseSha}..{commitSha}"], ct).ConfigureAwait(true);
+        var changedFiles = filesRes.ExitCode == 0
+            ? filesRes.Output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [];
+
+        var diffRes = await RunGitAsync(session.WorktreePath, ["diff", "--stat", $"{session.BaseSha}..{commitSha}"], ct).ConfigureAwait(true);
+        var diffPreview = diffRes.ExitCode == 0 ? diffRes.Output.Trim() : "";
+
+        var pushed = false;
+        string? remoteRef = null;
+        string? detail = "Committed cleanly in isolated worktree.";
+
+        if (pushToRemote)
+        {
+            if (string.IsNullOrWhiteSpace(session.OriginUrl))
+            {
+                detail = "Committed in worktree; skipped remote push because repository has no 'origin' remote configured.";
+            }
+            else
+            {
+                remoteRef = $"refs/heads/{session.BranchName}";
+                var isLocalOrigin = IsLocalFilesystemRemote(session.OriginUrl);
+                string[] pushArgs = isLocalOrigin
+                    ? ["-c", "protocol.file.allow=always", "push", "--porcelain", "--no-verify", "origin", $"{commitSha}:{remoteRef}"]
+                    : ["push", "--porcelain", "--no-verify", "origin", $"{commitSha}:{remoteRef}"];
+
+                var pushRes = await RunGitAsync(session.WorktreePath, pushArgs, ct, timeoutSeconds: 180).ConfigureAwait(true);
+                if (pushRes.ExitCode != 0)
+                {
+                    return new InoWorktreeCommitResult(
+                        false,
+                        session.BranchName,
+                        commitSha,
+                        changedFiles,
+                        diffPreview,
+                        false,
+                        remoteRef,
+                        $"Commit {commitSha[..Math.Min(8, commitSha.Length)]} created, but git push failed: {pushRes.Error}");
+                }
+
+                pushed = true;
+                detail = $"Committed {commitSha[..Math.Min(8, commitSha.Length)]} and pushed '{session.BranchName}' to origin ({remoteRef}).";
+            }
+        }
+
+        return new InoWorktreeCommitResult(
+            true,
+            session.BranchName,
+            commitSha,
+            changedFiles,
+            diffPreview,
+            pushed,
+            remoteRef,
+            detail);
+    }
+
+    private void RequireOwnerOrTrustedInoCaller()
+    {
+        var caller = RequireSameBrain();
+        if (caller.Actor is Actor.Person or Actor.Kernel or Actor.Module or Actor.Agent)
+        {
+            return;
+        }
+
+        throw new UnauthorizedAccessException($"InoWorkbench refuses untrusted actor '{caller.Actor.GetType().Name}'.");
+    }
+
+    private string ResolveRepositoryRoot(string? explicitPath)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitPath))
+        {
+            var full = Path.GetFullPath(explicitPath.Trim());
+            if (!Directory.Exists(full))
+            {
+                throw new DirectoryNotFoundException($"Repository path '{full}' does not exist.");
+            }
+            return full;
+        }
+
+        if (!string.IsNullOrWhiteSpace(State.DefaultRepositoryPath) && Directory.Exists(State.DefaultRepositoryPath))
+        {
+            return State.DefaultRepositoryPath;
+        }
+
+        var configuredOsRepo = configuration?["IntoChatOS:Repositories:os"]
+            ?? Environment.GetEnvironmentVariable("IntoChatOS__Repositories__os");
+        if (!string.IsNullOrWhiteSpace(configuredOsRepo) && Directory.Exists(configuredOsRepo))
+        {
+            return Path.GetFullPath(configuredOsRepo);
+        }
+
+        var cwd = new DirectoryInfo(Environment.CurrentDirectory);
+        while (cwd is not null)
+        {
+            if (Directory.Exists(Path.Combine(cwd.FullName, ".git")) || File.Exists(Path.Combine(cwd.FullName, ".git")))
+            {
+                return cwd.FullName;
+            }
+            cwd = cwd.Parent;
+        }
+
+        throw new InvalidOperationException("No local Git repository checkout was found. Pass repositoryPath explicitly.");
+    }
+
+    private string ResolveTargetDirectory(string? worktreeId, bool requireWorktreeForMutation)
+    {
+        if (string.IsNullOrWhiteSpace(worktreeId))
+        {
+            if (requireWorktreeForMutation)
+            {
+                throw new InvalidOperationException("Direct edits to the user's active checkout are blocked. Call PrepareWorktree first and pass its worktreeId.");
+            }
+
+            return ResolveRepositoryRoot(null);
+        }
+
+        return RequireWorktreeSession(worktreeId).WorktreePath;
+    }
+
+    private InoWorktreeSession RequireWorktreeSession(string worktreeId)
+    {
+        var trimmed = worktreeId.Trim();
+        var session = State.Worktrees.FirstOrDefault(w =>
+            string.Equals(w.WorktreeId, trimmed, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(w.BranchName, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (session is null || !Directory.Exists(session.WorktreePath))
+        {
+            throw new KeyNotFoundException($"Worktree '{worktreeId}' is not active. Call PrepareWorktree or ListWorktrees first.");
+        }
+
+        return session;
+    }
+
+    private string ResolveWorktreesContainerDirectory(string repoRoot)
+    {
+        var home = configuration?["IntoChatOS:Home"] ?? Environment.GetEnvironmentVariable("IntoChatOS__Home");
+        if (string.IsNullOrWhiteSpace(home))
+        {
+            home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat-aspire");
+        }
+
+        var repoHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(repoRoot))))[..8];
+        var repoName = SanitizeGoalSlug(Path.GetFileName(repoRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+        return Path.GetFullPath(Path.Combine(home, "ino-worktrees", $"{repoName}-{repoHash}"));
+    }
+
+    private async Task<string> ReadCurrentBranchOrHeadAsync(string repoRoot, CancellationToken ct)
+    {
+        var branchRes = await RunGitAsync(repoRoot, ["rev-parse", "--abbrev-ref", "HEAD"], ct).ConfigureAwait(true);
+        if (branchRes.ExitCode == 0 && branchRes.Output.Trim() is { Length: > 0 } b && b != "HEAD")
+        {
+            return b;
+        }
+
+        return "HEAD";
+    }
+
+    private Task<HostProcessResult> RunGitAsync(string workDir, string[] args, CancellationToken ct, int timeoutSeconds = 120)
+        => RunProcessWithTimeoutAsync("git", args, workDir, timeoutSeconds, ct);
+
+    private async Task<HostProcessResult> RunProcessWithTimeoutAsync(
+        string executable,
+        string[] args,
+        string workingDirectory,
+        int timeoutSeconds,
+        CancellationToken ct)
+    {
+        var timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 5, 900));
+        using var timeoutCts = new CancellationTokenSource(timeout, _clock);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+        var env = new Dictionary<string, string>(StringComparer.Ordinal) { ["GIT_TERMINAL_PROMPT"] = "0" };
+        return await processes.RunAsync(executable, args, workingDirectory, env, linked.Token).ConfigureAwait(true);
+    }
+
+    private static void EnsureNotGitPointerOrRestricted(string fullTarget, string worktreeRoot)
+    {
+        var rel = Path.GetRelativePath(worktreeRoot, fullTarget).Replace('\\', '/');
+        if (string.Equals(rel, ".git", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith(".git/", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new SecurityException("Direct modification of .git metadata is prohibited.");
+        }
+    }
+
+    private static string NormalizeRelative(string raw)
+        => raw.Trim().Replace('\\', '/').TrimStart('/');
+
+    private static string ReplaceFirst(string source, string target, string replacement)
+    {
+        var pos = source.IndexOf(target, StringComparison.Ordinal);
+        return pos < 0 ? source : string.Concat(source.AsSpan(0, pos), replacement, source.AsSpan(pos + target.Length));
+    }
+
+    private static string SanitizeGoalSlug(string raw)
+    {
+        var sb = new StringBuilder(raw.Length);
+        var prevDash = true;
+        foreach (var ch in raw)
+        {
+            if (char.IsAsciiLetterOrDigit(ch))
+            {
+                sb.Append(char.ToLowerInvariant(ch));
+                prevDash = false;
+            }
+            else if (!prevDash)
+            {
+                sb.Append('-');
+                prevDash = true;
+            }
+        }
+
+        var slug = sb.ToString().Trim('-');
+        if (slug.Length == 0) { slug = "change"; }
+        return slug.Length <= 36 ? slug : slug[..36].TrimEnd('-');
+    }
+
+    private static string ValidateGitRef(string raw)
+    {
+        var trimmed = raw.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed)
+            || trimmed.StartsWith('-')
+            || trimmed.Contains("..", StringComparison.Ordinal)
+            || trimmed.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            throw new ArgumentException($"Invalid git ref '{raw}'.", nameof(raw));
+        }
+        return trimmed;
+    }
+
+    private static string StripUrlCredentials(string rawUrl)
+    {
+        if (Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            var builder = new UriBuilder(uri) { UserName = string.Empty, Password = string.Empty };
+            return builder.Uri.ToString();
+        }
+        return rawUrl;
+    }
+
+    private static bool IsLocalFilesystemRemote(string remoteUrl)
+    {
+        var u = remoteUrl.Trim();
+        if (u.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || u.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || u.StartsWith("ssh://", StringComparison.OrdinalIgnoreCase)
+            || u.StartsWith("git@", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return u.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
+            || Path.IsPathRooted(u)
+            || Directory.Exists(u);
+    }
+
+    private static string NewJobId() => "inowb-" + Guid.NewGuid().ToString("N")[..10];
+}

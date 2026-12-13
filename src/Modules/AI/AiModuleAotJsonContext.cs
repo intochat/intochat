@@ -15,6 +15,15 @@ namespace IntoChat.OS.Modules.AI;
 internal sealed record ArtCraftOpenStudioArgs(
     [property: JsonPropertyName("app")] string App);
 
+internal sealed record ArtCraftListStudioToolsArgs(
+    [property: JsonPropertyName("app")] string App,
+    [property: JsonPropertyName("filter"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Filter = null);
+
+internal sealed record ArtCraftRunStudioToolArgs(
+    [property: JsonPropertyName("app")] string App,
+    [property: JsonPropertyName("toolName")] string ToolName,
+    [property: JsonPropertyName("argsJson")] string ArgsJson);
+
 internal sealed record LiveKitDispatchWireRequest(
     [property: JsonPropertyName("agent_name")] string AgentName,
     [property: JsonPropertyName("room")] string Room,
@@ -85,6 +94,8 @@ internal sealed record CallDataCapabilitiesWire(
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(ArtCraftOpenStudioArgs))]
+[JsonSerializable(typeof(ArtCraftListStudioToolsArgs))]
+[JsonSerializable(typeof(ArtCraftRunStudioToolArgs))]
 [JsonSerializable(typeof(LiveKitDispatchWireRequest))]
 [JsonSerializable(typeof(LiveKitDispatchMetadataWire))]
 [JsonSerializable(typeof(LiveKitAdminJwtWire))]
@@ -132,6 +143,9 @@ internal sealed partial class AiModulePascalJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(Resonance.JarvisReadinessScorecard))]
 [JsonSerializable(typeof(Resonance.SleepConsolidationReport))]
 [JsonSerializable(typeof(Resonance.PromotedSkillMeshBundle))]
+[JsonSerializable(typeof(Resonance.GiDojoSessionRequest))]
+[JsonSerializable(typeof(Resonance.GiDojoSessionStatus))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(string[]))]
 internal sealed partial class AiModuleWebJsonContext : JsonSerializerContext;
 

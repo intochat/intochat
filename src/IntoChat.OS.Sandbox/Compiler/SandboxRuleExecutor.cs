@@ -17,7 +17,7 @@ namespace IntoChat.OS.Sandbox.Compiler;
 /// </summary>
 internal sealed class SandboxRuleExecutor(SandboxScriptCompiler? compiler = null) : IDisposable
 {
-    public const int MaxAllowedLines = 15;
+    public const int MaxAllowedLines = 30;
     public const int MaxAssemblyBytes = 64 * 1024;
     private const int MaxCachedRules = 512;
 

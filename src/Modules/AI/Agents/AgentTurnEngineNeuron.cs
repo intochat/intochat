@@ -426,6 +426,18 @@ internal sealed class AgentTurnEngineNeuron(
                             return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
                         }
                     }
+
+                    if (!string.IsNullOrWhiteSpace(gateDecision.ResonantPlaybookBlock))
+                    {
+                        instructions = string.IsNullOrWhiteSpace(instructions)
+                            ? gateDecision.ResonantPlaybookBlock
+                            : instructions + "\n\n" + gateDecision.ResonantPlaybookBlock;
+                    }
+
+                    if (fastPathHint is null && gateDecision.PreferredToolHints is { Length: > 0 } pbTools)
+                    {
+                        fastPathHint = new SystemOneHint(pbTools[0], 0.94);
+                    }
                 }
             }
 
@@ -920,6 +932,7 @@ internal sealed class AgentTurnEngineNeuron(
         AgentDefinition? seated,
         CancellationToken ct)
     {
+        var completedStepOutputs = new List<Dictionary<string, string>>(decision.PlannedCalls.Count);
         if (decision.PlannedCalls.Count > 0)
         {
             var surface = scopedServices?.GetService<DigitalBrain.Runtime.Http.Surface.NeuronSurface>();
@@ -957,8 +970,12 @@ internal sealed class AgentTurnEngineNeuron(
                 idx++;
                 var callId = $"gi-s1-{replyId}-{idx}";
                 var tool = availableTools[planned.ToolOrContractName];
-                var argsDict = ParseFlatAIFunctionArgs(planned.ArgumentsJson);
-                await conversation.RecordToolCall(replyId, callId, tool.Name, planned.ArgumentsJson, ct).ConfigureAwait(true);
+                var resolvedArgsJson = BrainResonanceCoordinator.ResolveStepDataflowPlaceholders(
+                    planned.ArgumentsJson,
+                    completedStepOutputs,
+                    escapeForJson: true);
+                var argsDict = ParseFlatAIFunctionArgs(resolvedArgsJson);
+                await conversation.RecordToolCall(replyId, callId, tool.Name, resolvedArgsJson, ct).ConfigureAwait(true);
 
                 try
                 {
@@ -969,6 +986,7 @@ internal sealed class AgentTurnEngineNeuron(
                     }
 
                     var serialized = ToolJson.Serialize(toolRes);
+                    completedStepOutputs.Add(BrainResonanceCoordinator.ExtractFlatJsonResultFields(serialized));
                     await conversation.RecordToolResult(replyId, callId, tool.Name, serialized, ok: true, ct).ConfigureAwait(true);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -979,9 +997,10 @@ internal sealed class AgentTurnEngineNeuron(
             }
         }
 
-        var replyText = string.IsNullOrWhiteSpace(decision.GroundedReplyText)
+        var rawReply = string.IsNullOrWhiteSpace(decision.GroundedReplyText)
             ? "Done."
             : decision.GroundedReplyText;
+        var replyText = BrainResonanceCoordinator.ResolveStepDataflowPlaceholders(rawReply, completedStepOutputs, escapeForJson: false);
         await conversation.StreamDelta(replyId, replyText, ct).ConfigureAwait(true);
         return (true, null);
     }

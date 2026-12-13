@@ -49,6 +49,28 @@ internal static class LlamaCppModels
         IsSparseMoe: true,
         UsesLazyMmap: true);
 
+    public static readonly LlamaCppModelSpec Qwen25Coder14BUncensored = new(
+        Id: KnownModels.Qwen25Coder14BUncensored.Id,
+        Weights: new LlamaCppAssetFile(
+            "Qwen2.5-Coder-14B-Instruct-Uncensored.Q4_K_M.gguf",
+            new Uri("https://huggingface.co/roleplaiapp/Qwen2.5-Coder-14B-Instruct-Uncensored-Q4_K_M-GGUF/resolve/main/Qwen2.5-Coder-14B-Instruct-Uncensored.Q4_K_M.gguf"),
+            8_988_110_720L,
+            "37767b631dad0cd096953fa1a9c8f0c172cf4df631d0a99fa2f3c1fdbb4797b0"),
+        Mmproj: null,
+        IsSparseMoe: false,
+        UsesLazyMmap: false);
+
+    public static readonly LlamaCppModelSpec MiniCpm515BA25BUncensored = new(
+        Id: KnownModels.MiniCpm515BA25BUncensored.Id,
+        Weights: new LlamaCppAssetFile(
+            "MiniCPM5-15B-A2.5B-Uncensored-AD-Q4_K_M.gguf",
+            new Uri("https://huggingface.co/AtomicChat/MiniCPM5-15B-A2.5B-Uncensored-GGUF/resolve/main/MiniCPM5-15B-A2.5B-Uncensored-AD-Q4_K_M.gguf"),
+            9_301_334_272L,
+            "291deb09a9f341e0422fd9be8e8889ccca21e63fe2793575887c9f2dec94082d"),
+        Mmproj: null,
+        IsSparseMoe: true,
+        UsesLazyMmap: false);
+
     public static readonly LlamaCppModelSpec Lfm317BUncensored = new(
         Id: KnownModels.Lfm317BUncensored.Id,
         Weights: new LlamaCppAssetFile(
@@ -64,6 +86,8 @@ internal static class LlamaCppModels
         new Dictionary<string, LlamaCppModelSpec>(StringComparer.OrdinalIgnoreCase)
         {
             [Qwen435BA3BUncensored.Id.Value] = Qwen435BA3BUncensored,
+            [Qwen25Coder14BUncensored.Id.Value] = Qwen25Coder14BUncensored,
+            [MiniCpm515BA25BUncensored.Id.Value] = MiniCpm515BA25BUncensored,
             [Lfm317BUncensored.Id.Value] = Lfm317BUncensored,
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
@@ -186,6 +210,7 @@ internal static class LlamaCppModels
 
         if (hasGpu)
         {
+            var fit = LlamaCppVramFitCalculator.Evaluate(spec, contextWindowTokens, hardware);
             args.Add("-ngl");
             args.Add("999");
             args.Add("-fa");
@@ -195,9 +220,9 @@ internal static class LlamaCppModels
             args.Add("-ctv");
             args.Add("q8_0");
 
-            // On GPUs where total GGUF bytes exceed 85% of VRAM (e.g. 16 GB RTX 5080 + 64 GB RAM running 35B MoE),
-            // route sparse MoE expert FFN blocks to DDR5 RAM while keeping attention, router, and KV cache on GPU.
-            if (spec.IsSparseMoe && !accelerators.Contains(Accelerator.Metal) && spec.Weights.Bytes > hardware.VramBytes * 0.85)
+            // Only route sparse MoE expert FFN blocks to DDR5 RAM when the model truly exceeds the Pure-VRAM ceiling
+            // (e.g. 35B MoE on 16 GB VRAM). Single-file <= 10.5 GiB models like MiniCPM5-15B-A2.5B-Q4_K_M stay 100% in GDDR7 VRAM!
+            if (fit.RequiresCpuMoeOffload && !accelerators.Contains(Accelerator.Metal))
             {
                 args.Add("--cpu-moe");
             }

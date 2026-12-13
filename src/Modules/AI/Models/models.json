@@ -590,6 +590,34 @@
       "price": { "input": 0, "output": 0, "cached": 0, "reasoning": 0 }
     },
     {
+      "id": "qwen2.5-coder-14b-uncensored",
+      "member": "Qwen25Coder14BUncensored",
+      "provider": "LlamaCpp",
+      "family": "Qwen 2.5 Coder Uncensored",
+      "name": "Qwen 2.5 Coder 14B Uncensored (Single-File GGUF, 100% 16GB VRAM)",
+      "where": "Device",
+      "can": ["Text", "Tools", "Reasoning"],
+      "tier": "Deep",
+      "bytes": 8988110720,
+      "context": 32768,
+      "aliases": ["qwen-coder-14b-uncensored", "qwen25-coder-14b-uncensored", "roleplaiapp/Qwen2.5-Coder-14B-Instruct-Uncensored-Q4_K_M-GGUF"],
+      "price": { "input": 0, "output": 0, "cached": 0, "reasoning": 0 }
+    },
+    {
+      "id": "minicpm5-15b-a2.5b-uncensored",
+      "member": "MiniCpm515BA25BUncensored",
+      "provider": "LlamaCpp",
+      "family": "MiniCPM 5 Uncensored",
+      "name": "MiniCPM 5 15B-A2.5B Uncensored (AtomicChat Single-File GGUF, 200+ tok/s 16GB VRAM)",
+      "where": "Device",
+      "can": ["Text", "Tools", "Reasoning"],
+      "tier": "Deep",
+      "bytes": 9301334272,
+      "context": 32768,
+      "aliases": ["minicpm5-uncensored", "AtomicChat/MiniCPM5-15B-A2.5B-Uncensored-GGUF"],
+      "price": { "input": 0, "output": 0, "cached": 0, "reasoning": 0 }
+    },
+    {
       "id": "lfm3-1.7b-uncensored",
       "member": "Lfm317BUncensored",
       "provider": "LlamaCpp",

@@ -61,13 +61,22 @@ public sealed class AIDeployment
 
         if (profile.HasCloud)
         {
-            Cloud(c => c.AzureFoundry().Roles(r =>
+            var usesAzureFoundry = profile.CloudRoles.Any(static kv => kv.Value.Provider == AiProvider.AzureFoundry);
+            Cloud(c =>
             {
-                foreach (var (role, card) in profile.CloudRoles)
+                if (usesAzureFoundry)
                 {
-                    r.Bind(role, card);
+                    c.AzureFoundry();
                 }
-            }));
+
+                c.Roles(r =>
+                {
+                    foreach (var (role, card) in profile.CloudRoles)
+                    {
+                        r.Bind(role, card);
+                    }
+                });
+            });
         }
 
         return this;

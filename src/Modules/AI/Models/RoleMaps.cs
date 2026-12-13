@@ -57,7 +57,7 @@ internal static class RoleMaps
                 {
                     yield return deviceOnly;
                 }
-                else if (map.Device.IsEmpty && map.Cloud.TryGetValue(role, out var cloudFallback))
+                else if (map.Cloud.TryGetValue(role, out var cloudFallback))
                 {
                     yield return cloudFallback;
                 }

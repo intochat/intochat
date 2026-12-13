@@ -52,6 +52,22 @@ public sealed record AIProfile
     /// </summary>
     public static AIProfile Hybrid { get; } = Local + Cloud;
 
+    /// <summary>
+    /// Sovereign Jarvis profile: Local zero-latency Voice (<see cref="KnownModels.Kokoro82M"/> + <see cref="KnownModels.WhisperSmall"/>)
+    /// paired with OpenRouter <see cref="KnownModels.DeepSeekV41Flash"/> for fast coding &amp; GI Dojo training while keeping the local GPU cool.
+    /// </summary>
+    public static AIProfile SovereignJarvis { get; } = new(new Dictionary<(Where, ModelRole), ModelCard>
+    {
+        [(Where.Device, ModelRole.Hear)] = KnownModels.WhisperSmall,
+        [(Where.Device, ModelRole.Speak)] = KnownModels.Kokoro82M,
+        [(Where.Cloud, ModelRole.Chat)] = KnownModels.DeepSeekV41Flash,
+        [(Where.Cloud, ModelRole.Fast)] = KnownModels.DeepSeekV41Flash,
+        [(Where.Cloud, ModelRole.Think)] = KnownModels.DeepSeekV41Flash,
+        [(Where.Cloud, ModelRole.Hear)] = KnownModels.Gpt4oMiniTranscribe,
+        [(Where.Cloud, ModelRole.Speak)] = KnownModels.Gpt4oMiniTts,
+        [(Where.Cloud, ModelRole.Embed)] = KnownModels.TextEmbedding3Small,
+    });
+
     public static AIProfile operator +(AIProfile left, AIProfile right)
     {
         ArgumentNullException.ThrowIfNull(left);
@@ -79,6 +95,7 @@ public sealed record AIProfile
     {
         "cloud" => Cloud,
         "hybrid" or "local+cloud" or "localcloud" => Hybrid,
+        "sovereign-jarvis" or "sovereignjarvis" or "jarvis" => SovereignJarvis,
         _ => Local,
     };
 }

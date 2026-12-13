@@ -206,6 +206,11 @@ internal sealed class AgentToolSet
 
                 var mcpConnectionKey = $"{brainId}/connection/mcp/{studioId.Value}";
                 var loaded = await ToolSourceTools.ForKeys(restrictedSurface, [mcpConnectionKey], edge, conversation, ct, logger).ConfigureAwait(false);
+                if (loaded.Count == 0)
+                {
+                    loaded = await LoadDirectStudioToolsAsync(restrictedSurface, edge, conversation, studioKey, studioId.Value, filter, ct, logger).ConfigureAwait(false);
+                }
+
                 var selected = loaded.Count <= MaxActivatedStudioTools
                     ? loaded
                     : string.IsNullOrWhiteSpace(filter)
@@ -498,6 +503,142 @@ internal sealed class AgentToolSet
             {
                 contracts.Add(directName);
             }
+        }
+    }
+
+    private static async Task<IReadOnlyList<AIFunction>> LoadDirectStudioToolsAsync(
+        NeuronSurface restrictedSurface,
+        EdgeAuthority? edge,
+        string conversation,
+        string studioKey,
+        string studioApp,
+        string? filter,
+        CancellationToken ct,
+        ILogger? logger)
+    {
+        var log = logger ?? NullLogger.Instance;
+        var listArgs = JsonSerializer.Serialize(
+            new ArtCraftListStudioToolsArgs(studioApp, string.IsNullOrWhiteSpace(filter) ? null : filter),
+            AiModulePascalJsonContext.Default.ArtCraftListStudioToolsArgs);
+
+        JsonElement? rawList = null;
+        try
+        {
+            await AgentTools.Marked(edge, conversation, async () =>
+            {
+                rawList = await restrictedSurface.Call(
+                    typeof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio).FullName!,
+                    studioKey,
+                    nameof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio.ListTools),
+                    listArgs,
+                    ct).ConfigureAwait(false);
+                return rawList is { } el ? CreateBoxedElement(el) : string.Empty;
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            log.LogSwallowed(ex, $"listing direct native studio tools for {studioApp}");
+            return [];
+        }
+
+        if (rawList is not { ValueKind: JsonValueKind.Array } arr)
+        {
+            return [];
+        }
+
+        var built = new List<AIFunction>();
+        foreach (var entry in arr.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.Object) { continue; }
+            var rawName = GetStr(entry, "name", "Name");
+            if (string.IsNullOrWhiteSpace(rawName)) { continue; }
+            var desc = GetStr(entry, "description", "Description") ?? string.Empty;
+            var schemaJson = GetStr(entry, "inputSchema", "InputSchema");
+            var fnName = ToolSourceTools.NameOf(studioApp, rawName);
+            built.Add(new DirectArtCraftStudioFunction(
+                restrictedSurface,
+                edge,
+                conversation,
+                studioKey,
+                studioApp,
+                rawName,
+                fnName,
+                desc,
+                ParseObjectSchema(schemaJson)));
+        }
+
+        return built;
+    }
+
+    private static string? GetStr(JsonElement obj, string camel, string pascal)
+        => (obj.TryGetProperty(camel, out var v) || obj.TryGetProperty(pascal, out v)) && v.ValueKind == JsonValueKind.String
+            ? v.GetString()
+            : null;
+
+    private static JsonElement ParseObjectSchema(string? raw)
+    {
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    return doc.RootElement.Clone();
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        using var empty = JsonDocument.Parse("""{"type":"object","properties":{}}""");
+        return empty.RootElement.Clone();
+    }
+
+    private sealed class DirectArtCraftStudioFunction(
+        NeuronSurface restrictedSurface,
+        EdgeAuthority? edge,
+        string conversation,
+        string studioKey,
+        string studioApp,
+        string rawToolName,
+        string functionName,
+        string description,
+        JsonElement jsonSchema) : AIFunction
+    {
+        public override string Name => functionName;
+
+        public override string Description => description;
+
+        public override JsonElement JsonSchema => jsonSchema;
+
+        protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
+        {
+            var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (arguments is not null)
+            {
+                foreach (var kv in arguments)
+                {
+                    dict[kv.Key] = kv.Value;
+                }
+            }
+
+            var argsJson = ContractTool.SerializeArguments(dict);
+            var runPayload = JsonSerializer.Serialize(
+                new ArtCraftRunStudioToolArgs(studioApp, rawToolName, argsJson),
+                AiModulePascalJsonContext.Default.ArtCraftRunStudioToolArgs);
+
+            return await AgentTools.Marked(edge, conversation, async () =>
+            {
+                var raw = await restrictedSurface.Call(
+                    typeof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio).FullName!,
+                    studioKey,
+                    nameof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio.RunTool),
+                    runPayload,
+                    cancellationToken).ConfigureAwait(false);
+                return raw is { } el ? CreateBoxedElement(el) : string.Empty;
+            }).ConfigureAwait(false);
         }
     }
 }

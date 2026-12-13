@@ -11,6 +11,8 @@ namespace IntoChat.OS.Modules.ArtCraft;
 [Neuron("artcraft.studio")]
 internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> options) : Neuron, IArtCraftStudio
 {
+    private static readonly NativeFigCraftEngine NativeFigCraft = new();
+
     private readonly record struct StudioProtocol(
         string? OpenTool,
         string RunTool,
@@ -20,10 +22,24 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
         bool SaveUsesFormat = false,
         bool OpenUsesPathsArray = false);
 
+    private bool UsesNativeFigCraft(StudioId studio, out ArtCraftAppDescriptor descriptor, out string? mcpUrl, out string webPath)
+    {
+        (descriptor, mcpUrl, webPath) = options.Value.For(studio);
+        return mcpUrl is null && string.Equals(studio.Value, "figcraft", StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<ArtCraftSession> Open(string app, CancellationToken ct = default)
     {
         var studio = StudioId.Parse(app);
-        var (descriptor, mcpUrl, webPath) = options.Value.For(studio);
+        if (UsesNativeFigCraft(studio, out var descriptor, out var mcpUrl, out var webPath))
+        {
+            return new ArtCraftSession(
+                studio.Value,
+                descriptor.Title,
+                $"{Id.Brain.Value}/{NativeFigCraftEngine.NativeMcpKeySuffix}",
+                webPath);
+        }
+
         if (mcpUrl is null)
         {
             throw new InvalidOperationException($"{descriptor.Title} has no MCP server in this deployment.");
@@ -42,6 +58,22 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
 
     public async Task<IReadOnlyList<ToolDescriptor>> ListTools(string app, string? filter = null, CancellationToken ct = default)
     {
+        var studio = StudioId.Parse(app);
+        if (UsesNativeFigCraft(studio, out _, out _, out _))
+        {
+            var nativeTools = NativeFigCraftEngine.BuiltInTools;
+            if (string.IsNullOrWhiteSpace(filter))
+            {
+                return nativeTools;
+            }
+
+            var nativeTerm = filter.Trim();
+            return [.. nativeTools.Where(t =>
+                t.Name.Contains(nativeTerm, StringComparison.OrdinalIgnoreCase)
+                || t.Title.Contains(nativeTerm, StringComparison.OrdinalIgnoreCase)
+                || t.Description.Contains(nativeTerm, StringComparison.OrdinalIgnoreCase))];
+        }
+
         var session = await Open(app, ct);
         var server = Brain.Get<IMcpToolConnection>(IMcpToolConnection.KeyOf(session.App));
         var toolSet = await server.Tools(ct);
@@ -60,6 +92,16 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
     public async Task<ToolResult> RunTool(string app, string toolName, string argsJson = "{}", CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
+        var studio = StudioId.Parse(app);
+        if (UsesNativeFigCraft(studio, out _, out _, out _))
+        {
+            return NativeFigCraft.ExecuteTool(
+                Id.Brain,
+                options.Value.WorkspaceMountRoot,
+                toolName,
+                string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson);
+        }
+
         var session = await Open(app, ct);
         return await RunWithReconnectAsync(session.App, toolName, string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson, ct);
     }
@@ -94,6 +136,32 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
         _ = inputBytes;
         ArgumentException.ThrowIfNullOrWhiteSpace(documentPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(commandId);
+
+        var studio = StudioId.Parse(app);
+        if (UsesNativeFigCraft(studio, out var nativeDesc, out _, out _))
+        {
+            var nativeOut = string.IsNullOrWhiteSpace(outputPath)
+                ? (Path.IsPathRooted(documentPath) && !documentPath.Replace('\\', '/').StartsWith("/work", StringComparison.OrdinalIgnoreCase)
+                    ? Path.Combine(Path.GetDirectoryName(documentPath)!, $"{Path.GetFileNameWithoutExtension(documentPath)}.edited.{nativeDesc.OutputFormat}")
+                    : $"/work/{Path.GetFileNameWithoutExtension(documentPath)}.edited.{nativeDesc.OutputFormat}")
+                : outputPath;
+
+            var normalizedNativeParams = string.IsNullOrWhiteSpace(paramsJson) ? "{}" : paramsJson;
+            var nativeRunArgs = $"{{\"command\":{JsonSerializer.Serialize(commandId, IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.String)},\"path\":{JsonSerializer.Serialize(documentPath, IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.String)},\"outputPath\":{JsonSerializer.Serialize(nativeOut, IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.String)},\"params\":{normalizedNativeParams}}}";
+            var nativeRes = NativeFigCraft.ExecuteTool(Id.Brain, options.Value.WorkspaceMountRoot, "run_command", nativeRunArgs);
+            if (nativeRes.IsError)
+            {
+                throw new InvalidOperationException($"{nativeDesc.Title} command '{commandId}' failed: {nativeRes.Text}");
+            }
+
+            var shotArgs = $"{{\"path\":{JsonSerializer.Serialize(nativeOut, IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.String)}}}";
+            var shotRes = NativeFigCraft.ExecuteTool(Id.Brain, options.Value.WorkspaceMountRoot, "screenshot", shotArgs);
+            var nativePreviewUrl = !shotRes.IsError && shotRes.Blobs is { Length: > 0 } b && !string.IsNullOrWhiteSpace(b[0].Data)
+                ? $"data:{b[0].MediaType};base64,{b[0].Data}"
+                : string.Empty;
+
+            return new StudioEditResult(studio.Value, commandId, documentPath, nativeOut, nativePreviewUrl);
+        }
 
         var session = await Open(app, ct);
         var descriptor = ArtCraftCatalog.Get(session.App);
