@@ -320,6 +320,8 @@ class DesktopAdaptiveShell extends StatelessWidget {
           decoration: BoxDecoration(color: c.desktopTone(desktopTone)),
           child: Column(
             children: [
+              if (sovereignHardware case final SovereignHardwareController hw)
+                _SovereignPhoneStatusBar(controller: hw),
               Expanded(
                 child: Stack(
                   children: [
@@ -452,5 +454,108 @@ class DesktopAdaptiveShell extends StatelessWidget {
       DesktopAdaptiveLayoutMode.compact => _buildCompactShell(context, c),
       DesktopAdaptiveLayoutMode.medium => _buildMediumShell(context, c),
     };
+  }
+}
+
+class _SovereignPhoneStatusBar extends StatelessWidget {
+  const _SovereignPhoneStatusBar({required this.controller});
+
+  final SovereignHardwareController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final snap = controller.snapshot;
+        if (!snap.available) return const SizedBox.shrink();
+        final c = UiColors.of(context);
+        final tokens = UiTokens.of(context);
+        return SafeArea(
+          bottom: false,
+          child: Container(
+            key: const ValueKey('sovereign-phone-status-bar'),
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: c.surfaceCard,
+              border: Border(bottom: BorderSide(color: c.borderHairline)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  key: const ValueKey('sovereign-phone-compute-tier-pill'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.accentTint,
+                    borderRadius: BorderRadius.circular(tokens.pill),
+                  ),
+                  child: Text(
+                    snap.computeTierBadgeLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: UiType.textStyle(
+                      11.5,
+                      weight: FontWeight.w700,
+                      color: c.accent,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                if (snap.hasPrivacySensorActive) ...[
+                  Container(
+                    key: const ValueKey('sovereign-phone-privacy-dot'),
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: Colors.green,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                if (snap.airplaneMode)
+                  Icon(LucideIcons.plane, size: 13, color: c.textBody)
+                else if (snap.cellularRadioTech != null &&
+                    snap.cellularRadioTech!.isNotEmpty) ...[
+                  Text(
+                    snap.cellularRadioTech!,
+                    key: const ValueKey('sovereign-phone-cellular-label'),
+                    style: UiType.textStyle(
+                      11.5,
+                      weight: FontWeight.w700,
+                      color: c.textBody,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Icon(
+                  snap.wifiSsid != null && snap.wifiSsid!.isNotEmpty
+                      ? LucideIcons.wifi
+                      : LucideIcons.wifiOff,
+                  size: 13,
+                  color: c.textBody,
+                ),
+                if (snap.batteryPercent != null) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    '${snap.batteryPercent}%',
+                    style: UiType.textStyle(
+                      11.5,
+                      weight: FontWeight.w600,
+                      color: c.textBody,
+                      tnum: true,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 }

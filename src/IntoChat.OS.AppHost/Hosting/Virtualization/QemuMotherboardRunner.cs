@@ -16,7 +16,8 @@ public sealed record QemuVmSpec(
     SovereignBootMode BootMode = SovereignBootMode.Ephemeral,
     string? VfioGpuPassthroughBdf = null,
     string? QmpSocketPath = null,
-    string? TelemetrySerialLogPath = null);
+    string? TelemetrySerialLogPath = null,
+    string Architecture = "x86_64");
 
 /// <summary>
 /// Cross-platform QEMU virtual motherboard runner (KVM on Linux / WHPX on Windows / HVF on macOS) with
@@ -108,6 +109,13 @@ public static partial class QemuMotherboardRunner
         }
     }
 
+    public static string ResolveQemuBinary(string architecture)
+        => string.Equals(architecture, "arm64", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(architecture, "aarch64", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(architecture, "linux-arm64", StringComparison.OrdinalIgnoreCase)
+            ? "qemu-system-aarch64"
+            : "qemu-system-x86_64";
+
     public static IReadOnlyList<string> BuildQemuArguments(
         QemuVmSpec spec,
         string swtpmSocketPath,
@@ -127,23 +135,36 @@ public static partial class QemuMotherboardRunner
                 sysBusPciDevicesRootForVfioCheck ?? "/sys/bus/pci/devices");
         }
 
+        var isArm64 = ResolveQemuBinary(spec.Architecture) == "qemu-system-aarch64";
         var inv = CultureInfo.InvariantCulture;
-        var accel = acceleratorOverride ?? DetectHostAcceleratorFlag();
-        var cpuModel = accel == "kvm" ? "host" : "max";
+        var accel = isArm64 && !OperatingSystem.IsMacOS()
+            ? (acceleratorOverride ?? "tcg")
+            : (acceleratorOverride ?? DetectHostAcceleratorFlag());
+        var cpuModel = !isArm64 && accel == "kvm" ? "host" : "max";
+        var machineSpec = isArm64 ? $"virt,gic-version=3,accel={accel}" : $"q35,smm=on,accel={accel}";
+        var tpmDevice = isArm64 ? "tpm-tis-device,tpmdev=tpm0" : "tpm-tis,tpmdev=tpm0";
 
         var args = new List<string>
         {
-            "-machine", $"q35,smm=on,accel={accel}",
+            "-machine", machineSpec,
             "-cpu", cpuModel,
             "-smp", spec.Vcpus.ToString(inv),
             "-m", spec.MemoryMiB.ToString(inv),
-            "-global", "driver=cfi.pflash01,property=secure,value=on",
+        };
+
+        if (!isArm64)
+        {
+            args.Add("-global");
+            args.Add("driver=cfi.pflash01,property=secure,value=on");
+        }
+
+        args.AddRange([
             "-drive", $"if=pflash,format=raw,unit=0,file={spec.OvmfCodePath},readonly=on",
             "-drive", $"if=pflash,format=raw,unit=1,file={spec.EnrolledOvmfVarsPath}",
             // Hardware TPM 2.0 via swtpm socket
             "-chardev", $"socket,id=chrtpm,path={swtpmSocketPath}",
             "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
-            "-device", "tpm-tis,tpmdev=tpm0",
+            "-device", tpmDevice,
             // Hardware 30s watchdog (resets into fallback Slot A on hang)
             "-device", "i6300esb",
             "-watchdog-action", "reset",
@@ -154,7 +175,7 @@ public static partial class QemuMotherboardRunner
             // Locked-down user NAT with ZERO hostfwd inbound TCP rules
             "-netdev", "user,id=wan0,restrict=off",
             "-device", "virtio-net-pci,netdev=wan0",
-        };
+        ]);
 
         if (!string.IsNullOrWhiteSpace(spec.InternalNvmeQcow2Path))
         {
@@ -169,12 +190,12 @@ public static partial class QemuMotherboardRunner
             args.Add("-display");
             args.Add("none");
             args.Add("-device");
-            args.Add("virtio-gpu-pci");
+            args.Add(isArm64 ? "virtio-gpu-pci,xres=390,yres=844" : "virtio-gpu-pci");
         }
         else
         {
             args.Add("-device");
-            args.Add("virtio-gpu-gl-pci");
+            args.Add(isArm64 ? "virtio-gpu-gl-pci,xres=390,yres=844" : "virtio-gpu-gl-pci");
             args.Add("-device");
             args.Add("virtio-keyboard-pci");
             args.Add("-device");

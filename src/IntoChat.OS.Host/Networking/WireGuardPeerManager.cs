@@ -87,6 +87,13 @@ public interface IWireGuardBackend
         byte[] peerPublicKey32,
         byte[] presharedKey32,
         CancellationToken ct = default);
+
+    Task UpdatePeerRoamingAndKeepaliveAsync(
+        string interfaceName,
+        byte[] peerPublicKey32,
+        IPEndPoint? newEndpoint,
+        int persistentKeepaliveSeconds,
+        CancellationToken ct = default);
 }
 
 /// <summary>
@@ -186,6 +193,46 @@ public sealed class WireGuardPeerManager(IWireGuardBackend? backend = null)
         return sb.ToString();
     }
 
+    public static string BuildUapiRoamingPayload(
+        ReadOnlySpan<byte> peerPublicKey32,
+        IPEndPoint? newEndpoint,
+        int persistentKeepaliveSeconds)
+    {
+        if (peerPublicKey32.Length != 32)
+        {
+            throw new ArgumentException("Peer Curve25519 public key must be 32 bytes.", nameof(peerPublicKey32));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(persistentKeepaliveSeconds);
+        var sb = new StringBuilder(192);
+        sb.Append("set=1\n");
+        sb.Append("public_key=").Append(Convert.ToHexStringLower(peerPublicKey32)).Append('\n');
+        if (newEndpoint is not null)
+        {
+            var formattedEp = newEndpoint.AddressFamily == AddressFamily.InterNetworkV6
+                ? $"[{newEndpoint.Address}]:{newEndpoint.Port.ToString(CultureInfo.InvariantCulture)}"
+                : $"{newEndpoint.Address}:{newEndpoint.Port.ToString(CultureInfo.InvariantCulture)}";
+            sb.Append("endpoint=").Append(formattedEp).Append('\n');
+        }
+
+        sb.Append("persistent_keepalive_interval=")
+          .Append(persistentKeepaliveSeconds.ToString(CultureInfo.InvariantCulture))
+          .Append('\n');
+        sb.Append('\n');
+        return sb.ToString();
+    }
+
+    public Task RoamAndUpdateKeepaliveAsync(
+        string interfaceName,
+        byte[] peerPublicKey32,
+        IPEndPoint? newEndpoint,
+        int persistentKeepaliveSeconds,
+        CancellationToken ct = default)
+    {
+        ValidateInterfaceName(interfaceName);
+        return _backend.UpdatePeerRoamingAndKeepaliveAsync(interfaceName, peerPublicKey32, newEndpoint, persistentKeepaliveSeconds, ct);
+    }
+
     public Task ConfigureInterfaceAsync(
         string interfaceName,
         byte[] privateKey32,
@@ -237,6 +284,17 @@ public sealed class UnixSocketUapiWireGuardBackend(string socketDirectory = "/va
         CancellationToken ct = default)
     {
         var payload = WireGuardPeerManager.BuildUapiUpdatePskPayload(peerPublicKey32, presharedKey32);
+        await SendUapiAsync(interfaceName, payload, ct).ConfigureAwait(false);
+    }
+
+    public async Task UpdatePeerRoamingAndKeepaliveAsync(
+        string interfaceName,
+        byte[] peerPublicKey32,
+        IPEndPoint? newEndpoint,
+        int persistentKeepaliveSeconds,
+        CancellationToken ct = default)
+    {
+        var payload = WireGuardPeerManager.BuildUapiRoamingPayload(peerPublicKey32, newEndpoint, persistentKeepaliveSeconds);
         await SendUapiAsync(interfaceName, payload, ct).ConfigureAwait(false);
     }
 

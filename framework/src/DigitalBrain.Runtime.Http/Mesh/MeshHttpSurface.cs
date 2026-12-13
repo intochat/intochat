@@ -445,7 +445,7 @@ public static class MeshHttpEndpoints
             try
             {
                 var unary = await unaryExecutor!.ExecuteAsync(request, ct).ConfigureAwait(false);
-                var delta = new MeshComputeStreamDelta(request.RequestId, unary.OutputText, Done: true, CompletionTokens: unary.TokensUsed);
+                var delta = new MeshComputeStreamDelta(request.RequestId, unary.OutputText, Done: true, PromptTokens: unary.PromptTokens, CompletionTokens: unary.CompletionTokens ?? unary.TokensUsed);
                 var line = JsonSerializer.SerializeToUtf8Bytes(delta, MeshJsonContext.Default.MeshComputeStreamDelta);
                 await http.Response.Body.WriteAsync(line, ct).ConfigureAwait(false);
                 await http.Response.Body.WriteAsync(newline, ct).ConfigureAwait(false);
@@ -459,6 +459,42 @@ public static class MeshHttpEndpoints
                 await http.Response.Body.WriteAsync(newline, ct).ConfigureAwait(false);
                 await http.Response.Body.FlushAsync(ct).ConfigureAwait(false);
             }
+        });
+
+        group.MapPost("/attestation/quote", async (HttpContext http, CapabilityGrantVerifier verifier, CancellationToken ct) =>
+        {
+            if (!TryAuthorize(http, verifier, MeshScopes.ComputeLlm, projectedBytes: 0, time, out _, out var denial)
+                && !TryAuthorize(http, verifier, MeshScopes.ShardReadWrite, projectedBytes: 0, time, out _, out denial))
+            {
+                return denial!;
+            }
+
+            var provider = http.RequestServices.GetService<IMeshAttestationProvider>();
+            if (provider is null)
+            {
+                return Results.StatusCode(StatusCodes.Status501NotImplemented);
+            }
+
+            ConfidentialAttestationChallenge? challenge;
+            try
+            {
+                challenge = await JsonSerializer.DeserializeAsync(
+                    http.Request.Body,
+                    MeshJsonContext.Default.ConfidentialAttestationChallenge,
+                    ct).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest("Malformed ConfidentialAttestationChallenge JSON.");
+            }
+
+            if (challenge?.Nonce32 is not { Length: 32 })
+            {
+                return Results.BadRequest("Attestation challenge requires a 32-byte Nonce32.");
+            }
+
+            var quote = await provider.CollectQuoteAsync(challenge, ct).ConfigureAwait(false);
+            return Results.Json(quote, MeshJsonContext.Default.ConfidentialEnclaveQuoteBundle);
         });
 
         return group;
@@ -629,6 +665,30 @@ public sealed class MeshPeerClient
         var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
         return JsonSerializer.Deserialize(bytes, RuntimeJsonContext.Default.BrainEnvelope)
             ?? throw new InvalidOperationException("Mesh peer returned an empty BrainEnvelope.");
+    }
+
+    public async Task<ConfidentialEnclaveQuoteBundle> GetAttestationQuoteAsync(
+        Uri peerBaseUri,
+        PeerCapabilityGrant grant,
+        ConfidentialAttestationChallenge challenge,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(challenge);
+        if (challenge.Nonce32 is not { Length: 32 })
+        {
+            throw new ArgumentException("Attestation challenge Nonce32 must be 32 bytes.", nameof(challenge));
+        }
+
+        using var client = _egress.Client(_egressClientName);
+        using var request = CreateRequest(HttpMethod.Post, BuildUri(peerBaseUri, "/mesh/v1/attestation/quote"), grant);
+        var json = JsonSerializer.SerializeToUtf8Bytes(challenge, MeshJsonContext.Default.ConfidentialAttestationChallenge);
+        request.Content = new ByteArrayContent(json);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+        return JsonSerializer.Deserialize(bytes, MeshJsonContext.Default.ConfidentialEnclaveQuoteBundle)
+            ?? throw new InvalidOperationException("Mesh enclave peer returned an empty attestation quote.");
     }
 
     public async Task<MeshComputeResponse> ExecuteComputeAsync(Uri peerBaseUri, PeerCapabilityGrant grant, MeshComputeRequest computeRequest, CancellationToken ct = default)

@@ -161,15 +161,21 @@ static int RunPackageOsDirect(string repoRoot, string[] rawArgs)
 {
     var arch = "x86_64";
     var version = "1.0.0";
+    var profile = SovereignOsImagePackager.DefaultProfile;
     var outDir = Path.Combine(repoRoot, "artifacts", "release");
 
     for (var i = 0; i < rawArgs.Length; i++)
     {
         switch (rawArgs[i].ToLowerInvariant())
         {
-            case "--platform" or "--rid" when i + 1 < rawArgs.Length:
+            case "--platform" or "--rid" or "--arch" when i + 1 < rawArgs.Length:
                 var plat = rawArgs[++i];
-                arch = plat.Contains("arm64", StringComparison.OrdinalIgnoreCase) ? "arm64" : "x86_64";
+                arch = plat.Contains("arm64", StringComparison.OrdinalIgnoreCase) || plat.Contains("aarch64", StringComparison.OrdinalIgnoreCase)
+                    ? "arm64"
+                    : "x86_64";
+                break;
+            case "--profile" when i + 1 < rawArgs.Length:
+                profile = rawArgs[++i];
                 break;
             case "--version" when i + 1 < rawArgs.Length:
                 version = rawArgs[++i].TrimStart('v', 'V');
@@ -180,17 +186,28 @@ static int RunPackageOsDirect(string repoRoot, string[] rawArgs)
         }
     }
 
-    var res = SovereignOsImagePackager.PackageDeterministicOsRelease(repoRoot, outDir, arch, version);
-    Console.WriteLine($"Packaged Sovereign OS ({arch} v{version}):");
+    var res = SovereignOsImagePackager.PackageDeterministicOsRelease(repoRoot, outDir, arch, version, profile: profile);
+    Console.WriteLine($"Packaged Sovereign OS ({arch} v{version}, profile={profile}):");
     Console.WriteLine($"  Disk Image : {res.DiskImageZstPath}");
     Console.WriteLine($"  Hybrid ISO : {res.HybridIsoPath}");
     Console.WriteLine($"  Manifest   : {res.ReleaseManifestPath} (dm-verity={res.Manifest.DmVerityRootHash})");
+    if (!string.IsNullOrEmpty(res.ConfidentialLaunchDigestHex))
+    {
+        Console.WriteLine($"  TEE Digest : {res.ConfidentialLaunchDigestHex}");
+    }
+
+    if (!string.IsNullOrEmpty(res.PhoneAvbBundleZipPath))
+    {
+        Console.WriteLine($"  Phone AVB  : {res.PhoneAvbBundleZipPath} (key={res.AvbCustomPublicKeyMetadataPath})");
+    }
+
     return 0;
 }
 
 static int RunBootVmPreviewOrLaunch(string repoRoot, string[] vmArgs)
 {
     var mode = SovereignBootMode.Ephemeral;
+    var arch = "x86_64";
     string? gpuBdf = null;
     var dryRun = false;
 
@@ -200,6 +217,12 @@ static int RunBootVmPreviewOrLaunch(string repoRoot, string[] vmArgs)
         {
             case "--mode" when i + 1 < vmArgs.Length && KernelCmdlineParser.TryParseMode(vmArgs[++i], out var parsed):
                 mode = parsed;
+                break;
+            case "--arch" or "--platform" when i + 1 < vmArgs.Length:
+                var a = vmArgs[++i];
+                arch = a.Contains("arm64", StringComparison.OrdinalIgnoreCase) || a.Contains("aarch64", StringComparison.OrdinalIgnoreCase)
+                    ? "arm64"
+                    : "x86_64";
                 break;
             case "--gpu-passthrough" when i + 1 < vmArgs.Length:
                 gpuBdf = vmArgs[++i];
@@ -211,23 +234,29 @@ static int RunBootVmPreviewOrLaunch(string repoRoot, string[] vmArgs)
     }
 
     var outDir = Path.Combine(repoRoot, "artifacts", "release");
-    var isoPath = Path.Combine(outDir, "intochat-os-x86_64.iso");
+    var isoPath = Path.Combine(outDir, $"intochat-os-{arch}.iso");
     if (!File.Exists(isoPath))
     {
-        _ = SovereignOsImagePackager.PackageDeterministicOsRelease(repoRoot, outDir, "x86_64", "1.0.0");
+        _ = SovereignOsImagePackager.PackageDeterministicOsRelease(repoRoot, outDir, arch, "1.0.0");
     }
+
+    var ovmfCode = arch == "arm64"
+        ? "/usr/share/AAVMF/AAVMF_CODE.secboot.fd"
+        : "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd";
 
     var spec = new QemuVmSpec(
         OsImagePath: isoPath,
         InternalNvmeQcow2Path: null,
-        OvmfCodePath: "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd",
-        EnrolledOvmfVarsPath: Path.Combine(outDir, "OVMF_VARS.enrolled.fd"),
+        OvmfCodePath: ovmfCode,
+        EnrolledOvmfVarsPath: Path.Combine(outDir, $"UEFI_VARS.{arch}.enrolled.fd"),
         SwtpmStateDirectory: Path.Combine(outDir, "swtpm"),
         Headless: dryRun,
         BootMode: mode,
-        VfioGpuPassthroughBdf: gpuBdf);
+        VfioGpuPassthroughBdf: gpuBdf,
+        Architecture: arch);
 
+    var qemuBin = QemuMotherboardRunner.ResolveQemuBinary(arch);
     var qemuArgs = QemuMotherboardRunner.BuildQemuArguments(spec, Path.Combine(spec.SwtpmStateDirectory, "swtpm.sock"));
-    Console.WriteLine($"qemu-system-x86_64 {string.Join(' ', qemuArgs)}");
+    Console.WriteLine($"{qemuBin} {string.Join(' ', qemuArgs)}");
     return 0;
 }

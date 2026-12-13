@@ -74,6 +74,7 @@ public static class HostCustodyHosting
             LinuxTpm2MasterKeyCustody => MasterKeyCustodyKind.Tpm,
             EphemeralRamMasterKeyCustody => MasterKeyCustodyKind.EphemeralRam,
             Portable.PortableFido2Argon2Custody => MasterKeyCustodyKind.PortableFido2,
+            StrongBox.StrongBoxMasterKeyCustody => MasterKeyCustodyKind.StrongBox,
             _ when OperatingSystem.IsWindows() && custody is WindowsCngTpmMasterKeyCustody => MasterKeyCustodyKind.Tpm,
             _ => InferCustomHardwareCustodyKind(custody),
         };

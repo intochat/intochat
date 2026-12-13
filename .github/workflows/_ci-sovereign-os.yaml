@@ -62,6 +62,16 @@ jobs:
           cmake --build /tmp/intochat_early_init_build
           ctest --test-dir /tmp/intochat_early_init_build --output-on-failure
 
+      - name: Build & Test C++20 Halium 120Hz OLED / 5G / Camera2 Phone Embedder (16 KiB ELF Page Alignment)
+        run: |
+          cmake -S ui/halium -B /tmp/intochat_halium_build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++
+          cmake --build /tmp/intochat_halium_build
+          ctest --test-dir /tmp/intochat_halium_build --output-on-failure
+          readelf -l /tmp/intochat_halium_build/intochat_halium_shell | grep -q '0x4000'
+
       - name: Build & Verify Sovereign OS Image (<45s Headless OVMF + swtpm Gate)
         run: |
           dotnet run intochat.cs verify-os-iso --require-all-invariants

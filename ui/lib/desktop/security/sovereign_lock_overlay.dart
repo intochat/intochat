@@ -53,6 +53,16 @@ class _SovereignLockOverlayState extends State<SovereignLockOverlay> {
     }
   }
 
+  Future<void> _touchBiometricSensor() async {
+    if (_verifying) return;
+    setState(() => _verifying = true);
+    try {
+      await widget.controller.attemptBiometricUnlock();
+    } finally {
+      if (mounted) setState(() => _verifying = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
@@ -151,6 +161,19 @@ class _SovereignLockOverlayState extends State<SovereignLockOverlay> {
                       ),
                       label: const Text('Touch FIDO2 Security Key'),
                     ),
+                    if (snap.biometricUnlockAvailableAfu &&
+                        !snap.strongBoxLockdownActive) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        key: const ValueKey('sovereign-lock-biometric-button'),
+                        onPressed: _verifying ? null : _touchBiometricSensor,
+                        icon: const Icon(
+                          LucideIcons.fingerprintPattern,
+                          size: 15,
+                        ),
+                        label: const Text('Unlock with StrongBox Fingerprint'),
+                      ),
+                    ],
                   ],
                 ),
               ),

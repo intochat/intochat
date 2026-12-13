@@ -37,6 +37,7 @@ jobs:
             flutter:
               - 'ui/**'
               - '!ui/drm/**'
+              - '!ui/halium/**'
               - '.github/workflows/ci.yaml'
             architecture:
               - 'ui/lib/**'
@@ -46,6 +47,7 @@ jobs:
               - 'src/IntoChat.OS.AppHost/**'
               - 'src/Components/**'
               - 'ui/drm/**'
+              - 'ui/halium/**'
               - 'eng/os-image/**'
               - 'intochat.cs'
               - 'tests/IntoChat.OS.Tests.E2E/Sovereign/**'

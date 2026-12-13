@@ -20,7 +20,20 @@ internal sealed record WorkspaceCommandRequest(
     int? TabIndex = null,
     bool? Pinned = null);
 
-internal sealed record ComputeSummaryResponse(long BalanceMicros, long SpentMicros, ComputeRow[] Rows);
+internal sealed record EnclaveAttestationProofWire(
+    string ActiveExecutionTier,
+    string CpuTeeKind,
+    string GpuTeeKind,
+    string DmVerityRootHash,
+    string LaunchMeasurementHex,
+    string VerifiedAtUtc,
+    string RawQuoteJson);
+
+internal sealed record ComputeSummaryResponse(
+    long BalanceMicros,
+    long SpentMicros,
+    ComputeRow[] Rows,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EnclaveAttestationProofWire? EnclaveAttestation = null);
 
 internal sealed record ActDeliveredResponse(bool Delivered);
 
@@ -57,6 +70,7 @@ internal sealed record TargetedViewportResponse(
 [JsonSerializable(typeof(TargetedViewportResponse))]
 [JsonSerializable(typeof(AppUiEndpoints.ActRequest))]
 [JsonSerializable(typeof(DesktopShellProjection))]
+[JsonSerializable(typeof(EnclaveAttestationProofWire))]
 [JsonSerializable(typeof(ComputeSummaryResponse))]
 [JsonSerializable(typeof(PublishedView))]
 [JsonSerializable(typeof(DigitalBrain.UI.View))]

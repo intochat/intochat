@@ -19,6 +19,14 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053;IL3000;IL3002</WarningsNotAsErrors>
     <DefineConstants>$(DefineConstants);INTOCHAT_OS_AOT</DefineConstants>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' And '$(RuntimeIdentifier)' == 'linux-arm64'">
+    <CppCompilerAndLinker Condition="'$(CppCompilerAndLinker)' == ''">clang</CppCompilerAndLinker>
+    <ObjCopyName Condition="'$(ObjCopyName)' == '' And '$(HostOS)' != 'linux-arm64'">aarch64-linux-gnu-objcopy</ObjCopyName>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true' And '$(RuntimeIdentifier)' == 'linux-arm64'">
+    <!-- ARM64 16 KiB page-size alignment for Pixel 9/10+ & mainline aarch64 kernels (CONFIG_ARM64_16K_PAGES=y) (#982) -->
+    <LinkerArg Include="-Wl,-z,max-page-size=16384" />
+  </ItemGroup>
   <!-- The committed HTTP contract (openapi/openapi.json) is generated at build time only on request
        (eng/openapi.cs passes -p:OpenApiGenerateDocuments=true). -->
   <PropertyGroup Condition="'$(PublishAot)' != 'true'">

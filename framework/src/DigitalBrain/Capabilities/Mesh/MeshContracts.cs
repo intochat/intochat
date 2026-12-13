@@ -128,7 +128,9 @@ public sealed record MeshComputeResponse(
     string RequestId,
     string OutputText,
     float[][]? Embeddings,
-    int TokensUsed);
+    int TokensUsed,
+    int? PromptTokens = null,
+    int? CompletionTokens = null);
 
 /// <summary>
 /// Token-by-token NDJSON streaming frame returned from <c>POST /mesh/v1/compute/stream</c> for &lt;40ms TTFT generation.
@@ -141,10 +143,41 @@ public sealed record MeshComputeStreamDelta(
     int? CompletionTokens = null,
     bool PreemptedByOwner = false);
 
+/// <summary>
+/// Pre-flight 32-byte random challenge issued to <c>POST /mesh/v1/attestation/quote</c> before sending any prompt or shard.
+/// </summary>
+public sealed record ConfidentialAttestationChallenge(byte[] Nonce32);
+
+/// <summary>
+/// Dual-silicon Confidential Cloud hardware attestation bundle combining CPU TEE evidence (<c>amd-sev-snp</c> or <c>intel-tdx</c>)
+/// and GPU Confidential Computing SPDM evidence (<c>nvidia-cc-h200</c> or <c>nvidia-cc-b200</c>) bound to the TLS 1.3 peer SPKI.
+/// </summary>
+public sealed record ConfidentialEnclaveQuoteBundle(
+    string CpuTeeKind,
+    byte[] CpuAttestationReport,
+    byte[][] CpuCertChainDer,
+    string GpuTeeKind,
+    byte[] GpuSpdmMeasurementQuote,
+    byte[][] GpuCertChainDer,
+    string ExpectedDmVerityRootHash,
+    byte[] BoundServerMtlsSpki);
+
+/// <summary>
+/// Enclave-side hardware quote collection port invoked by <c>POST /mesh/v1/attestation/quote</c>.
+/// </summary>
+public interface IMeshAttestationProvider
+{
+    Task<ConfidentialEnclaveQuoteBundle> CollectQuoteAsync(
+        ConfidentialAttestationChallenge challenge,
+        CancellationToken ct = default);
+}
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(PeerCapabilityGrant))]
 [JsonSerializable(typeof(EncryptedBrainManifest))]
 [JsonSerializable(typeof(MeshComputeRequest))]
 [JsonSerializable(typeof(MeshComputeResponse))]
 [JsonSerializable(typeof(MeshComputeStreamDelta))]
+[JsonSerializable(typeof(ConfidentialAttestationChallenge))]
+[JsonSerializable(typeof(ConfidentialEnclaveQuoteBundle))]
 public sealed partial class MeshJsonContext : JsonSerializerContext;

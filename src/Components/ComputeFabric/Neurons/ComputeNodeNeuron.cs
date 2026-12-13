@@ -23,7 +23,8 @@ internal sealed record ComputeNodeState(
 internal sealed class ComputeNodeNeuron(
     LocalPriorityScheduler? scheduler = null,
     ThermalBatteryGate? thermalGate = null,
-    NvidiaPairClusterBackend? pairBackend = null) : Neuron<ComputeNodeState>, IComputeNode
+    NvidiaPairClusterBackend? pairBackend = null,
+    ConfidentialCloudEnclaveBackend? confidentialEnclaveBackend = null) : Neuron<ComputeNodeState>, IComputeNode
 {
     private readonly LocalPriorityScheduler _scheduler = scheduler ?? new LocalPriorityScheduler();
     private readonly ThermalBatteryGate _thermalGate = thermalGate ?? new ThermalBatteryGate();
@@ -144,7 +145,8 @@ internal sealed class ComputeNodeNeuron(
             OwnerVoiceCallActive: voiceActive,
             ExternalLendingAdmitted: admitted,
             LendingPauseReason: reason,
-            TotalLendedTokens: state.TotalLendedTokens);
+            TotalLendedTokens: state.TotalLendedTokens,
+            LastVerifiedEnclaveReceipt: confidentialEnclaveBackend?.LastVerifiedReceipt);
     }
 
     private void RequireOwnerOrModule()

@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "camera_pipewire_v4l2.h"
 #include "drm_device_selector.h"
 #include "drm_ergonomics.h"
 #include "epoll_task_runner.h"
@@ -268,6 +269,20 @@ void TestClipboardTextInputJailedWpeAndHardwareChannel() {
   }
   DRM_CHECK(has_unshare_net);
   DRM_CHECK(has_cap_drop_all);
+
+  // 7. Owner-confirmed V4L2/PipeWire camera fd immediate close on stop (#989)
+  int cam_fds[2] = {-1, -1};
+  DRM_CHECK(pipe(cam_fds) == 0);
+  close(cam_fds[1]);
+  CameraPipeWireV4l2Session cam;
+  DRM_CHECK(!cam.is_capture_active());
+  DRM_CHECK(cam.StartOwnerConfirmedSession("/dev/video0", 77, 1280, 720, cam_fds[0]));
+  DRM_CHECK(cam.is_capture_active());
+  DRM_CHECK(cam.hardware_privacy_indicator_lit());
+  const std::string stop_reply = cam.HandleCameraChannelCall("{\"method\":\"stopCamera\"}", nullptr);
+  DRM_CHECK(stop_reply.find("\"fdClosed\":true") != std::string::npos);
+  DRM_CHECK(!cam.is_capture_active());
+  DRM_CHECK(cam.active_fd() == -1);
 }
 
 }  // namespace

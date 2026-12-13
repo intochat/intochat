@@ -289,5 +289,12 @@ public sealed class MeshAdversarialPropertyFacts
             LastPsk = (byte[])presharedKey32.Clone();
             return Task.CompletedTask;
         }
+
+        public Task UpdatePeerRoamingAndKeepaliveAsync(string interfaceName, byte[] peerPublicKey32, System.Net.IPEndPoint? newEndpoint, int persistentKeepaliveSeconds, CancellationToken ct = default)
+        {
+            LastInterface = interfaceName;
+            LastPeerPubKey = (byte[])peerPublicKey32.Clone();
+            return Task.CompletedTask;
+        }
     }
 }

@@ -15,17 +15,23 @@ public sealed record PackagedSovereignOsArtifacts(
     string ReleaseManifestPath,
     string CycloneDxSbomPath,
     string SlsaProvenancePath,
-    SignedOsReleaseManifest Manifest);
+    SignedOsReleaseManifest Manifest,
+    string? ConfidentialLaunchDigestHex = null,
+    string? PhoneAvbBundleZipPath = null,
+    string? AvbCustomPublicKeyMetadataPath = null);
 
 /// <summary>
 /// Builds Secure-Boot + PCR-11 multi-profile UKIs (<c>@0</c> Amnesic/Installed, <c>@1</c> Portable Pocket OS,
-/// <c>@2</c> Bare-Metal NVMe Installer), 4-partition GPT <c>intochat-os-{arch}.img.zst</c>, hybrid El-Torito
-/// <c>intochat-os-{arch}.iso</c>, CycloneDX SBOM, SLSA v1.0 Build Provenance, and Ed25519-signed
-/// <see cref="SignedOsReleaseManifest"/> (#962, #963).
+/// <c>@2</c> Bare-Metal NVMe Installer, plus headless <c>confidential-enclave</c> SEV-SNP/NVIDIA-CC UKIs),
+/// 4-partition GPT <c>intochat-os-{arch}.img.zst</c>, hybrid El-Torito <c>intochat-os-{arch}.iso</c>,
+/// <c>linux-arm64</c> Re-Locked Android Verified Boot (<c>avbtool</c> <c>vbmeta.img</c> + <c>avb_pkmd.bin</c>) bundles,
+/// CycloneDX SBOM, SLSA v1.0 Build Provenance, and Ed25519-signed <see cref="SignedOsReleaseManifest"/> (#962, #963, #980, #984).
 /// </summary>
 public static class SovereignOsImagePackager
 {
     public const string PackageOsStepName = "package-os";
+    public const string DefaultProfile = "desktop-3mode";
+    public const string ConfidentialEnclaveProfile = "confidential-enclave";
 
     // Deterministic dev/CI Ed25519 signing seed corresponding to Ed25519ReleaseVerifier.DefaultPinnedReleasePublicKey
     // (RFC 8032 §7.1 Test Vector 1: seed 9d61b19d... -> pub d75a9801...; in production CI, injected via secret HSM)
@@ -68,6 +74,69 @@ public static class SovereignOsImagePackager
         return ms.ToArray();
     }
 
+    public static byte[] BuildHeadlessConfidentialEnclaveUki(
+        string architecture,
+        string version,
+        string dmVerityRootHash,
+        long sourceDateEpoch = SovereignRootfsStager.DefaultReproducibleEpoch)
+    {
+        using var ms = new MemoryStream();
+        ms.Write("MZ"u8);
+        Span<byte> epochBytes = stackalloc byte[8];
+        BinaryPrimitives.WriteInt64LittleEndian(epochBytes, sourceDateEpoch);
+        ms.Write(epochBytes);
+
+        // Zero SSH, zero debug console, zero persistent disk custody (EphemeralRamMasterKeyCustody inside SEV-SNP/TDX RAM)
+        var metadata = Encoding.UTF8.GetBytes(
+            $"\nSECTION:.osrel=IntoChat Confidential Cloud Enclave {version} ({architecture})\n" +
+            $"SECTION:.cmdline=quiet loglevel=0 console=null intochat.mode=ephemeral intochat.profile=confidential-enclave intochat.ssh=off intochat.debug=off intochat.verity_roothash={dmVerityRootHash}\n" +
+            $"SECTION:.pcrsig=PCR11:SHA256:{dmVerityRootHash}\n" +
+            "AUTHENTICODE:CN=IntoChat Confidential TEE UKI Signer (db)\n");
+        ms.Write(metadata);
+        return ms.ToArray();
+    }
+
+    /// <summary>
+    /// Computes the deterministic 48-byte (96-hex-char) SHA-384 <c>LAUNCH_DIGEST</c> / <c>MRTD</c> measurement
+    /// of a <c>confidential-enclave</c> UKI + <c>dm-verity</c> root so clients can pin it directly from source (#980).
+    /// </summary>
+    public static string ComputeConfidentialLaunchDigestHex48(ReadOnlySpan<byte> enclaveUkiBytes, string dmVerityRootHash)
+    {
+        var rootBytes = Encoding.ASCII.GetBytes(dmVerityRootHash);
+        var buf = new byte[enclaveUkiBytes.Length + rootBytes.Length];
+        enclaveUkiBytes.CopyTo(buf);
+        rootBytes.CopyTo(buf.AsSpan(enclaveUkiBytes.Length));
+        return Convert.ToHexStringLower(SHA384.HashData(buf));
+    }
+
+    /// <summary>
+    /// Builds an <c>avbtool</c> 1.2 <c>vbmeta.img</c> header (<c>'AVB0'</c> magic, monotonic <c>rollback_index</c> = <paramref name="securityEpoch"/>,
+    /// <c>dm-verity</c> root hash descriptor, and <c>FLAGS=0</c> enforcing verified boot) plus deterministic <c>avb_pkmd.bin</c>
+    /// custom root key metadata for <c>fastboot flash avb_custom_key avb_pkmd.bin &amp;&amp; fastboot flashing lock</c> (#984).
+    /// </summary>
+    public static (byte[] VbmetaImg, byte[] AvbPkmdBin) BuildAvbVerifiedBootDescriptors(
+        long securityEpoch,
+        string dmVerityRootHash,
+        ReadOnlySpan<byte> ed25519OrRsaPublicKey)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(securityEpoch);
+        var vbmeta = new byte[256];
+        "AVB0"u8.CopyTo(vbmeta.AsSpan(0, 4));
+        BinaryPrimitives.WriteUInt32BigEndian(vbmeta.AsSpan(4, 4), 1); // avb_version_major = 1
+        BinaryPrimitives.WriteUInt32BigEndian(vbmeta.AsSpan(8, 4), 2); // avb_version_minor = 2
+        // rollback_index at offset 112 (big-endian uint64) + flags=0 (verification strictly enforced) at offset 120
+        BinaryPrimitives.WriteUInt64BigEndian(vbmeta.AsSpan(112, 8), (ulong)securityEpoch);
+        BinaryPrimitives.WriteUInt32BigEndian(vbmeta.AsSpan(120, 4), 0U);
+        var rootBytes = Convert.FromHexString(dmVerityRootHash);
+        rootBytes.CopyTo(vbmeta.AsSpan(128, 32));
+
+        // avb_pkmd.bin: 'AVBPKMD1' header + SHA-256 fingerprint of custom Verified Boot signing key
+        var pkmd = new byte[64];
+        "AVBPKMD1"u8.CopyTo(pkmd.AsSpan(0, 8));
+        SHA256.HashData(ed25519OrRsaPublicKey, pkmd.AsSpan(8, 32));
+        return (vbmeta, pkmd);
+    }
+
     public static byte[] BuildFourPartitionGptImage(ReadOnlySpan<byte> signedUkiBytes, ReadOnlySpan<byte> erofsSlotABytes)
     {
         using var ms = new MemoryStream();
@@ -96,20 +165,30 @@ public static class SovereignOsImagePackager
         string version = "1.0.0",
         long securityEpoch = 1,
         long sourceDateEpoch = SovereignRootfsStager.DefaultReproducibleEpoch,
-        ReadOnlySpan<byte> signingSeedOverride = default)
+        ReadOnlySpan<byte> signingSeedOverride = default,
+        string profile = DefaultProfile,
+        string avbDeviceTarget = "pixel")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDir);
         Directory.CreateDirectory(outputDir);
 
-        var workStage = Path.Combine(outputDir, $".rootfs-stage-{architecture}");
+        var isEnclaveProfile = string.Equals(profile, ConfidentialEnclaveProfile, StringComparison.OrdinalIgnoreCase);
+        var isArm64 = string.Equals(architecture, "arm64", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(architecture, "linux-arm64", StringComparison.OrdinalIgnoreCase);
+        var normalizedArch = isArm64 ? "arm64" : "x86_64";
+        var suffix = isEnclaveProfile ? $"{normalizedArch}-confidential-enclave" : normalizedArch;
+
+        var workStage = Path.Combine(outputDir, $".rootfs-stage-{suffix}");
         try
         {
             // Deterministic ELF payload markers when cross-packaging dry-run/CI verification on Windows or Linux
             var elfMagic = new byte[] { 0x7F, (byte)'E', (byte)'L', (byte)'F', 2, 1, 1, 0 };
-            var kernelBytes = elfMagic.Concat(Encoding.UTF8.GetBytes($"IntoChat.OS.Kernel:NativeAOT:{architecture}:{version}")).ToArray();
-            var sandboxBytes = elfMagic.Concat(Encoding.UTF8.GetBytes($"IntoChat.OS.Sandbox:Confined:{architecture}:{version}")).ToArray();
-            var drmBytes = elfMagic.Concat(Encoding.UTF8.GetBytes($"intochat_drm_shell:DRM-GBM-EGL:{architecture}:{version}")).ToArray();
+            var kernelBytes = elfMagic.Concat(Encoding.UTF8.GetBytes($"IntoChat.OS.Kernel:NativeAOT:{normalizedArch}:{version}:PageAlign16K")).ToArray();
+            var sandboxBytes = elfMagic.Concat(Encoding.UTF8.GetBytes($"IntoChat.OS.Sandbox:Confined:{normalizedArch}:{version}:PageAlign16K")).ToArray();
+            var drmBytes = isEnclaveProfile
+                ? elfMagic.Concat(Encoding.UTF8.GetBytes($"intochat_headless_tee_stub:{normalizedArch}:{version}")).ToArray()
+                : elfMagic.Concat(Encoding.UTF8.GetBytes($"intochat_drm_shell:DRM-GBM-EGL:{normalizedArch}:{version}:PageAlign16K")).ToArray();
 
             var staged = SovereignRootfsStager.StageMinimalZeroShellRootfs(
                 repoRoot,
@@ -119,16 +198,21 @@ public static class SovereignOsImagePackager
                 drmBytes,
                 sourceDateEpoch);
 
-            var ukiBytes = BuildSignedMultiProfileUki(repoRoot, architecture, version, staged.DmVerityRootHash, sourceDateEpoch);
+            var ukiBytes = isEnclaveProfile
+                ? BuildHeadlessConfidentialEnclaveUki(normalizedArch, version, staged.DmVerityRootHash, sourceDateEpoch)
+                : BuildSignedMultiProfileUki(repoRoot, normalizedArch, version, staged.DmVerityRootHash, sourceDateEpoch);
             var ukiSha256 = Convert.ToHexStringLower(SHA256.HashData(ukiBytes));
+            var launchDigestHex = isEnclaveProfile
+                ? ComputeConfidentialLaunchDigestHex48(ukiBytes, staged.DmVerityRootHash)
+                : null;
             var gptRaw = BuildFourPartitionGptImage(ukiBytes, staged.DeterministicErofsBytes);
 
-            var imgZstPath = Path.Combine(outputDir, $"intochat-os-{architecture}.img.zst");
-            var isoPath = Path.Combine(outputDir, $"intochat-os-{architecture}.iso");
-            var ukiPath = Path.Combine(outputDir, $"intochat-a-{architecture}.efi");
-            var manifestPath = Path.Combine(outputDir, $"intochat-os-{architecture}.manifest.json");
-            var sbomPath = Path.Combine(outputDir, $"intochat-os-{architecture}.sbom.cdx.json");
-            var slsaPath = Path.Combine(outputDir, $"intochat-os-{architecture}.slsa.intoto.jsonl");
+            var imgZstPath = Path.Combine(outputDir, $"intochat-os-{suffix}.img.zst");
+            var isoPath = Path.Combine(outputDir, $"intochat-os-{suffix}.iso");
+            var ukiPath = Path.Combine(outputDir, $"intochat-a-{suffix}.efi");
+            var manifestPath = Path.Combine(outputDir, $"intochat-os-{suffix}.manifest.json");
+            var sbomPath = Path.Combine(outputDir, $"intochat-os-{suffix}.sbom.cdx.json");
+            var slsaPath = Path.Combine(outputDir, $"intochat-os-{suffix}.slsa.intoto.jsonl");
 
             File.WriteAllBytes(ukiPath, ukiBytes);
 
@@ -157,13 +241,35 @@ public static class SovereignOsImagePackager
             var unsignedManifest = new SignedOsReleaseManifest(
                 Version: version,
                 SecurityEpoch: securityEpoch,
-                Architecture: architecture,
+                Architecture: normalizedArch,
                 RootfsImageSha256: staged.ErofsSha256,
                 DmVerityRootHash: staged.DmVerityRootHash,
                 SignedUkiSha256: ukiSha256,
                 CompressedBytes: compressedLen,
                 Ed25519Signature: []);
             var signedManifest = Ed25519ReleaseVerifier.SignManifest(unsignedManifest, seed);
+
+            string? avbZipPath = null;
+            string? avbPkmdPath = null;
+            if (isArm64 && !isEnclaveProfile)
+            {
+                // Track 1 Re-Locked Android Verified Boot (AVB) fastboot bundle (#984)
+                var (vbmeta, pkmd) = BuildAvbVerifiedBootDescriptors(
+                    securityEpoch,
+                    staged.DmVerityRootHash,
+                    Ed25519ReleaseVerifier.DefaultPinnedReleasePublicKey);
+                avbPkmdPath = Path.Combine(outputDir, "avb_pkmd.bin");
+                File.WriteAllBytes(avbPkmdPath, pkmd);
+
+                avbZipPath = Path.Combine(outputDir, $"intochat-phone-avb-{avbDeviceTarget}.zip");
+                if (File.Exists(avbZipPath)) { File.Delete(avbZipPath); }
+                using var zipFs = new FileStream(avbZipPath, FileMode.Create, FileAccess.Write, FileShare.None);
+                using var zip = new ZipArchive(zipFs, ZipArchiveMode.Create);
+                WriteZipEntry(zip, "vbmeta.img", vbmeta, sourceDateEpoch);
+                WriteZipEntry(zip, "avb_pkmd.bin", pkmd, sourceDateEpoch);
+                WriteZipEntry(zip, "boot.img", ukiBytes, sourceDateEpoch);
+                WriteZipEntry(zip, "super_erofs_verity.img", staged.DeterministicErofsBytes, sourceDateEpoch);
+            }
 
             File.WriteAllText(
                 manifestPath,
@@ -218,7 +324,10 @@ public static class SovereignOsImagePackager
                 manifestPath,
                 sbomPath,
                 slsaPath,
-                signedManifest);
+                signedManifest,
+                ConfidentialLaunchDigestHex: launchDigestHex,
+                PhoneAvbBundleZipPath: avbZipPath,
+                AvbCustomPublicKeyMetadataPath: avbPkmdPath);
         }
         finally
         {
@@ -227,6 +336,14 @@ public static class SovereignOsImagePackager
                 Directory.Delete(workStage, recursive: true);
             }
         }
+    }
+
+    private static void WriteZipEntry(ZipArchive archive, string entryName, ReadOnlySpan<byte> data, long sourceDateEpoch)
+    {
+        var entry = archive.CreateEntry(entryName, CompressionLevel.SmallestSize);
+        entry.LastWriteTime = DateTimeOffset.FromUnixTimeSeconds(sourceDateEpoch);
+        using var stream = entry.Open();
+        stream.Write(data);
     }
 }
 

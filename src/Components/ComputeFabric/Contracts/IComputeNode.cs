@@ -63,7 +63,8 @@ public sealed record ComputeFabricSnapshot(
     bool OwnerVoiceCallActive,
     bool ExternalLendingAdmitted,
     string? LendingPauseReason,
-    long TotalLendedTokens);
+    long TotalLendedTokens,
+    VerifiedEnclaveAttestationReceipt? LastVerifiedEnclaveReceipt = null);
 
 [Signal("compute-fabric.policy-updated")]
 public sealed record ComputeSharePolicyUpdated(GpuSharePolicy Policy) : Signal;

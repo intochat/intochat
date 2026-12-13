@@ -1,7 +1,8 @@
 import 'dart:async';
 
-import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 /// Micro-credits as dollars with up to six decimals: 1500 micros -> "$0.0015".
 String computeDollars(int micros) {
@@ -242,6 +243,64 @@ class _ComputeUsagePanelState extends State<ComputeUsagePanel> {
     );
   }
 
+  Widget _enclaveAttestationCard(BuildContext context) {
+    final proof = _summary?.enclaveAttestation;
+    if (proof == null) return const SizedBox.shrink();
+    final shortRoot = proof.dmVerityRootHash.length > 16
+        ? '${proof.dmVerityRootHash.substring(0, 16)}…'
+        : proof.dmVerityRootHash;
+    final hasHardwareTee =
+        proof.cpuTeeKind.isNotEmpty && proof.gpuTeeKind.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+      child: Container(
+        key: const ValueKey('verified-enclave-receipt-card'),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.verified_user_outlined, size: 16),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    proof.activeExecutionTier,
+                    key: const ValueKey('verified-enclave-tier-title'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                TextButton(
+                  key: const ValueKey('copy-enclave-quote-json'),
+                  onPressed: () => Clipboard.setData(
+                    ClipboardData(text: proof.rawQuoteJson),
+                  ),
+                  child: const Text('Copy Quote JSON'),
+                ),
+              ],
+            ),
+            if (hasHardwareTee)
+              Text(
+                '${proof.cpuTeeKind} + ${proof.gpuTeeKind} · Operator Blind',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            if (shortRoot.isNotEmpty)
+              Text(
+                'Verified UKI Root $shortRoot · ${proof.verifiedAtUtc}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final client = widget.client;
@@ -290,6 +349,7 @@ class _ComputeUsagePanelState extends State<ComputeUsagePanel> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _overview(context),
+                _enclaveAttestationCard(context),
                 _groupingRow(context),
                 _breakdown(context),
               ],

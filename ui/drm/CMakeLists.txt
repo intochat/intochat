@@ -30,8 +30,12 @@ add_library(intochat_drm_core STATIC
   src/libinput_dispatcher.cc
   src/drm_ergonomics.cc
   src/platform_and_hardware_channels.cc
+  src/camera_pipewire_v4l2.cc
   src/flutter_drm_engine.cc
 )
+
+# Enforce 16 KiB ELF segment alignment for ARM64 / Pixel 16K page compatibility (#982)
+add_link_options(-Wl,-z,max-page-size=16384 -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
 
 target_include_directories(intochat_drm_core PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include"

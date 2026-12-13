@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "avbToolAlgorithm": "SHA256_RSA4096",
+  "customKeyPartition": "avb_custom_key",
+  "publicKeyMetadataOutput": "avb_pkmd.bin",
+  "verifiedBootState": "YELLOW_SELF_SIGNED_LOCKED",
+  "forbiddenAndroidUserspaceBinaries": [
+    "adbd",
+    "zygote",
+    "zygote64",
+    "dalvikvm",
+    "dex2oat",
+    "pm",
+    "am"
+  ],
+  "supportedDeviceTargets": [
+    "pixel-tensor-g3-g4",
+    "fairphone-qcm",
+    "nothing-snapdragon",
+    "mainline-systemready-arm64"
+  ]
+}

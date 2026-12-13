@@ -7,12 +7,20 @@ namespace IntoChat.OS.Modules.AI.Pricing;
 // Local models are priced at zero. Micros per million tokens = usd_per_million_tokens * 1_000_000.
 internal sealed class ModelPriceList : IPriceList
 {
+    public const string ConfidentialCiphertextStorageItem = "confidential-mesh-shard-gib";
+
     private const decimal MillionTokens = 1_000_000m;
     private static readonly Lazy<Dictionary<string, long>> MicrosPerMillion = new(Load);
 
     public long? MicrosPerUnit(CostKind kind, string item)
     {
-        if (kind != CostKind.Model || string.IsNullOrWhiteSpace(item)) { return null; }
+        if (string.IsNullOrWhiteSpace(item)) { return null; }
+        if (kind == CostKind.Storage && string.Equals(item, ConfidentialCiphertextStorageItem, StringComparison.Ordinal))
+        {
+            return ToMicros(0.08m); // $0.08 / GiB zero-knowledge encrypted shard storage
+        }
+
+        if (kind != CostKind.Model) { return null; }
         return MicrosPerMillion.Value.TryGetValue(item, out var micros) ? micros : null;
     }
 
@@ -29,8 +37,21 @@ internal sealed class ModelPriceList : IPriceList
             prices[$"{id}:output"] = ToMicros(price.OutputPerMTok);
         }
 
+        // Operator-Blind Confidential Cloud TEE GPU SKUs (AMD SEV-SNP / Intel TDX + NVIDIA H200/B200 CC) (#979)
+        RegisterConfidentialSku(prices, "confidential-llama-3.3-70b-h200", inputUsd: 0.40m, outputUsd: 1.20m);
+        RegisterConfidentialSku(prices, "confidential-qwen3-coder-b200", inputUsd: 0.60m, outputUsd: 2.00m);
+        RegisterConfidentialSku(prices, "confidential-whisper-kokoro-voice", inputUsd: 0.25m, outputUsd: 0.50m);
+
         return prices;
     }
 
-    private static long ToMicros(decimal usdPerMillionTokens) => (long)(usdPerMillionTokens * MillionTokens);
+    private static void RegisterConfidentialSku(Dictionary<string, long> prices, string sku, decimal inputUsd, decimal outputUsd)
+    {
+        prices[$"{sku}:input"] = ToMicros(inputUsd);
+        prices[$"{sku}:cached"] = ToMicros(inputUsd * 0.5m);
+        prices[$"{sku}:reasoning"] = ToMicros(outputUsd);
+        prices[$"{sku}:output"] = ToMicros(outputUsd);
+    }
+
+    private static long ToMicros(decimal usdPerUnit) => (long)(usdPerUnit * MillionTokens);
 }

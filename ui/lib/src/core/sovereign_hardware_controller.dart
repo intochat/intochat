@@ -18,6 +18,12 @@ class SovereignWifiNetwork {
   final String security;
 }
 
+enum ActiveMobileComputeTier {
+  onDeviceEdge,
+  homeRtxZeroCost,
+  confidentialCloudMetered,
+}
+
 @immutable
 class SovereignHardwareSnapshot {
   const SovereignHardwareSnapshot({
@@ -36,6 +42,15 @@ class SovereignHardwareSnapshot {
     this.bluetoothDiscoverable = false,
     this.connectedBluetoothAudio,
     this.gpuSleepingD3Cold = false,
+    this.cellularRadioTech,
+    this.cellularSignalBars = 0,
+    this.cellularDataConnected = false,
+    this.airplaneMode = false,
+    this.activeComputeTier = ActiveMobileComputeTier.onDeviceEdge,
+    this.cameraCaptureActive = false,
+    this.microphoneCaptureActive = false,
+    this.biometricUnlockAvailableAfu = false,
+    this.strongBoxLockdownActive = false,
   });
 
   static const unavailable = SovereignHardwareSnapshot(available: false);
@@ -55,9 +70,26 @@ class SovereignHardwareSnapshot {
   final bool bluetoothDiscoverable;
   final String? connectedBluetoothAudio;
   final bool gpuSleepingD3Cold;
+  final String? cellularRadioTech;
+  final int cellularSignalBars;
+  final bool cellularDataConnected;
+  final bool airplaneMode;
+  final ActiveMobileComputeTier activeComputeTier;
+  final bool cameraCaptureActive;
+  final bool microphoneCaptureActive;
+  final bool biometricUnlockAvailableAfu;
+  final bool strongBoxLockdownActive;
 
   bool get isEphemeralAmnesic => bootMode == 'ephemeral';
   bool get isPortablePocketOs => bootMode == 'portable';
+  bool get hasPrivacySensorActive =>
+      cameraCaptureActive || microphoneCaptureActive;
+
+  String get computeTierBadgeLabel => switch (activeComputeTier) {
+    ActiveMobileComputeTier.onDeviceEdge => 'On-Device · \$0',
+    ActiveMobileComputeTier.homeRtxZeroCost => 'Home RTX · \$0',
+    ActiveMobileComputeTier.confidentialCloudMetered => 'Attested Cloud TEE',
+  };
 
   SovereignHardwareSnapshot copyWith({
     bool? available,
@@ -75,6 +107,15 @@ class SovereignHardwareSnapshot {
     bool? bluetoothDiscoverable,
     String? connectedBluetoothAudio,
     bool? gpuSleepingD3Cold,
+    String? cellularRadioTech,
+    int? cellularSignalBars,
+    bool? cellularDataConnected,
+    bool? airplaneMode,
+    ActiveMobileComputeTier? activeComputeTier,
+    bool? cameraCaptureActive,
+    bool? microphoneCaptureActive,
+    bool? biometricUnlockAvailableAfu,
+    bool? strongBoxLockdownActive,
   }) {
     return SovereignHardwareSnapshot(
       available: available ?? this.available,
@@ -94,12 +135,33 @@ class SovereignHardwareSnapshot {
       connectedBluetoothAudio:
           connectedBluetoothAudio ?? this.connectedBluetoothAudio,
       gpuSleepingD3Cold: gpuSleepingD3Cold ?? this.gpuSleepingD3Cold,
+      cellularRadioTech: cellularRadioTech ?? this.cellularRadioTech,
+      cellularSignalBars: cellularSignalBars ?? this.cellularSignalBars,
+      cellularDataConnected:
+          cellularDataConnected ?? this.cellularDataConnected,
+      airplaneMode: airplaneMode ?? this.airplaneMode,
+      activeComputeTier: activeComputeTier ?? this.activeComputeTier,
+      cameraCaptureActive: cameraCaptureActive ?? this.cameraCaptureActive,
+      microphoneCaptureActive:
+          microphoneCaptureActive ?? this.microphoneCaptureActive,
+      biometricUnlockAvailableAfu:
+          biometricUnlockAvailableAfu ?? this.biometricUnlockAvailableAfu,
+      strongBoxLockdownActive:
+          strongBoxLockdownActive ?? this.strongBoxLockdownActive,
     );
   }
 
   factory SovereignHardwareSnapshot.fromJson(Map<Object?, Object?> map) {
     final rawWifi = (map['wifiSsid'] as String?)?.trim();
     final rawBt = (map['connectedBluetoothAudio'] as String?)?.trim();
+    final rawCell = (map['cellularRadioTech'] as String?)?.trim();
+    final rawTier = (map['activeComputeTier'] as String?)?.trim();
+    final tier = switch (rawTier) {
+      'homeRtxZeroCost' => ActiveMobileComputeTier.homeRtxZeroCost,
+      'confidentialCloudMetered' =>
+        ActiveMobileComputeTier.confidentialCloudMetered,
+      _ => ActiveMobileComputeTier.onDeviceEdge,
+    };
     return SovereignHardwareSnapshot(
       available: map['available'] == true,
       bootMode: (map['bootMode'] as String?) ?? 'installed',
@@ -120,6 +182,16 @@ class SovereignHardwareSnapshot {
       bluetoothDiscoverable: map['bluetoothDiscoverable'] == true,
       connectedBluetoothAudio: (rawBt == null || rawBt.isEmpty) ? null : rawBt,
       gpuSleepingD3Cold: map['gpuSleepingD3Cold'] == true,
+      cellularRadioTech: (rawCell == null || rawCell.isEmpty) ? null : rawCell,
+      cellularSignalBars: ((map['cellularSignalBars'] as num?)?.toInt() ?? 0)
+          .clamp(0, 4),
+      cellularDataConnected: map['cellularDataConnected'] == true,
+      airplaneMode: map['airplaneMode'] == true,
+      activeComputeTier: tier,
+      cameraCaptureActive: map['cameraCaptureActive'] == true,
+      microphoneCaptureActive: map['microphoneCaptureActive'] == true,
+      biometricUnlockAvailableAfu: map['biometricUnlockAvailableAfu'] == true,
+      strongBoxLockdownActive: map['strongBoxLockdownActive'] == true,
     );
   }
 }
@@ -209,9 +281,14 @@ class SovereignHardwareController extends ChangeNotifier {
     _isLocked = true;
     _lockFeedback = null;
     notifyListeners();
-    unawaited(
-      _channel.invokeMethod<Object?>('clearClipboard').catchError((_) => null),
-    );
+    try {
+      unawaited(
+        _channel
+            .invokeMethod<Object?>('clearClipboard')
+            .timeout(const Duration(milliseconds: 50))
+            .catchError((_) => null),
+      );
+    } catch (_) {}
   }
 
   Future<bool> attemptUnlock(String pinOrFidoToken) async {
@@ -358,6 +435,77 @@ class SovereignHardwareController extends ChangeNotifier {
     } catch (_) {
       return false;
     }
+  }
+
+  Future<void> setAirplaneMode(bool enabled) async {
+    _snapshot = _snapshot.copyWith(
+      airplaneMode: enabled,
+      cellularDataConnected: enabled ? false : _snapshot.cellularDataConnected,
+      wifiSsid: enabled ? '' : _snapshot.wifiSsid,
+    );
+    notifyListeners();
+    try {
+      await _channel.invokeMethod<Object?>('setAirplaneMode', {
+        'enabled': enabled,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> setCellularData(bool enabled) async {
+    if (_snapshot.airplaneMode && enabled) return;
+    _snapshot = _snapshot.copyWith(cellularDataConnected: enabled);
+    notifyListeners();
+    try {
+      await _channel.invokeMethod<Object?>('setCellularData', {
+        'enabled': enabled,
+      });
+    } catch (_) {}
+  }
+
+  void setActiveComputeTier(ActiveMobileComputeTier tier) {
+    if (_snapshot.activeComputeTier == tier) return;
+    _snapshot = _snapshot.copyWith(activeComputeTier: tier);
+    notifyListeners();
+  }
+
+  void setPrivacyCaptureState({bool? cameraActive, bool? microphoneActive}) {
+    _snapshot = _snapshot.copyWith(
+      cameraCaptureActive: cameraActive ?? _snapshot.cameraCaptureActive,
+      microphoneCaptureActive:
+          microphoneActive ?? _snapshot.microphoneCaptureActive,
+    );
+    notifyListeners();
+  }
+
+  /// 1-tap StrongBox Lockdown (#991): revokes AFU biometric fingerprint unlock
+  /// and locks the screen immediately, requiring the Weaver-throttled Owner PIN.
+  Future<void> engageLockdownRequirePin() async {
+    _snapshot = _snapshot.copyWith(
+      strongBoxLockdownActive: true,
+      biometricUnlockAvailableAfu: false,
+    );
+    await lockSession();
+    _lockFeedback = 'Lockdown active · Weaver Owner PIN required.';
+    notifyListeners();
+    try {
+      unawaited(
+        _channel
+            .invokeMethod<Object?>('engageLockdown')
+            .timeout(const Duration(milliseconds: 50))
+            .catchError((_) => null),
+      );
+    } catch (_) {}
+  }
+
+  Future<bool> attemptBiometricUnlock() async {
+    if (_snapshot.strongBoxLockdownActive ||
+        !_snapshot.biometricUnlockAvailableAfu) {
+      _lockFeedback =
+          'Biometric unlock disabled (BFU / Lockdown). Enter Owner PIN.';
+      notifyListeners();
+      return false;
+    }
+    return attemptUnlock('strongbox-biometric-auth-token');
   }
 
   Future<Object?> _handleInboundPlatformCall(MethodCall call) async {

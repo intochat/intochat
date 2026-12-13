@@ -5,6 +5,7 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Custody;
 using IntoChat.OS.Host.Custody.Ephemeral;
 using IntoChat.OS.Host.Custody.Portable;
+using IntoChat.OS.Host.Custody.StrongBox;
 using IntoChat.OS.Host.Custody.Tpm2;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,6 +66,11 @@ public static class BrainStoreCustody
         if (options.Custody == MasterKeyCustodyKind.EphemeralRam && custody is not EphemeralRamMasterKeyCustody && actualKind != MasterKeyCustodyKind.EphemeralRam)
         {
             throw new InvalidOperationException("EphemeralRam custody requires an active mlock()ed EphemeralRamMasterKeyCustody instance.");
+        }
+
+        if (options.Custody == MasterKeyCustodyKind.StrongBox && custody is not StrongBoxMasterKeyCustody && actualKind != MasterKeyCustodyKind.StrongBox)
+        {
+            throw new InvalidOperationException("StrongBox custody requires an active hardware StrongBoxMasterKeyCustody instance.");
         }
     }
 

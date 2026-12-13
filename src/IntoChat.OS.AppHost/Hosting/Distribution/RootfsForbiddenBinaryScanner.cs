@@ -15,6 +15,7 @@ public static class RootfsForbiddenBinaryScanner
         "python", "python3", "perl", "ruby", "node", "nodejs", "php", "lua", "awk", "gawk", "mawk",
         "gcc", "g++", "clang", "clang++", "ld", "as", "make", "cmake", "gdb", "lldb", "strace", "ltrace",
         "sudo", "su", "passwd", "chsh",
+        "adbd", "adb", "zygote", "zygote64", "dalvikvm", "dalvikvm64", "dex2oat", "app_process", "app_process64", "pm", "am",
     };
 
     public static IReadOnlyList<string> ScanViolations(string rootfsDir)

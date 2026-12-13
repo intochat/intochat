@@ -44,6 +44,11 @@ public sealed class ComputeFabricMeshExecutor(
 
         var policy = _policyProvider();
         _scheduler.ActivePolicy = policy;
+        if (_scheduler.IsOwnerVoiceCallActive && policy.PauseDuringOwnerVoiceCall)
+        {
+            throw new ComputePreemptedException("Paused during active owner Ino live voice call.");
+        }
+
         if (!_thermalGate.CanAdmit(ComputePriority.ExternalMeshGrant, policy, out _, out var reason))
         {
             throw new ComputePreemptedException(reason ?? "Host GPU thermal/battery policy refused Mesh compute.");
@@ -62,7 +67,9 @@ public sealed class ComputeFabricMeshExecutor(
             RequestId: request.RequestId,
             OutputText: result.OutputText,
             Embeddings: result.Embeddings,
-            TokensUsed: result.PromptTokens + result.CompletionTokens);
+            TokensUsed: result.PromptTokens + result.CompletionTokens,
+            PromptTokens: result.PromptTokens,
+            CompletionTokens: result.CompletionTokens);
     }
 
     public async IAsyncEnumerable<MeshComputeStreamDelta> StreamAsync(
@@ -74,7 +81,8 @@ public sealed class ComputeFabricMeshExecutor(
 
         var policy = _policyProvider();
         _scheduler.ActivePolicy = policy;
-        if (!_thermalGate.CanAdmit(ComputePriority.ExternalMeshGrant, policy, out _, out _))
+        if ((_scheduler.IsOwnerVoiceCallActive && policy.PauseDuringOwnerVoiceCall)
+            || !_thermalGate.CanAdmit(ComputePriority.ExternalMeshGrant, policy, out _, out _))
         {
             yield return new MeshComputeStreamDelta(request.RequestId, null, Done: true, PreemptedByOwner: true);
             yield break;
@@ -156,10 +164,12 @@ public sealed class ComputeWaterfallRouter : IDeviceChatRoute
 {
     public const string PairDeviceAlias = "nvidia-pair";
     public const string MeshDeviceAlias = "sovereign-mesh";
+    public const string ConfidentialEnclaveAlias = "confidential-tee";
 
     private readonly IComputeBackend? _tier0LocalGpu;
     private readonly IComputeBackend? _tier1PersonalPair;
     private readonly IComputeBackend? _tier1SovereignMesh;
+    private readonly IComputeBackend? _tier2ConfidentialEnclave;
     private readonly IDeviceChatRoute? _tier2CloudRelayRoute;
     private readonly Func<BrainId, CancellationToken, ValueTask<ComputeState?>>? _budgetReader;
 
@@ -168,11 +178,13 @@ public sealed class ComputeWaterfallRouter : IDeviceChatRoute
         IComputeBackend? tier1PersonalPair = null,
         IComputeBackend? tier1SovereignMesh = null,
         IDeviceChatRoute? tier2CloudRelayRoute = null,
-        Func<BrainId, CancellationToken, ValueTask<ComputeState?>>? budgetReader = null)
+        Func<BrainId, CancellationToken, ValueTask<ComputeState?>>? budgetReader = null,
+        IComputeBackend? tier2ConfidentialEnclave = null)
     {
         _tier0LocalGpu = tier0LocalGpu;
         _tier1PersonalPair = tier1PersonalPair;
         _tier1SovereignMesh = tier1SovereignMesh;
+        _tier2ConfidentialEnclave = tier2ConfidentialEnclave;
         _tier2CloudRelayRoute = tier2CloudRelayRoute;
         _budgetReader = budgetReader;
     }
@@ -227,12 +239,23 @@ public sealed class ComputeWaterfallRouter : IDeviceChatRoute
     {
         if (string.Equals(model.Device, PairDeviceAlias, StringComparison.OrdinalIgnoreCase) && _tier1PersonalPair is not null)
         {
-            return new WaterfallChatClient(owner, model.Model.Value, [_tier1PersonalPair], fallbackCloudRoute: null, modelRef: model, budgetCheck: null);
+            return new WaterfallChatClient(owner, model.Model.Value, [_tier1PersonalPair], fallbackConfidentialEnclave: null, fallbackCloudRoute: null, modelRef: model, budgetCheck: null);
         }
 
         if (string.Equals(model.Device, MeshDeviceAlias, StringComparison.OrdinalIgnoreCase) && _tier1SovereignMesh is not null)
         {
-            return new WaterfallChatClient(owner, model.Model.Value, [_tier1SovereignMesh], fallbackCloudRoute: null, modelRef: model, budgetCheck: null);
+            return new WaterfallChatClient(owner, model.Model.Value, [_tier1SovereignMesh], fallbackConfidentialEnclave: null, fallbackCloudRoute: null, modelRef: model, budgetCheck: null);
+        }
+
+        if (string.Equals(model.Device, ConfidentialEnclaveAlias, StringComparison.OrdinalIgnoreCase) && _tier2ConfidentialEnclave is not null)
+        {
+            if (await IsPaidTier2BudgetExceededAsync(owner, ct).ConfigureAwait(false))
+            {
+                var state = await _budgetReader!(owner, ct).ConfigureAwait(false);
+                throw new MonthlyComputeBudgetExceededException(state!.SpentMicros, state.MonthlyBudgetMicros);
+            }
+
+            return new WaterfallChatClient(owner, model.Model.Value, [], fallbackConfidentialEnclave: _tier2ConfidentialEnclave, fallbackCloudRoute: null, modelRef: model, budgetCheck: _budgetReader);
         }
 
         if (_tier2CloudRelayRoute is not null)
@@ -264,6 +287,7 @@ public sealed class ComputeWaterfallRouter : IDeviceChatRoute
             owner,
             modelId,
             freeTiers,
+            _tier2ConfidentialEnclave,
             _tier2CloudRelayRoute,
             new DeviceModelRef("cloud", new ModelId(modelId)),
             _budgetReader);
@@ -284,6 +308,7 @@ public sealed class ComputeWaterfallRouter : IDeviceChatRoute
         BrainId owner,
         string modelId,
         IReadOnlyList<IComputeBackend> freeSovereignTiers,
+        IComputeBackend? fallbackConfidentialEnclave,
         IDeviceChatRoute? fallbackCloudRoute,
         DeviceModelRef modelRef,
         Func<BrainId, CancellationToken, ValueTask<ComputeState?>>? budgetCheck) : IChatClient
@@ -388,6 +413,29 @@ public sealed class ComputeWaterfallRouter : IDeviceChatRoute
                 if (computeState is { BudgetExceeded: true })
                 {
                     throw new MonthlyComputeBudgetExceededException(computeState.SpentMicros, computeState.MonthlyBudgetMicros);
+                }
+            }
+
+            if (fallbackConfidentialEnclave is not null)
+            {
+                var emittedTeeDelta = false;
+                await foreach (var teeDelta in fallbackConfidentialEnclave.StreamTextAsync(work, cancellationToken).ConfigureAwait(false))
+                {
+                    if (!string.IsNullOrEmpty(teeDelta))
+                    {
+                        emittedTeeDelta = true;
+                        yield return new ChatResponseUpdate(ChatRole.Assistant, teeDelta) { ModelId = work.ModelId };
+                    }
+                }
+
+                if (emittedTeeDelta)
+                {
+                    yield return new ChatResponseUpdate(ChatRole.Assistant, string.Empty)
+                    {
+                        FinishReason = ChatFinishReason.Stop,
+                        ModelId = work.ModelId,
+                    };
+                    yield break;
                 }
             }
 

@@ -105,6 +105,18 @@ class SovereignHardwareTrayPill extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (snap.hasPrivacySensorActive) ...[
+                        Container(
+                          key: const ValueKey('os-bar-privacy-sensor-dot'),
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: Colors.green,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
                       Icon(
                         snap.wifiSsid != null && snap.wifiSsid!.isNotEmpty
                             ? LucideIcons.wifi
@@ -539,6 +551,19 @@ class _SovereignControlCenterPopoverState
                       onPressed: () async {
                         widget.onClose();
                         await widget.controller.lockSession();
+                      },
+                    ),
+                    TextButton.icon(
+                      key: const ValueKey('sovereign-cc-lockdown-button'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      icon: const Icon(LucideIcons.shieldAlert, size: 13),
+                      label: const Text('Lockdown (PIN)'),
+                      onPressed: () async {
+                        widget.onClose();
+                        await widget.controller.engageLockdownRequirePin();
                       },
                     ),
                     TextButton.icon(

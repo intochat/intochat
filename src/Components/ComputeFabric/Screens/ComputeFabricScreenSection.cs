@@ -63,6 +63,37 @@ public static class ComputeFabricScreenSection
             pills.Add(new TagPill(snapshot.LendingPauseReason, "neutral", "shield"));
         }
 
+        if (snapshot.LastVerifiedEnclaveReceipt is { } tee)
+        {
+            pills.Add(new TagPill($"TEE Verified ({tee.CpuTeeKind} + {tee.GpuTeeKind})", "accent", "shield-check"));
+        }
+
         return HStack(Space.Sm, [.. pills]);
+    }
+
+    public static Node RenderEnclaveAttestationProofCard(VerifiedEnclaveAttestationReceipt? receipt)
+    {
+        if (receipt is null)
+        {
+            return Card("Confidential Cloud TEE Attestation")[
+                Text("Tier 0 (On-Device) and Tier 1 (Personal NVIDIA PAIR / Mesh) run locally at $0. When Tier 2 Confidential Cloud is used, its AMD SEV-SNP / Intel TDX + NVIDIA CC hardware silicon quote appears here.")];
+        }
+
+        var shortVerity = receipt.DmVerityRootHash.Length >= 16
+            ? $"{receipt.DmVerityRootHash[..16]}…"
+            : receipt.DmVerityRootHash;
+        var shortLaunch = receipt.LaunchMeasurementHex.Length >= 16
+            ? $"{receipt.LaunchMeasurementHex[..16]}…"
+            : receipt.LaunchMeasurementHex;
+
+        return Card("Confidential Cloud TEE Attestation")[
+            VStack(
+                Space.Xs,
+                HStack(
+                    Space.Sm,
+                    StatusPill(StatusKind.Done, "Operator Blind · Silicon Verified"),
+                    new TagPill($"{receipt.CpuTeeKind} + {receipt.GpuTeeKind}", "accent", "shield-check")),
+                Text($"UKI dm-verity root: {shortVerity}  ·  Launch digest: {shortLaunch}  ·  Verified {receipt.VerifiedAtUtc:HH:mm:ss} UTC"),
+                Text(receipt.RawQuoteSummaryJson))];
     }
 }
