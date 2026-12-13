@@ -185,7 +185,7 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
     );
     return SizedBox(
       key: ValueKey('app-brain-popover-$appId'),
-      width: 340,
+      width: 372,
       height: 320,
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -213,6 +213,23 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
                 _tab(context, 'State & Invariants', _invariants, () {
                   setState(() => _invariants = true);
                 }, 'app-brain-tab-invariants'),
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: 'Open Full 3D Whole-Brain Observatory (Micro / GI)',
+                  child: InkWell(
+                    key: const ValueKey('app-brain-open-observatory'),
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => _openFullObservatory(context, brain),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        LucideIcons.maximize2,
+                        size: 13.5,
+                        color: c.accent,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 2),
@@ -243,6 +260,76 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
           ],
         ),
       ),
+    );
+  }
+
+  void _openFullObservatory(
+    BuildContext context,
+    ({List<BrainNode3D> nodes, List<BrainSynapse3D> synapses}) fallbackBrain,
+  ) {
+    final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    final dataSource = widget.dataSource;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    navigator.pop();
+
+    showGeneralDialog<void>(
+      context: navigator.context,
+      barrierDismissible: true,
+      barrierLabel: 'Close 3D Whole-Brain Observatory',
+      barrierColor: Colors.black.withValues(alpha: 0.62),
+      pageBuilder: (dialogCtx, _, _) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Material(
+              color: Colors.transparent,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(tokens.panel),
+                child: Container(
+                  key: const ValueKey('whole-brain-observatory-modal'),
+                  decoration: BoxDecoration(
+                    color: c.surfacePage,
+                    borderRadius: BorderRadius.circular(tokens.panel),
+                    border: Border.all(color: c.borderStrong),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      WholeBrainScene(
+                        dataSource: dataSource,
+                        initialSnapshot: dataSource == null
+                            ? BrainVizSnapshot.fromLegacyTopology(
+                                nodes: fallbackBrain.nodes,
+                                synapses: fallbackBrain.synapses,
+                              )
+                            : null,
+                        initialZoom: 2.60,
+                        compact: false,
+                        showHud: true,
+                        showTimeline: true,
+                        showInspector: true,
+                      ),
+                      Positioned(
+                        top: 12,
+                        right: 14,
+                        child: UiMixButton.preset(
+                          key: const ValueKey('whole-brain-observatory-close'),
+                          label: 'Close Observatory',
+                          style: UiMixButtonStyle.secondary,
+                          iconData: LucideIcons.minimize2,
+                          compact: true,
+                          onPressed: () => Navigator.of(dialogCtx).pop(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
