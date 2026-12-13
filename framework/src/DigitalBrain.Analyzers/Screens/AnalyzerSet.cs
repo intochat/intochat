@@ -3,6 +3,7 @@ using DigitalBrain.Analyzers.Contracts;
 using DigitalBrain.Analyzers.Log;
 using DigitalBrain.Analyzers.Neurons;
 using DigitalBrain.Analyzers.Reactions;
+using DigitalBrain.Analyzers.Security;
 using DigitalBrain.Analyzers.Synapses;
 using Microsoft.CodeAnalysis.Diagnostics;
 
@@ -14,7 +15,7 @@ namespace DigitalBrain.Analyzers.Screens;
 /// </summary>
 public static class AnalyzerSet
 {
-    /// <summary>All analyzers: DB0001, DB0003, DB0013, DB0022, DB0025, DB0027, DB0028, DB0030-DB0034, DB0040, DB0050 (14 analyzers, one rule each).</summary>
+    /// <summary>All analyzers: DB0001, DB0003, DB0013, DB0022, DB0025, DB0027, DB0028, DB0030-DB0034, DB0040, DB0050, DB0052 (15 analyzers, one rule each).</summary>
     public static ImmutableArray<DiagnosticAnalyzer> All { get; } = ImmutableArray.Create<DiagnosticAnalyzer>(
         new ModuleShapeAnalyzer(),
         new OrleansAttributeAnalyzer(),
@@ -29,7 +30,8 @@ public static class AnalyzerSet
         new CallCycleAnalyzer(),
         new BrainGetAnalyzer(),
         new BareInvariantAnalyzer(),
-        new TurnContinuationAnalyzer());
+        new TurnContinuationAnalyzer(),
+        new CustodyAndStatePathAnalyzer());
 
     /// <summary>The synapse analyzers: DB0041-DB0045, applied by the synapse compiler on top of <see cref="All"/>.</summary>
     public static ImmutableArray<DiagnosticAnalyzer> Synapses { get; } = ImmutableArray.Create<DiagnosticAnalyzer>(

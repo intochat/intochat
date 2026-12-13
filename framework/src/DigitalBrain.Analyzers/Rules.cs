@@ -89,6 +89,11 @@ internal static class Rules
         "'{0}' passes invalid type argument '{1}' to 'IBrain.{2}': {3}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor CustodyAndStatePath = new(
+        "DB0052", "Raw KeyFileMachineKeyProtector or unguarded temporary path in custody or secret sealer",
+        "'{0}' {1}",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public const string SignalType = "DigitalBrain.Signal";
     public const string NeuronType = "DigitalBrain.Neurons.Neuron";
     public const string OnAttribute = "DigitalBrain.Neurons.OnAttribute";
