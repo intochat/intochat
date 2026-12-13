@@ -30,7 +30,7 @@ public interface INvidiaConfComputeProbe
 /// + NVIDIA Hopper/Blackwell Confidential Computing <c>nvmlSystemGetConfComputeSettings</c> SPDM quote) (#975).
 /// Binds <c>report_data[64] = SHA-512("intochat-tee-v1" || localServerMtlsSpki || SHA-256(gpuSpdmQuote) || challengeNonce32)</c>.
 /// </summary>
-public sealed class LinuxTeeQuoteCollector : IMeshAttestationProvider
+public sealed class LinuxTeeQuoteCollector : IMeshQuoteCollector
 {
     private readonly ICpuTeeHardwareDevice _cpuDevice;
     private readonly INvidiaConfComputeProbe _nvidiaProbe;

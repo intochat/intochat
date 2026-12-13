@@ -257,7 +257,7 @@ public sealed class UnifiedSovereignEcosystemE2EFacts
         DynamicMeshTrustStore trustStore,
         IMeshShardStore shardStore,
         object computeExecutor,
-        IMeshAttestationProvider? attestationProvider)
+        IMeshQuoteCollector? attestationProvider)
     {
         var certVal = new PinnedPeerCertificateValidator(trustStore.IsTrustedPeerSpki);
         var grantVer = new CapabilityGrantVerifier(TimeProvider.System, trustStore.IsTrustedGrantIssuer, trustStore.GetMinimumRevocationEpoch);
@@ -372,7 +372,7 @@ public sealed class UnifiedSovereignEcosystemE2EFacts
 
         public HashSet<string> TrustedMeasurements { get; }
         public DualSiliconAttestationVerifier Verifier { get; }
-        public IMeshAttestationProvider AttestationProvider { get; }
+        public IMeshQuoteCollector AttestationProvider { get; }
 
         public CapstoneTeeSilicon(byte[] serverSpki, DateTimeOffset now)
         {

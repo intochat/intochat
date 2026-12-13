@@ -325,6 +325,8 @@ public sealed class UnixSocketEdgeFacts
                 var config = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
                 {
                     [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologySovereign,
+                    [IntoChatOSNames.BootModeKey] = "ephemeral",
+                    [IntoChatOSNames.CustodyConfigurationKey] = "EphemeralRam",
                     [IntoChatOSNames.SocketPathKey] = ownerSocketPath,
                     [IntoChatOSNames.HomeKey] = homeDir,
                     [MachineHosting.IdFileKey] = Path.Combine(homeDir, "machine-id"),

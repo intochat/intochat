@@ -147,6 +147,7 @@ public static class VerifyOsIsoGate
             var mountRecorder = new RecordingMountSyscall();
             var fwRecorder = new RecordingFirewallLoader();
             var watchdogStub = new RecordingWatchdogDevice();
+            var pid1Sw = Stopwatch.StartNew();
 
             await using var pid1 = Pid1Bootstrap.TryInitializeForArgs(
                 ["--pid1"],
@@ -155,7 +156,8 @@ public static class VerifyOsIsoGate
                 firewallLoader: fwRecorder,
                 watchdogDevice: watchdogStub,
                 procSysRoot: procSysDir,
-                espBootRoot: espRoot)
+                espBootRoot: espRoot,
+                encryptedLogRoot: Path.Combine(workDir, "logs"))
                 ?? throw new InvalidOperationException("Pid1Bootstrap failed to initialize for --pid1.");
 
             _ = pid1.WatchdogAndCommitter.UpdateHealthAndTryCommit(static h => h with
@@ -173,7 +175,7 @@ public static class VerifyOsIsoGate
             var frameCommitted = pid1.WatchdogAndCommitter.TryNotifyDrmReadinessDatagram("READY=1\nFIRST_FRAME_NS=412000000\n")
                 && File.Exists(Path.Combine(efiLinuxDir, "intochat-a.efi"))
                 && !File.Exists(Path.Combine(efiLinuxDir, "intochat-a+3-0.efi"));
-            var pid1ReadyElapsed = sw.Elapsed;
+            var pid1ReadyElapsed = pid1Sw.Elapsed;
 
             // Assertion (3): Custody unseal + zero 0600 plaintext master.key files on disk + Mode A USB-yank zeroization
             using var ephCustody = new EphemeralRamMasterKeyCustody();

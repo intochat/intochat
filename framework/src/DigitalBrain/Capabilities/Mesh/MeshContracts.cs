@@ -165,7 +165,7 @@ public sealed record ConfidentialEnclaveQuoteBundle(
 /// <summary>
 /// Enclave-side hardware quote collection port invoked by <c>POST /mesh/v1/attestation/quote</c>.
 /// </summary>
-public interface IMeshAttestationProvider
+public interface IMeshQuoteCollector
 {
     Task<ConfidentialEnclaveQuoteBundle> CollectQuoteAsync(
         ConfidentialAttestationChallenge challenge,

@@ -21,7 +21,7 @@ internal sealed class SandboxEdgeSocketFeature : ISandboxEdgeSocketFeature
 /// Any HTTP or gRPC request arriving on <c>edge.sock</c> outside <c>/edge/sandbox/invoke</c>, <c>/edge/sandbox/signals</c>,
 /// or <c>/edge/sandbox/logs</c> is immediately rejected with HTTP 404 before reaching Owner UI or Brain endpoints.
 /// </summary>
-internal sealed class SandboxEdgeUnixSocketHost(string? edgeSocketPath) : IDisposable
+internal sealed class SandboxEdgeUnixSocketHost(string? edgeSocketPath, bool deleteParentDirectoryOnDispose = false) : IDisposable
 {
     private static readonly string[] AllowedEdgePaths =
     [
@@ -80,13 +80,26 @@ internal sealed class SandboxEdgeUnixSocketHost(string? edgeSocketPath) : IDispo
 
     public void Dispose()
     {
-        if (!string.IsNullOrWhiteSpace(EdgeSocketPath) && File.Exists(EdgeSocketPath))
+        if (!string.IsNullOrWhiteSpace(EdgeSocketPath))
         {
             try
             {
-                File.Delete(EdgeSocketPath);
+                if (File.Exists(EdgeSocketPath))
+                {
+                    File.Delete(EdgeSocketPath);
+                }
+
+                if (deleteParentDirectoryOnDispose
+                    && Path.GetDirectoryName(EdgeSocketPath) is { Length: > 0 } parentDir
+                    && Directory.Exists(parentDir))
+                {
+                    Directory.Delete(parentDir, recursive: true);
+                }
             }
             catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
             {
             }
         }

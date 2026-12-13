@@ -209,7 +209,10 @@ public static class KernelHost
         return null;
     }
 
-    public static string? ConfigureSandboxEdgeUnixSocketKestrel(WebApplicationBuilder builder, string? explicitEdgeSocketPath = null)
+    public static string? ConfigureSandboxEdgeUnixSocketKestrel(
+        WebApplicationBuilder builder,
+        string? explicitEdgeSocketPath = null,
+        bool deleteParentDirectoryOnDispose = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
         var path = explicitEdgeSocketPath
@@ -220,7 +223,7 @@ public static class KernelHost
         }
 
         var prepared = UnixSocketEndpointPreparer.PrepareDirectoryAndCleanStaleSocket(path);
-        builder.Services.AddSingleton(new IntoChat.OS.Kernel.Sandbox.SandboxEdgeUnixSocketHost(prepared));
+        builder.Services.AddSingleton(new IntoChat.OS.Kernel.Sandbox.SandboxEdgeUnixSocketHost(prepared, deleteParentDirectoryOnDispose));
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.ListenUnixSocket(prepared, listen =>

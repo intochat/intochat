@@ -518,7 +518,9 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
 
         if (options.OllamaEndpoint is not null)
         {
-            SetNestedValue(root, AIKeys.OllamaEndpoint, options.OllamaEndpoint.GetLeftPart(UriPartial.Authority));
+            var ollamaOrigin = options.OllamaEndpoint.GetLeftPart(UriPartial.Authority);
+            SetNestedValue(root, AIKeys.OllamaEndpoint, ollamaOrigin);
+            SetNestedValue(root, "IntoChatOS:Modules:devices:Options:Ollama:Endpoint", ollamaOrigin);
             SetNestedValue(root, "IntoChatOS:Modules:devices:Options:Ollama:ProbeTimeoutMs", "10000");
         }
 

@@ -179,8 +179,8 @@ public sealed class WxMemoryAndBinaryHardeningFacts
             stream.ReadExactly(phBuf);
             var pType = BinaryPrimitives.ReadUInt32LittleEndian(phBuf.AsSpan(0, 4));
             var pFlags = BinaryPrimitives.ReadUInt32LittleEndian(phBuf.AsSpan(4, 4));
-            var pOffset = BinaryPrimitives.ReadUInt64LittleEndian(phBuf.AsSpan(8, 16));
-            var pFilesz = BinaryPrimitives.ReadUInt64LittleEndian(phBuf.AsSpan(32, 40));
+            var pOffset = BinaryPrimitives.ReadUInt64LittleEndian(phBuf.AsSpan(8, 8));
+            var pFilesz = BinaryPrimitives.ReadUInt64LittleEndian(phBuf.AsSpan(32, 8));
 
             if (pType == PtGnuStack)
             {

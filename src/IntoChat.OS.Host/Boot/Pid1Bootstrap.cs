@@ -33,7 +33,8 @@ public sealed class Pid1Bootstrap : IAsyncDisposable
         IPid1SystemCalls? pid1Syscalls = null,
         string procSysRoot = "/proc/sys",
         string espBootRoot = "/boot",
-        int wireGuardUdpPort = 51820)
+        int wireGuardUdpPort = 51820,
+        string encryptedLogRoot = "/var/lib/intochat/logs")
     {
         ArgumentNullException.ThrowIfNull(args);
         var hasPid1Arg = false;
@@ -76,7 +77,7 @@ public sealed class Pid1Bootstrap : IAsyncDisposable
 
         // 5. Create bounded secret-redacted ring journal & orphan-only SIGCHLD/SIGPWR supervisor
         var logDir = cmdline.Mode is SovereignBootMode.Installed or SovereignBootMode.Portable
-            ? "/var/lib/intochat/logs"
+            ? encryptedLogRoot
             : null;
         var journal = new SovereignRingJournal(cmdline.Mode, encryptedLogDirectory: logDir);
         var signals = new Pid1SignalAndShutdownSupervisor(pid1Syscalls);

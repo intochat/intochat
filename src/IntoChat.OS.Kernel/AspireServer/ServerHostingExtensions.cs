@@ -154,6 +154,23 @@ public static partial class ServerHostingExtensions
             var isLocalhostSingleSilo = IntoChat.OS.Host.Configuration.IntoChatOSNames.IsSovereignTopology(builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey])
                 || string.Equals(builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey], IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase);
             silo.Configure<ClusterMembershipOptions>(membership => ConfigureSingleSiloMembership(membership, isDevelopment, isLocalhostSingleSilo));
+            if (isLocalhostSingleSilo)
+            {
+                silo.Configure<SiloMessagingOptions>(static msg =>
+                {
+                    if (msg.ResponseTimeout < TimeSpan.FromMinutes(2))
+                    {
+                        msg.ResponseTimeout = TimeSpan.FromMinutes(2);
+                    }
+                });
+                silo.Configure<ClientMessagingOptions>(static msg =>
+                {
+                    if (msg.ResponseTimeout < TimeSpan.FromMinutes(2))
+                    {
+                        msg.ResponseTimeout = TimeSpan.FromMinutes(2);
+                    }
+                });
+            }
             silo.Services.AddIntoChatOSClient();
             // Orleans hosting already registers one activity-propagation filter pair. An explicit
             // `silo.AddActivityPropagation()` here registered a second pair and doubled every grain
@@ -177,10 +194,25 @@ public static partial class ServerHostingExtensions
             OsModule.HostIndependents(silo.Services, silo.Configuration, neuronModules, modules);
             OrleansAotResponses.Register(silo.Services);
         });
-        builder.Services.Configure<IntoChat.OS.Kernel.Sandbox.SandboxOptions>(
-            builder.Configuration.GetSection(
-                DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(
-                    IntoChat.OS.Kernel.Sandbox.SandboxOptions.SectionName)));
+        var sandboxConfigSection = builder.Configuration.GetSection(
+            DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(
+                IntoChat.OS.Kernel.Sandbox.SandboxOptions.SectionName));
+        builder.Services.Configure<IntoChat.OS.Kernel.Sandbox.SandboxOptions>(sandboxConfigSection);
+        if (!OperatingSystem.IsWindows()
+            && builder is WebApplicationBuilder posixWebBuilder
+#if !INTOCHAT_OS_AOT
+            && !IntoChat.OS.Kernel.Http.OpenApiContract.IsGenerating
+#endif
+            && !builder.Services.Any(static d => d.ServiceType == typeof(IntoChat.OS.Kernel.Sandbox.SandboxEdgeUnixSocketHost))
+            && string.IsNullOrWhiteSpace(sandboxConfigSection["Url"])
+            && builder.Configuration.GetValue("IntoChatOS:Modules:sandbox:Enabled", true))
+        {
+            var autoEdgeDir = Path.Combine(Path.GetTempPath(), "ic-edge-" + Guid.NewGuid().ToString("N")[..12]);
+            KernelHost.ConfigureSandboxEdgeUnixSocketKestrel(
+                posixWebBuilder,
+                Path.Combine(autoEdgeDir, "e.sock"),
+                deleteParentDirectoryOnDispose: true);
+        }
         builder.Services.AddHttpClient("SandboxWorker");
         // Where the kernel runs, for every egress client: a loopback callback reaches loopback only on a local kernel.
         IntoChat.OS.Host.ServiceDefaults.EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);

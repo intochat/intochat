@@ -108,6 +108,16 @@ internal sealed class HttpSandboxWorkerClient(
 
     internal string? ResolveKernelCallbackUrl()
     {
+        // On Linux/macOS, local confined sandboxes run inside bwrap --unshare-net (zero TCP/loopback reachability to host),
+        // so always prefer the bound Unix Domain Socket edge callback whenever local UDS edge is active.
+        if (!OperatingSystem.IsWindows()
+            && string.IsNullOrWhiteSpace(options.Value.Url)
+            && (string.IsNullOrWhiteSpace(options.Value.KernelCallbackUrl) || !UnixSocketReadinessProbe.TryExtractSocketPath(options.Value.KernelCallbackUrl, out _))
+            && services.GetService<SandboxEdgeUnixSocketHost>() is { ActiveUnixCallbackUri: { Length: > 0 } posixEdgeUdsUri })
+        {
+            return posixEdgeUdsUri;
+        }
+
         if (!string.IsNullOrWhiteSpace(options.Value.KernelCallbackUrl))
         {
             return options.Value.KernelCallbackUrl.Trim().TrimEnd('/');

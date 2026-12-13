@@ -76,7 +76,7 @@ public sealed class ConfidentialEnclaveAttestationAndFailoverFacts
         builder.WebHost.ConfigureKestrel(k => k.ConfigureIsolatedMeshEndpoints(enclaveOwnerPort, enclavePort, enclaveCert, certValidator, IPAddress.Loopback, tls13Only: true));
         builder.Services.AddSingleton<IMeshShardStore>(new InMemoryNullShardStore());
         builder.Services.AddSingleton(grantVerifier);
-        builder.Services.AddSingleton<IMeshAttestationProvider>(pki.DynamicProvider);
+        builder.Services.AddSingleton<IMeshQuoteCollector>(pki.DynamicProvider);
         builder.Services.AddSingleton<IMeshComputeExecutor>(enclaveExecutor);
         builder.Services.AddSingleton<IStreamingMeshComputeExecutor>(enclaveExecutor);
 
@@ -278,7 +278,7 @@ public sealed class ConfidentialEnclaveAttestationAndFailoverFacts
         public bool SimulateDebugBitEnabled { get; set; }
         public HashSet<string> TrustedMeasurements { get; }
         public DualSiliconAttestationVerifier ClientVerifier { get; }
-        public IMeshAttestationProvider DynamicProvider { get; }
+        public IMeshQuoteCollector DynamicProvider { get; }
 
         public EnclaveSiliconFixture(byte[] serverSpki, DateTimeOffset now)
         {
@@ -320,7 +320,7 @@ public sealed class ConfidentialEnclaveAttestationAndFailoverFacts
             return (ca.RawData, leaf.RawData);
         }
 
-        private sealed class DynamicTeeProvider(EnclaveSiliconFixture f) : IMeshAttestationProvider
+        private sealed class DynamicTeeProvider(EnclaveSiliconFixture f) : IMeshQuoteCollector
         {
             public Task<ConfidentialEnclaveQuoteBundle> CollectQuoteAsync(ConfidentialAttestationChallenge challenge, CancellationToken ct = default)
             {

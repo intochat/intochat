@@ -239,6 +239,8 @@ public sealed class RoslynSandboxBridgeFacts
                 var config = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
                 {
                     [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologySovereign,
+                    [IntoChatOSNames.BootModeKey] = "ephemeral",
+                    [IntoChatOSNames.CustodyConfigurationKey] = "EphemeralRam",
                     [IntoChatOSNames.SocketPathKey] = kernelSock,
                     [IntoChatOSNames.HomeKey] = homeDir,
                     [MachineHosting.IdFileKey] = Path.Combine(homeDir, "machine-id"),

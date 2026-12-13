@@ -469,8 +469,8 @@ public static class MeshHttpEndpoints
                 return denial!;
             }
 
-            var provider = http.RequestServices.GetService<IMeshAttestationProvider>();
-            if (provider is null)
+            var collector = http.RequestServices.GetService<IMeshQuoteCollector>();
+            if (collector is null)
             {
                 return Results.StatusCode(StatusCodes.Status501NotImplemented);
             }
@@ -493,7 +493,7 @@ public static class MeshHttpEndpoints
                 return Results.BadRequest("Attestation challenge requires a 32-byte Nonce32.");
             }
 
-            var quote = await provider.CollectQuoteAsync(challenge, ct).ConfigureAwait(false);
+            var quote = await collector.CollectQuoteAsync(challenge, ct).ConfigureAwait(false);
             return Results.Json(quote, MeshJsonContext.Default.ConfidentialEnclaveQuoteBundle);
         });
 

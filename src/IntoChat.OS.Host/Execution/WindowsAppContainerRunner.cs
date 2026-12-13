@@ -108,7 +108,7 @@ public sealed class WindowsAppContainerRunner : IConfinedProcessRunner
 
         foreach (var (key, value) in spec.CleanEnvironment)
         {
-            if (!ChildEnvironmentPolicy.IsBlockedSecretVariableName(key))
+            if (ChildEnvironmentPolicy.IsAllowedSandboxBootstrapVariable(key) || !ChildEnvironmentPolicy.IsBlockedSecretVariableName(key))
             {
                 variables[key] = value;
             }

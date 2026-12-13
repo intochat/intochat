@@ -92,10 +92,10 @@ jobs:
       verity_roothash: ${{ steps.pkg.outputs.verity_roothash }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.gate.outputs.commit }}
 
       - uses: ./.github/actions/setup-toolchain
+        with:
+          dotnet-cache: 'false'
 
       - name: Verify 8/8 Unbreakable Security Invariants Before Signing Release Manifest
         run: |
@@ -106,9 +106,11 @@ jobs:
 
       - name: Package Deterministic Sovereign OS (.img.zst + .iso + CycloneDX SBOM + SLSA Provenance)
         id: pkg
+        env:
+          RELEASE_VERSION: ${{ needs.gate.outputs.version }}
         run: |
           set -euo pipefail
-          dotnet run intochat.cs package-os --platform x86_64 --version "${{ needs.gate.outputs.version }}" --output artifacts/sovereign-release
+          dotnet run intochat.cs package-os --platform x86_64 --version "${RELEASE_VERSION}" --output artifacts/sovereign-release
           cp artifacts/sovereign/unbreakable-verification-receipt.json artifacts/sovereign-release/
           img_sha="$(sha256sum artifacts/sovereign-release/intochat-os-x86_64.img.zst | awk '{print $1}')"
           echo "image_sha256=${img_sha}" >> "${GITHUB_OUTPUT}"
@@ -139,6 +141,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA256: ${{ needs.build-and-verify-sovereign-os.outputs.image_sha256 }}
+          RELEASE_TAG: ${{ needs.gate.outputs.tag }}
         run: |
           set -euo pipefail
           test -s sovereign-release/unbreakable-verification-receipt.json
@@ -148,7 +151,7 @@ jobs:
             echo "::error::Sovereign OS image SHA-256 mismatch against verified build job output!"
             exit 1
           fi
-          gh release upload "${{ needs.gate.outputs.tag }}" \
+          gh release upload "${RELEASE_TAG}" \
             sovereign-release/intochat-os-x86_64.img.zst \
             sovereign-release/intochat-os-x86_64.iso \
             sovereign-release/intochat-os-x86_64.manifest.json \

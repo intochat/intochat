@@ -43,7 +43,7 @@ public static class PosixSandboxCommandBuilder
 
         foreach (var (key, value) in spec.CleanEnvironment)
         {
-            if (!IsBlockedSecretVariableName(key))
+            if (ChildEnvironmentPolicy.IsAllowedSandboxBootstrapVariable(key) || !IsBlockedSecretVariableName(key))
             {
                 env[key] = value;
             }

@@ -94,14 +94,14 @@ public static class PathConfinement
     {
         if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(relative)) { throw new ConfinementDenied(ConfinementReason.Empty); }
         if (relative.Any(static ch => ch < ' ' || ch == '\u007f')) { throw new ConfinementDenied(ConfinementReason.Control); }
-        var trusted = Normalize(root);
+        var rootFull = Normalize(root);
         string full;
-        try { full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(trusted, relative))); }
+        try { full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(rootFull, relative))); }
         catch (PathTooLongException) { throw new ConfinementDenied(ConfinementReason.TooLong); }
         catch (ArgumentException) { throw new ConfinementDenied(ConfinementReason.Name); }
-        if (!IsInside(full, trusted) || string.Equals(full, trusted, Comparison(Current)))
+        if (!IsInside(full, rootFull) || string.Equals(full, rootFull, Comparison(Current)))
         { throw new ConfinementDenied(ConfinementReason.Outside); }
-        if (refuseLinks) { RequireNoLinksBelow(trusted, full); }
+        if (refuseLinks) { RequireNoLinksBelow(rootFull, full); }
         return full;
     }
 
@@ -137,11 +137,11 @@ public static class PathConfinement
     public static void RequireNoLinksBelow(string root, string full)
     {
         if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(full)) { throw new ConfinementDenied(ConfinementReason.Empty); }
-        var trusted = Normalize(root);
+        var rootFull = Normalize(root);
         var target = Normalize(full);
-        if (!IsInside(target, trusted, Current)) { throw new ConfinementDenied(ConfinementReason.Outside); }
-        var current = trusted;
-        foreach (var part in Relative(target, trusted, Current))
+        if (!IsInside(target, rootFull, Current)) { throw new ConfinementDenied(ConfinementReason.Outside); }
+        var current = rootFull;
+        foreach (var part in Relative(target, rootFull, Current))
         {
             current = Path.Combine(current, part);
             var info = new FileInfo(current);

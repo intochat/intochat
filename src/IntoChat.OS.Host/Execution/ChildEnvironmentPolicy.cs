@@ -121,6 +121,16 @@ public static class ChildEnvironmentPolicy
         "_CREDENTIALS",
     ];
 
+    /// <summary>Returns true when an environment variable is an explicit per-session <c>IntoChat.OS.Sandbox</c> worker bootstrap parameter.</summary>
+    public static bool IsAllowedSandboxBootstrapVariable(string? name)
+        => name is not null
+            && (string.Equals(name, "SANDBOX_ENROLL_KEY", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "SANDBOX_UNIX_SOCKET", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "SANDBOX_CONTRACTS_DIR", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "SANDBOX_KERNEL_URL", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "SANDBOX_KERNEL_UDS", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "SANDBOX_WORKSPACE_ROOTS", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Returns true when an environment variable name belongs to custody secrets, tokens, or host config prefixes.</summary>
     public static bool IsBlockedSecretVariableName(string? name)
     {
