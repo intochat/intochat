@@ -25,6 +25,6 @@ Secrets (names only; values are sealed per brain, never configuration):
 
 None.
 
-Contracts: assembly `IntoChat.Mesh` (`IMesh`).
+Contracts: assembly `IntoChat.Mesh.Contracts` (`IMesh`).
 Hosting: runs in process.
 <!-- END GENERATED -->

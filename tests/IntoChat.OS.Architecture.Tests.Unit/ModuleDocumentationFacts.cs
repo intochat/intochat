@@ -67,6 +67,12 @@ public sealed class ModuleDocumentationFacts
                 continue;
             }
 
+            if (Environment.GetEnvironmentVariable("UPDATE_DOCS") == "1")
+            {
+                File.WriteAllText(readme, updated.Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+                continue;
+            }
+
             var relReadme = Path.GetRelativePath(root, readme).Replace('\\', '/');
             stale.Add(relReadme);
         }

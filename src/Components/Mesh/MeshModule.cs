@@ -14,7 +14,7 @@ namespace IntoChat.Mesh;
 [Module(ManifestName)]
 public sealed class MeshModule : Module
 {
-    public const string ManifestName = "mesh";
+    public const string ManifestName = IMesh.ModuleId;
 
     public static ModuleManifest Manifest { get; } = new(
         Provides: [],

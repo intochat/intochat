@@ -29,7 +29,9 @@ public sealed partial class SandboxGuardFacts
     {
         var source = File.ReadAllText(Path.Combine(Repository.ProjectNamed("IntoChat.OS.Sandbox").Directory, "AppLoadContext.cs"));
         Assert.DoesNotContain("StartsWith(\"IntoChat.OS.Modules.\"", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("StartsWith(\"IntoChat.\"", source, StringComparison.Ordinal);
         Assert.Contains("IsModuleContracts(assemblyName)", source, StringComparison.Ordinal);
+        Assert.Contains("!assemblyName.StartsWith(OsPrefix", source, StringComparison.Ordinal);
     }
 
     [GeneratedRegex(@"ForbiddenPrefixes\s*=\s*\[(?<body>[^\]]*)\]", RegexOptions.Singleline)]

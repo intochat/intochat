@@ -25,6 +25,8 @@ public static class SandboxAdmittedReferences
     ];
 
     private const string ModulePrefix = "IntoChat.OS.Modules.";
+    private const string ComponentPrefix = "IntoChat.";
+    private const string OsPrefix = "IntoChat.OS.";
     private const string ContractsSuffix = ".Contracts";
 
     public static bool IsAssemblyAllowed(string? assemblyName)
@@ -83,13 +85,24 @@ public static class SandboxAdmittedReferences
 
     private static bool IsModuleContracts(string assemblyName)
     {
-        if (!assemblyName.StartsWith(ModulePrefix, StringComparison.OrdinalIgnoreCase)
-            || !assemblyName.EndsWith(ContractsSuffix, StringComparison.OrdinalIgnoreCase))
+        if (!assemblyName.EndsWith(ContractsSuffix, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        var module = assemblyName.AsSpan(ModulePrefix.Length, Math.Max(0, assemblyName.Length - ModulePrefix.Length - ContractsSuffix.Length));
-        return module.Length > 0 && !module.Contains('.');
+        if (assemblyName.StartsWith(ModulePrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var module = assemblyName.AsSpan(ModulePrefix.Length, Math.Max(0, assemblyName.Length - ModulePrefix.Length - ContractsSuffix.Length));
+            return module.Length > 0 && !module.Contains('.');
+        }
+
+        if (assemblyName.StartsWith(ComponentPrefix, StringComparison.OrdinalIgnoreCase)
+            && !assemblyName.StartsWith(OsPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var component = assemblyName.AsSpan(ComponentPrefix.Length, Math.Max(0, assemblyName.Length - ComponentPrefix.Length - ContractsSuffix.Length));
+            return component.Length > 0 && !component.Contains('.');
+        }
+
+        return false;
     }
 }

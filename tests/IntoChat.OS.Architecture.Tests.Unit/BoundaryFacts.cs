@@ -214,7 +214,7 @@ public sealed class BoundaryFacts
                 var name = a.GetName().Name!;
                 return name.StartsWith("IntoChat.OS.Modules.", StringComparison.Ordinal)
                     || name.StartsWith("IntoChat.OS.Kernel", StringComparison.Ordinal)
-                    || name is "IntoChat.Aspire" or "IntoChat.Mesh";
+                    || (name.StartsWith("IntoChat.", StringComparison.Ordinal) && !name.StartsWith("IntoChat.OS", StringComparison.Ordinal));
             })
             .ToArray();
 

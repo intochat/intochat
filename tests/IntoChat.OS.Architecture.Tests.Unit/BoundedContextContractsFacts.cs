@@ -9,7 +9,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 // synapse builds that name it keep loading. The shared kernel (IntoChat.OS, DigitalBrain) stays outside the five.
 public sealed class BoundedContextContractsFacts
 {
-    internal const string AI = "AI", Workspace = "Workspace", Roslyn = "Roslyn", Plugins = "Plugins", Identity = "Identity", SandboxWire = "SandboxWire";
+    internal const string AI = "AI", Workspace = "Workspace", Roslyn = "Roslyn", Plugins = "Plugins", Identity = "Identity", Mesh = "Mesh", SandboxWire = "SandboxWire";
 
     internal const string Shared = "IntoChat.OS.Contracts";
 
@@ -21,6 +21,7 @@ public sealed class BoundedContextContractsFacts
         ["IntoChat.OS.Modules.Roslyn.Contracts"] = Roslyn,
         ["IntoChat.OS.Modules.Plugins.Contracts"] = Plugins,
         ["IntoChat.OS.Modules.Identity.Contracts"] = Identity,
+        ["IntoChat.Mesh.Contracts"] = Mesh,
         [Shared] = SandboxWire,
     };
 
@@ -28,9 +29,10 @@ public sealed class BoundedContextContractsFacts
     {
         [Identity] = [],
         [Roslyn] = [],
+        [Mesh] = [],
         [AI] = [Identity],
         [Plugins] = [AI, Identity],
-        [Workspace] = [AI, Plugins, Roslyn, Identity],
+        [Workspace] = [AI, Plugins, Roslyn, Identity, Mesh],
         // The shared assembly only forwards; it references every context it forwards to, and no context references it.
         [SandboxWire] = [AI, Workspace, Roslyn, Plugins, Identity],
     };
@@ -49,6 +51,7 @@ public sealed class BoundedContextContractsFacts
         ("IntoChat.OS.Modules.Web", Plugins), ("IntoChat.OS.Modules.ArtCraft", Plugins),
         ("IntoChat.Muncly", Plugins), ("IntoChat.Treg", Plugins),
         ("IntoChat.OS.Modules.Identity.Contracts", Identity),
+        ("IntoChat.Mesh", Mesh),
         ("IntoChat.OS.Sandbox.Wire", SandboxWire), ("IntoChat.OS.Contracts", SandboxWire),
     ];
 

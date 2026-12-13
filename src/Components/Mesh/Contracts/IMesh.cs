@@ -34,10 +34,11 @@ public sealed record MeshBrainReplicated(string PeerId, long Sequence, int Shard
 [Signal("mesh.peer-revoked")]
 public sealed record MeshPeerRevoked(string PeerId, long NewRevocationEpoch) : Signal;
 
-[NeuronAlias("mesh"), DefaultNeuronType(MeshModule.ManifestName), DefaultNeuronKey(DefaultKey)]
+[NeuronAlias("mesh"), DefaultNeuronType(ModuleId), DefaultNeuronKey(DefaultKey)]
 [Description("Zero-trust peer-to-peer Mesh backup targets, capability revocation epochs, and replication status.")]
 public interface IMesh
 {
+    const string ModuleId = "mesh";
     const string DefaultKey = "mesh";
 
     [ReadOnlyCall, Interleaves]
