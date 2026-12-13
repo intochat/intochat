@@ -1,0 +1,89 @@
+using System.Xml.Linq;
+using ArchUnitNET.Fluent;
+using ArchUnitNET.xUnitV3;
+
+namespace IntoChat.OS.Architecture.Tests.Unit;
+
+public sealed class SovereignSecurityRatchetFacts
+{
+    [Fact]
+    public void HostLayerNeverReferencesKernelModulesOrComponents()
+    {
+        var architecture = ProductionArchitecture.Graph.Value;
+        var host = ProductionArchitecture.Assemblies.Single(static a => a.GetName().Name == "IntoChat.OS.Host");
+        var forbidden = ProductionArchitecture.Assemblies
+            .Where(static a =>
+            {
+                var name = a.GetName().Name!;
+                return name == "IntoChat.OS.Kernel"
+                    || name.StartsWith("IntoChat.OS.Kernel.", StringComparison.Ordinal)
+                    || name.StartsWith("IntoChat.OS.Modules.", StringComparison.Ordinal)
+                    || (name.StartsWith("IntoChat.", StringComparison.Ordinal) && !name.StartsWith("IntoChat.OS", StringComparison.Ordinal));
+            })
+            .ToArray();
+
+        Assert.NotEmpty(forbidden);
+        ArchRuleDefinition.Types().That().ResideInAssembly(host)
+            .Should().NotDependOnAny(ArchRuleDefinition.Types().That().ResideInAssembly(forbidden[0], forbidden[1..]))
+            .Because("IntoChat.OS.Host is the foundational OS host layer beneath modules, components, and IntoChat.OS.Kernel")
+            .Check(architecture);
+    }
+
+    [Fact]
+    public void MeshRuntimeAssemblyNeverReferencesAspireHostingOrContainerSidecars()
+    {
+        var mesh = ProductionArchitecture.Assemblies.Single(static a => a.GetName().Name == "IntoChat.Mesh");
+        var referenced = mesh.GetReferencedAssemblies().Select(static r => r.Name!).ToArray();
+
+        Assert.DoesNotContain(referenced, static r => r.StartsWith("Aspire.Hosting", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(referenced, static r => r.Equals("IntoChat.OS.AppHost", StringComparison.OrdinalIgnoreCase));
+
+        // Verify Hosting/ stays excluded from IntoChat.Mesh runtime assembly so Headscale/Tailscale Aspire container resources never ship in bare-metal OS.
+        var meshTypes = mesh.GetTypes().Select(static t => t.FullName ?? t.Name).ToArray();
+        Assert.DoesNotContain(meshTypes, static name => name.Contains("Headscale", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Tailscale", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void SovereignAotPublishClosureExcludesRoslynAndMsBuildAssembliesWhenAotIsEnabled()
+    {
+        var kernelProjPath = Repository.ProjectNamed("IntoChat.OS.Kernel").Path;
+        var doc = XDocument.Load(kernelProjPath);
+
+        // Any MSBuild package reference on IntoChat.OS.Kernel must be build-time only (PrivateAssets=all / ExcludeAssets=runtime).
+        var runtimeMsBuildRefs = doc.Descendants("PackageReference")
+            .Where(static e => (e.Attribute("Include")?.Value ?? "").StartsWith("Microsoft.Build", StringComparison.Ordinal))
+            .Where(static e => !string.Equals(e.Attribute("ExcludeAssets")?.Value, "runtime", StringComparison.OrdinalIgnoreCase))
+            .Select(static e => e.Attribute("Include")!.Value)
+            .ToArray();
+        Assert.Empty(runtimeMsBuildRefs);
+
+        // When IntoChatOSAot property group or condition is evaluated on IntoChat.OS.Kernel.csproj, verify no unconditional
+        // Microsoft.CodeAnalysis.* PackageReference exists on IntoChat.OS.Kernel.
+        var directCodeAnalysisRefs = doc.Descendants("PackageReference")
+            .Where(static e => (e.Attribute("Include")?.Value ?? "").StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal))
+            .Select(static e => e.Attribute("Include")!.Value)
+            .ToArray();
+        Assert.Empty(directCodeAnalysisRefs);
+    }
+
+    [Fact]
+    public void AllComponentAndComponentContractAssembliesAreAuditedByProductionArchitecture()
+    {
+        var loaded = ProductionArchitecture.Assemblies.Select(static a => a.GetName().Name!).ToHashSet(StringComparer.Ordinal);
+        foreach (var component in Repository.ComponentNames())
+        {
+            var implCsproj = Path.Combine(Repository.ComponentsRoot, component, $"IntoChat.{component}.csproj");
+            if (File.Exists(implCsproj))
+            {
+                Assert.Contains($"IntoChat.{component}", loaded);
+            }
+
+            var contractsCsproj = Path.Combine(Repository.ComponentsRoot, component, "Contracts", $"IntoChat.{component}.Contracts.csproj");
+            if (File.Exists(contractsCsproj))
+            {
+                Assert.Contains($"IntoChat.{component}.Contracts", loaded);
+            }
+        }
+    }
+}
