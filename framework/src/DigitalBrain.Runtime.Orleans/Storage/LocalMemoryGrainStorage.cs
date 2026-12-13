@@ -17,6 +17,7 @@ internal sealed class LocalMemoryGrainStorage : IGrainStorage
         _states = Stores.GetOrAdd($"{scope}|{name}", _ => new(StringComparer.Ordinal));
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Grain state types and their parameterless constructors are preserved by AotPreservationGenerator and Orleans serializers.")]
     public Task ReadStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
     {
         ArgumentNullException.ThrowIfNull(grainState);
@@ -47,6 +48,7 @@ internal sealed class LocalMemoryGrainStorage : IGrainStorage
         return Task.CompletedTask;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Grain state types and their parameterless constructors are preserved by AotPreservationGenerator and Orleans serializers.")]
     public Task ClearStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
     {
         ArgumentNullException.ThrowIfNull(grainState);

@@ -63,6 +63,7 @@ public static partial class OperatingSystemModules
         return BuildCatalog(BuiltInModuleTypes().Concat(additionalModuleTypes));
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "BuiltInModuleTypes and RegisteredModuleAttribute types are statically preserved [Module] classes.")]
     private static IReadOnlyList<OsModule> BuildCatalog(IEnumerable<Type> candidateTypes)
     {
         var modules = new List<OsModule>();

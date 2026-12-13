@@ -248,7 +248,7 @@ public sealed record UiStyle
     public UiStyleBuilder ToBuilder() => new(this);
 
     /// <summary>Serializes this style to its compact wire <see cref="JsonElement"/> (either a variant string or a style object).</summary>
-    public JsonElement ToWireJsonElement() => JsonSerializer.SerializeToElement(this, UiStyleWire.SerializerOptions);
+    public JsonElement ToWireJsonElement() => JsonSerializer.SerializeToElement(this, DigitalBrain.Invocation.RuntimeJsonContext.Default.UiStyle);
 
     /// <summary>Deserializes a wire <see cref="JsonElement"/> (either a variant string or a style object) into a <see cref="UiStyle"/>.</summary>
     public static UiStyle FromWireJsonElement(JsonElement? element, string fallbackVariant = "secondary")
@@ -258,7 +258,7 @@ public sealed record UiStyle
             return FromVariant(fallbackVariant);
         }
 
-        return JsonSerializer.Deserialize<UiStyle>(element.Value.GetRawText(), UiStyleWire.SerializerOptions)
+        return element.Value.Deserialize(DigitalBrain.Invocation.RuntimeJsonContext.Default.UiStyle)
             ?? FromVariant(fallbackVariant);
     }
 

@@ -104,6 +104,8 @@ public static class ScreenSignals
             || baseType == typeof(Neuron)
             || (baseType.IsGenericType && baseType.GetGenericTypeDefinition() == typeof(Screen<>));
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Screen classes and [On] signal methods are preserved at compile time by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Screen classes and [On] signal methods are preserved at compile time by AotPreservationGenerator.")]
     private static Dictionary<string, Type> Scan(Type screen)
     {
         if (TryGetRegistered(screen, out var registered))

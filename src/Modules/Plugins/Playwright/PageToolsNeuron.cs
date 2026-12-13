@@ -99,7 +99,7 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
     private static string Params(JsonElement input)
         => input.TryGetProperty("params", out var value) && value.ValueKind == JsonValueKind.Object ? value.GetRawText() : "{}";
 
-    private static string Json(string value) => JsonSerializer.Serialize(value);
+    private static string Json(string value) => JsonSerializer.Serialize(value, IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.String);
 
     private static string Filter(string json, string text)
     {
@@ -107,9 +107,11 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
         var list = document.RootElement.ValueKind == JsonValueKind.Array ? document.RootElement
             : document.RootElement.TryGetProperty("commands", out var commands) ? commands : default;
         if (list.ValueKind != JsonValueKind.Array) { return json; }
-        return JsonSerializer.Serialize(list.EnumerateArray()
-            .Where(item => item.TryGetProperty("id", out var id) && id.GetString()?.Contains(text, StringComparison.OrdinalIgnoreCase) == true)
-            .ToArray());
+        return JsonSerializer.Serialize(
+            list.EnumerateArray()
+                .Where(item => item.TryGetProperty("id", out var id) && id.GetString()?.Contains(text, StringComparison.OrdinalIgnoreCase) == true)
+                .ToArray(),
+            IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.JsonElementArray);
     }
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$")]

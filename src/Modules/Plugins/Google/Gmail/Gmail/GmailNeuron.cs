@@ -473,7 +473,7 @@ internal sealed class GmailNeuron()
     private string CallerScope()
     {
         var caller = RequireSameBrain(MailboxRefused);
-        return JsonSerializer.Serialize(new[] { CallerRules.ActsFor(caller), CallerRules.IsApp(caller, out var app) ? app : null, caller.For?.Principal });
+        return JsonSerializer.Serialize(new[] { CallerRules.ActsFor(caller), CallerRules.IsApp(caller, out var app) ? app : null, caller.For?.Principal }, IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.StringArray);
     }
 
     private Task<string> PayerAccountAsync()

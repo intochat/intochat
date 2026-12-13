@@ -21,7 +21,6 @@ public sealed record PortableBrainSnapshot(
 public static class PortableBrainArchive
 {
     public const string CurrentFormatVersion = "1.0";
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     // Posts live in the post store. The snapshot keeps its shape: Profile.Posts carries the store's posts, newest first.
     // Without a post store the snapshot carries what the profile itself still holds.
@@ -73,13 +72,13 @@ public static class PortableBrainArchive
     public static string ToJson(PortableBrainSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        return JsonSerializer.Serialize(snapshot, Json);
+        return JsonSerializer.Serialize(snapshot, PortableBrainJsonContext.Default.PortableBrainSnapshot);
     }
 
     public static PortableBrainSnapshot FromJson(string json)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
-        return JsonSerializer.Deserialize<PortableBrainSnapshot>(json, Json)
+        return JsonSerializer.Deserialize(json, PortableBrainJsonContext.Default.PortableBrainSnapshot)
             ?? throw new InvalidOperationException("Portable brain snapshot JSON is empty or invalid.");
     }
 

@@ -14,7 +14,7 @@ public sealed class IntoChatOSServerBuilder
     private readonly List<Action<IServiceCollection>> _serviceActions = [];
     private ILicenseCheck? _licenseCheck;
     internal bool Dashboard { get; private set; }
-    public IntoChatOSServerBuilder AddModule<TModule>() where TModule : class, new()
+    public IntoChatOSServerBuilder AddModule<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicMethods | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicFields)] TModule>() where TModule : class, new()
         => AddModule(OsModule.FromDigital(typeof(TModule)));
     public IntoChatOSServerBuilder AddModule(OsModule module)
     {

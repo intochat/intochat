@@ -92,7 +92,7 @@ public sealed class ChoiceSet
 
         if (underlying.IsEnum)
         {
-            return [.. Enum.GetValues(underlying).Cast<object?>()];
+            return [.. Enum.GetNames(underlying).Select(name => Enum.Parse(underlying, name))];
         }
 
         if (underlying == typeof(string))
@@ -127,8 +127,13 @@ public sealed class ChoiceSet
             return [parameter.DefaultValue];
         }
 
-        return [parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null];
+        return [parameter.ParameterType.IsValueType ? GetZeroValue(parameter.ParameterType) : null];
     }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "Value-type parameter fallback allocates a zero-initialized struct without invoking constructors.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Value-type parameter fallback allocates a zero-initialized struct without invoking constructors.")]
+    private static object GetZeroValue(Type valueType)
+        => System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(valueType);
 
     private static object? CoerceSample(object? raw, Type targetType)
     {

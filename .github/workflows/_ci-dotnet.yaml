@@ -193,6 +193,34 @@ jobs:
           extra-args: -- --filter-not-trait "tier=nightly"
           azurite: 'true'
 
+  aot-kernel:
+    name: aot-kernel
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/setup-toolchain
+      - name: Install Native AOT linker toolchain
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld zlib1g-dev
+      - name: Publish Native AOT IntoChat.OS.Kernel (linux-x64)
+        run: |
+          dotnet publish src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj \
+            -c Release -r linux-x64 -p:IntoChatOSAot=true -p:CodeGraphRefresh=false \
+            -p:LinkerFlavor=lld
+      - uses: actions/download-artifact@v8
+        with:
+          name: compiled-artifacts
+          path: artifacts/bin
+      - name: Run Native AOT Kernel & W^X E2E gates
+        env:
+          INTOCHATOS__AOT_KERNEL_BINARY: ${{ github.workspace }}/artifacts/publish/IntoChat.OS.Kernel/release_linux-x64/IntoChat.OS.Kernel
+        run: |
+          chmod -R +x artifacts/bin artifacts/publish/IntoChat.OS.Kernel/release_linux-x64
+          dotnet test --test-modules "artifacts/bin/IntoChat.OS.Tests.E2E/release/IntoChat.OS.Tests.E2E.dll" \
+            -- --filter-namespace "IntoChat.OS.Kernel.Tests.E2E.Sovereign"
+
   package-dry-run:
     name: package-dry-run
     if: inputs.packaging

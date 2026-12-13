@@ -78,7 +78,7 @@ internal sealed class AppTokenService
             appKey,
             _time.GetUtcNow().Add(effectiveTtl).ToUnixTimeSeconds(),
             allowedContracts);
-        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payload, IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.TokenPayload);
         var signature = ComputeHmac(payloadBytes);
         return $"{Base64UrlEncode(payloadBytes)}.{Base64UrlEncode(signature)}";
     }
@@ -118,7 +118,7 @@ internal sealed class AppTokenService
         TokenPayload? payload;
         try
         {
-            payload = JsonSerializer.Deserialize<TokenPayload>(payloadBytes);
+            payload = JsonSerializer.Deserialize(payloadBytes, IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.TokenPayload);
         }
         catch (JsonException)
         {
@@ -179,7 +179,7 @@ internal sealed class AppTokenService
         }
     }
 
-    private sealed record TokenPayload(
+    internal sealed record TokenPayload(
         string BrainId,
         string AppKey,
         long ExpiresUnix,

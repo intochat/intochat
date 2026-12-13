@@ -4,6 +4,9 @@ using System.Reflection;
 namespace DigitalBrain.Invocation;
 
 /// <summary>Awaits a task known only as a <see cref="Task"/> and reads its result without reflecting over Result on every call.</summary>
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "MakeGenericMethod path is guarded by RuntimeFeature.IsDynamicCodeSupported.")]
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Task<T>.Result and ValueTask<T>.AsTask on contract return types are preserved by AotPreservationGenerator.")]
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "MakeGenericMethod path is guarded by RuntimeFeature.IsDynamicCodeSupported.")]
 public static class TaskBoxing
 {
     private static readonly ConcurrentDictionary<Type, Func<Task, Task<object?>>> Boxes = new();

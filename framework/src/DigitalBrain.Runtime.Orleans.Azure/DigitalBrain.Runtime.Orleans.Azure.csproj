@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
     <PackageId>DigitalBrain.Runtime.Orleans.Azure</PackageId>
     <Description>Cloud topology for DigitalBrain on Azure: Table clustering and reminders, Blob grain storage, Append-Blob WAL journaling, and Key Vault secrets.</Description>
   </PropertyGroup>

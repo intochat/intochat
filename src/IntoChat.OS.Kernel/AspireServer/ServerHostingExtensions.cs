@@ -43,14 +43,19 @@ public static partial class ServerHostingExtensions
     public static IHostApplicationBuilder AddIntoChatOSServer(this IHostApplicationBuilder builder, Action<IntoChatOSServerBuilder> configure)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        var startupTimings = new StartupPhaseTimings();
+        builder.Services.AddSingleton(startupTimings);
+        builder.Services.AddHostedService<StartupPhaseTimingsHostedService>();
         // Every IntoChat.OS server carries the process defaults; hosts cannot forget them.
         builder.AddServiceDefaults();
         DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(DigitalBrain.Capabilities.Mesh.MeshJsonContext.Default);
         builder.Services.ConfigureHttpJsonOptions(static options =>
         {
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(1, IntoChat.OS.Sandbox.Wire.SandboxWireJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(2, IntoChat.OS.Kernel.Sandbox.SandboxEdgeJsonContext.Default);
+            options.SerializerOptions.TypeInfoResolverChain.Insert(3, DigitalBrain.Capabilities.Mesh.MeshJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(DigitalBrain.Invocation.RuntimeProtocol.Json.TypeInfoResolver!);
         });
         // The stop holds the drain (DrainDelay, then the web server's bounded stop), then Orleans deactivates every
@@ -128,10 +133,11 @@ public static partial class ServerHostingExtensions
                 static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Platform.BrainTelemetry.BrainActivityHub>()));
             silo.Services.TryAddSingleton<IntoChat.OS.Kernel.Platform.BrainTelemetry.WholeBrainGraphService>();
             silo.Services.AddSerializer(serializer => serializer.AddAssembly(typeof(ServerHostingExtensions).Assembly));
-            silo.AddStartupTask(static (provider, cancellationToken) =>
+            silo.AddStartupTask((provider, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 IntoChat.OS.Kernel.Platform.BrainStoreCustody.Validate(provider);
+                startupTimings.MarkCustodyValidated();
                 return Task.CompletedTask;
             });
             // os grain state keeps the Orleans binary format it had in memory and on blob storage (persisted-format rule):
@@ -144,12 +150,16 @@ public static partial class ServerHostingExtensions
             // defunct-row cleanup for all environments, with an even faster defunct sweep in Development where Aspire restarts
             // constantly (R105).
             var isDevelopment = builder.Environment.IsDevelopment();
-            silo.Configure<ClusterMembershipOptions>(membership => ConfigureSingleSiloMembership(membership, isDevelopment));
+            var isLocalhostSingleSilo = IntoChat.OS.Host.Configuration.IntoChatOSNames.IsSovereignTopology(builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey])
+                || string.Equals(builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey], IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase);
+            silo.Configure<ClusterMembershipOptions>(membership => ConfigureSingleSiloMembership(membership, isDevelopment, isLocalhostSingleSilo));
             silo.Services.AddIntoChatOSClient();
             // Orleans hosting already registers one activity-propagation filter pair. An explicit
             // `silo.AddActivityPropagation()` here registered a second pair and doubled every grain
             // call to 4 spans (measured); it was removed so exactly one registration remains.
+#if !INTOCHAT_OS_AOT
             if (definition.Dashboard) { Orleans.Dashboard.ServiceCollectionExtensions.AddDashboard(silo); }
+#endif
             silo.AddIntoChatOS(modules);
             // Pluggable secrets backend (Default, LocalFile, AzureKeyVault, Bitwarden) wired unconditionally
             // outside AzureModule so non-Azure backends and fail-closed startup validation run regardless of enabled modules.
@@ -202,6 +212,7 @@ public static partial class ServerHostingExtensions
         builder.AddIntoChatOSPlatform();
         // The silo's own platform pieces (store custody, diagnostics, the gRPC edge) right after identity's.
         builder.UseOrleans(static silo => silo.AddKernelPlatform());
+        startupTimings.MarkConfigurationCompleted();
         return builder;
     }
 
@@ -217,7 +228,13 @@ public static partial class ServerHostingExtensions
         // The shell targets web and the front proxies HTTP/1.1: every gRPC route also answers gRPC-Web.
         app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = true });
         // The RelateDB studio lives beside the Orleans dashboard and, unlike it, never on a cloud topology (RelateDashboard.MapsOn).
-        if (app.Services.GetRequiredService<IntoChatOSServerBuilder>().Dashboard) { app.MapOrleansDashboard(); app.MapRelateDashboard(); }
+        if (app.Services.GetRequiredService<IntoChatOSServerBuilder>().Dashboard)
+        {
+#if !INTOCHAT_OS_AOT
+            app.MapOrleansDashboard();
+#endif
+            app.MapRelateDashboard();
+        }
         // /health, /ready and /alive (ServiceDefaults.HealthProbes): deployments and the YARP front probe them.
         app.MapDefaultEndpoints();
         app.MapDownloadHub();
@@ -350,13 +367,19 @@ public static partial class ServerHostingExtensions
     public static TimeSpan ShutdownTimeout(TimeSpan? drainDelay, TimeSpan deactivationTimeout)
         => (drainDelay is { } delay && delay > TimeSpan.Zero ? delay + HealthProbes.ServerStop : TimeSpan.Zero) + deactivationTimeout + ShutdownMargin;
 
-    public static void ConfigureSingleSiloMembership(ClusterMembershipOptions membership, bool isDevelopment)
+    public static void ConfigureSingleSiloMembership(ClusterMembershipOptions membership, bool isDevelopment, bool isLocalhostSingleSilo = false)
     {
         ArgumentNullException.ThrowIfNull(membership);
         membership.IAmAliveTablePublishTimeout = TimeSpan.FromSeconds(10);
         membership.NumMissedTableIAmAliveLimit = 2;
-        membership.TableRefreshTimeout = TimeSpan.FromSeconds(15);
-        membership.MaxJoinAttemptTime = TimeSpan.FromMinutes(2);
+        membership.TableRefreshTimeout = isLocalhostSingleSilo ? TimeSpan.FromSeconds(5) : TimeSpan.FromSeconds(15);
+        membership.MaxJoinAttemptTime = isLocalhostSingleSilo ? TimeSpan.FromSeconds(5) : TimeSpan.FromMinutes(2);
+        if (isLocalhostSingleSilo)
+        {
+            membership.ProbeTimeout = TimeSpan.FromMilliseconds(250);
+            membership.NumVotesForDeathDeclaration = 1;
+        }
+
         membership.DefunctSiloCleanupPeriod = isDevelopment ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(5);
         membership.DefunctSiloExpiration = isDevelopment ? TimeSpan.FromMinutes(5) : TimeSpan.FromHours(1);
     }

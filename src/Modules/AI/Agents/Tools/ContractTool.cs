@@ -87,7 +87,7 @@ internal sealed class ContractTool : AIFunction
     }
 
     internal static string SerializeArguments(Dictionary<string, object?> payload)
-        => JsonSerializer.Serialize(payload, JsonSerializerOptions.Web);
+        => AiToolArgumentsJson.SerializeObjectMap(payload);
 
     private static string NormalizeKey(string key, string? keyPattern)
     {

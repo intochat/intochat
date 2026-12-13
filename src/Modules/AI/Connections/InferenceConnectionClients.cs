@@ -169,7 +169,7 @@ internal sealed class InferenceConnectionClients(
                             msg.Text ?? string.Empty,
                             fc.CallId,
                             fc.Name,
-                            fc.Arguments is null ? "{}" : JsonSerializer.Serialize(fc.Arguments)));
+                            fc.Arguments is null ? "{}" : AiToolArgumentsJson.SerializeObjectMap(fc.Arguments)));
                     }
                 }
                 else if (frs.Length > 0)
@@ -218,7 +218,7 @@ internal sealed class InferenceConnectionClients(
                 Dictionary<string, object?>? args = null;
                 if (!string.IsNullOrWhiteSpace(tc.ArgumentsJson))
                 {
-                    try { args = JsonSerializer.Deserialize<Dictionary<string, object?>>(tc.ArgumentsJson); }
+                    try { args = AiToolArgumentsJson.DeserializeObjectMap(tc.ArgumentsJson); }
                     catch (JsonException) { args = null; }
                 }
                 contents.Add(new FunctionCallContent(tc.CallId, tc.Name, args));
@@ -257,7 +257,7 @@ internal sealed class InferenceConnectionClients(
                         Dictionary<string, object?>? args = null;
                         if (!string.IsNullOrWhiteSpace(tc.ArgumentsJson))
                         {
-                            try { args = JsonSerializer.Deserialize<Dictionary<string, object?>>(tc.ArgumentsJson); }
+                            try { args = AiToolArgumentsJson.DeserializeObjectMap(tc.ArgumentsJson); }
                             catch (JsonException) { args = null; }
                         }
                         contents.Add(new FunctionCallContent(tc.CallId, tc.Name, args));
@@ -299,7 +299,7 @@ internal sealed class InferenceConnectionClients(
                             msg.Text ?? string.Empty,
                             fc.CallId,
                             fc.Name,
-                            fc.Arguments is null ? "{}" : JsonSerializer.Serialize(fc.Arguments)));
+                            fc.Arguments is null ? "{}" : AiToolArgumentsJson.SerializeObjectMap(fc.Arguments)));
                     }
                 }
                 else if (frs.Length > 0)

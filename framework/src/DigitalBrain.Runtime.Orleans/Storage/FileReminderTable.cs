@@ -182,7 +182,7 @@ internal sealed class FileReminderTable : IReminderTable
 
     private static string Key(GrainId grainId, string name) => $"{grainId}|{name}";
 
-    private sealed record StoredReminderRow(
+    internal sealed record StoredReminderRow(
         string GrainId,
         string ReminderName,
         DateTime StartAtUtc,

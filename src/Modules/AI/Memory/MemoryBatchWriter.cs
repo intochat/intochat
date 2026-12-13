@@ -126,7 +126,7 @@ internal static class MemoryBatchWriter
 
     private static (MemoryBatchItem Item, int Bytes) BoundItemSize(MemoryBatchItem item)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(item).Length;
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(item, AiModulePascalJsonContext.Default.MemoryBatchItem).Length;
         if (bytes <= MaxSingleItemBytes)
         {
             return (item, bytes);
@@ -138,7 +138,7 @@ internal static class MemoryBatchWriter
         {
             entry = entry with { Summary = string.Concat(summary.AsSpan(0, MemoryEntryNeuronState.MaxSummaryCharacters - 16), "\n...[truncated]") };
             item = item with { Entry = entry };
-            bytes = JsonSerializer.SerializeToUtf8Bytes(item).Length;
+            bytes = JsonSerializer.SerializeToUtf8Bytes(item, AiModulePascalJsonContext.Default.MemoryBatchItem).Length;
             if (bytes <= MaxSingleItemBytes)
             {
                 return (item, bytes);
@@ -160,7 +160,7 @@ internal static class MemoryBatchWriter
 
                 entry = entry with { Transcript = trimmed };
                 item = item with { Entry = entry };
-                bytes = JsonSerializer.SerializeToUtf8Bytes(item).Length;
+                bytes = JsonSerializer.SerializeToUtf8Bytes(item, AiModulePascalJsonContext.Default.MemoryBatchItem).Length;
                 if (keepCount == 1)
                 {
                     break;
@@ -176,8 +176,8 @@ internal static class MemoryBatchWriter
     private static int EstimateGraphBytes(MemoryEntity[]? entities, MemoryLink[]? links)
     {
         var total = 0;
-        if (entities is { Length: > 0 }) { total += JsonSerializer.SerializeToUtf8Bytes(entities).Length; }
-        if (links is { Length: > 0 }) { total += JsonSerializer.SerializeToUtf8Bytes(links).Length; }
+        if (entities is { Length: > 0 }) { total += JsonSerializer.SerializeToUtf8Bytes(entities, AiModulePascalJsonContext.Default.MemoryEntityArray).Length; }
+        if (links is { Length: > 0 }) { total += JsonSerializer.SerializeToUtf8Bytes(links, AiModulePascalJsonContext.Default.MemoryLinkArray).Length; }
         return total;
     }
 

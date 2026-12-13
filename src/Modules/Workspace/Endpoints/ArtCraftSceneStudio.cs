@@ -18,7 +18,7 @@ internal static class ArtCraftSceneStudio
         var accent = WebUtility.HtmlEncode(d.AccentHex);
         var doc = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(activeDocument) ? d.DefaultDocument : activeDocument);
         var extensions = WebUtility.HtmlEncode(string.Join(" ", d.SupportedExtensions));
-        var accentJson = JsonSerializer.Serialize(d.AccentHex);
+        var accentJson = JsonSerializer.Serialize(d.AccentHex, IntoChat.OS.Modules.Apps.WorkspacePascalJsonContext.Default.String);
         var cli = WebUtility.HtmlEncode(d.CliBinary);
 
         return $$"""

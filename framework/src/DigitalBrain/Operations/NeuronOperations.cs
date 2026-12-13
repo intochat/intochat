@@ -319,6 +319,7 @@ public sealed class NeuronOperations(IServiceProvider services, BrainId brain, s
         return NeuronOperationsQuery.ResolveNeuron(services, brain, id).Reconcile();
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Orleans ILocalSiloDetails and SiloAddress.ToParsableString are preserved when Orleans runtime is linked.")]
     private static string? CaptureDriver(IServiceProvider services)
     {
         var siloDetailsType = Type.GetType("Orleans.Runtime.ILocalSiloDetails, Orleans.Core.Abstractions")
@@ -338,6 +339,7 @@ public sealed class NeuronOperations(IServiceProvider services, BrainId brain, s
         return address?.GetType().GetMethod("ToParsableString", Type.EmptyTypes)?.Invoke(address, null) as string;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Orleans RequestContext trace object properties are preserved by AotPreservationGenerator.")]
     private static string? CaptureTraceId(IServiceProvider services)
     {
         var requestContextType = Type.GetType("Orleans.Runtime.RequestContext, Orleans.Core.Abstractions")

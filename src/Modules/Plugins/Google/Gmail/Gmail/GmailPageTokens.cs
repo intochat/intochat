@@ -9,7 +9,7 @@ internal static class GmailPageTokens
 
     internal static string Write(string providerToken, string connection, string mailbox, long generation, ReadOnlySpan<byte> key)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Continuation(providerToken, connection, mailbox, generation));
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new IntoChat.OS.Modules.Plugins.GmailPageContinuationWire(providerToken, connection, mailbox, generation), IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.GmailPageContinuationWire);
         var token = Encode(bytes) + "." + Encode(HMACSHA256.HashData(key, bytes));
         if (token.Length > GmailValidation.MaximumPageTokenLength) { throw new InvalidDataException("The provider continuation exceeded the supported size."); }
         return token;
@@ -26,7 +26,7 @@ internal static class GmailPageTokens
             var bytes = Decode(token[..separator]);
             var signature = Decode(token[(separator + 1)..]);
             if (signature.Length != 32 || !CryptographicOperations.FixedTimeEquals(signature, HMACSHA256.HashData(key, bytes))) { return false; }
-            var value = JsonSerializer.Deserialize<Continuation>(bytes);
+            var value = JsonSerializer.Deserialize(bytes, IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.GmailPageContinuationWire);
             if (value is null || value.Connection != connection || value.Generation != generation
                 || !string.Equals(value.Mailbox, mailbox, StringComparison.OrdinalIgnoreCase)
                 || string.IsNullOrWhiteSpace(value.ProviderToken)) { return false; }

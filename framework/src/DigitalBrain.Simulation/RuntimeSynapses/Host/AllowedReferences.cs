@@ -221,6 +221,7 @@ internal static class AllowedReferences
 
         public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => DefinitionName(metadata, handle);
 
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Dynamic synapse PE verification runs in JIT Sandbox or over loaded capability assemblies.")]
         public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => TypeName(metadata, handle).Type;
 
         public string GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
@@ -281,6 +282,7 @@ internal static class AllowedReferences
             return name;
         }
 
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Dynamic synapse PE verification runs in JIT Sandbox or over loaded capability assemblies.")]
         public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
         {
             var name = TypeName(metadata, handle).Type;
@@ -311,6 +313,7 @@ internal static class AllowedReferences
         public PrimitiveTypeCode GetUnderlyingEnumType(string type) => enums.TryGetValue(type, out var code) ? code : PrimitiveTypeCode.Int32;
 
         // A nested reference is named Outer.Inner here; reflection names it Outer+Inner.
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Dynamic synapse PE verification runs in JIT Sandbox or over loaded capability assemblies.")]
         private static Type? NestedType(Assembly assembly, string name)
         {
             var dot = name.LastIndexOf('.');
@@ -335,6 +338,7 @@ internal static class AllowedReferences
     }
 
     // The type the assembly and full name name is an interface marked [Capability] in a loaded assembly.
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Capability interfaces are preserved at compile time by AotPreservationGenerator.")]
     private static bool IsCapabilityNamed(Assembly[] loaded, string assemblyName, string fullName)
     {
         var type = loaded

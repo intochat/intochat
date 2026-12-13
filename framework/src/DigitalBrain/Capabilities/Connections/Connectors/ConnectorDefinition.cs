@@ -66,6 +66,7 @@ public sealed record ConnectorDefinition(
     private static readonly string[] MemberNames = ["Connector", "Connectors"];
 
     // A module declares its connectors as a static Connector or Connectors member.
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Module types and static connector properties/fields are preserved at compile time by AotPreservationGenerator.")]
     public static ConnectorDefinition[] DeclaredBy([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields)] Type module)
     {
         ArgumentNullException.ThrowIfNull(module);

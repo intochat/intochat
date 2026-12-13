@@ -147,7 +147,7 @@ public sealed class SealedRelayBrainTransport : IBrainTransport
         }
 
         var request = new RemoteInvocationRequest(target, call, person.Account, person.Principal, caller.Brain, oneWay, viaProvenance);
-        var plaintext = JsonSerializer.SerializeToUtf8Bytes(request, RuntimeProtocol.Json);
+        var plaintext = JsonSerializer.SerializeToUtf8Bytes(request, RuntimeJsonContext.Default.RemoteInvocationRequest);
         var messageId = Guid.NewGuid().ToString("N");
 
         var requestEnvelope = await BrainEnvelopeSealer.SealAsync(
@@ -188,7 +188,7 @@ public sealed class SealedRelayBrainTransport : IBrainTransport
             throw new CryptographicException("Duplicate reply BrainEnvelope MessageId detected (replay rejected).");
         }
 
-        var response = JsonSerializer.Deserialize<RemoteInvocationResponse>(replyPlaintext, RuntimeProtocol.Json)
+        var response = JsonSerializer.Deserialize(replyPlaintext, RuntimeJsonContext.Default.RemoteInvocationResponse)
             ?? throw new InvalidDataException("Remote reply payload was null.");
 
         if (response.ErrorType is not null)

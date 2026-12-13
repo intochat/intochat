@@ -40,6 +40,7 @@ public sealed class WindowsModule : DigitalBrain.Modules.Module, IHttpModule
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
         services.TryAddSingleton<ConfinedDiskCoordinator>();
         services.TryAddSingleton<WindowsFolderWatcher>();
         services.AddHostedService(sp => sp.GetRequiredService<WindowsFolderWatcher>());

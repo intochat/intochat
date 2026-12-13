@@ -39,7 +39,7 @@ public static class HealthProbes
         endpoints.MapHealthChecks(HealthPath, new HealthCheckOptions { Predicate = Health }).AllowAnonymous();
         endpoints.MapHealthChecks(ReadyPath, new HealthCheckOptions { Predicate = Ready }).AllowAnonymous();
         endpoints.MapHealthChecks(AlivePath, new HealthCheckOptions { Predicate = Alive }).AllowAnonymous();
-        endpoints.MapPost(DrainPath, (HttpContext context, Drain drain) =>
+        endpoints.MapPost(DrainPath, (HttpContext context, [Microsoft.AspNetCore.Mvc.FromServices] Drain drain) =>
         {
             if (!MayDrain(context.Connection.RemoteIpAddress, context.Request.Headers.ContainsKey("X-Forwarded-For"))) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
             drain.Begin();

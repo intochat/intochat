@@ -23,7 +23,7 @@ internal sealed class LiveChartWriterNeuron : DigitalBrain.Neurons.Neuron, ILive
 
         var chartId = new NeuronId(Id.Brain, "control.liveChart", series.Trim());
         var point = new LivePoint(annotation ?? Guid.NewGuid().ToString("N"), label.Trim(), value);
-        var payload = System.Text.Json.JsonSerializer.SerializeToElement(new Append(point));
+        var payload = System.Text.Json.JsonSerializer.SerializeToElement(new Append(point), IntoChat.OS.Modules.Apps.WorkspacePascalJsonContext.Default.Append);
         return Brain.Get<IScreen>(chartId).Dispatch(new Command(".", "control.append", payload));
     }
 }

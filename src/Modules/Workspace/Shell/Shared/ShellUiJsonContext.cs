@@ -63,4 +63,12 @@ internal sealed record TargetedViewportResponse(
 [JsonSerializable(typeof(WebBrowserView))]
 [JsonSerializable(typeof(WorkspaceCommandRequest))]
 [JsonSerializable(typeof(WorkspaceState))]
+[JsonSerializable(typeof(ConfirmationEndpoints.ConfirmationAnswer))]
+[JsonSerializable(typeof(WebBrowserEndpoints.BrowserConnect))]
+[JsonSerializable(typeof(WebBrowserEndpoints.BrowserDisconnect))]
+[JsonSerializable(typeof(WebBrowserEndpoints.BrowserUnavailable))]
+[JsonSerializable(typeof(ProblemReportInput))]
+[JsonSerializable(typeof(ProblemReport))]
+[JsonSerializable(typeof(WorkspaceEndpoints.NavigationCommand))]
+[JsonSerializable(typeof(WorkspaceEndpoints.NeuronCommand))]
 internal sealed partial class ShellUiJsonContext : JsonSerializerContext;

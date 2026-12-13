@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -14,8 +15,15 @@ internal static class ClickHouseCells
 {
     public const int MaxTextLength = 4000;
     private const decimal MaxSafeInteger = 9007199254740991m;
-    private static readonly JsonElement Null = JsonSerializer.SerializeToElement<object?>(null);
-    private static readonly JsonSerializerOptions StructuredJson = new(JsonSerializerDefaults.General);
+    private static readonly JsonElement Null = ParseJsonElement("null");
+    private static readonly JsonElement TrueCell = ParseJsonElement("true");
+    private static readonly JsonElement FalseCell = ParseJsonElement("false");
+
+    private static JsonElement ParseJsonElement(string rawJson)
+    {
+        using var doc = JsonDocument.Parse(rawJson);
+        return doc.RootElement.Clone();
+    }
 
     public static JsonElement ToCell(object? value, string tableType, string? clickHouseType = null)
     {
@@ -27,7 +35,7 @@ internal static class ClickHouseCells
         return tableType switch
         {
             ClickHouseTypeMap.Number => NumberCell(value),
-            ClickHouseTypeMap.Boolean => value is bool flag ? JsonSerializer.SerializeToElement(flag) : TextCell(value, clickHouseType),
+            ClickHouseTypeMap.Boolean => value is bool flag ? (flag ? TrueCell : FalseCell) : TextCell(value, clickHouseType),
             ClickHouseTypeMap.Date => DateCell(value),
             _ => TextCell(value, clickHouseType),
         };
@@ -55,7 +63,7 @@ internal static class ClickHouseCells
 
         // Aggregates such as avg() carry noise beyond 15 digits; round to what the table can filter on.
         var rounded = double.Parse(value.ToString("G15", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-        return JsonSerializer.SerializeToElement(rounded);
+        return JsonSerializer.SerializeToElement(rounded, InfrastructureJsonContext.Default.Double);
     }
 
     private static JsonElement DecimalCell(decimal value)
@@ -65,7 +73,7 @@ internal static class ClickHouseCells
             return TextCell(value);
         }
 
-        return JsonSerializer.SerializeToElement(value);
+        return JsonSerializer.SerializeToElement(value, InfrastructureJsonContext.Default.Decimal);
     }
 
     private static int SignificantDigits(decimal value)
@@ -77,9 +85,9 @@ internal static class ClickHouseCells
     private static JsonElement DateCell(object value)
         => value switch
         {
-            DateOnly date => JsonSerializer.SerializeToElement(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-            DateTime date => JsonSerializer.SerializeToElement(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-            DateTimeOffset date => JsonSerializer.SerializeToElement(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            DateOnly date => JsonSerializer.SerializeToElement(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), InfrastructureJsonContext.Default.String),
+            DateTime date => JsonSerializer.SerializeToElement(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), InfrastructureJsonContext.Default.String),
+            DateTimeOffset date => JsonSerializer.SerializeToElement(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), InfrastructureJsonContext.Default.String),
             _ => TextCell(value),
         };
 
@@ -109,7 +117,7 @@ internal static class ClickHouseCells
             text = text[..MaxTextLength];
         }
 
-        return JsonSerializer.SerializeToElement(text);
+        return JsonSerializer.SerializeToElement(text, InfrastructureJsonContext.Default.String);
     }
 
     private static string DateTimeFormat(string? clickHouseType)
@@ -121,14 +129,154 @@ internal static class ClickHouseCells
 
     private static string Structured(IEnumerable value)
     {
-        try
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
         {
-            // Serialise by runtime type: a dictionary must become an object, not a list of pairs.
-            return JsonSerializer.Serialize<object>(value, StructuredJson);
+            WriteStructuredValue(writer, value);
         }
-        catch (NotSupportedException)
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static void WriteStructuredValue(Utf8JsonWriter writer, object? value)
+    {
+        switch (value)
         {
-            return Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+            case null or DBNull:
+                writer.WriteNullValue();
+                break;
+            case string s:
+                writer.WriteStringValue(s);
+                break;
+            case bool b:
+                writer.WriteBooleanValue(b);
+                break;
+            case byte v:
+                writer.WriteNumberValue(v);
+                break;
+            case sbyte v:
+                writer.WriteNumberValue(v);
+                break;
+            case short v:
+                writer.WriteNumberValue(v);
+                break;
+            case ushort v:
+                writer.WriteNumberValue(v);
+                break;
+            case int v:
+                writer.WriteNumberValue(v);
+                break;
+            case uint v:
+                writer.WriteNumberValue(v);
+                break;
+            case long v:
+                writer.WriteNumberValue(v);
+                break;
+            case ulong v:
+                writer.WriteNumberValue(v);
+                break;
+            case float v:
+                if (float.IsFinite(v)) { writer.WriteNumberValue(v); } else { writer.WriteStringValue(v.ToString(CultureInfo.InvariantCulture)); }
+                break;
+            case double v:
+                if (double.IsFinite(v)) { writer.WriteNumberValue(v); } else { writer.WriteStringValue(v.ToString(CultureInfo.InvariantCulture)); }
+                break;
+            case decimal v:
+                writer.WriteNumberValue(v);
+                break;
+            case Guid g:
+                writer.WriteStringValue(g);
+                break;
+            case DateTime dt:
+                writer.WriteStringValue(dt);
+                break;
+            case DateTimeOffset dto:
+                writer.WriteStringValue(dto);
+                break;
+            case DateOnly d:
+                writer.WriteStringValue(d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                break;
+            case TimeOnly t:
+                writer.WriteStringValue(t.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture));
+                break;
+            case byte[] bytes:
+                writer.WriteBase64StringValue(bytes);
+                break;
+            case JsonElement elem:
+                elem.WriteTo(writer);
+                break;
+            case JsonNode node:
+                node.WriteTo(writer);
+                break;
+            case IDictionary dict:
+                writer.WriteStartObject();
+                foreach (DictionaryEntry entry in dict)
+                {
+                    writer.WritePropertyName(Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? string.Empty);
+                    WriteStructuredValue(writer, entry.Value);
+                }
+
+                writer.WriteEndObject();
+                break;
+            case ITuple tuple:
+                writer.WriteStartArray();
+                for (var i = 0; i < tuple.Length; i++)
+                {
+                    WriteStructuredValue(writer, tuple[i]);
+                }
+
+                writer.WriteEndArray();
+                break;
+            case IEnumerable seq:
+                if (TryWriteGenericKeyValueDictionary(writer, seq))
+                {
+                    break;
+                }
+
+                writer.WriteStartArray();
+                foreach (var item in seq)
+                {
+                    WriteStructuredValue(writer, item);
+                }
+
+                writer.WriteEndArray();
+                break;
+            case IFormattable formattable:
+                writer.WriteStringValue(formattable.ToString(null, CultureInfo.InvariantCulture));
+                break;
+            default:
+                writer.WriteStringValue(Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty);
+                break;
         }
+    }
+
+    private static bool TryWriteGenericKeyValueDictionary(Utf8JsonWriter writer, IEnumerable seq)
+    {
+        if (seq is IEnumerable<KeyValuePair<string, object?>> kvObj)
+        {
+            writer.WriteStartObject();
+            foreach (var (k, v) in kvObj)
+            {
+                writer.WritePropertyName(k);
+                WriteStructuredValue(writer, v);
+            }
+
+            writer.WriteEndObject();
+            return true;
+        }
+
+        if (seq is IEnumerable<KeyValuePair<string, string>> kvStr)
+        {
+            writer.WriteStartObject();
+            foreach (var (k, v) in kvStr)
+            {
+                writer.WriteString(k, v);
+            }
+
+            writer.WriteEndObject();
+            return true;
+        }
+
+        return false;
     }
 }

@@ -31,7 +31,7 @@ internal static class RunsPage
             if (id is { Length: > 0 })
             {
                 var single = mounted.FirstOrDefault(m => string.Equals(m.ScriptId, id, StringComparison.Ordinal));
-                return single is not null ? Results.Json(single) : Results.NotFound();
+                return single is not null ? Results.Json(single, BehaviorHostJsonContext.Default.BehaviorScriptManifest) : Results.NotFound();
             }
 
             return Results.Json(mounted.Take(limit ?? 100).ToArray(), BehaviorHostJsonContext.Default.BehaviorScriptManifestArray);

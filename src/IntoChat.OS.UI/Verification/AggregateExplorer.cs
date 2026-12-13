@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Contracts;
@@ -16,7 +19,7 @@ namespace IntoChat.OS.UI;
 /// Accordant-inspired pure in-memory BFS state-space explorer and invariant/UI verifier over any
 /// <typeparamref name="TState"/> Aggregate.
 /// </summary>
-public static class AggregateExplorer<TState> where TState : class, new()
+public static class AggregateExplorer<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TState> where TState : class, new()
 {
     private static ChoiceSet ResolveChoices(ChoiceSet? choices) => choices is not null ? choices : new ChoiceSet();
 
@@ -172,7 +175,7 @@ public static class AggregateExplorer<TState> where TState : class, new()
     }
 
     /// <summary>Explores an <see cref="AggregateScreen{TState}"/> by type using its <see cref="AggregateScreenBase{TState}.PreviewNode(TState)"/> projection.</summary>
-    public static StateGraph<TState> ExploreScreen<TScreen>(
+    public static StateGraph<TState> ExploreScreen<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TScreen>(
         ChoiceSet? choices = null,
         int maxStates = 64,
         Func<TState, string>? stateLabel = null)
@@ -180,12 +183,12 @@ public static class AggregateExplorer<TState> where TState : class, new()
         => Explore(CreateDetachedScreen<TScreen>().PreviewNode, choices, maxStates, stateLabel);
 
     /// <summary>Projects a single <typeparamref name="TState"/> snapshot through <typeparamref name="TScreen"/>'s node renderer.</summary>
-    public static Node PreviewNode<TScreen>(TState state)
+    public static Node PreviewNode<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TScreen>(TState state)
         where TScreen : AggregateScreenBase<TState>
         => CreateDetachedScreen<TScreen>().PreviewNode(state);
 
     /// <summary>Constructs a detached screen instance for preview/state-graph exploration, supplying no-op loggers and null optional dependencies when no parameterless constructor is declared.</summary>
-    public static AggregateScreenBase<TState> CreateDetachedScreen(Type screenType)
+    public static AggregateScreenBase<TState> CreateDetachedScreen([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type screenType)
     {
         ArgumentNullException.ThrowIfNull(screenType);
         if (screenType.GetConstructor(Type.EmptyTypes) is { } emptyCtor)
@@ -203,9 +206,10 @@ public static class AggregateExplorer<TState> where TState : class, new()
         return (AggregateScreenBase<TState>)ctor.Invoke(args);
     }
 
-    private static TScreen CreateDetachedScreen<TScreen>() where TScreen : AggregateScreenBase<TState>
+    private static TScreen CreateDetachedScreen<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TScreen>() where TScreen : AggregateScreenBase<TState>
         => (TScreen)CreateDetachedScreen(typeof(TScreen));
 
+    [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Value-type parameter defaults are zero-initialized via RuntimeHelpers.GetUninitializedObject.")]
     private static object? ResolveDetachedParameter(ParameterInfo parameter)
     {
         var type = parameter.ParameterType;
@@ -217,18 +221,11 @@ public static class AggregateExplorer<TState> where TState : class, new()
         {
             return Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance;
         }
-        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Microsoft.Extensions.Logging.ILogger<>))
-        {
-            return typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>)
-                .MakeGenericType(type.GetGenericArguments()[0])
-                .GetField("Instance")!
-                .GetValue(null);
-        }
         if (parameter.HasDefaultValue)
         {
             return parameter.DefaultValue;
         }
-        return type.IsValueType ? Activator.CreateInstance(type) : null;
+        return type.IsValueType ? RuntimeHelpers.GetUninitializedObject(type) : null;
     }
 
     private sealed record CandidateInvocation(MethodInfo Method, object?[] Args, string Label);
@@ -328,7 +325,7 @@ public static class AggregateExplorer<TState> where TState : class, new()
         try
         {
             var view = new View("Explorer", NodeOwnerNormalizer.Normalize(root, "explorer"));
-            wire = JsonSerializer.SerializeToElement(view, RuntimeProtocol.OptionsFor(typeof(View)));
+            wire = RuntimeProtocol.SerializeToElement(view, typeof(View));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -472,7 +469,7 @@ public static class AggregateExplorer<TState> where TState : class, new()
     }
 
     private static string Fingerprint(TState state)
-        => JsonSerializer.Serialize(state, RuntimeProtocol.OptionsFor(typeof(TState)));
+        => Encoding.UTF8.GetString(RuntimeProtocol.SerializeToUtf8Bytes(state, typeof(TState)));
 
     private static string FormatLabel(TState state, Func<TState, string>? customLabel)
     {

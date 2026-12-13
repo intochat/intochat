@@ -238,22 +238,22 @@ internal sealed class LiveKitMediaRoomAdapter(
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{httpBase}/twirp/livekit.AgentDispatchService/CreateDispatch")
         {
             Content = new StringContent(
-                JsonSerializer.Serialize(new
-                {
-                    agent_name = voiceAgentName,
-                    room = roomId.Value,
-                    metadata = JsonSerializer.Serialize(new
-                    {
-                        brainId,
-                        conversationId,
-                        roomId = roomId.Value,
-                        includeIno = true,
-                        videoEnabled,
-                        modelId,
-                        realtimeModel,
-                        voice,
-                    }),
-                }),
+                JsonSerializer.Serialize(
+                    new LiveKitDispatchWireRequest(
+                        voiceAgentName,
+                        roomId.Value,
+                        JsonSerializer.Serialize(
+                            new LiveKitDispatchMetadataWire(
+                                brainId,
+                                conversationId,
+                                roomId.Value,
+                                true,
+                                videoEnabled,
+                                modelId,
+                                realtimeModel,
+                                voice),
+                            AiModulePascalJsonContext.Default.LiveKitDispatchMetadataWire)),
+                    AiModulePascalJsonContext.Default.LiveKitDispatchWireRequest),
                 Encoding.UTF8,
                 "application/json"),
         };
@@ -285,21 +285,13 @@ internal sealed class LiveKitMediaRoomAdapter(
         var trimmedKey = apiKey.Trim();
         var trimmedSecret = apiSecret.Trim();
         var headerJson = """{"alg":"HS256","typ":"JWT"}""";
-        var payloadJson = roomList
-            ? JsonSerializer.Serialize(new
-            {
-                iss = trimmedKey,
+        var payloadJson = JsonSerializer.Serialize(
+            new LiveKitAdminJwtWire(
+                trimmedKey,
                 nbf,
                 exp,
-                video = new { roomAdmin = true, roomCreate = true, roomList = true, room = roomName },
-            })
-            : JsonSerializer.Serialize(new
-            {
-                iss = trimmedKey,
-                nbf,
-                exp,
-                video = new { roomAdmin = true, roomCreate = true, room = roomName },
-            });
+                new LiveKitAdminVideoGrantWire(true, true, roomList ? true : null, roomName)),
+            AiModulePascalJsonContext.Default.LiveKitAdminJwtWire);
         var signingInput = $"{Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson))}.{Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson))}";
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(trimmedSecret));
         return $"{signingInput}.{Base64UrlEncode(hmac.ComputeHash(Encoding.UTF8.GetBytes(signingInput)))}";
@@ -320,40 +312,18 @@ internal sealed class LiveKitMediaRoomAdapter(
         var headerJson = """{"alg":"HS256","typ":"JWT"}""";
         // A human joins as a standard participant. The assistant is an agent, so clients can tell
         // it apart from people and the server may honour publish-on-behalf.
-        object video = role == CallParticipantRole.Human
-            ? new
+        var video = role == CallParticipantRole.Human
+            ? new LiveKitParticipantVideoGrantWire(true, roomName, true, true, true)
+            : new LiveKitParticipantVideoGrantWire(true, roomName, true, true, true, true, "agent");
+        var attributes = role == CallParticipantRole.Human
+            ? null
+            : new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                roomJoin = true,
-                room = roomName,
-                canPublish = true,
-                canSubscribe = true,
-                canPublishData = true,
-            }
-            : new
-            {
-                roomJoin = true,
-                room = roomName,
-                canPublish = true,
-                canSubscribe = true,
-                canPublishData = true,
-                canUpdateOwnMetadata = true,
-                kind = "agent",
+                [CallParticipantRoleAttributes.Attribute] = role.Wire(),
             };
-        var payloadJson = role == CallParticipantRole.Human
-            ? JsonSerializer.Serialize(new { iss = trimmedKey, sub = identity, name = displayName, nbf, exp, video })
-            : JsonSerializer.Serialize(new
-            {
-                iss = trimmedKey,
-                sub = identity,
-                name = displayName,
-                nbf,
-                exp,
-                attributes = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    [CallParticipantRoleAttributes.Attribute] = role.Wire(),
-                },
-                video,
-            });
+        var payloadJson = JsonSerializer.Serialize(
+            new LiveKitParticipantJwtWire(trimmedKey, identity, displayName, nbf, exp, attributes, video),
+            AiModulePascalJsonContext.Default.LiveKitParticipantJwtWire);
 
         var headerB64 = Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson));
         var payloadB64 = Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson));

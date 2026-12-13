@@ -90,12 +90,12 @@ public sealed class TestJournal : IBrainJournal, ISignalHistory
     internal T? Load<T>(NeuronId id)
     {
         var record = _memoryJournal.ReadRecord(id, "state", CancellationToken.None).GetAwaiter().GetResult();
-        return record is null ? default : JsonSerializer.Deserialize<T>(record.Bytes.Span, RuntimeProtocol.OptionsFor(typeof(T)));
+        return record is null ? default : (T?)RuntimeProtocol.Deserialize(record.Bytes.Span, typeof(T));
     }
 
     internal IReadOnlyList<JournaledSignal> Save<T>(NeuronId id, T next, IReadOnlyList<Signal> signals)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(next, RuntimeProtocol.OptionsFor(next?.GetType() ?? typeof(T)));
+        var bytes = RuntimeProtocol.SerializeToUtf8Bytes(next, next?.GetType() ?? typeof(T));
         var stateWrite = new StateWrite("state", StateChange.Write, bytes, null);
         var stamp = TestCause.Stamp();
         var commit = new Commit(id, stateWrite, signals, null, new Stamp(stamp.TraceId, stamp.CausationId));
@@ -113,7 +113,7 @@ public sealed class TestJournal : IBrainJournal, ISignalHistory
 
     internal void Seed(NeuronId id, JsonElement state)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(state, RuntimeProtocol.Json);
+        var bytes = RuntimeProtocol.SerializeToUtf8Bytes(state, typeof(JsonElement));
         var commit = new Commit(id, new StateWrite("state", StateChange.Write, bytes, null), [], null, new Stamp(null, null));
         _memoryJournal.Append(commit, CancellationToken.None).GetAwaiter().GetResult();
     }

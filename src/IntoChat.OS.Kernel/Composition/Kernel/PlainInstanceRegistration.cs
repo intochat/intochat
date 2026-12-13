@@ -73,6 +73,7 @@ internal sealed class PlainInstanceRegistration(IServiceProvider services, IGrai
     }
 
     // The persisted state name of the class hosted for type, or null for a stateless or unknown class.
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "[Neuron] classes are preserved by AotPreservationGenerator across all Kernel and module assemblies.")]
     internal static string? StateNameOf(string type) => StateNames.GetOrAdd(type, static name =>
     {
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(assembly => !assembly.IsDynamic))
@@ -90,14 +91,20 @@ internal sealed class PlainInstanceRegistration(IServiceProvider services, IGrai
         return null;
     });
 
-    private static bool IsReadOnly(RuntimeInvocation call) => ReadOnly.GetOrAdd((call.Contract, call.Method, call.Arguments.Length), static key =>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces and methods are preserved by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron contract interfaces and methods are preserved by AotPreservationGenerator.")]
+    private static bool IsReadOnly(RuntimeInvocation call) => ReadOnly.GetOrAdd((call.Contract, call.Method, call.Arguments.Length), static key => IsReadOnlyCore(key));
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces and methods are preserved by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron contract interfaces and methods are preserved by AotPreservationGenerator.")]
+    private static bool IsReadOnlyCore((string Contract, string Method, int Arity) key)
     {
         if (KernelInvocationSink.ContractOf(key.Contract) is not { } contract) { return false; }
         var method = new[] { contract }.Concat(contract.GetInterfaces()).SelectMany(face => face.GetMethods())
             .FirstOrDefault(candidate => candidate.Name == key.Method
                 && candidate.GetParameters().Count(parameter => parameter.ParameterType != typeof(CancellationToken)) == key.Arity);
         return method?.IsDefined(typeof(DigitalBrain.Contracts.ReadOnlyCallAttribute), inherit: false) == true;
-    });
+    }
 
     private sealed class Known
     {

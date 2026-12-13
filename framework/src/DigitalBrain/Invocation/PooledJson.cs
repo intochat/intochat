@@ -18,6 +18,8 @@ internal static class PooledJson
     // Buffers above this size are dropped after use instead of being kept per thread.
     private const int KeepBytes = 256 * 1024;
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.WriteAotValue.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.WriteAotValue.")]
     public static JsonElement Encode(object? value, Type type)
     {
         var buffer = _buffer ??= new ArrayBufferWriter<byte>(256);

@@ -2,6 +2,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <Description>Shared .NET Aspire service defaults for IntoChat OS processes: OpenTelemetry, health probes, service discovery, bind policy, and HTTP egress.</Description>
     <NoWarn>$(NoWarn);CS1591;CA1812</NoWarn>
   </PropertyGroup>

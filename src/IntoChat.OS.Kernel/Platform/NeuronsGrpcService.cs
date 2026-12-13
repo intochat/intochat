@@ -30,8 +30,6 @@ internal sealed class NeuronsGrpcService(
     ILogger<WholeBrainGraphService>? graphLogger = null)
     : Proto.Neurons.NeuronsBase
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) } };
-
     // A watcher that stops reading (a backgrounded tab) keeps this many envelopes; older ones are
     // dropped, which loses nothing because a change signal only tells the view to read again.
     internal const int BufferedEnvelopes = 256;
@@ -68,12 +66,9 @@ internal sealed class NeuronsGrpcService(
                 return new NeuronStateReply { StateJson = ByteString.Empty };
             }
 
-            System.Text.Json.JsonElement? state = null;
-            if (kernel.GetType().GetMethod("State", [typeof(DigitalBrain.NeuronId), typeof(CancellationToken)]) is { } inspectState)
-            {
-                var stateTask = (Task<System.Text.Json.JsonElement?>)inspectState.Invoke(kernel, [id.Value, context.CancellationToken])!;
-                state = await stateTask.ConfigureAwait(false);
-            }
+            System.Text.Json.JsonElement? state = kernel is IntoChat.OS.Kernel.Composition.Kernel.OsKernel osKernel
+                ? await osKernel.State(id.Value, context.CancellationToken).ConfigureAwait(false)
+                : await TryReadKernelStateFallbackAsync(kernel, id.Value, context.CancellationToken).ConfigureAwait(false);
             return new NeuronStateReply
             {
                 StateJson = state is { } json ? ByteString.CopyFromUtf8(json.GetRawText()) : ByteString.Empty
@@ -147,7 +142,9 @@ internal sealed class NeuronsGrpcService(
         {
             var source = IScriptCursor.Publisher(request.Publisher);
             var stream = new HeldStream(IScriptCursor.Subscriber(request.BrainId, request.Script, source), request.SignalAliases.ToArray(), source);
-            var aliases = JsonSerializer.Serialize(new { aliases = request.SignalAliases.ToArray(), from = source?.ToString() });
+            var aliases = JsonSerializer.Serialize(
+                new IntoChat.OS.Kernel.Mcp.ScriptCursorOpenWire(request.SignalAliases.ToArray(), source?.ToString()),
+                IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.ScriptCursorOpenWire);
             await surface.Call(typeof(IScriptCursor).FullName!, IScriptCursor.Key(request.BrainId, request.Script), nameof(IScriptCursor.Open), aliases, ct);
             var held = services.GetRequiredService<IHeldSynapses>();
             long read = 0, sent = 0;
@@ -321,14 +318,31 @@ internal sealed class NeuronsGrpcService(
         }
     }
 
-    // The payload re-encoded with this edge's options, so a plain signal reads as its grain predecessor did.
-    private static SignalEnvelope PlainEnvelope(string key, DigitalBrain.NeuronId id, Type type, string requestedName, SessionSignal entry) => new()
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Fallback only used for non-OsKernel test doubles of IBrainObserver.")]
+    private static async Task<System.Text.Json.JsonElement?> TryReadKernelStateFallbackAsync(IBrainObserver observer, DigitalBrain.NeuronId id, CancellationToken ct)
     {
-        Source = key,
-        Type = string.IsNullOrWhiteSpace(requestedName) ? type.Name : requestedName,
-        Publisher = id.ToString(),
-        Sequence = entry.Sequence,
-        Payload = ByteString.CopyFromUtf8(JsonSerializer.Serialize(JsonSerializer.Deserialize(entry.Payload.GetRawText(), type, JsonSerializerOptions.Web), type, Json)),
-        ServerTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-    };
+        if (observer.GetType().GetMethod("State", [typeof(DigitalBrain.NeuronId), typeof(CancellationToken)]) is { } inspectState)
+        {
+            var stateTask = (Task<System.Text.Json.JsonElement?>)inspectState.Invoke(observer, [id, ct])!;
+            return await stateTask.ConfigureAwait(false);
+        }
+
+        return null;
+    }
+
+    // The payload re-encoded with RuntimeProtocol so a plain signal reads as its grain predecessor did.
+    private static SignalEnvelope PlainEnvelope(string key, DigitalBrain.NeuronId id, Type type, string requestedName, SessionSignal entry)
+    {
+        var decoded = DigitalBrain.Invocation.RuntimeProtocol.Deserialize(entry.Payload, type);
+        var encoded = DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(decoded, type);
+        return new()
+        {
+            Source = key,
+            Type = string.IsNullOrWhiteSpace(requestedName) ? type.Name : requestedName,
+            Publisher = id.ToString(),
+            Sequence = entry.Sequence,
+            Payload = ByteString.CopyFrom(encoded),
+            ServerTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        };
+    }
 }

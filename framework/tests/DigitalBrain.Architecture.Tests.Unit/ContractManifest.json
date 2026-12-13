@@ -10,6 +10,7 @@
     "aliases": [
       "admit",
       "brain.affine-placement",
+      "brain.id",
       "brain.owner",
       "brain.residency",
       "brain.state",
@@ -41,6 +42,8 @@
       "kernel.instance-types",
       "kernel.type-entry",
       "kernel.type-kind",
+      "mesh.grant-decision",
+      "mesh.shard-cid",
       "neuron.host",
       "neuron.synapse-host",
       "nudge",

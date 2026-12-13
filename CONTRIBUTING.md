@@ -22,6 +22,7 @@ whole solution.
 ```
 dotnet format whitespace Intochat.OS.slnx --verify-no-changes
 dotnet build Intochat.OS.slnx -c Release          # or <project> -c Release per changed project on Windows
+dotnet publish src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj -c Release -r <rid> -p:IntoChatOSAot=true  # when Kernel/AOT closure changes
 dotnet test --project <test project> -c Release   # the tier that covers the change, run once
 ```
 

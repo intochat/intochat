@@ -28,7 +28,7 @@ public sealed class PresentedView
     public static PresentedView From(PublishedView published)
     {
         ArgumentNullException.ThrowIfNull(published);
-        var view = JsonSerializer.Deserialize<View>(published.View.GetRawText(), RuntimeProtocol.OptionsFor(typeof(View)));
+        var view = (View?)RuntimeProtocol.Deserialize(published.View, typeof(View));
         return new PresentedView(published.Alias, view);
     }
 

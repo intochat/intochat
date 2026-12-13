@@ -1,36 +1,15 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using DigitalBrain.Invocation;
 
 namespace IntoChat.OS.UI.Dispatch;
 
-internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntry[] targets)
+internal static class NavigationDispatcher
 {
-    public TargetEntry[] Targets { get; } = targets;
-
-    public static NavigationDispatchTable Build(Type screenType)
-    {
-        var entries = screenType
-            .GetInterfaces()
-            .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(INavigatedTo<>))
-            .Select(iface =>
-            {
-                var argsType = iface.GetGenericArguments()[0];
-                var arrivalType = typeof(NavigationArrival<>).MakeGenericType(argsType);
-                var map = screenType.GetInterfaceMap(iface);
-                var method = map.TargetMethods[0];
-                var options = new JsonSerializerOptions(RuntimeProtocol.OptionsFor(argsType))
-                {
-                    PropertyNameCaseInsensitive = true,
-                };
-                return new TargetEntry(argsType, arrivalType, method, options);
-            })
-            .ToArray();
-        return new NavigationDispatchTable(entries);
-    }
-
-    public async Task InvokeJsonAsync(
-        object screen,
+    public static Task InvokeJsonAsync(
+        INavigatedToJsonTarget target,
         string? argsJson,
         string? fromNeuron,
         string transition,
@@ -38,33 +17,23 @@ internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntr
         CancellationToken cancellationToken,
         string? input = null)
     {
-        var entry = Targets[0];
-        var argsValue = DeserializeArgs(argsJson, input, entry);
-        var arrival = Activator.CreateInstance(entry.ArrivalType, argsValue, fromNeuron, transition, correlationId)!;
-        object? rawTask;
-        try
-        {
-            rawTask = entry.Method.Invoke(screen, [arrival, cancellationToken]);
-        }
-        catch (TargetInvocationException tie) when (tie.InnerException is not null)
-        {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(tie.InnerException).Throw();
-            throw;
-        }
-
-        if (rawTask is Task task)
-        {
-            await task.ConfigureAwait(true);
-        }
+        ArgumentNullException.ThrowIfNull(target);
+        var argsType = target.NavigationArgsType;
+        var argsValue = DeserializeArgs(argsJson, input, argsType);
+        return target.DispatchNavigationJsonAsync(argsValue, fromNeuron, transition, correlationId, cancellationToken);
     }
 
-    private static object? DeserializeArgs(string? argsJson, string? input, TargetEntry entry)
+    [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "INavigatedTo<TArgs> constrains TArgs with DynamicallyAccessedMembers(PublicConstructors | PublicProperties).")]
+    private static object? DeserializeArgs(
+        string? argsJson,
+        string? input,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] Type argsType)
     {
-        if (entry.ArgsType == typeof(string))
+        if (argsType == typeof(string))
         {
             if (!string.IsNullOrEmpty(argsJson))
             {
-                return ExtractScalarString(argsJson.Trim(), entry.JsonOptions);
+                return ExtractScalarString(argsJson.Trim());
             }
 
             return input ?? string.Empty;
@@ -77,38 +46,41 @@ internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntr
             {
                 if (string.Equals(trimmedJson, "{}", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(input))
                 {
-                    return CoercePlainInput(input.Trim(), entry);
+                    return CoercePlainInput(input.Trim(), argsType);
                 }
 
-                var parsed = JsonSerializer.Deserialize(trimmedJson, entry.ArgsType, entry.JsonOptions);
+                var parsed = DeserializeJson(trimmedJson, argsType);
                 return !string.IsNullOrWhiteSpace(input)
-                    ? MergeFallbackInput(parsed, input.Trim(), entry)
+                    ? MergeFallbackInput(parsed, input.Trim(), argsType)
                     : parsed;
             }
 
-            var scalar = ExtractScalarString(trimmedJson, entry.JsonOptions);
+            var scalar = ExtractScalarString(trimmedJson);
             if (!string.IsNullOrWhiteSpace(scalar))
             {
-                return CoercePlainInput(scalar, entry);
+                return CoercePlainInput(scalar, argsType);
             }
 
             if (!string.IsNullOrWhiteSpace(input))
             {
-                return CoercePlainInput(input.Trim(), entry);
+                return CoercePlainInput(input.Trim(), argsType);
             }
 
-            return JsonSerializer.Deserialize("{}", entry.ArgsType, entry.JsonOptions);
+            return DeserializeJson("{}", argsType);
         }
 
         if (!string.IsNullOrWhiteSpace(input))
         {
-            return CoercePlainInput(input.Trim(), entry);
+            return CoercePlainInput(input.Trim(), argsType);
         }
 
-        return JsonSerializer.Deserialize("{}", entry.ArgsType, entry.JsonOptions);
+        return DeserializeJson("{}", argsType);
     }
 
-    private static string ExtractScalarString(string trimmed, JsonSerializerOptions options)
+    private static object? DeserializeJson(string json, Type argsType)
+        => RuntimeProtocol.Deserialize(Encoding.UTF8.GetBytes(json), argsType);
+
+    private static string ExtractScalarString(string trimmed)
     {
         if (string.Equals(trimmed, "null", StringComparison.Ordinal))
         {
@@ -119,7 +91,10 @@ internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntr
         {
             try
             {
-                return JsonSerializer.Deserialize<string>(trimmed, options) ?? string.Empty;
+                using var doc = JsonDocument.Parse(trimmed);
+                return doc.RootElement.ValueKind == JsonValueKind.String
+                    ? doc.RootElement.GetString() ?? string.Empty
+                    : string.Empty;
             }
             catch (JsonException)
             {
@@ -130,15 +105,17 @@ internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntr
         return trimmed;
     }
 
-    private static object? CoercePlainInput(string rawInput, TargetEntry entry)
+    private static object? CoercePlainInput(
+        string rawInput,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type argsType)
     {
         var clean = rawInput.Trim();
         if (clean.Length == 0)
         {
-            return JsonSerializer.Deserialize("{}", entry.ArgsType, entry.JsonOptions);
+            return DeserializeJson("{}", argsType);
         }
 
-        if (entry.ArgsType == typeof(BrowserNavArgs))
+        if (argsType == typeof(BrowserNavArgs))
         {
             if ((clean.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                     || clean.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
@@ -152,7 +129,7 @@ internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntr
             return new BrowserNavArgs(Route: clean);
         }
 
-        if (entry.ArgsType == typeof(StudioNavArgs))
+        if (argsType == typeof(StudioNavArgs))
         {
             if (IsCandidateToken(clean))
             {
@@ -172,7 +149,7 @@ internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntr
             return new StudioNavArgs(TargetId: clean, FlowId: clean);
         }
 
-        if (entry.ArgsType == typeof(TasksNavArgs))
+        if (argsType == typeof(TasksNavArgs))
         {
             var lower = clean.ToLowerInvariant();
             if (lower is "board" or "kanban" or "table" or "list" or "approvals" or "confirmations")
@@ -203,7 +180,7 @@ internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntr
             return new TasksNavArgs(FlowId: clean);
         }
 
-        if (entry.ArgsType == typeof(InoNavArgs))
+        if (argsType == typeof(InoNavArgs))
         {
             if (clean.StartsWith("conversation:", StringComparison.OrdinalIgnoreCase)
                 || clean.StartsWith("chat:", StringComparison.OrdinalIgnoreCase))
@@ -221,7 +198,7 @@ internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntr
             return new InoNavArgs(Prompt: clean);
         }
 
-        if (entry.ArgsType == typeof(SettingsNavArgs))
+        if (argsType == typeof(SettingsNavArgs))
         {
             if (clean.Contains('/', StringComparison.Ordinal))
             {
@@ -234,7 +211,7 @@ internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntr
             return new SettingsNavArgs(Section: clean);
         }
 
-        var ctors = entry.ArgsType.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+        var ctors = argsType.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
         if (ctors.Length > 0)
         {
             var parameters = ctors[0].GetParameters();
@@ -253,21 +230,22 @@ internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntr
             }
         }
 
-        return JsonSerializer.Deserialize("{}", entry.ArgsType, entry.JsonOptions);
+        return DeserializeJson("{}", argsType);
     }
 
-    private static object? MergeFallbackInput(object? parsed, string cleanInput, TargetEntry entry)
-    {
-        return parsed switch
+    private static object? MergeFallbackInput(
+        object? parsed,
+        string cleanInput,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type argsType)
+        => parsed switch
         {
-            BrowserNavArgs { Section: null, TraceId: null, GrainFilter: null, Route: null, BaseUrl: null } => CoercePlainInput(cleanInput, entry),
-            StudioNavArgs { TargetId: null, Lens: null, FlowId: null, CandidateId: null, FilePath: null, Mode: null } => CoercePlainInput(cleanInput, entry),
-            TasksNavArgs { FlowId: null, Tab: null, ConfirmationId: null, DraftPreviewId: null } => CoercePlainInput(cleanInput, entry),
-            InoNavArgs { Prompt: null, ConversationId: null, FocusTarget: null } => CoercePlainInput(cleanInput, entry),
-            SettingsNavArgs { Section: null, SubPage: null, Sheet: null, SearchQuery: null } => CoercePlainInput(cleanInput, entry),
+            BrowserNavArgs { Section: null, TraceId: null, GrainFilter: null, Route: null, BaseUrl: null } => CoercePlainInput(cleanInput, argsType),
+            StudioNavArgs { TargetId: null, Lens: null, FlowId: null, CandidateId: null, FilePath: null, Mode: null } => CoercePlainInput(cleanInput, argsType),
+            TasksNavArgs { FlowId: null, Tab: null, ConfirmationId: null, DraftPreviewId: null } => CoercePlainInput(cleanInput, argsType),
+            InoNavArgs { Prompt: null, ConversationId: null, FocusTarget: null } => CoercePlainInput(cleanInput, argsType),
+            SettingsNavArgs { Section: null, SubPage: null, Sheet: null, SearchQuery: null } => CoercePlainInput(cleanInput, argsType),
             _ => parsed,
         };
-    }
 
     private static bool IsCandidateToken(string candidate)
     {
@@ -298,6 +276,22 @@ internal sealed class NavigationDispatchTable(NavigationDispatchTable.TargetEntr
             || candidate.StartsWith("pulse:", StringComparison.OrdinalIgnoreCase)
             || candidate.StartsWith("edge:", StringComparison.OrdinalIgnoreCase)
             || candidate.StartsWith("app.", StringComparison.OrdinalIgnoreCase);
+}
 
-    public sealed record TargetEntry(Type ArgsType, Type ArrivalType, MethodInfo Method, JsonSerializerOptions JsonOptions);
+internal sealed class NavigationDispatchTable(bool hasTarget)
+{
+    public static NavigationDispatchTable Build(Type screenType)
+        => new(typeof(INavigatedToJsonTarget).IsAssignableFrom(screenType));
+
+    public Task InvokeJsonAsync(
+        object screen,
+        string? argsJson,
+        string? fromNeuron,
+        string transition,
+        string? correlationId,
+        CancellationToken cancellationToken,
+        string? input = null)
+        => hasTarget && screen is INavigatedToJsonTarget target
+            ? NavigationDispatcher.InvokeJsonAsync(target, argsJson, fromNeuron, transition, correlationId, cancellationToken, input)
+            : Task.CompletedTask;
 }

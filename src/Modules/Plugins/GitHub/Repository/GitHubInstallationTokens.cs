@@ -61,15 +61,15 @@ internal sealed class GitHubInstallationTokens : IGitHubInstallationVerifier, ID
                 return slot.Token;
             }
             // This authentication POST is never retried; a later independent read can request a new token.
-            var (token, expiry, permissions) = await MintAsync(repository, new
+            var (token, expiry, permissions) = await MintAsync(repository, new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                contents = "read",
-                pull_requests = "read",
-                issues = "read",
-                checks = "read",
-                statuses = "read",
-                metadata = "read",
-                administration = "read",
+                ["contents"] = "read",
+                ["pull_requests"] = "read",
+                ["issues"] = "read",
+                ["checks"] = "read",
+                ["statuses"] = "read",
+                ["metadata"] = "read",
+                ["administration"] = "read",
             }, cancellationToken).ConfigureAwait(false);
             if (permissions.EnumerateObject().Any(static permission => permission.Value.GetString() != "read"))
             {
@@ -90,11 +90,11 @@ internal sealed class GitHubInstallationTokens : IGitHubInstallationVerifier, ID
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repository.Key);
         var expectedPermission = ScopePermissionName(scope);
-        object requestedPermissions = scope switch
+        Dictionary<string, string> requestedPermissions = scope switch
         {
-            GitHubWriteScope.IssuesWrite => new { issues = "write", metadata = "read" },
-            GitHubWriteScope.PullRequestsWrite => new { pull_requests = "write", metadata = "read" },
-            GitHubWriteScope.ContentsWrite => new { contents = "write", metadata = "read" },
+            GitHubWriteScope.IssuesWrite => new(StringComparer.Ordinal) { ["issues"] = "write", ["metadata"] = "read" },
+            GitHubWriteScope.PullRequestsWrite => new(StringComparer.Ordinal) { ["pull_requests"] = "write", ["metadata"] = "read" },
+            GitHubWriteScope.ContentsWrite => new(StringComparer.Ordinal) { ["contents"] = "write", ["metadata"] = "read" },
             _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, "Unknown GitHub write scope."),
         };
 
@@ -141,14 +141,16 @@ internal sealed class GitHubInstallationTokens : IGitHubInstallationVerifier, ID
 
     private async Task<(string Token, DateTimeOffset Expiry, JsonElement Permissions)> MintAsync(
         GitHubRepository repository,
-        object permissions,
+        Dictionary<string, string> permissions,
         CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(repository.ApiHost,
             $"app/installations/{repository.InstallationId}/access_tokens"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await CreateAppJwtAsync(repository, cancellationToken).ConfigureAwait(false));
         AddHeaders(request);
-        request.Content = JsonContent.Create(new { repository_ids = new[] { repository.RepositoryId }, permissions });
+        request.Content = JsonContent.Create(
+            new IntoChat.OS.Modules.Plugins.GitHubInstallTokenWire([repository.RepositoryId], permissions),
+            IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.GitHubInstallTokenWire);
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
         // A rate limit answers 403 or 429; it is transient and must not read as a denied App.
         if (response.StatusCode == HttpStatusCode.TooManyRequests
@@ -222,12 +224,12 @@ internal sealed class GitHubInstallationTokens : IGitHubInstallationVerifier, ID
     internal static string CreateAppJwt(GitHubAppCredentials app, DateTimeOffset now)
     {
         var header = Base64Url(Encoding.UTF8.GetBytes("{\"alg\":\"RS256\",\"typ\":\"JWT\"}"));
-        var payload = Base64Url(JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            iat = now.AddSeconds(-60).ToUnixTimeSeconds(),
-            exp = now.AddMinutes(9).ToUnixTimeSeconds(),
-            iss = app.AppId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        }));
+        var payload = Base64Url(JsonSerializer.SerializeToUtf8Bytes(
+            new IntoChat.OS.Modules.Plugins.GitHubAppJwtWire(
+                now.AddSeconds(-60).ToUnixTimeSeconds(),
+                now.AddMinutes(9).ToUnixTimeSeconds(),
+                app.AppId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.GitHubAppJwtWire));
         using var rsa = RSA.Create();
         rsa.ImportFromPem(app.PrivateKeyPem);
         var message = $"{header}.{payload}";

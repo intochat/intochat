@@ -71,6 +71,7 @@ public abstract record Agency
     private static readonly ConditionalWeakTable<Type, StrongBox<bool>> Surfaces = new();
 
     /// <summary>Whether <paramref name="neuronClass"/> or one of its contracts declares <see cref="OwnerSurfaceAttribute"/>.</summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron classes and contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     public static bool IsOwnerSurface(Type neuronClass)
     {
         ArgumentNullException.ThrowIfNull(neuronClass);

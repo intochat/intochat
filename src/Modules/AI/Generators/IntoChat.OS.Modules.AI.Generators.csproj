@@ -3,6 +3,9 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsRoslynComponent>true</IsRoslynComponent>
+    <PublishAot>false</PublishAot>
+    <RuntimeIdentifier></RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <EnableConfigurationBindingGenerator>false</EnableConfigurationBindingGenerator>
     <IsPackable>false</IsPackable>

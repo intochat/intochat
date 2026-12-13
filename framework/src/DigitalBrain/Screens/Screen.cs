@@ -313,9 +313,13 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
     }
 
     private static readonly string LoadedMarker = new("loaded".ToCharArray());
-    private static readonly bool StateDeclaresStateProperty = typeof(TState)
-        .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-        .Any(static p => string.Equals(p.Name, "State", StringComparison.OrdinalIgnoreCase));
+    private static readonly bool StateDeclaresStateProperty = ComputeStateDeclaresStateProperty();
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2090", Justification = "Screen TState types and public properties are preserved at compile time by AotPreservationGenerator.")]
+    private static bool ComputeStateDeclaresStateProperty()
+        => typeof(TState)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Any(static p => string.Equals(p.Name, "State", StringComparison.OrdinalIgnoreCase));
 
     internal override async Task<TState?> LoadState()
     {

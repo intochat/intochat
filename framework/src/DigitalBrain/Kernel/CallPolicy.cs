@@ -124,9 +124,12 @@ internal static class CallPolicy
     }
 
     /// <summary>Finds the contract interface implemented by <paramref name="key"/>.Class matching name <paramref name="key"/>.Contract.</summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2080", Justification = "Neuron classes and contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     public static Type? FindContract((Type Class, string Contract) key)
         => key.Class.GetInterfaces().FirstOrDefault(face => NeuronProxy.ContractName(face) == key.Contract);
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron classes and methods are preserved at compile time by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron classes and methods are preserved at compile time by AotPreservationGenerator.")]
     private static Func<RuntimeInvocation, bool>? Resolve(Type neuronClass)
     {
         if (neuronClass.GetCustomAttribute<InterleavesWhenAttribute>(inherit: true) is not { } when) { return null; }
@@ -146,6 +149,8 @@ internal static class CallPolicy
         throw new InvalidOperationException($"{neuronClass.FullName} names [InterleavesWhen(\"{when.Predicate}\")] but has no static bool {when.Predicate}(RuntimeInvocation).");
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron classes and methods are preserved at compile time by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron classes and methods are preserved at compile time by AotPreservationGenerator.")]
     internal static MethodInfo? FindImplementationMethod(Type targetClass, MethodInfo interfaceMethod)
     {
         var ifaceParams = interfaceMethod.GetParameters();
@@ -207,6 +212,8 @@ internal static class CallPolicy
         return true;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron classes and contract interfaces are preserved at compile time by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2080", Justification = "Neuron classes and contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     private static bool Declared((Type Class, MethodInfo Method) key)
     {
         if (Marked(key.Method)) { return true; }

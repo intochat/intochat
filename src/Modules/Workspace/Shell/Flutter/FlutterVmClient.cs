@@ -112,7 +112,7 @@ internal sealed class FlutterVmClient : IAsyncDisposable
             : "ext.flutter.inspector.getRootWidget";
         var result = await CallAsync(
             method,
-            new { isolateId, objectGroup = "intochat" },
+            new IntoChat.OS.Modules.Apps.FlutterJsonRpcParamsWire(isolateId, "intochat"),
             cancellationToken).ConfigureAwait(false);
         return result.GetRawText();
     }
@@ -159,15 +159,15 @@ internal sealed class FlutterVmClient : IAsyncDisposable
     public async Task ReassembleAsync(CancellationToken cancellationToken)
     {
         var isolateId = await MainIsolateIdAsync(cancellationToken).ConfigureAwait(false);
-        await CallAsync("ext.flutter.reassemble", new { isolateId }, cancellationToken).ConfigureAwait(false);
+        await CallAsync("ext.flutter.reassemble", new IntoChat.OS.Modules.Apps.FlutterJsonRpcParamsWire(isolateId), cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<JsonElement> CallAsync(string method, object? parameters, CancellationToken cancellationToken)
+    private async Task<JsonElement> CallAsync(string method, IntoChat.OS.Modules.Apps.FlutterJsonRpcParamsWire? parameters, CancellationToken cancellationToken)
     {
         var id = Interlocked.Increment(ref _nextId).ToString();
-        var bytes = parameters is null
-            ? JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, method })
-            : JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, method, @params = parameters });
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(
+            new IntoChat.OS.Modules.Apps.FlutterJsonRpcWire("2.0", id, method, parameters),
+            IntoChat.OS.Modules.Apps.WorkspacePascalJsonContext.Default.FlutterJsonRpcWire);
         await _socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, cancellationToken).ConfigureAwait(false);
 
         while (true)

@@ -27,7 +27,7 @@ public interface IModuleHttpSurface
 public static class ModuleHttpSurfaces
 {
     /// <summary>Registers <typeparamref name="T"/> as a module HTTP surface (once per type).</summary>
-    public static IServiceCollection AddModuleHttpSurface<T>(this IServiceCollection services) where T : class, IModuleHttpSurface
+    public static IServiceCollection AddModuleHttpSurface<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] T>(this IServiceCollection services) where T : class, IModuleHttpSurface
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleHttpSurface, T>());

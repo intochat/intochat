@@ -68,6 +68,7 @@ public static class ModuleCapabilityValidator
         if (issues.Count > 0) { throw new InvalidOperationException(string.Join(Environment.NewLine, issues)); }
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Neuron classes are preserved at compile time by AotPreservationGenerator.")]
     private static Type[] NeuronTypes(Assembly assembly)
     {
         Type[] types;

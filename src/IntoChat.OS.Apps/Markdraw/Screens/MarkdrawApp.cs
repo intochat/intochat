@@ -75,7 +75,6 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
 {
     public const string CanvasChildKey = "markdraw-canvas";
 
-    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
     private readonly ILogger _logger;
     private bool _syncingCanvasChild;
     private int _lastSyncedCanvasRevision;
@@ -483,12 +482,10 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
                 return;
             }
 
-#pragma warning disable IL2026, IL3050
             await Send(new Command(
                 CanvasChildKey,
                 "control.select",
-                JsonSerializer.SerializeToElement(new Select(elementId), WebJson)));
-#pragma warning restore IL2026, IL3050
+                RuntimeProtocol.SerializeToElement(new Select(elementId), typeof(Select))));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -552,9 +549,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
                 return null;
             }
 
-#pragma warning disable IL2026, IL3050
-            var view = published.View.Deserialize<View>(RuntimeProtocol.OptionsFor(typeof(View)));
-#pragma warning restore IL2026, IL3050
+            var view = RuntimeProtocol.Deserialize(published.View, typeof(View)) as View;
             return view?.Root as CanvasView;
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -576,29 +571,25 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         {
             await Send(new Command(CanvasChildKey, "control.clear"));
             var nodeIds = new HashSet<string>(StringComparer.Ordinal);
-#pragma warning disable IL2026, IL3050
             foreach (var el in state.Elements.Where(e => e.Kind is not ("arrow" or "line")))
             {
                 nodeIds.Add(el.Id);
+                var addCmd = new AddNode(el.Id, el.Kind, string.IsNullOrWhiteSpace(el.Label) ? el.Id : el.Label, el.X, el.Y, Math.Max(40, el.Width), Math.Max(32, el.Height), el.Color);
                 await Send(new Command(
                     CanvasChildKey,
                     "control.addNode",
-                    JsonSerializer.SerializeToElement(
-                        new AddNode(el.Id, el.Kind, string.IsNullOrWhiteSpace(el.Label) ? el.Id : el.Label, el.X, el.Y, Math.Max(40, el.Width), Math.Max(32, el.Height), el.Color),
-                        WebJson)));
+                    RuntimeProtocol.SerializeToElement(addCmd, typeof(AddNode))));
             }
             foreach (var edge in state.Elements.Where(e => e.Kind is "arrow" or "line"))
             {
                 if (string.IsNullOrWhiteSpace(edge.FromId) || string.IsNullOrWhiteSpace(edge.ToId)) { continue; }
                 if (!nodeIds.Contains(edge.FromId) || !nodeIds.Contains(edge.ToId)) { continue; }
+                var connectCmd = new ConnectEdge(edge.Id, edge.FromId, edge.ToId, string.IsNullOrWhiteSpace(edge.Label) ? null : edge.Label, Directed: edge.Kind != "line");
                 await Send(new Command(
                     CanvasChildKey,
                     "control.connectEdge",
-                    JsonSerializer.SerializeToElement(
-                        new ConnectEdge(edge.Id, edge.FromId, edge.ToId, string.IsNullOrWhiteSpace(edge.Label) ? null : edge.Label, Directed: edge.Kind != "line"),
-                        WebJson)));
+                    RuntimeProtocol.SerializeToElement(connectCmd, typeof(ConnectEdge))));
             }
-#pragma warning restore IL2026, IL3050
 
             if (await TryReadCanvasViewAsync() is { } syncedCanvas)
             {

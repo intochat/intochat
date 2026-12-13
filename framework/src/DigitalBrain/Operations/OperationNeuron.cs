@@ -260,6 +260,8 @@ public sealed class OperationNeuron(ILogger<OperationNeuron> logger, IOperationD
         });
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Fallback reflection lookup over loaded Orleans runtime assemblies; primary membership probe uses injected IOperationDriverProbe.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Fallback reflection lookup over loaded Orleans runtime assemblies; primary membership probe uses injected IOperationDriverProbe.")]
     private static bool? CheckClusterMembershipFallback(IServiceProvider services, string driver)
     {
         var membershipType = Type.GetType("Orleans.Runtime.IClusterMembershipService, Orleans.Core.Abstractions")

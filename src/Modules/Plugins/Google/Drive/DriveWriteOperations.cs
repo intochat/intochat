@@ -265,7 +265,9 @@ internal sealed class DriveWriteOperations(
         {
             using var initial = await sendRequest(uri, update is null ? GoogleDriveOperations.Create : GoogleDriveOperations.Update, credential.Value, token, null,
                 update is null ? HttpMethod.Post : HttpMethod.Patch,
-                JsonContent.Create(new DriveMetadata(prepared.Name, Parents: update is null ? [prepared.Folder!.Value.Value] : null), options: WriteJson)).ConfigureAwait(true);
+                JsonContent.Create(
+                    new IntoChat.OS.Modules.Plugins.GoogleDriveMetadataWire(prepared.Name, Parents: update is null ? [prepared.Folder!.Value.Value] : null),
+                    IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.GoogleDriveMetadataWire)).ConfigureAwait(true);
             await CheckResponseAsync(initial, update?.Id, token).ConfigureAwait(true);
             var session = initial.Headers.Location;
             if (session is null || !session.IsAbsoluteUri || session.Scheme != uri.Scheme || session.Authority != uri.Authority || session.UserInfo.Length != 0)
@@ -281,9 +283,6 @@ internal sealed class DriveWriteOperations(
         }, ct).ConfigureAwait(true);
     }
 
-    private static readonly JsonSerializerOptions WriteJson = new(JsonSerializerDefaults.Web)
-    { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
-
     private async Task<JsonElement?> MutateAsync(HttpMethod method, string path, string operation, DriveMetadata? data, ItemId? item, CancellationToken ct)
     {
         using var trace = enterTrace();
@@ -292,7 +291,9 @@ internal sealed class DriveWriteOperations(
             return await useCredentialJson(async (credential, token) =>
             {
                 using var response = await sendRequest(new Uri(options().Endpoint, path), operation, credential.Value, token, null,
-                    method, data is null ? null : JsonContent.Create(data, options: WriteJson)).ConfigureAwait(true);
+                    method, data is null ? null : JsonContent.Create(
+                        new IntoChat.OS.Modules.Plugins.GoogleDriveMetadataWire(data.Name, data.MimeType, data.Parents, data.Trashed),
+                        IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.GoogleDriveMetadataWire)).ConfigureAwait(true);
                 await CheckResponseAsync(response, item, token).ConfigureAwait(true);
                 if (response.StatusCode == HttpStatusCode.NoContent) { return null; }
                 using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(true), cancellationToken: token).ConfigureAwait(true);

@@ -289,7 +289,7 @@ internal sealed class AppInstallationCollaborator(
         }
 
         var compiledPackage = compiled.EnrichedPackage ?? package;
-        var settingsJson = System.Text.Json.JsonSerializer.Serialize(readState().Settings);
+        var settingsJson = System.Text.Json.JsonSerializer.Serialize(readState().Settings, WorkspacePascalJsonContext.Default.DictionaryStringString);
         var deployment = await bridge.DeployPackageAsync(
             brainId(),
             compiledPackage,

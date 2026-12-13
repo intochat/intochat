@@ -43,7 +43,7 @@ internal sealed class GmailDraftsCoordinator(
         { return GmailDraftPreviewResult.FromFailure(failure("rate_limited", retained.Min(preview => preview.Value.ExpiresAt))); }
         var value = new GmailPreparedDraft(Guid.NewGuid().ToString("N"), [.. request.To], [.. request.Cc], [.. request.Bcc],
             request.Subject, request.Body, now + PreviewLifetime);
-        var digest = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
+        var digest = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request, IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.GmailDraftRequest)));
         var stored = new GmailStoredPreview(value, caller, state.BoundMailbox!, state.GrantGeneration, digest);
         ct.ThrowIfCancellationRequested();
         await saveState(next => next.DraftPreviews = [.. retained, stored]).ConfigureAwait(true);

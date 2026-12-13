@@ -24,6 +24,9 @@ namespace DigitalBrain.Invocation;
 [JsonSerializable(typeof(NeuronId))]
 [JsonSerializable(typeof(DigitalBrain.Kernel.Subscription))]
 [JsonSerializable(typeof(DigitalBrain.Kernel.Subscriptions))]
+[JsonSerializable(typeof(DigitalBrain.UI.UiStyle))]
+[JsonSerializable(typeof(string?[]))]
+[JsonSerializable(typeof(byte[]))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(int))]
 [JsonSerializable(typeof(long))]
@@ -38,6 +41,14 @@ internal sealed partial class RuntimeJsonContext : JsonSerializerContext;
 /// <summary>
 /// The resolver behind <see cref="RuntimeProtocol.Json"/>: registered contexts first, then the runtime's own context, then reflection.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Reflection fallback is guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses source-generated contexts and AotPreservationGenerator-rooted reflection accessors.")]
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "AOT converter types are rooted at compile time by AotPreservationGenerator.")]
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "AOT converter types are rooted at compile time by AotPreservationGenerator.")]
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "AOT converter types are rooted at compile time by AotPreservationGenerator.")]
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "AOT converter types are rooted at compile time by AotPreservationGenerator.")]
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2077", Justification = "AOT converter types are rooted at compile time by AotPreservationGenerator.")]
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2080", Justification = "AOT converter types are rooted at compile time by AotPreservationGenerator.")]
+[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Reflection fallback is guarded by RuntimeFeature.IsDynamicCodeSupported or instantiated over AotPreservationGenerator-rooted contract types.")]
 internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
 {
     private static readonly DefaultJsonTypeInfoResolver Reflection = new();
@@ -107,8 +118,35 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
         }
         if (actualType.IsPrimitive || actualType == typeof(string) || actualType == typeof(decimal) || actualType == typeof(DateTime) || actualType == typeof(DateTimeOffset) || actualType == typeof(TimeSpan) || actualType == typeof(DateOnly) || actualType == typeof(TimeOnly) || actualType == typeof(Guid) || actualType == typeof(Uri) || actualType == typeof(Version) || actualType == typeof(JsonElement) || actualType == typeof(JsonDocument) || typeof(System.Text.Json.Nodes.JsonNode).IsAssignableFrom(actualType) || actualType == typeof(byte[]))
         {
-            JsonSerializer.Serialize(writer, value, actualType, options);
-            return;
+            switch (value)
+            {
+                case byte[] bytes: writer.WriteBase64StringValue(bytes); return;
+                case string s: writer.WriteStringValue(s); return;
+                case bool b: writer.WriteBooleanValue(b); return;
+                case int i32: writer.WriteNumberValue(i32); return;
+                case long i64: writer.WriteNumberValue(i64); return;
+                case double f64: writer.WriteNumberValue(f64); return;
+                case float f32: writer.WriteNumberValue(f32); return;
+                case decimal dec: writer.WriteNumberValue(dec); return;
+                case uint u32: writer.WriteNumberValue(u32); return;
+                case ulong u64: writer.WriteNumberValue(u64); return;
+                case short i16: writer.WriteNumberValue(i16); return;
+                case ushort u16: writer.WriteNumberValue(u16); return;
+                case byte u8: writer.WriteNumberValue(u8); return;
+                case sbyte i8: writer.WriteNumberValue(i8); return;
+                case char ch: writer.WriteStringValue(ch.ToString()); return;
+                case Guid g: writer.WriteStringValue(g); return;
+                case DateTimeOffset dto: writer.WriteStringValue(dto); return;
+                case DateTime dt: writer.WriteStringValue(dt); return;
+                case DateOnly dOnly: writer.WriteStringValue(dOnly.ToString("O", System.Globalization.CultureInfo.InvariantCulture)); return;
+                case TimeOnly tOnly: writer.WriteStringValue(tOnly.ToString("O", System.Globalization.CultureInfo.InvariantCulture)); return;
+                case TimeSpan ts: writer.WriteStringValue(ts.ToString("c", System.Globalization.CultureInfo.InvariantCulture)); return;
+                case Uri uri: writer.WriteStringValue(uri.OriginalString); return;
+                case Version ver: writer.WriteStringValue(ver.ToString()); return;
+                case JsonElement el: el.WriteTo(writer); return;
+                case JsonDocument doc: doc.WriteTo(writer); return;
+                case System.Text.Json.Nodes.JsonNode node: node.WriteTo(writer, options); return;
+            }
         }
         var conv = AotConverters.GetOrAdd(actualType, CreateUntypedConverter);
         conv.Write(writer, value, options);
@@ -131,10 +169,48 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
         {
             return JsonSerializer.Deserialize(ref reader, runtimeInfo);
         }
-        if (type.IsPrimitive || type == typeof(string) || type == typeof(decimal) || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(TimeSpan) || type == typeof(DateOnly) || type == typeof(TimeOnly) || type == typeof(Guid) || type == typeof(Uri) || type == typeof(Version) || type == typeof(JsonElement) || type == typeof(JsonDocument) || typeof(System.Text.Json.Nodes.JsonNode).IsAssignableFrom(type) || type == typeof(byte[]))
+        if (type == typeof(byte[]))
         {
-            return JsonSerializer.Deserialize(ref reader, type, options);
+            if (reader.TokenType == JsonTokenType.String)
+            {
+                return reader.GetBytesFromBase64();
+            }
+            if (reader.TokenType == JsonTokenType.StartArray)
+            {
+                var list = new List<byte>();
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                {
+                    list.Add(reader.GetByte());
+                }
+                return list.ToArray();
+            }
+            throw new JsonException($"Cannot read byte[] from token {reader.TokenType}.");
         }
+        if (type == typeof(string)) { return reader.GetString(); }
+        if (type == typeof(bool)) { return reader.GetBoolean(); }
+        if (type == typeof(int)) { return reader.GetInt32(); }
+        if (type == typeof(long)) { return reader.GetInt64(); }
+        if (type == typeof(double)) { return reader.GetDouble(); }
+        if (type == typeof(float)) { return reader.GetSingle(); }
+        if (type == typeof(decimal)) { return reader.GetDecimal(); }
+        if (type == typeof(uint)) { return reader.GetUInt32(); }
+        if (type == typeof(ulong)) { return reader.GetUInt64(); }
+        if (type == typeof(short)) { return reader.GetInt16(); }
+        if (type == typeof(ushort)) { return reader.GetUInt16(); }
+        if (type == typeof(byte)) { return reader.GetByte(); }
+        if (type == typeof(sbyte)) { return reader.GetSByte(); }
+        if (type == typeof(char)) { var s = reader.GetString(); return string.IsNullOrEmpty(s) ? '\0' : s[0]; }
+        if (type == typeof(Guid)) { return reader.GetGuid(); }
+        if (type == typeof(DateTimeOffset)) { return reader.GetDateTimeOffset(); }
+        if (type == typeof(DateTime)) { return reader.GetDateTime(); }
+        if (type == typeof(DateOnly)) { return DateOnly.Parse(reader.GetString()!, System.Globalization.CultureInfo.InvariantCulture); }
+        if (type == typeof(TimeOnly)) { return TimeOnly.Parse(reader.GetString()!, System.Globalization.CultureInfo.InvariantCulture); }
+        if (type == typeof(TimeSpan)) { return TimeSpan.Parse(reader.GetString()!, System.Globalization.CultureInfo.InvariantCulture); }
+        if (type == typeof(Uri)) { var u = reader.GetString(); return u is null ? null : new Uri(u, UriKind.RelativeOrAbsolute); }
+        if (type == typeof(Version)) { var v = reader.GetString(); return v is null ? null : Version.Parse(v); }
+        if (type == typeof(JsonElement)) { return JsonElement.ParseValue(ref reader); }
+        if (type == typeof(JsonDocument)) { return JsonDocument.ParseValue(ref reader); }
+        if (typeof(System.Text.Json.Nodes.JsonNode).IsAssignableFrom(type)) { return System.Text.Json.Nodes.JsonNode.Parse(ref reader); }
         if (Nullable.GetUnderlyingType(type) is { } underlying)
         {
             return ReadAotValue(ref reader, underlying, options);
@@ -244,7 +320,7 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
 
     private static JsonTypeInfo? CreateAotFallbackTypeInfo(Type type, JsonSerializerOptions options)
     {
-        if (typeof(Task).IsAssignableFrom(type))
+        if (typeof(Task).IsAssignableFrom(type) || type == typeof(void))
         {
             return null;
         }
@@ -254,19 +330,7 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
             return Reflection.GetTypeInfo(type, options);
         }
 
-        if (type.GetCustomAttribute<JsonConverterAttribute>() is { ConverterType: { } customConvType } && !customConvType.IsGenericTypeDefinition)
-        {
-            return Reflection.GetTypeInfo(type, options);
-        }
-
-        try
-        {
-            return Reflection.GetTypeInfo(type, options);
-        }
-        catch (NotSupportedException)
-        {
-            return JsonTypeInfo.CreateJsonTypeInfo(type, options);
-        }
+        return null;
     }
 
     private static JsonTypeInfo CreateUntypedValueInfo(Type type, JsonSerializerOptions options, JsonConverter converter)

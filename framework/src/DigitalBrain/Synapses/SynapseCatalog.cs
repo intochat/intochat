@@ -23,6 +23,7 @@ public sealed class SynapseCatalog
     /// <param name="assemblies">The assemblies to read.</param>
     /// <returns>The catalog.</returns>
     /// <exception cref="SynapseShapeException">A duplicate alias, a function of unsupported shape, or a state a synapse uses that cannot be created empty.</exception>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Synapse state records and [Synapse] methods are preserved at compile time by AotPreservationGenerator.")]
     public static SynapseCatalog Scan(params Assembly[] assemblies)
     {
         ArgumentNullException.ThrowIfNull(assemblies);
@@ -105,6 +106,7 @@ public sealed class SynapseCatalog
         return kept.Merge(other);
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Synapse state records and [Synapse] methods are preserved at compile time by AotPreservationGenerator.")]
     private static SynapseCatalog Build(IEnumerable<Type> types, bool strictStates)
     {
         var all = types.ToList();
@@ -134,6 +136,7 @@ public sealed class SynapseCatalog
         return new SynapseCatalog(states, synapses);
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Synapse state records and their parameterless constructors are preserved by AotPreservationGenerator.")]
     private static bool CreatableEmpty(Type type) =>
         type.GetConstructor(Type.EmptyTypes) is not null;
 

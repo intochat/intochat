@@ -149,6 +149,7 @@ public static class NeuronContractDiscovery
     }
 
     /// <summary>Builds typed contract metadata for a single interface type.</summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces are preserved by AotPreservationGenerator.")]
     public static DiscoveredNeuronContract Describe(Type contractType)
     {
         ArgumentNullException.ThrowIfNull(contractType);
@@ -377,6 +378,7 @@ public static class NeuronContractDiscovery
             || type.GetCustomAttributes(inherit: false)
                 .Any(static attr => string.Equals(attr.GetType().Name, nameof(NeuronContractAttribute), StringComparison.Ordinal));
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "NeuronContractAttribute.Alias is preserved.")]
     private static string? TryGetNeuronContractAlias(Type type)
     {
         if (type.GetCustomAttribute<NeuronContractAttribute>(inherit: false) is { } direct)
@@ -395,6 +397,7 @@ public static class NeuronContractDiscovery
         return null;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "PersonOnlyAttribute.Reason is preserved.")]
     private static bool TryGetPersonOnlyReason(MemberInfo member, out string? reason)
     {
         if (member.GetCustomAttribute<PersonOnlyAttribute>(inherit: false) is { } direct)
@@ -478,6 +481,7 @@ public static class NeuronContractDiscovery
         return type.Name;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Neuron contract interfaces are preserved by AotPreservationGenerator.")]
     private static IEnumerable<Type> LoadableTypes(Assembly assembly)
     {
         try

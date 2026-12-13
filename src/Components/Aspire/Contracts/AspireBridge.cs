@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace IntoChat.Aspire;
@@ -32,3 +33,12 @@ public sealed record BridgeCommandReply(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Message = null);
 
 public sealed record BridgeConsoleReply(string[] Lines);
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(BridgeSnapshot))]
+[JsonSerializable(typeof(BridgeCall))]
+[JsonSerializable(typeof(BridgeCommandReply))]
+[JsonSerializable(typeof(BridgeConsoleReply))]
+[JsonSerializable(typeof(AspireCommand))]
+[JsonSerializable(typeof(AspireCommand[]))]
+public sealed partial class AspireBridgeJsonContext : JsonSerializerContext;

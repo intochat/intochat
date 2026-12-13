@@ -42,19 +42,36 @@ public sealed class NeuronServices(IServiceProvider host, NeuronId neuron, IEnum
 
         if (serviceType.IsGenericType && serviceType.GetGenericTypeDefinition() == typeof(ILogger<>))
         {
+            var categoryType = serviceType.GetGenericArguments()[0];
+            var categoryName = (categoryType.FullName ?? categoryType.Name).Replace('+', '.');
             var factory = host.GetService(typeof(ILoggerFactory)) as ILoggerFactory;
             if (factory is not null)
             {
-                var logger = Activator.CreateInstance(typeof(Logger<>).MakeGenericType(serviceType.GetGenericArguments()[0]), factory)!;
+                if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
+                {
+                    return factory.CreateLogger(categoryName);
+                }
+
+                var logger = CreateTypedLogger(categoryType, factory);
                 lock (_bound) { _bound[serviceType] = logger; }
                 return logger;
             }
 
-            return typeof(NullLogger<>).MakeGenericType(serviceType.GetGenericArguments()[0])
-                .GetField(nameof(NullLogger<object>.Instance))!
-                .GetValue(null);
+            return !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported
+                ? NullLogger.Instance
+                : GetTypedNullLogger(categoryType);
         }
 
         return null;
     }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported.")]
+    private static object CreateTypedLogger(Type categoryType, ILoggerFactory factory)
+        => Activator.CreateInstance(typeof(Logger<>).MakeGenericType(categoryType), factory)!;
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported.")]
+    private static object? GetTypedNullLogger(Type categoryType)
+        => typeof(NullLogger<>).MakeGenericType(categoryType)
+            .GetField(nameof(NullLogger<object>.Instance))!
+            .GetValue(null);
 }

@@ -93,6 +93,7 @@ internal sealed class BoundFunction
         return await TaskBoxing.ResultAsync(task, _awaited).ConfigureAwait(true);
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reaction<T> properties are preserved for compiled and collectible synapse units.")]
     private object? InvokePerAnswer(Answered answered, object state, object?[] arguments, CancellationToken token)
     {
         var current = state;
@@ -138,6 +139,8 @@ internal sealed class BoundFunction
         return touched ? CreateReaction(current, signals, asks) : state;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reaction<T> constructors and properties are preserved for synapse units.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic synapse units execute inside JIT Sandbox or collectible contexts.")]
     private static object CreateReaction(object next, IReadOnlyList<Signal> signals, IReadOnlyList<Ask> asks)
     {
         var reactionType = typeof(Reaction<>).MakeGenericType(next.GetType());

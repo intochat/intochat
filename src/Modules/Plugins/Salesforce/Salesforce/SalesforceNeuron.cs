@@ -14,7 +14,6 @@ internal sealed class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISal
 {
     private const int MaxWriteArgumentsBytes = 24 * 1024;
     private readonly ILogger _logger;
-    private static readonly JsonSerializerOptions ArgumentJson = new(JsonSerializerDefaults.Web);
 
     // Salesforce's web-server flow omits expires_in. Without an expiry the base would never refresh
     // ahead of the session timeout, so a grant without one is taken to live this long.
@@ -179,7 +178,7 @@ internal sealed class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISal
             throw new SalesforceUnavailableException("Use one SELECT with an outer WHERE and positive LIMIT. Comments, multiple statements and locking queries are not allowed.");
         }
 
-        var result = await ReadAsync("soqlQuery", JsonSerializer.SerializeToElement(query, ArgumentJson), cancellationToken);
+        var result = await ReadAsync("soqlQuery", JsonSerializer.SerializeToElement(query, IntoChat.OS.Modules.Plugins.PluginsWebJsonContext.Default.SoqlQuery), cancellationToken);
         return new SalesforceQueryResult(result.GetRawText(), result.GetProperty("totalSize").GetInt32());
     }
 
@@ -194,7 +193,7 @@ internal sealed class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISal
 
         var arguments = objectName is null
             ? EmptyArguments()
-            : JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["object-name"] = objectName });
+            : JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["object-name"] = objectName }, IntoChat.OS.Modules.Plugins.PluginsWebJsonContext.Default.DictionaryStringString);
         return new SalesforceSchema((await ReadAsync("getObjectSchema", arguments, cancellationToken)).GetRawText());
     }
 

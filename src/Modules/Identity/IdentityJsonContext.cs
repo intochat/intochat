@@ -1,6 +1,18 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DigitalBrain.Capabilities.Compute;
+using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Connections.Integrations;
+using DigitalBrain.Capabilities.Connections.Requests;
+using DigitalBrain.Capabilities.Identity;
+using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Modules.Identity.Accounts;
+using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using IntoChat.OS.Modules.Identity.Directory;
+using IntoChat.OS.Modules.Identity.Entries;
+using IntoChat.OS.Modules.Identity.Integrations;
+using IntoChat.OS.Modules.Identity.Secrets;
 
 namespace IntoChat.OS.Modules.Identity;
 
@@ -26,4 +38,28 @@ internal sealed record ClaimPromptPayload(
 [JsonSerializable(typeof(ClaimPromptPayload))]
 [JsonSerializable(typeof(DeploymentStorageIdentity.StorageBinding))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(Grant))]
+[JsonSerializable(typeof(Grant[]))]
+[JsonSerializable(typeof(IReadOnlyList<Grant>))]
+[JsonSerializable(typeof(Member))]
+[JsonSerializable(typeof(IdentityEndpoints.BrainSelection))]
+[JsonSerializable(typeof(IdentityEndpoints.ClaimBrainRequest))]
+[JsonSerializable(typeof(IdentityEndpoints.LocalPresenceRequest))]
+[JsonSerializable(typeof(IdentityEndpoints.LoginRequest))]
+[JsonSerializable(typeof(IdentityEndpoints.RegisterRequest))]
+[JsonSerializable(typeof(IdentityEndpoints.RevokeGrant))]
+[JsonSerializable(typeof(IdentityEndpoints.BrainView))]
+[JsonSerializable(typeof(List<IdentityEndpoints.BrainView>))]
+[JsonSerializable(typeof(EntryInput))]
+[JsonSerializable(typeof(EntrySummary[]))]
+[JsonSerializable(typeof(ConfigureRegistrationInput))]
+[JsonSerializable(typeof(IntegrationCatalogEntry[]))]
+[JsonSerializable(typeof(IntegrationSnapshot))]
+[JsonSerializable(typeof(ConnectorCatalogEntry[]))]
+[JsonSerializable(typeof(IntegrationCapability[]))]
+[JsonSerializable(typeof(ConnectionView))]
+[JsonSerializable(typeof(List<ConnectionView>))]
+[JsonSerializable(typeof(ConnectionRef[]))]
+[JsonSerializable(typeof(SecretInput))]
+[JsonSerializable(typeof(SecretRef))]
 internal sealed partial class IdentityJsonContext : JsonSerializerContext;

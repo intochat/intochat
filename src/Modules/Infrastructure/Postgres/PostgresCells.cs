@@ -26,9 +26,9 @@ internal static class PostgresCells
             (number != 0 || SignificantDigits(value) == 0) &&
             double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var original) && original == (double)number)
         {
-            return JsonSerializer.SerializeToElement(number).GetRawText();
+            return JsonSerializer.SerializeToElement(number, InfrastructureJsonContext.Default.Decimal).GetRawText();
         }
-        return JsonSerializer.SerializeToElement(value.Length > 4000 ? value[..4000] : value).GetRawText();
+        return JsonSerializer.SerializeToElement(value.Length > 4000 ? value[..4000] : value, InfrastructureJsonContext.Default.String).GetRawText();
     }
 
     private static int SignificantDigits(string value)

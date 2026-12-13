@@ -85,6 +85,7 @@ public static class LoadedContracts
     /// Tries to resolve any interface (including internal or non-plain contracts) by exact full name or <see cref="NeuronAliasAttribute"/>
     /// (current alias or former names) within <paramref name="source"/> (or loaded assemblies when null).
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract interfaces and neuron types are preserved at compile time by AotPreservationGenerator.")]
     public static Type? TryFindInterface(string name, IContractAssemblySource? source = null)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -184,6 +185,7 @@ public static class LoadedContracts
         return alias;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract interfaces and neuron types are preserved at compile time by AotPreservationGenerator.")]
     private static Type? SearchPlain(string name, Assembly[] assemblies)
     {
         foreach (var assembly in assemblies)
@@ -304,6 +306,7 @@ public static class LoadedContracts
     private static AssemblyContractIndex IndexOf(Assembly assembly)
         => Indexes.GetValue(assembly, static asm => AssemblyContractIndex.Build(asm));
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract interfaces and neuron types are preserved at compile time by AotPreservationGenerator.")]
     private static IEnumerable<Type> SafeTypes(Assembly assembly)
     {
         try
@@ -320,6 +323,7 @@ public static class LoadedContracts
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Assembly references are inspected only as a fast filter; PlatformNotSupportedException falls back to true.")]
     private static bool CanDeclareContracts(Assembly assembly)
     {
         var name = assembly.GetName().Name;

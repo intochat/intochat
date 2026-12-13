@@ -72,7 +72,11 @@ internal sealed class LocalConfinedSandboxHost(
             }
 
             var assemblyPath = ResolveAssemblyPath(options.Value.UnitHostAssemblyPath);
-            var contractsDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var sandboxDir = Path.GetDirectoryName(assemblyPath) ?? AppContext.BaseDirectory;
+            var baseContractsDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var contractsDir = File.Exists(Path.Combine(baseContractsDir, "DigitalBrain.dll"))
+                ? baseContractsDir
+                : sandboxDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             var runner = ResolveConfinedProcessRunner();
             var enrollKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
             var workspaceRoots = ResolveConfiguredRoslynRoots();

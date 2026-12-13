@@ -12,6 +12,7 @@ internal sealed class SynapseLoadContext(string name) : AssemblyLoadContext(name
 {
     private static readonly ConcurrentDictionary<string, byte[]> ForwardingShims = new(StringComparer.OrdinalIgnoreCase);
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "SynapseLoadContext runs only in JIT simulation / out-of-process Sandbox.")]
     protected override Assembly? Load(AssemblyName assemblyName)
     {
         if (Default.Assemblies.FirstOrDefault(loaded =>
@@ -43,6 +44,7 @@ internal sealed class SynapseLoadContext(string name) : AssemblyLoadContext(name
         return null;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "SynapseLoadContext runs only in JIT simulation / out-of-process Sandbox.")]
     private static byte[] BuildForwardingShim(string aliasName, Assembly target)
     {
         var metadata = new MetadataBuilder();

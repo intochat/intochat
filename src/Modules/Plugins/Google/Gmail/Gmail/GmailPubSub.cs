@@ -19,7 +19,6 @@ internal static class GmailPubSub
 {
     public const int MaxEnvelopeBytes = 16 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web);
 
     internal static bool ValidHistoryId(string? value) => value is { Length: > 0 and <= 20 }
         && ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _);
@@ -41,7 +40,7 @@ internal static class GmailPubSub
             normalized = normalized.PadRight((normalized.Length + 3) / 4 * 4, '=');
             var bytes = Convert.FromBase64String(normalized);
             if (bytes.Length > 4096) { return false; }
-            push = JsonSerializer.Deserialize<GmailWatchPush>(StrictUtf8.GetString(bytes), PayloadJson);
+            push = JsonSerializer.Deserialize(StrictUtf8.GetString(bytes), IntoChat.OS.Modules.Plugins.PluginsWebJsonContext.Default.GmailWatchPush);
             return push is not null && ValidMailbox(push.EmailAddress) && ValidHistoryId(push.HistoryId);
         }
         catch (FormatException) { return false; }

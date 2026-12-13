@@ -1,15 +1,14 @@
 using System.Net;
 using DigitalBrain.Runtime.Orleans.Capabilities;
+using IntoChat.OS.Host.Configuration;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
-using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Kernel.AspireServer;
 
-// Co-hosted in the silo, so it ships in every image: Aspire, standalone or container. Grain state
-// and method profiles are operator data, so only a request the host stamped a caller on gets in:
-// the same rule as every other route, whatever the identity posture.
+// Co-hosted in the silo when built for managed local/container dev; excluded under Native AOT (`INTOCHAT_OS_AOT`) where
+// CreatorApp renders the live 3D neuron topology over StreamBrainActivity without Razor/reflection dashboard dependencies.
 public static class OrleansDashboard
 {
     public const string Path = "/orleans";
@@ -17,6 +16,7 @@ public static class OrleansDashboard
     public static WebApplication MapOrleansDashboard(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
+#if !INTOCHAT_OS_AOT
         if (app.Services.GetRequiredService<IntoChatOSServerBuilder>().Dashboard)
         {
             Orleans.Dashboard.ServiceCollectionExtensions.MapOrleansDashboard(app, routePrefix: Path)
@@ -27,6 +27,7 @@ public static class OrleansDashboard
                     return await next(context).ConfigureAwait(false);
                 });
         }
+#endif
         return app;
     }
 }

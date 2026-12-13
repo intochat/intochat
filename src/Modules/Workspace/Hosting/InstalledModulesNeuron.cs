@@ -10,6 +10,7 @@ internal sealed partial class InstalledModulesNeuron(ILogger<InstalledModulesNeu
 {
     public Task<InstalledModule[]> List() => Task.FromResult(ListModules(logger));
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "[Module] classes and public manifests are preserved by AotPreservationGenerator and HostModuleComposer registrations.")]
     internal static InstalledModule[] ListModules(ILogger? logger = null)
     {
         var log = logger ?? NullLogger<InstalledModulesNeuron>.Instance;

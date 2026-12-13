@@ -28,18 +28,24 @@ public static class RuntimeProtocol
         => PooledJson.Encode(value, type);
 
     /// <summary>Encodes <paramref name="value"/> to UTF-8 JSON bytes using AOT-safe reflection when dynamic code is unavailable.</summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.SerializeAotBytes.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.SerializeAotBytes.")]
     public static byte[] SerializeToUtf8Bytes(object? value, Type type)
         => !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported
             ? RuntimeTypeInfoResolver.SerializeAotBytes(value, type)
             : JsonSerializer.SerializeToUtf8Bytes(value, type, OptionsFor(value?.GetType() ?? type));
 
     /// <summary>Decodes UTF-8 JSON bytes to <paramref name="type"/> using AOT-safe reflection when dynamic code is unavailable.</summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.DeserializeAotSpan.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.DeserializeAotSpan.")]
     public static object? Deserialize(ReadOnlySpan<byte> utf8Json, Type type)
         => !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported
             ? RuntimeTypeInfoResolver.DeserializeAotSpan(utf8Json, type)
             : JsonSerializer.Deserialize(utf8Json, type, OptionsFor(type));
 
     /// <summary>Decodes a <see cref="JsonElement"/> to <paramref name="type"/> using AOT-safe reflection when dynamic code is unavailable.</summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.DeserializeAotElement.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.DeserializeAotElement.")]
     public static object? Deserialize(JsonElement element, Type type)
         => !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported
             ? RuntimeTypeInfoResolver.DeserializeAotElement(element, type)

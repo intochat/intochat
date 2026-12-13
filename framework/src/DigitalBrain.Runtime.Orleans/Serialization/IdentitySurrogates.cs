@@ -203,3 +203,55 @@ internal sealed class GrantSurrogateConverter : IConverter<Grant, GrantSurrogate
         Delegable = value.Delegable,
     };
 }
+
+/// <summary>Orleans wire form of <see cref="DigitalBrain.Capabilities.Mesh.ShardCid"/>.</summary>
+[GenerateSerializer, Alias("mesh.shard-cid")]
+internal struct ShardCidSurrogate
+{
+    [Id(0)] public string Value;
+}
+
+[RegisterConverter]
+internal sealed class ShardCidSurrogateConverter : IConverter<DigitalBrain.Capabilities.Mesh.ShardCid, ShardCidSurrogate>
+{
+    public DigitalBrain.Capabilities.Mesh.ShardCid ConvertFromSurrogate(in ShardCidSurrogate surrogate)
+        => string.IsNullOrEmpty(surrogate.Value) ? default : new DigitalBrain.Capabilities.Mesh.ShardCid(surrogate.Value);
+
+    public ShardCidSurrogate ConvertToSurrogate(in DigitalBrain.Capabilities.Mesh.ShardCid value)
+        => new() { Value = value.Value };
+}
+
+/// <summary>Orleans wire form of <see cref="DigitalBrain.Capabilities.Mesh.CapabilityGrantDecision"/>.</summary>
+[GenerateSerializer, Alias("mesh.grant-decision")]
+internal struct CapabilityGrantDecisionSurrogate
+{
+    [Id(0)] public bool Allowed;
+    [Id(1)] public DigitalBrain.Capabilities.Mesh.CapabilityGrantFailure Failure;
+}
+
+[RegisterConverter]
+internal sealed class CapabilityGrantDecisionSurrogateConverter : IConverter<DigitalBrain.Capabilities.Mesh.CapabilityGrantDecision, CapabilityGrantDecisionSurrogate>
+{
+    public DigitalBrain.Capabilities.Mesh.CapabilityGrantDecision ConvertFromSurrogate(in CapabilityGrantDecisionSurrogate surrogate)
+        => new(surrogate.Allowed, surrogate.Failure);
+
+    public CapabilityGrantDecisionSurrogate ConvertToSurrogate(in DigitalBrain.Capabilities.Mesh.CapabilityGrantDecision value)
+        => new() { Allowed = value.Allowed, Failure = value.Failure };
+}
+
+/// <summary>Orleans wire form of <see cref="DigitalBrain.BrainId"/>.</summary>
+[GenerateSerializer, Alias("brain.id")]
+internal struct BrainIdSurrogate
+{
+    [Id(0)] public string Value;
+}
+
+[RegisterConverter]
+internal sealed class BrainIdSurrogateConverter : IConverter<DigitalBrain.BrainId, BrainIdSurrogate>
+{
+    public DigitalBrain.BrainId ConvertFromSurrogate(in BrainIdSurrogate surrogate)
+        => string.IsNullOrEmpty(surrogate.Value) ? default : new DigitalBrain.BrainId(surrogate.Value);
+
+    public BrainIdSurrogate ConvertToSurrogate(in DigitalBrain.BrainId value)
+        => new() { Value = value.Value };
+}

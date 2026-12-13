@@ -43,7 +43,6 @@ public sealed class ScreenAttribute(string? alias = null) : Attribute
 /// </summary>
 public abstract class AggregateScreenBase<TState> : Screen<TState> where TState : class, new()
 {
-    private static readonly ConditionalWeakTable<Type, NavigationDispatchTable> NavigationTables = new();
 
     /// <summary>Frozen signal aliases handled natively by every <see cref="AggregateScreenBase{TState}"/>.</summary>
     public static IReadOnlyList<string> BuiltInSignalAliases { get; } =
@@ -142,8 +141,7 @@ public abstract class AggregateScreenBase<TState> : Screen<TState> where TState 
         ActiveTransition = normalizedTransition;
         LastRejection = null;
 
-        var navTable = NavigationTables.GetValue(GetType(), NavigationDispatchTable.Build);
-        if (navTable.Targets.Length == 0)
+        if (this is not INavigatedToJsonTarget navTarget)
         {
             if (_attached)
             {
@@ -153,7 +151,7 @@ public abstract class AggregateScreenBase<TState> : Screen<TState> where TState 
             return;
         }
 
-        await navTable.InvokeJsonAsync(this, signal.ArgsJson, signal.FromNeuron, normalizedTransition, signal.CorrelationId, cancellationToken, signal.Input)
+        await NavigationDispatcher.InvokeJsonAsync(navTarget, signal.ArgsJson, signal.FromNeuron, normalizedTransition, signal.CorrelationId, cancellationToken, signal.Input)
             .ConfigureAwait(true);
     }
 
@@ -200,13 +198,12 @@ public abstract class AggregateScreenBase<TState> : Screen<TState> where TState 
             return;
         }
 
-        var navTable = NavigationTables.GetValue(GetType(), NavigationDispatchTable.Build);
-        if (navTable.Targets.Length > 0)
+        if (this is INavigatedToJsonTarget jsonTarget)
         {
             var argsJson = arrival.Args is null
                 ? null
                 : RuntimeProtocol.SerializeToElement(arrival.Args, typeof(TArgs)).GetRawText();
-            await navTable.InvokeJsonAsync(this, argsJson, arrival.FromNeuron, normalizedTransition, arrival.CorrelationId, cancellationToken)
+            await NavigationDispatcher.InvokeJsonAsync(jsonTarget, argsJson, arrival.FromNeuron, normalizedTransition, arrival.CorrelationId, cancellationToken)
                 .ConfigureAwait(true);
         }
     }

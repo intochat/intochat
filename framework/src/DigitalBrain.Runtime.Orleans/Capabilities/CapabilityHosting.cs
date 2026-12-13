@@ -271,6 +271,7 @@ public static class CapabilityHosting
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Module classes are preserved at compile time by AotPreservationGenerator.")]
     private static IEnumerable<Type> SameNamespaceModules(Type portType)
     {
         var ns = portType.Namespace;

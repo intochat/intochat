@@ -119,7 +119,7 @@ public abstract record WorldAnswer
     /// <summary>An <see cref="Ok"/> of a JSON string.</summary>
     /// <param name="text">The string value.</param>
     /// <returns>The answer.</returns>
-    public static WorldAnswer Text(string text) => new Ok(JsonSerializer.SerializeToElement(text));
+    public static WorldAnswer Text(string text) => new Ok(DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(text, typeof(string)));
 
     /// <summary>A <see cref="Fail"/> with the <see cref="HttpRequestException"/> thrown for <paramref name="status"/>.</summary>
     /// <param name="status">The HTTP status code.</param>
@@ -151,6 +151,8 @@ internal class WorldProxy : DispatchProxy
     private TestOS _os = null!;
     private string _slot = "";
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "WorldProxy is a TestOS simulation helper used on JIT test hosts.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "WorldProxy is a TestOS simulation helper used on JIT test hosts.")]
     internal static TContract Create<TContract>(World world, TestOS os, string slot) where TContract : class
     {
         var proxy = Create<TContract, WorldProxy>();
@@ -161,6 +163,8 @@ internal class WorldProxy : DispatchProxy
         return proxy;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "WorldProxy is a TestOS simulation helper used on JIT test hosts.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "WorldProxy is a TestOS simulation helper used on JIT test hosts.")]
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         ArgumentNullException.ThrowIfNull(targetMethod);
@@ -189,17 +193,24 @@ internal class WorldProxy : DispatchProxy
 
     private static JsonElement EncodeArguments(ParameterInfo[] parameters, object?[]? args)
     {
-        var map = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        for (var i = 0; i < parameters.Length; i++)
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer))
         {
-            var param = parameters[i];
-            if (param.ParameterType == typeof(CancellationToken) || param.Name is null) { continue; }
-            var value = args is not null && i < args.Length ? args[i] : null;
-            var type = value?.GetType() ?? param.ParameterType;
-            map[param.Name] = JsonSerializer.SerializeToElement(value, type, RuntimeProtocol.OptionsFor(type));
+            writer.WriteStartObject();
+            for (var i = 0; i < parameters.Length; i++)
+            {
+                var param = parameters[i];
+                if (param.ParameterType == typeof(CancellationToken) || param.Name is null) { continue; }
+                var value = args is not null && i < args.Length ? args[i] : null;
+                var type = value?.GetType() ?? param.ParameterType;
+                writer.WritePropertyName(param.Name);
+                RuntimeProtocol.SerializeToElement(value, type).WriteTo(writer);
+            }
+
+            writer.WriteEndObject();
         }
 
-        return JsonSerializer.SerializeToElement(map);
+        return JsonElement.Parse(buffer.WrittenSpan);
     }
 
     private Task<TResult> AnswerAsync<TResult>(string operation, JsonElement arguments)
@@ -216,7 +227,7 @@ internal class WorldProxy : DispatchProxy
 
         return answer switch
         {
-            WorldAnswer.Ok ok => Task.FromResult(ok.Result.Deserialize<TResult>(RuntimeProtocol.OptionsFor(typeof(TResult)))!),
+            WorldAnswer.Ok ok => Task.FromResult((TResult)RuntimeProtocol.Deserialize(ok.Result, typeof(TResult))!),
             WorldAnswer.Fail fail => Task.FromException<TResult>(fail.Error),
             _ => Task.FromException<TResult>(new InvalidOperationException($"Unsupported world answer {answer.GetType().Name}.")),
         };

@@ -19,7 +19,6 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 [McpServerToolType]
 internal sealed class FlutterTools(INeuronProxies brain, McpCaller caller, ILogger<FlutterTools>? logger = null)
 {
-    private static readonly JsonSerializerOptions Json = KernelMcpJsonContext.Default.Options;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<FlutterTools>.Instance;
 
     private const string WidgetTreeName = "flutter_widget_tree";
@@ -44,7 +43,7 @@ internal sealed class FlutterTools(INeuronProxies brain, McpCaller caller, ILogg
         => McpToolResults.ExecuteAsync<FlutterTools>(async () =>
         {
             var tree = await Flutter(WidgetTreeName).WidgetTree(summaryOnly, cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Json(tree, Json);
+            return McpToolResults.Json(tree, KernelMcpJsonContext.Default.FlutterWidgetTree);
         }, _logger);
 
     [McpServerTool(Name = RuntimeErrorsName), Description("Read runtime errors reported by the running Flutter app.")]
@@ -52,7 +51,7 @@ internal sealed class FlutterTools(INeuronProxies brain, McpCaller caller, ILogg
         => McpToolResults.ExecuteAsync<FlutterTools>(async () =>
         {
             var errors = await Flutter(RuntimeErrorsName).RuntimeErrors(cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Json(errors, Json);
+            return McpToolResults.Json(errors, KernelMcpJsonContext.Default.FlutterRuntimeErrors);
         }, _logger);
 
     [McpServerTool(Name = HotReloadName), Description("Hot reload the running Flutter app so the next widget-tree read sees the edit.")]
@@ -60,6 +59,6 @@ internal sealed class FlutterTools(INeuronProxies brain, McpCaller caller, ILogg
         => McpToolResults.ExecuteAsync<FlutterTools>(async () =>
         {
             var result = await Flutter(HotReloadName).HotReload(cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Json(result, Json);
+            return McpToolResults.Json(result, KernelMcpJsonContext.Default.FlutterReloadResult);
         }, _logger);
 }

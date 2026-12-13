@@ -336,6 +336,10 @@ public sealed class TestOS : IAsyncDisposable, IBrainObserver
     /// Registers the concrete <c>[Neuron("type")]</c> classes of <paramref name="assembly"/> owned by <paramref name="selectedModules"/>
     /// (matching <c>NeuronTypeRegistry</c> disjoint-namespace module scoping when an assembly hosts multiple modules).
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "TestOS assembly registration runs over AotPreservationGenerator-rooted assemblies or JIT simulation.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "TestOS state records and neuron classes are preserved by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2071", Justification = "TestOS state records and UnitNeuron<T> are preserved by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic UnitNeuron<T> instantiation is used in JIT simulation.")]
     public TestOS Register(Assembly assembly, IEnumerable<Type> selectedModules)
     {
         ArgumentNullException.ThrowIfNull(assembly);
@@ -679,6 +683,8 @@ public sealed class TestOS : IAsyncDisposable, IBrainObserver
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2076", Justification = "UnitNeuron<T> state records are preserved in TestOS.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic UnitNeuron<T> instantiation is used in JIT simulation.")]
     internal TestNeuronHost Host(NeuronId id)
     {
         if (_hosts.TryGetValue(id, out var host)) { return host; }
@@ -702,6 +708,8 @@ public sealed class TestOS : IAsyncDisposable, IBrainObserver
     }
 
     // Hosts alias as the unit neuron of record from now on.
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2071", Justification = "UnitNeuron<T> state records are preserved in TestOS.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic UnitNeuron<T> instantiation is used in JIT simulation.")]
     internal void ReplaceStateType(string alias, Type record) => _types[alias] = typeof(UnitNeuron<>).MakeGenericType(record);
 
     // Ends and forgets every host of alias in brain, so the next call constructs the class registered then; state and synapses survive.
@@ -805,6 +813,7 @@ public sealed class TestOS : IAsyncDisposable, IBrainObserver
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Module classes are preserved by AotPreservationGenerator.")]
     private static ActionDescriptor[] LoadModuleActions(Assembly assembly)
     {
         var actions = new List<ActionDescriptor>();
@@ -821,6 +830,7 @@ public sealed class TestOS : IAsyncDisposable, IBrainObserver
 
     private static bool IsCacheable(Assembly assembly) => !assembly.IsDynamic && !assembly.IsCollectible;
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "TestOS assembly types are preserved by AotPreservationGenerator.")]
     private static IEnumerable<Type> Loadable(Assembly assembly)
     {
         try { return assembly.GetTypes(); }

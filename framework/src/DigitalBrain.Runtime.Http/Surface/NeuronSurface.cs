@@ -24,7 +24,6 @@ public sealed record NeuronInstance(string Contract, string Key, DateTimeOffset 
 /// </summary>
 public sealed class NeuronSurface
 {
-    private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
     private static readonly MethodInfo GetNeuron = typeof(INeuronProxies).GetMethod(nameof(INeuronProxies.Get), [typeof(NeuronId)])!;
 
     private readonly INeuronProxies? _proxies;
@@ -217,7 +216,7 @@ public sealed class NeuronSurface
             return null;
         }
 
-        return JsonSerializer.SerializeToElement(result, call.Method.ReturnType.GetGenericArguments()[0], Json);
+        return RuntimeProtocol.SerializeToElement(result, call.Method.ReturnType.GetGenericArguments()[0]);
     }
 
     /// <summary>Resolves the typed neuron proxy reference for <paramref name="contract"/> and <paramref name="key"/>.</summary>
@@ -352,6 +351,8 @@ public sealed class NeuronSurface
         return (entry, LoadedContracts.Find(entry.Name, _assemblies));
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "INeuronProxies.Get<T> delegates to NeuronProxy.Create, whose compile-time factories are registered by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Under Native AOT, non-generic proxy lookup or pre-generated contract proxies resolve without DispatchProxy.")]
     private object Neuron(BrainType entry, Type contract, string key)
     {
         if (_proxies is null)

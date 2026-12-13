@@ -219,7 +219,18 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
     }
 
     internal static JsonElement OutcomeEnvelope(string kind, string message)
-        => JsonSerializer.SerializeToElement(new { _digitalBrainOutcome = kind, message });
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>(128);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("_digitalBrainOutcome", kind);
+            writer.WriteString("message", message);
+            writer.WriteEndObject();
+        }
+
+        return JsonElement.Parse(buffer.WrittenSpan);
+    }
 
     public Task<JsonElement?> InvokeInterleaved(RuntimeInvocation call, CancellationToken cancellationToken = default)
     {

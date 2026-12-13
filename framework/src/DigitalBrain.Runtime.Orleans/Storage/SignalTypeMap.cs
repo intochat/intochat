@@ -118,6 +118,7 @@ internal sealed class SignalTypeMap
         byType[type] = alias;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "[Signal] records are preserved at compile time by AotPreservationGenerator.")]
     private static IEnumerable<Type> Loadable(Assembly assembly)
     {
         try { return assembly.GetTypes(); }

@@ -93,6 +93,7 @@ public sealed class KernelInvocationSink(
 
     internal static string? HostTypeOfLoaded(string type) => HostTypeOf(type);
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "[Neuron] classes are preserved by AotPreservationGenerator across all Kernel and module assemblies.")]
     private static string? HostTypeOf(string type) => HostTypes.GetOrAdd(type, static name =>
     {
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(static a => !a.IsDynamic))

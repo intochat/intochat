@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using DigitalBrain;
 using DigitalBrain.Brains;
@@ -34,6 +35,10 @@ public sealed class CompiledTypes
     public CompiledTypes(IEnumerable<Assembly> assemblies, IEnumerable<Assembly>? screenAssemblies = null)
         : this(assemblies, screenAssemblies ?? [], assembly => assembly.GetName().Name!, [], []) { }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Neuron contracts, screens, and signals are preserved by AotPreservationGenerator and module registrations.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contracts, screens, and signals are preserved by AotPreservationGenerator and module registrations.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Neuron contracts, screens, and signals are preserved by AotPreservationGenerator and module registrations.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "ScreenAttribute.Title is preserved on IntoChat.OS.UI.ScreenAttribute.")]
     private CompiledTypes(
         IEnumerable<Assembly> assemblies,
         IEnumerable<Assembly> screenAssemblies,
@@ -144,6 +149,7 @@ public sealed class CompiledTypes
         => !type.IsAbstract && typeof(DigitalBrain.Signal).IsAssignableFrom(type) && type != typeof(DigitalBrain.Signal)
             && type.IsDefined(typeof(DigitalBrain.SignalAttribute), inherit: false);
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces are preserved by AotPreservationGenerator.")]
     private static string[] MethodsOf(Type contract)
         => [.. new[] { contract }.Concat(contract.GetInterfaces())
             .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
@@ -151,6 +157,7 @@ public sealed class CompiledTypes
             .Select(method => method + (method.GetCustomAttribute<DescriptionAttribute>() is { } description ? " — " + description.Description : ""))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces are preserved by AotPreservationGenerator.")]
     private static BrainType Neuron(Type contract, string alias, string provider)
     {
         var name = contract.Name.StartsWith('I') ? contract.Name[1..] : contract.Name;
@@ -167,6 +174,7 @@ public sealed class CompiledTypes
         return new(alias, alias, TypeKind.Neuron, provider, description, MethodsOf(typeof(IScreen)), [typeof(IScreen).FullName!]);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "ScreenAttribute.Title is preserved on IntoChat.OS.UI.ScreenAttribute.")]
     private static string? ScreenTitleOf(Type screenClass)
     {
         foreach (var attribute in screenClass.GetCustomAttributes(inherit: false))
@@ -182,6 +190,7 @@ public sealed class CompiledTypes
         return null;
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Signal record properties are preserved by AotPreservationGenerator and RuntimeJsonContext.")]
     private static BrainType Signal(Type signal, string provider)
         => new(signal.FullName!, NeuronAliases.Of(signal) ?? signal.GetCustomAttribute<DigitalBrain.SignalAttribute>(inherit: false)?.Alias ?? signal.FullName!, TypeKind.Signal, provider,
             signal.GetCustomAttribute<DescriptionAttribute>()?.Description ?? signal.Name,

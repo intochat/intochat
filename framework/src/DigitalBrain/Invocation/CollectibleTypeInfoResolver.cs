@@ -13,6 +13,10 @@ namespace DigitalBrain.Invocation;
 /// <param name="inner">The runtime resolver chain.</param>
 internal sealed class CollectibleTypeInfoResolver(IJsonTypeInfoResolver inner) : IJsonTypeInfoResolver
 {
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Used only for collectible AssemblyLoadContexts on JIT runtimes.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "Used only for collectible AssemblyLoadContexts on JIT runtimes.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Used only for collectible AssemblyLoadContexts on JIT runtimes.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Used only for collectible AssemblyLoadContexts on JIT runtimes.")]
     public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(type);

@@ -30,7 +30,6 @@ public static class JournalTailEndpoints
     public static readonly TimeSpan Window = TimeSpan.FromMilliseconds(100);
 
     private const int MaxBatch = SignalPage.MaxLimit;
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>Maps the tail route.</summary>
     /// <param name="endpoints">The route builder.</param>
@@ -78,7 +77,7 @@ public static class JournalTailEndpoints
                     Drain(reader, batch);
                 }
 
-                yield return new SseItem<string>(JsonSerializer.Serialize(new TailBatch(batch), Json), EventType);
+                yield return new SseItem<string>(JsonSerializer.Serialize(new TailBatch(batch), ProblemJson.Default.TailBatch), EventType);
             }
         }
         finally
@@ -117,7 +116,7 @@ public static class JournalTailEndpoints
     private static readonly Action<ILogger, Exception?> LogTailFailed =
         LoggerMessage.Define(LogLevel.Warning, new EventId(2, "JournalTailFailed"), "The brain journal tail failed; the stream ends.");
 
-    private sealed record TailBatch(IReadOnlyList<TailedSignal> Signals);
+    internal sealed record TailBatch(IReadOnlyList<TailedSignal> Signals);
 
-    private sealed record TailedSignal(long Seq, string Publisher, string Alias, string? TraceId, string? CausationId, DateTimeOffset At);
+    internal sealed record TailedSignal(long Seq, string Publisher, string Alias, string? TraceId, string? CausationId, DateTimeOffset At);
 }

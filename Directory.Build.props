@@ -22,6 +22,7 @@
          runs prebuilt test modules from that tree. -->
     <UseArtifactsOutput>true</UseArtifactsOutput>
     <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+    <DigitalBrainAot Condition="'$(DigitalBrainAot)' == '' And ('$(IntoChatOSAot)' == 'true' Or '$(PublishAot)' == 'true')">true</DigitalBrainAot>
   </PropertyGroup>
   <!-- GitHub Actions sets CI=true. Keep solution builds portable (no -r on .slnx). -->
   <PropertyGroup Condition="'$(CI)' == 'true'">
@@ -71,8 +72,8 @@
     </AssemblyAttribute>
   </ItemGroup>
 
-  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And !$(MSBuildProjectName.Contains('.Tests')) And '$(MSBuildProjectName)' != 'IntoChat.OS.Desktop' And '$(MSBuildProjectName)' != 'DigitalBrain'">
-    <ProjectReference Include="$(MSBuildThisFileDirectory)framework/src/DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And !$(MSBuildProjectName.Contains('.Tests')) And '$(MSBuildProjectName)' != 'IntoChat.OS.Desktop' And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.OS.Modules.AI.Generators'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)framework/src/DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" IsAspireProjectResource="false" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
   </ItemGroup>
 
   <!-- Every test project in the repo, replacing the boilerplate that used to be copied into each

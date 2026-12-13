@@ -1,10 +1,11 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Schema;
 
 namespace DigitalBrain.Contracts;
 
@@ -19,46 +20,13 @@ public sealed record ToolSchema(
     string? KeyPattern,
     bool ReadOnly);
 
-/// <summary>Registry and <see cref="JsonSchemaExporter"/>-backed builder of <see cref="ToolSchema"/> entries for neuron contracts.</summary>
+/// <summary>Registry and AOT-safe builder of <see cref="ToolSchema"/> entries for neuron contracts.</summary>
 public static class ToolSchemas
 {
     private const int MaxToolNameLength = 64;
     private static readonly char[] AliasSeparators = ['.', '-'];
     private static readonly ConcurrentDictionary<string, ToolSchema[]> ByContract = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<Type, IReadOnlyList<ToolSchema>> Cache = new();
-    private static readonly JsonSchemaExporterOptions ExporterOptions = new()
-    {
-        TreatNullObliviousAsNonNullable = true,
-        TransformSchemaNode = static (context, schema) =>
-        {
-            if (schema is JsonObject obj)
-            {
-                var description = context.PropertyInfo?.AttributeProvider?
-                    .GetCustomAttributes(typeof(DescriptionAttribute), inherit: true)
-                    .OfType<DescriptionAttribute>()
-                    .FirstOrDefault()?.Description;
-                if (!string.IsNullOrWhiteSpace(description))
-                {
-                    obj["description"] = description;
-                }
-
-                // Exclude private [JsonInclude] legacy shims (e.g. Command.Owner) from tool schemas.
-                if (context.PropertyInfo is null
-                    && obj["properties"] is JsonObject props)
-                {
-                    foreach (var jsonProp in context.TypeInfo.Properties)
-                    {
-                        if (jsonProp.AttributeProvider is PropertyInfo pi && pi.GetMethod?.IsPublic != true)
-                        {
-                            props.Remove(jsonProp.Name);
-                        }
-                    }
-                }
-            }
-
-            return schema;
-        },
-    };
 
     /// <summary>Registers tool schemas for their contracts.</summary>
     public static void Register(ToolSchema[] schemas)
@@ -72,7 +40,7 @@ public static class ToolSchemas
         }
     }
 
-    /// <summary>Returns the tool schemas for <paramref name="contract"/>, building them via <see cref="JsonSchemaExporter"/> on first access.</summary>
+    /// <summary>Returns the tool schemas for <paramref name="contract"/>, building them on first access.</summary>
     public static IReadOnlyList<ToolSchema> Of(Type contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -138,6 +106,8 @@ public static class ToolSchemas
         return schemas;
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract interfaces and methods are preserved at compile time by AotPreservationGenerator.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Contract interfaces and methods are preserved at compile time by AotPreservationGenerator.")]
     private static List<MethodInfo> CollectEligibleMethods(Type contract)
     {
         var result = new List<MethodInfo>();
@@ -190,7 +160,7 @@ public static class ToolSchemas
                 ["type"] = "string",
                 ["description"] = keyDesc,
             };
-            required.Add("key");
+            required.Add((JsonNode)JsonValue.Create("key")!);
         }
 
         var requiredNames = new HashSet<string>(StringComparer.Ordinal);
@@ -225,7 +195,7 @@ public static class ToolSchemas
 
         foreach (var name in requiredNames)
         {
-            required.Add(name);
+            required.Add((JsonNode)JsonValue.Create(name)!);
         }
 
         var root = new JsonObject
@@ -239,29 +209,226 @@ public static class ToolSchemas
             root["required"] = required;
         }
 
-        return root.ToJsonString(JsonSerializerOptions.Web);
+        return SerializeNodeUtf8(root);
     }
 
-    private static JsonNode ExportParameterSchema(ParameterInfo param)
+    private static string SerializeNodeUtf8(JsonNode node)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            node.WriteTo(writer);
+        }
+
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private static JsonObject ExportParameterSchema(ParameterInfo param)
     {
         var underlying = Nullable.GetUnderlyingType(param.ParameterType) ?? param.ParameterType;
-        var node = JsonSerializerOptions.Web.GetJsonSchemaAsNode(underlying, ExporterOptions);
+        var obj = BuildTypeSchema(underlying, depth: 0);
 
-        if (node is JsonObject obj)
+        var description = param.GetCustomAttribute<DescriptionAttribute>(inherit: false)?.Description;
+        if (!string.IsNullOrWhiteSpace(description))
         {
-            var description = param.GetCustomAttribute<DescriptionAttribute>(inherit: false)?.Description;
-            if (!string.IsNullOrWhiteSpace(description))
+            obj["description"] = description;
+        }
+
+        if (param.HasDefaultValue && param.DefaultValue is not null && TryCreateDefaultNode(param.DefaultValue, underlying) is { } defaultNode)
+        {
+            obj["default"] = defaultNode;
+        }
+
+        return obj;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract parameter types and public properties are preserved at compile time by AotPreservationGenerator.")]
+    private static JsonObject BuildTypeSchema(Type rawType, int depth)
+    {
+        var type = Nullable.GetUnderlyingType(rawType) ?? rawType;
+        if (depth > 6 || type == typeof(JsonElement) || type == typeof(JsonDocument) || typeof(JsonNode).IsAssignableFrom(type) || type == typeof(object))
+        {
+            return new JsonObject();
+        }
+
+        if (type == typeof(string) || type == typeof(char) || type == typeof(Guid) || type == typeof(Uri)
+            || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly) || type == typeof(TimeOnly) || type == typeof(TimeSpan))
+        {
+            return new JsonObject { ["type"] = "string" };
+        }
+
+        if (type == typeof(bool))
+        {
+            return new JsonObject { ["type"] = "boolean" };
+        }
+
+        if (type == typeof(byte) || type == typeof(sbyte) || type == typeof(short) || type == typeof(ushort)
+            || type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong))
+        {
+            return new JsonObject { ["type"] = "integer" };
+        }
+
+        if (type == typeof(float) || type == typeof(double) || type == typeof(decimal))
+        {
+            return new JsonObject { ["type"] = "number" };
+        }
+
+        if (type.IsEnum)
+        {
+            var values = new JsonArray();
+            foreach (var name in Enum.GetNames(type))
             {
-                obj["description"] = description;
+                values.Add((JsonNode)JsonValue.Create(name)!);
             }
 
-            if (param.HasDefaultValue && param.DefaultValue is not null)
+            return new JsonObject
             {
-                obj["default"] = JsonSerializer.SerializeToNode(param.DefaultValue, underlying, JsonSerializerOptions.Web);
+                ["type"] = "string",
+                ["enum"] = values,
+            };
+        }
+
+        if (type == typeof(byte[]))
+        {
+            return new JsonObject { ["type"] = "string" };
+        }
+
+        if (TryGetDictionaryValueType(type, out var dictValType))
+        {
+            return new JsonObject
+            {
+                ["type"] = "object",
+                ["additionalProperties"] = BuildTypeSchema(dictValType, depth + 1),
+            };
+        }
+
+        if (TryGetEnumerableElementType(type, out var elemType))
+        {
+            return new JsonObject
+            {
+                ["type"] = "array",
+                ["items"] = BuildTypeSchema(elemType, depth + 1),
+            };
+        }
+
+        var props = new JsonObject();
+        var req = new JsonArray();
+        var typeDesc = type.GetCustomAttribute<DescriptionAttribute>(inherit: true)?.Description;
+        var nullability = new NullabilityInfoContext();
+        foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var jsonIgnore = prop.GetCustomAttribute<System.Text.Json.Serialization.JsonIgnoreAttribute>(inherit: true);
+            if (prop.GetIndexParameters().Length > 0
+                || prop.GetMethod?.IsPublic != true
+                || (jsonIgnore is not null && jsonIgnore.Condition == System.Text.Json.Serialization.JsonIgnoreCondition.Always))
+            {
+                continue;
+            }
+
+            var jsonName = prop.GetCustomAttribute<System.Text.Json.Serialization.JsonPropertyNameAttribute>(inherit: true)?.Name
+                ?? JsonNamingPolicy.CamelCase.ConvertName(prop.Name);
+            var propSchema = BuildTypeSchema(prop.PropertyType, depth + 1);
+            var propDesc = prop.GetCustomAttribute<DescriptionAttribute>(inherit: true)?.Description;
+            if (!string.IsNullOrWhiteSpace(propDesc))
+            {
+                propSchema["description"] = propDesc;
+            }
+
+            props[jsonName] = propSchema;
+
+            var isNullable = Nullable.GetUnderlyingType(prop.PropertyType) is not null
+                || (!prop.PropertyType.IsValueType && nullability.Create(prop).ReadState == NullabilityState.Nullable);
+            if (!isNullable)
+            {
+                req.Add((JsonNode)JsonValue.Create(jsonName)!);
             }
         }
 
-        return node;
+        var result = new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = props,
+        };
+        if (!string.IsNullOrWhiteSpace(typeDesc))
+        {
+            result["description"] = typeDesc;
+        }
+
+        if (req.Count > 0)
+        {
+            result["required"] = req;
+        }
+
+        return result;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Collection and dictionary interfaces on contract parameter types are preserved by AotPreservationGenerator.")]
+    private static bool TryGetDictionaryValueType(Type type, [NotNullWhen(true)] out Type? valueType)
+    {
+        foreach (var face in new[] { type }.Concat(type.GetInterfaces()))
+        {
+            if (face.IsGenericType)
+            {
+                var def = face.GetGenericTypeDefinition();
+                if ((def == typeof(IDictionary<,>) || def == typeof(IReadOnlyDictionary<,>))
+                    && face.GetGenericArguments()[0] == typeof(string))
+                {
+                    valueType = face.GetGenericArguments()[1];
+                    return true;
+                }
+            }
+        }
+
+        valueType = null;
+        return false;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Collection interfaces on contract parameter types are preserved by AotPreservationGenerator.")]
+    private static bool TryGetEnumerableElementType(Type type, [NotNullWhen(true)] out Type? elementType)
+    {
+        if (type.IsArray)
+        {
+            elementType = type.GetElementType()!;
+            return true;
+        }
+
+        foreach (var face in new[] { type }.Concat(type.GetInterfaces()))
+        {
+            if (face.IsGenericType && face.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+            {
+                elementType = face.GetGenericArguments()[0];
+                return true;
+            }
+        }
+
+        elementType = null;
+        return false;
+    }
+
+    private static JsonValue? TryCreateDefaultNode(object value, Type underlying)
+    {
+        if (underlying.IsEnum)
+        {
+            return JsonValue.Create(value.ToString());
+        }
+
+        return value switch
+        {
+            string s => JsonValue.Create(s),
+            bool b => JsonValue.Create(b),
+            int i => JsonValue.Create(i),
+            long l => JsonValue.Create(l),
+            short sh => JsonValue.Create(sh),
+            byte by => JsonValue.Create(by),
+            uint ui => JsonValue.Create(ui),
+            ulong ul => JsonValue.Create(ul),
+            ushort us => JsonValue.Create(us),
+            sbyte sb => JsonValue.Create(sb),
+            double d => JsonValue.Create(d),
+            float f => JsonValue.Create(f),
+            decimal m => JsonValue.Create(m),
+            _ => JsonValue.Create(Convert.ToString(value, CultureInfo.InvariantCulture)),
+        };
     }
 
     private static bool IsOptionalOrNullable(ParameterInfo param)
@@ -279,6 +446,7 @@ public static class ToolSchemas
         return false;
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract interfaces and constant fields are preserved at compile time by AotPreservationGenerator.")]
     private static string? FindStringConstant(Type contract, string name)
         => new[] { contract }.Concat(contract.GetInterfaces())
             .Select(t => t.GetField(name, BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy))

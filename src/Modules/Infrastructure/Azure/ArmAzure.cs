@@ -501,8 +501,8 @@ public sealed class ArmAzure : IAzureArm
         data.Identity.UserAssignedIdentities[identity.Id] = new UserAssignedIdentity();
         Apply(spec, data.Tags);
         // ARM adds read-only/default fields. Requested arrays must match exactly, including removals.
-        using var desiredJson = JsonDocument.Parse(ModelReaderWriter.Write(data).ToString());
-        using var existingJson = existing.HasValue ? JsonDocument.Parse(ModelReaderWriter.Write(existing.Value!.Data).ToString()) : null;
+        using var desiredJson = JsonDocument.Parse(ModelReaderWriter.Write(data, ModelReaderWriterOptions.Json, AzureResourceManagerAppContainersContext.Default).ToString());
+        using var existingJson = existing.HasValue ? JsonDocument.Parse(ModelReaderWriter.Write(existing.Value!.Data, ModelReaderWriterOptions.Json, AzureResourceManagerAppContainersContext.Default).ToString()) : null;
         // A silo app that an earlier run stopped and left (an update that failed before this change) gets a revision back
         // even when nothing else changes.
         var single = existing.HasValue && spec.StopBeforeUpdate ? new ArmRevisions(existing.Value!) : null;

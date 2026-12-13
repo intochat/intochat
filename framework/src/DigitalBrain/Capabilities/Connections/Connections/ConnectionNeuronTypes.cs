@@ -91,6 +91,7 @@ public sealed class ConnectionNeuronTypes
         return best;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Module neuron types are preserved at compile time by AotPreservationGenerator.")]
     private static IEnumerable<Type> Loadable(Assembly assembly)
     {
         try { return assembly.GetTypes(); }

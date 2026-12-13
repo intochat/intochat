@@ -60,7 +60,7 @@ public static class McpHosting
             .WithTools<McpCaller>(mcpSerializerOptions);
 
         // Confirmations ask a person in person, so they only compose on the local-dev loopback edge.
-        if (configuration?.GetValue<bool>(EdgeOptions.SectionName + ":TrustLoopbackAgents") == true)
+        if (bool.TryParse(configuration?[EdgeOptions.SectionName + ":TrustLoopbackAgents"], out var trustLoopback) && trustLoopback)
         {
             server.WithTools<Tools.ConfirmationTools>(mcpSerializerOptions);
         }

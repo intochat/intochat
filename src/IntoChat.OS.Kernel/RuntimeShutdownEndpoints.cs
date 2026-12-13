@@ -37,12 +37,10 @@ public static class RuntimeShutdownEndpoints
                 return Results.Unauthorized();
             }
 
-            return Results.Ok(new
-            {
-                status = "running",
-                pid = Environment.ProcessId,
-                uptimeMs = Environment.TickCount64,
-            });
+            return Results.Ok(new RuntimeStatusPayload(
+                Status: "running",
+                Pid: Environment.ProcessId,
+                UptimeMs: Environment.TickCount64));
         });
 
         group.MapPost("/shutdown", (
@@ -65,11 +63,9 @@ public static class RuntimeShutdownEndpoints
             logger.LogInformation("Graceful kernel shutdown requested via authenticated loopback presence proof (PID {Pid}).", Environment.ProcessId);
             lifetime.StopApplication();
 
-            return Results.Ok(new
-            {
-                stopping = true,
-                pid = Environment.ProcessId,
-            });
+            return Results.Ok(new RuntimeShutdownPayload(
+                Stopping: true,
+                Pid: Environment.ProcessId));
         });
     }
 
@@ -128,4 +124,8 @@ public static class RuntimeShutdownEndpoints
 
         return null;
     }
+
+    public sealed record RuntimeStatusPayload(string Status, int Pid, long UptimeMs);
+
+    public sealed record RuntimeShutdownPayload(bool Stopping, int Pid);
 }

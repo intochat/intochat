@@ -114,12 +114,12 @@ internal sealed class SalesforceMcpProvider(Uri? endpoint, IEgress? egress = nul
     {
         if (content.ValueKind != JsonValueKind.Object)
         {
-            content = JsonSerializer.SerializeToElement(new { data = content });
+            content = JsonSerializer.SerializeToElement(new IntoChat.OS.Modules.Plugins.SalesforceUntrustedDataWire(content), IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.SalesforceUntrustedDataWire);
         }
         var result = JsonNode.Parse(content.GetRawText())!.AsObject();
         // Screened at the provider boundary before the assistant sees the payload.
         result["untrustedData"] = true;
-        return JsonSerializer.SerializeToElement(result);
+        return JsonSerializer.SerializeToElement(result, IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.JsonObject);
     }
 
     private static JsonElement ReadContent(JsonElement envelope, bool allowText = false)
@@ -135,7 +135,7 @@ internal sealed class SalesforceMcpProvider(Uri? endpoint, IEgress? egress = nul
                 .Select(static block => block.GetProperty("text").GetString()));
             try { using var document = JsonDocument.Parse(text); return document.RootElement.Clone(); }
             catch (JsonException) when (allowText && !string.IsNullOrWhiteSpace(text))
-            { return JsonSerializer.SerializeToElement(new { text }); }
+            { return JsonSerializer.SerializeToElement(new IntoChat.OS.Modules.Plugins.SalesforceTextWire(text), IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.SalesforceTextWire); }
         }
         throw new SalesforceUnavailableException("Salesforce MCP returned an invalid response shape.");
     }

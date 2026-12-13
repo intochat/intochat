@@ -1,6 +1,15 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace IntoChat.OS.Host.Boot;
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(KernelSourceManifest))]
+[JsonSerializable(typeof(KernelTarballPin))]
+[JsonSerializable(typeof(FirmwareTarballPin))]
+[JsonSerializable(typeof(NvidiaOpenPin))]
+[JsonSerializable(typeof(NvidiaModuleSigningPolicy))]
+internal sealed partial class KernelConfigManifestJsonContext : JsonSerializerContext;
 
 public sealed record KernelConfigViolation(string Symbol, string Expected, string? Actual, string Reason);
 
@@ -35,12 +44,6 @@ public sealed record NvidiaModuleSigningPolicy(
 /// </summary>
 public static class KernelConfigPolicyValidator
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-    };
-
     private static readonly (string Symbol, string Reason)[] RequiredBuiltInSymbols =
     [
         ("CONFIG_SECURITY_LOCKDOWN_LSM", "Kernel Lockdown LSM must be compiled in."),
@@ -113,7 +116,7 @@ public static class KernelConfigPolicyValidator
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(manifestJson);
 
-        var manifest = JsonSerializer.Deserialize<KernelSourceManifest>(manifestJson, JsonOptions)
+        var manifest = JsonSerializer.Deserialize(manifestJson, KernelConfigManifestJsonContext.Default.KernelSourceManifest)
             ?? throw new InvalidOperationException("Failed to deserialize nvidia-open.manifest.json.");
 
         var violations = new List<KernelConfigViolation>();

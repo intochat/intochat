@@ -2,6 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Description>Infrastructure connectors and OS drivers: Azure, ClickHouse, PostgreSQL, LocalDisk storage, Time, Notifications, and Windows edge.</Description>
+    <IsAotCompatible>true</IsAotCompatible>
     <!-- Compile-time minimal-API binding: removes the RequestDelegateFactory IL2026/IL3050 per route. -->
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <NoWarn>$(NoWarn);DB0033;CA1812</NoWarn>

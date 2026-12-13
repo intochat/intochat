@@ -10,6 +10,8 @@ internal static class CompiledApps
 {
     internal readonly record struct Compiled(string Owner, AppBundle Bundle, FeatureOrigin.ModuleSource Origin, Type AppType);
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Compiled app screen classes and Bundle properties are preserved by AotPreservationGenerator on all OS module assemblies.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Compiled app screen classes and Bundle properties are preserved by AotPreservationGenerator on all OS module assemblies.")]
     internal static IEnumerable<Compiled> Of(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);

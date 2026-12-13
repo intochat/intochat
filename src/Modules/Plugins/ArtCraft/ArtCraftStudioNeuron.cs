@@ -122,8 +122,8 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
         else if (protocol.OpenTool is not null)
         {
             var openPayload = protocol.OpenUsesPathsArray
-                ? JsonSerializer.Serialize(new { paths = new[] { containerInput } })
-                : JsonSerializer.Serialize(new { path = containerInput });
+                ? JsonSerializer.Serialize(new IntoChat.OS.Modules.Plugins.ArtCraftPathsOpenWire([containerInput]), IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.ArtCraftPathsOpenWire)
+                : JsonSerializer.Serialize(new IntoChat.OS.Modules.Plugins.ArtCraftPathWire(containerInput), IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.ArtCraftPathWire);
             var openResult = await RunWithReconnectAsync(session.App, protocol.OpenTool, openPayload, ct);
             if (openResult.IsError)
             {
@@ -133,7 +133,7 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
         }
 
         var normalizedParams = string.IsNullOrWhiteSpace(paramsJson) ? "{}" : paramsJson;
-        var cmdArgs = $"{{\"{protocol.RunCommandField}\":{JsonSerializer.Serialize(commandId)},\"params\":{normalizedParams}}}";
+        var cmdArgs = $"{{\"{protocol.RunCommandField}\":{JsonSerializer.Serialize(commandId, IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.String)},\"params\":{normalizedParams}}}";
         var cmdResult = await RunWithReconnectAsync(session.App, protocol.RunTool, cmdArgs, ct);
         if (cmdResult.IsError)
         {
@@ -161,19 +161,11 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
                 outputFormat = descriptor.OutputFormat;
             }
 
-            string saveArgs;
-            if (string.Equals(session.App, "pdfcraft", StringComparison.Ordinal))
-            {
-                saveArgs = JsonSerializer.Serialize(new { doc = openedDocId ?? 1, path = containerOutput });
-            }
-            else if (protocol.SaveUsesFormat)
-            {
-                saveArgs = JsonSerializer.Serialize(new { path = containerOutput, format = outputFormat });
-            }
-            else
-            {
-                saveArgs = JsonSerializer.Serialize(new { path = containerOutput });
-            }
+            var saveArgs = string.Equals(session.App, "pdfcraft", StringComparison.Ordinal)
+                ? JsonSerializer.Serialize(new IntoChat.OS.Modules.Plugins.ArtCraftPdfSaveWire(openedDocId ?? 1, containerOutput), IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.ArtCraftPdfSaveWire)
+                : protocol.SaveUsesFormat
+                    ? JsonSerializer.Serialize(new IntoChat.OS.Modules.Plugins.ArtCraftFormatSaveWire(containerOutput, outputFormat), IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.ArtCraftFormatSaveWire)
+                    : JsonSerializer.Serialize(new IntoChat.OS.Modules.Plugins.ArtCraftPathWire(containerOutput), IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.ArtCraftPathWire);
 
             var saveResult = await RunWithReconnectAsync(session.App, protocol.SaveTool, saveArgs, ct);
             if (saveResult.IsError)

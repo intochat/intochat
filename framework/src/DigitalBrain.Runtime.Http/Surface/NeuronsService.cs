@@ -23,18 +23,20 @@ public static class NeuronsService
         group.MapPost("/call", Call);
     }
 
-    private static async Task<IResult> Call(HttpContext http, string brainId, NeuronCallRequest request, NeuronSurface surface, ILogger<NeuronSurface> logger)
+    private static async Task<IResult> Call(HttpContext http, string brainId, NeuronSurface surface, ILogger<NeuronSurface> logger)
     {
+        var (request, failure) = await HttpProblems.ReadAsync(http.Request, ProblemJson.Default.NeuronCallRequest, maxBodyBytes: 1024 * 1024).ConfigureAwait(false);
+        if (failure is not null) { return failure; }
         ArgumentNullException.ThrowIfNull(request);
         try
         {
-            var args = request.Arguments is null ? "[]" : JsonSerializer.Serialize(request.Arguments);
+            var args = request.Arguments is null ? "[]" : JsonSerializer.Serialize(request.Arguments, ProblemJson.Default.JsonElementArray);
             var result = await surface.Call(brainId, request.Contract, request.Key, request.Method, args, http.RequestAborted);
-            return result is { } json ? Results.Json(json) : Results.NoContent();
+            return result is { } json ? Results.Json(json, ProblemJson.Default.JsonElement) : Results.NoContent();
         }
         catch (ArgumentException error)
         {
-            return Results.BadRequest(new { error = error.Message });
+            return Results.Json(new ErrorBody(error.Message), ProblemJson.Default.ErrorBody, statusCode: StatusCodes.Status400BadRequest);
         }
         catch (UnauthorizedAccessException)
         {
@@ -42,7 +44,7 @@ public static class NeuronsService
         }
         catch (KeyNotFoundException error)
         {
-            return Results.NotFound(new { error = error.Message });
+            return Results.Json(new ErrorBody(error.Message), ProblemJson.Default.ErrorBody, statusCode: StatusCodes.Status404NotFound);
         }
         catch (Exception error)
         {

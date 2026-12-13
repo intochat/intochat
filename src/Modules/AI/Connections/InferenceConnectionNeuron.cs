@@ -185,7 +185,7 @@ internal sealed class InferenceConnectionNeuron : ConnectionNeuron<InferenceConn
             .Select(static fc => new InferenceChatToolCall(
                 fc.CallId,
                 fc.Name,
-                fc.Arguments is null ? "{}" : JsonSerializer.Serialize(fc.Arguments)))
+                fc.Arguments is null ? "{}" : AiToolArgumentsJson.SerializeObjectMap(fc.Arguments)))
             .ToArray();
 
         return new InferenceChatReply(
@@ -224,7 +224,7 @@ internal sealed class InferenceConnectionNeuron : ConnectionNeuron<InferenceConn
                 .Select(static fc => new InferenceChatToolCall(
                     fc.CallId,
                     fc.Name,
-                    fc.Arguments is null ? "{}" : JsonSerializer.Serialize(fc.Arguments)))
+                    fc.Arguments is null ? "{}" : AiToolArgumentsJson.SerializeObjectMap(fc.Arguments)))
                 .ToArray();
             var usage = update.Contents.OfType<UsageContent>().FirstOrDefault()?.Details;
             if (!string.IsNullOrEmpty(update.Text) || calls.Length > 0 || usage is not null)
@@ -580,7 +580,7 @@ internal sealed class InferenceConnectionNeuron : ConnectionNeuron<InferenceConn
                 Dictionary<string, object?>? args = null;
                 if (!string.IsNullOrWhiteSpace(msg.ArgumentsJson))
                 {
-                    try { args = JsonSerializer.Deserialize<Dictionary<string, object?>>(msg.ArgumentsJson); }
+                    try { args = AiToolArgumentsJson.DeserializeObjectMap(msg.ArgumentsJson); }
                     catch (JsonException) { args = null; }
                 }
                 var contents = new List<AIContent>();

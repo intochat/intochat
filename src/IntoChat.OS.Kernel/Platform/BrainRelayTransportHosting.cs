@@ -709,8 +709,7 @@ public static class BrainRelayTransportHosting
 
         try
         {
-            var argPublicKeys = JsonSerializer.Deserialize<BrainPublicKeys>(request.Call.Arguments[2], RuntimeProtocol.Json);
-            if (argPublicKeys is null)
+            if (RuntimeProtocol.Deserialize(request.Call.Arguments[2], typeof(BrainPublicKeys)) is not BrainPublicKeys argPublicKeys)
             {
                 return false;
             }

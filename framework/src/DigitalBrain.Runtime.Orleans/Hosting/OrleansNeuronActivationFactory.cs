@@ -283,6 +283,8 @@ internal sealed class OrleansNeuronActivationFactory(
     // ActivatorUtilities caches constructors per type in a process-wide map, which would pin the load context of a generated
     // (collectible) neuron class for good; a collectible class is built from its widest public constructor with services instead.
     // Generated neuron classes are UnitNeuron<TRecord>, whose single public constructor takes only services, so the choice is unambiguous.
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "Neuron classes and their public constructors are preserved at compile time by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron classes and their public constructors are preserved at compile time by AotPreservationGenerator.")]
     private static Neuron Construct(IServiceProvider services, Type neuronClass)
     {
         if (!neuronClass.IsCollectible) { return (Neuron)ActivatorUtilities.CreateInstance(services, neuronClass); }

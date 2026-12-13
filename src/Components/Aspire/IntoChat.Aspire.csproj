@@ -2,6 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>IntoChat.OS.Components.Aspire</PackageId>
+    <IsAotCompatible>true</IsAotCompatible>
     <Description>Aspire live runtime topology, console logs, telemetry, guarded resource commands, and dashboard screen.</Description>
     <NoWarn>$(NoWarn);CA1812</NoWarn>
   </PropertyGroup>

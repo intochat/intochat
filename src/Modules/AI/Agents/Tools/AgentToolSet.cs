@@ -191,7 +191,7 @@ internal sealed class AgentToolSet
                 var studioId = IntoChat.OS.Modules.ArtCraft.StudioId.Parse(studio);
                 var brainId = DigitalBrain.Brains.BrainKey.BrainOf(conversation);
                 var studioKey = string.IsNullOrWhiteSpace(brainId) ? "artcraft" : $"{brainId}/artcraft";
-                var openArgs = JsonSerializer.Serialize(new { app = studioId.Value });
+                var openArgs = JsonSerializer.Serialize(new ArtCraftOpenStudioArgs(studioId.Value), AiModulePascalJsonContext.Default.ArtCraftOpenStudioArgs);
 
                 await AgentTools.Marked(edge, conversation, async () =>
                 {

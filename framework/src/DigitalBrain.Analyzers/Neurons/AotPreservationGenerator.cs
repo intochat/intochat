@@ -619,6 +619,10 @@ public sealed class AotPreservationGenerator : IIncrementalGenerator
         sb.AppendLine("[global::System.Runtime.CompilerServices.CompilerGenerated]");
         sb.Append("internal static class ").AppendLine(rootClassName);
         sb.AppendLine("{");
+        sb.AppendLine("    [UnconditionalSuppressMessage(\"Trimming\", \"IL2026\", Justification = \"AotPreservationGenerator roots module, neuron, state, and signal types intentionally.\")]");
+        sb.AppendLine("    [UnconditionalSuppressMessage(\"Trimming\", \"IL2072\", Justification = \"AotPreservationGenerator roots module, neuron, state, and signal types intentionally.\")]");
+        sb.AppendLine("    [UnconditionalSuppressMessage(\"Trimming\", \"IL2111\", Justification = \"AotPreservationGenerator roots module, neuron, state, and signal types intentionally.\")]");
+        sb.AppendLine("    [UnconditionalSuppressMessage(\"AOT\", \"IL3050\", Justification = \"AotPreservationGenerator roots enum and value types without runtime code generation.\")]");
         foreach (var kv in dynamicDeps.OrderBy(static x => x.Key, StringComparer.Ordinal))
         {
             var flags = kv.Value

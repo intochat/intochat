@@ -2,6 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
     <PackageId>DigitalBrain.Runtime.Orleans</PackageId>
     <Description>Orleans runtime for DigitalBrain: topology, storage, reminders, hosting.</Description>
     <!-- The LibraryImport source generator emits unsafe marshalling code (MachineKeyFile's link()). -->
@@ -14,7 +15,6 @@
     <PackageReference Include="Microsoft.Orleans.Sdk" />
     <PackageReference Include="Microsoft.Orleans.BroadcastChannel" />
     <PackageReference Include="Microsoft.Orleans.Journaling" />
-    <PackageReference Include="Microsoft.Orleans.Persistence.AdoNet" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Orleans.Reminders" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />

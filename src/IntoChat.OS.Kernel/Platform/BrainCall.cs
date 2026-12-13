@@ -182,6 +182,7 @@ internal static class BrainCall
                 && (string.Equals(name, "IDirectory", StringComparison.Ordinal)
                     || name.EndsWith(".IDirectory", StringComparison.Ordinal)));
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Neuron contract interfaces are preserved by AotPreservationGenerator across all contract assemblies.")]
     private static Type? TryResolveContractFromLoadedAssemblies(string? contract)
     {
         if (string.IsNullOrWhiteSpace(contract))

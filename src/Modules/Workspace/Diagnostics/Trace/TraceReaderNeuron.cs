@@ -46,7 +46,7 @@ internal sealed partial class TraceReaderNeuron(ISignalHistory history, ILogger<
         var log = logger ?? NullLogger<TraceReaderNeuron>.Instance;
         var type = journaled.Signal.GetType();
         string payload;
-        try { payload = JsonSerializer.Serialize(journaled.Signal, type, JsonSerializerOptions.Web); }
+        try { payload = System.Text.Encoding.UTF8.GetString(DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(journaled.Signal, type)); }
         catch (Exception error) when (error is NotSupportedException or InvalidOperationException)
         {
             log.LogSwallowed(error, "serializing trace signal payload");

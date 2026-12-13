@@ -18,7 +18,6 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 [McpServerToolType]
 internal sealed class CodeGraphTools(INeuronProxies brain, McpCaller caller, ILogger<CodeGraphTools>? logger = null)
 {
-    private static readonly JsonSerializerOptions Json = KernelMcpJsonContext.Default.Options;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<CodeGraphTools>.Instance;
 
     private const string IndexName = "codegraph_index";
@@ -45,7 +44,7 @@ internal sealed class CodeGraphTools(INeuronProxies brain, McpCaller caller, ILo
         => McpToolResults.ExecuteAsync<CodeGraphTools>(async () =>
         {
             var status = await Graph(IndexName).IndexRepository(repository, force, cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Json(status, Json);
+            return McpToolResults.Json(status, KernelMcpJsonContext.Default.CodeIndexStatus);
         }, _logger);
 
     [McpServerTool(Name = SearchName), Description("Search symbols (types, methods, properties, constants) in an allowlisted repository.")]
@@ -57,7 +56,7 @@ internal sealed class CodeGraphTools(INeuronProxies brain, McpCaller caller, ILo
         => McpToolResults.ExecuteAsync<CodeGraphTools>(async () =>
         {
             var result = await Graph(SearchName).SearchSymbols(repository, query, limit, cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Json(result, Json);
+            return McpToolResults.Json(result, KernelMcpJsonContext.Default.CodeSymbolSearchResult);
         }, _logger);
 
     [McpServerTool(Name = OutlineName), Description("Read the structural member outline of a source file in an allowlisted repository.")]
@@ -68,7 +67,7 @@ internal sealed class CodeGraphTools(INeuronProxies brain, McpCaller caller, ILo
         => McpToolResults.ExecuteAsync<CodeGraphTools>(async () =>
         {
             var result = await Graph(OutlineName).FileOutline(repository, relativeFilePath, cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Json(result, Json);
+            return McpToolResults.Json(result, KernelMcpJsonContext.Default.CodeFileOutline);
         }, _logger);
 
     [McpServerTool(Name = CallersName), Description("Find call sites invoking a symbol across an allowlisted repository.")]
@@ -80,6 +79,6 @@ internal sealed class CodeGraphTools(INeuronProxies brain, McpCaller caller, ILo
         => McpToolResults.ExecuteAsync<CodeGraphTools>(async () =>
         {
             var result = await Graph(CallersName).FindCallers(repository, symbolName, limit, cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Json(result, Json);
+            return McpToolResults.Json(result, KernelMcpJsonContext.Default.CodeCallersResult);
         }, _logger);
 }

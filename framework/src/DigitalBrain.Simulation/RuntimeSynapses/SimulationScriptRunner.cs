@@ -11,6 +11,8 @@ public sealed class SimulationScriptRunner : ISimulatedScriptRunner
 {
     internal static SimulationScriptRunner Instance { get; } = new();
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Collectible script execution runs in JIT Sandbox or TestOS simulation.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Compiled script entry point DigitalBrainScriptBootstrap.RunEntryPointAsync is emitted directly into the dynamic PE.")]
     public IAsyncDisposable StartScript(byte[] assemblyBytes, IBrain brain, Action<Exception>? onFault = null)
     {
         ArgumentNullException.ThrowIfNull(assemblyBytes);

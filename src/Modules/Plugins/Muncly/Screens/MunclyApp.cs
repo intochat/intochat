@@ -439,14 +439,16 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
     }
 
     private static string SerializeMcpBearerPayload(string mcpUrl, string token)
-        => JsonSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["url"] = mcpUrl,
-            ["title"] = "Muncly CRM",
-            ["header"] = "Authorization",
-            ["prefix"] = "Bearer ",
-            ["token"] = token,
-        });
+        => JsonSerializer.Serialize(
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["url"] = mcpUrl,
+                ["title"] = "Muncly CRM",
+                ["header"] = "Authorization",
+                ["prefix"] = "Bearer ",
+                ["token"] = token,
+            },
+            IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.DictionaryStringString);
 
     // Asks the CRM once per address whether it lets IntoChat frame it; the answer decides between the frame and the card.
     private async Task<MunclyAppState> CheckEmbedAsync(MunclyAppState state, CancellationToken ct)

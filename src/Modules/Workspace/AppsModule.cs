@@ -51,6 +51,9 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Invocation.RuntimeProtocol.Register(MarketplaceContractsJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(FriendsJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(Scripts.BehaviorHostJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(WorkspaceAppsJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Modules.Flutter.ShellUiJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(HandleLandingJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IIncomingGrainCallFilter, MarketplaceWriteGuard>();
         services.AddSingleton(new CompiledAppsRegistration(typeof(AppsModule).Assembly));

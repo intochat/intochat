@@ -63,6 +63,21 @@ public sealed class LocalSqliteInfraProvider(IConfiguration configuration) : IIn
     }
 }
 
+/// <summary>
+/// Bare-metal Sovereign OS native infrastructure provider reporting embedded <c>LocalSqlite</c> and <c>RelateDB</c>
+/// storage availability with zero Docker daemon or Aspire DCP lookups.
+/// </summary>
+public sealed class SovereignNativeInfraProvider(LocalSqliteInfraProvider sqlite) : IInfraProvider
+{
+    public DatabaseEngine Engine => DatabaseEngine.Sqlite;
+
+    public Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default)
+        => sqlite.IsAvailableAsync(cancellationToken);
+
+    public Task<DatabaseResult> CreateDatabaseAsync(string name, CancellationToken cancellationToken = default)
+        => sqlite.CreateDatabaseAsync(name, cancellationToken);
+}
+
 public sealed class DockerInfraProvider(ILogger<DockerInfraProvider>? logger = null) : IInfraProvider
 {
     private const string ContainerName = "intochat-postgres";

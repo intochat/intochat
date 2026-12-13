@@ -41,7 +41,6 @@ internal sealed class ArtCraftTools(
     internal const string WorkspaceWriteName = "artcraft_workspace_write";
     internal const string WorkspaceReadName = "artcraft_workspace_read";
 
-    private static readonly JsonSerializerOptions Json = KernelMcpJsonContext.Default.Options;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ArtCraftTools>.Instance;
 
     private Caller Stamp(string tool)
@@ -91,7 +90,7 @@ internal sealed class ArtCraftTools(
 
             return Task.FromResult(McpToolResults.Json(
                 new ArtCraftStudiosListResult(stamped.Brain.Value, containerWorkspaceRoot, items),
-                Json));
+                KernelMcpJsonContext.Default.ArtCraftStudiosListResult));
         }, _logger);
 
     [McpServerTool(Name = ToolsListName), Description("Connect to an ArtCraft studio MCP engine (e.g. effectcraft, photocraft, vectorcraft, soundcraft, cadcraft, materialcraft, texturecraft, figcraft, filmcraft) and list its live MCP tools and JSON input schemas.")]
@@ -113,7 +112,7 @@ internal sealed class ArtCraftTools(
                 session.WebUrl,
                 containerWorkspaceRoot,
                 tools);
-            return McpToolResults.Json(payload, Json);
+            return McpToolResults.Json(payload, KernelMcpJsonContext.Default.ArtCraftStudioToolsResult);
         }, _logger);
 
     [McpServerTool(Name = ToolCallName), Description("Invoke a headless ArtCraft studio MCP tool directly (0 Ino LLM tokens). Pass file paths inside the studio container under containerWorkspaceRoot (or stage/read files with artcraft_workspace_write / artcraft_workspace_read).")]
@@ -142,7 +141,7 @@ internal sealed class ArtCraftTools(
                 result.IsError,
                 result.Text,
                 result.Blobs ?? []);
-            return McpToolResults.Json(payload, Json);
+            return McpToolResults.Json(payload, KernelMcpJsonContext.Default.ArtCraftToolCallResult);
         }, _logger);
 
     [McpServerTool(Name = WorkspaceListName), Description("List files and folders in the brain's ArtCraft workspace, returning both stored (/work/...) and container (/workspaces/brains/{brain}/workspace/...) paths.")]
@@ -161,7 +160,7 @@ internal sealed class ArtCraftTools(
                     stamped.Brain.Value,
                     relativeFolder.Length == 0 ? "/work" : $"/work/{relativeFolder}",
                     $"{MountRoot}/brains/{stamped.Brain.Value}/workspace" + (relativeFolder.Length == 0 ? string.Empty : $"/{relativeFolder}"),
-                    []), Json);
+                    []), KernelMcpJsonContext.Default.ArtCraftWorkspaceListResult);
             }
 
             var children = await ListAllChildrenAsync(storage, target.Id, cancellationToken).ConfigureAwait(false);
@@ -187,7 +186,7 @@ internal sealed class ArtCraftTools(
                 stamped.Brain.Value,
                 relativeFolder.Length == 0 ? "/work" : $"/work/{relativeFolder}",
                 $"{MountRoot}/brains/{stamped.Brain.Value}/workspace" + (relativeFolder.Length == 0 ? string.Empty : $"/{relativeFolder}"),
-                entries), Json);
+                entries), KernelMcpJsonContext.Default.ArtCraftWorkspaceListResult);
         }, _logger);
 
     [McpServerTool(Name = WorkspaceWriteName), Description("Write a binary (base64) or UTF-8 text file into the brain's ArtCraft workspace (auto-creating parent folders and streaming directly to storage without the 1 MiB grain-call cap) and notify open browser/mobile studio tabs.")]
@@ -247,7 +246,7 @@ internal sealed class ArtCraftTools(
                 containerPath,
                 bytes.LongLength,
                 resolvedStudio,
-                studioWebUrl), Json);
+                studioWebUrl), KernelMcpJsonContext.Default.ArtCraftWorkspaceWriteResult);
         }, _logger);
 
     [McpServerTool(Name = WorkspaceReadName), Description("Read a binary (base64) or UTF-8 text file produced by an ArtCraft studio from the brain's workspace (up to 16 MiB).")]
@@ -275,7 +274,7 @@ internal sealed class ArtCraftTools(
                 containerPath,
                 bytes.LongLength,
                 asBase64 ? Convert.ToBase64String(bytes) : null,
-                asBase64 ? null : Encoding.UTF8.GetString(bytes)), Json);
+                asBase64 ? null : Encoding.UTF8.GetString(bytes)), KernelMcpJsonContext.Default.ArtCraftWorkspaceReadResult);
         }, _logger);
 
     private async Task<IStorage> ResolveWorkspaceStorageAsync(BrainId brainId, CancellationToken ct)

@@ -62,6 +62,7 @@ internal sealed class CallCatalog
     }
 
     /// <summary>Builds a new immutable <see cref="CallCatalog"/> for all contracts implemented by <paramref name="neuronClass"/>.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron classes and contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     public static CallCatalog BuildForNeuron(Type neuronClass)
     {
         ArgumentNullException.ThrowIfNull(neuronClass);
@@ -252,6 +253,8 @@ internal sealed class CallCatalog
         return descriptors;
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses ReflectItemsAsync.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses ReflectItemsAsync.")]
     private static (InvocationResultKind Kind, Type? ResultType, Type? TaskResultType, bool IsTask, Func<object, CancellationToken, IAsyncEnumerable<object?>>? Streamer) AnalyzeReturnShape(Type returnType)
     {
         var definition = returnType.IsGenericType ? returnType.GetGenericTypeDefinition() : null;
@@ -288,6 +291,8 @@ internal sealed class CallCatalog
         return (kind, resultType, taskResultType, isTask, streamer);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses CreateReflectionInvoker.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses CreateReflectionInvoker.")]
     internal static Func<object, object?[], Task<object?>> CompileInvoker(MethodInfo method)
     {
         var parameters = method.GetParameters();
@@ -363,6 +368,7 @@ internal sealed class CallCatalog
         }
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Task<T>.Result and ValueTask<T>.AsTask on contract return types are preserved by AotPreservationGenerator.")]
     private static Func<object, object?[], Task<object?>> CreateReflectionInvoker(MethodInfo method, ParameterInfo[] parameters)
     {
         return async (target, args) =>
@@ -427,6 +433,7 @@ internal sealed class CallCatalog
         };
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract interfaces and public methods are preserved at compile time by AotPreservationGenerator.")]
     private static IEnumerable<MethodInfo> EligibleMethods(Type contract)
     {
         IEnumerable<MethodInfo> methods = contract.IsInterface
@@ -442,6 +449,8 @@ internal sealed class CallCatalog
             .DistinctBy(m => (m.Name, string.Join(",", m.GetParameters().Select(p => p.ParameterType.FullName))));
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "IAsyncEnumerable<T> and IAsyncEnumerator<T> members are preserved by AotPreservationGenerator.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "IAsyncEnumerable<T> and IAsyncEnumerator<T> members are preserved by AotPreservationGenerator.")]
     private static async IAsyncEnumerable<object?> ReflectItemsAsync(object source, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var getAsyncEnumerator = source.GetType().GetMethod("GetAsyncEnumerator", [typeof(CancellationToken)])

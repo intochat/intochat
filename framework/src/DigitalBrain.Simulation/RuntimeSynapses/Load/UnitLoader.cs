@@ -49,6 +49,7 @@ public sealed class UnitLoader : IUnitLoader
     }
 
     /// <summary>Loads or acquires an existing handle for the given build image.</summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Collectible AssemblyLoadContext loading is used only on JIT runtimes / TestOS simulation.")]
     public UnitHandle Acquire(BuildImage image)
     {
         ArgumentNullException.ThrowIfNull(image);

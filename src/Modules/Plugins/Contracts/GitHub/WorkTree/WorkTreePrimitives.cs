@@ -527,13 +527,6 @@ public sealed record ChangeSet
 
     internal sealed class ChangeSetJsonConverter : JsonConverter<ChangeSet>
     {
-        private sealed record WireShape(
-            CommitSha? Commit,
-            RepoPath[]? ChangedFiles,
-            string? HostRenderedDiff,
-            int Additions,
-            int Deletions);
-
         public override ChangeSet? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             if (reader.TokenType == JsonTokenType.Null)
@@ -541,20 +534,102 @@ public sealed record ChangeSet
                 return null;
             }
 
-            var wire = JsonSerializer.Deserialize<WireShape>(ref reader, options)
-                ?? throw new JsonException("ChangeSet JSON object was null.");
-            if (wire.Commit is null || wire.ChangedFiles is null || wire.HostRenderedDiff is null)
+            if (reader.TokenType != JsonTokenType.StartObject)
+            {
+                throw new JsonException("Expected JSON object for ChangeSet.");
+            }
+
+            CommitSha? commit = null;
+            List<RepoPath>? changedFiles = null;
+            string? hostRenderedDiff = null;
+            var additions = 0;
+            var deletions = 0;
+
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                {
+                    break;
+                }
+
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                {
+                    throw new JsonException("Expected property name in ChangeSet JSON object.");
+                }
+
+                var propName = reader.GetString() ?? string.Empty;
+                if (!reader.Read())
+                {
+                    throw new JsonException($"Unexpected end of JSON reading ChangeSet property '{propName}'.");
+                }
+
+                if (string.Equals(propName, "commit", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (reader.TokenType != JsonTokenType.Null)
+                    {
+                        commit = CommitSha.Parse(reader.GetString() ?? throw new JsonException("ChangeSet.commit must be a string."));
+                    }
+                }
+                else if (string.Equals(propName, "changedFiles", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (reader.TokenType == JsonTokenType.Null)
+                    {
+                        continue;
+                    }
+
+                    if (reader.TokenType != JsonTokenType.StartArray)
+                    {
+                        throw new JsonException("ChangeSet.changedFiles must be a JSON array.");
+                    }
+
+                    changedFiles = [];
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                    {
+                        changedFiles.Add(RepoPath.Parse(reader.GetString() ?? throw new JsonException("ChangeSet.changedFiles entry must be a string.")));
+                    }
+                }
+                else if (string.Equals(propName, "hostRenderedDiff", StringComparison.OrdinalIgnoreCase))
+                {
+                    hostRenderedDiff = reader.TokenType == JsonTokenType.Null ? null : reader.GetString();
+                }
+                else if (string.Equals(propName, "additions", StringComparison.OrdinalIgnoreCase))
+                {
+                    additions = reader.TokenType == JsonTokenType.Null ? 0 : reader.GetInt32();
+                }
+                else if (string.Equals(propName, "deletions", StringComparison.OrdinalIgnoreCase))
+                {
+                    deletions = reader.TokenType == JsonTokenType.Null ? 0 : reader.GetInt32();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+
+            if (commit is null || changedFiles is null || hostRenderedDiff is null)
             {
                 throw new JsonException("ChangeSet requires commit, changedFiles, and hostRenderedDiff.");
             }
 
-            return Create(wire.Commit, wire.ChangedFiles, wire.HostRenderedDiff, wire.Additions, wire.Deletions);
+            return Create(commit, [.. changedFiles], hostRenderedDiff, additions, deletions);
         }
 
         public override void Write(Utf8JsonWriter writer, ChangeSet value, JsonSerializerOptions options)
-            => JsonSerializer.Serialize(
-                writer,
-                new WireShape(value.Commit, value.ChangedFiles, value.HostRenderedDiff, value.Additions, value.Deletions),
-                options);
+        {
+            var camel = options.PropertyNamingPolicy == JsonNamingPolicy.CamelCase;
+            writer.WriteStartObject();
+            writer.WriteString(camel ? "commit" : "Commit", value.Commit.Value);
+            writer.WriteStartArray(camel ? "changedFiles" : "ChangedFiles");
+            foreach (var file in value.ChangedFiles)
+            {
+                writer.WriteStringValue(file.Value);
+            }
+
+            writer.WriteEndArray();
+            writer.WriteString(camel ? "hostRenderedDiff" : "HostRenderedDiff", value.HostRenderedDiff);
+            writer.WriteNumber(camel ? "additions" : "Additions", value.Additions);
+            writer.WriteNumber(camel ? "deletions" : "Deletions", value.Deletions);
+            writer.WriteEndObject();
+        }
     }
 }

@@ -52,7 +52,7 @@ internal sealed class PostgresProvider(
         if (rows.Count > 10000) { throw new PostgresQueryException("Schema exceeds 10000 columns. Request a specific table."); }
         // Row cells are JSON literals for the table wire contract; schema metadata
         // needs the decoded strings before grouping, type mapping or model use.
-        var metadata = rows.Select(row => row.Select(cell => JsonSerializer.Deserialize<string>(cell)!).ToArray());
+        var metadata = rows.Select(row => row.Select(cell => JsonSerializer.Deserialize(cell, InfrastructureJsonContext.Default.String)!).ToArray());
         var tables = metadata.GroupBy(row => row[0], StringComparer.Ordinal)
             .Select(group => new PostgresTableInfo(group.Key, group.First()[3], null,
                 group.Select(row => new PostgresColumn(row[1], row[2], PostgresTypeMap.ToTableType(row[2]))).ToArray()))
@@ -67,7 +67,7 @@ internal sealed class PostgresProvider(
         try
         {
             var (_, rows, database) = await ReadAsync("SELECT version()", [], 1, deadline.Token).ConfigureAwait(false);
-            return new(true, database, JsonSerializer.Deserialize<string>(rows[0][0]), PostgresModule.ProviderName);
+            return new(true, database, JsonSerializer.Deserialize(rows[0][0], InfrastructureJsonContext.Default.String), PostgresModule.ProviderName);
         }
         catch (Exception error) when (error is PostgresUnavailableException or PostgresQueryException ||
             (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))

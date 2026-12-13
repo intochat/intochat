@@ -72,6 +72,7 @@ public static class ModuleConfiguration
     // omitDefaults: a cross-process projection sends only values the sender decided, so a leaf
     // equal to the type's default cannot pin the receiver's own configuration. An in-process
     // composition keeps full fidelity.
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Module option classes and their public parameterless constructors are preserved by AotPreservationGenerator.")]
     public static Dictionary<string, string?> Flatten(object options, string section, bool omitDefaults = false)
     {
         ArgumentNullException.ThrowIfNull(options);

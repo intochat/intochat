@@ -165,7 +165,7 @@ internal sealed class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger
         }
 
         var nodes = screen.Controls.Select(c => new UiScreenNode(c.Key, c.Kind, c.Label, c.Value)).ToArray();
-        var viewJson = screen.View is null ? "" : JsonSerializer.Serialize(screen.View, RuntimeProtocol.OptionsFor(typeof(View)));
+        var viewJson = screen.View is null ? "" : Encoding.UTF8.GetString(RuntimeProtocol.SerializeToUtf8Bytes(screen.View, typeof(View)));
         return new UiScreenSnapshot
         {
             AppId = screen.AppId,
@@ -198,6 +198,7 @@ internal sealed class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger
         return key.StartsWith(prefix, StringComparison.Ordinal) ? key[prefix.Length..] : key;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Screen and state types inspected via UiIntrospectorNeuron are preserved by AotPreservationGenerator on all module assemblies.")]
     private static Type? ResolveTargetType(string name)
     {
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
@@ -243,6 +244,11 @@ internal sealed class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger
         return null;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Screen and state types inspected via UiIntrospectorNeuron are preserved by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2071", Justification = "Screen and state types inspected via UiIntrospectorNeuron are preserved by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2076", Justification = "Screen and state types inspected via UiIntrospectorNeuron are preserved by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "AggregateExplorer methods are preserved on closed generic instantiations.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "AggregateExplorer state-graph unfolding is an optional developer/Creator diagnostic tool; runtime throws NotSupportedException cleanly if closed generic was not pre-compiled.")]
     private static UiStateGraphSnapshot UnfoldStateGraph(Type targetType, int maxStates)
     {
         var screenStateType = FindAggregateScreenStateType(targetType);
@@ -288,6 +294,7 @@ internal sealed class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger
         return null;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "AggregateExplorer state-graph unfolding is an optional developer/Creator diagnostic tool.")]
     private static UiStateGraphSnapshot ExtractGraphSnapshot(string name, string fullTypeName, Type stateType, object graphObj)
     {
         var graphType = typeof(StateGraph<>).MakeGenericType(stateType);

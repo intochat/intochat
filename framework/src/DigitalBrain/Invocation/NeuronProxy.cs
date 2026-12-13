@@ -49,6 +49,9 @@ public class NeuronProxy : DispatchProxy
     }
 
     /// <summary>A proxy for contract <paramref name="contract"/> on neuron <paramref name="id"/> that hands calls to <paramref name="sink"/>.</summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "Native AOT uses compile-time AotPreservationGenerator proxy factories in Factories; DispatchProxy fallback is JIT-only.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "Native AOT uses compile-time AotPreservationGenerator proxy factories in Factories; DispatchProxy fallback is JIT-only.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Native AOT uses compile-time AotPreservationGenerator proxy factories in Factories; DispatchProxy fallback is JIT-only.")]
     public static object Create(Type contract, NeuronId id, IInvocationSink sink)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -65,6 +68,8 @@ public class NeuronProxy : DispatchProxy
 
     /// <summary>A proxy for contract <typeparamref name="T"/> on neuron <paramref name="id"/> that hands calls to <paramref name="sink"/>.</summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is not an interface.</exception>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Native AOT uses compile-time AotPreservationGenerator proxy factories in Factories; DispatchProxy fallback is JIT-only.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Native AOT uses compile-time AotPreservationGenerator proxy factories in Factories; DispatchProxy fallback is JIT-only.")]
     public static T Create<T>(NeuronId id, IInvocationSink sink) where T : class
     {
         ArgumentNullException.ThrowIfNull(sink);
@@ -178,6 +183,8 @@ public class NeuronProxy : DispatchProxy
         throw new NotSupportedException($"{method.DeclaringType?.Name}.{method.Name} returns {returnType.Name}; neuron calls return Task, Task<T>, ValueTask, ValueTask<T> or IAsyncEnumerable<T>.");
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "Called only on DispatchProxy JIT fallback; generated AOT proxies call typed Invoke methods directly.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Called only on DispatchProxy JIT fallback; generated AOT proxies call typed Invoke methods directly.")]
     private static Func<NeuronProxy, RuntimeInvocation, CallShape, CancellationToken, object?> Generic(MethodInfo open, Type returnType)
     {
         var closed = open.MakeGenericMethod(returnType.GetGenericArguments()[0])

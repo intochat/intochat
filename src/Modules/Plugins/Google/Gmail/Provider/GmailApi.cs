@@ -33,7 +33,7 @@ internal sealed class GmailApi(IHttpClientFactory clients, GmailModuleOptions op
 
     public Task<GoogleApiResult<GoogleWatch>> WatchAsync(string accessToken, GoogleCallContext context, string topic, CancellationToken ct)
         => Send(accessToken, context, GoogleOperations.Watch, Endpoint("watch"),
-            () => JsonContent.Create(new { topicName = topic, labelIds = new[] { "INBOX" }, labelFilterBehavior = "INCLUDE" }), false,
+            () => JsonContent.Create(new IntoChat.OS.Modules.Plugins.GmailWatchWireRequest(topic, ["INBOX"], "INCLUDE"), IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.GmailWatchWireRequest), false,
             GoogleApiReader.Watch, ct);
 
     public Task<GoogleApiResult<GoogleUnit>> StopAsync(string accessToken, GoogleCallContext context, CancellationToken ct)
@@ -55,7 +55,7 @@ internal sealed class GmailApi(IHttpClientFactory clients, GmailModuleOptions op
         var raw = Convert.ToBase64String(mime).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         using var client = clients.CreateClient(GoogleHttp.ClientName);
         using var request = Request(accessToken, context, GoogleOperations.CreateDraft, Endpoint("drafts"), HttpMethod.Post,
-            JsonContent.Create(new { message = new { raw } }));
+            JsonContent.Create(new IntoChat.OS.Modules.Plugins.GmailCreateDraftWireRequest(new IntoChat.OS.Modules.Plugins.GmailRawMessageWire(raw)), IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.GmailCreateDraftWireRequest));
         using var deadline = new CancellationTokenSource(ProviderTimeout, clock);
         using var dispatch = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         ExternalCallCompletion? accounting = null;

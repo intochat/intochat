@@ -42,7 +42,7 @@ internal static class PlainSubscription
             foreach (var entry in batch.Signals)
             {
                 if (SignalLog.IsGap(entry)) { logger.LogWarning("SubscriptionMissedSignals {Source} {SignalType} {Gap}", target, typeof(T).Name, entry.Payload.GetRawText()); continue; }
-                if (entry.Alias == alias) { yield return JsonSerializer.Deserialize<T>(entry.Payload, JsonSerializerOptions.Web)!; }
+                if (entry.Alias == alias) { yield return (T)DigitalBrain.Invocation.RuntimeProtocol.Deserialize(entry.Payload, typeof(T))!; }
             }
             // Resuming here means the consumer asked for more: every signal of the batch was taken.
             acked = batch.Number;

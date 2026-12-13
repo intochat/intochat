@@ -304,9 +304,9 @@ internal sealed class SqliteProvider(ILogger<SqliteProvider>? logger = null) : I
             long l => l.ToString(CultureInfo.InvariantCulture),
             int i => i.ToString(CultureInfo.InvariantCulture),
             double d when double.IsFinite(d) => d.ToString("R", CultureInfo.InvariantCulture),
-            byte[] bytes => JsonSerializer.Serialize(Convert.ToBase64String(bytes)),
-            string s => JsonSerializer.Serialize(s),
-            _ => JsonSerializer.Serialize(value.ToString())
+            byte[] bytes => JsonSerializer.Serialize(Convert.ToBase64String(bytes), InfrastructureJsonContext.Default.String),
+            string s => JsonSerializer.Serialize(s, InfrastructureJsonContext.Default.String),
+            _ => JsonSerializer.Serialize(value.ToString(), InfrastructureJsonContext.Default.String)
         };
     }
 }

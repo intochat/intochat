@@ -116,7 +116,6 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         return results;
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly string? _rootDirectory;
     private readonly IMemoryEmbedder? _embedder;
     private readonly ILogger _logger;
@@ -308,7 +307,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         {
             if (string.Equals(b, brainId, StringComparison.Ordinal))
             {
-                block.Append(JsonSerializer.Serialize(new PersistedVectorRecord(b, col, doc), JsonOptions)).Append(Environment.NewLine);
+                block.Append(JsonSerializer.Serialize(new PersistedVectorRecord(b, col, doc), AiModuleWebJsonContext.Default.PersistedVectorRecord)).Append(Environment.NewLine);
             }
         }
         lock (_ioLock)
@@ -353,7 +352,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
                 if (string.IsNullOrWhiteSpace(line)) { continue; }
                 try
                 {
-                    var rec = JsonSerializer.Deserialize<PersistedVectorRecord>(line, JsonOptions);
+                    var rec = JsonSerializer.Deserialize(line, AiModuleWebJsonContext.Default.PersistedVectorRecord);
                     if (rec is not null)
                     {
                         _docs[(rec.BrainId, rec.Collection, rec.Document.Id)] = rec.Document;
@@ -378,7 +377,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         var block = new StringBuilder();
         foreach (var document in documents)
         {
-            block.Append(JsonSerializer.Serialize(new PersistedVectorRecord(brainId, collection, document), JsonOptions)).Append(Environment.NewLine);
+            block.Append(JsonSerializer.Serialize(new PersistedVectorRecord(brainId, collection, document), AiModuleWebJsonContext.Default.PersistedVectorRecord)).Append(Environment.NewLine);
         }
         lock (_ioLock)
         {
@@ -821,7 +820,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         if (!string.IsNullOrWhiteSpace(doc.RecordingFileId)) { payload["recordingFileId"] = doc.RecordingFileId; }
         if (!string.IsNullOrWhiteSpace(doc.MeetingEventRef)) { payload["meetingEventRef"] = doc.MeetingEventRef; }
-        if (doc.Participants is { Length: > 0 }) { payload["participants"] = JsonSerializer.Serialize(doc.Participants); }
+        if (doc.Participants is { Length: > 0 }) { payload["participants"] = JsonSerializer.Serialize(doc.Participants, AiModuleWebJsonContext.Default.StringArray); }
         if (!string.IsNullOrWhiteSpace(doc.Project)) { payload["project"] = doc.Project; }
         if (!string.IsNullOrWhiteSpace(doc.Language)) { payload["language"] = doc.Language; }
         if (!string.IsNullOrWhiteSpace(doc.ConversationId)) { payload["conversationId"] = doc.ConversationId; }
@@ -840,7 +839,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         {
             try
             {
-                var parsed = JsonSerializer.Deserialize<string[]>(raw);
+                var parsed = JsonSerializer.Deserialize(raw, AiModuleWebJsonContext.Default.StringArray);
                 if (parsed is { Length: > 0 }) { return parsed; }
             }
             catch (JsonException ex)

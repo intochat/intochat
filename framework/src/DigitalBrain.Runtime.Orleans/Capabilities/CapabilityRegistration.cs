@@ -22,7 +22,7 @@ public static class CapabilityRegistration
     /// secrets@1 (<see cref="SecretsCapability"/>) over <typeparamref name="TPort"/>; named secrets are checked against the
     /// manifests of the modules the host composed.
     /// </summary>
-    public static IServiceCollection AddSecretsCapability<TPort>(this IServiceCollection services) where TPort : class, ISecretVaultPort
+    public static IServiceCollection AddSecretsCapability<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TPort>(this IServiceCollection services) where TPort : class, ISecretVaultPort
     {
         ArgumentNullException.ThrowIfNull(services);
         CapabilityHosting.RemoveDeniedSecretsFallbacks(services);
@@ -47,7 +47,7 @@ public static class CapabilityRegistration
     }
 
     /// <summary>identity@1 (<see cref="BoundIdentity"/>) over <typeparamref name="TPort"/>.</summary>
-    public static IServiceCollection AddIdentityCapability<TPort>(this IServiceCollection services) where TPort : class, IIdentityDirectoryPort
+    public static IServiceCollection AddIdentityCapability<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TPort>(this IServiceCollection services) where TPort : class, IIdentityDirectoryPort
     {
         ArgumentNullException.ThrowIfNull(services);
         CapabilityHosting.RemoveDeniedIdentityFallbacks(services);
@@ -65,7 +65,7 @@ public static class CapabilityRegistration
     /// <see cref="IIdentityProvider"/>) over <typeparamref name="TPort"/>. The privileged grants come from the manifests of the
     /// modules the host composed (<see cref="TopologyHosting.UseModuleTopology"/>); with none, every session call is refused.
     /// </summary>
-    public static IServiceCollection AddIdentitySessions<TPort>(this IServiceCollection services) where TPort : class, IIdentitySessionPort
+    public static IServiceCollection AddIdentitySessions<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TPort>(this IServiceCollection services) where TPort : class, IIdentitySessionPort
     {
         ArgumentNullException.ThrowIfNull(services);
         CapabilityHosting.RemoveDeniedSessionsFallbacks(services);
@@ -81,7 +81,7 @@ public static class CapabilityRegistration
     }
 
     /// <summary>identity@1 sessions and description over <typeparamref name="TPort"/>, on the host builder.</summary>
-    public static IHostApplicationBuilder AddIdentitySessions<TPort>(this IHostApplicationBuilder builder) where TPort : class, IIdentitySessionPort
+    public static IHostApplicationBuilder AddIdentitySessions<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TPort>(this IHostApplicationBuilder builder) where TPort : class, IIdentitySessionPort
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.AddIdentitySessions<TPort>();
@@ -89,7 +89,7 @@ public static class CapabilityRegistration
     }
 
     /// <summary>secrets@1 over <typeparamref name="TPort"/>, on the host builder.</summary>
-    public static IHostApplicationBuilder AddSecretsCapability<TPort>(this IHostApplicationBuilder builder) where TPort : class, ISecretVaultPort
+    public static IHostApplicationBuilder AddSecretsCapability<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TPort>(this IHostApplicationBuilder builder) where TPort : class, ISecretVaultPort
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.AddSecretsCapability<TPort>();
@@ -97,7 +97,7 @@ public static class CapabilityRegistration
     }
 
     /// <summary>identity@1 over <typeparamref name="TPort"/>, on the host builder.</summary>
-    public static IHostApplicationBuilder AddIdentityCapability<TPort>(this IHostApplicationBuilder builder) where TPort : class, IIdentityDirectoryPort
+    public static IHostApplicationBuilder AddIdentityCapability<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TPort>(this IHostApplicationBuilder builder) where TPort : class, IIdentityDirectoryPort
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.AddIdentityCapability<TPort>();

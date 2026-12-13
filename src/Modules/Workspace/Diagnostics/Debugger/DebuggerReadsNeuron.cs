@@ -48,7 +48,7 @@ internal sealed class DebuggerReadsNeuron(
     {
         if (!await IsLoaded(Require(alias))) { return null; }
         var view = await Get<IViewReader>(StateNeuron(alias)).Read(alias);
-        return view is null ? null : JsonSerializer.Serialize(view, JsonSerializerOptions.Web);
+        return view is null ? null : JsonSerializer.Serialize(view, IntoChat.OS.Modules.Flutter.ShellUiJsonContext.Default.View);
     }
 
     public async Task<TracePage> Signals(string alias, string? publisher, int limit)

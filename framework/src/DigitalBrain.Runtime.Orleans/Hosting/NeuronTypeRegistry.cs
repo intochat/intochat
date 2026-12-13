@@ -70,6 +70,8 @@ internal sealed class NeuronTypeRegistry : DigitalBrain.Components.IHostedNeuron
     {
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2071", Justification = "Synapse state records and UnitNeuron<TState> are preserved by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic synapse units execute inside JIT Sandbox or collectible contexts.")]
     internal NeuronTypeRegistry(IEnumerable<Assembly> assemblies, IEnumerable<Type> selectedModules)
         : this(SelectedLoadable(Listed(assemblies), selectedModules).Concat([typeof(InstallsNeuron), typeof(OffersNeuron), typeof(SourcesNeuron), typeof(PoliciesNeuron), typeof(DigitalBrain.Scheduling.TimeNeuron), typeof(DigitalBrain.Operations.OperationNeuron), typeof(DigitalBrain.Confirmation.ConfirmationsNeuron), typeof(UnitDeployment)]))
     {
@@ -115,6 +117,8 @@ internal sealed class NeuronTypeRegistry : DigitalBrain.Components.IHostedNeuron
     public IReadOnlyList<ActionDescriptor> Actions { get; } = [];
 
     /// <summary>Creates a state neuron registration for the given alias and state record type.</summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2071", Justification = "Synapse state records and UnitNeuron<TState> are preserved by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic synapse units execute inside JIT Sandbox or collectible contexts.")]
     public static NeuronRegistration StateRegistration(string alias, Type stateRecord) =>
         new(alias, typeof(UnitNeuron<>).MakeGenericType(stateRecord), DefaultStateName, HostPolicy.Affine, []);
 
@@ -161,12 +165,14 @@ internal sealed class NeuronTypeRegistry : DigitalBrain.Components.IHostedNeuron
     private static bool IsState(NeuronRegistration registration)
         => registration.Class.IsGenericType && registration.Class.GetGenericTypeDefinition() == typeof(UnitNeuron<>);
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron classes and contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     private static Type[] ContractsOf(Type neuronClass)
         => [.. neuronClass.GetInterfaces().Where(face => face.Assembly != typeof(Neuron).Assembly && face.Assembly != typeof(object).Assembly)];
 
     private static Assembly[] Listed(IEnumerable<Assembly> assemblies)
         => [.. (assemblies ?? throw new ArgumentNullException(nameof(assemblies))).Distinct()];
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Neuron and module classes are preserved at compile time by AotPreservationGenerator.")]
     private static IEnumerable<Type> Loadable(Assembly assembly)
     {
         try { return assembly.GetTypes(); }

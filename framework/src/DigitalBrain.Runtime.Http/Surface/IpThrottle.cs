@@ -19,7 +19,7 @@ public sealed class IpThrottleFilter(IRequestThrottle throttle) : IEndpointFilte
         ArgumentNullException.ThrowIfNull(next);
         var prefix = IpPrefix.Truncate(context.HttpContext.Connection.RemoteIpAddress?.ToString());
         var hit = await throttle.HitAsync(prefix, context.HttpContext.RequestAborted).ConfigureAwait(false);
-        return hit.Allowed ? await next(context).ConfigureAwait(false) : Results.Json(new { code = "RATE_LIMITED", retryAt = hit.RetryAt }, statusCode: StatusCodes.Status429TooManyRequests);
+        return hit.Allowed ? await next(context).ConfigureAwait(false) : HttpProblems.RateLimited(hit.RetryAt);
     }
 }
 

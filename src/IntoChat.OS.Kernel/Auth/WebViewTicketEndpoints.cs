@@ -47,19 +47,19 @@ public static class WebViewTicketEndpoints
                     || !doc.RootElement.TryGetProperty("target", out var targetProp)
                     || targetProp.ValueKind != JsonValueKind.String)
                 {
-                    return Results.BadRequest(new { error = "Request body must be a JSON object with a string 'target' property." });
+                    return Results.BadRequest(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse("Request body must be a JSON object with a string 'target' property."));
                 }
 
                 target = targetProp.GetString();
             }
             catch (JsonException)
             {
-                return Results.BadRequest(new { error = "Invalid JSON body." });
+                return Results.BadRequest(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse("Invalid JSON body."));
             }
 
             if (!LocalTarget.IsSafe(target))
             {
-                return Results.BadRequest(new { error = "Invalid target path. Must be a safe relative path starting with '/'." });
+                return Results.BadRequest(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse("Invalid target path. Must be a safe relative path starting with '/'."));
             }
 
             var principal = ResolveCookiePrincipal(http, authOptions.Value);
@@ -69,7 +69,7 @@ public static class WebViewTicketEndpoints
             }
 
             var enterUrl = tickets.Issue(principal, target!);
-            return Results.Ok(new { enterUrl });
+            return Results.Ok(new IntoChat.OS.Kernel.Mcp.WebViewTicketResponse(enterUrl));
         });
 
         endpoints.MapGet(EnterPath, async (HttpContext http, WebViewTickets tickets) =>

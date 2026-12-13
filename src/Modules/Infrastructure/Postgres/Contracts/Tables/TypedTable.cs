@@ -1,9 +1,12 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace IntoChat.OS.Modules.Postgres.Tables;
 
@@ -12,7 +15,7 @@ namespace IntoChat.OS.Modules.Postgres.Tables;
 public sealed class TableKeyAttribute : Attribute;
 
 /// <summary>Typed wrapper over <see cref="ITable"/> mapping a record or class to table columns via JSON.</summary>
-public interface ITable<TRow> where TRow : class
+public interface ITable<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] TRow> where TRow : class
 {
     TableDefinition Definition { get; }
     Task<AcceptedTable> Define();
@@ -25,27 +28,28 @@ public interface ITable<TRow> where TRow : class
 /// <summary>Extension helpers for wrapping an <see cref="ITable"/> as <see cref="ITable{TRow}"/>.</summary>
 public static class TypedTableExtensions
 {
-    public static ITable<TRow> Typed<TRow>(this ITable table, JsonSerializerOptions? jsonOptions = null)
+    public static ITable<TRow> Typed<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] TRow>(
+        this ITable table,
+        JsonSerializerOptions? jsonOptions = null)
         where TRow : class
         => new TypedTable<TRow>(table, jsonOptions);
 }
 
 /// <summary>Typed wrapper over <see cref="ITable"/> backed by <see cref="System.Text.Json"/>.</summary>
-public sealed class TypedTable<TRow> : ITable<TRow> where TRow : class
+public sealed class TypedTable<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] TRow> : ITable<TRow> where TRow : class
 {
-    private static readonly JsonSerializerOptions DefaultJsonOptions = CreateDefaultJsonOptions();
     private static readonly ConcurrentDictionary<Type, RowSchema> Schemas = new();
 
     private readonly ITable _table;
-    private readonly JsonSerializerOptions _jsonOptions;
+    private readonly JsonSerializerOptions? _jsonOptions;
     private readonly RowSchema _schema;
 
     public TypedTable(ITable table, JsonSerializerOptions? jsonOptions = null)
     {
         ArgumentNullException.ThrowIfNull(table);
         _table = table;
-        _jsonOptions = jsonOptions ?? DefaultJsonOptions;
-        _schema = Schemas.GetOrAdd(typeof(TRow), static type => RowSchema.Build(type));
+        _jsonOptions = jsonOptions;
+        _schema = Schemas.GetOrAdd(typeof(TRow), static _ => RowSchema.Build(typeof(TRow)));
     }
 
     public TableDefinition Definition => _schema.Definition;
@@ -92,7 +96,7 @@ public sealed class TypedTable<TRow> : ITable<TRow> where TRow : class
     {
         var json = _schema.KeyProperty.ColumnType == "number"
             ? key
-            : JsonSerializer.Serialize(key, _jsonOptions);
+            : JsonSerializer.Serialize(key, InfrastructureJsonContext.Default.String);
         return new TableValue(_schema.KeyProperty.ColumnName, json);
     }
 
@@ -108,35 +112,275 @@ public sealed class TypedTable<TRow> : ITable<TRow> where TRow : class
             var utc = dt.Kind == DateTimeKind.Unspecified
                 ? DateTime.SpecifyKind(dt, DateTimeKind.Utc)
                 : dt.ToUniversalTime();
-            return new TableValue(binding.ColumnName, JsonSerializer.Serialize(new DateTimeOffset(utc), _jsonOptions));
+            return new TableValue(binding.ColumnName, JsonSerializer.Serialize(new DateTimeOffset(utc), InfrastructureJsonContext.Default.DateTimeOffset));
         }
-        var json = JsonSerializer.Serialize(raw, binding.Property.PropertyType, _jsonOptions);
-        return new TableValue(binding.ColumnName, json);
+        if (_jsonOptions?.TypeInfoResolver is not null && _jsonOptions.TryGetTypeInfo(binding.Property.PropertyType, out var typeInfo))
+        {
+            return new TableValue(binding.ColumnName, JsonSerializer.Serialize(raw, typeInfo));
+        }
+        return new TableValue(binding.ColumnName, SerializeValueToJson(raw));
     }
 
     private TRow Deserialize(TableValue[] row)
     {
-        var obj = new JsonObject();
+        if (_jsonOptions?.TypeInfoResolver is not null && _jsonOptions.TryGetTypeInfo(typeof(TRow), out var rawInfo) && rawInfo is JsonTypeInfo<TRow> typedInfo)
+        {
+            var obj = new JsonObject();
+            foreach (var cell in row)
+            {
+                if (_schema.ByColumnName.TryGetValue(cell.Column, out var binding))
+                {
+                    obj[binding.Property.Name] = JsonNode.Parse(cell.Json);
+                }
+            }
+            return obj.Deserialize(typedInfo)
+                ?? throw new InvalidOperationException($"Failed to deserialize row of type {typeof(TRow).Name}.");
+        }
+
+        var cellsByProperty = new Dictionary<string, string>(row.Length, StringComparer.OrdinalIgnoreCase);
         foreach (var cell in row)
         {
             if (_schema.ByColumnName.TryGetValue(cell.Column, out var binding))
             {
-                obj[binding.Property.Name] = JsonNode.Parse(cell.Json);
+                cellsByProperty[binding.Property.Name] = cell.Json;
             }
         }
-        return obj.Deserialize<TRow>(_jsonOptions)
-            ?? throw new InvalidOperationException($"Failed to deserialize row of type {typeof(TRow).Name}.");
+
+        return BindRow(cellsByProperty);
     }
 
-    private static JsonSerializerOptions CreateDefaultJsonOptions()
+    private TRow BindRow(Dictionary<string, string> cellsByProperty)
     {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        var ctors = typeof(TRow).GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+        var primary = ctors
+            .OrderByDescending(static c => c.GetParameters().Length)
+            .FirstOrDefault()
+            ?? throw new InvalidOperationException($"Row type {typeof(TRow).Name} has no public constructor.");
+
+        var parameters = primary.GetParameters();
+        if (parameters.Length > 0)
         {
-            PropertyNameCaseInsensitive = true,
-        };
-        options.Converters.Add(new JsonStringEnumConverter());
-        return options;
+            var args = new object?[parameters.Length];
+            var matched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < parameters.Length; i++)
+            {
+                var p = parameters[i];
+                var name = p.Name ?? string.Empty;
+                if (cellsByProperty.TryGetValue(name, out var cellJson))
+                {
+                    args[i] = DeserializeValueFromJson(cellJson, p.ParameterType);
+                    matched.Add(name);
+                }
+                else
+                {
+                    args[i] = p.HasDefaultValue ? p.DefaultValue : GetDefaultForType(p.ParameterType);
+                }
+            }
+
+            var instance = (TRow)primary.Invoke(args);
+            foreach (var binding in _schema.AllBindings)
+            {
+                if (binding.Property.CanWrite && !matched.Contains(binding.Property.Name) && cellsByProperty.TryGetValue(binding.Property.Name, out var cellJson))
+                {
+                    binding.Property.SetValue(instance, DeserializeValueFromJson(cellJson, binding.Property.PropertyType));
+                }
+            }
+            return instance;
+        }
+
+        var emptyInstance = (TRow)primary.Invoke(null);
+        foreach (var binding in _schema.AllBindings)
+        {
+            if (binding.Property.CanWrite && cellsByProperty.TryGetValue(binding.Property.Name, out var cellJson))
+            {
+                binding.Property.SetValue(emptyInstance, DeserializeValueFromJson(cellJson, binding.Property.PropertyType));
+            }
+        }
+        return emptyInstance;
     }
+
+    private static string SerializeValueToJson(object value)
+    {
+        using var ms = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(ms))
+        {
+            WriteJsonValue(writer, value);
+        }
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    private static void WriteJsonValue(Utf8JsonWriter writer, object? value)
+    {
+        switch (value)
+        {
+            case null:
+                writer.WriteNullValue();
+                break;
+            case string s:
+                writer.WriteStringValue(s);
+                break;
+            case Enum e:
+                writer.WriteStringValue(e.ToString());
+                break;
+            case bool b:
+                writer.WriteBooleanValue(b);
+                break;
+            case int v:
+                writer.WriteNumberValue(v);
+                break;
+            case long v:
+                writer.WriteNumberValue(v);
+                break;
+            case short v:
+                writer.WriteNumberValue(v);
+                break;
+            case byte v:
+                writer.WriteNumberValue(v);
+                break;
+            case sbyte v:
+                writer.WriteNumberValue(v);
+                break;
+            case uint v:
+                writer.WriteNumberValue(v);
+                break;
+            case ulong v:
+                writer.WriteNumberValue(v);
+                break;
+            case ushort v:
+                writer.WriteNumberValue(v);
+                break;
+            case float v:
+                writer.WriteNumberValue(v);
+                break;
+            case double v:
+                writer.WriteNumberValue(v);
+                break;
+            case decimal v:
+                writer.WriteNumberValue(v);
+                break;
+            case Guid g:
+                writer.WriteStringValue(g);
+                break;
+            case Uri u:
+                writer.WriteStringValue(u.ToString());
+                break;
+            case char ch:
+                writer.WriteStringValue(ch.ToString());
+                break;
+            case DateTimeOffset dto:
+                writer.WriteStringValue(dto);
+                break;
+            case DateTime dt:
+                writer.WriteStringValue(dt.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(dt, DateTimeKind.Utc) : dt.ToUniversalTime());
+                break;
+            case byte[] bytes:
+                writer.WriteBase64StringValue(bytes);
+                break;
+            case JsonElement elem:
+                elem.WriteTo(writer);
+                break;
+            case JsonNode node:
+                node.WriteTo(writer);
+                break;
+            case System.Collections.IDictionary dict:
+                writer.WriteStartObject();
+                foreach (System.Collections.DictionaryEntry entry in dict)
+                {
+                    writer.WritePropertyName(Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? string.Empty);
+                    WriteJsonValue(writer, entry.Value);
+                }
+                writer.WriteEndObject();
+                break;
+            case System.Collections.IEnumerable seq:
+                writer.WriteStartArray();
+                foreach (var item in seq)
+                {
+                    WriteJsonValue(writer, item);
+                }
+                writer.WriteEndArray();
+                break;
+            default:
+                writer.WriteStringValue(Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty);
+                break;
+        }
+    }
+
+    private static object? DeserializeValueFromJson(string json, Type targetType)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return ReadJsonElement(doc.RootElement, targetType);
+    }
+
+    private static object? ReadJsonElement(JsonElement elem, Type targetType)
+    {
+        if (elem.ValueKind == JsonValueKind.Null)
+        {
+            return GetDefaultForType(targetType);
+        }
+
+        var underlying = Nullable.GetUnderlyingType(targetType) ?? targetType;
+        if (underlying == typeof(string)) { return elem.GetString(); }
+        if (underlying == typeof(bool)) { return elem.GetBoolean(); }
+        if (underlying == typeof(int)) { return elem.GetInt32(); }
+        if (underlying == typeof(long)) { return elem.GetInt64(); }
+        if (underlying == typeof(short)) { return elem.GetInt16(); }
+        if (underlying == typeof(byte)) { return elem.GetByte(); }
+        if (underlying == typeof(sbyte)) { return elem.GetSByte(); }
+        if (underlying == typeof(uint)) { return elem.GetUInt32(); }
+        if (underlying == typeof(ulong)) { return elem.GetUInt64(); }
+        if (underlying == typeof(ushort)) { return elem.GetUInt16(); }
+        if (underlying == typeof(float)) { return elem.GetSingle(); }
+        if (underlying == typeof(double)) { return elem.GetDouble(); }
+        if (underlying == typeof(decimal)) { return elem.GetDecimal(); }
+        if (underlying == typeof(Guid)) { return elem.GetGuid(); }
+        if (underlying == typeof(DateTimeOffset)) { return elem.GetDateTimeOffset(); }
+        if (underlying == typeof(DateTime)) { return elem.GetDateTime(); }
+        if (underlying == typeof(Uri)) { return elem.GetString() is { } u ? new Uri(u, UriKind.RelativeOrAbsolute) : null; }
+        if (underlying == typeof(char)) { return elem.GetString() is { Length: > 0 } s ? s[0] : '\0'; }
+        if (underlying == typeof(byte[])) { return elem.GetBytesFromBase64(); }
+        if (underlying == typeof(JsonElement)) { return elem.Clone(); }
+        if (underlying.IsEnum)
+        {
+            return elem.ValueKind == JsonValueKind.String
+                ? Enum.Parse(underlying, elem.GetString()!, ignoreCase: true)
+                : Enum.ToObject(underlying, elem.GetInt32());
+        }
+        if (underlying == typeof(string[]))
+        {
+            return elem.EnumerateArray().Select(static x => x.GetString()!).ToArray();
+        }
+        if (underlying == typeof(int[]))
+        {
+            return elem.EnumerateArray().Select(static x => x.GetInt32()).ToArray();
+        }
+        if (underlying == typeof(long[]))
+        {
+            return elem.EnumerateArray().Select(static x => x.GetInt64()).ToArray();
+        }
+        if (underlying == typeof(double[]))
+        {
+            return elem.EnumerateArray().Select(static x => x.GetDouble()).ToArray();
+        }
+        if (underlying == typeof(Dictionary<string, string>))
+        {
+            var dict = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var p in elem.EnumerateObject())
+            {
+                dict[p.Name] = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() ?? string.Empty : p.Value.GetRawText();
+            }
+            return dict;
+        }
+
+        throw new NotSupportedException(
+            $"Type '{targetType.FullName}' requires a source-generated JsonSerializerOptions passed to TypedTable<{typeof(TRow).Name}>.");
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "Zero-initialized value-type default allocation requires no constructors.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Zero-initialized value-type default allocation requires no constructors.")]
+    private static object? GetDefaultForType(Type type)
+        => type.IsValueType && Nullable.GetUnderlyingType(type) is null
+            ? System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type)
+            : null;
 
     private sealed record ColumnBinding(PropertyInfo Property, string ColumnName, string ColumnType);
 
@@ -146,20 +390,23 @@ public sealed class TypedTable<TRow> : ITable<TRow> where TRow : class
             TableDefinition definition,
             ColumnBinding keyProperty,
             ColumnBinding[] valueProperties,
+            ColumnBinding[] allBindings,
             Dictionary<string, ColumnBinding> byColumnName)
         {
             Definition = definition;
             KeyProperty = keyProperty;
             ValueProperties = valueProperties;
+            AllBindings = allBindings;
             ByColumnName = byColumnName;
         }
 
         public TableDefinition Definition { get; }
         public ColumnBinding KeyProperty { get; }
         public ColumnBinding[] ValueProperties { get; }
+        public ColumnBinding[] AllBindings { get; }
         public Dictionary<string, ColumnBinding> ByColumnName { get; }
 
-        public static RowSchema Build(Type type)
+        public static RowSchema Build([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
         {
             var properties = type
                 .GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -209,7 +456,7 @@ public sealed class TypedTable<TRow> : ITable<TRow> where TRow : class
             }
 
             var definition = new TableDefinition([.. columns], [keyBinding!.ColumnName]);
-            return new RowSchema(definition, keyBinding, [.. valueBindings], byColumn);
+            return new RowSchema(definition, keyBinding, [.. valueBindings], [.. bindings], byColumn);
         }
 
         private static string MapColumnType(Type propertyType)

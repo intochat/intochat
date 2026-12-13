@@ -154,7 +154,7 @@ internal sealed partial class TalkToolDispatcher(
     {
         var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.DefaultKey));
         var entry = await memory.ReadEntry(memoryId, ct).ConfigureAwait(false);
-        return entry is null ? $"Memory '{memoryId}' was not found." : JsonSerializer.Serialize(entry);
+        return entry is null ? $"Memory '{memoryId}' was not found." : JsonSerializer.Serialize(entry, AiModulePascalJsonContext.Default.MemoryEntryRecord);
     }
 
     private static async Task<string> ExecutePersonalMemorySearchAsync(
@@ -169,7 +169,7 @@ internal sealed partial class TalkToolDispatcher(
         var hits = await memory.Search(
             new PersonalMemorySearchRequest(query, Person: person, Limit: limit <= 0 ? 8 : Math.Min(limit, 20)),
             ct).ConfigureAwait(false);
-        return JsonSerializer.Serialize(hits);
+        return JsonSerializer.Serialize(hits, AiModulePascalJsonContext.Default.PersonalMemoryHitArray);
     }
 
     private static async Task<string> ExecutePersonalMemoryPersonBriefAsync(
@@ -180,7 +180,7 @@ internal sealed partial class TalkToolDispatcher(
     {
         var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.DefaultKey));
         var brief = await memory.PersonBrief(nameOrEmail, ct).ConfigureAwait(false);
-        return brief is null ? "No collaborator brief found." : JsonSerializer.Serialize(brief);
+        return brief is null ? "No collaborator brief found." : JsonSerializer.Serialize(brief, AiModulePascalJsonContext.Default.PersonBriefResult);
     }
 
     private static async Task<string> ExecuteBehaviorAuthoringProposeAsync(
@@ -195,7 +195,7 @@ internal sealed partial class TalkToolDispatcher(
         var outcome = await authoring.ProposeScript(
             new BehaviorScriptProposal(scriptId, title, title, "voice-authored", csharpSource),
             ct).ConfigureAwait(false);
-        return JsonSerializer.Serialize(outcome);
+        return JsonSerializer.Serialize(outcome, AiModulePascalJsonContext.Default.BehaviorProposalOutcome);
     }
 
     private static async Task<string> ExecuteTasksCreateAsync(
@@ -206,7 +206,7 @@ internal sealed partial class TalkToolDispatcher(
     {
         var tasks = brain.Get<ITasks>(ITasks.Key(brainId));
         var created = await tasks.Create(title, description ?? string.Empty).ConfigureAwait(false);
-        return JsonSerializer.Serialize(created);
+        return JsonSerializer.Serialize(created, AiModulePascalJsonContext.Default.TaskRecord);
     }
 
     internal static async Task<string> ExecuteBrainTurnAsync(

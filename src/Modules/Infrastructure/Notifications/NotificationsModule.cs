@@ -28,6 +28,7 @@ public sealed class NotificationsModule : DigitalBrain.Modules.Module, IHttpModu
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
         services.AddOptions<NotificationsOptions>()
             .Validate(static options => options.MaxItems > 0, "Notifications MaxItems must be positive.")
             .ValidateOnStart();

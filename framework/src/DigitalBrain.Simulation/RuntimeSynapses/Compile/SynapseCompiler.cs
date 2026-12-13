@@ -4,12 +4,14 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
+#if !DIGITALBRAIN_AOT
 using DigitalBrain.Analyzers.Screens;
 using DigitalBrain.Analyzers.Synapses;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Emit;
+#endif
 
 namespace DigitalBrain.Runtime.Synapses;
 
@@ -56,24 +58,25 @@ public sealed class SynapseCompiler
     /// <summary>Creates a compiler over the given references.</summary>
     /// <param name="references">The references the source compiles against.</param>
     public SynapseCompiler(ReferenceSet references)
-        : this(references, [])
     {
+        ArgumentNullException.ThrowIfNull(references);
+        this.references = references;
+#if !DIGITALBRAIN_AOT
+        analyzers = GetDefaultAnalyzers();
+#endif
     }
 
+#if !DIGITALBRAIN_AOT
     // withoutBannedApis drops DB0045 so a test can emit a build that only the host's own banned-API check stands in front of.
     internal SynapseCompiler(ReferenceSet references, IEnumerable<DiagnosticAnalyzer> extraAnalyzers, bool withoutBannedApis = false)
     {
         ArgumentNullException.ThrowIfNull(references);
         this.references = references;
-#if !DIGITALBRAIN_AOT
         analyzers = RuntimeFeature.IsDynamicCodeSupported
             ? [.. GetDefaultAnalyzers().Where(analyzer => !withoutBannedApis || analyzer is not BannedApiAnalyzer), .. extraAnalyzers]
             : ImmutableArray<DiagnosticAnalyzer>.Empty;
-#else
-        _ = extraAnalyzers;
-        _ = withoutBannedApis;
-#endif
     }
+#endif
 
     /// <summary>How many builds this compiler has emitted (cache hits do not count).</summary>
     internal int Emits => Volatile.Read(ref emits);

@@ -128,7 +128,7 @@ internal sealed record Subscriptions(NeuronId Subscriber, ImmutableList<Subscrip
                 return new Subscriptions(subscriber, [.. entries]);
             }
 
-            var decoded = JsonSerializer.Deserialize<Subscriptions>(bytes.Span, RuntimeProtocol.Json) ?? None(subscriber);
+            var decoded = JsonSerializer.Deserialize(bytes.Span, RuntimeJsonContext.Default.Subscriptions) ?? None(subscriber);
             if (decoded.Entries is null) { return None(subscriber); }
             var valid = decoded.Entries.Where(e => e.Source is null || (e.Source.Value.Brain == subscriber.Brain && e.Source.Value != subscriber));
             return new Subscriptions(subscriber, [.. valid]);

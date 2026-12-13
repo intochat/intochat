@@ -21,6 +21,8 @@ public sealed record KernelProcessOptions
 {
     public TestHome? Home { get; init; }
 
+    public string? ExecutablePathOverride { get; init; }
+
     public bool KeepHomeOnDispose { get; init; }
 
     public Uri? OllamaEndpoint { get; init; }
@@ -125,7 +127,9 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
             WriteRestrictedFile(home.PresenceFilePath, Encoding.UTF8.GetBytes(presenceToken));
             WriteKernelConfigurationFile(home, options, masterKey, presenceHash);
 
-            var (fileName, extraArgs, workingDirectory) = ResolveKernelExecutable();
+            var (fileName, extraArgs, workingDirectory) = !string.IsNullOrWhiteSpace(options.ExecutablePathOverride)
+                ? (options.ExecutablePathOverride!, Array.Empty<string>(), Path.GetDirectoryName(options.ExecutablePathOverride!) ?? AppContext.BaseDirectory)
+                : ResolveKernelExecutable();
             var startInfo = BuildStartInfo(
                 fileName,
                 extraArgs,
@@ -475,7 +479,14 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         psi.Environment["IntoChatOS__Authority__Identity__Posture"] = "Open";
         psi.Environment["IntoChatOS__OrleansDashboard__Enabled"] = "false";
         psi.Environment["OrleansDashboard__Enabled"] = "false";
-        psi.Environment["IntoChatOS__Modules__sandbox__Enabled"] = options.EnableSandbox ? "true" : "false";
+        if (!options.EnableSandbox)
+        {
+            psi.Environment["IntoChatOS__Modules__sandbox__Enabled"] = "false";
+        }
+        else
+        {
+            psi.Environment["IntoChatOS__Modules__sandbox__Options__EnableLocalSandbox"] = "true";
+        }
         psi.Environment[ToEnvKey(TopologyContext.SiloPortKey)] = ports.SiloPort.ToString(CultureInfo.InvariantCulture);
         psi.Environment[ToEnvKey(TopologyContext.GatewayPortKey)] = ports.GatewayPort.ToString(CultureInfo.InvariantCulture);
 

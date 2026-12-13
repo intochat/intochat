@@ -147,6 +147,7 @@ internal sealed class LocalFileGrainStorage : IGrainStorage
         return JournalPayloads.DecodeState<T>(payload) ?? CreateDefault<T>();
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Grain state types and their parameterless constructors are preserved by AotPreservationGenerator and Orleans serializers.")]
     private static T CreateDefault<T>()
         => typeof(T).IsValueType ? default! : Activator.CreateInstance<T>()!;
 
@@ -156,7 +157,7 @@ internal sealed class LocalFileGrainStorage : IGrainStorage
         return Path.Combine(_directory, $"{hash}.json");
     }
 
-    private sealed record StoredGrainEnvelope(
+    internal sealed record StoredGrainEnvelope(
         string GrainId,
         string StateName,
         string ETag,

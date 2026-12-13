@@ -21,7 +21,7 @@ internal sealed class InoFocusNeuron(ILogger<InoFocusNeuron> logger) : DigitalBr
             return new InoToolResult("Critical is reserved for the platform", Ok: false);
         }
         var text = JsonSerializer.Serialize(new FocusJson(target.Trim(), tone.ToString(), reason,
-            action is null ? null : new FocusActionJson(action.Kind, action.Argument ?? "")), PresenceText.Json);
+            action is null ? null : new FocusActionJson(action.Kind, action.Argument ?? "")), WorkspaceFocusJsonContext.Default.FocusJson);
         try { await Focus.Set(new ContextEntry(IFocus.EntryName, text, [], [ContextTags.UiFocus])); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -66,16 +66,11 @@ internal sealed record FocusJson(string Target, string Tone, string Reason, Focu
 
 internal static class PresenceText
 {
-    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
-    };
-
     // The focus a ui.focus entry names, or null when its text is not a focus. A model may not raise a Critical focus.
     public static Focus? FocusOf(ContextEntry entry)
     {
         FocusJson? parsed;
-        try { parsed = JsonSerializer.Deserialize<FocusJson>(entry.Text, Json); }
+        try { parsed = JsonSerializer.Deserialize(entry.Text, WorkspaceFocusJsonContext.Default.FocusJson); }
         catch (JsonException) { return null; }
         if (parsed is null || string.IsNullOrWhiteSpace(parsed.Target) || parsed.Reason is null
             || !Enum.TryParse<FocusTone>(parsed.Tone, ignoreCase: true, out var tone) || !Enum.IsDefined(tone)) { return null; }

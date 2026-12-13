@@ -67,6 +67,8 @@ internal static class ReactionTable
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron classes and [On] signal reaction methods are preserved at compile time by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2080", Justification = "Neuron classes and [On] signal reaction methods are preserved at compile time by AotPreservationGenerator.")]
     private static MethodInfo? Lookup((Type Class, Type Signal) key)
     {
         var candidates = new List<MethodInfo>();

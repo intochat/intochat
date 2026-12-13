@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using DigitalBrain.Invocation;
 using DigitalBrain.Modules.Validation;
 using Microsoft.AspNetCore.Http;
 
@@ -11,8 +13,6 @@ public static class HttpProblems
     public const int MaxBodyBytes = 4096;
     public const string RequestInvalid = "REQUEST_INVALID";
     public const string RateLimitedCode = "RATE_LIMITED";
-
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static IResult Code(int status, string code) =>
         Results.Json(new CodeBody(code), ProblemJson.Default.CodeBody, statusCode: status);
@@ -30,14 +30,33 @@ public static class HttpProblems
             statusCode: StatusCodes.Status400BadRequest);
     }
 
-    public static Task<(T? Body, IResult? Failure)> ReadAsync<T>(HttpRequest request, int maxBodyBytes = MaxBodyBytes) where T : class
-        => ReadCoreAsync<T>(request, maxBodyBytes, CancellationToken.None);
+    public static Task<(T? Body, IResult? Failure)> ReadAsync<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties)] T>(HttpRequest request, int maxBodyBytes = MaxBodyBytes) where T : class
+        => ReadCoreAsync<T>(request, typeInfo: null, maxBodyBytes, CancellationToken.None);
 
-    public static async Task<(T? Body, IResult? Failure)> ReadValidatedAsync<T>(HttpRequest request,
+    public static Task<(T? Body, IResult? Failure)> ReadAsync<T>(HttpRequest request, JsonTypeInfo<T> typeInfo, int maxBodyBytes = MaxBodyBytes) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        return ReadCoreAsync(request, typeInfo, maxBodyBytes, CancellationToken.None);
+    }
+
+    public static async Task<(T? Body, IResult? Failure)> ReadValidatedAsync<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties)] T>(HttpRequest request,
         IModuleValidator<T> validator, int maxBodyBytes = MaxBodyBytes, CancellationToken cancellationToken = default) where T : class
     {
         ArgumentNullException.ThrowIfNull(validator);
-        var (body, failure) = await ReadCoreAsync<T>(request, maxBodyBytes, cancellationToken).ConfigureAwait(false);
+        var (body, failure) = await ReadCoreAsync<T>(request, typeInfo: null, maxBodyBytes, cancellationToken).ConfigureAwait(false);
+        if (failure is not null) { return (null, failure); }
+        cancellationToken.ThrowIfCancellationRequested();
+        request.HttpContext.RequestAborted.ThrowIfCancellationRequested();
+        var issues = ModuleValidation.Validate(body!, validator);
+        return issues.Length == 0 ? (body, null) : (null, Validation(issues));
+    }
+
+    public static async Task<(T? Body, IResult? Failure)> ReadValidatedAsync<T>(HttpRequest request,
+        IModuleValidator<T> validator, JsonTypeInfo<T> typeInfo, int maxBodyBytes = MaxBodyBytes, CancellationToken cancellationToken = default) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(validator);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        var (body, failure) = await ReadCoreAsync(request, typeInfo, maxBodyBytes, cancellationToken).ConfigureAwait(false);
         if (failure is not null) { return (null, failure); }
         cancellationToken.ThrowIfCancellationRequested();
         request.HttpContext.RequestAborted.ThrowIfCancellationRequested();
@@ -46,7 +65,7 @@ public static class HttpProblems
     }
 
     private static async Task<(T? Body, IResult? Failure)> ReadCoreAsync<T>(HttpRequest request,
-        int maxBodyBytes, CancellationToken cancellationToken) where T : class
+        JsonTypeInfo<T>? typeInfo, int maxBodyBytes, CancellationToken cancellationToken) where T : class
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBodyBytes);
@@ -80,7 +99,10 @@ public static class HttpProblems
         token.ThrowIfCancellationRequested();
         try
         {
-            return JsonSerializer.Deserialize<T>(buffer.AsSpan(0, length), Json) is { } body ? (body, null) : (null, BadRequest(RequestInvalid));
+            var decoded = typeInfo is not null
+                ? JsonSerializer.Deserialize(buffer.AsSpan(0, length), typeInfo)
+                : (T?)RuntimeProtocol.Deserialize(buffer.AsSpan(0, length), typeof(T));
+            return decoded is { } body ? (body, null) : (null, BadRequest(RequestInvalid));
         }
         catch (JsonException)
         {
@@ -95,9 +117,21 @@ internal sealed record RateLimitedBody(string Code, DateTimeOffset? RetryAt);
 
 internal sealed record ValidationBody(string Code, ValidationIssue[] Issues);
 
+internal sealed record RevisionConflictBody(string Error, long CurrentRevision);
+
+internal sealed record ErrorBody(string Error);
+
 // Web defaults = camelCase with nulls written, the same output the anonymous types gave.
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(CodeBody))]
 [JsonSerializable(typeof(RateLimitedBody))]
 [JsonSerializable(typeof(ValidationBody))]
+[JsonSerializable(typeof(RevisionConflictBody))]
+[JsonSerializable(typeof(ErrorBody))]
+[JsonSerializable(typeof(NeuronsService.NeuronCallRequest))]
+[JsonSerializable(typeof(JsonElement[]))]
+[JsonSerializable(typeof(JsonElement))]
+[JsonSerializable(typeof(DigitalBrain.Runtime.Http.Storage.UploadTicket))]
+[JsonSerializable(typeof(JournalTailEndpoints.TailBatch))]
+[JsonSerializable(typeof(JournalTailEndpoints.TailedSignal))]
 internal sealed partial class ProblemJson : JsonSerializerContext;

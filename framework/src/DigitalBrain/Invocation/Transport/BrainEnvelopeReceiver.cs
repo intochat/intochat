@@ -179,7 +179,7 @@ public sealed class BrainEnvelopeReceiver
         }
 
         var plaintext = await BrainEnvelopeSealer.OpenAsync(envelope, _signer, senderKeys, cancellationToken).ConfigureAwait(false);
-        var request = JsonSerializer.Deserialize<RemoteInvocationRequest>(plaintext, RuntimeProtocol.Json)
+        var request = JsonSerializer.Deserialize(plaintext, RuntimeJsonContext.Default.RemoteInvocationRequest)
             ?? throw new InvalidDataException("Remote invocation payload was null.");
 
         // Validate unpinned handshake eligibility BEFORE recording in the replay cache so rejected
@@ -259,7 +259,7 @@ public sealed class BrainEnvelopeReceiver
             }
         }
 
-        var replyPlaintext = JsonSerializer.SerializeToUtf8Bytes(response, RuntimeProtocol.Json);
+        var replyPlaintext = JsonSerializer.SerializeToUtf8Bytes(response, RuntimeJsonContext.Default.RemoteInvocationResponse);
         return await BrainEnvelopeSealer.SealAsync(
             envelope.To,
             envelope.From,

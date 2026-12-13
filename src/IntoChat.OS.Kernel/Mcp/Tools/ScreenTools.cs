@@ -27,7 +27,6 @@ internal sealed class ScreenTools(
     DigitalBrain.Brains.IBrainCapabilityPolicy? capabilityPolicy = null,
     ILogger<ScreenTools>? logger = null)
 {
-    private static readonly JsonSerializerOptions Json = KernelMcpJsonContext.Default.Options;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ScreenTools>.Instance;
 
     private const string ListName = "screen_list";
@@ -65,7 +64,7 @@ internal sealed class ScreenTools(
             {
                 screens = [.. screens.Where(screen => GuestSurface.MayOpen(screen.AppId))];
             }
-            return McpToolResults.Json(screens, Json);
+            return McpToolResults.Json(screens, KernelMcpJsonContext.Default.IReadOnlyListScreenSummary);
         }, _logger);
 
     [McpServerTool(Name = ReadName), Description("Read the current rendered UI view, flat interactive controls list, generation token, and pending approvals for an app or runtime unit screen. A pending approval is the person's to answer in the shell; no tool answers it.")]
@@ -79,7 +78,7 @@ internal sealed class ScreenTools(
             var snapshot = await Directory(ReadName).Read(appId, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false)
                 ?? throw new KeyNotFoundException($"Screen '{appId}' was not found.");
 
-            return McpToolResults.Json(snapshot, Json);
+            return McpToolResults.Json(snapshot, KernelMcpJsonContext.Default.ScreenSnapshot);
         }, _logger);
 
     [McpServerTool(Name = ActName), Description("Send the command of an interactive control (button click, field submit, navigation item) named by its key in screen_read's controls, with an optional value, through the app's screen (a child's control through its parent), returning the updated screen snapshot.")]
@@ -94,6 +93,6 @@ internal sealed class ScreenTools(
         {
             await AdmitAsync(ActName, appId, cancellationToken).ConfigureAwait(false);
             var result = await Directory(ActName).Act(appId, key, value, generation, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Json(result, Json);
+            return McpToolResults.Json(result, KernelMcpJsonContext.Default.ScreenActionResult);
         }, _logger);
 }

@@ -110,19 +110,32 @@ public sealed partial class StorageWriteAuthorizer(IGrainFactory grains, IStorag
 
     internal static string Fingerprint(WritePlan plan)
     {
-        var json = JsonSerializer.SerializeToUtf8Bytes(new
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer))
         {
-            plan.Kind,
-            Source = plan.Source?.Value,
-            TargetFolder = plan.TargetFolder?.Value,
-            plan.Name,
-            plan.Conflict,
-            plan.Permanent,
-            plan.DryRun,
-            InlineLength = plan.Inline?.Length,
-            InlineHash = plan.Inline is { } bytes ? Convert.ToHexStringLower(SHA256.HashData(bytes.Span)) : null,
-        });
-        return Convert.ToHexStringLower(SHA256.HashData(json));
+            writer.WriteStartObject();
+            writer.WriteNumber("Kind", (int)plan.Kind);
+            writer.WriteString("Source", plan.Source?.Value);
+            writer.WriteString("TargetFolder", plan.TargetFolder?.Value);
+            writer.WriteString("Name", plan.Name);
+            writer.WriteNumber("Conflict", (int)plan.Conflict);
+            writer.WriteBoolean("Permanent", plan.Permanent);
+            writer.WriteBoolean("DryRun", plan.DryRun);
+            if (plan.Inline is { } bytes)
+            {
+                writer.WriteNumber("InlineLength", bytes.Length);
+                writer.WriteString("InlineHash", Convert.ToHexStringLower(SHA256.HashData(bytes.Span)));
+            }
+            else
+            {
+                writer.WriteNull("InlineLength");
+                writer.WriteNull("InlineHash");
+            }
+
+            writer.WriteEndObject();
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(buffer.WrittenSpan));
     }
 
     private sealed class Execution(BrainId brain, string? identity)

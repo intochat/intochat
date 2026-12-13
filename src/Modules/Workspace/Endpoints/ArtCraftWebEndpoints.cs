@@ -133,14 +133,14 @@ internal static partial class ArtCraftWebEndpoints
 
     public static void PublishStudioDocumentUpdated(string brain, string studioId, string documentPath, string? revision = null)
     {
-        var json = JsonSerializer.Serialize(new
-        {
-            brain,
-            studioId,
-            documentPath,
-            revision = revision ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
-            updatedAt = DateTimeOffset.UtcNow
-        });
+        var json = JsonSerializer.Serialize(
+            new IntoChat.OS.Modules.Apps.StudioDocumentUpdatedWire(
+                brain,
+                studioId,
+                documentPath,
+                revision ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
+                DateTimeOffset.UtcNow),
+            IntoChat.OS.Modules.Apps.WorkspacePascalJsonContext.Default.StudioDocumentUpdatedWire);
         DefaultEventHub.Publish(brain, studioId, json);
     }
 
@@ -466,11 +466,11 @@ internal static partial class ArtCraftWebEndpoints
     public static string RenderVfsBridgeScript(ArtCraftAppDescriptor d, string? activeDocument = null, string? brain = null)
     {
         ArgumentNullException.ThrowIfNull(d);
-        var doc = JsonSerializer.Serialize(string.IsNullOrWhiteSpace(activeDocument) ? d.DefaultDocument : activeDocument);
+        var doc = JsonSerializer.Serialize(string.IsNullOrWhiteSpace(activeDocument) ? d.DefaultDocument : activeDocument, IntoChat.OS.Modules.Apps.WorkspacePascalJsonContext.Default.String);
         var brainJson = string.IsNullOrWhiteSpace(brain) ? "null" : "\"" + System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(brain) + "\"";
-        var appId = JsonSerializer.Serialize(d.Id);
-        var title = JsonSerializer.Serialize(d.Title);
-        var extsJson = JsonSerializer.Serialize(d.SupportedExtensions);
+        var appId = JsonSerializer.Serialize(d.Id, IntoChat.OS.Modules.Apps.WorkspacePascalJsonContext.Default.String);
+        var title = JsonSerializer.Serialize(d.Title, IntoChat.OS.Modules.Apps.WorkspacePascalJsonContext.Default.String);
+        var extsJson = JsonSerializer.Serialize(d.SupportedExtensions, IntoChat.OS.Modules.Apps.WorkspacePascalJsonContext.Default.IReadOnlyListString);
 
         return $$"""
   <script data-artcraft-vfs-bridge="1">
@@ -691,11 +691,13 @@ internal static partial class ArtCraftWebEndpoints
         }
 
         // Every extension a studio reads, to that studio (the first studio that lists it, as ArtCraftCatalog.FindByExtension routes).
-        var routes = JsonSerializer.Serialize(ArtCraftCatalog.All
-            .Where(static app => app.Id != ArtCraftCatalog.HubId)
-            .SelectMany(static app => app.SupportedExtensions.Select(ext => (ext: ext.ToLowerInvariant(), app)))
-            .GroupBy(static pair => pair.ext)
-            .ToDictionary(static group => group.Key, static group => new { id = group.First().app.Id, title = group.First().app.Title }));
+        var routes = JsonSerializer.Serialize(
+            ArtCraftCatalog.All
+                .Where(static app => app.Id != ArtCraftCatalog.HubId)
+                .SelectMany(static app => app.SupportedExtensions.Select(ext => (ext: ext.ToLowerInvariant(), app)))
+                .GroupBy(static pair => pair.ext)
+                .ToDictionary(static group => group.Key, static group => new IntoChat.OS.Modules.Apps.ArtCraftRouteTargetWire(group.First().app.Id, group.First().app.Title)),
+            IntoChat.OS.Modules.Apps.WorkspacePascalJsonContext.Default.DictionaryStringArtCraftRouteTargetWire);
 
         return $$"""
 <!DOCTYPE html>

@@ -100,6 +100,7 @@ public sealed class CapabilityFakes
         };
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Capability interface arrays are preserved by AotPreservationGenerator or used in JIT TestOS simulation.")]
     internal Array All(Type contract)
     {
         _ = IdOf(contract);

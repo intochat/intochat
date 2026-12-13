@@ -22,7 +22,6 @@ internal sealed partial class AspireBridgeClient(
     ILogger<AspireBridgeClient>? logger = null)
     : BackgroundService, IAspireRuntimeBridge
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(10);
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AspireBridgeClient>.Instance;
@@ -82,7 +81,7 @@ internal sealed partial class AspireBridgeClient(
         using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
         await using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
 
-        var subscribe = JsonSerializer.Serialize(new BridgeCall("subscribe"), JsonOptions);
+        var subscribe = JsonSerializer.Serialize(new BridgeCall("subscribe"), AspireBridgeJsonContext.Default.BridgeCall);
         await writer.WriteLineAsync(subscribe.AsMemory(), ct).ConfigureAwait(false);
 
         store.SetConnected(true);
@@ -101,7 +100,7 @@ internal sealed partial class AspireBridgeClient(
                 continue;
             }
 
-            var snapshot = JsonSerializer.Deserialize<BridgeSnapshot>(line, JsonOptions);
+            var snapshot = JsonSerializer.Deserialize(line, AspireBridgeJsonContext.Default.BridgeSnapshot);
             if (snapshot is null)
             {
                 continue;
@@ -158,9 +157,10 @@ internal sealed partial class AspireBridgeClient(
 
         try
         {
-            var reply = await SendRequestAsync<BridgeCommandReply>(
+            var reply = await SendRequestAsync(
                 path,
                 new BridgeCall("command", InstanceId: instanceId, Command: command),
+                AspireBridgeJsonContext.Default.BridgeCommandReply,
                 linked.Token).ConfigureAwait(false);
             return reply ?? new BridgeCommandReply(false, "No reply from AppHost bridge.");
         }
@@ -190,9 +190,10 @@ internal sealed partial class AspireBridgeClient(
 
         try
         {
-            var reply = await SendRequestAsync<BridgeConsoleReply>(
+            var reply = await SendRequestAsync(
                 path,
                 new BridgeCall("console", InstanceId: instanceId, Tail: Math.Clamp(tail, 1, 500)),
+                AspireBridgeJsonContext.Default.BridgeConsoleReply,
                 linked.Token).ConfigureAwait(false);
             return reply?.Lines ?? [];
         }
@@ -209,7 +210,11 @@ internal sealed partial class AspireBridgeClient(
         }
     }
 
-    private static async Task<TReply?> SendRequestAsync<TReply>(string path, BridgeCall call, CancellationToken ct)
+    private static async Task<TReply?> SendRequestAsync<TReply>(
+        string path,
+        BridgeCall call,
+        System.Text.Json.Serialization.Metadata.JsonTypeInfo<TReply> replyTypeInfo,
+        CancellationToken ct)
     {
         using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         await socket.ConnectAsync(new UnixDomainSocketEndPoint(path), ct).ConfigureAwait(false);
@@ -218,11 +223,11 @@ internal sealed partial class AspireBridgeClient(
         using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
         await using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
 
-        var json = JsonSerializer.Serialize(call, JsonOptions);
+        var json = JsonSerializer.Serialize(call, AspireBridgeJsonContext.Default.BridgeCall);
         await writer.WriteLineAsync(json.AsMemory(), ct).ConfigureAwait(false);
 
         var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-        return string.IsNullOrWhiteSpace(line) ? default : JsonSerializer.Deserialize<TReply>(line, JsonOptions);
+        return string.IsNullOrWhiteSpace(line) ? default : JsonSerializer.Deserialize(line, replyTypeInfo);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure notifying brain {Brain} of Aspire resource changes.")]

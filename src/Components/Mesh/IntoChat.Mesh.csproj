@@ -3,6 +3,8 @@
   <PropertyGroup>
     <PackageId>IntoChat.OS.Components.Mesh</PackageId>
     <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <Description>Zero-trust peer-to-peer Mesh shard backup, capability grants, opt-in compute routing, and Headscale userspace Tailscale Aspire orchestration.</Description>
     <NoWarn>$(NoWarn);CA1812</NoWarn>
   </PropertyGroup>

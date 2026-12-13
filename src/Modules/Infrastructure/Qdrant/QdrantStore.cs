@@ -24,11 +24,6 @@ internal static class QdrantTelemetry
 /// </summary>
 internal sealed class QdrantStore : IQdrant
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
     private readonly string? _endpoint;
     private readonly string? _apiKey;
     private readonly HttpClient? _http;
@@ -71,8 +66,8 @@ internal sealed class QdrantStore : IQdrant
         using var check = await _http.GetAsync($"/collections/{escaped}", ct).ConfigureAwait(false);
         if (!check.IsSuccessStatusCode)
         {
-            var payload = new { vectors = new { size = vectorSize, distance = "Cosine" } };
-            using var create = await _http.PutAsJsonAsync($"/collections/{escaped}", payload, JsonOptions, ct).ConfigureAwait(false);
+            var payload = new QdrantCreateCollectionRequest(new QdrantVectorParams(vectorSize, "Cosine"));
+            using var create = await _http.PutAsJsonAsync($"/collections/{escaped}", payload, InfrastructureJsonContext.Default.QdrantCreateCollectionRequest, ct).ConfigureAwait(false);
             create.EnsureSuccessStatusCode();
         }
         else if (vectorSize > 0)
@@ -86,11 +81,11 @@ internal sealed class QdrantStore : IQdrant
         }
 
         // Ensure multi-tenant keyword index on brainId (is_tenant = true) and integer range index on occurredAtMs.
-        await TryEnsurePayloadIndexAsync(escaped, "brainId", new { type = "keyword", is_tenant = true }, ct).ConfigureAwait(false);
-        await TryEnsurePayloadIndexAsync(escaped, "memoryId", "keyword", ct).ConfigureAwait(false);
-        await TryEnsurePayloadIndexAsync(escaped, "occurredAtMs", "integer", ct).ConfigureAwait(false);
-        await TryEnsurePayloadIndexAsync(escaped, "conversationId", "keyword", ct).ConfigureAwait(false);
-        await TryEnsurePayloadIndexAsync(escaped, "kind", "keyword", ct).ConfigureAwait(false);
+        await TryEnsureTenantPayloadIndexAsync(escaped, "brainId", new QdrantTenantFieldSchema("keyword", true), ct).ConfigureAwait(false);
+        await TryEnsureKeywordPayloadIndexAsync(escaped, "memoryId", "keyword", ct).ConfigureAwait(false);
+        await TryEnsureKeywordPayloadIndexAsync(escaped, "occurredAtMs", "integer", ct).ConfigureAwait(false);
+        await TryEnsureKeywordPayloadIndexAsync(escaped, "conversationId", "keyword", ct).ConfigureAwait(false);
+        await TryEnsureKeywordPayloadIndexAsync(escaped, "kind", "keyword", ct).ConfigureAwait(false);
     }
 
     internal async Task<(bool Reachable, string Detail)> ProbeHealthAsync(CancellationToken ct = default)
@@ -146,13 +141,27 @@ internal sealed class QdrantStore : IQdrant
         return null;
     }
 
-    private async Task TryEnsurePayloadIndexAsync(string escapedCollection, string fieldName, object fieldSchema, CancellationToken ct)
+    private async Task TryEnsureTenantPayloadIndexAsync(string escapedCollection, string fieldName, QdrantTenantFieldSchema fieldSchema, CancellationToken ct)
     {
         if (_http is null) { return; }
         try
         {
-            var body = new { field_name = fieldName, field_schema = fieldSchema };
-            using var resp = await _http.PutAsJsonAsync($"/collections/{escapedCollection}/index?wait=true", body, JsonOptions, ct).ConfigureAwait(false);
+            var body = new QdrantCreateIndexTenantRequest(fieldName, fieldSchema);
+            using var resp = await _http.PutAsJsonAsync($"/collections/{escapedCollection}/index?wait=true", body, InfrastructureJsonContext.Default.QdrantCreateIndexTenantRequest, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Qdrant index ensure skipped for '{FieldName}': {Message}", fieldName, ex.Message);
+        }
+    }
+
+    private async Task TryEnsureKeywordPayloadIndexAsync(string escapedCollection, string fieldName, string fieldSchema, CancellationToken ct)
+    {
+        if (_http is null) { return; }
+        try
+        {
+            var body = new QdrantCreateIndexKeywordRequest(fieldName, fieldSchema);
+            using var resp = await _http.PutAsJsonAsync($"/collections/{escapedCollection}/index?wait=true", body, InfrastructureJsonContext.Default.QdrantCreateIndexKeywordRequest, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -180,16 +189,12 @@ internal sealed class QdrantStore : IQdrant
             return;
         }
 
-        var body = new
-        {
-            points = points.Select(static p => new
-            {
-                id = p.Id.ToString("D"),
-                vector = p.Vector,
-                payload = BuildJsonPayload(p.Payload),
-            }).ToArray(),
-        };
-        using var resp = await _http.PutAsJsonAsync($"/collections/{Uri.EscapeDataString(collection)}/points?wait=true", body, JsonOptions, ct).ConfigureAwait(false);
+        var body = new QdrantUpsertPointsRequest(
+            points.Select(static p => new QdrantWirePoint(
+                p.Id.ToString("D"),
+                p.Vector,
+                BuildJsonPayload(p.Payload))).ToArray());
+        using var resp = await _http.PutAsJsonAsync($"/collections/{Uri.EscapeDataString(collection)}/points?wait=true", body, InfrastructureJsonContext.Default.QdrantUpsertPointsRequest, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
     }
 
@@ -221,14 +226,12 @@ internal sealed class QdrantStore : IQdrant
 
         var must = BuildMustClauses(filter);
 
-        var body = new
-        {
+        var body = new QdrantSearchRequest(
             vector,
-            limit = capped,
-            with_payload = true,
-            filter = must.Count > 0 ? new { must } : null,
-        };
-        using var resp = await _http.PostAsJsonAsync($"/collections/{Uri.EscapeDataString(collection)}/points/search", body, JsonOptions, ct).ConfigureAwait(false);
+            capped,
+            true,
+            must.Count > 0 ? new QdrantWireFilter([.. must]) : null);
+        using var resp = await _http.PostAsJsonAsync($"/collections/{Uri.EscapeDataString(collection)}/points/search", body, InfrastructureJsonContext.Default.QdrantSearchRequest, ct).ConfigureAwait(false);
         if (resp.StatusCode == HttpStatusCode.NotFound) { return []; }
         resp.EnsureSuccessStatusCode();
         using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
@@ -262,14 +265,12 @@ internal sealed class QdrantStore : IQdrant
         }
 
         var must = BuildMustClauses(filter);
-        var body = new
-        {
-            limit = capped,
-            with_payload = true,
-            with_vector = true,
-            filter = must.Count > 0 ? new { must } : null,
-        };
-        using var resp = await _http.PostAsJsonAsync($"/collections/{Uri.EscapeDataString(collection)}/points/scroll", body, JsonOptions, ct).ConfigureAwait(false);
+        var body = new QdrantScrollRequest(
+            capped,
+            true,
+            true,
+            must.Count > 0 ? new QdrantWireFilter([.. must]) : null);
+        using var resp = await _http.PostAsJsonAsync($"/collections/{Uri.EscapeDataString(collection)}/points/scroll", body, InfrastructureJsonContext.Default.QdrantScrollRequest, ct).ConfigureAwait(false);
         if (resp.StatusCode == HttpStatusCode.NotFound) { return []; }
         resp.EnsureSuccessStatusCode();
         using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
@@ -313,63 +314,56 @@ internal sealed class QdrantStore : IQdrant
         var must = BuildMustClauses(filter);
         if (must.Count == 0) { return; }
 
-        var body = new { filter = new { must } };
+        var body = new QdrantDeleteRequest(new QdrantWireFilter([.. must]));
         using var resp = await _http.PostAsJsonAsync(
             $"/collections/{Uri.EscapeDataString(collection)}/points/delete?wait=true",
             body,
-            JsonOptions,
+            InfrastructureJsonContext.Default.QdrantDeleteRequest,
             ct).ConfigureAwait(false);
         if (resp.StatusCode == HttpStatusCode.NotFound) { return; }
         resp.EnsureSuccessStatusCode();
     }
 
-    private static List<object> BuildMustClauses(QdrantFilter? filter)
+    private static List<QdrantMustClause> BuildMustClauses(QdrantFilter? filter)
     {
-        var must = new List<object>();
+        var must = new List<QdrantMustClause>();
         if (!string.IsNullOrWhiteSpace(filter?.BrainId))
         {
-            must.Add(new { key = "brainId", match = new { value = filter.BrainId } });
+            must.Add(new QdrantMustClause("brainId", Match: new QdrantMatchValue(filter.BrainId)));
         }
         if (!string.IsNullOrWhiteSpace(filter?.MemoryId))
         {
-            must.Add(new { key = "memoryId", match = new { value = filter.MemoryId } });
+            must.Add(new QdrantMustClause("memoryId", Match: new QdrantMatchValue(filter.MemoryId)));
         }
         if (!string.IsNullOrWhiteSpace(filter?.Source))
         {
-            must.Add(new { key = "source", match = new { value = filter.Source } });
+            must.Add(new QdrantMustClause("source", Match: new QdrantMatchValue(filter.Source)));
         }
         if (filter?.From is not null || filter?.To is not null)
         {
-            must.Add(new
-            {
-                key = "occurredAtMs",
-                range = new
-                {
-                    gte = filter.From?.ToUnixTimeMilliseconds(),
-                    lte = filter.To?.ToUnixTimeMilliseconds(),
-                },
-            });
+            must.Add(new QdrantMustClause(
+                "occurredAtMs",
+                Range: new QdrantRangeValue(
+                    filter.From?.ToUnixTimeMilliseconds(),
+                    filter.To?.ToUnixTimeMilliseconds())));
         }
         return must;
     }
 
-    private static Dictionary<string, object> BuildJsonPayload(IReadOnlyDictionary<string, string> payload)
+    private static Dictionary<string, JsonElement> BuildJsonPayload(IReadOnlyDictionary<string, string> payload)
     {
-        var dict = new Dictionary<string, object>(payload.Count + 1, StringComparer.Ordinal);
+        var dict = new Dictionary<string, JsonElement>(payload.Count + 1, StringComparer.Ordinal);
         foreach (var (k, v) in payload)
         {
-            object val = v;
-            if (string.Equals(k, "occurredAtMs", StringComparison.Ordinal) && long.TryParse(v, out var ms))
-            {
-                val = ms;
-            }
-            dict[k] = val;
+            dict[k] = string.Equals(k, "occurredAtMs", StringComparison.Ordinal) && long.TryParse(v, out var ms)
+                ? JsonSerializer.SerializeToElement(ms, InfrastructureJsonContext.Default.Int64)
+                : JsonSerializer.SerializeToElement(v, InfrastructureJsonContext.Default.String);
         }
         if (!dict.ContainsKey("occurredAtMs")
             && payload.TryGetValue("occurredAt", out var rawTs)
             && DateTimeOffset.TryParse(rawTs, out var dto))
         {
-            dict["occurredAtMs"] = dto.ToUnixTimeMilliseconds();
+            dict["occurredAtMs"] = JsonSerializer.SerializeToElement(dto.ToUnixTimeMilliseconds(), InfrastructureJsonContext.Default.Int64);
         }
         return dict;
     }

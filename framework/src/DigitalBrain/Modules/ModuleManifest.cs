@@ -59,6 +59,7 @@ public sealed record ModuleManifest(
     /// <summary>Reads the <c>[Module]</c> id and the public static <c>Manifest</c> property of a module class.</summary>
     /// <exception cref="InvalidDataException">Provides or Requires lists a capability twice.</exception>
     /// <exception cref="InvalidOperationException">The type is not a module, has no <c>[Module]</c> or no static <c>Manifest</c>.</exception>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Module classes and their public static Manifest properties are preserved by AotPreservationGenerator.")]
     public static ModuleManifest Of(Type moduleType)
     {
         ArgumentNullException.ThrowIfNull(moduleType);

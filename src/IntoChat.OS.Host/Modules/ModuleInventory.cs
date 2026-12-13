@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections.Connectors;
@@ -35,5 +36,14 @@ public sealed class ModuleInventory : IContractAssemblySource
 
     public OsModule? Declaring(Assembly contracts) => Modules.FirstOrDefault(module => module.Contracts == contracts);
 
-    public ConnectorDefinition[] DeclaredConnectors() => [.. Types.SelectMany(ConnectorDefinition.DeclaredBy)];
+    public ConnectorDefinition[] DeclaredConnectors()
+    {
+        var list = new List<ConnectorDefinition>();
+        foreach (var module in Modules)
+        {
+            list.AddRange(ConnectorDefinition.DeclaredBy(module.Type));
+        }
+
+        return [.. list];
+    }
 }

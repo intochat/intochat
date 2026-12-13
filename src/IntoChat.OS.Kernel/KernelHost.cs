@@ -22,7 +22,9 @@ public static class KernelHost
         Action<IntoChatOSServerBuilder, IConfiguration>? configureServer = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
+#if !INTOCHAT_OS_AOT
         if (OpenApiContract.IsGenerating) { OpenApiContract.ApplyBuildDefaults(builder.Configuration); }
+#endif
         LocalRunDefaults.Apply(builder.Configuration);
         var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
         ConfigureSovereignUnixSocketKestrel(builder, topology);
@@ -39,16 +41,29 @@ public static class KernelHost
                 || (builder.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"])));
         builder.AddIntoChatOSServer(server =>
         {
+#if !INTOCHAT_OS_AOT
             if (dashboardEnabled) { server.UseOrleansDashboard(); }
+#else
+            _ = dashboardEnabled;
+#endif
             server.AddOperatingSystem(catalog);
             configureServer?.Invoke(server, builder.Configuration);
         });
         builder.Services.AddSingleton<LocalSqliteInfraProvider>();
-        builder.Services.AddSingleton<DockerInfraProvider>();
-        builder.Services.AddSingleton<AspireInfraProvider>();
+        if (IntoChatOSNames.IsSovereignTopology(topology))
+        {
+            builder.Services.AddSingleton<SovereignNativeInfraProvider>();
+        }
+        else
+        {
+            builder.Services.AddSingleton<DockerInfraProvider>();
+            builder.Services.AddSingleton<AspireInfraProvider>();
+        }
         builder.Services.AddIntoChatOSMcp(builder.Configuration);
         builder.AddDevUIForIno();
+#if !INTOCHAT_OS_AOT
         if (OpenApiContract.IsGenerating) { builder.Services.AddOpenApiContract(); }
+#endif
         return builder;
     }
 

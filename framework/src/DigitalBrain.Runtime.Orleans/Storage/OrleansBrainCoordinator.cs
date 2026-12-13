@@ -1217,7 +1217,7 @@ internal sealed record UnknownSignal(string Type) : Signal, IUntypedSignal
 {
     public byte[]? Json { get; init; }
     public string Alias => Type;
-    public JsonElement Payload => JsonSerializer.Deserialize<JsonElement>(Json ?? "null"u8.ToArray());
+    public JsonElement Payload => JsonElement.Parse(Json ?? "null"u8);
     public bool Equals(UnknownSignal? other) => other is not null && string.Equals(Type, other.Type, StringComparison.Ordinal);
     public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Type);
 }

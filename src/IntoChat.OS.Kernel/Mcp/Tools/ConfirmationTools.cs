@@ -24,7 +24,6 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller, 
     internal const string ListName = "confirmations_list";
     internal const string DecideName = "confirmations_decide";
 
-    private static readonly JsonSerializerOptions Json = KernelMcpJsonContext.Default.Options;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ConfirmationTools>.Instance;
 
     [McpServerTool(Name = ListName), Description("List pending confirmations in the authenticated owner brain's confirmation inbox.")]
@@ -34,7 +33,7 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller, 
             var stamped = RequireOwnerPerson(ListName);
             var inbox = brain.Get<IConfirmationInbox>(IConfirmationRequests.Of(stamped.Brain));
             var snapshot = await inbox.Read().WaitAsync(cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Json(snapshot, Json);
+            return McpToolResults.Json(snapshot, KernelMcpJsonContext.Default.ConfirmationInbox);
         }, _logger);
 
     [McpServerTool(Name = DecideName), Description("Approve, deny, or select an option on a pending confirmation plan as the authenticated owner person.")]
@@ -62,7 +61,7 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller, 
             }
 
             var decision = new ConfirmationDecisionResult(Delivered: true, PlanId: planId, Approved: optionIndex is null ? approve : null, OptionIndex: optionIndex);
-            return McpToolResults.Json(decision, Json);
+            return McpToolResults.Json(decision, KernelMcpJsonContext.Default.ConfirmationDecisionResult);
         }, _logger);
 
     private Caller RequireOwnerPerson(string tool)

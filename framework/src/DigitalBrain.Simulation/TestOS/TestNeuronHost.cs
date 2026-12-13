@@ -268,6 +268,7 @@ internal sealed class TestNeuronHost : IDisposable
     }
 
     // The widest public constructor, its parameters resolved from the context services; a SynapseCatalog is the TestOS catalog.
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "TestOS neuron classes and their public constructors are preserved by AotPreservationGenerator.")]
     private Neuron Construct(IServiceProvider services)
     {
         var constructor = Class.GetConstructors().OrderByDescending(candidate => candidate.GetParameters().Length).FirstOrDefault()

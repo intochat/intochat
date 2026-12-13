@@ -33,8 +33,12 @@ using Orleans.Versions.Selector;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-internal static class OrleansRuntimeAot
+internal sealed record OrleansRuntimeAotMarker;
+
+public static class OrleansRuntimeAot
 {
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Explicit closed-generic AOT registration table replacing Orleans open-generic reflection codecs/copiers.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Explicit closed-generic AOT registration table replacing Orleans open-generic reflection codecs/copiers.")]
     public static void Register(IServiceCollection services)
     {
         AddEnum<BrainRecordChange>(services);
@@ -97,6 +101,7 @@ internal static class OrleansRuntimeAot
         AddEnum<DigitalBrain.UI.FieldKind>(services);
         AddEnum<DigitalBrain.UI.IntentKind>(services);
         AddEnum<DigitalBrain.UI.BadgeTone>(services);
+        AddEnum<DigitalBrain.UI.AppLaunch>(services);
         AddEnum<ConnectionStatus>(services);
         AddEnum<ConnectionProbeOutcome>(services);
         AddEnum<IntegrationStatus>(services);
@@ -109,6 +114,12 @@ internal static class OrleansRuntimeAot
         AddEnum<TypeKindSurrogate>(services);
         AddEnum<SiloStatus>(services);
         AddEnum<EnumerationResult>(services);
+        AddEnum<DigitalBrain.Capabilities.Mesh.CapabilityGrantFailure>(services);
+        AddEnum<DigitalBrain.Capabilities.Connections.Catalog.ConnectionKind>(services);
+        AddEnum<DigitalBrain.Capabilities.Connections.Connectors.OAuthDevicePollStatus>(services);
+        AddEnum<DigitalBrain.Capabilities.Connections.Requests.AuthorizationChallengeKind>(services);
+        AddEnum<DigitalBrain.Capabilities.Http.EgressReach>(services);
+        AddEnum<DigitalBrain.Capabilities.Storage.Gating.StorageWritePolicy>(services);
 
         AddValue<DateTimeOffset>(services);
         AddNullableValue<DateTimeOffset>(services);
@@ -157,6 +168,9 @@ internal static class OrleansRuntimeAot
         AddClassSurrogate<CallDecision, CallDecisionSurrogate, CallDecisionSurrogateConverter>(services);
         AddClassSurrogate<Grant, GrantSurrogate, GrantSurrogateConverter>(services);
         AddValueSurrogate<NeuronId, NeuronIdSurrogate, NeuronIdSurrogateConverter>(services);
+        AddValueSurrogate<BrainId, BrainIdSurrogate, BrainIdSurrogateConverter>(services);
+        AddValueSurrogate<DigitalBrain.Capabilities.Mesh.ShardCid, ShardCidSurrogate, ShardCidSurrogateConverter>(services);
+        AddValueSurrogate<DigitalBrain.Capabilities.Mesh.CapabilityGrantDecision, CapabilityGrantDecisionSurrogate, CapabilityGrantDecisionSurrogateConverter>(services);
 
         Add<bool>(services);
         Add<int>(services);
@@ -300,6 +314,7 @@ internal static class OrleansRuntimeAot
         services.AddSingleton<IValueSerializer<TField>>(static sp => sp.GetRequiredService<ValueTypeSurrogateCodec<TField, TSurrogate, TConverter>>());
         services.AddSingleton<ClosedSurrogateCopier<TField, TSurrogate, TConverter>>();
         services.AddSingleton<IDeepCopier<TField>>(static sp => sp.GetRequiredService<ClosedSurrogateCopier<TField, TSurrogate, TConverter>>());
+        services.AddSingleton<IActivator<TField>, ClosedStructActivator<TField>>();
         AddNullableValue<TField>(services);
     }
 

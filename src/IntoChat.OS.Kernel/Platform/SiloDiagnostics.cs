@@ -61,7 +61,7 @@ public static class SiloDiagnostics
             var path = CanaryPathOf(store.Value);
             if (!File.Exists(path)) { return Results.NotFound(); }
             await using var stream = File.OpenRead(path);
-            return Results.Ok(await JsonSerializer.DeserializeAsync<CanaryRecord>(stream, cancellationToken: ct));
+            return Results.Ok(await JsonSerializer.DeserializeAsync(stream, IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.CanaryRecord, ct));
         });
         group.MapPost("/canary", async (CanaryWrite write, IOptions<OsBrainStoreOptions> store, HttpContext http, CancellationToken ct) =>
         {
@@ -78,7 +78,7 @@ public static class SiloDiagnostics
             {
                 await using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    await JsonSerializer.SerializeAsync(stream, record, cancellationToken: ct);
+                    await JsonSerializer.SerializeAsync(stream, record, IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.CanaryRecord, ct);
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(staging, path, overwrite: true);
@@ -96,12 +96,15 @@ public static class SiloDiagnostics
     private static SiloReport Report(IServiceProvider provider, IConfiguration configuration)
     {
         _ = provider.GetRequiredService<IOptions<OsBrainStoreOptions>>().Value;
+        var timings = provider.GetService<StartupPhaseTimings>()?.CaptureSnapshot();
         return new SiloReport(
             provider.GetService<ILocalSiloDetails>()?.SiloAddress.ToString(),
             provider.GetService<IOptions<ClusterOptions>>()?.Value.ClusterId,
             Revision(configuration),
             Environment.MachineName,
-            new SiloStorage("local", "Json"));
+            new SiloStorage("local", "Json"),
+            System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported,
+            timings);
     }
 
     private static string? Revision(IConfiguration configuration) => configuration[RevisionVariable] is { Length: > 0 } revision ? revision : null;
@@ -109,7 +112,14 @@ public static class SiloDiagnostics
     private static string CanaryPathOf(OsBrainStoreOptions store) => Path.Combine(store.Directory, CanaryDirectory, CanaryFile);
 }
 
-public sealed record SiloReport(string? SiloAddress, string? ClusterId, string? Revision, string Hostname, SiloStorage Storage);
+public sealed record SiloReport(
+    string? SiloAddress,
+    string? ClusterId,
+    string? Revision,
+    string Hostname,
+    SiloStorage Storage,
+    bool IsDynamicCodeSupported = true,
+    StartupPhaseTimingSnapshot? StartupTimings = null);
 
 public sealed record SiloStorage(string Mode, string WriteFormat);
 

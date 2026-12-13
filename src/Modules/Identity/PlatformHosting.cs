@@ -32,6 +32,8 @@ public static class PlatformHosting
         services.AddSingleton<PlatformRegistration>();
         DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Modules.Identity.Codes.CodesJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Modules.Identity.Keys.BrainKeysJson.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Modules.Identity.IdentityJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Modules.Identity.Connections.ConnectionEndpointsJsonContext.Default);
         services.AddIdentity();
         services.TryAddSingleton<IntoChat.OS.Modules.Identity.Contracts.Codes.ICodeBook, IntoChat.OS.Modules.Identity.Codes.CodeBook>();
         services.TryAddSingleton<DigitalBrain.Invocation.IBrainKeySigner, IntoChat.OS.Modules.Identity.Keys.IdentityBrainKeySigner>();
@@ -52,7 +54,7 @@ public static class PlatformHosting
         services.TryAddSingleton<PrincipalPasswords>();
         silo.AddStartupTask<IntoChat.OS.Modules.Identity.Accounts.OwnerBootstrap>(ServiceLifecycleStage.Active + 1);
         services.TryAddSingleton<IReadOnlyList<IntegrationSchema>>(provider =>
-            IntegrationDiscovery.Collect(provider.GetRequiredService<ModuleInventory>().Types));
+            IntegrationDiscovery.Collect(provider.GetRequiredService<ModuleInventory>().Modules));
         services.TryAddSingleton<IReadOnlyList<ConnectorDefinition>>(provider =>
             ConnectorDiscovery.Collect(provider.GetRequiredService<ModuleInventory>(), provider.GetRequiredService<IReadOnlyList<IntegrationSchema>>()));
         services.TryAddSingleton(typeof(IModuleIntegrations<>), typeof(ModuleIntegrations<>));

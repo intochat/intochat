@@ -4,7 +4,9 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
+#if !DIGITALBRAIN_AOT
 using Microsoft.CodeAnalysis;
+#endif
 
 namespace DigitalBrain.Runtime.Synapses;
 
@@ -13,6 +15,12 @@ public sealed class ReferenceSet
 {
     private static readonly Lazy<ReferenceSet> Default = new(Build);
 
+#if DIGITALBRAIN_AOT
+    internal ReferenceSet()
+    {
+        Fingerprint = string.Empty;
+    }
+#else
     /// <summary>Creates a set over the given file-backed references.</summary>
     /// <param name="references">The references; each must be a <see cref="PortableExecutableReference"/> with a file path.</param>
     internal ReferenceSet(IReadOnlyList<MetadataReference> references)
@@ -28,6 +36,7 @@ public sealed class ReferenceSet
 
     /// <summary>The metadata references.</summary>
     public IReadOnlyList<MetadataReference> References { get; }
+#endif
 
     /// <summary>SHA-256 hex over the sorted <c>name|version</c> of every reference.</summary>
     public string Fingerprint { get; }
@@ -43,7 +52,7 @@ public sealed class ReferenceSet
     private static ReferenceSet Build()
     {
 #if DIGITALBRAIN_AOT
-        return new ReferenceSet([]);
+        return new ReferenceSet();
 #else
         if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
         {

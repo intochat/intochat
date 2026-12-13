@@ -13,8 +13,8 @@ internal static class McpToolResults
     internal static CallToolResult Text(string text)
         => new() { Content = [new TextContentBlock { Text = text }] };
 
-    internal static CallToolResult Json<T>(T value, JsonSerializerOptions options)
-        => Text(JsonSerializer.Serialize(value, options));
+    internal static CallToolResult Json<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo)
+        => Text(JsonSerializer.Serialize(value, typeInfo));
 
     internal static async Task<CallToolResult> ExecuteAsync<TTool>(Func<Task<CallToolResult>> action, ILogger? logger = null)
     {

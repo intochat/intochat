@@ -45,7 +45,149 @@ public static class RelateDashboard
     // statement finishes in the background.
     private const string TimeoutMessage = "The query exceeded the studio's 5 second limit.";
 
-    private sealed record QueryRequest(string? Cypher, Dictionary<string, JsonElement>? Parameters);
+    private static byte[] SerializeSnapshotUtf8(RelateGraphSnapshot snapshot)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WritePropertyName("nodes");
+            w.WriteStartArray();
+            foreach (var n in snapshot.Nodes)
+            {
+                w.WriteStartObject();
+                w.WriteString("elementId", n.ElementId);
+                w.WritePropertyName("labels");
+                w.WriteStartArray();
+                foreach (var l in n.Labels) { w.WriteStringValue(l); }
+                w.WriteEndArray();
+                w.WritePropertyName("properties");
+                WriteRelateMap(w, n.Properties);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WritePropertyName("relationships");
+            w.WriteStartArray();
+            foreach (var r in snapshot.Relationships)
+            {
+                w.WriteStartObject();
+                w.WriteString("elementId", r.ElementId);
+                w.WriteString("type", r.Type);
+                w.WriteString("startNodeElementId", r.StartNodeElementId);
+                w.WriteString("endNodeElementId", r.EndNodeElementId);
+                w.WritePropertyName("properties");
+                WriteRelateMap(w, r.Properties);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WritePropertyName("labelCounts");
+            w.WriteStartObject();
+            foreach (var (k, v) in snapshot.LabelCounts) { w.WriteNumber(k, v); }
+            w.WriteEndObject();
+            w.WriteBoolean("isAvailable", snapshot.IsAvailable);
+            if (snapshot.UnavailableReason is null) { w.WriteNull("unavailableReason"); }
+            else { w.WriteString("unavailableReason", snapshot.UnavailableReason); }
+            w.WriteEndObject();
+        }
+        return ms.ToArray();
+    }
+
+    private static byte[] SerializeQueryResultUtf8(RelateQueryResult result)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteBoolean("succeeded", result.Succeeded);
+            w.WritePropertyName("columns");
+            w.WriteStartArray();
+            foreach (var col in result.Columns) { w.WriteStringValue(col); }
+            w.WriteEndArray();
+            w.WritePropertyName("rows");
+            w.WriteStartArray();
+            foreach (var row in result.Rows) { WriteRelateMap(w, row); }
+            w.WriteEndArray();
+            w.WriteBoolean("truncated", result.Truncated);
+            w.WriteNumber("elapsedMs", result.ElapsedMs);
+            w.WritePropertyName("counters");
+            w.WriteStartObject();
+            w.WriteNumber("nodesCreated", result.NodesCreated);
+            w.WriteNumber("nodesDeleted", result.NodesDeleted);
+            w.WriteNumber("relationshipsCreated", result.RelationshipsCreated);
+            w.WriteNumber("relationshipsDeleted", result.RelationshipsDeleted);
+            w.WriteNumber("propertiesSet", result.PropertiesSet);
+            w.WriteEndObject();
+            if (result.Error is null) { w.WriteNull("error"); }
+            else { w.WriteString("error", result.Error); }
+            w.WriteEndObject();
+        }
+        return ms.ToArray();
+    }
+
+    private static void WriteRelateMap(Utf8JsonWriter w, IReadOnlyDictionary<string, object?> map)
+    {
+        w.WriteStartObject();
+        foreach (var (k, v) in map)
+        {
+            w.WritePropertyName(k);
+            WriteRelateValue(w, v);
+        }
+        w.WriteEndObject();
+    }
+
+    private static void WriteRelateValue(Utf8JsonWriter w, object? val)
+    {
+        switch (val)
+        {
+            case null:
+                w.WriteNullValue();
+                break;
+            case string s:
+                w.WriteStringValue(s);
+                break;
+            case bool b:
+                w.WriteBooleanValue(b);
+                break;
+            case int i:
+                w.WriteNumberValue(i);
+                break;
+            case long l:
+                w.WriteNumberValue(l);
+                break;
+            case float f:
+                if (float.IsFinite(f)) { w.WriteNumberValue(f); } else { w.WriteStringValue(f.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+                break;
+            case double d:
+                if (double.IsFinite(d)) { w.WriteNumberValue(d); } else { w.WriteStringValue(d.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+                break;
+            case decimal m:
+                w.WriteNumberValue(m);
+                break;
+            case JsonElement elem:
+                elem.WriteTo(w);
+                break;
+            case IReadOnlyDictionary<string, object?> roDict:
+                WriteRelateMap(w, roDict);
+                break;
+            case System.Collections.IDictionary dict:
+                w.WriteStartObject();
+                foreach (System.Collections.DictionaryEntry entry in dict)
+                {
+                    w.WritePropertyName(Convert.ToString(entry.Key, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
+                    WriteRelateValue(w, entry.Value);
+                }
+                w.WriteEndObject();
+                break;
+            case System.Collections.IEnumerable seq:
+                w.WriteStartArray();
+                foreach (var item in seq) { WriteRelateValue(w, item); }
+                w.WriteEndArray();
+                break;
+            default:
+                w.WriteStringValue(Convert.ToString(val, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
+                break;
+        }
+    }
 
     public static WebApplication MapRelateDashboard(this WebApplication app)
     {
@@ -75,7 +217,7 @@ public static class RelateDashboard
     internal static readonly string KernelOwnerBrain = BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
 
     private static IResult OwnerPresenceRequired()
-        => Results.Json(new { error = "owner presence required" }, statusCode: StatusCodes.Status403Forbidden);
+        => Results.Json(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse("owner presence required"), IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.ApiErrorResponse, statusCode: StatusCodes.Status403Forbidden);
 
     internal static void MapRelateEndpoints(IEndpointRouteBuilder endpoints, bool allowWrites = false, TimeSpan? timeout = null)
     {
@@ -131,11 +273,11 @@ public static class RelateDashboard
             {
                 var snapshot = await graph.SnapshotAsync(maxNodes, maxRels, http.RequestAborted)
                     .WaitAsync(limit, http.RequestAborted).ConfigureAwait(false);
-                return Results.Ok(snapshot);
+                return Results.Bytes(SerializeSnapshotUtf8(snapshot), "application/json; charset=utf-8");
             }
             catch (TimeoutException)
             {
-                return Results.Json(new { error = TimeoutMessage }, statusCode: StatusCodes.Status504GatewayTimeout);
+                return Results.Json(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse(TimeoutMessage), IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.ApiErrorResponse, statusCode: StatusCodes.Status504GatewayTimeout);
             }
         });
 
@@ -145,36 +287,36 @@ public static class RelateDashboard
                 ?? throw new UnauthorizedAccessException("RelateDB answers only a stamped caller, from that caller's own brain."));
             if (!IsJson(http.Request))
             {
-                return Results.Json(new { error = "Content-Type must be application/json." }, statusCode: StatusCodes.Status415UnsupportedMediaType);
+                return Results.Json(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse("Content-Type must be application/json."), IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.ApiErrorResponse, statusCode: StatusCodes.Status415UnsupportedMediaType);
             }
             if (!IsSameOrigin(http.Request))
             {
-                return Results.Json(new { error = "Cross-origin requests are refused." }, statusCode: StatusCodes.Status403Forbidden);
+                return Results.Json(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse("Cross-origin requests are refused."), IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.ApiErrorResponse, statusCode: StatusCodes.Status403Forbidden);
             }
 
             var bytes = await ReadBoundedAsync(http.Request, http.RequestAborted).ConfigureAwait(false);
             if (bytes is null)
             {
-                return Results.Json(new { error = "Request body is too large." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+                return Results.Json(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse("Request body is too large."), IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.ApiErrorResponse, statusCode: StatusCodes.Status413PayloadTooLarge);
             }
 
-            QueryRequest? body;
+            IntoChat.OS.Kernel.Mcp.RelateQueryWireRequest? body;
             try
             {
-                body = JsonSerializer.Deserialize<QueryRequest>(bytes, JsonSerializerOptions.Web);
+                body = JsonSerializer.Deserialize(bytes, IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.RelateQueryWireRequest);
             }
             catch (JsonException)
             {
-                return Results.BadRequest(new { error = "Invalid JSON payload." });
+                return Results.BadRequest(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse("Invalid JSON payload."));
             }
 
             if (body is null || string.IsNullOrWhiteSpace(body.Cypher))
             {
-                return Results.BadRequest(new { error = "Request body must contain a non-empty 'cypher' query." });
+                return Results.BadRequest(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse("Request body must contain a non-empty 'cypher' query."));
             }
             if (body.Cypher.Length > MaxCypherLength || body.Parameters is { Count: > MaxParameters })
             {
-                return Results.Json(new { error = "The query or its parameters exceed the studio's limits." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+                return Results.Json(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse("The query or its parameters exceed the studio's limits."), IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.ApiErrorResponse, statusCode: StatusCodes.Status413PayloadTooLarge);
             }
 
             var parameters = body.Parameters?.ToDictionary(static kv => kv.Key, static kv => (object?)kv.Value, StringComparer.Ordinal);
@@ -187,29 +329,13 @@ public static class RelateDashboard
             }
             catch (TimeoutException)
             {
-                return Results.Json(new { error = TimeoutMessage }, statusCode: StatusCodes.Status504GatewayTimeout);
+                return Results.Json(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse(TimeoutMessage), IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.ApiErrorResponse, statusCode: StatusCodes.Status504GatewayTimeout);
             }
 
-            var payload = JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                succeeded = result.Succeeded,
-                columns = result.Columns,
-                rows = result.Rows,
-                truncated = result.Truncated,
-                elapsedMs = result.ElapsedMs,
-                counters = new
-                {
-                    nodesCreated = result.NodesCreated,
-                    nodesDeleted = result.NodesDeleted,
-                    relationshipsCreated = result.RelationshipsCreated,
-                    relationshipsDeleted = result.RelationshipsDeleted,
-                    propertiesSet = result.PropertiesSet,
-                },
-                error = result.Error,
-            }, JsonSerializerOptions.Web);
+            var payload = SerializeQueryResultUtf8(result);
             if (payload.Length > MaxResponseBytes)
             {
-                return Results.Json(new { error = "The result is too large; narrow the query or add a LIMIT." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+                return Results.Json(new IntoChat.OS.Kernel.Mcp.ApiErrorResponse("The result is too large; narrow the query or add a LIMIT."), IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.ApiErrorResponse, statusCode: StatusCodes.Status413PayloadTooLarge);
             }
             return Results.Bytes(payload, "application/json; charset=utf-8");
         });

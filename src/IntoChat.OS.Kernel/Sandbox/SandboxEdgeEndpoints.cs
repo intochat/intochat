@@ -320,7 +320,7 @@ internal static class SandboxEdgeEndpoints
         }
 
         var declaredReturnType = ResolveDeclaredReturnType(arranged.Method.ReturnType, value);
-        return JsonSerializer.Serialize(value, declaredReturnType, RuntimeProtocol.OptionsFor(value.GetType()));
+        return System.Text.Encoding.UTF8.GetString(RuntimeProtocol.SerializeToUtf8Bytes(value, declaredReturnType));
     }
 
     private static bool AcceptsNdjson(HttpRequest request)
@@ -448,6 +448,7 @@ internal static class SandboxEdgeEndpoints
         return returnType == typeof(object) ? value.GetType() : returnType;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract return types and async streams are preserved by AotPreservationGenerator.")]
     private static Type? ResolveStreamItemType(Type returnType)
     {
         if (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>))
@@ -460,6 +461,7 @@ internal static class SandboxEdgeEndpoints
         return iface?.GetGenericArguments()[0];
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract return types and async streams are preserved by AotPreservationGenerator.")]
     private static bool IsAsyncEnumerableReturn(Type returnType)
     {
         if (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>))
@@ -487,7 +489,7 @@ internal static class SandboxEdgeEndpoints
                 var serializeType = declaredItemType is not null && declaredItemType != typeof(object)
                     ? declaredItemType
                     : item?.GetType() ?? typeof(object);
-                var json = JsonSerializer.Serialize(item, serializeType, RuntimeProtocol.OptionsFor(item?.GetType() ?? serializeType));
+                var json = System.Text.Encoding.UTF8.GetString(RuntimeProtocol.SerializeToUtf8Bytes(item, serializeType));
                 await httpContext.Response.WriteAsync(json + "\n", ct).ConfigureAwait(false);
                 await httpContext.Response.Body.FlushAsync(ct).ConfigureAwait(false);
             }
@@ -507,6 +509,8 @@ internal static class SandboxEdgeEndpoints
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "IAsyncEnumerable<T> and IAsyncEnumerator<T> members are preserved on compiled neuron stream return types.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "IAsyncEnumerable<T> and IAsyncEnumerator<T> members are preserved on compiled neuron stream return types.")]
     private static async IAsyncEnumerable<object?> EnumerateAsyncEnumerable(
         object rawStream,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
@@ -540,6 +544,7 @@ internal static class SandboxEdgeEndpoints
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract public constants (DefaultKey) are preserved by AotPreservationGenerator.")]
     private static string ResolveDefaultSlotKey(Type contract)
     {
         var field = contract.GetField("DefaultKey", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);

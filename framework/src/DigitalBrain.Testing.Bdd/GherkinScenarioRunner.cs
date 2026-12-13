@@ -105,6 +105,7 @@ public sealed partial class InMemoryFeatureRunner
 
     /// <summary>Discovers and registers all public Reqnroll <c>[Binding]</c> classes in <paramref name="assembly"/>.</summary>
     /// <param name="assembly">The assembly to scan for <see cref="BindingAttribute"/> types.</param>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "BDD step binding classes are preserved by AotPreservationGenerator or executed on JIT test hosts.")]
     public InMemoryFeatureRunner RegisterBindings(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
@@ -566,6 +567,7 @@ public sealed partial class InMemoryFeatureRunner
         await InvokeMethodAsync(instance, hook.Method, args).ConfigureAwait(false);
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "BDD step binding classes and constructors are preserved by AotPreservationGenerator.")]
     private static object ResolveBindingInstance(
         Type bindingType,
         TestOsBddContext context,
@@ -725,6 +727,7 @@ public sealed partial class InMemoryFeatureRunner
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "BDD step binding methods are preserved by AotPreservationGenerator.")]
     private BindingCatalog DiscoverBindingMetadata()
     {
         var steps = new List<StepBinding>();

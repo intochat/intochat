@@ -177,7 +177,7 @@ internal sealed class FileAttachmentStore
         var (partPath, sessionPath) = ResolveStagingPaths(ownerBrain, uploadId);
         Directory.CreateDirectory(Path.GetDirectoryName(partPath)!);
         await File.WriteAllBytesAsync(partPath, [], ct).ConfigureAwait(false);
-        await File.WriteAllTextAsync(sessionPath, JsonSerializer.Serialize(session), ct).ConfigureAwait(false);
+        await File.WriteAllTextAsync(sessionPath, JsonSerializer.Serialize(session, AiModulePascalJsonContext.Default.ChunkedUploadSession), ct).ConfigureAwait(false);
         return uploadId;
     }
 
@@ -186,7 +186,7 @@ internal sealed class FileAttachmentStore
         if (!BrainScope.IsValidId(ownerBrain.Value) || !AttachmentValidator.IsValidAttachmentId(uploadId)) { return null; }
         var (_, sessionPath) = ResolveStagingPaths(ownerBrain, uploadId);
         if (!File.Exists(sessionPath)) { return null; }
-        var session = JsonSerializer.Deserialize<ChunkedUploadSession>(await File.ReadAllTextAsync(sessionPath, ct).ConfigureAwait(false));
+        var session = JsonSerializer.Deserialize(await File.ReadAllTextAsync(sessionPath, ct).ConfigureAwait(false), AiModulePascalJsonContext.Default.ChunkedUploadSession);
         return session is not null && string.Equals(session.OwnerBrain, ownerBrain.Value, StringComparison.Ordinal) ? session : null;
     }
 

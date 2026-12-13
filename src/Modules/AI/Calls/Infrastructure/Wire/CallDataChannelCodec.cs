@@ -60,17 +60,17 @@ internal static class CallDataChannelCodec
     }
 
     public static string EncodeStateJson(string state)
-        => JsonSerializer.Serialize(new { type = "state", state });
+        => JsonSerializer.Serialize(new CallDataStateWire("state", state), AiModulePascalJsonContext.Default.CallDataStateWire);
 
     public static string EncodeToolJson(string callId, string name, string status, string? label)
-        => JsonSerializer.Serialize(new { type = "tool", callId, name, status, label = label ?? name });
+        => JsonSerializer.Serialize(new CallDataToolWire("tool", callId, name, status, label ?? name), AiModulePascalJsonContext.Default.CallDataToolWire);
 
     public static string EncodeErrorJson(string message)
-        => JsonSerializer.Serialize(new { type = "error", message });
+        => JsonSerializer.Serialize(new CallDataErrorWire("error", message), AiModulePascalJsonContext.Default.CallDataErrorWire);
 
     /// <summary>What this room can do, so the UI never offers Ask when nothing answers.</summary>
     public static string EncodeCapabilitiesJson(bool answer, bool captions, string? answerReason)
-        => JsonSerializer.Serialize(new { type = "capabilities", answer, captions, answerReason });
+        => JsonSerializer.Serialize(new CallDataCapabilitiesWire("capabilities", answer, captions, answerReason), AiModulePascalJsonContext.Default.CallDataCapabilitiesWire);
 
     public static byte[] ToUtf8Bytes(string json) => Encoding.UTF8.GetBytes(json);
 }

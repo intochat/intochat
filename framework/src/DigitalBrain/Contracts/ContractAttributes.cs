@@ -24,6 +24,7 @@ public sealed class DefaultNeuronTypeAttribute(string type) : Attribute
     /// The neuron type <paramref name="contract"/> resolves to: its own attribute, else the first on an interface it extends;
     /// null when none declares one.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     public static string? Of(Type contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -46,6 +47,7 @@ public sealed class DefaultNeuronKeyAttribute(string key) : Attribute
     /// The one rule for the key <paramref name="contract"/> resolves to when a caller omits one: its own attribute, else the first
     /// on an interface it extends; null when none declares one.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     public static string? Of(Type contract)
     {
         ArgumentNullException.ThrowIfNull(contract);

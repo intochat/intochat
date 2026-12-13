@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -46,6 +47,7 @@ public static class DesignComponentCatalog
     };
 
     /// <summary>Discovers all <see cref="DesignComponentBinding"/> entries across the supplied UI contract types, sorted by <see cref="DesignComponentBinding.Component"/>.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "DesignComponentCatalog inspects explicitly passed UI Kit contract root types whose public methods are preserved.")]
     public static IReadOnlyList<DesignComponentBinding> Discover(params Type[] roots)
     {
         ArgumentNullException.ThrowIfNull(roots);

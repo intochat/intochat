@@ -7,12 +7,16 @@ namespace IntoChat.OS.Modules.Identity.Integrations;
 // `public static IntegrationSchema[] Integrations`; a module with neither contributes nothing.
 internal static class IntegrationDiscovery
 {
-    public static IReadOnlyList<IntegrationSchema> Collect(IEnumerable<Type> moduleTypes)
+    public static IReadOnlyList<IntegrationSchema> Collect(IEnumerable<OsModule> modules)
     {
         var found = new List<IntegrationSchema>();
-        foreach (var module in moduleTypes.Distinct())
+        var seen = new HashSet<Type>();
+        foreach (var module in modules)
         {
-            found.AddRange(Declared(module));
+            if (seen.Add(module.Type))
+            {
+                found.AddRange(Declared(module.Type));
+            }
         }
 
         var duplicate = found.GroupBy(definition => definition.Id, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1);
@@ -24,6 +28,10 @@ internal static class IntegrationDiscovery
         return found;
     }
 
-    internal static IEnumerable<IntegrationSchema> Declared(Type module)
+    internal static IEnumerable<IntegrationSchema> Declared(
+        [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(
+            System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties
+            | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicFields)]
+        Type module)
         => OsModule.ReadSchemas(module);
 }

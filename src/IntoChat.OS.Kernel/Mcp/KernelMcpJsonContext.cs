@@ -8,19 +8,40 @@ using DigitalBrain.Confirmation;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
+using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.Auth;
 using IntoChat.OS.Kernel.Mcp.Tools;
+using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Modules.RelateDb;
 using IntoChat.OS.Modules.Tools;
 using IntoChat.Sdk;
 
 namespace IntoChat.OS.Kernel.Mcp;
 
+public sealed record ApiErrorResponse(string Error);
+
+public sealed record WebViewTicketResponse(string EnterUrl);
+
+internal sealed record RelateQueryWireRequest(string? Cypher, Dictionary<string, JsonElement>? Parameters);
+
+internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(ApiErrorResponse))]
+[JsonSerializable(typeof(WebViewTicketResponse))]
+[JsonSerializable(typeof(RelateQueryWireRequest))]
+[JsonSerializable(typeof(ScriptCursorOpenWire))]
+[JsonSerializable(typeof(SiloReport))]
+[JsonSerializable(typeof(SiloStorage))]
+[JsonSerializable(typeof(CanaryWrite))]
+[JsonSerializable(typeof(CanaryRecord))]
+[JsonSerializable(typeof(RuntimeObservation))]
+[JsonSerializable(typeof(AppTokenService.TokenPayload))]
 [JsonSerializable(typeof(IReadOnlyList<NeuronInstance>))]
 [JsonSerializable(typeof(NeuronInstance[]))]
 [JsonSerializable(typeof(NeuronInstance))]
@@ -39,6 +60,8 @@ namespace IntoChat.OS.Kernel.Mcp;
 [JsonSerializable(typeof(PublishedView))]
 [JsonSerializable(typeof(Dictionary<string, bool>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(Dictionary<string, int>))]
+[JsonSerializable(typeof(Dictionary<string, JsonElement>))]
 [JsonSerializable(typeof(Member))]
 [JsonSerializable(typeof(Grant))]
 [JsonSerializable(typeof(Grant[]))]
@@ -78,4 +101,10 @@ namespace IntoChat.OS.Kernel.Mcp;
 [JsonSerializable(typeof(ArtCraftWorkspaceEntry[]))]
 [JsonSerializable(typeof(ArtCraftWorkspaceWriteResult))]
 [JsonSerializable(typeof(ArtCraftWorkspaceReadResult))]
+[JsonSerializable(typeof(SiloReport))]
+[JsonSerializable(typeof(SiloStorage))]
+[JsonSerializable(typeof(StartupPhaseTimingSnapshot))]
+[JsonSerializable(typeof(IntoChat.OS.Host.ServiceDefaults.TelemetryExportReceipt))]
+[JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimeStatusPayload))]
+[JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimeShutdownPayload))]
 internal sealed partial class KernelMcpJsonContext : JsonSerializerContext;

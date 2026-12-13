@@ -402,19 +402,16 @@ internal sealed class McpServersBootstrap : IHostedService, IDisposable
     }
 
     internal static string SerializeSeedPayload(McpConnectionConfig config, string token)
-    {
-        var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            ["url"] = config.Url,
-            ["title"] = config.Title,
-            ["header"] = config.HeaderName,
-            ["prefix"] = config.HeaderPrefix,
-            ["token"] = token,
-            ["allowedTools"] = config.AllowedTools,
-            ["confirmationMode"] = config.ConfirmationMode.ToString(),
-        };
-        return JsonSerializer.Serialize(payload);
-    }
+        => JsonSerializer.Serialize(
+            new IntoChat.OS.Modules.Plugins.McpSeedPayloadWire(
+                config.Url,
+                config.Title,
+                config.HeaderName,
+                config.HeaderPrefix,
+                token,
+                config.AllowedTools,
+                config.ConfirmationMode.ToString()),
+            IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.McpSeedPayloadWire);
 
     private static bool SameTools(string[]? left, string[]? right)
     {

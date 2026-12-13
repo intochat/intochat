@@ -74,11 +74,44 @@ public sealed record NavigationDeparture(
     bool Force = false);
 
 /// <summary>
+/// Non-generic AOT-safe dispatch bridge implemented automatically via default interface implementation on <see cref="INavigatedTo{TArgs}"/>.
+/// </summary>
+public interface INavigatedToJsonTarget
+{
+    Type NavigationArgsType
+    {
+        [return: System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties)]
+        get;
+    }
+
+    Task DispatchNavigationJsonAsync(
+        object? argsValue,
+        string? fromNeuron,
+        string transition,
+        string? correlationId,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// DDD UI Kit lifecycle contract implemented by an <see cref="AggregateScreen{TState}"/> that accepts strongly-typed route arrival parameters.
 /// </summary>
 /// <typeparam name="TArgs">Typed navigation payload type.</typeparam>
-public interface INavigatedTo<TArgs>
+public interface INavigatedTo<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties)] TArgs> : INavigatedToJsonTarget
 {
+    Type INavigatedToJsonTarget.NavigationArgsType
+    {
+        [return: System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties)]
+        get => typeof(TArgs);
+    }
+
+    Task INavigatedToJsonTarget.DispatchNavigationJsonAsync(
+        object? argsValue,
+        string? fromNeuron,
+        string transition,
+        string? correlationId,
+        CancellationToken cancellationToken)
+        => OnNavigatedTo(new NavigationArrival<TArgs>((TArgs)argsValue!, fromNeuron, transition, correlationId), cancellationToken);
+
     /// <summary>Handles arrival on this screen with strongly-typed <paramref name="arrival"/> context.</summary>
     Task OnNavigatedTo(NavigationArrival<TArgs> arrival, CancellationToken cancellationToken = default);
 }

@@ -6,12 +6,12 @@ namespace IntoChat.OS.Modules.Google.Gmail;
 
 internal static class GmailToolDispatcher
 {
-    private static readonly JsonSerializerOptions ToolJson = new(JsonSerializerDefaults.Web)
+    private static readonly IntoChat.OS.Modules.Plugins.GmailStrictToolJsonContext ToolJsonContext = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         PropertyNameCaseInsensitive = false,
         MaxDepth = 16,
-    };
+    });
 
     private static readonly ToolDescriptor InboxTool = new("gmail_read_inbox", "Read inbox",
         "Read one bounded inbox page. Continuations follow provider ordering and are not snapshots; missing messages are explicit.",
@@ -43,33 +43,33 @@ internal static class GmailToolDispatcher
         switch (tool)
         {
             case "gmail_read_inbox":
-                var inbox = ParseToolRequest<GmailInboxRequest>(arguments) is { } inboxRequest
+                var inbox = ParseToolRequest(arguments, ToolJsonContext.GmailInboxRequest) is { } inboxRequest
                     ? await readInbox(inboxRequest, ct).ConfigureAwait(true) : GmailInboxResult.FromFailure(InvalidToolArguments());
-                return ToolResponse(inbox, inbox.Failure is not null);
+                return ToolResponse(inbox, inbox.Failure is not null, ToolJsonContext.GmailInboxResult);
             case "gmail_preview_draft":
-                var preview = ParseToolRequest<GmailDraftRequest>(arguments) is { } previewRequest
+                var preview = ParseToolRequest(arguments, ToolJsonContext.GmailDraftRequest) is { } previewRequest
                     ? await previewDraft(previewRequest, ct).ConfigureAwait(true) : GmailDraftPreviewResult.FromFailure(InvalidToolArguments());
-                return ToolResponse(preview, preview.Failure is not null);
+                return ToolResponse(preview, preview.Failure is not null, ToolJsonContext.GmailDraftPreviewResult);
             case "gmail_create_draft":
-                var created = ParseToolRequest<GmailCreateDraftRequest>(arguments) is { } createRequest
+                var created = ParseToolRequest(arguments, ToolJsonContext.GmailCreateDraftRequest) is { } createRequest
                     ? await createDraft(createRequest, ct).ConfigureAwait(true) : GmailDraftCreationResult.FromFailure(InvalidToolArguments());
-                return ToolResponse(created, created.Failure is not null || FailedOperation(created.Value));
+                return ToolResponse(created, created.Failure is not null || FailedOperation(created.Value), ToolJsonContext.GmailDraftCreationResult);
             case "gmail_get_draft_operation":
-                var operation = ParseToolRequest<GmailDraftOperationRequest>(arguments) is { } operationRequest
+                var operation = ParseToolRequest(arguments, ToolJsonContext.GmailDraftOperationRequest) is { } operationRequest
                     ? await getDraftOperation(operationRequest, ct).ConfigureAwait(true) : GmailDraftOperationResult.FromFailure(InvalidToolArguments());
-                return ToolResponse(operation, operation.Failure is not null || FailedOperation(operation.Value));
+                return ToolResponse(operation, operation.Failure is not null || FailedOperation(operation.Value), ToolJsonContext.GmailDraftOperationResult);
             default:
-                return ToolResponse(new GmailFailure("invalid_input", "Choose an advertised Gmail tool.", [new("tool", "unknown", "The tool is not available.")]), true);
+                return ToolResponse(new GmailFailure("invalid_input", "Choose an advertised Gmail tool.", [new("tool", "unknown", "The tool is not available.")]), true, ToolJsonContext.GmailFailure);
         }
     }
 
     public static ToolResult FailureResponse(GmailFailure failure)
-        => ToolResponse(failure, true);
+        => ToolResponse(failure, true, ToolJsonContext.GmailFailure);
 
-    private static T? ParseToolRequest<T>(string? arguments) where T : class
+    private static T? ParseToolRequest<T>(string? arguments, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo) where T : class
     {
         if (arguments is null || arguments.Length > 2 * 1024 * 1024) { return null; }
-        try { return JsonSerializer.Deserialize<T>(arguments, ToolJson); }
+        try { return JsonSerializer.Deserialize(arguments, typeInfo); }
         catch (JsonException) { return null; }
     }
 
@@ -79,6 +79,6 @@ internal static class GmailToolDispatcher
     private static bool FailedOperation(GmailDraftOperation? operation)
         => operation?.Status is GmailDraftOperationStatus.Failed or GmailDraftOperationStatus.Unknown;
 
-    private static ToolResult ToolResponse<T>(T result, bool error)
-        => new(error, JsonSerializer.Serialize(result, ToolJson), []);
+    private static ToolResult ToolResponse<T>(T result, bool error, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo)
+        => new(error, JsonSerializer.Serialize(result, typeInfo), []);
 }

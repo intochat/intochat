@@ -248,7 +248,7 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
             try
             {
                 var studioScreenId = new NeuronId(Id.Brain, "app.creative-studio", "default");
-                var args = JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["studioId"] = studio.Id });
+                var args = JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["studioId"] = studio.Id }, IntoChat.OS.Modules.Apps.WorkspacePascalJsonContext.Default.DictionaryStringString);
                 var screen = proxies.Get<DigitalBrain.IScreen>(studioScreenId);
                 await screen.Dispatch(new DigitalBrain.UI.Command(".", "creative-studio.switch-studio", args));
             }
