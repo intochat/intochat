@@ -103,6 +103,72 @@ public sealed class ModuleBoundaryFacts
     }
 
     [Fact]
+    public void ComponentImplementationsReferenceOtherModulesAndComponentsOnlyThroughContracts()
+    {
+        var offenders = OutboundComponentImplementationReferenceFindings(Repository.ComponentsRoot, Repository.ModulesRoot);
+        Assert.True(
+            offenders.Count == 0,
+            "Components under src/Components must reference other modules and components only via *.Contracts projects:\n"
+            + string.Join('\n', offenders));
+    }
+
+    [Fact]
+    public void OutboundComponentReferenceChallengerFlagsImplementationCoupling()
+    {
+        var root = Directory.CreateTempSubdirectory("component-outbound-sample-").FullName;
+        try
+        {
+            var modules = Path.Combine(root, "Modules");
+            var components = Path.Combine(root, "Components");
+            Write(Path.Combine(modules, "Devices", "IntoChat.OS.Modules.Devices.csproj"), "<Project />");
+            Write(Path.Combine(modules, "Devices", "Contracts", "IntoChat.OS.Modules.Devices.Contracts.csproj"), "<Project />");
+            Write(Path.Combine(components, "Mesh", "IntoChat.Mesh.csproj"), "<Project />");
+            Write(Path.Combine(components, "Mesh", "Contracts", "IntoChat.Mesh.Contracts.csproj"), "<Project />");
+            Write(Path.Combine(components, "Clean", "IntoChat.Clean.csproj"), """
+                <Project>
+                  <ItemGroup>
+                    <ProjectReference Include="Contracts/IntoChat.Clean.Contracts.csproj" />
+                    <ProjectReference Include="../Mesh/Contracts/IntoChat.Mesh.Contracts.csproj" />
+                    <ProjectReference Include="../../Modules/Devices/Contracts/IntoChat.OS.Modules.Devices.Contracts.csproj" />
+                    <PackageReference Include="IntoChat.OS.Components.Mesh.Contracts" />
+                    <PackageReference Include="IntoChat.OS.Modules.Devices.Contracts" />
+                  </ItemGroup>
+                </Project>
+                """);
+            Write(Path.Combine(components, "Dirty", "IntoChat.Dirty.csproj"), """
+                <Project>
+                  <ItemGroup>
+                    <ProjectReference Include="../Mesh/IntoChat.Mesh.csproj" />
+                    <ProjectReference Include="../../Modules/Devices/IntoChat.OS.Modules.Devices.csproj" />
+                    <PackageReference Include="IntoChat.OS.Components.Mesh" />
+                    <PackageReference Include="IntoChat.OS.Modules.Devices" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            var offenders = OutboundComponentImplementationReferenceFindings(components, modules);
+
+            Assert.Equal(
+                [
+                    "Dirty/IntoChat.Dirty.csproj -> IntoChat.Mesh",
+                    "Dirty/IntoChat.Dirty.csproj -> IntoChat.OS.Components.Mesh",
+                    "Dirty/IntoChat.Dirty.csproj -> IntoChat.OS.Modules.Devices",
+                ],
+                offenders);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        static void Write(string path, string content)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content);
+        }
+    }
+
+    [Fact]
     public void InboundComponentReferenceChallengerFlagsModuleToComponentImplementation()
     {
         var root = Directory.CreateTempSubdirectory("module-boundary-sample-").FullName;
@@ -296,6 +362,80 @@ public sealed class ModuleBoundaryFacts
         }
 
         return offenders;
+    }
+
+    internal static List<string> OutboundComponentImplementationReferenceFindings(string componentsRoot, string modulesRoot)
+    {
+        var offenders = new SortedSet<string>(StringComparer.Ordinal);
+        if (!Directory.Exists(componentsRoot))
+        {
+            return [];
+        }
+
+        var normalizedComponents = Path.GetFullPath(componentsRoot);
+        var normalizedModules = Path.GetFullPath(modulesRoot);
+
+        foreach (var csprojPath in Repository.SourceFiles(componentsRoot, "*.csproj").Order(StringComparer.Ordinal))
+        {
+            var label = Path.GetRelativePath(componentsRoot, csprojPath).Replace('\\', '/');
+            var component = label.Split('/')[0];
+            var doc = XDocument.Load(csprojPath);
+
+            foreach (var include in doc.Descendants("ProjectReference").Select(e => e.Attribute("Include")?.Value).OfType<string>())
+            {
+                var target = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(csprojPath)!, include.Replace('\\', '/')));
+                var targetName = Path.GetFileNameWithoutExtension(target);
+                if (IsContracts(targetName))
+                {
+                    continue;
+                }
+
+                var relToComponents = Path.GetRelativePath(normalizedComponents, target).Replace('\\', '/');
+                if (!relToComponents.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(relToComponents))
+                {
+                    var targetComponent = relToComponents.Split('/')[0];
+                    if (!string.Equals(targetComponent, component, StringComparison.Ordinal))
+                    {
+                        offenders.Add($"{label} -> {targetName}");
+                    }
+                    continue;
+                }
+
+                if (Directory.Exists(normalizedModules))
+                {
+                    var relToModules = Path.GetRelativePath(normalizedModules, target).Replace('\\', '/');
+                    if (!relToModules.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(relToModules))
+                    {
+                        offenders.Add($"{label} -> {targetName}");
+                    }
+                }
+            }
+
+            foreach (var package in doc.Descendants("PackageReference").Select(e => e.Attribute("Include")?.Value).OfType<string>())
+            {
+                if (IsContracts(package))
+                {
+                    continue;
+                }
+
+                if (package.StartsWith("IntoChat.OS.Modules.", StringComparison.Ordinal))
+                {
+                    offenders.Add($"{label} -> {package}");
+                }
+                else if (package.StartsWith("IntoChat.OS.Components.", StringComparison.Ordinal))
+                {
+                    var targetComp = package["IntoChat.OS.Components.".Length..].Split('.')[0];
+                    if (!string.Equals(targetComp, component, StringComparison.Ordinal))
+                    {
+                        offenders.Add($"{label} -> {package}");
+                    }
+                }
+            }
+        }
+
+        return [.. offenders];
+
+        static bool IsContracts(string name) => name.EndsWith(".Contracts", StringComparison.Ordinal);
     }
 
     private static string ResolveAssetsPath(string csprojPath)

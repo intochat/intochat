@@ -10,7 +10,7 @@ Modules and components coexist. A component (see [concepts](concepts.md)) is the
 - It owns its app screens in `Screens/` and registers them from its module class, so no project in `src/IntoChat.OS.Apps` carries them.
 - Any AppHost code is in `Hosting/`, which the component's own project does not compile; the AppHost includes it through a linked item.
 - Its unit tests are in `tests/IntoChat.OS.Tests.Unit/Components/<Name>`.
-- A component's implementation project is meant to reference other modules and components only through their `Contracts` projects, but nothing checks that direction any more: the rule went with `ComponentFacts`. The reverse direction is checked, and `ModuleBoundaryFacts` fails a module that references a component's implementation project.
+- A component's implementation project references other modules and components only through their `Contracts` projects, and modules never reference a component's implementation project; `ModuleBoundaryFacts` enforces both directions.
 
 The module class is the same: it derives from `DigitalBrain.Modules.Module`, carries `[Module]` and keeps its id (`aspire` for `AspireModule`). The first component is `src/Components/Aspire`; copy its shape.
 
