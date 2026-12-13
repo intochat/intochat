@@ -12,6 +12,8 @@ public enum ClientPlatform
     OsxArm64,
     Android,
     Ios,
+    SovereignX64,
+    SovereignArm64,
 }
 
 /// <summary>
@@ -36,7 +38,9 @@ public static class ClientPlatformTargets
             "osx-arm64" or "macos" => ClientPlatform.OsxArm64,
             "android" => ClientPlatform.Android,
             "ios" => ClientPlatform.Ios,
-            _ => throw new ArgumentException($"Unsupported client platform '{raw}'. Expected one of: win-x64, linux-x64, osx-arm64, android, ios.", nameof(raw)),
+            "sovereign-x64" => ClientPlatform.SovereignX64,
+            "sovereign-arm64" => ClientPlatform.SovereignArm64,
+            _ => throw new ArgumentException($"Unsupported client platform '{raw}'. Expected one of: win-x64, linux-x64, osx-arm64, android, ios, sovereign-x64, sovereign-arm64.", nameof(raw)),
         };
     }
 
@@ -54,11 +58,23 @@ public static class ClientPlatformTargets
         ClientPlatform.OsxArm64 => "osx-arm64",
         ClientPlatform.Android => "android",
         ClientPlatform.Ios => "ios",
+        ClientPlatform.SovereignX64 => "sovereign-x64",
+        ClientPlatform.SovereignArm64 => "sovereign-arm64",
         _ => throw new ArgumentOutOfRangeException(nameof(platform)),
     };
 
     public static bool IsDesktop(this ClientPlatform platform)
         => platform is ClientPlatform.WinX64 or ClientPlatform.LinuxX64 or ClientPlatform.OsxArm64;
+
+    public static bool IsSovereignOs(this ClientPlatform platform)
+        => platform is ClientPlatform.SovereignX64 or ClientPlatform.SovereignArm64;
+
+    public static string DotnetRuntimeIdentifier(this ClientPlatform platform) => platform switch
+    {
+        ClientPlatform.SovereignX64 => "linux-x64",
+        ClientPlatform.SovereignArm64 => "linux-arm64",
+        _ => platform.ToToken(),
+    };
 
     public static string VelopackChannel(this ClientPlatform platform) => platform switch
     {

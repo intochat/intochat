@@ -57,6 +57,18 @@ public static class OsBundleStage
             inputs.Add(Path.Combine(uiDir, "pubspec.yaml"));
             inputs.Add(Path.Combine(uiDir, "ios", "Runner.xcodeproj", "project.pbxproj"));
         }
+        else if (platform.IsSovereignOs())
+        {
+            // Sovereign OS boots IntoChat.OS.Kernel directly as PID 1 (/sbin/init) paired with ui/drm/intochat_drm_shell;
+            // it never stages IntoChat.OS.Desktop or Velopack.
+            inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.OS.Kernel", "IntoChat.OS.Kernel.csproj"));
+            inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.OS.Sandbox", "IntoChat.OS.Sandbox.csproj"));
+            if (!skipFlutter)
+            {
+                inputs.Add(Path.Combine(uiDir, "pubspec.yaml"));
+                inputs.Add(Path.Combine(uiDir, "drm", "CMakeLists.txt"));
+            }
+        }
 
         var missing = inputs.Where(static path => !File.Exists(path)).ToArray();
         if (missing.Length > 0)

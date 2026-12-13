@@ -160,6 +160,32 @@ public sealed class RepositoryLayoutFacts
         Assert.True(leakedTests.Length == 0, "Test assemblies leaked into ProductionArchitecture.Assemblies:\n" + string.Join('\n', leakedTests));
     }
 
+    [Fact]
+    public void OnlyDesktopLauncherProjectReferencesVelopackAndSovereignKernelNeverReferencesDesktop()
+    {
+        Assert.DoesNotContain(
+            Repository.Projects.Keys,
+            static name => name.Contains("Appliance", StringComparison.OrdinalIgnoreCase));
+
+        var velopackUsers = Repository.Projects.Values
+            .Where(static project => Repository.PackageReferences(project.Path)
+                .Any(static pkg => pkg.Equals("Velopack", StringComparison.OrdinalIgnoreCase)
+                    || pkg.StartsWith("Velopack.", StringComparison.OrdinalIgnoreCase)))
+            .Select(static project => project.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(["IntoChat.OS.Desktop"], velopackUsers);
+
+        var desktopConsumers = Repository.Projects.Values
+            .Where(static project => !Repository.IsTestProject(project)
+                && Repository.References(project.Path).Contains("IntoChat.OS.Desktop", StringComparer.OrdinalIgnoreCase))
+            .Select(static project => project.Name)
+            .ToArray();
+
+        Assert.Empty(desktopConsumers);
+    }
+
     // null stands for "no folder": the project is a direct child of the solution.
     private static string?[] ExpectedFolders(string group, string sourceRoot)
     {
