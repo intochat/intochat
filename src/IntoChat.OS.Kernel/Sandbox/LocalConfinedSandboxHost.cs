@@ -515,6 +515,9 @@ internal sealed class LocalConfinedSandboxHost(
                 }
             }
 
+            var isTcpCallback = !string.IsNullOrWhiteSpace(kernelCallbackUrl)
+                && !IntoChat.OS.Host.Http.UnixSocketReadinessProbe.TryExtractSocketPath(kernelCallbackUrl, out _);
+
             return new ConfinementSpec(
                 SandboxId: string.IsNullOrWhiteSpace(sandboxId)
                     ? "sandbox-" + Guid.NewGuid().ToString("N")[..12]
@@ -525,9 +528,9 @@ internal sealed class LocalConfinedSandboxHost(
                 ReadOnlyPaths: readOnlyPaths,
                 ReadWritePaths: readWritePaths,
                 CleanEnvironment: cleanEnvironment,
-                Network: windows
+                Network: windows || isTcpCallback
                     ? NetworkPolicy.LoopbackOnly
-                    : NetworkPolicy.None, // Enforces bwrap --unshare-net (zero NICs, zero /etc/resolv.conf)
+                    : NetworkPolicy.None, // Enforces bwrap --unshare-net when using UDS edge callback (zero NICs, zero /etc/resolv.conf)
                 MaxMemoryBytes: 1024L * 1024 * 1024,
                 MaxProcesses: 16,
                 PreferAppContainer: false,
@@ -654,6 +657,12 @@ internal sealed class LocalConfinedSandboxHost(
             if (trimmed.StartsWith(marker, StringComparison.Ordinal))
             {
                 var candidate = trimmed[marker.Length..].Trim().TrimEnd('/');
+                if (IntoChat.OS.Host.Http.UnixSocketReadinessProbe.TryExtractSocketPath(candidate, out var markerSock))
+                {
+                    url = IntoChat.OS.Host.Http.UnixSocketReadinessProbe.ToUnixUri(markerSock);
+                    return true;
+                }
+
                 if (Uri.TryCreate(candidate, UriKind.Absolute, out _))
                 {
                     url = NormalizeLoopback(candidate);
@@ -666,6 +675,12 @@ internal sealed class LocalConfinedSandboxHost(
             if (kestrelIdx >= 0)
             {
                 var candidate = trimmed[(kestrelIdx + kestrelPrefix.Length)..].Trim().TrimEnd('/');
+                if (IntoChat.OS.Host.Http.UnixSocketReadinessProbe.TryExtractSocketPath(candidate, out var kestrelSock))
+                {
+                    url = IntoChat.OS.Host.Http.UnixSocketReadinessProbe.ToUnixUri(kestrelSock);
+                    return true;
+                }
+
                 if (Uri.TryCreate(candidate, UriKind.Absolute, out _))
                 {
                     url = NormalizeLoopback(candidate);

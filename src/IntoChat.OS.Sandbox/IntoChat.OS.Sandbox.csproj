@@ -40,5 +40,6 @@
     <ProjectReference Include="../Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />
+    <InternalsVisibleTo Include="IntoChat.OS.Bdd.Tests.Unit" />
   </ItemGroup>
 </Project>

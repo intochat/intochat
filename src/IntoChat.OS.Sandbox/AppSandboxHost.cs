@@ -404,38 +404,7 @@ public sealed class AppSandboxHost
         => new NeuronId(brainId is ['@', .. var sys] ? BrainId.System(sys) : new BrainId(brainId), "app", appKey).FullKey();
 
     internal static bool TryExtractUnixSocketPath(string? rawUriOrPath, out string socketPath)
-    {
-        socketPath = string.Empty;
-        if (string.IsNullOrWhiteSpace(rawUriOrPath))
-        {
-            return false;
-        }
-
-        var trimmed = rawUriOrPath.Trim();
-        const string prefix = "unix://";
-        if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var pathPart = trimmed[prefix.Length..];
-        if (string.IsNullOrWhiteSpace(pathPart))
-        {
-            return false;
-        }
-
-        if (OperatingSystem.IsWindows()
-            && pathPart.Length >= 3
-            && pathPart[0] == '/'
-            && char.IsAsciiLetter(pathPart[1])
-            && pathPart[2] == ':')
-        {
-            pathPart = pathPart[1..];
-        }
-
-        socketPath = Path.GetFullPath(pathPart);
-        return true;
-    }
+        => IntoChat.OS.Host.Http.UnixSocketReadinessProbe.TryExtractSocketPath(rawUriOrPath, out socketPath);
 
     internal static string ToUnixUri(string socketPath)
     {

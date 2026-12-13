@@ -194,25 +194,10 @@ public static partial class ServerHostingExtensions
             OsModule.HostIndependents(silo.Services, silo.Configuration, neuronModules, modules);
             OrleansAotResponses.Register(silo.Services);
         });
-        var sandboxConfigSection = builder.Configuration.GetSection(
-            DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(
-                IntoChat.OS.Kernel.Sandbox.SandboxOptions.SectionName));
-        builder.Services.Configure<IntoChat.OS.Kernel.Sandbox.SandboxOptions>(sandboxConfigSection);
-        if (!OperatingSystem.IsWindows()
-            && builder is WebApplicationBuilder posixWebBuilder
-#if !INTOCHAT_OS_AOT
-            && !IntoChat.OS.Kernel.Http.OpenApiContract.IsGenerating
-#endif
-            && !builder.Services.Any(static d => d.ServiceType == typeof(IntoChat.OS.Kernel.Sandbox.SandboxEdgeUnixSocketHost))
-            && string.IsNullOrWhiteSpace(sandboxConfigSection["Url"])
-            && builder.Configuration.GetValue("IntoChatOS:Modules:sandbox:Enabled", true))
-        {
-            var autoEdgeDir = Path.Combine(Path.GetTempPath(), "ic-edge-" + Guid.NewGuid().ToString("N")[..12]);
-            KernelHost.ConfigureSandboxEdgeUnixSocketKestrel(
-                posixWebBuilder,
-                Path.Combine(autoEdgeDir, "e.sock"),
-                deleteParentDirectoryOnDispose: true);
-        }
+        builder.Services.Configure<IntoChat.OS.Kernel.Sandbox.SandboxOptions>(
+            builder.Configuration.GetSection(
+                DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(
+                    IntoChat.OS.Kernel.Sandbox.SandboxOptions.SectionName)));
         builder.Services.AddHttpClient("SandboxWorker");
         // Where the kernel runs, for every egress client: a loopback callback reaches loopback only on a local kernel.
         IntoChat.OS.Host.ServiceDefaults.EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);

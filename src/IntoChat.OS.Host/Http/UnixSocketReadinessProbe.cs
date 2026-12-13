@@ -18,6 +18,29 @@ public static class UnixSocketReadinessProbe
         }
 
         var trimmed = rawUriOrPath.Trim();
+        if (trimmed.StartsWith("http://unix:", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("https://unix:", StringComparison.OrdinalIgnoreCase))
+        {
+            var colonIdx = trimmed.IndexOf("unix:", StringComparison.OrdinalIgnoreCase);
+            var pathPart = trimmed[(colonIdx + "unix:".Length)..];
+            if (string.IsNullOrWhiteSpace(pathPart))
+            {
+                return false;
+            }
+
+            if (OperatingSystem.IsWindows()
+                && pathPart.Length >= 3
+                && pathPart[0] == '/'
+                && char.IsAsciiLetter(pathPart[1])
+                && pathPart[2] == ':')
+            {
+                pathPart = pathPart[1..];
+            }
+
+            socketPath = Path.GetFullPath(pathPart);
+            return true;
+        }
+
         if (trimmed.StartsWith(UnixUriPrefix, StringComparison.OrdinalIgnoreCase))
         {
             var pathPart = trimmed[UnixUriPrefix.Length..];
