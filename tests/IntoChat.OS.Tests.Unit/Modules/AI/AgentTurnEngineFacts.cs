@@ -203,8 +203,7 @@ public sealed class AgentTurnEngineFacts
             Ct);
         Assert.True(ok.Succeeded);
         Assert.NotNull(recordingClient.LastToolNames);
-        Assert.DoesNotContain(recordingClient.LastToolNames!, static t => t.StartsWith("files_", StringComparison.Ordinal));
-        Assert.Contains(recordingClient.LastToolNames!, static t => t.StartsWith("conversation_", StringComparison.Ordinal));
+        Assert.Empty(recordingClient.LastToolNames!);
 
         recordingClient.ThrowOnStream = true;
         try
