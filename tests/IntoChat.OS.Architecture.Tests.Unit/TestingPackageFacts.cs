@@ -7,7 +7,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 public sealed class TestingPackageFacts
 {
     [Fact]
-    public void ProductionProjectsReferenceZeroTestFrameworksOrTestingHarnessesAndWorkspaceOwnsSimulation()
+    public void ProductionProjectsReferenceZeroTestFrameworksOrTestingHarnessesAndSandboxOwnsSimulation()
     {
         var production = Repository.Projects.Values
             .Where(static p => !p.Name.Contains(".Tests", StringComparison.Ordinal) && !p.Name.Contains(".Testing", StringComparison.Ordinal))
@@ -30,8 +30,14 @@ public sealed class TestingPackageFacts
         }
         Assert.True(offenders.Count == 0, "Production projects must not reference test frameworks or testing harnesses:\n" + string.Join('\n', offenders));
 
+        var sandboxRefs = Repository.References(Repository.ProjectNamed("IntoChat.OS.Sandbox").Path).ToArray();
+        Assert.Contains("DigitalBrain.Simulation", sandboxRefs);
+
         var workspaceRefs = Repository.References(Repository.ProjectNamed("IntoChat.OS.Modules.Workspace").Path).ToArray();
-        Assert.Contains("DigitalBrain.Simulation", workspaceRefs);
+        Assert.DoesNotContain("DigitalBrain.Simulation", workspaceRefs);
+
+        var kernelRefs = Repository.References(Repository.ProjectNamed("IntoChat.OS.Kernel").Path).ToArray();
+        Assert.DoesNotContain("DigitalBrain.Simulation", kernelRefs);
 
         var simAssembly = typeof(DigitalBrain.Testing.TestOS).Assembly;
         var simRefs = simAssembly.GetReferencedAssemblies();

@@ -1,7 +1,10 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Json;
+using System.Security;
+using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.OS.Host.Http;
+using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -69,6 +72,37 @@ internal sealed class HttpSandboxWorkerClient(
             request,
             SandboxWireJsonContext.Default.UnloadAppRequest,
             SandboxWireJsonContext.Default.UnloadAppResponse,
+            enrollKeyOverride,
+            cancellationToken);
+
+    public Task<CompileScriptWireResponse> CompileBehaviorAsync(
+        string workerBaseUrl,
+        CompileScriptWireRequest request,
+        CancellationToken cancellationToken = default,
+        string? enrollKeyOverride = null)
+        => PostAsync(
+            workerBaseUrl,
+            "/compiler/compile",
+            request,
+            SandboxWireJsonContext.Default.CompileScriptWireRequest,
+            SandboxWireJsonContext.Default.CompileScriptWireResponse,
+            enrollKeyOverride,
+            cancellationToken);
+
+    public Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
+        string workerBaseUrl,
+        string operation,
+        TRequest request,
+        JsonTypeInfo<TRequest> requestTypeInfo,
+        JsonTypeInfo<TResponse> responseTypeInfo,
+        CancellationToken cancellationToken = default,
+        string? enrollKeyOverride = null)
+        => PostAsync(
+            workerBaseUrl,
+            $"/roslyn/{Uri.EscapeDataString(operation)}",
+            request,
+            requestTypeInfo,
+            responseTypeInfo,
             enrollKeyOverride,
             cancellationToken);
 
@@ -201,6 +235,12 @@ internal sealed class HttpSandboxWorkerClient(
                 if (!response.IsSuccessStatusCode)
                 {
                     var detail = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                    if (path.StartsWith("/roslyn/", StringComparison.Ordinal)
+                        && TryDeserializeRoslynError(detail, out var wireErr))
+                    {
+                        throw RehydrateRoslynException(wireErr);
+                    }
+
                     throw new InvalidOperationException(
                         $"Sandbox worker '{path}' returned {(int)response.StatusCode} ({response.ReasonPhrase}): {detail}");
                 }
@@ -211,4 +251,41 @@ internal sealed class HttpSandboxWorkerClient(
             }
         }
     }
+
+    private static bool TryDeserializeRoslynError(string rawJson, out RoslynWireErrorResponse error)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson))
+        {
+            error = default!;
+            return false;
+        }
+
+        try
+        {
+            var parsed = JsonSerializer.Deserialize(rawJson, RoslynWireJsonContext.Default.RoslynWireErrorResponse);
+            if (parsed is not null && !string.IsNullOrWhiteSpace(parsed.Error))
+            {
+                error = parsed;
+                return true;
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        error = default!;
+        return false;
+    }
+
+    private static Exception RehydrateRoslynException(RoslynWireErrorResponse wireError)
+        => wireError.ExceptionKind switch
+        {
+            nameof(WorkspaceNotReadyException) => new WorkspaceNotReadyException(wireError.Error),
+            nameof(UnauthorizedAccessException) => new UnauthorizedAccessException(wireError.Error),
+            nameof(SecurityException) => new SecurityException(wireError.Error),
+            nameof(DirectoryNotFoundException) => new DirectoryNotFoundException(wireError.Error),
+            nameof(FileNotFoundException) => new FileNotFoundException(wireError.Error),
+            nameof(ArgumentException) => new ArgumentException(wireError.Error),
+            _ => new InvalidOperationException(wireError.Error),
+        };
 }

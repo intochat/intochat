@@ -19,21 +19,6 @@ using Microsoft.CodeAnalysis.Emit;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>Result of compiling and validating a C# behavior script into an in-memory PE assembly.</summary>
-internal sealed record BehaviorScriptCompilation(
-    bool Succeeded,
-    byte[] AssemblyBytes,
-    byte[] SymbolsBytes,
-    BehaviorCapabilities Capabilities,
-    string[] Errors);
-
-/// <summary>Result of validating and compiling an <see cref="AppPackage"/> into a sandbox-ready PE assembly.</summary>
-internal sealed record CompiledAppPackage(
-    bool Succeeded,
-    byte[] AssemblyBytes,
-    AppPackage? EnrichedPackage,
-    string[] Errors);
-
 /// <summary>
 /// Compiles pure top-level C# Behavior Scripts (<see cref="OutputKind.ConsoleApplication"/>) alongside
 /// generated <c>DigitalBrainScriptBootstrap</c> ambient bindings, validates API safety and <c>[Neuron]</c>
@@ -105,7 +90,8 @@ internal sealed class AppPackageCompiler
     private static readonly SyntaxTree ScriptGlobalsTree =
         CSharpSyntaxTree.ParseText(ScriptGlobalsSource, ParseOptions, ScriptGlobalsPath, Encoding.UTF8);
 
-    private readonly ReferenceSet _references;
+    private readonly IReadOnlyList<MetadataReference> _references;
+    private readonly string _referencesFingerprint;
     private readonly ConcurrentDictionary<string, BehaviorScriptCompilation> _cache = new(StringComparer.Ordinal);
 
     public AppPackageCompiler()
@@ -115,7 +101,56 @@ internal sealed class AppPackageCompiler
 
     internal AppPackageCompiler(ReferenceSet? references)
     {
-        _references = references ?? ReferenceSet.FromDefaultContext();
+        if (references is null)
+        {
+            EnsureAdmittedContractAssembliesLoaded();
+        }
+
+        var resolved = references ?? ReferenceSet.FromDefaultContext();
+        _references = resolved.References;
+        _referencesFingerprint = resolved.Fingerprint;
+    }
+
+    private static void EnsureAdmittedContractAssembliesLoaded()
+    {
+        var probeDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(AppContext.BaseDirectory) && Directory.Exists(AppContext.BaseDirectory))
+        {
+            probeDirs.Add(AppContext.BaseDirectory);
+        }
+
+        if (Environment.GetEnvironmentVariable("SANDBOX_CONTRACTS_DIR") is { Length: > 0 } envContracts && Directory.Exists(envContracts))
+        {
+            probeDirs.Add(envContracts);
+        }
+
+        foreach (var dir in probeDirs)
+        {
+            foreach (var dll in Directory.EnumerateFiles(dir, "*.dll", SearchOption.TopDirectoryOnly))
+            {
+                var simpleName = Path.GetFileNameWithoutExtension(dll);
+                if (!IntoChat.OS.Contracts.SandboxAdmittedReferences.IsAssemblyAllowed(simpleName)
+                    || (!simpleName.StartsWith("IntoChat.", StringComparison.OrdinalIgnoreCase)
+                        && !simpleName.StartsWith("DigitalBrain", StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                if (AppDomain.CurrentDomain.GetAssemblies().Any(a => !a.IsDynamic && string.Equals(a.GetName().Name, simpleName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    _ = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(dll);
+                }
+                catch (Exception ex) when (ex is BadImageFormatException or FileLoadException or FileNotFoundException)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Skipped contract preload for '{dll}': {ex.Message}");
+                }
+            }
+        }
     }
 
     public static string ComputeSha256(string csharpSource)
@@ -178,7 +213,7 @@ internal sealed class AppPackageCompiler
             return new BehaviorScriptCompilation(false, [], [], caps, caps.ValidationErrors);
         }
 
-        var cacheKey = $"{scriptId}\0{sha256}\0{_references.Fingerprint}";
+        var cacheKey = $"{scriptId}\0{sha256}\0{_referencesFingerprint}";
         if (_cache.TryGetValue(cacheKey, out var cached))
         {
             return cached;
@@ -195,6 +230,12 @@ internal sealed class AppPackageCompiler
         return _cache.GetOrAdd(cacheKey, result);
     }
 
+    internal BehaviorScriptCompilation CompileFiles(
+        string scriptId,
+        IReadOnlyList<(string Path, string Source)> userFiles,
+        string sha256)
+        => CompileTrees(scriptId, userFiles, sha256);
+
     private BehaviorScriptCompilation CompileTrees(
         string scriptId,
         IEnumerable<(string Path, string Source)> userFiles,
@@ -208,7 +249,7 @@ internal sealed class AppPackageCompiler
         var compilation = CSharpCompilation.Create(
             assemblyName,
             [.. userTrees, GlobalUsingsTree, ScriptGlobalsTree],
-            _references.References,
+            _references,
             new CSharpCompilationOptions(
                 OutputKind.ConsoleApplication,
                 nullableContextOptions: NullableContextOptions.Enable,

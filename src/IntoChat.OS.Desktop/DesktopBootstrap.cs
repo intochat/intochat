@@ -248,8 +248,59 @@ internal static class DesktopBootstrap
             .Any(ep => ep.Port == port);
     }
 
-    public static ValueTask<bool> WaitForUnixSocketAsync(string socketPath, TimeSpan timeout, CancellationToken cancellationToken = default)
-        => IntoChat.OS.Host.Http.UnixSocketReadinessProbe.WaitUntilListeningAsync(socketPath, timeout, cancellationToken);
+    public static async ValueTask<bool> WaitForUnixSocketAsync(string socketPath, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(socketPath);
+        ArgumentOutOfRangeException.ThrowIfLessThan(timeout, TimeSpan.Zero);
+
+        var fullPath = Path.GetFullPath(socketPath.Trim());
+        var watch = Stopwatch.StartNew();
+        var nextDelayMs = 2;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (File.Exists(fullPath) && IsUnixSocketListening(fullPath))
+            {
+                return true;
+            }
+
+            var remaining = timeout - watch.Elapsed;
+            if (remaining <= TimeSpan.Zero)
+            {
+                return false;
+            }
+
+            var sleep = TimeSpan.FromMilliseconds(Math.Min(nextDelayMs, remaining.TotalMilliseconds));
+            if (sleep > TimeSpan.Zero)
+            {
+                await Task.Delay(sleep, cancellationToken).ConfigureAwait(false);
+            }
+
+            nextDelayMs = Math.Min(nextDelayMs * 2, 25);
+        }
+    }
+
+    private static bool IsUnixSocketListening(string fullPath)
+    {
+        try
+        {
+            using var socket = new System.Net.Sockets.Socket(
+                System.Net.Sockets.AddressFamily.Unix,
+                System.Net.Sockets.SocketType.Stream,
+                System.Net.Sockets.ProtocolType.Unspecified);
+            socket.Connect(new System.Net.Sockets.UnixDomainSocketEndPoint(fullPath));
+            return true;
+        }
+        catch (System.Net.Sockets.SocketException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
 
     public static int[] GetBoundTcpPorts()
         => IPGlobalProperties.GetIPGlobalProperties()

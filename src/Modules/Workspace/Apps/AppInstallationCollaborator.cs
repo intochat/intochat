@@ -277,12 +277,12 @@ internal sealed class AppInstallationCollaborator(
 
     private async Task DeploySandboxPackageAsync(AppPackage package, CancellationToken cancellationToken)
     {
-        var compiler = services?.GetService<AppPackageCompiler>();
+        var compiler = services?.GetService<IBehaviorScriptCompiler>();
         var bridge = services?.GetService<ISandboxRuntimeBridge>();
         if (compiler is null || bridge is null) { return; }
 
         var name = appName();
-        var compiled = await Task.Run(() => compiler.Compile(package), cancellationToken).ConfigureAwait(true);
+        var compiled = await compiler.CompilePackageAsync(package, cancellationToken).ConfigureAwait(true);
         if (!compiled.Succeeded)
         {
             throw new InvalidOperationException($"Failed to compile app '{name}': {string.Join("; ", compiled.Errors)}");

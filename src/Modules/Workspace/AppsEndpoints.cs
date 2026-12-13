@@ -51,12 +51,13 @@ internal static class AppsEndpoints
     // Sandbox packages: compile check.
     private static void MapPackages(IEndpointRouteBuilder apps)
     {
-        apps.MapPost("/packages/compile", (
+        apps.MapPost("/packages/compile", async (
             AppPackage package,
-            [FromServices] AppPackageCompiler compiler) =>
+            [FromServices] IBehaviorScriptCompiler compiler,
+            CancellationToken ct) =>
         {
             ArgumentNullException.ThrowIfNull(package);
-            var compiled = compiler.Compile(package);
+            var compiled = await compiler.CompilePackageAsync(package, ct).ConfigureAwait(false);
             if (!compiled.Succeeded || compiled.EnrichedPackage is null)
             {
                 return JsonResult(

@@ -81,11 +81,10 @@ public sealed class CodeGraphFacts(CodeGraphFacts.Fixture fixture) : IClassFixtu
                 opts.Repositories["billing-repo"] = RootDir;
             });
             services.AddSingleton(TimeProvider.System);
-            services.AddSingleton<SolutionWorkspace>();
-            services.AddSingleton<CodeGraphService>();
-            services.AddSingleton<ISolutionLoader, MSBuildSolutionLoader>();
-            services.AddSingleton<CodeFixCatalog>();
-            services.AddSingleton<ChangeSetEditor>();
+            services.AddSingleton<IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge>(static sp => new IntoChat.OS.Sandbox.Roslyn.SandboxRoslynHost(
+                options: sp.GetRequiredService<global::Microsoft.Extensions.Options.IOptions<RoslynModuleOptions>>(),
+                clock: sp.GetRequiredService<TimeProvider>(),
+                loggerFactory: sp.GetRequiredService<global::Microsoft.Extensions.Logging.ILoggerFactory>()));
 
             Os = TestOS.Local(options => options.Services = services.BuildServiceProvider());
             Os.Register(typeof(RoslynModule).Assembly);

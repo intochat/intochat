@@ -75,6 +75,7 @@ internal sealed class LocalConfinedSandboxHost(
             var contractsDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             var runner = ResolveConfinedProcessRunner();
             var enrollKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+            var workspaceRoots = ResolveConfiguredRoslynRoots();
 
             var started = await LocalWorkerSession.StartAsync(
                 assemblyPath,
@@ -83,7 +84,8 @@ internal sealed class LocalConfinedSandboxHost(
                 kernelCallbackUrl,
                 runner,
                 logger,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                workspaceRoots).ConfigureAwait(false);
             _session = started;
             return new LocalSandboxEndpoint(started.WorkerUrl, started.EnrollKey);
         }
@@ -108,6 +110,45 @@ internal sealed class LocalConfinedSandboxHost(
         return ConfinedProcessRunners.ForCurrentPlatform(loggerFactory);
     }
 
+    private string[] ResolveConfiguredRoslynRoots()
+    {
+        var roslynOpts = services.GetService<IOptions<IntoChat.OS.Modules.Microsoft.Roslyn.RoslynModuleOptions>>()?.Value;
+        if (roslynOpts is null)
+        {
+            return [];
+        }
+
+        var roots = new List<string>();
+        foreach (var r in roslynOpts.AllowedRoots)
+        {
+            if (!string.IsNullOrWhiteSpace(r) && Directory.Exists(r))
+            {
+                roots.Add(Path.GetFullPath(r));
+            }
+        }
+
+        foreach (var r in roslynOpts.Repositories.Values)
+        {
+            if (!string.IsNullOrWhiteSpace(r) && Directory.Exists(r))
+            {
+                roots.Add(Path.GetFullPath(r));
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(roslynOpts.SolutionPath))
+        {
+            var slnDir = Directory.Exists(roslynOpts.SolutionPath)
+                ? Path.GetFullPath(roslynOpts.SolutionPath)
+                : Path.GetDirectoryName(Path.GetFullPath(roslynOpts.SolutionPath));
+            if (!string.IsNullOrWhiteSpace(slnDir) && Directory.Exists(slnDir))
+            {
+                roots.Add(slnDir);
+            }
+        }
+
+        return [.. roots.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)];
+    }
+
     internal static ConfinementSpec BuildConfinementSpec(
         LocalSandboxLaunchCommand command,
         string assemblyPath,
@@ -116,7 +157,8 @@ internal sealed class LocalConfinedSandboxHost(
         string enrollKey,
         string? kernelCallbackUrl = null,
         string? sandboxId = null,
-        bool? isWindows = null)
+        bool? isWindows = null,
+        IReadOnlyList<string>? workspaceRoots = null)
         => LocalWorkerSession.BuildConfinementSpec(
             command,
             assemblyPath,
@@ -125,7 +167,8 @@ internal sealed class LocalConfinedSandboxHost(
             enrollKey,
             kernelCallbackUrl,
             sandboxId,
-            isWindows);
+            isWindows,
+            workspaceRoots);
 
     /// <summary>
     /// Resolves the command line for launching <c>IntoChat.OS.Sandbox</c> (via UDS on POSIX or dynamic loopback on Windows).
@@ -359,7 +402,8 @@ internal sealed class LocalConfinedSandboxHost(
             string enrollKey,
             string? kernelCallbackUrl = null,
             string? sandboxId = null,
-            bool? isWindows = null)
+            bool? isWindows = null,
+            IReadOnlyList<string>? workspaceRoots = null)
         {
             ArgumentNullException.ThrowIfNull(command);
             ArgumentException.ThrowIfNullOrWhiteSpace(assemblyPath);
@@ -443,6 +487,30 @@ internal sealed class LocalConfinedSandboxHost(
                 }
             }
 
+            if (workspaceRoots is { Count: > 0 })
+            {
+                var mountedWorkspaceRoots = new List<string>(workspaceRoots.Count);
+                foreach (var rawRoot in workspaceRoots)
+                {
+                    if (string.IsNullOrWhiteSpace(rawRoot) || !Directory.Exists(rawRoot))
+                    {
+                        continue;
+                    }
+
+                    var fullRoot = Path.GetFullPath(rawRoot);
+                    mountedWorkspaceRoots.Add(fullRoot);
+                    if (!readWritePaths.Contains(fullRoot, StringComparer.OrdinalIgnoreCase))
+                    {
+                        readWritePaths.Add(fullRoot);
+                    }
+                }
+
+                if (mountedWorkspaceRoots.Count > 0)
+                {
+                    cleanEnvironment["SANDBOX_WORKSPACE_ROOTS"] = string.Join(Path.PathSeparator, mountedWorkspaceRoots);
+                }
+            }
+
             return new ConfinementSpec(
                 SandboxId: string.IsNullOrWhiteSpace(sandboxId)
                     ? "sandbox-" + Guid.NewGuid().ToString("N")[..12]
@@ -469,7 +537,8 @@ internal sealed class LocalConfinedSandboxHost(
             string? kernelCallbackUrl,
             IConfinedProcessRunner runner,
             ILogger logger,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            IReadOnlyList<string>? workspaceRoots = null)
         {
             var sandboxId = "sandbox-" + Guid.NewGuid().ToString("N")[..12];
             var sessionWorkingDirectory = Path.Combine(Path.GetTempPath(), "intochat-sandbox", sandboxId);
@@ -486,7 +555,8 @@ internal sealed class LocalConfinedSandboxHost(
                     sessionWorkingDirectory,
                     enrollKey,
                     kernelCallbackUrl,
-                    sandboxId);
+                    sandboxId,
+                    workspaceRoots: workspaceRoots);
 
                 var processSession = runner.StartSession(spec);
                 logger.LogInformation(

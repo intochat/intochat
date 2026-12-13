@@ -59,7 +59,7 @@ internal sealed record BehaviorHostState(
 [OwnerSurface]
 internal sealed class BehaviorHostNeuron(
     IServiceProvider? services = null,
-    AppPackageCompiler? compiler = null,
+    IBehaviorScriptCompiler? compiler = null,
     IHeldSynapses? held = null,
     ISandboxRuntimeBridge? sandboxBridge = null,
     IBehaviorSandboxExecutor? sandboxExecutor = null,
@@ -71,11 +71,16 @@ internal sealed class BehaviorHostNeuron(
     private static readonly TimeSpan ArrivalWait = TimeSpan.FromSeconds(5);
     private const int ReadPageSize = 128;
 
-    private readonly AppPackageCompiler _compiler = compiler ?? AppPackageCompiler.Shared;
     private readonly IHeldSynapses? _held = held;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<BehaviorHostNeuron>.Instance;
     private readonly ConcurrentDictionary<string, MountedBehaviorInstance> _mounted = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _mountGate = new(1, 1);
+
+    private IBehaviorScriptCompiler ResolveCompiler()
+        => compiler
+            ?? ResolveService<IBehaviorScriptCompiler>()
+            ?? IBehaviorScriptCompiler.TestDefault
+            ?? throw new InvalidOperationException($"{nameof(IBehaviorScriptCompiler)} is not registered.");
 
     static BehaviorHostNeuron()
     {
@@ -135,7 +140,7 @@ internal sealed class BehaviorHostNeuron(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(_compiler.InspectBehaviorCapabilities(scriptId.Trim(), csharpSource ?? string.Empty));
+        return ResolveCompiler().InspectBehaviorCapabilitiesAsync(scriptId.Trim(), csharpSource ?? string.Empty, ct);
     }
 
     public async Task<BehaviorMountResult> Mount(
@@ -148,7 +153,7 @@ internal sealed class BehaviorHostNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
         var normalizedId = IScriptCursor.Name(scriptId.Trim());
         var source = csharpSource ?? string.Empty;
-        var actualSha = AppPackageCompiler.ComputeSha256(source);
+        var actualSha = BehaviorScriptCompilation.ComputeSha256(source);
 
         RequireMountAuthority();
 
@@ -161,7 +166,7 @@ internal sealed class BehaviorHostNeuron(
                 Errors: [$"Approval digest mismatch for '{normalizedId}': expected '{approvedSha256}', actual '{actualSha}'."]);
         }
 
-        var compilation = _compiler.CompileBehaviorScript(normalizedId, source);
+        var compilation = await ResolveCompiler().CompileBehaviorScriptAsync(normalizedId, source, ct).ConfigureAwait(true);
         if (!compilation.Succeeded)
         {
             return new BehaviorMountResult(false, null, compilation.Errors);
@@ -325,7 +330,7 @@ internal sealed class BehaviorHostNeuron(
             return;
         }
 
-        var compilation = _compiler.CompileBehaviorScript(record.ScriptId, record.CSharpSource);
+        var compilation = await ResolveCompiler().CompileBehaviorScriptAsync(record.ScriptId, record.CSharpSource, ct).ConfigureAwait(true);
         if (!compilation.Succeeded)
         {
             _logger.LogWarning(

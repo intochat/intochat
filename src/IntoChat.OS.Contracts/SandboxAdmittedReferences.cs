@@ -15,6 +15,8 @@ public static class SandboxAdmittedReferences
         "System.Net.Sockets",
         "System.Net.WebSockets",
         "Microsoft.AspNetCore",
+        "Microsoft.CodeAnalysis",
+        "Microsoft.Build",
         "IntoChat.OS.Kernel",
         "IntoChat.OS.Host",
         "IntoChat.OS.Modules.Identity",

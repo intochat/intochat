@@ -112,12 +112,17 @@ internal sealed record SkillRegistryState(
 /// </summary>
 [Neuron("workspace.skill")]
 internal sealed class SkillRegistryNeuron(
-    AppPackageCompiler? compiler = null,
+    IServiceProvider? services = null,
+    IBehaviorScriptCompiler? compiler = null,
     ISkillVerifier? verifier = null,
     EdgeAuthority? edge = null)
     : Neuron<SkillRegistryState>, ISkill
 {
-    private readonly AppPackageCompiler _compiler = compiler ?? AppPackageCompiler.Shared;
+    private IBehaviorScriptCompiler ResolveCompiler()
+        => compiler
+            ?? services?.GetService(typeof(IBehaviorScriptCompiler)) as IBehaviorScriptCompiler
+            ?? IBehaviorScriptCompiler.TestDefault
+            ?? throw new InvalidOperationException($"{nameof(IBehaviorScriptCompiler)} is not registered.");
 
     private string SkillId => IScriptCursor.Name(Id.Key.Trim());
 
@@ -182,7 +187,7 @@ internal sealed class SkillRegistryNeuron(
             : request.Title.Trim();
         var summary = request.Summary is not null ? request.Summary.Trim() : State.Summary;
 
-        var compilation = _compiler.CompileBehaviorScript(skillId, source);
+        var compilation = await ResolveCompiler().CompileBehaviorScriptAsync(skillId, source, ct).ConfigureAwait(true);
         var caps = compilation.Capabilities;
         if (!compilation.Succeeded || !caps.IsValid)
         {
@@ -452,7 +457,7 @@ internal sealed class SkillRegistryNeuron(
         var skillId = SkillId;
         var source = seed.CSharpSource ?? string.Empty;
         var featureText = seed.FeatureText ?? string.Empty;
-        var caps = _compiler.InspectBehaviorCapabilities(skillId, source);
+        var caps = await ResolveCompiler().InspectBehaviorCapabilitiesAsync(skillId, source, ct).ConfigureAwait(true);
         var sha = !string.IsNullOrWhiteSpace(seed.Sha256) ? seed.Sha256 : caps.Sha256;
 
         var consented = new HashSet<string>(State.ConsentedContracts ?? [], StringComparer.OrdinalIgnoreCase);

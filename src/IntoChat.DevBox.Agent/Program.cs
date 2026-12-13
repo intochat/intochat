@@ -22,8 +22,7 @@ if (string.IsNullOrWhiteSpace(configuredUrls))
 builder.Services.AddSingleton(TimeProvider.System);
 EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
 builder.Services.AddEgressClient("devbox.preview", EgressPolicy.LoopbackAllowed);
-RoslynModule.ConfigureServices(builder.Services, builder.Configuration);
-builder.Services.RemoveAll<IHostedService>();
+builder.Services.AddSingleton<IDevBoxRoslynEngine, DevBoxRoslynService>();
 builder.Services.AddSingleton<DevBoxAspireSupervisor>();
 builder.Services.AddSingleton<DevBoxWorkspaceEngine>();
 

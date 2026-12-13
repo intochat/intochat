@@ -30,16 +30,18 @@ internal sealed record BehaviorAuthoringState(
 
 /// <summary>
 /// Agent-safe C# self-programming proposal neuron (<c>behavior.authoring</c>).
-/// Compiles proposed C# source with the real Roslyn <see cref="AppPackageCompiler"/>,
+/// Compiles proposed C# source out-of-process via <see cref="IBehaviorScriptCompiler"/> and <see cref="PeMetadataSafetyVerifier"/>,
 /// persists pending approval plans in durable neuron state, emits a consent card to
 /// <see cref="IConversation"/> when a conversation key is supplied, and mounts into
 /// <see cref="IBehaviorHost"/> only upon owner confirmation.
 /// </summary>
 [Neuron("behavior.authoring")]
-internal sealed class BehaviorAuthoringNeuron(ILogger<BehaviorAuthoringNeuron> logger, EdgeAuthority? edge = null) : Neuron<BehaviorAuthoringState>, IBehaviorAuthoring
+internal sealed class BehaviorAuthoringNeuron(
+    ILogger<BehaviorAuthoringNeuron> logger,
+    IServiceProvider? services = null,
+    IBehaviorScriptCompiler? compiler = null,
+    EdgeAuthority? edge = null) : Neuron<BehaviorAuthoringState>, IBehaviorAuthoring
 {
-    private static readonly AppPackageCompiler Compiler = new();
-
     public async Task<BehaviorProposalOutcome> ProposeScript(BehaviorScriptProposal proposal, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(proposal);
@@ -51,8 +53,12 @@ internal sealed class BehaviorAuthoringNeuron(ILogger<BehaviorAuthoringNeuron> l
             return new BehaviorProposalOutcome(false, null, null, [], [], [.. errs]);
         }
 
+        var scriptCompiler = compiler
+            ?? services?.GetService(typeof(IBehaviorScriptCompiler)) as IBehaviorScriptCompiler
+            ?? IBehaviorScriptCompiler.TestDefault
+            ?? throw new InvalidOperationException($"{nameof(IBehaviorScriptCompiler)} is not registered.");
         var scriptId = proposal.ScriptId.Trim();
-        var compilation = Compiler.CompileBehaviorScript(scriptId, proposal.CSharpSource);
+        var compilation = await scriptCompiler.CompileBehaviorScriptAsync(scriptId, proposal.CSharpSource, ct).ConfigureAwait(true);
         var capabilities = compilation.Capabilities;
         if (!compilation.Succeeded || !capabilities.IsValid)
         {

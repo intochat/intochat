@@ -63,6 +63,23 @@ public sealed record SandboxSignalRequest(string SignalName, string PayloadJson)
 
 public sealed record SandboxLogRequest(string Message, DateTimeOffset TimestampUtc);
 
+// Out-of-process Roslyn C# behavior/package compilation wire (/compiler/compile inside IntoChat.OS.Sandbox).
+public sealed record SourceFileEntry(string Path, string Code);
+
+public sealed record CompileScriptWireRequest(
+    string ScriptId,
+    SourceFileEntry[] Files,
+    bool IsPackage);
+
+public sealed record CompileScriptWireResponse(
+    bool Succeeded,
+    string Sha256,
+    string? AssemblyBase64,
+    string[] ScopedContracts,
+    string[] SubscribedSignals,
+    string[] PersonOnlyCalls,
+    string[] Errors);
+
 // NDJSON frame the host writes to the --unit-host worker's stdin (ops, and replies to its callbacks).
 public sealed record UnitHostFrameRequest(
     string Id,
@@ -105,6 +122,9 @@ public sealed record UnitHostFrameResponse(
 [JsonSerializable(typeof(SandboxInvokeResponse))]
 [JsonSerializable(typeof(SandboxSignalRequest))]
 [JsonSerializable(typeof(SandboxLogRequest))]
+[JsonSerializable(typeof(SourceFileEntry))]
+[JsonSerializable(typeof(CompileScriptWireRequest))]
+[JsonSerializable(typeof(CompileScriptWireResponse))]
 public sealed partial class SandboxWireJsonContext : JsonSerializerContext;
 
 // --unit-host stdio wire: Web defaults, nulls omitted.

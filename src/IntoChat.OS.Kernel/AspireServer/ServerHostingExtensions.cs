@@ -181,6 +181,8 @@ public static partial class ServerHostingExtensions
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>();
         builder.Services.Replace(ServiceDescriptor.Singleton<IntoChat.OS.Modules.Apps.ISandboxRuntimeBridge>(
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>()));
+        builder.Services.Replace(ServiceDescriptor.Singleton<IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge>(
+            static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>()));
         builder.Services.TryAddSingleton<IntoChat.OS.Modules.Devices.ILocalSandboxExecutor>(
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>());
         builder.Services.TryAddSingleton<IntoChat.OS.Modules.Apps.Scripts.IBehaviorSandboxExecutor>(

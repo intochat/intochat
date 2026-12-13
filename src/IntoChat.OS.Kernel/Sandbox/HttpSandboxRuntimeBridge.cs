@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using DigitalBrain;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Log;
@@ -17,11 +18,11 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
-// Runtime bridge between AppNeuron / BehaviorHostNeuron / IWorkspaceSandbox and the isolated IntoChat.OS.Sandbox worker:
+// Runtime bridge between AppNeuron / BehaviorHostNeuron / IWorkspaceSandbox / RoslynNeuron and the isolated IntoChat.OS.Sandbox worker:
 // either the dedicated cloud sandbox Container App (SandboxOptions.Url) or the locally spawned, confined out-of-process
 // IntoChat.OS.Sandbox Kestrel worker when SandboxOptions.EnableLocalSandbox is enabled.
 // A consented Paired PC is asked first, by PairedPcWorkspaceAdapter.
-internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSandboxExecutor, IBehaviorSandboxExecutor, IAsyncDisposable
+internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSandboxExecutor, IBehaviorSandboxExecutor, IRoslynSandboxBridge, IAsyncDisposable
 {
     private readonly IOptions<SandboxOptions> _options;
     private readonly AppTokenService _tokens;
@@ -97,6 +98,44 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         => LocalConfinedSandboxHost.ResolveLaunchCommand(assemblyPath, contractsDirectory, isWindows);
 
     public bool IsRemoteConfigured => !string.IsNullOrWhiteSpace(_options.Value.Url);
+
+    public async Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
+        string operation,
+        TRequest request,
+        JsonTypeInfo<TRequest> requestTypeInfo,
+        JsonTypeInfo<TResponse> responseTypeInfo,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(operation);
+        ArgumentNullException.ThrowIfNull(requestTypeInfo);
+        ArgumentNullException.ThrowIfNull(responseTypeInfo);
+        ct.ThrowIfCancellationRequested();
+
+        var worker = await ResolveWorkerAsync(_workerClient.ResolveKernelCallbackUrl(), ct).ConfigureAwait(false);
+        return await _workerClient.CallRoslynAsync(
+            worker.WorkerUrl,
+            operation,
+            request,
+            requestTypeInfo,
+            responseTypeInfo,
+            ct,
+            worker.EnrollKey).ConfigureAwait(false);
+    }
+
+    public async Task<CompileScriptWireResponse> CompileBehaviorAsync(
+        CompileScriptWireRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
+
+        var worker = await ResolveWorkerAsync(_workerClient.ResolveKernelCallbackUrl(), ct).ConfigureAwait(false);
+        return await _workerClient.CompileBehaviorAsync(
+            worker.WorkerUrl,
+            request,
+            ct,
+            worker.EnrollKey).ConfigureAwait(false);
+    }
 
     public Task<SandboxDeploymentResult> DeployBehaviorAsync(
         BrainId brainId,

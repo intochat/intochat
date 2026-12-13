@@ -2,6 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
     <PackageId>IntoChat.OS.Contracts</PackageId>
     <Description>The kernel-sandbox process wire, and the home every contract of the AI, Workspace, Roslyn and Plugins contexts had before they moved to their own Contracts assemblies: it forwards each of them there, so stored synapse builds that name it keep resolving.</Description>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>

@@ -1,5 +1,6 @@
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -24,19 +25,15 @@ public sealed class RoslynModule : DigitalBrain.Modules.Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(RoslynWireJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
         services.AddOptions<RoslynModuleOptions>()
             .Validate(options => !string.IsNullOrWhiteSpace(options.WorkspaceKey), "Roslyn workspace key must not be empty.")
             .ValidateOnStart();
-        services.TryAddSingleton<SolutionWorkspace>();
-        services.TryAddSingleton<CodeGraphService>();
-        services.TryAddSingleton<ISolutionLoader, MSBuildSolutionLoader>();
-        services.TryAddSingleton<CodeFixCatalog>();
-        services.TryAddSingleton<ChangeSetEditor>();
-        services.TryAddSingleton<DevBoxRoslynService>();
-        services.TryAddSingleton<IDevBoxRoslynEngine>(static sp => sp.GetRequiredService<DevBoxRoslynService>());
-        services.AddSingleton<IWorktreeRoslyn, WorktreeRoslynAnalyzer>();
-        services.TryAddSingleton<SolutionFileWatcher>();
+        services.TryAddSingleton<IRoslynSandboxBridge>(static _ =>
+            IRoslynSandboxBridge.TestDefault ?? UnconfiguredRoslynSandboxBridge.Instance);
+        services.TryAddSingleton<IDevBoxRoslynEngine, SandboxBridgeDevBoxRoslyn>();
+        services.TryAddSingleton<IWorktreeRoslyn, SandboxBridgeWorktreeRoslyn>();
         services.AddHostedService<WorkspaceWarmup>();
     }
 }

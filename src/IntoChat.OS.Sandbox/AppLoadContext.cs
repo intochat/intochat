@@ -16,6 +16,8 @@ internal sealed class AppLoadContext(string name, string? contractsDirectory = n
         "System.Net.Sockets",
         "System.Net.WebSockets",
         "Microsoft.AspNetCore",
+        "Microsoft.CodeAnalysis",
+        "Microsoft.Build",
         "IntoChat.OS.Kernel",
         "IntoChat.OS.Host",
         "IntoChat.OS.Modules.Identity",

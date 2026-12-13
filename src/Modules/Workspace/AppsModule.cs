@@ -58,7 +58,12 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<ICompiledApps, CompiledAppsList>();
         services.TryAddSingleton<IHostedAppTypes, CatalogHostedAppTypes>();
         services.TryAddSingleton<FeatureLoader>();
-        services.TryAddSingleton<AppPackageCompiler>();
+        services.TryAddSingleton<IBehaviorScriptCompiler>(static sp =>
+            sp.GetService<IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge>() is { } bridge
+                ? new SandboxBridgeBehaviorScriptCompiler(bridge)
+                : IBehaviorScriptCompiler.TestDefault
+                    ?? new SandboxBridgeBehaviorScriptCompiler(
+                        sp.GetRequiredService<IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge>()));
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
         services.AddBuiltIn<IWorkspaceSandbox, ISandboxRuntimeBridge>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
         services.TryAddSingleton<WorkspaceSandboxRouter>();

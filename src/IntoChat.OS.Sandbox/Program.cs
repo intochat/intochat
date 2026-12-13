@@ -2,7 +2,10 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Sandbox;
+using IntoChat.OS.Sandbox.Compiler;
+using IntoChat.OS.Sandbox.Roslyn;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -88,8 +91,16 @@ builder.Services.AddSingleton(sp =>
     var logger = sp.GetRequiredService<ILogger<AppSandboxHost>>();
     return new AppSandboxHost(factory.CreateClient("SandboxKernel"), config, logger);
 });
+builder.Services.AddSingleton<SandboxScriptCompiler>();
+builder.Services.AddSingleton<SandboxRoslynHost>(sp => new SandboxRoslynHost(
+    loggerFactory: sp.GetRequiredService<ILoggerFactory>(),
+    scriptCompiler: sp.GetRequiredService<SandboxScriptCompiler>()));
 
-builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxWireJsonContext.Default));
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, RoslynWireJsonContext.Default);
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxWireJsonContext.Default);
+});
 
 var app = builder.Build();
 
@@ -103,10 +114,14 @@ app.MapGet("/ready", HealthStatus);
 var enrollKey = app.Configuration["SANDBOX_ENROLL_KEY"];
 var enrollKeyBytes = string.IsNullOrEmpty(enrollKey) ? null : Encoding.UTF8.GetBytes(enrollKey);
 
-var apps = app.MapGroup("/apps");
-if (enrollKeyBytes is not null)
+static void RequireEnrollKey(RouteGroupBuilder group, byte[]? expectedKeyBytes)
 {
-    apps.AddEndpointFilter(async (context, next) =>
+    if (expectedKeyBytes is null)
+    {
+        return;
+    }
+
+    group.AddEndpointFilter(async (context, next) =>
     {
         if (!context.HttpContext.Request.Headers.TryGetValue("X-Sandbox-Enroll-Key", out var provided)
             || provided.Count != 1)
@@ -115,8 +130,8 @@ if (enrollKeyBytes is not null)
         }
 
         var providedBytes = Encoding.UTF8.GetBytes(provided[0] ?? string.Empty);
-        if (providedBytes.Length != enrollKeyBytes.Length
-            || !CryptographicOperations.FixedTimeEquals(providedBytes, enrollKeyBytes))
+        if (providedBytes.Length != expectedKeyBytes.Length
+            || !CryptographicOperations.FixedTimeEquals(providedBytes, expectedKeyBytes))
         {
             return Results.Unauthorized();
         }
@@ -124,6 +139,9 @@ if (enrollKeyBytes is not null)
         return await next(context).ConfigureAwait(false);
     });
 }
+
+var apps = app.MapGroup("/apps");
+RequireEnrollKey(apps, enrollKeyBytes);
 
 apps.MapPost("/deploy", async (DeployAppRequest request, AppSandboxHost host, CancellationToken cancellationToken) =>
 {
@@ -179,6 +197,16 @@ apps.MapPost("/unload", async (UnloadAppRequest request, AppSandboxHost host, Ca
     var response = await host.UnloadAsync(request.BrainId, request.AppKey, cancellationToken).ConfigureAwait(false);
     return Results.Ok(response);
 });
+
+var compiler = app.MapGroup("/compiler");
+RequireEnrollKey(compiler, enrollKeyBytes);
+compiler.MapPost("/compile", (CompileScriptWireRequest request, SandboxScriptCompiler svc) =>
+    Results.Json(svc.Compile(request), SandboxWireJsonContext.Default.CompileScriptWireResponse));
+
+var roslyn = app.MapGroup("/roslyn");
+RequireEnrollKey(roslyn, enrollKeyBytes);
+roslyn.MapPost("/{operation}", (string operation, HttpContext http, SandboxRoslynHost host, CancellationToken cancellationToken) =>
+    host.DispatchHttpAsync(operation, http, cancellationToken));
 
 app.Lifetime.ApplicationStarted.Register(() =>
 {

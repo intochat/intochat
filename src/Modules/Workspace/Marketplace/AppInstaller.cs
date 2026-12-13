@@ -141,13 +141,13 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     // that does not compile is left for the app to refuse with its errors.
     private async Task Precompile(AppBundle bundle, CancellationToken ct)
     {
-        if (plain.GetService(typeof(AppPackageCompiler)) is not AppPackageCompiler compiler
+        if (plain.GetService(typeof(IBehaviorScriptCompiler)) is not IBehaviorScriptCompiler compiler
             || AppPackageExtensions.TryFromFiles(bundle.Name, bundle.Version, bundle.Files, bundle.Manifest.Title, bundle.Manifest.Description, logger: _logger) is not { } package)
         {
             return;
         }
 
-        _ = await Task.Run(() => compiler.Compile(package), ct).ConfigureAwait(true);
+        _ = await compiler.CompilePackageAsync(package, ct).ConfigureAwait(true);
     }
 
     // The one uninstall path, for DELETE /apps/{name} and IAppStore.Remove alike: the stamped caller is a person and a root
@@ -407,7 +407,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
                 }
 
                 var source = script.Source ?? string.Empty;
-                var scriptSha = AppPackageCompiler.ComputeSha256(source);
+                var scriptSha = BehaviorScriptCompilation.ComputeSha256(source);
                 if (!string.IsNullOrWhiteSpace(script.Sha256)
                     && !string.Equals(script.Sha256, scriptSha, StringComparison.OrdinalIgnoreCase))
                 {

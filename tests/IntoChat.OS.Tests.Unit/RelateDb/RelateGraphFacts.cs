@@ -80,7 +80,9 @@ public sealed class RelateGraphFacts
         Activity? recorded;
         lock (activities)
         {
-            recorded = activities.LastOrDefault(a => a.OperationName == "cypher.query");
+            recorded = activities.LastOrDefault(a =>
+                a.OperationName == "cypher.query"
+                && Equals(a.GetTagItem("db.statement"), "RETURN 1 AS ok"));
         }
         Assert.NotNull(recorded);
         Assert.Equal("relatedb", recorded!.GetTagItem("db.system"));

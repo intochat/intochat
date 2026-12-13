@@ -11,8 +11,8 @@ internal sealed class SolutionWorkspace(ISolutionLoader loader, ILogger<Solution
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SemaphoreSlim _queryGate = new(2, 2);
     private readonly SemaphoreSlim _writeGate = new(1, 1);
-    private readonly List<Workspace> _retired = [];
-    private Workspace? _workspace;
+    private readonly List<global::Microsoft.CodeAnalysis.Workspace> _retired = [];
+    private global::Microsoft.CodeAnalysis.Workspace? _workspace;
     private Task _pending = Task.CompletedTask;
     private WorkspaceStatus _status = WorkspaceStatus.NotOpened;
     private string? _solutionPath;
@@ -284,8 +284,8 @@ internal sealed class SolutionWorkspace(ISolutionLoader loader, ILogger<Solution
 
     public void Dispose()
     {
-        Workspace? disposeNow = null;
-        List<Workspace> retiredNow = [];
+        global::Microsoft.CodeAnalysis.Workspace? disposeNow = null;
+        List<global::Microsoft.CodeAnalysis.Workspace> retiredNow = [];
         bool pendingCompleted;
         bool disposeQueryGate;
         lock (_gate)
@@ -408,7 +408,7 @@ internal sealed class SolutionWorkspace(ISolutionLoader loader, ILogger<Solution
                 }
             }
         });
-        Workspace? disposeNow = null;
+        global::Microsoft.CodeAnalysis.Workspace? disposeNow = null;
         var disposeLifetime = false;
         var opened = false;
         try
@@ -491,9 +491,9 @@ internal sealed class SolutionWorkspace(ISolutionLoader loader, ILogger<Solution
         }
     }
 
-    private readonly struct Lease(SolutionWorkspace owner, Workspace workspace, Solution solution, string? solutionPath) : IDisposable
+    private readonly struct Lease(SolutionWorkspace owner, global::Microsoft.CodeAnalysis.Workspace workspace, Solution solution, string? solutionPath) : IDisposable
     {
-        public Workspace Workspace { get; } = workspace;
+        public global::Microsoft.CodeAnalysis.Workspace Workspace { get; } = workspace;
 
         public Solution Solution { get; } = solution;
 
