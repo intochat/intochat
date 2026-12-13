@@ -27,9 +27,6 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
 {
     internal const string ManifestName = "devices";
 
-    internal static readonly string LegacyAiOllamaEndpointKey =
-        ModuleConfiguration.ModuleOptionsSection(new ModuleId("ai")) + ":Ollama:Endpoint";
-
     public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
         Provides: [],
         Requires: [],
@@ -68,15 +65,6 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
                     if (string.IsNullOrWhiteSpace(section["SherpaOnnx:Enabled"])) { options.SherpaOnnx.Enabled = false; }
                     if (string.IsNullOrWhiteSpace(section["LlamaCpp:Enabled"])) { options.LlamaCpp.Enabled = false; }
                     if (string.IsNullOrWhiteSpace(section["Compute:AllowClientCodeSandbox"])) { options.Compute.AllowClientCodeSandbox = false; }
-                }
-
-                if (string.IsNullOrWhiteSpace(section["Ollama:Endpoint"]))
-                {
-                    var legacy = configuration[LegacyAiOllamaEndpointKey];
-                    if (!string.IsNullOrWhiteSpace(legacy))
-                    {
-                        options.Ollama.Endpoint = legacy.Trim();
-                    }
                 }
 
                 if (string.IsNullOrWhiteSpace(options.SherpaOnnx.ModelDirectory))

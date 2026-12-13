@@ -19,13 +19,13 @@ public static class IntoChatOSNames
     public const string TopologyKey = "IntoChatOS:Topology";
     public const string TopologyLocal = "local";
     public const string TopologyLocalCloud = "local+cloud";
-    // The earlier spelling of local+cloud: still accepted (the runtime warns), never written.
-    public const string TopologyLocalCloudAlias = "local-cloud";
     public const string TopologyCloud = "cloud";
     public const string TopologySovereign = "sovereign";
     public const string SocketPathKey = "IntoChatOS:SocketPath";
+    public const string SocketPathEnvironmentVariable = "IntoChatOS__SocketPath";
     public const string DefaultSovereignSocketPath = "/run/intochat/neurons.sock";
     public const string BootModeKey = "IntoChatOS:Boot:Mode";
+    public const string BootModeEnvironmentVariable = "IntoChatOS__Boot__Mode";
     // Widens binding beyond loopback on local and local+cloud: a comma list of IP literals or localhost (0.0.0.0 or :: for every
     // interface). Unset means loopback only.
     public const string BindKey = "IntoChatOS:Bind";
@@ -51,13 +51,12 @@ public static class IntoChatOSNames
     public static readonly IReadOnlyList<string> LocalDisabledModules =
         ["postgres", "clickhouse", "artcraft", "playwright", "azure"];
 
-    // The canonical spelling of a topology value: unset is local, the earlier local-cloud spelling is local+cloud, and an
-    // unknown value is null (the caller decides whether that stops the run).
+    // The canonical spelling of a topology value: unset is local, and an unknown value is null (the caller decides whether
+    // that stops the run).
     public static string? CanonicalTopology(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) { return TopologyLocal; }
         var trimmed = value.Trim();
-        if (string.Equals(trimmed, TopologyLocalCloudAlias, StringComparison.OrdinalIgnoreCase)) { return TopologyLocalCloud; }
         foreach (var known in (string[])[TopologyLocal, TopologyLocalCloud, TopologyCloud, TopologySovereign])
         {
             if (string.Equals(trimmed, known, StringComparison.OrdinalIgnoreCase)) { return known; }

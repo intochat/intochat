@@ -29,7 +29,6 @@ public sealed record BindPolicy(BindKind Kind, IReadOnlyList<IPAddress> Addresse
         if (string.IsNullOrWhiteSpace(topology)
             || string.Equals(topology, IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase)
             || string.Equals(topology, IntoChatOSNames.TopologyLocalCloud, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(topology, IntoChatOSNames.TopologyLocalCloudAlias, StringComparison.OrdinalIgnoreCase)
             || string.Equals(topology, IntoChatOSNames.TopologySovereign, StringComparison.OrdinalIgnoreCase))
         {
             var addresses = ParseBind(configuration[BindKey]);
