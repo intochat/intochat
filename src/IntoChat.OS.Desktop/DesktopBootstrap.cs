@@ -248,6 +248,9 @@ internal static class DesktopBootstrap
             .Any(ep => ep.Port == port);
     }
 
+    public static ValueTask<bool> WaitForUnixSocketAsync(string socketPath, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => IntoChat.OS.Host.Http.UnixSocketReadinessProbe.WaitUntilListeningAsync(socketPath, timeout, cancellationToken);
+
     public static int[] GetBoundTcpPorts()
         => IPGlobalProperties.GetIPGlobalProperties()
             .GetActiveTcpListeners()

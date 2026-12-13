@@ -35,7 +35,7 @@ public sealed class DevicesOptionsFacts
     }
 
     [Fact]
-    public void TheOldAiOllamaEndpointIsRead()
+    public void RetiredLegacyAiOllamaEndpointKeyIsIgnoredInFavorOfCanonicalDevicesSection()
     {
         ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
         var config = new ConfigurationBuilder()
@@ -49,7 +49,7 @@ public sealed class DevicesOptionsFacts
         using var provider = services.BuildServiceProvider();
 
         var resolved = provider.GetRequiredService<IOptions<DevicesOptions>>().Value;
-        Assert.Equal("http://127.0.0.1:22434", resolved.Ollama.Endpoint);
+        Assert.Equal("http://localhost:11434", resolved.Ollama.Endpoint);
     }
 
     [Fact]

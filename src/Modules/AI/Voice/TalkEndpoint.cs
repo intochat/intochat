@@ -230,6 +230,12 @@ internal static class TalkEndpoint
         var normalized = NormalizeOrigin(rawOrigin);
         if (normalized is null) { return false; }
 
+        if (request.HttpContext?.Features.Get<IUnixPeerIdentityFeature>() is { IsUnixDomainSocket: true }
+            && string.Equals(normalized, "http://localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         var ownOrigin = request.Host.HasValue ? NormalizeOrigin($"{request.Scheme}://{request.Host.Value}") : null;
         if (ownOrigin is not null && string.Equals(normalized, ownOrigin, StringComparison.OrdinalIgnoreCase)) { return true; }
 

@@ -283,34 +283,63 @@ public sealed class ConfinedProcessAndUnitHostFacts
             var fakeAssembly = Path.Combine(tempAssemblyDir.FullName, "IntoChat.OS.Sandbox.dll");
             File.WriteAllText(fakeAssembly, string.Empty);
 
-            var launchCommand = HttpSandboxRuntimeBridge.ResolveLocalLaunchCommand(fakeAssembly, tempAssemblyDir.FullName);
-            Assert.False(string.IsNullOrWhiteSpace(launchCommand.FileName));
-            Assert.Contains("--urls", launchCommand.Arguments);
-            Assert.Contains("http://127.0.0.1:0", launchCommand.Arguments);
-            Assert.Contains("--contracts-dir", launchCommand.Arguments);
-            Assert.Contains(fakeAssembly, launchCommand.Arguments);
+            // 1. Windows mode: dynamic loopback --urls http://127.0.0.1:0 + NetworkPolicy.LoopbackOnly
+            var winLaunchCommand = HttpSandboxRuntimeBridge.ResolveLocalLaunchCommand(fakeAssembly, tempAssemblyDir.FullName, isWindows: true);
+            Assert.False(string.IsNullOrWhiteSpace(winLaunchCommand.FileName));
+            Assert.Contains("--urls", winLaunchCommand.Arguments);
+            Assert.Contains("http://127.0.0.1:0", winLaunchCommand.Arguments);
+            Assert.Contains("--contracts-dir", winLaunchCommand.Arguments);
+            Assert.Contains(fakeAssembly, winLaunchCommand.Arguments);
 
-            var spec = HttpSandboxRuntimeBridge.BuildLocalConfinementSpec(
-                launchCommand,
+            var winSpec = HttpSandboxRuntimeBridge.BuildLocalConfinementSpec(
+                winLaunchCommand,
                 fakeAssembly,
                 tempAssemblyDir.FullName,
                 tempWorkDir.FullName,
                 enrollKey: "test-enroll-key",
                 kernelCallbackUrl: "http://127.0.0.1:5000",
-                sandboxId: "local-spec-test");
+                sandboxId: "local-spec-win",
+                isWindows: true);
 
-            Assert.Equal("local-spec-test", spec.SandboxId);
-            Assert.Equal(launchCommand.FileName, spec.ExecutablePath);
-            Assert.Equal(launchCommand.Arguments, spec.Arguments);
-            Assert.Equal(tempWorkDir.FullName, spec.WorkingDirectory);
-            Assert.Contains(tempAssemblyDir.FullName, spec.ReadOnlyPaths);
-            Assert.Empty(spec.ReadWritePaths);
-            Assert.Equal(1024L * 1024 * 1024, spec.MaxMemoryBytes);
-            Assert.Equal(16, spec.MaxProcesses);
-            Assert.Equal("0", spec.CleanEnvironment["SPIKE_WINDOWS"]);
-            Assert.Equal("test-enroll-key", spec.CleanEnvironment["SANDBOX_ENROLL_KEY"]);
-            Assert.Equal("http://127.0.0.1:0", spec.CleanEnvironment["ASPNETCORE_URLS"]);
-            Assert.Equal("http://127.0.0.1:5000", spec.CleanEnvironment["SANDBOX_KERNEL_URL"]);
+            Assert.Equal("local-spec-win", winSpec.SandboxId);
+            Assert.Equal(winLaunchCommand.FileName, winSpec.ExecutablePath);
+            Assert.Equal(winLaunchCommand.Arguments, winSpec.Arguments);
+            Assert.Equal(tempWorkDir.FullName, winSpec.WorkingDirectory);
+            Assert.Contains(tempAssemblyDir.FullName, winSpec.ReadOnlyPaths);
+            Assert.Empty(winSpec.ReadWritePaths);
+            Assert.Equal(NetworkPolicy.LoopbackOnly, winSpec.Network);
+            Assert.Equal(1024L * 1024 * 1024, winSpec.MaxMemoryBytes);
+            Assert.Equal(16, winSpec.MaxProcesses);
+            Assert.Equal("0", winSpec.CleanEnvironment["SPIKE_WINDOWS"]);
+            Assert.Equal("test-enroll-key", winSpec.CleanEnvironment["SANDBOX_ENROLL_KEY"]);
+            Assert.Equal("http://127.0.0.1:0", winSpec.CleanEnvironment["ASPNETCORE_URLS"]);
+            Assert.Equal("http://127.0.0.1:5000", winSpec.CleanEnvironment["SANDBOX_KERNEL_URL"]);
+
+            // 2. Linux / POSIX mode: zero TCP (SANDBOX_UNIX_SOCKET + SANDBOX_KERNEL_UDS + NetworkPolicy.None -> bwrap --unshare-net)
+            var posixLaunchCommand = HttpSandboxRuntimeBridge.ResolveLocalLaunchCommand(fakeAssembly, tempAssemblyDir.FullName, isWindows: false);
+            Assert.DoesNotContain("--urls", posixLaunchCommand.Arguments);
+            Assert.DoesNotContain("http://127.0.0.1:0", posixLaunchCommand.Arguments);
+            Assert.Contains("--contracts-dir", posixLaunchCommand.Arguments);
+
+            var edgeUds = IntoChat.OS.Host.Http.UnixSocketReadinessProbe.ToUnixUri(Path.Combine(tempWorkDir.FullName, "edge-dir", "edge.sock"));
+            var posixSpec = HttpSandboxRuntimeBridge.BuildLocalConfinementSpec(
+                posixLaunchCommand,
+                fakeAssembly,
+                tempAssemblyDir.FullName,
+                tempWorkDir.FullName,
+                enrollKey: "test-enroll-key",
+                kernelCallbackUrl: edgeUds,
+                sandboxId: "local-spec-posix",
+                isWindows: false);
+
+            Assert.Equal(NetworkPolicy.None, posixSpec.Network);
+            Assert.False(posixSpec.CleanEnvironment.ContainsKey("ASPNETCORE_URLS"));
+            Assert.True(posixSpec.CleanEnvironment.TryGetValue("SANDBOX_UNIX_SOCKET", out var workerSockPath));
+            Assert.EndsWith("worker.sock", workerSockPath, StringComparison.OrdinalIgnoreCase);
+            Assert.True(posixSpec.CleanEnvironment.TryGetValue("SANDBOX_KERNEL_UDS", out var kernelSockPath));
+            Assert.EndsWith("edge.sock", kernelSockPath, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(Path.GetDirectoryName(workerSockPath)!, posixSpec.ReadWritePaths);
+            Assert.Contains(Path.GetDirectoryName(kernelSockPath)!, posixSpec.ReadWritePaths);
         }
         finally
         {
@@ -888,12 +917,12 @@ public sealed class ConfinedProcessAndUnitHostFacts
             Assert.Equal(Path.GetFullPath(exePath), directExe.FileName);
             Assert.Equal(["--urls", "http://127.0.0.1:0"], directExe.Arguments);
 
-            // 4. POSIX native apphost present alongside .dll -> launches native binary directly
+            // 4. POSIX native apphost present alongside .dll -> launches native binary directly over UDS (zero --urls TCP fallback)
             var posixPath = Path.Combine(tempDir.FullName, "IntoChat.OS.Sandbox");
             File.WriteAllText(posixPath, "stub-elf");
             var posixApphost = HttpSandboxRuntimeBridge.ResolveLocalLaunchCommand(dllPath, "/contracts", isWindows: false);
             Assert.Equal(Path.GetFullPath(posixPath), posixApphost.FileName);
-            Assert.Equal(["--urls", "http://127.0.0.1:0", "--contracts-dir", "/contracts"], posixApphost.Arguments);
+            Assert.Equal(["--contracts-dir", "/contracts"], posixApphost.Arguments);
         }
         finally
         {

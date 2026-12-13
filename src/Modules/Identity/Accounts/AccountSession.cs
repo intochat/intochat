@@ -67,6 +67,17 @@ public static class AccountSession
             var principal = ResolveCaller(context, options);
             if (principal is null)
             {
+                if (IsNativeGrpcRequest(context.Request))
+                {
+                    // Native HTTP/2 gRPC clients (C++20 DRM shell / Grpc.Net.Client over UDS) expect trailers-only
+                    // grpc-status: 16 (Unauthenticated) rather than a bare HTTP 401 without grpc-status.
+                    context.Response.StatusCode = StatusCodes.Status200OK;
+                    context.Response.ContentType = "application/grpc";
+                    context.Response.Headers["grpc-status"] = "16";
+                    context.Response.Headers["grpc-message"] = "Unauthenticated.";
+                    return;
+                }
+
                 // No WWW-Authenticate: the browser's native Basic prompt would race the Flutter
                 // login screen and cannot be dismissed from inside the app.
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -103,6 +114,11 @@ public static class AccountSession
 
         return app;
     }
+
+    private static bool IsNativeGrpcRequest(HttpRequest request)
+        => request.ContentType is { } ct
+            && ct.StartsWith("application/grpc", StringComparison.OrdinalIgnoreCase)
+            && !ct.StartsWith("application/grpc-web", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsGuestAllowed(Endpoint endpoint)
         => endpoint.Metadata.GetMetadata<DigitalBrain.Runtime.Http.BrainRouteGroups.GuestClosed>() is null
@@ -224,11 +240,26 @@ public static class AccountSession
 
     internal enum PresenceCheckResult { Absent, Valid, Invalid }
 
+    private static readonly string[] ForwardingHeaderNames = ["X-Forwarded-For", "Forwarded", "X-Original-For"];
+
     internal static PresenceCheckResult VerifyPresenceProof(HttpRequest request, IdentityPosture? posture, IPresenceProof? presenceProof)
     {
         if (posture != IdentityPosture.Open)
         {
             return PresenceCheckResult.Absent;
+        }
+
+        if (request.HttpContext.Features.Get<IntoChat.OS.Host.Http.IUnixPeerIdentityFeature>() is { IsUnixDomainSocket: true } udsFeature)
+        {
+            if (ForwardingHeaderNames.Any(request.Headers.ContainsKey))
+            {
+                return PresenceCheckResult.Invalid;
+            }
+
+            if (OperatingSystem.IsLinux() && udsFeature.Peer is null)
+            {
+                return PresenceCheckResult.Invalid;
+            }
         }
 
         if (request.Headers.TryGetValue(PresenceProof.HeaderName, out var presenceHeaders) && presenceHeaders.Count > 0)

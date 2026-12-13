@@ -207,6 +207,7 @@ public static partial class ServerHostingExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
         if (!((IApplicationBuilder)app).Properties.TryAdd("IntoChat.OS.Mapped", true)) { throw new InvalidOperationException("MapIntoChatOSServer runs once per application."); }
+        IntoChat.OS.Kernel.Sandbox.SandboxEdgeUnixSocketHost.UseSandboxEdgeSocketRouteIsolation(app);
         app.UseDay0EphemeralBootstrap();
         UseStaticWebShell(app);
         app.UsePlatformHttp(beforeAccountSession: beforeAccountSession);

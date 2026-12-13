@@ -115,7 +115,8 @@ internal sealed class LocalConfinedSandboxHost(
         string sessionWorkingDirectory,
         string enrollKey,
         string? kernelCallbackUrl = null,
-        string? sandboxId = null)
+        string? sandboxId = null,
+        bool? isWindows = null)
         => LocalWorkerSession.BuildConfinementSpec(
             command,
             assemblyPath,
@@ -123,10 +124,11 @@ internal sealed class LocalConfinedSandboxHost(
             sessionWorkingDirectory,
             enrollKey,
             kernelCallbackUrl,
-            sandboxId);
+            sandboxId,
+            isWindows);
 
     /// <summary>
-    /// Resolves the command line for launching <c>IntoChat.OS.Sandbox</c> on a dynamic loopback HTTP port.
+    /// Resolves the command line for launching <c>IntoChat.OS.Sandbox</c> (via UDS on POSIX or dynamic loopback on Windows).
     /// Prefers the bundled native apphost when present; falls back to <c>dotnet exec &lt;dll&gt;</c> otherwise.
     /// </summary>
     internal static LocalSandboxLaunchCommand ResolveLaunchCommand(
@@ -150,8 +152,12 @@ internal sealed class LocalConfinedSandboxHost(
             arguments.Add(assemblyPath);
         }
 
-        arguments.Add("--urls");
-        arguments.Add("http://127.0.0.1:0");
+        if (windows)
+        {
+            arguments.Add("--urls");
+            arguments.Add("http://127.0.0.1:0");
+        }
+
         if (!string.IsNullOrWhiteSpace(contractsDirectory))
         {
             arguments.Add("--contracts-dir");
@@ -352,14 +358,17 @@ internal sealed class LocalConfinedSandboxHost(
             string sessionWorkingDirectory,
             string enrollKey,
             string? kernelCallbackUrl = null,
-            string? sandboxId = null)
+            string? sandboxId = null,
+            bool? isWindows = null)
         {
             ArgumentNullException.ThrowIfNull(command);
             ArgumentException.ThrowIfNullOrWhiteSpace(assemblyPath);
             ArgumentException.ThrowIfNullOrWhiteSpace(sessionWorkingDirectory);
             ArgumentException.ThrowIfNullOrWhiteSpace(enrollKey);
 
+            var windows = isWindows ?? OperatingSystem.IsWindows();
             var readOnlyPaths = new List<string>();
+            var readWritePaths = new List<string>();
             var assemblyDir = Path.GetDirectoryName(Path.GetFullPath(assemblyPath));
             if (!string.IsNullOrWhiteSpace(assemblyDir) && Directory.Exists(assemblyDir))
             {
@@ -369,9 +378,30 @@ internal sealed class LocalConfinedSandboxHost(
             var cleanEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["SPIKE_WINDOWS"] = "0",
-                ["ASPNETCORE_URLS"] = "http://127.0.0.1:0",
                 ["SANDBOX_ENROLL_KEY"] = enrollKey,
             };
+
+            if (windows)
+            {
+                cleanEnvironment["ASPNETCORE_URLS"] = "http://127.0.0.1:0";
+            }
+            else
+            {
+                var socketDir = Path.Combine(Path.GetFullPath(sessionWorkingDirectory), "ipc");
+                if (OperatingSystem.IsWindows())
+                {
+                    Directory.CreateDirectory(socketDir);
+                }
+                else
+                {
+                    const UnixFileMode ownerDir = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+                    Directory.CreateDirectory(socketDir, ownerDir);
+                    File.SetUnixFileMode(socketDir, ownerDir);
+                }
+
+                cleanEnvironment["SANDBOX_UNIX_SOCKET"] = Path.Combine(socketDir, "worker.sock");
+                readWritePaths.Add(socketDir);
+            }
 
             if (!string.IsNullOrWhiteSpace(contractsDirectory))
             {
@@ -389,6 +419,17 @@ internal sealed class LocalConfinedSandboxHost(
             if (!string.IsNullOrWhiteSpace(kernelCallbackUrl))
             {
                 cleanEnvironment["SANDBOX_KERNEL_URL"] = kernelCallbackUrl;
+                if (IntoChat.OS.Host.Http.UnixSocketReadinessProbe.TryExtractSocketPath(kernelCallbackUrl, out var edgeSocketPath))
+                {
+                    cleanEnvironment["SANDBOX_KERNEL_UDS"] = edgeSocketPath;
+                    var edgeDir = Path.GetDirectoryName(edgeSocketPath);
+                    if (!string.IsNullOrWhiteSpace(edgeDir)
+                        && !readWritePaths.Contains(edgeDir, StringComparer.OrdinalIgnoreCase))
+                    {
+                        // connecting to a Unix Domain Socket requires write permission on the socket inode / bind-mounted dir.
+                        readWritePaths.Add(edgeDir);
+                    }
+                }
             }
 
             var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
@@ -410,10 +451,11 @@ internal sealed class LocalConfinedSandboxHost(
                 Arguments: command.Arguments,
                 WorkingDirectory: sessionWorkingDirectory,
                 ReadOnlyPaths: readOnlyPaths,
-                ReadWritePaths: [],
+                ReadWritePaths: readWritePaths,
                 CleanEnvironment: cleanEnvironment,
-                // Loopback HTTP Kestrel worker requires loopback sockets (JobObject on Windows, non-unshare-net on POSIX).
-                Network: NetworkPolicy.PublicInternetOnly,
+                Network: windows
+                    ? NetworkPolicy.LoopbackOnly
+                    : NetworkPolicy.None, // Enforces bwrap --unshare-net (zero NICs, zero /etc/resolv.conf)
                 MaxMemoryBytes: 1024L * 1024 * 1024,
                 MaxProcesses: 16,
                 PreferAppContainer: false,

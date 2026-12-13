@@ -245,7 +245,10 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
             var process = Process.Start(psi)
                 ?? throw new InvalidOperationException($"Failed to launch confined process '{psi.FileName}'.");
 
-            return new PosixConfinedProcessSession(process, mode, tempDir, _logger);
+            var cgroupLease = OperatingSystem.IsLinux()
+                ? LinuxCgroupV2Confiner.TryAttachProcess(process.Id, spec.SandboxId, LinuxCgroupV2Confiner.FromSpec(spec), _logger)
+                : null;
+            return new PosixConfinedProcessSession(process, mode, tempDir, cgroupLease, _logger);
         }
         catch
         {
@@ -270,6 +273,9 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
             var sw = Stopwatch.StartNew();
             using var process = Process.Start(psi)
                 ?? throw new InvalidOperationException($"Failed to launch confined process '{psi.FileName}'.");
+            using var cgroupLease = OperatingSystem.IsLinux()
+                ? LinuxCgroupV2Confiner.TryAttachProcess(process.Id, spec.SandboxId, LinuxCgroupV2Confiner.FromSpec(spec), _logger)
+                : null;
 
             var stdoutTask = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
             var stderrTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
@@ -420,6 +426,7 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
     private sealed class PosixConfinedProcessSession : ConfinedProcessSession
     {
         private readonly Process _process;
+        private readonly LinuxCgroupV2Lease? _cgroupLease;
         private readonly ILogger _logger;
         private int _disposed;
 
@@ -427,11 +434,13 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
             Process process,
             ConfinementMode effectiveMode,
             string tempDirectory,
+            LinuxCgroupV2Lease? cgroupLease,
             ILogger logger)
         {
             _process = process;
             EffectiveMode = effectiveMode;
             TempDirectory = tempDirectory;
+            _cgroupLease = cgroupLease;
             _logger = logger;
         }
 
@@ -490,6 +499,7 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
             }
 
             KillEntireProcessTree(_process, _logger);
+            _cgroupLease?.Dispose();
             _process.Dispose();
             TryPurgeDirectory(TempDirectory, _logger);
             return ValueTask.CompletedTask;

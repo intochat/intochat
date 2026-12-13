@@ -38,6 +38,41 @@ public static class Egress
     public static HttpClient OwnedClient(EgressPolicy policy, EgressHost host, VettedConnect.Resolver? resolve = null)
         => new(Handler(policy, host, resolve), disposeHandler: true);
 
+    /// <summary>
+    /// Builds a Unix Domain Socket outbound handler (no redirects, no proxy, direct <see cref="System.Net.Sockets.UnixDomainSocketEndPoint"/>
+    /// connect) for confined local IPC across network namespaces (<c>unix://</c> endpoints).
+    /// </summary>
+    public static SocketsHttpHandler UnixSocketHandler(string socketPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(socketPath);
+        var fullPath = Path.GetFullPath(socketPath);
+        return new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            ConnectCallback = async (_, ct) =>
+            {
+                var socket = new System.Net.Sockets.Socket(
+                    System.Net.Sockets.AddressFamily.Unix,
+                    System.Net.Sockets.SocketType.Stream,
+                    System.Net.Sockets.ProtocolType.Unspecified);
+                try
+                {
+                    await socket.ConnectAsync(new System.Net.Sockets.UnixDomainSocketEndPoint(fullPath), ct).ConfigureAwait(false);
+                    return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            },
+        };
+    }
+
+    public static HttpClient OwnedUnixSocketClient(string socketPath)
+        => new(UnixSocketHandler(socketPath), disposeHandler: true);
+
     // The one redirect walker, since no egress handler follows a redirect: a GET to url, then each redirect it answers, at most
     // maxRedirects of them. Every address, the first included, must pass hopAllowed, or the walk throws HostNotAllowedException
     // before asking it. A redirect past the limit, or one without a location, throws HttpRequestException carrying that redirect's

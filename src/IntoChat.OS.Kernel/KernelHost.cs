@@ -1,10 +1,13 @@
 using System.Reflection;
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Http;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.DevUI;
 using IntoChat.OS.Kernel.Http;
 using IntoChat.OS.Kernel.Infra;
 using IntoChat.OS.Kernel.Mcp;
-using IntoChat.OS.Host.Configuration;
+using Microsoft.AspNetCore.Connections;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 namespace IntoChat.OS.Kernel;
 
@@ -22,6 +25,7 @@ public static class KernelHost
         if (OpenApiContract.IsGenerating) { OpenApiContract.ApplyBuildDefaults(builder.Configuration); }
         LocalRunDefaults.Apply(builder.Configuration);
         var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
+        ConfigureSovereignUnixSocketKestrel(builder, topology);
         // The contract carries the Windows edge on every build machine, so the generated document is the same everywhere.
         var catalog = (OperatingSystem.IsWindows() || OpenApiContract.IsGenerating
                 ? OperatingSystemModules.WithWindowsEdge(rootAssembly)
@@ -90,5 +94,159 @@ public static class KernelHost
         var app = builder.Build();
         app.MapIntoChatOSKernel(beforeAccountSession, configureApp);
         return await app.RunIntoChatOSKernelAsync(args, rootAssembly, cancellationToken);
+    }
+
+    public static void ConfigureSovereignUnixSocketKestrel(WebApplicationBuilder builder, string? topology = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var effectiveTopology = topology ?? builder.Configuration[IntoChatOSNames.TopologyKey];
+        var configuredSocketPath = builder.Configuration[IntoChatOSNames.SocketPathKey];
+        if (string.IsNullOrWhiteSpace(configuredSocketPath) && IntoChatOSNames.IsSovereignTopology(effectiveTopology))
+        {
+            configuredSocketPath = IntoChatOSNames.DefaultSovereignSocketPath;
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [IntoChatOSNames.SocketPathKey] = configuredSocketPath,
+            });
+        }
+
+        if (string.IsNullOrWhiteSpace(configuredSocketPath))
+        {
+            return;
+        }
+
+        var preparedSocketPath = UnixSocketEndpointPreparer.PrepareDirectoryAndCleanStaleSocket(configuredSocketPath);
+        if (IntoChatOSNames.IsSovereignTopology(effectiveTopology)
+            && string.IsNullOrWhiteSpace(builder.Configuration[IntoChatOSNames.BindKey]))
+        {
+            // Zero-TCP Owner UI surface on bare-metal Sovereign OS: clear default http://localhost:5000 fallback.
+            builder.WebHost.UseUrls();
+        }
+
+        var allowedUids = ParseAllowedUnixUserIds(builder.Configuration["IntoChatOS:Security:AllowedShellUids"]);
+        var nativeGrpcSocketPath = ResolveNativeGrpcUnixSocketPath(builder, effectiveTopology, preparedSocketPath);
+        var sandboxEdgeSocketPath = ResolveSandboxEdgeUnixSocketPath(builder, effectiveTopology, preparedSocketPath);
+        if (!string.IsNullOrWhiteSpace(sandboxEdgeSocketPath))
+        {
+            builder.Services.AddSingleton(new IntoChat.OS.Kernel.Sandbox.SandboxEdgeUnixSocketHost(sandboxEdgeSocketPath));
+        }
+
+        builder.WebHost.ConfigureKestrel(kestrel =>
+        {
+            // Owner HTTP/1.1 + gRPC-Web + WebSockets UDS (neurons.sock): supports REST, /ai/talk duplex WebSockets, and gRPC-Web without TLS.
+            kestrel.ListenUnixSocket(preparedSocketPath, listen =>
+            {
+                listen.Protocols = HttpProtocols.Http1AndHttp2;
+                listen.UseUnixPeerCredentialAttestation(allowedUids);
+            });
+
+            // Dedicated HTTP/2 cleartext (h2c prior-knowledge) UDS (neurons.h2c.sock) for native C++20 DRM embedder / GrpcChannel HTTP/2 streams.
+            if (!string.IsNullOrWhiteSpace(nativeGrpcSocketPath))
+            {
+                kestrel.ListenUnixSocket(nativeGrpcSocketPath, listen =>
+                {
+                    listen.Protocols = HttpProtocols.Http2;
+                    listen.UseUnixPeerCredentialAttestation(allowedUids);
+                });
+            }
+
+            if (!string.IsNullOrWhiteSpace(sandboxEdgeSocketPath))
+            {
+                kestrel.ListenUnixSocket(sandboxEdgeSocketPath, listen =>
+                {
+                    listen.Protocols = HttpProtocols.Http1AndHttp2;
+                    IntoChat.OS.Kernel.Sandbox.SandboxEdgeUnixSocketHost.MarkSandboxEdgeConnection(listen);
+                });
+            }
+        });
+    }
+
+    public static string DeriveNativeGrpcSocketPath(string ownerSocketPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(ownerSocketPath);
+        var full = Path.GetFullPath(ownerSocketPath);
+        var dir = Path.GetDirectoryName(full) ?? "/run/intochat";
+        var name = Path.GetFileNameWithoutExtension(full);
+        var ext = Path.GetExtension(full);
+        return Path.Combine(dir, string.IsNullOrEmpty(ext) ? $"{name}.h2c" : $"{name}.h2c{ext}");
+    }
+
+    private static string? ResolveNativeGrpcUnixSocketPath(WebApplicationBuilder builder, string? effectiveTopology, string ownerSocketPath)
+    {
+        var explicitGrpc = builder.Configuration["IntoChatOS:GrpcSocketPath"];
+        if (!string.IsNullOrWhiteSpace(explicitGrpc))
+        {
+            return UnixSocketEndpointPreparer.PrepareDirectoryAndCleanStaleSocket(explicitGrpc);
+        }
+
+        if (IntoChatOSNames.IsSovereignTopology(effectiveTopology))
+        {
+            return UnixSocketEndpointPreparer.PrepareDirectoryAndCleanStaleSocket(DeriveNativeGrpcSocketPath(ownerSocketPath));
+        }
+
+        return null;
+    }
+
+    public static string? ConfigureSandboxEdgeUnixSocketKestrel(WebApplicationBuilder builder, string? explicitEdgeSocketPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var path = explicitEdgeSocketPath
+            ?? builder.Configuration[$"{DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(IntoChat.OS.Kernel.Sandbox.SandboxOptions.SectionName)}:EdgeUnixSocketPath"];
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var prepared = UnixSocketEndpointPreparer.PrepareDirectoryAndCleanStaleSocket(path);
+        builder.Services.AddSingleton(new IntoChat.OS.Kernel.Sandbox.SandboxEdgeUnixSocketHost(prepared));
+        builder.WebHost.ConfigureKestrel(kestrel =>
+        {
+            kestrel.ListenUnixSocket(prepared, listen =>
+            {
+                listen.Protocols = HttpProtocols.Http1AndHttp2;
+                IntoChat.OS.Kernel.Sandbox.SandboxEdgeUnixSocketHost.MarkSandboxEdgeConnection(listen);
+            });
+        });
+        return prepared;
+    }
+
+    private static string? ResolveSandboxEdgeUnixSocketPath(WebApplicationBuilder builder, string? effectiveTopology, string ownerSocketPath)
+    {
+        var sandboxSection = DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(IntoChat.OS.Kernel.Sandbox.SandboxOptions.SectionName);
+        var explicitEdge = builder.Configuration[$"{sandboxSection}:EdgeUnixSocketPath"];
+        if (!string.IsNullOrWhiteSpace(explicitEdge))
+        {
+            return UnixSocketEndpointPreparer.PrepareDirectoryAndCleanStaleSocket(explicitEdge);
+        }
+
+        if (!OperatingSystem.IsWindows() && IntoChatOSNames.IsSovereignTopology(effectiveTopology))
+        {
+            var parent = Path.GetDirectoryName(ownerSocketPath) ?? "/run/intochat";
+            var autoEdgePath = Path.Combine(parent, "sandbox-edge", "edge.sock");
+            return UnixSocketEndpointPreparer.PrepareDirectoryAndCleanStaleSocket(autoEdgePath);
+        }
+
+        return null;
+    }
+
+    private static uint[]? ParseAllowedUnixUserIds(string? rawCsv)
+    {
+        if (string.IsNullOrWhiteSpace(rawCsv))
+        {
+            return null;
+        }
+
+        var uids = new List<uint>();
+        foreach (var token in rawCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!uint.TryParse(token, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var uid))
+            {
+                throw new InvalidOperationException($"Invalid UID '{token}' in IntoChatOS:Security:AllowedShellUids.");
+            }
+
+            uids.Add(uid);
+        }
+
+        return [.. uids];
     }
 }

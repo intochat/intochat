@@ -12,6 +12,7 @@ public sealed class SandboxOptions : IModuleOptions
     public string? EnrollKey { get; set; }
     public string? TokenSigningMaterial { get; set; }
     public string? KernelCallbackUrl { get; set; }
+    public string? EdgeUnixSocketPath { get; set; }
     public string? UnitHostAssemblyPath { get; set; }
 
     /// <summary>

@@ -403,8 +403,54 @@ public sealed class AppSandboxHost
     private static string DeploymentKey(string brainId, string appKey)
         => new NeuronId(brainId is ['@', .. var sys] ? BrainId.System(sys) : new BrainId(brainId), "app", appKey).FullKey();
 
+    internal static bool TryExtractUnixSocketPath(string? rawUriOrPath, out string socketPath)
+    {
+        socketPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(rawUriOrPath))
+        {
+            return false;
+        }
+
+        var trimmed = rawUriOrPath.Trim();
+        const string prefix = "unix://";
+        if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var pathPart = trimmed[prefix.Length..];
+        if (string.IsNullOrWhiteSpace(pathPart))
+        {
+            return false;
+        }
+
+        if (OperatingSystem.IsWindows()
+            && pathPart.Length >= 3
+            && pathPart[0] == '/'
+            && char.IsAsciiLetter(pathPart[1])
+            && pathPart[2] == ':')
+        {
+            pathPart = pathPart[1..];
+        }
+
+        socketPath = Path.GetFullPath(pathPart);
+        return true;
+    }
+
+    internal static string ToUnixUri(string socketPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(socketPath);
+        var normalized = Path.GetFullPath(socketPath).Replace('\\', '/');
+        return normalized.StartsWith('/') ? $"unix://{normalized}" : $"unix:///{normalized}";
+    }
+
     private static Uri ResolveKernelUri(string? candidate, Uri fallback)
     {
+        if (TryExtractUnixSocketPath(candidate, out _))
+        {
+            return new Uri("http://localhost", UriKind.Absolute);
+        }
+
         var resolved = !string.IsNullOrWhiteSpace(candidate) && Uri.TryCreate(candidate, UriKind.Absolute, out var parsed)
             ? parsed
             : fallback;

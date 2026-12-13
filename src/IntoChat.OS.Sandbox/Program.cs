@@ -1,32 +1,85 @@
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Sandbox;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var configuredUrls = builder.Configuration[WebHostDefaults.ServerUrlsKey]
-    ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
-if (string.IsNullOrWhiteSpace(configuredUrls))
+var unixSocketPath = builder.Configuration["SANDBOX_UNIX_SOCKET"]
+    ?? Environment.GetEnvironmentVariable("SANDBOX_UNIX_SOCKET");
+string? normalizedUnixSocketPath = null;
+if (!string.IsNullOrWhiteSpace(unixSocketPath))
 {
-    var port = Environment.GetEnvironmentVariable("PORT");
-    var listenUrl = int.TryParse(port, out var portNumber) && portNumber > 0
-        ? $"http://0.0.0.0:{portNumber}"
-        : "http://0.0.0.0:8080";
-    builder.WebHost.UseUrls(listenUrl);
+    normalizedUnixSocketPath = Path.GetFullPath(unixSocketPath.Trim());
+    var socketDir = Path.GetDirectoryName(normalizedUnixSocketPath);
+    if (!string.IsNullOrWhiteSpace(socketDir))
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(socketDir);
+        }
+        else
+        {
+            const UnixFileMode ownerDir = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            Directory.CreateDirectory(socketDir, ownerDir);
+        }
+    }
+
+    if (File.Exists(normalizedUnixSocketPath))
+    {
+        File.Delete(normalizedUnixSocketPath);
+    }
+
+    builder.WebHost.UseUrls();
+    builder.WebHost.ConfigureKestrel(kestrel =>
+    {
+        kestrel.ListenUnixSocket(normalizedUnixSocketPath, listen => listen.Protocols = HttpProtocols.Http1AndHttp2);
+    });
+}
+else
+{
+    var configuredUrls = builder.Configuration[WebHostDefaults.ServerUrlsKey]
+        ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+    if (string.IsNullOrWhiteSpace(configuredUrls))
+    {
+        var port = Environment.GetEnvironmentVariable("PORT");
+        var listenUrl = int.TryParse(port, out var portNumber) && portNumber > 0
+            ? $"http://0.0.0.0:{portNumber}"
+            : "http://0.0.0.0:8080";
+        builder.WebHost.UseUrls(listenUrl);
+    }
 }
 
+var kernelUds = builder.Configuration["SANDBOX_KERNEL_UDS"]
+    ?? Environment.GetEnvironmentVariable("SANDBOX_KERNEL_UDS");
 var kernelUrl = builder.Configuration["SANDBOX_KERNEL_URL"];
-builder.Services.AddHttpClient("SandboxKernel", client =>
+if (string.IsNullOrWhiteSpace(kernelUds) && AppSandboxHost.TryExtractUnixSocketPath(kernelUrl, out var parsedKernelUds))
 {
-    if (!string.IsNullOrWhiteSpace(kernelUrl)
+    kernelUds = parsedKernelUds;
+}
+
+var sandboxKernelHttp = builder.Services.AddHttpClient("SandboxKernel", client =>
+{
+    if (!string.IsNullOrWhiteSpace(kernelUds))
+    {
+        client.BaseAddress = new Uri("http://localhost", UriKind.Absolute);
+    }
+    else if (!string.IsNullOrWhiteSpace(kernelUrl)
         && Uri.TryCreate(kernelUrl, UriKind.Absolute, out var baseUri))
     {
         client.BaseAddress = baseUri;
     }
 });
+if (!string.IsNullOrWhiteSpace(kernelUds))
+{
+    var boundKernelSocket = Path.GetFullPath(kernelUds);
+    sandboxKernelHttp.ConfigurePrimaryHttpMessageHandler(() => Egress.UnixSocketHandler(boundKernelSocket));
+}
 
 builder.Services.AddSingleton(sp =>
 {
@@ -129,6 +182,19 @@ apps.MapPost("/unload", async (UnloadAppRequest request, AppSandboxHost host, Ca
 
 app.Lifetime.ApplicationStarted.Register(() =>
 {
+    if (!string.IsNullOrWhiteSpace(normalizedUnixSocketPath))
+    {
+        if (!OperatingSystem.IsWindows() && File.Exists(normalizedUnixSocketPath))
+        {
+            File.SetUnixFileMode(normalizedUnixSocketPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        var unixUri = AppSandboxHost.ToUnixUri(normalizedUnixSocketPath);
+        Console.WriteLine($"SANDBOX_LISTENING={unixUri}");
+        Console.Out.Flush();
+        return;
+    }
+
     var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses;
     if (addresses is null)
     {

@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization.Metadata;
+using IntoChat.OS.Host.Http;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -10,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.OS.Kernel.Sandbox;
 
 /// <summary>
-/// AOT-safe HTTP client for communicating with a remote <c>IntoChat.OS.Sandbox</c> worker container.
+/// AOT-safe HTTP client for communicating with a remote or confined <c>IntoChat.OS.Sandbox</c> worker.
 /// Uses the shared source-generated <see cref="SandboxWireJsonContext"/> metadata for all request/response payloads.
 /// </summary>
 internal sealed class HttpSandboxWorkerClient(
@@ -19,12 +21,14 @@ internal sealed class HttpSandboxWorkerClient(
     IServiceProvider services,
     ILogger logger,
     int maxAttempts = HttpSandboxWorkerClient.DefaultMaxAttempts,
-    TimeSpan? retryDelay = null)
+    TimeSpan? retryDelay = null) : IDisposable
 {
     internal const int DefaultMaxAttempts = 20;
 
     private readonly int _maxAttempts = Math.Max(1, maxAttempts);
     private readonly TimeSpan _retryDelay = retryDelay ?? TimeSpan.FromMilliseconds(500);
+    private readonly ConcurrentDictionary<string, HttpClient> _unixClients = new(StringComparer.Ordinal);
+    private int _disposed;
 
     public Task<DeployAppResponse> DeployAsync(
         string workerBaseUrl,
@@ -83,6 +87,11 @@ internal sealed class HttpSandboxWorkerClient(
             return null;
         }
 
+        if (services.GetService<SandboxEdgeUnixSocketHost>() is { ActiveUnixCallbackUri: { Length: > 0 } edgeUdsUri })
+        {
+            return edgeUdsUri;
+        }
+
         var server = services.GetService<IServer>();
         var addresses = server?.Features.Get<IServerAddressesFeature>()?.Addresses;
         if (addresses is not null)
@@ -92,6 +101,11 @@ internal sealed class HttpSandboxWorkerClient(
                 if (string.IsNullOrWhiteSpace(raw))
                 {
                     continue;
+                }
+
+                if (UnixSocketReadinessProbe.TryExtractSocketPath(raw, out var udsPath))
+                {
+                    return UnixSocketReadinessProbe.ToUnixUri(udsPath);
                 }
 
                 var normalized = raw
@@ -112,6 +126,35 @@ internal sealed class HttpSandboxWorkerClient(
         return null;
     }
 
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        foreach (var pair in _unixClients)
+        {
+            if (_unixClients.TryRemove(pair.Key, out var client))
+            {
+                client.Dispose();
+            }
+        }
+    }
+
+    private (HttpClient Client, Uri Endpoint) ResolveClientAndEndpoint(string workerBaseUrl, string path)
+    {
+        if (UnixSocketReadinessProbe.TryExtractSocketPath(workerBaseUrl, out var socketPath))
+        {
+            var client = _unixClients.GetOrAdd(socketPath, UnixSocketReadinessProbe.CreateUnixHttpClient);
+            return (client, new Uri("http://localhost" + path, UriKind.Absolute));
+        }
+
+        return (
+            httpClientFactory.CreateClient("SandboxWorker"),
+            new Uri(workerBaseUrl.TrimEnd('/') + path, UriKind.Absolute));
+    }
+
     private async Task<TResponse> PostAsync<TRequest, TResponse>(
         string workerBaseUrl,
         string path,
@@ -121,8 +164,7 @@ internal sealed class HttpSandboxWorkerClient(
         string? enrollKeyOverride,
         CancellationToken cancellationToken)
     {
-        var endpoint = new Uri(workerBaseUrl.TrimEnd('/') + path, UriKind.Absolute);
-        var client = httpClientFactory.CreateClient("SandboxWorker");
+        var (client, endpoint) = ResolveClientAndEndpoint(workerBaseUrl, path);
         var effectiveEnrollKey = enrollKeyOverride ?? options.Value.EnrollKey;
 
         for (var attempt = 1; ; attempt++)

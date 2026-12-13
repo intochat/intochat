@@ -9,6 +9,9 @@ public enum NetworkPolicy
 
     /// <summary>Outbound public internet allowed while private LAN and loopback remain blocked where supported.</summary>
     PublicInternetOnly = 1,
+
+    /// <summary>Localhost loopback IPC only (used on Windows JobObject hosts where Unix Domain Sockets across bwrap are not used).</summary>
+    LoopbackOnly = 2,
 }
 
 /// <summary>Effective OS isolation mechanism applied to a confined child process.</summary>

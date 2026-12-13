@@ -232,9 +232,13 @@ internal static class BrainCall
 
     private static readonly string[] ForwardingHeaders = ["X-Forwarded-For", "Forwarded", "X-Original-For"];
 
-    private static bool IsLocalSocket(HttpContext http)
+    internal static bool IsLocalSocket(HttpContext http)
     {
         if (ForwardingHeaders.Any(http.Request.Headers.ContainsKey)) { return false; }
+        if (http.Features.Get<IUnixPeerIdentityFeature>() is { IsUnixDomainSocket: true } uds)
+        {
+            return !OperatingSystem.IsLinux() || uds.Peer is not null;
+        }
         if (http.Connection.RemoteIpAddress is not { } remote) { return false; }
         return System.Net.IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote);
     }

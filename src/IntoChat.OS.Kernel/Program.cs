@@ -1,4 +1,5 @@
 using IntoChat.OS.Contracts;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Kernel;
 
 WebApplication? app = null;
@@ -12,15 +13,21 @@ try
         var manifest = KernelBootManifest.Read(manifestArg["--manifest=".Length..]);
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["IntoChatOS:Home"] = manifest.HomeDirectory,
-            ["IntoChatOS:MasterKey"] = manifest.MasterKey,
+            [IntoChatOSNames.HomeKey] = manifest.HomeDirectory,
+            [IntoChatOSNames.MasterKeyConfigurationKey] = manifest.MasterKey,
             ["IntoChatOS:Security:PresenceTokenFile"] = manifest.PresenceTokenFile,
             ["IntoChatOS:Security:PresenceTokenHash"] = manifest.PresenceTokenHash,
             ["IntoChatOS:Auth:Posture"] = manifest.AuthPosture,
-            ["IntoChatOS:Topology"] = "local",
-            ["IntoChatOS:Bind"] = manifest.AllowLanMobile ? "0.0.0.0" : null,
+            [IntoChatOSNames.TopologyKey] = string.IsNullOrWhiteSpace(manifest.SocketPath)
+                ? IntoChatOSNames.TopologyLocal
+                : (builder.Configuration[IntoChatOSNames.TopologyKey] ?? IntoChatOSNames.TopologyLocal),
+            [IntoChatOSNames.BindKey] = manifest.AllowLanMobile ? "0.0.0.0" : null,
+            [IntoChatOSNames.SocketPathKey] = manifest.SocketPath,
         });
-        builder.WebHost.UseUrls(manifest.BindUrl);
+        if (string.IsNullOrWhiteSpace(manifest.SocketPath) || manifest.AllowLanMobile)
+        {
+            builder.WebHost.UseUrls(manifest.BindUrl);
+        }
     }
 
     builder.AddIntoChatOSKernel();

@@ -1,6 +1,7 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
     <Description>The OS host layer: service defaults, configuration names, logging, confined process execution, cluster contracts and the other host pieces every OS process and module stands on.</Description>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;CA1812</NoWarn>

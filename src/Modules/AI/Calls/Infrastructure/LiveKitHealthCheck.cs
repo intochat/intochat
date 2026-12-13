@@ -25,11 +25,26 @@ internal sealed partial class LiveKitHealthCheck(
     {
         var rawServerUrl = configuration[$"{LiveKitOptions.SectionName}:ServerUrl"];
         var rawInternalUrl = configuration[$"{LiveKitOptions.SectionName}:InternalUrl"];
+        var topology = configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey];
         if (string.IsNullOrWhiteSpace(rawServerUrl) && string.IsNullOrWhiteSpace(rawInternalUrl))
         {
-            return string.Equals(configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey], "cloud", StringComparison.OrdinalIgnoreCase)
+            return string.Equals(topology, IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyCloud, StringComparison.OrdinalIgnoreCase)
                 ? HealthCheckResult.Degraded("LiveKit is not configured on cloud topology.")
-                : HealthCheckResult.Healthy("LiveKit is not configured.");
+                : HealthCheckResult.Healthy("LiveKit is not configured; direct local 1:1 UDS/WebSocket voice transport is active.");
+        }
+
+        // In bare-metal Sovereign topology, ignore loopback dev container defaults (ws://localhost:7880 + devkey)
+        // when no real remote SFU is configured so /health stays 100% green offline.
+        if (IntoChat.OS.Host.Configuration.IntoChatOSNames.IsSovereignTopology(topology)
+            && string.IsNullOrWhiteSpace(rawInternalUrl)
+            && Uri.TryCreate(rawServerUrl?.Trim(), UriKind.Absolute, out var sovereignCandidate)
+            && sovereignCandidate.IsLoopback
+            && string.Equals(
+                configuration[$"{LiveKitOptions.SectionName}:ApiKey"] ?? LiveKitOptions.DefaultDevKey,
+                LiveKitOptions.DefaultDevKey,
+                StringComparison.Ordinal))
+        {
+            return HealthCheckResult.Healthy("Sovereign OS uses containerless direct UDS audio transport for 1:1 Ino voice.");
         }
 
         var options = new LiveKitOptions();

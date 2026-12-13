@@ -78,7 +78,8 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         string sessionWorkingDirectory,
         string enrollKey,
         string? kernelCallbackUrl = null,
-        string? sandboxId = null)
+        string? sandboxId = null,
+        bool? isWindows = null)
         => LocalConfinedSandboxHost.BuildConfinementSpec(
             command,
             assemblyPath,
@@ -86,7 +87,8 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
             sessionWorkingDirectory,
             enrollKey,
             kernelCallbackUrl,
-            sandboxId);
+            sandboxId,
+            isWindows);
 
     internal static LocalSandboxLaunchCommand ResolveLocalLaunchCommand(
         string assemblyPath,
@@ -400,6 +402,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         }
         finally
         {
+            _workerClient.Dispose();
             _callbackProxy.Dispose();
         }
     }

@@ -160,16 +160,28 @@ internal sealed class StartCallHandler(
         var callHost = caller.Brain;
         var isConversationHost = conversationBrain == caller.Brain;
 
+        var isSovereign = IntoChat.OS.Host.Configuration.IntoChatOSNames.IsSovereignTopology(
+            configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]);
         var liveKitConfigured = mediaRoom?.IsConfigured
             ?? !string.IsNullOrWhiteSpace(configuration[$"{LiveKitOptions.SectionName}:ServerUrl"]);
 
-        // Unified LiveKit PeerRoom path for ALL calls (voice + video, 1:1 + group) when LiveKit is configured,
-        // or whenever multi-party / peer / video / cross-brain is explicitly requested.
-        if (!isConversationHost
-            || preference == VoiceModePreference.PeerRoom
-            || !includeIno
-            || videoEnabled
-            || (preference != VoiceModePreference.LocalPipeline && liveKitConfigured))
+        // On bare-metal Sovereign OS, 1:1 Owner <-> Ino audio calls prefer containerless direct UDS /ai/talk WebSocket
+        // streaming (PipeWire -> Silero VAD -> SherpaOnnx/Whisper -> Ollama -> Kokoro 24kHz TTS) unless video, peer/group,
+        // cross-brain, or explicit CloudWebRtc/PeerRoom mode is requested.
+        var useDirectSovereignVoice = isSovereign
+            && isConversationHost
+            && includeIno
+            && !videoEnabled
+            && preference is VoiceModePreference.Auto or VoiceModePreference.LocalPipeline;
+
+        // Unified LiveKit PeerRoom path for ALL calls (voice + video, 1:1 + group) when LiveKit is configured
+        // (except containerless Sovereign 1:1 voice), or whenever multi-party / peer / video / cross-brain is requested.
+        if (!useDirectSovereignVoice
+            && (!isConversationHost
+                || preference == VoiceModePreference.PeerRoom
+                || !includeIno
+                || videoEnabled
+                || (preference != VoiceModePreference.LocalPipeline && liveKitConfigured)))
         {
             if (!liveKitConfigured)
             {

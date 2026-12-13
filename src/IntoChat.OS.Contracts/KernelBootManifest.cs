@@ -13,7 +13,8 @@ public sealed record KernelBootManifest(
     string PresenceTokenFile,
     string PresenceTokenHash,
     int Port = 5080,
-    bool AllowLanMobile = false)
+    bool AllowLanMobile = false,
+    string? SocketPath = null)
 {
     public string BindUrl => AllowLanMobile ? $"http://0.0.0.0:{Port}" : $"http://127.0.0.1:{Port}";
     public string AuthPosture => AllowLanMobile ? "Paired" : "Open";
