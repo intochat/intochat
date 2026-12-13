@@ -38,6 +38,8 @@ There are **zero Azure Container Apps Session Pools (`Microsoft.App/sessionPools
    - When `SandboxOptions.Url` is unset, `HttpSandboxRuntimeBridge` spawns `/app/unithost/IntoChat.OS.Sandbox --unit-host` as an environment-scrubbed (`ChildEnvironmentPolicy`), job-object-governed child process communicating over NDJSON stdin/stdout pipes with zero network sockets and zero extra container cost.
 3. **Optional Separate Sandbox Container App in Azure**:
    - Because `IntoChat.OS.Sandbox` has its own `src/IntoChat.OS.Sandbox/Dockerfile` and HTTP API, a deployment can also run `intochat-<env>-sandbox` as an internal-ingress Container App in `intochat-<env>-env` and set `IntoChatOS__Modules__sandbox__Options__Url=http://intochat-<env>-sandbox` if physical container-level isolation is desired in the cloud.
+4. **Sovereign Bare-Metal Appliance (`sovereign` topology)**:
+   - On the bare-metal Sovereign OS image (`SovereignOsImagePackager` in `src/IntoChat.OS.AppHost/Hosting/Distribution/SovereignOsImagePackager.cs`), `PosixSandboxCommandBuilder` (`src/IntoChat.OS.Host/Execution/PosixSandboxCommandBuilder.cs`) confines `IntoChat.OS.Sandbox` with `bubblewrap` (`--unshare-all`, `--unshare-net`, `--cap-drop ALL`, and the `SeccompBpfProgram` syscall filter), while local GPU/PAIR runtimes execute inside the default-route-free `GpuNamespaceJailManager` (`intochat-gpu-ns`) governed by `SovereignFirewallPolicy` (`src/IntoChat.OS.Host/Networking/SovereignFirewallPolicy.cs`). See [Self-Hosting IntoChat OS](self-hosting.md) for 3-mode USB flashing, `OsInstallerApp`, and `boot-vm` verification.
 
 ### Credential vaults
 

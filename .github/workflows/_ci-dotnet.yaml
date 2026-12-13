@@ -190,7 +190,7 @@ jobs:
         with:
           artifact: compiled-artifacts
           modules: artifacts/bin/IntoChat.OS.Tests.E2E/release/IntoChat.OS.Tests.E2E.dll
-          extra-args: -- --filter-not-trait "tier=nightly"
+          extra-args: -- --filter-not-trait "tier=nightly" --filter-not-trait "needs=qemu-kvm"
           azurite: 'true'
 
   aot-kernel:

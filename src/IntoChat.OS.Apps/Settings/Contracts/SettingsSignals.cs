@@ -247,3 +247,15 @@ public sealed record SettingsRemoveNvidiaPairNode(string NodeId = "") : Signal;
 
 [Signal("settings.compute.mesh-peer-revoke")]
 public sealed record SettingsRevokeMeshPeer(string PeerId = "") : Signal;
+
+[Signal("settings.system-update.check")]
+public sealed record SettingsCheckSystemUpdate : Signal;
+
+[Signal("settings.system-update.stage")]
+public sealed record SettingsStageSystemUpdate : Signal;
+
+[Signal("settings.system-update.reboot")]
+public sealed record SettingsRebootIntoUpdate : Signal;
+
+[Signal("settings.system-update.selftest")]
+public sealed record SettingsRunSiliconSelfTest : Signal;

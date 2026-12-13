@@ -35,6 +35,8 @@
     <ProjectReference Include="../../src/Components/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />
     <ProjectReference Include="../../src/Components/ComputeFabric/IntoChat.ComputeFabric.csproj" />
     <ProjectReference Include="../../src/Components/Mesh/IntoChat.Mesh.csproj" />
+    <ProjectReference Include="../../src/Components/SystemLifecycle/Contracts/IntoChat.SystemLifecycle.Contracts.csproj" />
+    <ProjectReference Include="../../src/Components/SystemLifecycle/IntoChat.SystemLifecycle.csproj" />
     <ProjectReference Include="../../src/Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../../src/Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />

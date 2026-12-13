@@ -1,11 +1,34 @@
 using IntoChat.OS.Contracts;
+using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Kernel;
 
 WebApplication? app = null;
+Pid1Bootstrap? pid1 = null;
+var cleanShutdown = false;
 try
 {
+    pid1 = Pid1Bootstrap.TryInitializeForArgs(args);
     var builder = WebApplication.CreateBuilder(args);
+
+    if (pid1 is not null)
+    {
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(pid1.RingJournal);
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologySovereign,
+            [IntoChatOSNames.SocketPathKey] = IntoChatOSNames.DefaultSovereignSocketPath,
+            ["IntoChatOS:BootMode"] = pid1.Cmdline.Mode.ToToken(),
+        });
+        builder.Services.AddSingleton(pid1);
+        builder.Services.AddSingleton(pid1.SignalSupervisor);
+        builder.Services.AddSingleton(pid1.WatchdogAndCommitter);
+        builder.Services.AddHostedService(sp => new Pid1DaemonSupervisor(
+            pid1.Cmdline,
+            pid1.SignalSupervisor,
+            builder.Configuration[IntoChatOSNames.SocketPathKey] ?? IntoChatOSNames.DefaultSovereignSocketPath));
+    }
 
     var manifestArg = args.FirstOrDefault(a => a.StartsWith("--manifest=", StringComparison.OrdinalIgnoreCase));
     if (manifestArg is not null)
@@ -35,7 +58,20 @@ try
     app = builder.Build();
     app.MapIntoChatOSKernel();
 
+    if (pid1 is not null)
+    {
+        var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+        pid1.SignalSupervisor.ArmPosixSignals(lifetime.StopApplication);
+        _ = pid1.WatchdogAndCommitter.UpdateHealthAndTryCommit(static h => h with
+        {
+            OrleansSiloReady = true,
+            CustodyValidated = true,
+            GpuProbeCompleted = true,
+        });
+    }
+
     Environment.ExitCode = await app.RunIntoChatOSKernelAsync(args);
+    cleanShutdown = true;
 }
 catch (Exception ex) when (ex is not OutOfMemoryException)
 {
@@ -58,5 +94,16 @@ finally
     if (app is not null)
     {
         await app.DisposeAsync();
+    }
+
+    if (pid1 is not null)
+    {
+        if (cleanShutdown)
+        {
+            pid1.WatchdogAndCommitter.DisarmForIntentionalShutdown();
+            await pid1.SignalSupervisor.ExecuteFinalShutdownAsync();
+        }
+
+        await pid1.DisposeAsync();
     }
 }

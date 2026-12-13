@@ -3182,6 +3182,28 @@
         }
       }
     },
+    "/system/v1/power": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuntimePowerActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/{handle}": {
       "get": {
         "tags": [
@@ -4645,6 +4667,20 @@
             "items": {
               "$ref": "#/components/schemas/AGUIResume"
             }
+          }
+        }
+      },
+      "RuntimePowerActionRequest": {
+        "required": [
+          "action"
+        ],
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

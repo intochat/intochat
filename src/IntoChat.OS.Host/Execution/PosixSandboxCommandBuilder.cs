@@ -55,7 +55,7 @@ public static class PosixSandboxCommandBuilder
     public static bool IsBlockedSecretVariableName(string name)
         => ChildEnvironmentPolicy.IsBlockedSecretVariableName(name);
 
-    public static IReadOnlyList<string> BuildBubblewrapArguments(ConfinementSpec spec)
+    public static IReadOnlyList<string> BuildBubblewrapArguments(ConfinementSpec spec, int? seccompFd = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentException.ThrowIfNullOrWhiteSpace(spec.ExecutablePath);
@@ -67,6 +67,7 @@ public static class PosixSandboxCommandBuilder
             "--unshare-pid",
             "--unshare-ipc",
             "--unshare-uts",
+            "--cap-drop", "ALL",
             "--die-with-parent",
             "--new-session",
             "--clearenv",
@@ -74,6 +75,12 @@ public static class PosixSandboxCommandBuilder
             "--dev", "/dev",
             "--tmpfs", "/tmp",
         };
+
+        if (seccompFd is > 2)
+        {
+            args.Add("--seccomp");
+            args.Add(seccompFd.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
 
         if (spec.Network == NetworkPolicy.None)
         {
@@ -325,6 +332,10 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
         ConfinementMode mode;
         string fileName;
         IReadOnlyList<string> arguments;
+
+        var seccompBytes = SeccompBpfProgram.BuildSandboxFilter(System.Runtime.InteropServices.RuntimeInformation.OSArchitecture);
+        var seccompFile = Path.Combine(tempDir, "seccomp.bpf");
+        File.WriteAllBytes(seccompFile, seccompBytes);
 
         if (OperatingSystem.IsLinux() && File.Exists("/usr/bin/bwrap"))
         {

@@ -67,6 +67,9 @@ internal static class OrleansAotResponses
         AddEnum<DigitalBrain.Identity.Local.Custody.MasterKeyCustodyKind>(services);
         AddEnum<IntoChat.ComputeFabric.ComputePriority>(services);
         AddEnum<IntoChat.ComputeFabric.ComputeBackendKind>(services);
+        AddEnum<IntoChat.SystemLifecycle.OsSlot>(services);
+        AddEnum<IntoChat.SystemLifecycle.SystemUpdatePhase>(services);
+        AddEnum<IntoChat.SystemLifecycle.OsInstallPhase>(services);
         AddEnum<IntoChat.OS.Host.Webhooks.WebhookOutcome>(services);
         AddEnum<IntoChat.OS.Modules.AI.Connections.InferenceNodeKind>(services);
         AddEnum<IntoChat.OS.Modules.AI.Connections.NodeCapabilities>(services);

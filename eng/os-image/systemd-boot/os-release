@@ -1,0 +1,5 @@
+NAME="IntoChat Sovereign OS"
+ID=intochat-os
+VERSION_ID="1.0.0"
+PRETTY_NAME="IntoChat Sovereign OS (Zero-Shell Native AOT)"
+HOME_URL="https://intochat.com"

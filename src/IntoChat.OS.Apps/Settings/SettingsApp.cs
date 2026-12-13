@@ -240,6 +240,10 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     [On] public Task CompleteNvidiaPairPin(SettingsCompleteNvidiaPairPin request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.CompleteNvidiaPairPinAsync(Turn, State, request)); }
     [On] public Task RemoveNvidiaPairNode(SettingsRemoveNvidiaPairNode request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.RemoveNvidiaPairNodeAsync(Turn, State, request)); }
     [On] public Task RevokeMeshPeer(SettingsRevokeMeshPeer request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.RevokeMeshPeerAsync(Turn, State, request)); }
+    [On] public Task CheckSystemUpdate(SettingsCheckSystemUpdate _) => RunAsync(Devices.CheckSystemUpdateAsync(Turn, State));
+    [On] public Task StageSystemUpdate(SettingsStageSystemUpdate _) => RunAsync(Devices.StageSystemUpdateAsync(Turn, State));
+    [On] public Task RebootIntoUpdate(SettingsRebootIntoUpdate _) => RunAsync(Devices.RebootIntoUpdateAsync(Turn, State));
+    [On] public Task RunSiliconSelfTest(SettingsRunSiliconSelfTest _) => RunAsync(Devices.RunSiliconSelfTestAsync(Turn, State));
 
     [On] public Task RefreshConnections(SettingsRefreshConnections request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Connections.RefreshConnectionsAsync(Turn, State, request)); }
     [On] public Task StartDeviceFlow(SettingsStartDeviceFlow request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Connections.StartDeviceFlowAsync(Turn, State, request)); }

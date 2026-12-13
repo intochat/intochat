@@ -14,7 +14,7 @@
 
 ## Checks to run before pushing
 
-CI runs these (`.github/workflows/ci.yml` calls `_ci-dotnet.yaml` and `_ci-flutter.yaml`). A red
+CI runs these (`.github/workflows/ci.yaml` calls `_ci-dotnet.yaml`, `_ci-flutter.yaml` and `_ci-sovereign-os.yaml`). A red
 check blocks the pull request before any test tier runs, so run the whole block, not only the step
 you think you touched. On Windows, build each changed project and its dependents rather than the
 whole solution.
@@ -23,6 +23,7 @@ whole solution.
 dotnet format whitespace Intochat.OS.slnx --verify-no-changes
 dotnet build Intochat.OS.slnx -c Release          # or <project> -c Release per changed project on Windows
 dotnet publish src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj -c Release -r <rid> -p:IntoChatOSAot=true  # when Kernel/AOT closure changes
+dotnet run intochat.cs verify-os-iso              # when Sovereign OS kernel, host, components, ui/drm or eng/os-image change
 dotnet test --project <test project> -c Release   # the tier that covers the change, run once
 ```
 

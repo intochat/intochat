@@ -19,6 +19,6 @@ Secrets (names only; values are sealed per brain, never configuration):
 
 None.
 
-Contracts: assembly `IntoChat.OS.Host` (`IClusterMembershipFeed`, `ICluster`, `IConfinedProcessRunner`, `IFido2HmacSecretProvider`, `IHardwareProbe`, `IHostedAppTypes`, `IKernel`, `ILicenseCheck`, `IModuleTypeSource`, `IOsModule`, `IProcessRunner`, `ITpm2Transport`, `IUnixPeerIdentityFeature`, `IWireGuardBackend`).
+Contracts: assembly `IntoChat.OS.Host` (`IAuthenticatedTimeProbe`, `IClusterMembershipFeed`, `ICluster`, `IConfinedProcessRunner`, `IDaemonProcessHandle`, `IDaemonProcessLauncher`, `IFido2HmacSecretProvider`, `IHardwareProbe`, `IHostedAppTypes`, `IKernel`, `ILicenseCheck`, `IModuleTypeSource`, `IMountSyscall`, `INftablesLoader`, `IOsModule`, `IPid1SystemCalls`, `IProcessRunner`, `ISystemClockSetter`, `ITpm2Transport`, `IUnixPeerIdentityFeature`, `IWatchdogDevice`, `IWireGuardBackend`).
 Hosting: runs in process.
 <!-- END GENERATED -->

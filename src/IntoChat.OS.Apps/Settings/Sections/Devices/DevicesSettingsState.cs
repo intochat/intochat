@@ -4,6 +4,7 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
+using IntoChat.SystemLifecycle;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Contracts;
 using IntoChat.OS.Host.Configuration;
@@ -50,6 +51,8 @@ public sealed record DevicesSettingsState(
     [JsonIgnore] public ComputeFabricSnapshot? ComputeFabric { get; init; }
     [JsonIgnore] public NvidiaPairPinTicket? ActivePairPinTicket { get; init; }
     [JsonIgnore] public MeshStatusSnapshot? MeshStatus { get; init; }
+    [JsonIgnore] public SystemUpdateSnapshot? SystemUpdate { get; init; }
+    [JsonIgnore] public SiliconValidationReport? SiliconSelfTest { get; init; }
 
     public DevicesSettingsState ToggleManualPairing() => this with
     {

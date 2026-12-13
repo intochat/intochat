@@ -140,6 +140,7 @@ public sealed class GpuNamespaceJailManager
             }
         }
 
+        sanitizedEnv["INTOCHAT_SECCOMP_PROFILE"] = "gpu-jail";
         var readOnlyMounts = new List<string> { normalizedModels };
         foreach (var devNode in AllowedGpuDeviceNodes)
         {

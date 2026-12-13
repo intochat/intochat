@@ -1,4 +1,5 @@
 using System.Net;
+using IntoChat.OS.Host.Boot;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -67,6 +68,40 @@ public static class RuntimeShutdownEndpoints
                 Stopping: true,
                 Pid: Environment.ProcessId));
         });
+
+        // Bare-metal Sovereign OS power / reboot endpoint invoked over /run/intochat/kernel.sock by C++20 intochat.os/hardware (#934, #942).
+        endpoints.MapPost("/system/v1/power", (
+            HttpContext http,
+            RuntimePowerActionRequest body,
+            [FromServices] IHostApplicationLifetime lifetime,
+            [FromServices] ILoggerFactory loggers) =>
+        {
+            if (!IsLoopbackRequest(http))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var supervisor = http.RequestServices.GetService<Pid1SignalAndShutdownSupervisor>();
+            var action = (body.Action ?? "poweroff").Trim().ToLowerInvariant();
+            if (action is not ("poweroff" or "reboot" or "reboot-update"))
+            {
+                return Results.BadRequest();
+            }
+
+            var intent = action switch
+            {
+                "reboot" => Pid1ExitIntent.Reboot,
+                "reboot-update" => Pid1ExitIntent.RebootIntoUpdatedSlot,
+                _ => Pid1ExitIntent.PowerOff,
+            };
+            supervisor?.RequestExitIntent(intent);
+
+            var logger = loggers.CreateLogger("IntoChat.OS.Kernel.Lifecycle");
+            logger.LogInformation("Sovereign OS power transition '{Action}' ({Intent}) initiated; draining Orleans & RelateDB.", action, intent);
+            lifetime.StopApplication();
+
+            return Results.Ok(new RuntimePowerActionResponse(Accepted: true, Intent: intent.ToString()));
+        }).AllowAnonymous();
     }
 
     public static bool IsLoopbackRequest(HttpContext http)
@@ -128,4 +163,8 @@ public static class RuntimeShutdownEndpoints
     public sealed record RuntimeStatusPayload(string Status, int Pid, long UptimeMs);
 
     public sealed record RuntimeShutdownPayload(bool Stopping, int Pid);
+
+    public sealed record RuntimePowerActionRequest(string? Action);
+
+    public sealed record RuntimePowerActionResponse(bool Accepted, string Intent);
 }

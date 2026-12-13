@@ -107,4 +107,6 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(IntoChat.OS.Host.ServiceDefaults.TelemetryExportReceipt))]
 [JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimeStatusPayload))]
 [JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimeShutdownPayload))]
+[JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimePowerActionRequest))]
+[JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimePowerActionResponse))]
 internal sealed partial class KernelMcpJsonContext : JsonSerializerContext;

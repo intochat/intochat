@@ -4,6 +4,7 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
+using IntoChat.SystemLifecycle;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Contracts;
 using IntoChat.OS.Host.Configuration;
@@ -66,6 +67,12 @@ public sealed class DevicesSettingsDomain(
         {
             try { next = next with { MeshStatus = await mesh.Status() }; }
             catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Skipping IMesh.Status."); }
+        }
+
+        if (!isCloud && turn.OptionalNeuron<ISystemUpdate>(ISystemUpdate.DefaultKey) is { } sysUpdate)
+        {
+            try { next = next with { SystemUpdate = await sysUpdate.Status() }; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Skipping ISystemUpdate.Status."); }
         }
 
         if (isCloud && turn.OptionalNeuron<IDeviceEnrollment>("device-enrollment") is { } enrollment)
@@ -458,6 +465,94 @@ public sealed class DevicesSettingsDomain(
                 new SettingsActionResult($"Revoked Mesh peer '{request.PeerId}' (epoch {meshSnap.RevocationEpoch})."));
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> CheckSystemUpdateAsync(
+        SettingsTurn turn,
+        SettingsAppState state)
+    {
+        if (turn.OptionalNeuron<ISystemUpdate>(ISystemUpdate.DefaultKey) is not { } sysUpdate)
+        {
+            return FailPairing(state, "SystemLifecycle update neuron is unavailable in this host.");
+        }
+
+        try
+        {
+            var snap = await sysUpdate.CheckForUpdate();
+            return (
+                state with { Devices = state.Devices with { SystemUpdate = snap } },
+                new SettingsActionResult(snap.AvailableRelease is { } rel
+                    ? $"Found verified Sovereign OS update v{rel.Version}."
+                    : $"Sovereign OS v{snap.CurrentVersion} is up to date."));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> StageSystemUpdateAsync(
+        SettingsTurn turn,
+        SettingsAppState state)
+    {
+        if (turn.OptionalNeuron<ISystemUpdate>(ISystemUpdate.DefaultKey) is not { } sysUpdate)
+        {
+            return FailPairing(state, "SystemLifecycle update neuron is unavailable in this host.");
+        }
+
+        try
+        {
+            var snap = await sysUpdate.StageUpdate();
+            return (
+                state with { Devices = state.Devices with { SystemUpdate = snap } },
+                new SettingsActionResult($"Staged Sovereign OS v{snap.StagedSlotVersion} with verified dm-verity root."));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or ArgumentException or IOException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> RebootIntoUpdateAsync(
+        SettingsTurn turn,
+        SettingsAppState state)
+    {
+        if (turn.OptionalNeuron<ISystemUpdate>(ISystemUpdate.DefaultKey) is not { } sysUpdate)
+        {
+            return FailPairing(state, "SystemLifecycle update neuron is unavailable in this host.");
+        }
+
+        try
+        {
+            await sysUpdate.RebootIntoStagedUpdate();
+            return (state, new SettingsActionResult("Rebooting into verified Sovereign OS update in 3s…"));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> RunSiliconSelfTestAsync(
+        SettingsTurn turn,
+        SettingsAppState state)
+    {
+        if (turn.OptionalNeuron<ISystemUpdate>(ISystemUpdate.DefaultKey) is not { } sysUpdate)
+        {
+            return FailPairing(state, "SystemLifecycle update neuron is unavailable in this host.");
+        }
+
+        try
+        {
+            var report = await sysUpdate.RunSiliconSelfTest();
+            return (
+                state with { Devices = state.Devices with { SiliconSelfTest = report } },
+                new SettingsActionResult($"Silicon self-test passed ({report.OpenWanTcpPortsCount} open WAN TCP ports, {report.PanelRefreshRateHz}Hz)."));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException)
         {
             return FailPairing(state, ex.Message);
         }

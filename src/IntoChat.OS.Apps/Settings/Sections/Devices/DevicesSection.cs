@@ -4,6 +4,8 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.ComputeFabric;
 using IntoChat.ComputeFabric.Screens;
+using IntoChat.SystemLifecycle;
+using IntoChat.SystemLifecycle.Screens;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Contracts;
 using IntoChat.OS.Host.Configuration;
@@ -135,6 +137,7 @@ internal sealed class DevicesSection : ISettingsSection
             "Connect this PC to IntoChat Cloud",
             "Manage Sovereign ComputeFabric GPUs, personal NVIDIA PAIR clusters, Mesh GPU lending, and optional IntoChat Cloud PC access.",
             [
+                BuildSovereignSystemUpdateGroup(state),
                 BuildSovereignComputeFabricGroup(state),
                 new SettingsGroupModel("cloud-pairing", "IntoChat Cloud Relay (Optional)", pairingRows),
                 new SettingsGroupModel("pc-access", "PC resource access",
@@ -154,6 +157,54 @@ internal sealed class DevicesSection : ISettingsSection
             ],
             BackLabel: "Back to General",
             Back: _ => Sends(new SettingsNavigate("general")));
+    }
+
+    private static SettingsGroupModel BuildSovereignSystemUpdateGroup(DevicesSettingsState state)
+    {
+        var snap = state.SystemUpdate;
+        var rows = new List<SettingsRowModel>();
+
+        if (snap is not null)
+        {
+            rows.Add(new SettingsRowModel(
+                "devices:system-update-status",
+                "Sovereign OS A/B Partition & dm-verity Attestation",
+                SystemUpdateSection.FormatSlotSummary(snap),
+                Below: _ => SystemUpdateSection.RenderAttestationPills(snap)));
+        }
+
+        rows.Add(new SettingsRowModel(
+            "devices:system-update-actions",
+            "Atomic System Update & Hardware Self-Test",
+            state.SiliconSelfTest is { } selfTest
+                ? $"Silicon self-test: {selfTest.PanelRefreshRateHz}Hz · D3cold {(selfTest.D3ColdIdleEntryVerified ? "verified" : "off")} · Open WAN TCP ports: {selfTest.OpenWanTcpPortsCount}"
+                : "Ed25519 + dm-verity inactive-slot updates and read-only RTX/PipeWire/TPM2 self-test.",
+            Below: _ => HStack(Space.Sm)[
+                SoftButton("Check for Updates", "refresh-cw")
+                    .Key("settings:system-update:check")
+                    .Small()
+                    .Sends(new SettingsCheckSystemUpdate()),
+                snap?.AvailableRelease is not null && snap.Phase != SystemUpdatePhase.ReadyToReboot
+                    ? PrimaryButton($"Stage Update v{snap.AvailableRelease.Version}", "download")
+                        .Key("settings:system-update:stage")
+                        .Small()
+                        .Sends(new SettingsStageSystemUpdate())
+                        .ToNode()
+                    : null,
+                snap?.Phase == SystemUpdatePhase.ReadyToReboot
+                    ? PrimaryButton("Reboot to Apply Update (3s)", "power")
+                        .Key("settings:system-update:reboot")
+                        .Small()
+                        .Sends(new SettingsRebootIntoUpdate())
+                        .ToNode()
+                    : null,
+                SoftButton("Run Hardware & Security Self-Test", "shield-check")
+                    .Key("settings:system-update:selftest")
+                    .Small()
+                    .Sends(new SettingsRunSiliconSelfTest())
+            ]));
+
+        return new SettingsGroupModel("sovereign-system-update", "Sovereign OS System Update", rows);
     }
 
     private static SettingsGroupModel BuildSovereignComputeFabricGroup(DevicesSettingsState state)

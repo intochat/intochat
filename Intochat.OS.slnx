@@ -37,6 +37,8 @@
   <Project Path="src/Components/ComputeFabric/IntoChat.ComputeFabric.csproj" />
   <Project Path="src/Components/Mesh/Contracts/IntoChat.Mesh.Contracts.csproj" />
   <Project Path="src/Components/Mesh/IntoChat.Mesh.csproj" />
+  <Project Path="src/Components/SystemLifecycle/Contracts/IntoChat.SystemLifecycle.Contracts.csproj" />
+  <Project Path="src/Components/SystemLifecycle/IntoChat.SystemLifecycle.csproj" />
   <Project Path="src/IntoChat.DevBox.Agent/IntoChat.DevBox.Agent.csproj" />
   <Project Path="src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
   <Project Path="src/IntoChat.OS.Apps/IntoChat.OS.Apps.csproj" />

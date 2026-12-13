@@ -2,9 +2,12 @@
 #:project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
-// Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|stage-os|package-desktop|package-mobile|package-release|package-dry-run|<config>.json] [-- <AppHost arguments>]` from the repository root.
+// Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|stage-os|package-desktop|package-mobile|package-release|package-dry-run|package-os|boot-vm|test-mesh-vms|verify-os-iso|verify-reproducible-os|<config>.json] [-- <AppHost arguments>]` from the repository root.
 using System.Diagnostics;
 using IntoChat.OS.Aspire.Hosting;
+using IntoChat.OS.Aspire.Hosting.Distribution;
+using IntoChat.OS.Aspire.Hosting.Virtualization;
+using IntoChat.OS.Host.Boot;
 using IntoChat.OS.LocalSetup;
 
 var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
@@ -14,6 +17,28 @@ switch (args)
 {
     case [ReleasePipelineExtensions.StageOsStepName or ReleasePipelineExtensions.PackageDesktopStepName or ReleasePipelineExtensions.PackageMobileStepName or ReleasePipelineExtensions.PackageReleaseStepName or ReleasePipelineExtensions.PackageDryRunStepName, .. var stepArgs]:
         return await RunAspirePipelineStepAsync(root, appHost, args[0], TranslatePackageFlags(stepArgs));
+
+    case [ReleasePipelineExtensions.PackageOsStepName, .. var pkgOsArgs]:
+        return RunPackageOsDirect(root, pkgOsArgs);
+
+    case ["verify-reproducible-os"]:
+        var repro = SovereignReproducibilityVerifier.VerifyBitForBitReproducibility(root);
+        Console.WriteLine($"Reproducible EROFS & dm-verity root: {repro.BuildADmVerityRootHash} (identical={repro.BitForBitIdentical})");
+        return repro.BitForBitIdentical ? 0 : 1;
+
+    case ["verify-os-iso", .. var verifyArgs]:
+        var report = await VerifyOsIsoGate.RunHeadlessGateAsync(root);
+        Console.WriteLine($"Sovereign OS Gate: AllPassed={report.AllPassed} | PID1={report.Pid1ReadyElapsed.TotalMilliseconds:0}ms | Verity={report.DmVerityRootHash[..16]}…");
+        _ = verifyArgs;
+        return report.AllPassed ? 0 : 1;
+
+    case ["test-mesh-vms"]:
+        var meshReport = await TwoVmNatMeshHarness.RunVerificationAsync(root);
+        Console.WriteLine($"Two-VM NAT Mesh Gate: AllPassed={meshReport.AllPassed} | WAN Open Ports=({meshReport.OpenWanTcpPortsOnNodeA},{meshReport.OpenWanTcpPortsOnNodeB}) | WG+7443={meshReport.MtlsPort7443VerifiedInsideTunnel}");
+        return meshReport.AllPassed ? 0 : 1;
+
+    case ["boot-vm", .. var vmArgs]:
+        return RunBootVmPreviewOrLaunch(root, vmArgs);
 }
 
 var command = LauncherCommand.Parse(args);
@@ -130,4 +155,79 @@ static void StopStaleLocalKernelProcesses()
             }
         }
     }
+}
+
+static int RunPackageOsDirect(string repoRoot, string[] rawArgs)
+{
+    var arch = "x86_64";
+    var version = "1.0.0";
+    var outDir = Path.Combine(repoRoot, "artifacts", "release");
+
+    for (var i = 0; i < rawArgs.Length; i++)
+    {
+        switch (rawArgs[i].ToLowerInvariant())
+        {
+            case "--platform" or "--rid" when i + 1 < rawArgs.Length:
+                var plat = rawArgs[++i];
+                arch = plat.Contains("arm64", StringComparison.OrdinalIgnoreCase) ? "arm64" : "x86_64";
+                break;
+            case "--version" when i + 1 < rawArgs.Length:
+                version = rawArgs[++i].TrimStart('v', 'V');
+                break;
+            case "--output" or "--output-dir" or "-o" when i + 1 < rawArgs.Length:
+                outDir = Path.GetFullPath(rawArgs[++i]);
+                break;
+        }
+    }
+
+    var res = SovereignOsImagePackager.PackageDeterministicOsRelease(repoRoot, outDir, arch, version);
+    Console.WriteLine($"Packaged Sovereign OS ({arch} v{version}):");
+    Console.WriteLine($"  Disk Image : {res.DiskImageZstPath}");
+    Console.WriteLine($"  Hybrid ISO : {res.HybridIsoPath}");
+    Console.WriteLine($"  Manifest   : {res.ReleaseManifestPath} (dm-verity={res.Manifest.DmVerityRootHash})");
+    return 0;
+}
+
+static int RunBootVmPreviewOrLaunch(string repoRoot, string[] vmArgs)
+{
+    var mode = SovereignBootMode.Ephemeral;
+    string? gpuBdf = null;
+    var dryRun = false;
+
+    for (var i = 0; i < vmArgs.Length; i++)
+    {
+        switch (vmArgs[i].ToLowerInvariant())
+        {
+            case "--mode" when i + 1 < vmArgs.Length && KernelCmdlineParser.TryParseMode(vmArgs[++i], out var parsed):
+                mode = parsed;
+                break;
+            case "--gpu-passthrough" when i + 1 < vmArgs.Length:
+                gpuBdf = vmArgs[++i];
+                break;
+            case "--dry-run":
+                dryRun = true;
+                break;
+        }
+    }
+
+    var outDir = Path.Combine(repoRoot, "artifacts", "release");
+    var isoPath = Path.Combine(outDir, "intochat-os-x86_64.iso");
+    if (!File.Exists(isoPath))
+    {
+        _ = SovereignOsImagePackager.PackageDeterministicOsRelease(repoRoot, outDir, "x86_64", "1.0.0");
+    }
+
+    var spec = new QemuVmSpec(
+        OsImagePath: isoPath,
+        InternalNvmeQcow2Path: null,
+        OvmfCodePath: "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd",
+        EnrolledOvmfVarsPath: Path.Combine(outDir, "OVMF_VARS.enrolled.fd"),
+        SwtpmStateDirectory: Path.Combine(outDir, "swtpm"),
+        Headless: dryRun,
+        BootMode: mode,
+        VfioGpuPassthroughBdf: gpuBdf);
+
+    var qemuArgs = QemuMotherboardRunner.BuildQemuArguments(spec, Path.Combine(spec.SwtpmStateDirectory, "swtpm.sock"));
+    Console.WriteLine($"qemu-system-x86_64 {string.Join(' ', qemuArgs)}");
+    return 0;
 }

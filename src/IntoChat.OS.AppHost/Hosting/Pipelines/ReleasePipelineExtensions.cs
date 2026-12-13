@@ -23,6 +23,7 @@ public static class ReleasePipelineExtensions
     public const string PackageMobileStepName = "package-mobile";
     public const string PackageReleaseStepName = "package-release";
     public const string PackageDryRunStepName = "package-dry-run";
+    public const string PackageOsStepName = SovereignOsImagePackager.PackageOsStepName;
 
     public static IDistributedApplicationBuilder AddReleasePackagingPipeline(this IDistributedApplicationBuilder builder)
     {
@@ -97,6 +98,25 @@ public static class ReleasePipelineExtensions
 
             await task.SucceedAsync(
                 $"Packaged {options.Platform.ToToken()} v{options.Stamp.Version} into {options.ResolveOutputDir()}.",
+                context.CancellationToken);
+        });
+
+        builder.Pipeline.AddStep(PackageOsStepName, async context =>
+        {
+            var options = BindOptions(builder);
+            var arch = options.Platform == ClientPlatform.SovereignArm64 ? "arm64" : "x86_64";
+            await using var task = await context.ReportingStep.CreateTaskAsync(
+                $"Packaging Sovereign OS 3-Mode GPT .img.zst + Hybrid .iso ({arch} v{options.Stamp.Version})",
+                context.CancellationToken);
+
+            var artifacts = SovereignOsImagePackager.PackageDeterministicOsRelease(
+                options.RepoRoot,
+                options.ResolveOutputDir(),
+                architecture: arch,
+                version: options.Stamp.Version);
+
+            await task.SucceedAsync(
+                $"Emitted {Path.GetFileName(artifacts.DiskImageZstPath)}, {Path.GetFileName(artifacts.HybridIsoPath)}, and signed dm-verity manifest ({artifacts.Manifest.DmVerityRootHash[..12]}…).",
                 context.CancellationToken);
         });
 
