@@ -362,7 +362,7 @@ internal sealed class AgentTurnEngineNeuron(
                     Summary: windowSummary,
                     Input: inputMessage,
                     Instructions: instructions,
-                    Contracts: contracts,
+                    Contracts: isSharedRoom ? [] : contracts,
                     Contexts: contexts,
                     Model: resolvedModel,
                     Options: null,
