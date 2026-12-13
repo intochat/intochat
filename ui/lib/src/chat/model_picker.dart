@@ -9,8 +9,7 @@ import '../theme/mix/ui_theme.dart';
 import '../theme/tokens/ui_tokens.dart';
 import '../theme/icons/brand_visuals.dart';
 import '../wire/wire.dart';
-export '../wire/wire.dart'
-    show isApiKeyModelNote, resolveKeyedProviderId;
+export '../wire/wire.dart' show isApiKeyModelNote, resolveKeyedProviderId;
 
 enum _AbilityFilter {
   all('All', null),

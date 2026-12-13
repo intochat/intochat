@@ -17,6 +17,7 @@ import '../guest/guest_status_pill.dart';
 import '../windowing/desktop_window_controller.dart';
 import 'empty_home.dart';
 import '../bar/os_bar.dart';
+import '../security/sovereign_lock_overlay.dart';
 import 'presence_layer.dart';
 import '../windowing/window_frame.dart';
 
@@ -42,6 +43,7 @@ class LiveDesktopShell extends StatefulWidget {
     this.onSaveBrain,
     this.activationRouter,
     this.windowController,
+    this.sovereignHardware,
   });
 
   final BarLayout barLayout;
@@ -74,6 +76,9 @@ class LiveDesktopShell extends StatefulWidget {
 
   /// Optional externally managed [DesktopWindowController].
   final DesktopWindowController? windowController;
+
+  /// Optional Sovereign hardware & lock-screen controller (defaults to [SovereignHardwareController.instance]).
+  final SovereignHardwareController? sovereignHardware;
 
   @override
   State<LiveDesktopShell> createState() => _LiveDesktopShellState();
@@ -130,6 +135,8 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   BrainSessionController get _session => BrainSessionScope.readOf(context)!;
   DesktopWindowController get _windows => _windowController!;
   ShellActivationRouter get _router => widget.activationRouter ?? _localRouter!;
+  SovereignHardwareController get _hardware =>
+      widget.sovereignHardware ?? SovereignHardwareController.instance;
 
   DesktopGuestChromeConfig _guestChromeFor(String brainId) =>
       DesktopGuestChromeConfig(
@@ -153,6 +160,18 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
+    _hardware.addListener(_onHardwareChanged);
+    unawaited(_hardware.initializeIfSovereign());
+  }
+
+  void _onHardwareChanged() {
+    if (!mounted) return;
+    if (_hardware.isLocked) {
+      _popover = DesktopPopoverKind.none;
+      _allAppsOpen = false;
+      _switcherOpen = false;
+    }
+    setState(() {});
   }
 
   @override
@@ -200,6 +219,11 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
       }
       _windowController!.addListener(_onWindowControllerChanged);
       _windowController!.attachSession(session);
+    }
+    if (oldWidget.sovereignHardware != widget.sovereignHardware) {
+      (oldWidget.sovereignHardware ?? SovereignHardwareController.instance)
+          .removeListener(_onHardwareChanged);
+      _hardware.addListener(_onHardwareChanged);
     }
     if (oldWidget.activationRouter != widget.activationRouter) {
       _syncRouterAttachment(session);
@@ -261,6 +285,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
+    _hardware.removeListener(_onHardwareChanged);
     if (_attachedRouter != null && _desktopDelegate != null) {
       _attachedRouter!.detachDesktop(_desktopDelegate!);
     }
@@ -330,7 +355,21 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
 
   bool _onHardwareKey(KeyEvent e) {
     if (!mounted) return false;
+    // CRITICAL SECURITY GATE (#939): While SovereignLockOverlay is locked,
+    // block all desktop window/palette/switcher keyboard shortcuts completely!
+    if (_hardware.isLocked) return false;
+    _hardware.recordUserActivity();
     final kb = HardwareKeyboard.instance;
+
+    if (e is KeyDownEvent &&
+        kb.isMetaPressed &&
+        (e.physicalKey == PhysicalKeyboardKey.keyL ||
+            e.logicalKey == LogicalKeyboardKey.keyL)) {
+      if (_hardware.isAvailable) {
+        unawaited(_hardware.lockSession());
+        return true;
+      }
+    }
 
     if (e is KeyUpEvent &&
         (e.physicalKey == PhysicalKeyboardKey.altLeft ||
@@ -578,351 +617,378 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
         ),
     };
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = constraints.biggest;
-        final isCompact = size.width < kDesktopCompactBreakpoint;
-        final isMedium =
-            size.width >= kDesktopCompactBreakpoint &&
-            size.width < kDesktopExpandedBreakpoint;
-        final focusMode =
-            size.width < kDesktopExpandedBreakpoint || size.height < 640;
-        final isSplitTop = widget.barLayout == BarLayout.splitTop;
-        final hasFloatingSplitDock =
-            isSplitTop &&
-            launcherApps.any((spec) => openAppIds.contains(spec.id));
-        final topInset = isSplitTop ? kOsBarHeight : 0.0;
-        final bottomReserve = isSplitTop
-            ? (hasFloatingSplitDock ? kOsBarHeight + 8.0 : 0.0)
-            : (kOsBarHeight + 8.0);
-        final rawDeskHeight = size.height - topInset - bottomReserve;
-        final desk = Size(
-          size.width,
-          rawDeskHeight < 320.0 ? 320.0 : rawDeskHeight,
-        );
-        _scheduleDeskSizeSync(desk);
-        final guestChrome = _guestChromeFor(session.brainId);
+    // CRITICAL UI SECURITY INVARIANT (#939): When locked, do NOT keep WindowFrame
+    // widgets mounted underneath an overlay—completely omit the workspace tree so
+    // zero window nodes, buttons, or Semantics labels exist until hardware unlock!
+    if (_hardware.isLocked) {
+      return SovereignLockOverlay(
+        controller: _hardware,
+        brainLabel: session.brainId,
+      );
+    }
 
-        if (isCompact || isMedium) {
-          return DesktopAdaptiveShell(
-            mode: isCompact
-                ? DesktopAdaptiveLayoutMode.compact
-                : DesktopAdaptiveLayoutMode.medium,
-            barLayout: widget.barLayout,
-            desktopTone: widget.desktopTone,
-            mruWindows: mruWindows,
-            visibleWindows: visibleWindows,
-            topWindow: topWindow,
-            dockApps: dockApps,
-            launcherApps: launcherApps,
-            showDesktopOnly: wc.showDesktopOnly,
-            allAppsOpen: _allAppsOpen,
-            presenceState: session.presenceState,
-            profileMenu: widget.profileMenu,
-            presenceLayer: !isCompact && session.smart
-                ? _buildPresenceLayer(session)
-                : null,
-            buildWindowViewHost: (window) =>
-                _buildWindowViewHost(window, keyPrefix: 'adaptive-viewport'),
-            onLaunchApp: _launchOrFocusApp,
-            place: _compactPlace,
-            onSelectPlace: (place) => setState(() => _compactPlace = place),
-            onToggleShowDesktop: wc.toggleShowDesktop,
-            onFocusWindow: wc.focusWindowById,
-            onCloseWindow: wc.closeWindow,
-            onAutoArrange: () => wc.autoArrange(desk),
-            onTogglePalette: widget.onTogglePalette,
-            onSetAllAppsOpen: (open) => setState(() => _allAppsOpen = open),
-            onClearOverlays: _clearTransientOverlays,
-            guestChrome: guestChrome,
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _hardware.recordUserActivity(),
+      onPointerMove: (_) => _hardware.recordUserActivity(),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = constraints.biggest;
+          final isCompact = size.width < kDesktopCompactBreakpoint;
+          final isMedium =
+              size.width >= kDesktopCompactBreakpoint &&
+              size.width < kDesktopExpandedBreakpoint;
+          final focusMode =
+              size.width < kDesktopExpandedBreakpoint || size.height < 640;
+          final isSplitTop = widget.barLayout == BarLayout.splitTop;
+          final hasFloatingSplitDock =
+              isSplitTop &&
+              launcherApps.any((spec) => openAppIds.contains(spec.id));
+          final topInset = isSplitTop ? kOsBarHeight : 0.0;
+          final bottomReserve = isSplitTop
+              ? (hasFloatingSplitDock ? kOsBarHeight + 8.0 : 0.0)
+              : (kOsBarHeight + 8.0);
+          final rawDeskHeight = size.height - topInset - bottomReserve;
+          final desk = Size(
+            size.width,
+            rawDeskHeight < 320.0 ? 320.0 : rawDeskHeight,
           );
-        }
+          _scheduleDeskSizeSync(desk);
+          final guestChrome = _guestChromeFor(session.brainId);
 
-        return DecoratedBox(
-          decoration: BoxDecoration(color: c.desktopTone(widget.desktopTone)),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              if (c.isGlass) _buildAmbientGlows(c),
+          if (isCompact || isMedium) {
+            return DesktopAdaptiveShell(
+              mode: isCompact
+                  ? DesktopAdaptiveLayoutMode.compact
+                  : DesktopAdaptiveLayoutMode.medium,
+              barLayout: widget.barLayout,
+              desktopTone: widget.desktopTone,
+              mruWindows: mruWindows,
+              visibleWindows: visibleWindows,
+              topWindow: topWindow,
+              dockApps: dockApps,
+              launcherApps: launcherApps,
+              showDesktopOnly: wc.showDesktopOnly,
+              allAppsOpen: _allAppsOpen,
+              presenceState: session.presenceState,
+              profileMenu: widget.profileMenu,
+              presenceLayer: !isCompact && session.smart
+                  ? _buildPresenceLayer(session)
+                  : null,
+              buildWindowViewHost: (window) =>
+                  _buildWindowViewHost(window, keyPrefix: 'adaptive-viewport'),
+              onLaunchApp: _launchOrFocusApp,
+              place: _compactPlace,
+              onSelectPlace: (place) => setState(() => _compactPlace = place),
+              onToggleShowDesktop: wc.toggleShowDesktop,
+              onFocusWindow: wc.focusWindowById,
+              onCloseWindow: wc.closeWindow,
+              onAutoArrange: () => wc.autoArrange(desk),
+              onTogglePalette: widget.onTogglePalette,
+              onSetAllAppsOpen: (open) => setState(() => _allAppsOpen = open),
+              onClearOverlays: _clearTransientOverlays,
+              guestChrome: guestChrome,
+              sovereignHardware: _hardware,
+            );
+          }
 
-              // The OS home: wallpaper, dock and open windows. One line to Ino.
-              Positioned(
-                left: 0,
-                top: topInset,
-                width: desk.width,
-                height: desk.height,
-                child: EmptyHome(
-                  onAsk: (_) => _launchOrFocusApp('ino'),
-                  onOpenApps: () => setState(() {
-                    _popover = DesktopPopoverKind.none;
-                    _allAppsOpen = true;
-                  }),
-                ),
-              ),
+          return DecoratedBox(
+            decoration: BoxDecoration(color: c.desktopTone(widget.desktopTone)),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (c.isGlass) _buildAmbientGlows(c),
 
-              // Floating, Draggable, Resizable Acrylic Windows
-              Positioned(
-                left: 0,
-                top: topInset,
-                width: desk.width,
-                height: desk.height,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    for (final spec in visibleWindows)
-                      if (wc.stateFor(spec.id) case final winState?)
-                        WindowFrame(
-                          key: ValueKey('window:${spec.id}'),
-                          window: winState,
-                          focused: spec == topWindow,
-                          forceZoom: focusMode,
-                          desk: desk,
-                          actions: windowActionsById[spec.id],
-                          tabs: _buildWindowTabs(spec),
-                          child: _buildWindowViewHost(
-                            spec,
-                            keyPrefix: 'viewport',
-                          ),
-                        ),
-                  ],
-                ),
-              ),
-
-              // Ino Presence Layer (positioned over desktop area)
-              if (session.smart)
+                // The OS home: wallpaper, dock and open windows. One line to Ino.
                 Positioned(
                   left: 0,
                   top: topInset,
                   width: desk.width,
                   height: desk.height,
-                  child: _buildPresenceLayer(session),
-                ),
-
-              // Adaptive Glass OS Bar & Dock
-              Positioned(
-                left: 0,
-                right: 0,
-                top: isSplitTop ? 0 : null,
-                bottom: isSplitTop
-                    ? null
-                    : (widget.barLayout == BarLayout.classicBottom ? 0 : 6),
-                height: kOsBarHeight,
-                child: OsBar(
-                  barLayout: widget.barLayout,
-                  apps: launcherApps,
-                  openAppIds: openAppIds,
-                  focusedAppId: topWindow?.appId,
-                  paletteOpen: widget.paletteOpen,
-                  allAppsOpen: _allAppsOpen,
-                  showingDesktop: wc.showDesktopOnly || visibleWindows.isEmpty,
-                  notifications: session.unreadNotifications,
-                  presence: session.smart ? session.presenceState : null,
-                  computeSummary: session.computeSummary,
-                  showBarNotifications: widget.showBarNotifications,
-                  showBarCompute: widget.showBarCompute,
-                  showBarClock: widget.showBarClock,
-                  showDock: !isSplitTop,
-                  profileMenu: widget.profileMenu,
-                  statusChip: guestChrome.showPill
-                      ? GuestStatusPill(
-                          remaining: guestChrome.remaining,
-                          onSaveBrain: guestChrome.onSaveBrain,
-                        )
-                      : null,
-                  onTogglePalette: () {
-                    setState(() {
+                  child: EmptyHome(
+                    onAsk: (_) => _launchOrFocusApp('ino'),
+                    onOpenApps: () => setState(() {
                       _popover = DesktopPopoverKind.none;
-                      _allAppsOpen = false;
-                    });
-                    widget.onTogglePalette();
-                  },
-                  onToggleAllApps: () {
-                    setState(() {
-                      _popover = DesktopPopoverKind.none;
-                      _allAppsOpen = !_allAppsOpen;
-                    });
-                  },
-                  onToggleShowDesktop: () {
-                    setState(() {
-                      _popover = DesktopPopoverKind.none;
-                      _allAppsOpen = false;
-                    });
-                    wc.toggleShowDesktop();
-                  },
-                  onLaunchApp: (appId) {
-                    setState(() {
-                      _popover = DesktopPopoverKind.none;
-                      _allAppsOpen = false;
-                    });
-                    _launchOrFocusApp(appId);
-                  },
-                  onSecondaryTapApp: (appId, globalPos) => _togglePopover(
-                    DesktopPopoverKind.dockMenu,
-                    anchorX: globalPos.dx,
-                    appId: appId,
+                      _allAppsOpen = true;
+                    }),
                   ),
-                  onHoverTooltip: (label, anchorX) {
-                    if (_barTooltipLabel != label ||
-                        _barTooltipAnchorX != anchorX) {
-                      setState(() {
-                        _barTooltipLabel = label;
-                        _barTooltipAnchorX = anchorX;
-                      });
-                    }
-                  },
-                  onOpenCompute: () =>
-                      _togglePopover(DesktopPopoverKind.tokens),
-                  onOpenNotifications: () =>
-                      _togglePopover(DesktopPopoverKind.notifications),
-                  onOpenClock: () => _togglePopover(DesktopPopoverKind.clock),
                 ),
-              ),
 
-              if (hasFloatingSplitDock)
+                // Floating, Draggable, Resizable Acrylic Windows
+                Positioned(
+                  left: 0,
+                  top: topInset,
+                  width: desk.width,
+                  height: desk.height,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      for (final spec in visibleWindows)
+                        if (wc.stateFor(spec.id) case final winState?)
+                          WindowFrame(
+                            key: ValueKey('window:${spec.id}'),
+                            window: winState,
+                            focused: spec == topWindow,
+                            forceZoom: focusMode,
+                            desk: desk,
+                            actions: windowActionsById[spec.id],
+                            tabs: _buildWindowTabs(spec),
+                            child: _buildWindowViewHost(
+                              spec,
+                              keyPrefix: 'viewport',
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+
+                // Ino Presence Layer (positioned over desktop area)
+                if (session.smart)
+                  Positioned(
+                    left: 0,
+                    top: topInset,
+                    width: desk.width,
+                    height: desk.height,
+                    child: _buildPresenceLayer(session),
+                  ),
+
+                // Adaptive Glass OS Bar & Dock
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 6,
+                  top: isSplitTop ? 0 : null,
+                  bottom: isSplitTop
+                      ? null
+                      : (widget.barLayout == BarLayout.classicBottom ? 0 : 6),
                   height: kOsBarHeight,
-                  child: Center(
-                    child: OsFloatingDock(
-                      apps: launcherApps,
-                      openAppIds: openAppIds,
-                      focusedAppId: topWindow?.appId,
-                      onLaunchApp: (appId) {
+                  child: OsBar(
+                    barLayout: widget.barLayout,
+                    apps: launcherApps,
+                    openAppIds: openAppIds,
+                    focusedAppId: topWindow?.appId,
+                    paletteOpen: widget.paletteOpen,
+                    allAppsOpen: _allAppsOpen,
+                    showingDesktop:
+                        wc.showDesktopOnly || visibleWindows.isEmpty,
+                    notifications: session.unreadNotifications,
+                    presence: session.smart ? session.presenceState : null,
+                    computeSummary: session.computeSummary,
+                    showBarNotifications: widget.showBarNotifications,
+                    showBarCompute: widget.showBarCompute,
+                    showBarClock: widget.showBarClock,
+                    showDock: !isSplitTop,
+                    profileMenu: widget.profileMenu,
+                    statusChip: guestChrome.showPill
+                        ? GuestStatusPill(
+                            remaining: guestChrome.remaining,
+                            onSaveBrain: guestChrome.onSaveBrain,
+                          )
+                        : null,
+                    onTogglePalette: () {
+                      setState(() {
+                        _popover = DesktopPopoverKind.none;
+                        _allAppsOpen = false;
+                      });
+                      widget.onTogglePalette();
+                    },
+                    onToggleAllApps: () {
+                      setState(() {
+                        _popover = DesktopPopoverKind.none;
+                        _allAppsOpen = !_allAppsOpen;
+                      });
+                    },
+                    onToggleShowDesktop: () {
+                      setState(() {
+                        _popover = DesktopPopoverKind.none;
+                        _allAppsOpen = false;
+                      });
+                      wc.toggleShowDesktop();
+                    },
+                    onLaunchApp: (appId) {
+                      setState(() {
+                        _popover = DesktopPopoverKind.none;
+                        _allAppsOpen = false;
+                      });
+                      _launchOrFocusApp(appId);
+                    },
+                    onSecondaryTapApp: (appId, globalPos) => _togglePopover(
+                      DesktopPopoverKind.dockMenu,
+                      anchorX: globalPos.dx,
+                      appId: appId,
+                    ),
+                    onHoverTooltip: (label, anchorX) {
+                      if (_barTooltipLabel != label ||
+                          _barTooltipAnchorX != anchorX) {
                         setState(() {
-                          _popover = DesktopPopoverKind.none;
-                          _allAppsOpen = false;
+                          _barTooltipLabel = label;
+                          _barTooltipAnchorX = anchorX;
                         });
-                        _launchOrFocusApp(appId);
-                      },
-                      onSecondaryTapApp: (appId, globalPos) => _togglePopover(
-                        DesktopPopoverKind.dockMenu,
-                        anchorX: globalPos.dx,
-                        appId: appId,
-                      ),
-                      onHoverTooltip: (label, anchorX) {
-                        if (_barTooltipLabel != label ||
-                            _barTooltipAnchorX != anchorX) {
+                      }
+                    },
+                    onOpenCompute: () =>
+                        _togglePopover(DesktopPopoverKind.tokens),
+                    onOpenNotifications: () =>
+                        _togglePopover(DesktopPopoverKind.notifications),
+                    onOpenClock: () => _togglePopover(DesktopPopoverKind.clock),
+                    sovereignHardware: _hardware,
+                    sovereignHardwareOpen:
+                        _popover == DesktopPopoverKind.sovereignHardware,
+                    onOpenSovereignHardware: () =>
+                        _togglePopover(DesktopPopoverKind.sovereignHardware),
+                  ),
+                ),
+
+                if (hasFloatingSplitDock)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 6,
+                    height: kOsBarHeight,
+                    child: Center(
+                      child: OsFloatingDock(
+                        apps: launcherApps,
+                        openAppIds: openAppIds,
+                        focusedAppId: topWindow?.appId,
+                        onLaunchApp: (appId) {
                           setState(() {
-                            _barTooltipLabel = label;
-                            _barTooltipAnchorX = anchorX;
+                            _popover = DesktopPopoverKind.none;
+                            _allAppsOpen = false;
                           });
-                        }
-                      },
+                          _launchOrFocusApp(appId);
+                        },
+                        onSecondaryTapApp: (appId, globalPos) => _togglePopover(
+                          DesktopPopoverKind.dockMenu,
+                          anchorX: globalPos.dx,
+                          appId: appId,
+                        ),
+                        onHoverTooltip: (label, anchorX) {
+                          if (_barTooltipLabel != label ||
+                              _barTooltipAnchorX != anchorX) {
+                            setState(() {
+                              _barTooltipLabel = label;
+                              _barTooltipAnchorX = anchorX;
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+
+                // Hover Tooltip Above OsBar
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: BarTooltip(
+                      screen: size,
+                      barLayout: widget.barLayout,
+                      label: _popover == DesktopPopoverKind.none
+                          ? _barTooltipLabel
+                          : null,
+                      anchorX: _barTooltipAnchorX,
                     ),
                   ),
                 ),
 
-              // Hover Tooltip Above OsBar
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: BarTooltip(
-                    screen: size,
-                    barLayout: widget.barLayout,
-                    label: _popover == DesktopPopoverKind.none
-                        ? _barTooltipLabel
+                // Unified Desktop Chrome Overlays (Popovers, Alt+` Switcher,
+                // All Apps, Live Theme Studio, and Day-0 Guest Chrome)
+                Positioned.fill(
+                  child: DesktopChromeOverlayHost(
+                    popover: _popover == DesktopPopoverKind.none
+                        ? null
+                        : DesktopPopoverOverlayConfig(
+                            kind: _popover,
+                            screen: size,
+                            barLayout: widget.barLayout,
+                            anchorX: _popoverAnchorX,
+                            dockAppId: _dockMenuAppId,
+                            dockAppTitle: _dockMenuAppId == null
+                                ? null
+                                : session.titleForAppId(_dockMenuAppId!),
+                            computeSummary: session.computeSummary,
+                            computeLoading: session.computeLoading,
+                            sovereignHardware: _hardware,
+                            backdropTop:
+                                isSplitTop &&
+                                    _popover != DesktopPopoverKind.dockMenu
+                                ? kOsBarHeight
+                                : 0,
+                            backdropBottom:
+                                isSplitTop &&
+                                    _popover != DesktopPopoverKind.dockMenu
+                                ? 0
+                                : kOsBarHeight,
+                            notificationsCount: session.unreadNotifications,
+                            notifications: session.notifications,
+                            notificationsLoaded: session.notificationsLoaded,
+                            notificationsLoading: session.notificationsLoading,
+                            pinnedAppIds: pinnedAppIds,
+                            windows: wc.windowSummaries(pinnedAppIds),
+                            onClose: () => setState(
+                              () => _popover = DesktopPopoverKind.none,
+                            ),
+                            onOpenSettings: () {
+                              final targetApp = _dockMenuAppId;
+                              setState(
+                                () => _popover = DesktopPopoverKind.none,
+                              );
+                              if (targetApp != null && targetApp.isNotEmpty) {
+                                _openAppGraph(targetApp);
+                              } else {
+                                _launchOrFocusApp('settings');
+                              }
+                            },
+                            onOpenComputeSettings: () {
+                              if (widget.onOpenCompute != null) {
+                                widget.onOpenCompute!();
+                              } else {
+                                _launchOrFocusApp(
+                                  'settings',
+                                  settingsSection: 'billing',
+                                );
+                              }
+                            },
+                            onMarkNotificationRead:
+                                session.markNotificationRead,
+                            onMarkAllNotificationsRead:
+                                session.markAllNotificationsRead,
+                            onClearNotifications: session.clearNotifications,
+                            onFocusWindow: wc.focusWindowById,
+                            onNewWindowForApp: _launchOrFocusApp,
+                            onTogglePinApp: (appId) =>
+                                wc.togglePinApp(appId, pinnedAppIds),
+                            onQuitApp: (appId) =>
+                                unawaited(session.closeApp(appId)),
+                          ),
+                    windowSwitcher: _switcherOpen && orderedWindows.isNotEmpty
+                        ? DesktopWindowSwitcherConfig(
+                            windows: wc.windowSummaries(pinnedAppIds),
+                            selectedIndex: _switcherIndex,
+                            onSelectWindow: (summary) {
+                              setState(() => _switcherOpen = false);
+                              wc.focusWindowById(summary.windowId);
+                            },
+                            onCancel: () =>
+                                setState(() => _switcherOpen = false),
+                          )
                         : null,
-                    anchorX: _barTooltipAnchorX,
+                    allAppsOpen: _allAppsOpen,
+                    launcherApps: launcherApps,
+                    onCloseAllApps: () => setState(() => _allAppsOpen = false),
+                    onLaunchApp: (appId) {
+                      setState(() => _allAppsOpen = false);
+                      _launchOrFocusApp(appId);
+                    },
+                    onLaunchCreativeStudio: (studioId) {
+                      setState(() => _allAppsOpen = false);
+                      _launchOrFocusApp('creative-studio', openInput: studioId);
+                    },
+                    // The expanded desktop docks the guest chip into the OS bar.
                   ),
                 ),
-              ),
-
-              // Unified Desktop Chrome Overlays (Popovers, Alt+` Switcher,
-              // All Apps, Live Theme Studio, and Day-0 Guest Chrome)
-              Positioned.fill(
-                child: DesktopChromeOverlayHost(
-                  popover: _popover == DesktopPopoverKind.none
-                      ? null
-                      : DesktopPopoverOverlayConfig(
-                          kind: _popover,
-                          screen: size,
-                          barLayout: widget.barLayout,
-                          anchorX: _popoverAnchorX,
-                          dockAppId: _dockMenuAppId,
-                          dockAppTitle: _dockMenuAppId == null
-                              ? null
-                              : session.titleForAppId(_dockMenuAppId!),
-                          computeSummary: session.computeSummary,
-                          computeLoading: session.computeLoading,
-                          backdropTop:
-                              isSplitTop &&
-                                  _popover != DesktopPopoverKind.dockMenu
-                              ? kOsBarHeight
-                              : 0,
-                          backdropBottom:
-                              isSplitTop &&
-                                  _popover != DesktopPopoverKind.dockMenu
-                              ? 0
-                              : kOsBarHeight,
-                          notificationsCount: session.unreadNotifications,
-                          notifications: session.notifications,
-                          notificationsLoaded: session.notificationsLoaded,
-                          notificationsLoading: session.notificationsLoading,
-                          pinnedAppIds: pinnedAppIds,
-                          windows: wc.windowSummaries(pinnedAppIds),
-                          onClose: () => setState(
-                            () => _popover = DesktopPopoverKind.none,
-                          ),
-                          onOpenSettings: () {
-                            final targetApp = _dockMenuAppId;
-                            setState(() => _popover = DesktopPopoverKind.none);
-                            if (targetApp != null && targetApp.isNotEmpty) {
-                              _openAppGraph(targetApp);
-                            } else {
-                              _launchOrFocusApp('settings');
-                            }
-                          },
-                          onOpenComputeSettings: () {
-                            if (widget.onOpenCompute != null) {
-                              widget.onOpenCompute!();
-                            } else {
-                              _launchOrFocusApp(
-                                'settings',
-                                settingsSection: 'billing',
-                              );
-                            }
-                          },
-                          onMarkNotificationRead: session.markNotificationRead,
-                          onMarkAllNotificationsRead:
-                              session.markAllNotificationsRead,
-                          onClearNotifications: session.clearNotifications,
-                          onFocusWindow: wc.focusWindowById,
-                          onNewWindowForApp: _launchOrFocusApp,
-                          onTogglePinApp: (appId) =>
-                              wc.togglePinApp(appId, pinnedAppIds),
-                          onQuitApp: (appId) =>
-                              unawaited(session.closeApp(appId)),
-                        ),
-                  windowSwitcher: _switcherOpen && orderedWindows.isNotEmpty
-                      ? DesktopWindowSwitcherConfig(
-                          windows: wc.windowSummaries(pinnedAppIds),
-                          selectedIndex: _switcherIndex,
-                          onSelectWindow: (summary) {
-                            setState(() => _switcherOpen = false);
-                            wc.focusWindowById(summary.windowId);
-                          },
-                          onCancel: () => setState(() => _switcherOpen = false),
-                        )
-                      : null,
-                  allAppsOpen: _allAppsOpen,
-                  launcherApps: launcherApps,
-                  onCloseAllApps: () => setState(() => _allAppsOpen = false),
-                  onLaunchApp: (appId) {
-                    setState(() => _allAppsOpen = false);
-                    _launchOrFocusApp(appId);
-                  },
-                  onLaunchCreativeStudio: (studioId) {
-                    setState(() => _allAppsOpen = false);
-                    _launchOrFocusApp('creative-studio', openInput: studioId);
-                  },
-                  // The expanded desktop docks the guest chip into the OS bar.
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

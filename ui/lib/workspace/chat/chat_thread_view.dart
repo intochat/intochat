@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -353,7 +352,8 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     if (uploader == null || _uploadingAttachment) return;
     setState(() => _uploadingAttachment = true);
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final result = await OsFilePicker.pickFiles(
+        context,
         withData: true,
         allowMultiple: true,
       );

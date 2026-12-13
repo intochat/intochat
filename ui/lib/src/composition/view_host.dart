@@ -819,7 +819,10 @@ class _ViewHostState extends State<ViewHost> {
       onDisconnect: isLocalWasmStudio
           ? null
           : (sessionId) => action(
-              WebBrowserDisconnectAction(name: widget.name, sessionId: sessionId),
+              WebBrowserDisconnectAction(
+                name: widget.name,
+                sessionId: sessionId,
+              ),
             ),
       onUnavailable: isLocalWasmStudio
           ? null

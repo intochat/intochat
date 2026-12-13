@@ -145,4 +145,3 @@ class _UiMixCheckboxState extends State<UiMixCheckbox> {
     );
   }
 }
-

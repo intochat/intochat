@@ -578,4 +578,3 @@ class _FileHunksPane extends StatelessWidget {
     );
   }
 }
-

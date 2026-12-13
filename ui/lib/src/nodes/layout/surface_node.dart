@@ -481,4 +481,3 @@ class _CodeSurfaceViewState extends State<_CodeSurfaceView> {
     );
   }
 }
-

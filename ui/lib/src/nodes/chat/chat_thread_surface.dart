@@ -9,7 +9,6 @@ import '../../design/stage/prompt_dock.dart';
 import '../../design/stage/voice_huddle_strip.dart';
 import '../node_context.dart';
 
-
 /// What a chat thread neuron draws: the messages (a failed reply with its
 /// reason and a retry), composer, stop and retry from the neuron's view; the
 /// placeholder, model, status, empty text and error from the child's props.

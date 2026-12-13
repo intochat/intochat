@@ -14,6 +14,14 @@ import 'package:grpc/grpc_connection_interface.dart';
 ///   `HTTP_1_1_REQUIRED` while Kestrel's gRPC-Web middleware handles both unary
 ///   and server-streaming RPCs over HTTP/1.1.
 ClientChannelBase createNeuronChannel(Uri baseUri) {
+  if (baseUri.scheme == 'unix') {
+    final socketPath = Uri.decodeComponent(baseUri.path);
+    return ClientChannel(
+      InternetAddress(socketPath, type: InternetAddressType.unix),
+      port: 0,
+      options: const ChannelOptions(credentials: ChannelCredentials.insecure()),
+    );
+  }
   if (baseUri.scheme == 'https') {
     return ClientChannel(
       baseUri.host,

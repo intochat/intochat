@@ -64,13 +64,7 @@ final class UiInlineSave extends StatelessWidget {
       String text,
       bool spin,
     ) = switch (effectiveState) {
-      IcInlineSaveState.dirty => (
-        c.accent,
-        c.onAccent,
-        null,
-        saveLabel,
-        false,
-      ),
+      IcInlineSaveState.dirty => (c.accent, c.onAccent, null, saveLabel, false),
       IcInlineSaveState.saving => (
         c.workingBg,
         c.working,
@@ -92,13 +86,7 @@ final class UiInlineSave extends StatelessWidget {
         'Fix',
         false,
       ),
-      IcInlineSaveState.idle => (
-        c.recessed,
-        c.muted,
-        null,
-        saveLabel,
-        false,
-      ),
+      IcInlineSaveState.idle => (c.recessed, c.muted, null, saveLabel, false),
     };
 
     final trailingPill = Padding(
@@ -207,4 +195,3 @@ class _InlineSaveSpinnerState extends State<_InlineSaveSpinner>
     return RotationTransition(turns: _a, child: icon);
   }
 }
-

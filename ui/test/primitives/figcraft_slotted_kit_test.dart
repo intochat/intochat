@@ -169,28 +169,29 @@ void main() {
     },
   );
 
-  testWidgets('UiMixToggle locked policy state renders lock icon and blocks tap', (
-    tester,
-  ) async {
-    var changed = false;
-    await pumpKit(
-      tester,
-      SizedBox(
-        width: 360,
-        child: UiMixToggle(
-          label: 'Audit logging',
-          value: true,
-          locked: true,
-          lockedReason: 'Enforced by organization policy',
-          onChanged: (_) => changed = true,
+  testWidgets(
+    'UiMixToggle locked policy state renders lock icon and blocks tap',
+    (tester) async {
+      var changed = false;
+      await pumpKit(
+        tester,
+        SizedBox(
+          width: 360,
+          child: UiMixToggle(
+            label: 'Audit logging',
+            value: true,
+            locked: true,
+            lockedReason: 'Enforced by organization policy',
+            onChanged: (_) => changed = true,
+          ),
         ),
-      ),
-    );
+      );
 
-    expect(find.byIcon(LucideIcons.lock), findsOneWidget);
-    expect(find.byTooltip('Enforced by organization policy'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('ui_toggle_track')));
-    await tester.pump();
-    expect(changed, isFalse);
-  });
+      expect(find.byIcon(LucideIcons.lock), findsOneWidget);
+      expect(find.byTooltip('Enforced by organization policy'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('ui_toggle_track')));
+      await tester.pump();
+      expect(changed, isFalse);
+    },
+  );
 }

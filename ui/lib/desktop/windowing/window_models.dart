@@ -146,7 +146,6 @@ class DesktopTabSpec {
   final VoidCallback? onTap;
 }
 
-
 const double kDesktopTitleBarHeight = 38.0;
 const double kSpatialCardHeaderHeight = 42.0;
 
@@ -257,4 +256,3 @@ class DesktopWindowActions {
     }
   }
 }
-

@@ -76,4 +76,3 @@ class ChartData {
     return '$prefix${v.round()}';
   }
 }
-

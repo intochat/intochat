@@ -481,4 +481,3 @@ class FileCard extends StatelessWidget {
     );
   }
 }
-

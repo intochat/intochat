@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:mix/mix.dart';
 
@@ -94,4 +93,3 @@ class _UiSkeletonState extends State<UiSkeleton>
     );
   }
 }
-

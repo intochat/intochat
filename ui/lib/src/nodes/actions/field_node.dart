@@ -215,4 +215,3 @@ class _FieldNodeViewState extends State<FieldNodeView> {
     );
   }
 }
-

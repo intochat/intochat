@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
+import '../../src/chat/picked_file_bytes.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -131,7 +132,7 @@ class _FilesWorkspaceWindowState extends State<FilesWorkspaceWindow> {
 
   Future<void> _handleUpload() async {
     try {
-      final picked = await FilePicker.platform.pickFiles(withData: true);
+      final picked = await OsFilePicker.pickFiles(context, withData: true);
       if (picked == null || picked.files.isEmpty) return;
       final file = picked.files.first;
       final bytes = file.bytes;

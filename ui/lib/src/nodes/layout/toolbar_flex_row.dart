@@ -134,4 +134,3 @@ class _RenderFlexSpacerToolbarRow extends RenderBox
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
 }
-

@@ -10,7 +10,6 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../actions/button_nodes.dart';
 import '../node_context.dart';
 
-
 Widget renderNavItem(NavItemNode node, NodeContext ctx) => Builder(
   builder: (context) => Semantics(
     button: true,

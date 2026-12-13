@@ -200,4 +200,3 @@ Widget renderMarkdown(MarkdownNode node, NodeContext ctx) => Builder(
     );
   },
 );
-

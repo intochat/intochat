@@ -107,5 +107,4 @@ abstract final class _WarmPaperPalettes {
 
   static const warmPaperLight = intochatLight;
   static const warmPaperDark = intochatDark;
-
 }

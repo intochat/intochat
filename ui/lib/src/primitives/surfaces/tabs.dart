@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
@@ -7,7 +6,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/mix_tokens.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
-
 
 /// Option B `naked_ui` (`NakedButton`) + `mix` Tabs control with roving
 /// `←` / `→` keyboard navigation, horizontal overflow scrolling, active tab
@@ -235,4 +233,3 @@ class _UiMixTabsState extends State<UiMixTabs> {
     );
   }
 }
-

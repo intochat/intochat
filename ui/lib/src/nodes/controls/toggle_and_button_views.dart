@@ -33,7 +33,9 @@ Widget renderButtonView(ButtonViewNode node, NodeContext ctx) {
           compact: props.compact,
           size: resolvedSize,
           loading: props.isLoading,
-          trailing: shortcutText.isNotEmpty ? UiKeyCap.flat(shortcutText) : null,
+          trailing: shortcutText.isNotEmpty
+              ? UiKeyCap.flat(shortcutText)
+              : null,
           tooltip: props.tooltip,
           preset: preset,
           enabled: enabled,
@@ -191,4 +193,3 @@ Widget renderExpanderView(ExpanderViewNode node, NodeContext ctx) {
     ),
   );
 }
-

@@ -67,4 +67,3 @@ Widget renderProgress(ProgressNode node, NodeContext ctx) => Builder(
     );
   },
 );
-

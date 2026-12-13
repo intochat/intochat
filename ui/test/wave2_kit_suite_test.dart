@@ -573,26 +573,17 @@ void main() {
 
           // Secret field: obscured by default, toggle switches obscureText on/off:
           final secretField = find.byType(EditableText).last;
-          expect(
-            tester.widget<EditableText>(secretField).obscureText,
-            isTrue,
-          );
+          expect(tester.widget<EditableText>(secretField).obscureText, isTrue);
           await tester.tap(
             find.byKey(const ValueKey('ui_kit_field_secret_toggle')),
           );
           await tester.pump();
-          expect(
-            tester.widget<EditableText>(secretField).obscureText,
-            isFalse,
-          );
+          expect(tester.widget<EditableText>(secretField).obscureText, isFalse);
           await tester.tap(
             find.byKey(const ValueKey('ui_kit_field_secret_toggle')),
           );
           await tester.pump();
-          expect(
-            tester.widget<EditableText>(secretField).obscureText,
-            isTrue,
-          );
+          expect(tester.widget<EditableText>(secretField).obscureText, isTrue);
         },
       );
 

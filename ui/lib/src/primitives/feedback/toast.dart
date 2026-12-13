@@ -201,4 +201,3 @@ final class UiMixToastBody extends StatelessWidget {
     );
   }
 }
-

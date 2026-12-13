@@ -12,7 +12,6 @@ import '../node_context.dart';
 
 part 'toolbar_flex_row.dart';
 
-
 Widget renderSpacer(SpacerNode node, NodeContext ctx) =>
     SizedBox.square(dimension: node.size.clamp(0, 512));
 
@@ -441,4 +440,3 @@ Widget renderRow(RowNode node, NodeContext ctx) {
     ),
   );
 }
-

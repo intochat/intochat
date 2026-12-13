@@ -191,4 +191,3 @@ String secretStoreFailureText(Object error) {
   if (error is StateError) return 'Secret not stored: ${error.message}';
   return 'Secret not stored: $error';
 }
-

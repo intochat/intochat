@@ -4,6 +4,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'credential_store.dart' as store;
@@ -244,6 +245,10 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
   Future<void> _followRedirect(Uri target) async {
     if (widget.openRedirectUrl != null) {
       await widget.openRedirectUrl!(target);
+      return;
+    }
+    if (IntoChatOSHostEnv.isSovereignBareMetal()) {
+      await Clipboard.setData(ClipboardData(text: target.toString()));
       return;
     }
     await launchUrl(target, webOnlyWindowName: '_self');

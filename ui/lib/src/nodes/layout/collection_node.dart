@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
@@ -134,4 +133,3 @@ class _CollectionRow extends StatelessWidget {
     );
   }
 }
-

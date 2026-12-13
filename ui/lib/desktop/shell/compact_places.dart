@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-import '../../src/generated/wire_models.dart' show DesktopWindowProjection;
+import '../bar/sovereign_control_center_popover.dart';
 
 /// The compact shell's five honest destinations. Each is a page, not a modal
 /// pretending to be a tab.
@@ -198,6 +199,7 @@ final class CompactYouPage extends StatelessWidget {
     required this.onOpenApps,
     required this.onOpenPalette,
     required this.onOpenChat,
+    this.sovereignHardware,
   });
 
   final Widget? profileMenu;
@@ -206,6 +208,7 @@ final class CompactYouPage extends StatelessWidget {
   final VoidCallback onOpenApps;
   final VoidCallback onOpenPalette;
   final VoidCallback onOpenChat;
+  final SovereignHardwareController? sovereignHardware;
 
   @override
   Widget build(BuildContext context) {
@@ -220,6 +223,30 @@ final class CompactYouPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Align(alignment: Alignment.centerLeft, child: profileMenu),
+            ),
+          if (sovereignHardware case final SovereignHardwareController hw)
+            ListenableBuilder(
+              listenable: hw,
+              builder: (context, _) {
+                if (!hw.isAvailable) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Container(
+                    key: const ValueKey('compact-you-sovereign-hardware-card'),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: c.surfaceCard,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: c.borderHairline),
+                    ),
+                    child: SovereignControlCenterPopover(
+                      controller: hw,
+                      onClose: () {},
+                      onOpenSettings: onOpenSettings,
+                    ),
+                  ),
+                );
+              },
             ),
           _Row(
             icon: LucideIcons.settings,

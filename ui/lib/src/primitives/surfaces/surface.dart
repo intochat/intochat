@@ -72,10 +72,7 @@ final class UiAcrylicSurface extends StatelessWidget {
           decoration: specularTop
               ? BoxDecoration(
                   border: Border(
-                    top: BorderSide(
-                      color: c.acrylicSpecularTop,
-                      width: 1.0,
-                    ),
+                    top: BorderSide(color: c.acrylicSpecularTop, width: 1.0),
                   ),
                 )
               : null,
@@ -245,10 +242,7 @@ final class UiMixSurface extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     stops: const [0.0, 0.06],
-                    colors: [
-                      colors.cardSpecularTop,
-                      colors.cardSpecularBottom,
-                    ],
+                    colors: [colors.cardSpecularTop, colors.cardSpecularBottom],
                   ),
                 ),
                 child: innerChild,
@@ -260,4 +254,3 @@ final class UiMixSurface extends StatelessWidget {
     return Semantics(identifier: semanticsId, child: surface);
   }
 }
-

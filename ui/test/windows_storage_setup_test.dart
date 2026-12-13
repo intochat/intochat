@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:naked_ui/naked_ui.dart';
 
 void main() {
   testWidgets(
@@ -124,7 +125,7 @@ void main() {
     expect(find.textContaining('The folder change failed.'), findsOneWidget);
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('windows_folder_path')))
+          .widget<NakedTextField>(find.byKey(const Key('windows_folder_path')))
           .controller!
           .text,
       'C:/missing',

@@ -120,7 +120,9 @@ Widget _draw(
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
     final isSelected = row.id != null && row.id == selectedId;
-    final zebra = index.isOdd ? c.surfaceSunk.withValues(alpha: 0.35) : Colors.transparent;
+    final zebra = index.isOdd
+        ? c.surfaceSunk.withValues(alpha: 0.35)
+        : Colors.transparent;
     final rowContent = ConstrainedBox(
       constraints: BoxConstraints(minHeight: tokens.rowTableHeight),
       child: Padding(

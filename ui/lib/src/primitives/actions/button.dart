@@ -205,10 +205,7 @@ final class UiMixButton extends StatelessWidget {
           if (label.isNotEmpty) SizedBox(width: gap),
         ],
         if (label.isNotEmpty) Flexible(child: labelWidget),
-        if (trailing != null) ...[
-          SizedBox(width: gap),
-          trailing!,
-        ],
+        if (trailing != null) ...[SizedBox(width: gap), trailing!],
       ],
     );
   }

@@ -58,10 +58,7 @@ Widget renderButton(ButtonNode node, NodeContext ctx) => !node.visible
               : null;
           final preset = node.variant != null
               ? parseButtonVariant(node.variant!)
-              : parseButtonStyle(
-                  rawStyle is String ? rawStyle : '',
-                  node.tone,
-                );
+              : parseButtonStyle(rawStyle is String ? rawStyle : '', node.tone);
           final resolvedSize = node.size != null
               ? mapControlSize(node.size!)
               : null;
@@ -172,7 +169,6 @@ Widget renderIconButton(IconButtonNode node, NodeContext ctx) => !node.visible
           );
         },
       );
-
 
 /// A bare intent is what a button performs; on its own it draws nothing.
 Widget renderIntent(IntentNode node, NodeContext ctx) =>

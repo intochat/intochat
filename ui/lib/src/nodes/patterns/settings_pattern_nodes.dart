@@ -145,10 +145,7 @@ Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     stops: const [0.0, 0.08],
-                    colors: [
-                      c.cardSpecularTop,
-                      c.cardSpecularBottom,
-                    ],
+                    colors: [c.cardSpecularTop, c.cardSpecularBottom],
                   ),
                 ),
                 child: Column(
@@ -254,4 +251,3 @@ Widget renderThreadRow(ThreadRowNode node, NodeContext ctx) => Builder(
     );
   },
 );
-

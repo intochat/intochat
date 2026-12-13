@@ -90,8 +90,9 @@ WireButtonStyleKind parseWireButtonStyleKind(String style, String tone) =>
       'primary' => WireButtonStyleKind.primary,
       'soft' => WireButtonStyleKind.soft,
       'ghost' => WireButtonStyleKind.ghost,
-      'danger' || 'dangersecondary' || 'danger-secondary' =>
-        WireButtonStyleKind.danger,
+      'danger' ||
+      'dangersecondary' ||
+      'danger-secondary' => WireButtonStyleKind.danger,
       'dangerprimary' || 'danger-primary' => WireButtonStyleKind.dangerPrimary,
       'link' => WireButtonStyleKind.link,
       _ when parseUiNodeTone(tone) == UiNodeTone.accent =>

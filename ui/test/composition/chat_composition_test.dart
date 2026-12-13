@@ -74,7 +74,7 @@ void main() {
   testWidgets('the composer submits its text through the view', (tester) async {
     final events = <Map<String, dynamic>>[];
     await _host(tester, _chat([]), events);
-    await tester.enterText(find.byType(TextField), 'What is new?');
+    await tester.enterText(find.byType(EditableText), 'What is new?');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(events.last, {

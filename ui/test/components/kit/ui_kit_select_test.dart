@@ -37,13 +37,13 @@ void main() {
     ],
   );
 
-  testWidgets('fills a 600-wide parent at 36 high with radius 12', (
+  testWidgets('fills a 600-wide parent at 36 high with radius 10', (
     tester,
   ) async {
     await host(tester, select(onChanged: (_) {}, value: 'a'));
     expect(tester.getSize(find.byKey(boxKey)), const Size(600, 36));
     final d = mixBox(tester, find.byKey(boxKey)).decoration as BoxDecoration;
-    expect(d.borderRadius, BorderRadius.circular(12));
+    expect(d.borderRadius, BorderRadius.circular(10));
     expect((d.border as Border).top.color, c.inputBorder);
     expect(find.text('Alpha'), findsOneWidget);
   });
@@ -67,11 +67,11 @@ void main() {
     expect(got, 'c');
   });
 
-  testWidgets('focus draws a 3 px focus ring', (tester) async {
+  testWidgets('focus draws a 2.5 px focus ring', (tester) async {
     await host(tester, select(onChanged: (_) {}, value: 'a'));
     var d = mixBox(tester, find.byKey(boxKey)).decoration as BoxDecoration;
     expect(
-      d.boxShadow?.any((s) => s.color == c.focus && s.spreadRadius == 3),
+      d.boxShadow?.any((s) => s.color == c.focus && s.spreadRadius == 2.5),
       isNot(true),
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -79,7 +79,7 @@ void main() {
     d = mixBox(tester, find.byKey(boxKey)).decoration as BoxDecoration;
     expect((d.border as Border).top.color, c.accent);
     expect(
-      d.boxShadow?.any((s) => s.color == c.focus && s.spreadRadius == 3),
+      d.boxShadow?.any((s) => s.color == c.focus && s.spreadRadius == 2.5),
       isTrue,
     );
   });

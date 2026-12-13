@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
+import '../../src/chat/picked_file_bytes.dart';
+
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
@@ -220,7 +221,8 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
 
   Future<void> _pickAvatarPhoto() async {
     try {
-      final picked = await FilePicker.platform.pickFiles(
+      final picked = await OsFilePicker.pickFiles(
+        context,
         type: FileType.image,
         withData: true,
       );

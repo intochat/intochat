@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mix/mix.dart';
@@ -164,8 +163,9 @@ final class UiBadge extends StatelessWidget {
         ((brandSpec == null && iconKey != null && iconKey!.isNotEmpty)
             ? uiIcon(iconKey!)
             : null);
-    final glyph =
-        brandSpec == null ? (customIcon ?? defaultIcon ?? (dot ? LucideIcons.circleCheck : null)) : null;
+    final glyph = brandSpec == null
+        ? (customIcon ?? defaultIcon ?? (dot ? LucideIcons.circleCheck : null))
+        : null;
     final useSpinner =
         brandSpec == null &&
         ((customIcon == null && spinDefault) ||
@@ -223,7 +223,6 @@ final class UiBadge extends StatelessWidget {
   }
 }
 
-
 enum TagTone { neutral, accent, done, working, error }
 
 /// Compact status / metadata pill with optional icon.
@@ -254,7 +253,9 @@ class TagPill extends StatelessWidget {
           .height(22)
           .padding(EdgeInsetsGeometryMix.symmetric(horizontal: 7))
           .color(bg)
-          .borderRadius(BorderRadiusGeometryMix.circular(UiTokens.of(context).xs))
+          .borderRadius(
+            BorderRadiusGeometryMix.circular(UiTokens.of(context).xs),
+          )
           .border(
             BoxBorderMix.all(
               BorderSideMix.color(fg.withValues(alpha: 0.25)).width(1.0),
@@ -305,22 +306,25 @@ final class UiStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (UiBadgeTone tone, IconData? glyph, String defaultText) =
-        switch (status) {
-          IcStatusKind.done => (UiBadgeTone.success, LucideIcons.check, 'Done'),
-          IcStatusKind.working => (UiBadgeTone.warning, null, 'Working'),
-          IcStatusKind.needsYou => (
-            UiBadgeTone.accent,
-            LucideIcons.hand,
-            'Needs you',
-          ),
-          IcStatusKind.error => (
-            UiBadgeTone.danger,
-            LucideIcons.triangleAlert,
-            'Error',
-          ),
-          IcStatusKind.idle => (UiBadgeTone.neutral, LucideIcons.clock, 'Idle'),
-        };
+    final (
+      UiBadgeTone tone,
+      IconData? glyph,
+      String defaultText,
+    ) = switch (status) {
+      IcStatusKind.done => (UiBadgeTone.success, LucideIcons.check, 'Done'),
+      IcStatusKind.working => (UiBadgeTone.warning, null, 'Working'),
+      IcStatusKind.needsYou => (
+        UiBadgeTone.accent,
+        LucideIcons.hand,
+        'Needs you',
+      ),
+      IcStatusKind.error => (
+        UiBadgeTone.danger,
+        LucideIcons.triangleAlert,
+        'Error',
+      ),
+      IcStatusKind.idle => (UiBadgeTone.neutral, LucideIcons.clock, 'Idle'),
+    };
     return UiBadge(
       label: label ?? defaultText,
       tone: tone,
@@ -331,4 +335,3 @@ final class UiStatusChip extends StatelessWidget {
     );
   }
 }
-

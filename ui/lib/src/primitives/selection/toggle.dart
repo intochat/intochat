@@ -111,7 +111,9 @@ class _UiMixToggleState extends State<UiMixToggle> {
                       .padding(EdgeInsetsGeometryMix.all(2))
                       .color(trackColor)
                       .borderRadius(
-                        BorderRadiusGeometryMix.circular(resolved.radius ?? 999),
+                        BorderRadiusGeometryMix.circular(
+                          resolved.radius ?? 999,
+                        ),
                       )
                       .border(
                         BoxBorderMix.all(
@@ -173,4 +175,3 @@ class _UiMixToggleState extends State<UiMixToggle> {
     );
   }
 }
-

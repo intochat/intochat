@@ -7,7 +7,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:intochat_os_flutter_shell/src/nodes/actions/button_nodes.dart';
 import 'package:intochat_os_flutter_shell/src/nodes/layout/surface_node.dart';
 
-
 void main() {
   testWidgets(
     'UiMixButton renders exact style padding/radius via mix and reports a press',
@@ -543,7 +542,7 @@ void main() {
       expect(headingStyle.fontSize, 15);
       expect(headingStyle.fontWeight, FontWeight.w700);
       expect(labelStyle.fontFamily, UiType.sans);
-      expect(labelStyle.fontSize, 13.5);
+      expect(labelStyle.fontSize, 13);
       expect(labelStyle.fontWeight, FontWeight.w600);
       expect(bodyNeutralStyle.fontFamily, UiType.sans);
       expect(bodyNeutralStyle.fontSize, 14);

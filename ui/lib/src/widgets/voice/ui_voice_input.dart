@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
+import '../../core/host_environment.dart';
 import '../../theme/colors/ui_colors.dart';
 
 import 'voice_file_io.dart'
@@ -159,7 +160,13 @@ class _UiVoiceInputState extends State<UiVoiceInput>
         if (!await recorder.isEncoderSupported(AudioEncoder.wav)) {
           throw StateError('WAV recording is unavailable on this device.');
         }
-        final directory = kIsWeb ? '' : (await getTemporaryDirectory()).path;
+        final directory = kIsWeb
+            ? ''
+            : IntoChatOSHostEnv.isSovereignBareMetal()
+            ? await voice_file.ensureSovereignVoiceTempDir(
+                IntoChatOSHostEnv.resolveSovereignRuntimeDir(),
+              )
+            : (await getTemporaryDirectory()).path;
         if (!mounted || generation != _generation) return;
         await widget.onBegin?.call();
         if (!mounted || generation != _generation) return;

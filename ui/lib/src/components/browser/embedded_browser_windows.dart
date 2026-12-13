@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:webview_windows/webview_windows.dart';
 
+import 'embedded_browser_drm.dart';
+
 // One native environment per process. User-facing embedded web apps (Muncly CRM, Orleans, Relate, DevUI)
 // use a persistent brain-scoped userDataPath WITHOUT `--remote-debugging-port` so persisted cookies and
 // logins are never exposed over an unauthenticated localhost CDP socket.
@@ -133,10 +135,13 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
       debugBrowserPlatformSupported ??
       (Platform.isWindows && defaultTargetPlatform == TargetPlatform.windows);
 
+  bool get _useSovereignDrmWpe =>
+      Platform.isLinux && IntoChatOSHostEnv.isSovereignBareMetal();
+
   @override
   void initState() {
     super.initState();
-    if (_supported) unawaited(_initialize());
+    if (!_useSovereignDrmWpe && _supported) unawaited(_initialize());
   }
 
   @override
@@ -218,6 +223,14 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
 
   @override
   Widget build(BuildContext context) {
+    if (_useSovereignDrmWpe) {
+      return SovereignJailedWpeBrowser(
+        uri: widget.uri,
+        onConnect: widget.onConnect,
+        onDisconnect: widget.onDisconnect,
+        onUnavailable: widget.onUnavailable,
+      );
+    }
     if (!_supported) {
       return const Center(
         child: Text('Browsing requires the Windows desktop app.'),

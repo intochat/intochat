@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
@@ -153,4 +152,3 @@ final class UiMixExpander extends StatelessWidget {
     );
   }
 }
-

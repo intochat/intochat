@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
@@ -140,4 +139,3 @@ Widget renderListBoxView(ListBoxViewNode node, NodeContext ctx) {
     ),
   );
 }
-

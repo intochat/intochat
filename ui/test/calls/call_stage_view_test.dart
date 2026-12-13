@@ -610,10 +610,7 @@ void main() {
     expect(controller.inoPhase, CallAgentPhase.listening);
     expect(out.flushCount, 1);
     expect(channel.outbound.length, outboundBeforeInterrupt + 1);
-    expect(
-      jsonDecode(channel.outbound.last as String),
-      {'type': 'interrupt'},
-    );
+    expect(jsonDecode(channel.outbound.last as String), {'type': 'interrupt'});
     expect(controller.captions.last.isFinal, isTrue);
     expect(controller.captions.last.text, 'Hi there!—');
 

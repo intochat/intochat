@@ -231,7 +231,6 @@ class _HeadlessProgressBarState extends State<_HeadlessProgressBar>
   }
 }
 
-
 /// "Working": a loader that spins while a session or app is busy.
 class WorkingSpinner extends StatefulWidget {
   const WorkingSpinner({super.key, this.size = 14, this.color});
@@ -275,4 +274,3 @@ class _WorkingSpinnerState extends State<WorkingSpinner>
     return RotationTransition(turns: _a, child: icon);
   }
 }
-

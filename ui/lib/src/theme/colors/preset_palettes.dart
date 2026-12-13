@@ -390,5 +390,4 @@ abstract final class _PresetPalettes {
     windowOpacity: 0.90,
     ambientGlow: Color(0xFF0284C7),
   );
-
 }

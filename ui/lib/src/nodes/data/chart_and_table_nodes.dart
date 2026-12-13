@@ -8,7 +8,6 @@ import '../core/node_common.dart';
 import '../core/wire_widget_mappers.dart';
 import '../node_context.dart';
 
-
 Widget renderChart(ChartNode node, NodeContext ctx) {
   final select = node.select;
   return ChartCard(
@@ -104,4 +103,3 @@ Widget renderLiveChartView(LiveChartViewNode node, NodeContext ctx) {
     ),
   );
 }
-

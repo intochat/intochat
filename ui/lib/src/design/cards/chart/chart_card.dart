@@ -870,4 +870,3 @@ class _ChartCardState extends State<ChartCard> {
     return [for (var i = 0; i <= n; i++) step * i];
   }
 }
-

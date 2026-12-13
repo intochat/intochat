@@ -1010,7 +1010,9 @@ class LiveKitCallController extends ChangeNotifier
     for (var i = _captions.length - 1; i >= 0; i--) {
       final entry = _captions[i];
       if (entry.speaker == 'Ino' && !entry.isFinal) {
-        final nextText = entry.text.endsWith('—') ? entry.text : '${entry.text}—';
+        final nextText = entry.text.endsWith('—')
+            ? entry.text
+            : '${entry.text}—';
         _captions[i] = CallCaptionEntry(
           turnId: entry.turnId,
           speaker: entry.speaker,

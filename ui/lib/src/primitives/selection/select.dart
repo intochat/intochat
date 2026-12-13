@@ -168,6 +168,7 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
                         placeholder: 'Search options…',
                         leadingIcon: 'search',
                         clearable: true,
+                        textInputAction: TextInputAction.done,
                         onChanged: (v) =>
                             setState(() => _query = v.trim().toLowerCase()),
                         onSubmitted: (_) {
@@ -209,9 +210,7 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
                                   child: Box(
                                     style: BoxStyler()
                                         .color(
-                                          lit
-                                              ? c.accent
-                                              : Colors.transparent,
+                                          lit ? c.accent : Colors.transparent,
                                         )
                                         .padding(
                                           EdgeInsetsGeometryMix.symmetric(
@@ -315,11 +314,7 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
         .color(c.surfaceElevated)
         .padding(EdgeInsetsGeometryMix.all(5))
         .borderRadius(BorderRadiusGeometryMix.circular(tokens.fieldRadius))
-        .border(
-          BoxBorderMix.all(
-            BorderSideMix.color(c.borderInput).width(1.0),
-          ),
-        )
+        .border(BoxBorderMix.all(BorderSideMix.color(c.borderInput).width(1.0)))
         .shadows([
           for (final s in shadows)
             BoxShadowMix(
@@ -431,4 +426,3 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
     ),
   );
 }
-

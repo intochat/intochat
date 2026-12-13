@@ -4,7 +4,6 @@ import '../design/stage/prompt_dock.dart';
 import '../design/stage/split_stage_canvas.dart';
 import '../design/stage/voice_huddle_strip.dart';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart' hide Focus;
@@ -331,7 +330,7 @@ class _ConversationViewState extends State<ConversationView> {
     if (uploader == null || _uploadingAttachment) return;
     setState(() => _uploadingAttachment = true);
     try {
-      final result = await FilePicker.platform.pickFiles(withData: true);
+      final result = await OsFilePicker.pickFiles(context, withData: true);
       final picked = result?.files.firstOrNull;
       if (picked == null || !mounted) return;
       final bytes = await resolvePickedFileBytes(picked);

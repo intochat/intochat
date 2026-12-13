@@ -10,4 +10,3 @@ Widget renderConversation(ConversationNode node, NodeContext ctx) => Semantics(
   label: controlNameOf(node.automationName, node.key, node.key),
   child: ConversationView(node: node, ctx: ctx, title: node.automationName),
 );
-

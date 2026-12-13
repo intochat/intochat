@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+import 'sovereign_control_center_popover.dart';
+
 const double kOsBarHeight = 48.0;
 
 /// Adaptive `36px` OS bar supporting `Floating Glass Bar`, `Classic Bottom Bar`,
@@ -40,6 +42,9 @@ class OsBar extends StatelessWidget {
     this.onOpenNotifications,
     this.onOpenCompute,
     this.onOpenClock,
+    this.sovereignHardware,
+    this.sovereignHardwareOpen = false,
+    this.onOpenSovereignHardware,
     this.profileMenu,
     this.statusChip,
   });
@@ -72,6 +77,9 @@ class OsBar extends StatelessWidget {
   final VoidCallback? onOpenNotifications;
   final VoidCallback? onOpenCompute;
   final VoidCallback? onOpenClock;
+  final SovereignHardwareController? sovereignHardware;
+  final bool sovereignHardwareOpen;
+  final VoidCallback? onOpenSovereignHardware;
   final Widget? profileMenu;
 
   /// A compact status chip docked at the start of the status tray (the guest
@@ -106,11 +114,7 @@ class OsBar extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        LucideIcons.command,
-                        size: 15,
-                        color: c.textStrong,
-                      ),
+                      Icon(LucideIcons.command, size: 15, color: c.textStrong),
                       const SizedBox(width: 5),
                       const UiKeyCap.flat('⌘K'),
                     ],
@@ -210,6 +214,13 @@ class OsBar extends StatelessWidget {
                     chip,
                     const SizedBox(width: 6),
                   ],
+                  if (sovereignHardware
+                      case final SovereignHardwareController hw)
+                    SovereignHardwareTrayPill(
+                      controller: hw,
+                      selected: sovereignHardwareOpen,
+                      onTap: onOpenSovereignHardware ?? () {},
+                    ),
                   _StatusTray(
                     notifications: notifications,
                     presence: presence,

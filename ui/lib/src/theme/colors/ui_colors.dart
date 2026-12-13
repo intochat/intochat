@@ -295,7 +295,6 @@ final class UiColors extends ThemeExtension<UiColors> {
     };
   }
 
-
   /// Warm Paper Light (Figma / FigCraft IcSemantic · WarmPaperLight).
   static const intochatLight = _WarmPaperPalettes.intochatLight;
 

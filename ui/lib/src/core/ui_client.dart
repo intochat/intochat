@@ -68,7 +68,8 @@ final class IntoChatOSUiClient {
        _http = httpClient is CookieHttpClient
            ? httpClient
            : CookieHttpClient(
-               httpClient ?? transport.createSessionHttpClient(),
+               httpClient ??
+                   transport.createSessionHttpClient(baseUri: baseUri),
                credentials: credentials,
                presenceToken: presenceToken,
              ),
@@ -174,6 +175,13 @@ final class IntoChatOSUiClient {
   static String appRequestPath(String brainId, String appId) =>
       '/brains/${Uri.encodeComponent(brainId)}/apps/${Uri.encodeComponent(appId)}/request';
 
+  static Uri resolveHttpEndpointUri(Uri base, String path) {
+    if (base.scheme == 'unix') {
+      return Uri.parse('http://localhost').resolve(path);
+    }
+    return base.resolve(path);
+  }
+
   /// Builds the `ws` / `wss` URI for `GET /ai/talk?conversation={id}` from [baseUri].
   static Uri talkUri(Uri baseUri, String conversation) =>
       _talkUri(baseUri, conversation);
@@ -190,11 +198,12 @@ final class IntoChatOSUiClient {
     final abort = timeout == null && cancelled == null
         ? null
         : Completer<void>();
+    final resolvedTargetUri = resolveHttpEndpointUri(baseUri, path);
     final request = abort == null
-        ? http.Request(method, baseUri.resolve(path))
+        ? http.Request(method, resolvedTargetUri)
         : http.AbortableRequest(
             method,
-            baseUri.resolve(path),
+            resolvedTargetUri,
             abortTrigger: cancelled == null
                 ? abort.future
                 : Future.any([abort.future, cancelled]),

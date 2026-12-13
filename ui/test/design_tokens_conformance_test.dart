@@ -260,18 +260,79 @@ void main() {
       expect(compact.rowHeight, IcDensityCompact.rowHeight);
       expect(comfortable.rowHeight, IcDensityComfortable.rowHeight);
       expect(spacious.rowHeight, IcDensitySpacious.rowHeight);
-      expect([compact.rowHeight, comfortable.rowHeight, spacious.rowHeight], [28, 32, 36]);
+      expect(
+        [compact.rowHeight, comfortable.rowHeight, spacious.rowHeight],
+        [28, 32, 36],
+      );
 
-      expect([compact.rowTableHeight, comfortable.rowTableHeight, spacious.rowTableHeight], [38, 44, 50]);
-      expect([compact.buttonSmallHeight, comfortable.buttonSmallHeight, spacious.buttonSmallHeight], [26, 30, 34]);
-      expect([compact.buttonHeight, comfortable.buttonHeight, spacious.buttonHeight], [32, 36, 40]);
-      expect([compact.buttonLargeHeight, comfortable.buttonLargeHeight, spacious.buttonLargeHeight], [36, 40, 44]);
-      expect([compact.iconButtonSize, comfortable.iconButtonSize, spacious.iconButtonSize], [24, 28, 32]);
-      expect([compact.iconButtonSmallSize, comfortable.iconButtonSmallSize, spacious.iconButtonSmallSize], [20, 24, 28]);
-      expect([compact.controlPadXSm, comfortable.controlPadXSm, spacious.controlPadXSm], [8, 10, 12]);
-      expect([compact.controlPadXMd, comfortable.controlPadXMd, spacious.controlPadXMd], [12, 14, 18]);
-      expect([compact.cardPad, comfortable.cardPad, spacious.cardPad], [14, 18, 22]);
-      expect([compact.sheetPad, comfortable.sheetPad, spacious.sheetPad], [20, 24, 28]);
+      expect(
+        [
+          compact.rowTableHeight,
+          comfortable.rowTableHeight,
+          spacious.rowTableHeight,
+        ],
+        [38, 44, 50],
+      );
+      expect(
+        [
+          compact.buttonSmallHeight,
+          comfortable.buttonSmallHeight,
+          spacious.buttonSmallHeight,
+        ],
+        [26, 30, 34],
+      );
+      expect(
+        [compact.buttonHeight, comfortable.buttonHeight, spacious.buttonHeight],
+        [32, 36, 40],
+      );
+      expect(
+        [
+          compact.buttonLargeHeight,
+          comfortable.buttonLargeHeight,
+          spacious.buttonLargeHeight,
+        ],
+        [36, 40, 44],
+      );
+      expect(
+        [
+          compact.iconButtonSize,
+          comfortable.iconButtonSize,
+          spacious.iconButtonSize,
+        ],
+        [24, 28, 32],
+      );
+      expect(
+        [
+          compact.iconButtonSmallSize,
+          comfortable.iconButtonSmallSize,
+          spacious.iconButtonSmallSize,
+        ],
+        [20, 24, 28],
+      );
+      expect(
+        [
+          compact.controlPadXSm,
+          comfortable.controlPadXSm,
+          spacious.controlPadXSm,
+        ],
+        [8, 10, 12],
+      );
+      expect(
+        [
+          compact.controlPadXMd,
+          comfortable.controlPadXMd,
+          spacious.controlPadXMd,
+        ],
+        [12, 14, 18],
+      );
+      expect(
+        [compact.cardPad, comfortable.cardPad, spacious.cardPad],
+        [14, 18, 22],
+      );
+      expect(
+        [compact.sheetPad, comfortable.sheetPad, spacious.sheetPad],
+        [20, 24, 28],
+      );
     });
   });
 
@@ -286,10 +347,17 @@ void main() {
 
     test('figcraft.connect.json uses only the public Flutter UI barrel and has 25 valid entries', () {
       final uiDir = resolveUiDir();
-      final prodConnect = File('${uiDir.path}/lib/src/generated/figcraft.connect.json');
-      expect(prodConnect.existsSync(), isTrue, reason: 'Missing ${prodConnect.path}');
+      final prodConnect = File(
+        '${uiDir.path}/lib/src/generated/figcraft.connect.json',
+      );
+      expect(
+        prodConnect.existsSync(),
+        isTrue,
+        reason: 'Missing ${prodConnect.path}',
+      );
 
-      final json = jsonDecode(prodConnect.readAsStringSync()) as Map<String, dynamic>;
+      final json =
+          jsonDecode(prodConnect.readAsStringSync()) as Map<String, dynamic>;
       expect(json['version'], 1);
       final links = (json['links'] as List).cast<Map<String, dynamic>>();
       expect(links, hasLength(25));

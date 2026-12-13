@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../core/host_environment.dart';
 import 'media_device_preferences.dart';
 
 MediaDevicePreferencesStore createPlatformMediaDevicePreferencesStore() =>
@@ -13,6 +14,10 @@ class _IoMediaDevicePreferencesStore implements MediaDevicePreferencesStore {
 
   Future<File?> _resolveFile() async {
     try {
+      if (IntoChatOSHostEnv.isSovereignBareMetal()) {
+        final dir = Directory(IntoChatOSHostEnv.resolveSovereignConfigDir());
+        return File('${dir.path}${Platform.pathSeparator}$_fileName');
+      }
       final dir = await getApplicationSupportDirectory();
       return File('${dir.path}${Platform.pathSeparator}$_fileName');
     } catch (_) {

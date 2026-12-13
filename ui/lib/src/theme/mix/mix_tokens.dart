@@ -442,9 +442,8 @@ final class UiThemeSeeds {
     final m = motion.durationFactor;
 
     double sp(double value) => (value * d).roundToDouble();
-    double rad(double value) => r == 1.0
-        ? value
-        : (value * r).clamp(2.0, 28.0).roundToDouble();
+    double rad(double value) =>
+        r == 1.0 ? value : (value * r).clamp(2.0, 28.0).roundToDouble();
     Duration dur(Duration value) => m == 1.0
         ? value
         : m == 0.0

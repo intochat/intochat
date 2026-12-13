@@ -365,4 +365,3 @@ final _toast = TextStyle(
   fontWeight: FontWeight.w500,
   color: UiColors.intochatDark.strong,
 );
-

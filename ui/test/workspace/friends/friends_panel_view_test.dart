@@ -468,7 +468,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Add a friend'), findsOneWidget);
 
-        await tester.enterText(find.byType(TextField).first, '@maya');
+        await tester.enterText(find.byType(EditableText).first, '@maya');
         await tester.tap(find.text('Look up'));
         await tester.pumpAndSettle();
 
@@ -509,7 +509,7 @@ void main() {
       expect(fake.log, contains('Revoke:ABCD-1234'));
 
       // Redeem inline code
-      await tester.enterText(find.byType(TextField).last, 'ZXCV-9876');
+      await tester.enterText(find.byType(EditableText).last, 'ZXCV-9876');
       await tester.tap(find.text('Connect'));
       await tester.pumpAndSettle();
       expect(fake.log, contains('Redeem:ZXCV-9876'));

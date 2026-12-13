@@ -272,9 +272,7 @@ class _UiMixFieldState extends State<UiMixField> {
         .color(widget.enabled ? c.surface : c.recessed)
         .borderRadius(BorderRadiusGeometryMix.circular(radius))
         .border(
-          BoxBorderMix.all(
-            BorderSideMix.color(borderColor).width(borderWidth),
-          ),
+          BoxBorderMix.all(BorderSideMix.color(borderColor).width(borderWidth)),
         )
         .padding(
           EdgeInsetsGeometryMix.fromLTRB(
@@ -400,7 +398,6 @@ class _UiMixFieldState extends State<UiMixField> {
     );
   }
 }
-
 
 class _FieldIconAction extends StatelessWidget {
   const _FieldIconAction({

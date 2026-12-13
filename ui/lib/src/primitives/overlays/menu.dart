@@ -247,9 +247,7 @@ class _UiMenuItem extends StatelessWidget {
       semanticLabel: label,
       builder: (context, state, _) {
         final lit = (state.isHovered || state.isFocused) && !state.isDisabled;
-        final bg = lit
-            ? (isDanger ? c.error : c.accent)
-            : Colors.transparent;
+        final bg = lit ? (isDanger ? c.error : c.accent) : Colors.transparent;
         final fg = lit
             ? (isDanger ? Colors.white : c.onAccent)
             : (isDanger ? c.error : c.strong);

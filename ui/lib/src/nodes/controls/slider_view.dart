@@ -114,4 +114,3 @@ class _SliderViewState extends State<_SliderView> {
       ? '${value.round()}'
       : value.toStringAsFixed(1);
 }
-

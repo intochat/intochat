@@ -426,4 +426,3 @@ class SparklinePainter extends CustomPainter {
       oldDelegate.thresholdColor != thresholdColor ||
       oldDelegate.hoverIndex != hoverIndex;
 }
-

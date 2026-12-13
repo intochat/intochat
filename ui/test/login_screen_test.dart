@@ -4,6 +4,7 @@ import 'package:intochat_os_flutter_shell/auth/login_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:naked_ui/naked_ui.dart';
 
 void main() {
   testWidgets(
@@ -115,10 +116,10 @@ void main() {
     await tester.enterText(find.byKey(const Key('login-password')), 'password');
     expect(
       tester
-          .widget<TextField>(
+          .widget<NakedTextField>(
             find.descendant(
               of: find.byKey(const Key('login-password')),
-              matching: find.byType(TextField),
+              matching: find.byType(NakedTextField),
             ),
           )
           .obscureText,
@@ -126,10 +127,10 @@ void main() {
     );
     await tester.tap(find.byTooltip('Show password'));
     await tester.pump();
-    final field = tester.widget<TextField>(
+    final field = tester.widget<NakedTextField>(
       find.descendant(
         of: find.byKey(const Key('login-password')),
-        matching: find.byType(TextField),
+        matching: find.byType(NakedTextField),
       ),
     );
     expect(field.obscureText, isFalse);

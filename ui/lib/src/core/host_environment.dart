@@ -18,12 +18,63 @@ abstract final class IntoChatOSHostEnv {
   static const defaultChatName = 'main';
   static const presenceTokenVariable = 'INTOCHAT_PRESENCE_TOKEN';
   static const presenceHeaderName = 'X-IntoChat-Presence';
+  static const kernelUdsVariable = 'INTOCHAT_KERNEL_UDS';
+  static const sovereignDrmVariable = 'INTOCHAT_SOVEREIGN_DRM';
+  static const shellRuntimeDirVariable = 'INTOCHAT_SHELL_RUNTIME_DIR';
+  static const shellConfigDirVariable = 'INTOCHAT_SHELL_CONFIG_DIR';
+  static const defaultSovereignRuntimeDir = '/run/intochat/shell';
+  static const defaultSovereignConfigDir = '/var/lib/intochat/shell';
   static const hostProcessVariables = {
     uiBaseVariable,
     shellVariable,
     chatVariable,
     presenceTokenVariable,
+    kernelUdsVariable,
+    sovereignDrmVariable,
   };
+
+  /// True when running on bare-metal Sovereign OS (`ui/drm/intochat_drm_shell`).
+  static bool isSovereignBareMetal({Map<String, String>? processEnvironment}) {
+    final process = processEnvironment ?? process_env.readProcessEnvironment();
+    final drm = process[sovereignDrmVariable]?.trim().toLowerCase() ?? '';
+    if (drm == '1' || drm == 'true' || drm == 'yes') {
+      return true;
+    }
+    return resolveKernelUnixSocketPath(processEnvironment: process) != null;
+  }
+
+  /// Resolves the Kernel Unix Domain Socket path (`/run/intochat/neurons.sock`)
+  /// from `INTOCHAT_KERNEL_UDS` or a `unix://` `INTOCHATOS_UI_BASE`.
+  static String? resolveKernelUnixSocketPath({
+    Map<String, String>? processEnvironment,
+  }) {
+    final process = processEnvironment ?? process_env.readProcessEnvironment();
+    final uds = process[kernelUdsVariable]?.trim() ?? '';
+    if (uds.isNotEmpty) {
+      return uds.startsWith('unix://') ? Uri.parse(uds).path : uds;
+    }
+    final uiBase = process[uiBaseVariable]?.trim() ?? '';
+    if (uiBase.startsWith('unix://')) {
+      return Uri.parse(uiBase).path;
+    }
+    return null;
+  }
+
+  static String resolveSovereignRuntimeDir({
+    Map<String, String>? processEnvironment,
+  }) {
+    final process = processEnvironment ?? process_env.readProcessEnvironment();
+    final raw = process[shellRuntimeDirVariable]?.trim() ?? '';
+    return raw.isNotEmpty ? raw : defaultSovereignRuntimeDir;
+  }
+
+  static String resolveSovereignConfigDir({
+    Map<String, String>? processEnvironment,
+  }) {
+    final process = processEnvironment ?? process_env.readProcessEnvironment();
+    final raw = process[shellConfigDirVariable]?.trim() ?? '';
+    return raw.isNotEmpty ? raw : defaultSovereignConfigDir;
+  }
 
   /// Optional `--presence-token` CLI argument captured in [main].
   static String? cliPresenceToken;
@@ -106,7 +157,15 @@ abstract final class IntoChatOSHostEnv {
       return servedValue;
     }
     final process = processEnvironment ?? process_env.readProcessEnvironment();
-    return process[uiBaseVariable] ?? '';
+    final explicit = process[uiBaseVariable] ?? '';
+    if (explicit.isNotEmpty) {
+      return explicit;
+    }
+    final udsPath = resolveKernelUnixSocketPath(processEnvironment: process);
+    if (udsPath != null && udsPath.isNotEmpty) {
+      return Uri(scheme: 'unix', path: udsPath).toString();
+    }
+    return '';
   }
 
   static Uri requireUiBaseUri({
@@ -118,7 +177,11 @@ abstract final class IntoChatOSHostEnv {
       processEnvironment: processEnvironment,
     );
     if (raw.isNotEmpty) {
-      return browserKernelUri(Uri.parse(raw), surface.sameOriginUiBase());
+      final parsed = Uri.parse(raw);
+      if (parsed.scheme == 'unix') {
+        return parsed;
+      }
+      return browserKernelUri(parsed, surface.sameOriginUiBase());
     }
 
     // Deployed shell served from intochat-os-ui (same origin) has no process env.

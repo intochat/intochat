@@ -180,4 +180,3 @@ extension DesktopToneColor on DesktopTone {
     },
   };
 }
-

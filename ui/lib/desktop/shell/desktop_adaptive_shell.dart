@@ -49,6 +49,7 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required this.onSelectPlace,
     this.profileMenu,
     this.presenceLayer,
+    this.sovereignHardware,
   });
 
   final DesktopAdaptiveLayoutMode mode;
@@ -76,6 +77,7 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final ValueChanged<CompactPlace> onSelectPlace;
   final Widget? profileMenu;
   final Widget? presenceLayer;
+  final SovereignHardwareController? sovereignHardware;
 
   List<UiNavBarItem> _buildAdaptiveNavItems() => [
     const UiNavBarItem(id: 'today', label: 'Today', icon: LucideIcons.house),
@@ -114,6 +116,7 @@ class DesktopAdaptiveShell extends StatelessWidget {
       case CompactPlace.you:
         return CompactYouPage(
           profileMenu: profileMenu,
+          sovereignHardware: sovereignHardware,
           onOpenSettings: () {
             onClearOverlays();
             onLaunchApp('settings');

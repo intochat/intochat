@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -583,7 +582,6 @@ class _WindowChromeActionButtonState extends State<WindowChromeActionButton> {
     );
   }
 }
-
 
 /// The title bar's status: an icon (connected, working, failing), never a
 /// coloured dot; hovering says why.

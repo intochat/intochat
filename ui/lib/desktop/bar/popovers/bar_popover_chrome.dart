@@ -69,6 +69,7 @@ class DesktopBarPopover extends StatelessWidget {
     this.tokensToday = 0,
     this.computeSummary,
     this.computeLoading = false,
+    this.sovereignHardware,
     this.notificationsCount = 0,
     this.notifications = const [],
     this.notificationsLoaded = false,
@@ -96,6 +97,7 @@ class DesktopBarPopover extends StatelessWidget {
   final int tokensToday;
   final ComputeSummary? computeSummary;
   final bool computeLoading;
+  final SovereignHardwareController? sovereignHardware;
   final int notificationsCount;
   final List<OsNotificationItem> notifications;
   final bool notificationsLoaded;
@@ -218,6 +220,15 @@ class DesktopBarPopover extends StatelessWidget {
           },
         ),
         const ValueKey('desktop-popover-dock-menu'),
+      ),
+      DesktopPopoverKind.sovereignHardware => (
+        348.0,
+        SovereignControlCenterPopover(
+          controller: sovereignHardware ?? SovereignHardwareController.instance,
+          onClose: onClose,
+          onOpenSettings: onOpenSettings,
+        ),
+        const ValueKey('desktop-popover-sovereign-hardware'),
       ),
       DesktopPopoverKind.none => (
         0.0,

@@ -56,9 +56,7 @@ final class UiSegmentedControl<T> extends StatelessWidget {
           .padding(EdgeInsetsGeometryMix.all(3))
           .borderRadius(BorderRadiusGeometryMix.circular(tokens.controlRadius))
           .border(
-            BoxBorderMix.all(
-              BorderSideMix.color(c.inputBorder).width(1.0),
-            ),
+            BoxBorderMix.all(BorderSideMix.color(c.inputBorder).width(1.0)),
           ),
       child: Row(
         mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
@@ -109,12 +107,10 @@ final class UiSegmentedControl<T> extends StatelessWidget {
           final segHeight = compact ? 26.0 : 30.0;
           var thumbStyle = BoxStyler()
               .height(segHeight)
-              .padding(
-                EdgeInsetsGeometryMix.symmetric(
-                  horizontal: hPad,
-                ),
+              .padding(EdgeInsetsGeometryMix.symmetric(horizontal: hPad))
+              .borderRadius(
+                BorderRadiusGeometryMix.circular(tokens.radiusSmall),
               )
-              .borderRadius(BorderRadiusGeometryMix.circular(tokens.radiusSmall))
               .color(
                 selected
                     ? UiMixTokens.surface()
@@ -193,4 +189,3 @@ final class UiSegmentedControl<T> extends StatelessWidget {
     return expand ? Expanded(child: item) : item;
   }
 }
-

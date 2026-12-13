@@ -25,18 +25,19 @@ void main() {
       );
       await tester.tap(find.text('Open an app'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'CUSTOMER');
+      await tester.enterText(find.byType(EditableText), 'CUSTOMER');
       await tester.pumpAndSettle();
       expect(find.text('CustomerExample'), findsOneWidget);
       expect(find.text('App 0'), findsNothing);
+      await tester.showKeyboard(find.byType(EditableText));
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(selected, 'customer');
-      expect(find.byType(TextField), findsNothing);
+      expect(find.byType(EditableText), findsNothing);
       await tester.tap(find.text('Open an app'));
       await tester.pumpAndSettle();
       expect(find.text('App 0'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'missing');
+      await tester.enterText(find.byType(EditableText), 'missing');
       await tester.pumpAndSettle();
       expect(find.text('No matching options'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -64,7 +65,7 @@ void main() {
     );
     await tester.tap(find.text('Choose'));
     await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(EditableText), findsNothing);
     expect(
       tester.getTopLeft(find.text('Short')).dx,
       tester.getTopLeft(find.text('A much longer label')).dx,

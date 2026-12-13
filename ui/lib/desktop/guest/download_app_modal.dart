@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
@@ -7,7 +6,6 @@ import 'guest_status_pill.dart';
 
 const String kReleaseDownloadBase =
     'https://github.com/intochat/intochat/releases/latest/download';
-
 
 @immutable
 class GuestDownloadAsset {
@@ -135,7 +133,6 @@ const List<GuestPlatformDownload> kGuestPlatformDownloads = [
     pwaHint: '2-tap Safari PWA: tap Share (↑) → Add to Home Screen. Runs fullscreen with zero App Store friction.',
   ),
 ];
-
 
 /// Clean in-shell modal presenting all 5 IntoChat OS platform downloads,
 /// 1-line install commands, 2-tap iOS PWA guidance, and a `/download` hub link.
@@ -608,4 +605,3 @@ Future<void> showDownloadAppsDialog(
     downloadHubUri: downloadHubUri,
   ),
 );
-

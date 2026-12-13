@@ -7,6 +7,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../guest/guest_status_pill.dart';
 import 'os_bar.dart';
+import 'sovereign_control_center_popover.dart';
 import '../launcher/app_catalog_launcher.dart';
 
 part 'popovers/bar_popover_chrome.dart';
@@ -34,7 +35,14 @@ bool resolveIsGuestSession({
   return brainId?.startsWith('try-') ?? false;
 }
 
-enum DesktopPopoverKind { none, clock, tokens, notifications, dockMenu }
+enum DesktopPopoverKind {
+  none,
+  clock,
+  tokens,
+  notifications,
+  dockMenu,
+  sovereignHardware,
+}
 
 /// Configuration for the shared Day-0 guest chip (`GuestStatusPill`) hosted
 /// by [DesktopChromeOverlayHost] on shells without an OS bar.
@@ -83,6 +91,7 @@ class DesktopPopoverOverlayConfig {
     this.tokensToday = 0,
     this.computeSummary,
     this.computeLoading = false,
+    this.sovereignHardware,
     this.backdropTop = 0,
     this.backdropBottom = kOsBarHeight,
   });
@@ -96,6 +105,7 @@ class DesktopPopoverOverlayConfig {
   final int tokensToday;
   final ComputeSummary? computeSummary;
   final bool computeLoading;
+  final SovereignHardwareController? sovereignHardware;
   final int notificationsCount;
   final List<OsNotificationItem> notifications;
   final bool notificationsLoaded;
@@ -215,6 +225,7 @@ class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
             tokensToday: popover.tokensToday,
             computeSummary: popover.computeSummary,
             computeLoading: popover.computeLoading,
+            sovereignHardware: popover.sovereignHardware,
             notificationsCount: popover.notificationsCount,
             notifications: popover.notifications,
             notificationsLoaded: popover.notificationsLoaded,

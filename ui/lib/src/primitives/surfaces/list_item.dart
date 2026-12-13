@@ -117,95 +117,95 @@ final class UiListItem extends StatelessWidget {
               style = style.height(tokens.rowHeight);
             }
 
-          return SelectionRing(
-            on: focused || stopView.selected,
-            radius: tokens.controlRadius,
-            child: Opacity(
-              opacity: enabled ? 1.0 : 0.48,
-              child: Stack(
-                alignment: Alignment.centerLeft,
-                children: [
-                  Box(
-                    style: style,
-                    child: Row(
-                      children: [
-                        if (selected)
-                          const SizedBox(width: 4)
-                        else
-                          const SizedBox.shrink(),
-                        if (resolvedLeading != null) ...[
-                          resolvedLeading,
-                          const SizedBox(width: 10),
-                        ],
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: type.body.copyWith(
-                                  fontSize: 13,
-                                  fontWeight: selected
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: selected ? c.strong : c.body,
-                                ),
-                              ),
-                              if (hasSubtitle) ...[
-                                const SizedBox(height: 1),
+            return SelectionRing(
+              on: focused || stopView.selected,
+              radius: tokens.controlRadius,
+              child: Opacity(
+                opacity: enabled ? 1.0 : 0.48,
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    Box(
+                      style: style,
+                      child: Row(
+                        children: [
+                          if (selected)
+                            const SizedBox(width: 4)
+                          else
+                            const SizedBox.shrink(),
+                          if (resolvedLeading != null) ...[
+                            resolvedLeading,
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  cleanSub,
+                                  title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: type.meta.copyWith(
-                                    fontSize: 11.5,
-                                    color: c.muted,
+                                  style: type.body.copyWith(
+                                    fontSize: 13,
+                                    fontWeight: selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: selected ? c.strong : c.body,
                                   ),
                                 ),
+                                if (hasSubtitle) ...[
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    cleanSub,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: type.meta.copyWith(
+                                      fontSize: 11.5,
+                                      color: c.muted,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                        if (cleanBadge.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          UiBadge.fromWire(
-                            label: cleanBadge,
-                            tone: badgeTone ?? 'neutral',
-                            statusBadge:
-                                badgeTone != null &&
-                                badgeTone!.trim().isNotEmpty &&
-                                badgeTone!.trim().toLowerCase() != 'neutral',
-                          ),
+                          if (cleanBadge.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            UiBadge.fromWire(
+                              label: cleanBadge,
+                              tone: badgeTone ?? 'neutral',
+                              statusBadge:
+                                  badgeTone != null &&
+                                  badgeTone!.trim().isNotEmpty &&
+                                  badgeTone!.trim().toLowerCase() != 'neutral',
+                            ),
+                          ],
+                          if (trailing != null) ...[
+                            const SizedBox(width: 8),
+                            trailing!,
+                          ],
                         ],
-                        if (trailing != null) ...[
-                          const SizedBox(width: 8),
-                          trailing!,
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (selected)
-                    Positioned(
-                      left: 3,
-                      child: AnimatedContainer(
-                        duration: tokens.fast,
-                        curve: tokens.spring,
-                        width: 3,
-                        height: hasSubtitle ? 20 : 15,
-                        decoration: BoxDecoration(
-                          color: c.accent,
-                          borderRadius: BorderRadius.circular(99),
-                        ),
                       ),
                     ),
-                ],
+                    if (selected)
+                      Positioned(
+                        left: 3,
+                        child: AnimatedContainer(
+                          duration: tokens.fast,
+                          curve: tokens.spring,
+                          width: 3,
+                          height: hasSubtitle ? 20 : 15,
+                          decoration: BoxDecoration(
+                            color: c.accent,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
         ),
       ),
     );

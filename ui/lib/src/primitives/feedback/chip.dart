@@ -130,4 +130,3 @@ class _UiMixChipState extends State<UiMixChip> {
     );
   }
 }
-

@@ -7,6 +7,7 @@ import '../tokens/ui_type.dart';
 import 'mix_tokens.dart' show UiThemeSeeds;
 
 export '../tokens/ui_type.dart';
+
 abstract final class UiTheme {
   static const palettes = [
     'intochat',

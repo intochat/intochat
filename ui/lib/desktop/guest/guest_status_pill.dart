@@ -22,7 +22,6 @@ String formatGuestRemaining(Duration? remaining) {
   return '${hours}h ${minutes}m';
 }
 
-
 /// Compact guest status chip (TTL + `Save My Brain`) shown while the active
 /// session runs on an ephemeral/guest brain. The desktop docks it into the OS
 /// bar's status tray; app downloads live in the account menu
@@ -180,7 +179,6 @@ class GuestPillActionButtonState extends State<GuestPillActionButton> {
     );
   }
 }
-
 
 /// The guest status chip for shells without an OS bar (Compact, Medium and
 /// non-desktop roots): docked at the bottom edge, clear of window title bars.
