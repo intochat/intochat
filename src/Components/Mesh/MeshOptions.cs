@@ -8,10 +8,13 @@ public sealed class MeshOptions : IModuleOptions
     [Setting("Whether the Mesh mTLS listener and peer replication are enabled.")]
     public bool Enabled { get; set; }
 
-    [Setting("Dedicated mTLS TCP port exposed to the WireGuard/Headscale sidecar.")]
+    [Setting("Dedicated TLS 1.3 Mutual TLS TCP port exposed on the Sovereign WireGuard interface.")]
     public int MeshPort { get; set; } = 7443;
 
-    [Setting("Optional loopback SOCKS5 proxy URI exposed by a userspace Tailscale sidecar (e.g. socks5://127.0.0.1:1055).")]
+    [Setting("Optional IP address to bind the dedicated :7443 Mesh mTLS listener (defaults to 127.0.0.1 or the wg-mesh0 ULA address).")]
+    public string? BindAddress { get; set; }
+
+    [Setting("Optional loopback SOCKS5 proxy URI exposed by a local userspace WireGuard proxy (e.g. socks5://127.0.0.1:1055).")]
     public string? Socks5ProxyUri { get; set; }
 
     [Setting("Local directory where encrypted friend shards are stored when acting as a backup host.")]
@@ -20,11 +23,23 @@ public sealed class MeshOptions : IModuleOptions
     [Setting("Maximum ciphertext bytes hosted per trusted friend brain.")]
     public long MaxHostedBytesPerPeer { get; set; } = 10L * 1024 * 1024 * 1024;
 
+    [Setting("Maximum single encrypted shard upload size in bytes.")]
+    public long MaxShardBytes { get; set; } = 64L * 1024 * 1024;
+
+    [Setting("Enforce strict TLS 1.3-only cipher suites on the :7443 Mesh mTLS endpoint.")]
+    public bool Tls13Only { get; set; } = true;
+
     public void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(MeshPort, 0);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(MeshPort, 65535);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(MaxHostedBytesPerPeer, 0);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(MaxShardBytes, 0);
+
+        if (!string.IsNullOrWhiteSpace(BindAddress) && !System.Net.IPAddress.TryParse(BindAddress.Trim(), out _))
+        {
+            throw new ArgumentException($"MeshOptions.BindAddress must be a valid IP literal, got '{BindAddress}'.");
+        }
 
         if (!string.IsNullOrWhiteSpace(Socks5ProxyUri))
         {

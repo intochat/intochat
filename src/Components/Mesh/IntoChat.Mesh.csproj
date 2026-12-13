@@ -5,7 +5,7 @@
     <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
     <IsAotCompatible>true</IsAotCompatible>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
-    <Description>Zero-trust peer-to-peer Mesh shard backup, capability grants, opt-in compute routing, and Headscale userspace Tailscale Aspire orchestration.</Description>
+    <Description>Zero-trust peer-to-peer Sovereign Mesh shard backup, capability grants, DynamicMeshTrustStore, and native :7443 TLS 1.3 mTLS WireGuard transport.</Description>
     <NoWarn>$(NoWarn);CA1812</NoWarn>
   </PropertyGroup>
   <ItemGroup>

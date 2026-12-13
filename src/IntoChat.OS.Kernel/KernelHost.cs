@@ -1,4 +1,10 @@
+using System.Net;
 using System.Reflection;
+using DigitalBrain.Capabilities.Mesh;
+using DigitalBrain.Modules.Configuration;
+using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.Mesh;
+using IntoChat.Mesh.Domain;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Kernel.AspireServer;
@@ -28,6 +34,7 @@ public static class KernelHost
         LocalRunDefaults.Apply(builder.Configuration);
         var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
         ConfigureSovereignUnixSocketKestrel(builder, topology);
+        ConfigureMeshMtlsKestrelIfEnabled(builder);
         // The contract carries the Windows edge on every build machine, so the generated document is the same everywhere.
         var catalog = (OperatingSystem.IsWindows() || OpenApiContract.IsGenerating
                 ? OperatingSystemModules.WithWindowsEdge(rootAssembly)
@@ -263,5 +270,41 @@ public static class KernelHost
         }
 
         return [.. uids];
+    }
+
+    public static void ConfigureMeshMtlsKestrelIfEnabled(WebApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+#if !INTOCHAT_OS_AOT
+        if (OpenApiContract.IsGenerating)
+        {
+            return;
+        }
+#endif
+        var section = builder.Configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName));
+        var meshOpts = section.Get<MeshOptions>();
+        if (meshOpts is not { Enabled: true })
+        {
+            return;
+        }
+
+        meshOpts.Validate();
+        IPAddress bindIp = !string.IsNullOrWhiteSpace(meshOpts.BindAddress)
+            ? IPAddress.Parse(meshOpts.BindAddress.Trim())
+            : IPAddress.Loopback;
+
+        builder.WebHost.ConfigureKestrel((context, kestrel) =>
+        {
+            _ = context;
+            var sp = kestrel.ApplicationServices;
+            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
+            var validator = sp.GetRequiredService<PinnedPeerCertificateValidator>();
+            kestrel.ConfigureMeshMtlsEndpoint(
+                meshOpts.MeshPort,
+                trust.EnsureLocalCertificate,
+                validator,
+                bindIp,
+                meshOpts.Tls13Only);
+        });
     }
 }

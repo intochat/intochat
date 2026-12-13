@@ -2,6 +2,8 @@ using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using IntoChat.ComputeFabric;
+using IntoChat.Mesh;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Contracts;
 using IntoChat.OS.Host.Configuration;
@@ -52,6 +54,18 @@ public sealed class DevicesSettingsDomain(
         {
             try { next = next.ApplyLinkStatus(await link.Status(), preserveStoredToggles: true); }
             catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Skipping IDeviceLink.Status."); }
+        }
+
+        if (!isCloud && turn.OptionalNeuron<IComputeNode>(IComputeNode.DefaultKey) is { } computeNode)
+        {
+            try { next = next with { ComputeFabric = await computeNode.Read() }; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Skipping IComputeNode.Read."); }
+        }
+
+        if (!isCloud && turn.OptionalNeuron<IMesh>(IMesh.DefaultKey) is { } mesh)
+        {
+            try { next = next with { MeshStatus = await mesh.Status() }; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Skipping IMesh.Status."); }
         }
 
         if (isCloud && turn.OptionalNeuron<IDeviceEnrollment>("device-enrollment") is { } enrollment)
@@ -313,6 +327,140 @@ public sealed class DevicesSettingsDomain(
         }
 
         return (state with { Devices = nextDevices, Models = nextModels }, new SettingsActionResult(statusLabel));
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> UpdateGpuSharePolicyAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        SettingsUpdateGpuSharePolicy request)
+    {
+        if (turn.OptionalNeuron<IComputeNode>(IComputeNode.DefaultKey) is not { } computeNode)
+        {
+            return FailPairing(state, "ComputeFabric neuron is unavailable in this host.");
+        }
+
+        try
+        {
+            var currentPolicy = state.Devices.ComputeFabric?.SharePolicy ?? new GpuSharePolicy(true, false);
+            var updatedPolicy = currentPolicy with
+            {
+                AllowPersonalPairCluster = request.AllowPair,
+                AllowMeshFriendLending = request.AllowMeshFriends,
+                MinBatteryPercentOnUnplugged = request.MinBatteryPercent,
+                MaxGpuTemperatureCelsius = request.MaxTempC,
+                PauseDuringOwnerVoiceCall = request.PauseDuringVoiceCall,
+            };
+            var snapshot = await computeNode.UpdateSharePolicy(updatedPolicy);
+            return (
+                state with { Devices = state.Devices with { ComputeFabric = snapshot } },
+                new SettingsActionResult("Updated Sovereign GPU sharing policy."));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> StartNvidiaPairPinAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        SettingsStartNvidiaPairPin request)
+    {
+        if (turn.OptionalNeuron<IComputeNode>(IComputeNode.DefaultKey) is not { } computeNode)
+        {
+            return FailPairing(state, "ComputeFabric neuron is unavailable in this host.");
+        }
+
+        try
+        {
+            var label = string.IsNullOrWhiteSpace(request.ClusterLabel) ? "Personal RTX Cluster" : request.ClusterLabel.Trim();
+            var ticket = await computeNode.StartNvidiaPairPinPairing(label);
+            var nextDevices = state.Devices with
+            {
+                ActivePairPinTicket = ticket,
+                DevicePairingFeedback = $"Generated NVIDIA PAIR 6-digit PIN ({ticket.SixDigitPin}) valid for 5 minutes on wg-personal0.",
+                DevicePairingFeedbackIsError = false,
+            };
+            return (state with { Devices = nextDevices }, new SettingsActionResult("Started NVIDIA PAIR 6-digit PIN pairing."));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> CompleteNvidiaPairPinAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        SettingsCompleteNvidiaPairPin request)
+    {
+        if (turn.OptionalNeuron<IComputeNode>(IComputeNode.DefaultKey) is not { } computeNode)
+        {
+            return FailPairing(state, "ComputeFabric neuron is unavailable in this host.");
+        }
+
+        try
+        {
+            var snapshot = await computeNode.CompleteNvidiaPairPinPairing(request.PeerEndpoint, request.SixDigitPin);
+            var nextDevices = state.Devices with
+            {
+                ComputeFabric = snapshot,
+                ActivePairPinTicket = null,
+                DevicePairingFeedback = $"Paired personal GPU node at {request.PeerEndpoint}.",
+                DevicePairingFeedbackIsError = false,
+            };
+            return (state with { Devices = nextDevices }, new SettingsActionResult("Completed NVIDIA PAIR cluster pairing."));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.Security.Cryptography.CryptographicException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> RemoveNvidiaPairNodeAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        SettingsRemoveNvidiaPairNode request)
+    {
+        if (turn.OptionalNeuron<IComputeNode>(IComputeNode.DefaultKey) is not { } computeNode)
+        {
+            return FailPairing(state, "ComputeFabric neuron is unavailable in this host.");
+        }
+
+        try
+        {
+            var snapshot = await computeNode.RemovePairedNode(request.NodeId);
+            return (
+                state with { Devices = state.Devices with { ComputeFabric = snapshot } },
+                new SettingsActionResult($"Removed paired GPU node '{request.NodeId}'."));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> RevokeMeshPeerAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        SettingsRevokeMeshPeer request)
+    {
+        if (turn.OptionalNeuron<IMesh>(IMesh.DefaultKey) is not { } mesh)
+        {
+            return FailPairing(state, "Sovereign Mesh neuron is unavailable in this host.");
+        }
+
+        try
+        {
+            var meshSnap = await mesh.RevokePeer(request.PeerId);
+            return (
+                state with { Devices = state.Devices with { MeshStatus = meshSnap } },
+                new SettingsActionResult($"Revoked Mesh peer '{request.PeerId}' (epoch {meshSnap.RevocationEpoch})."));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return FailPairing(state, ex.Message);
+        }
     }
 
     public static string? FormField(IReadOnlyDictionary<string, string>? values, string field)

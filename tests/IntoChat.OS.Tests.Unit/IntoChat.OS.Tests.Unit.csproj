@@ -7,6 +7,7 @@
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="CsCheck" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
     <AdditionalFiles Include="../../eng/BannedTimeSymbols.txt" />
@@ -43,6 +44,8 @@
     <ProjectReference Include="../../src/Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
     <ProjectReference Include="../../src/Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
     <ProjectReference Include="../../src/Components/Aspire/IntoChat.Aspire.csproj" />
+    <ProjectReference Include="../../src/Components/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />
+    <ProjectReference Include="../../src/Components/ComputeFabric/IntoChat.ComputeFabric.csproj" />
     <ProjectReference Include="../../src/Components/Mesh/IntoChat.Mesh.csproj" />
     <ProjectReference Include="../../src/Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../../src/Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />

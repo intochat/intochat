@@ -130,9 +130,21 @@ public sealed record MeshComputeResponse(
     float[][]? Embeddings,
     int TokensUsed);
 
+/// <summary>
+/// Token-by-token NDJSON streaming frame returned from <c>POST /mesh/v1/compute/stream</c> for &lt;40ms TTFT generation.
+/// </summary>
+public sealed record MeshComputeStreamDelta(
+    string RequestId,
+    string? TextDelta,
+    bool Done,
+    int? PromptTokens = null,
+    int? CompletionTokens = null,
+    bool PreemptedByOwner = false);
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(PeerCapabilityGrant))]
 [JsonSerializable(typeof(EncryptedBrainManifest))]
 [JsonSerializable(typeof(MeshComputeRequest))]
 [JsonSerializable(typeof(MeshComputeResponse))]
+[JsonSerializable(typeof(MeshComputeStreamDelta))]
 public sealed partial class MeshJsonContext : JsonSerializerContext;

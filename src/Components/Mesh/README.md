@@ -1,6 +1,6 @@
 # IntoChat.Mesh
 
-Zero-trust peer-to-peer Mesh shard backup, capability grants, opt-in compute routing, and Headscale userspace Tailscale Aspire orchestration.
+Zero-trust peer-to-peer Sovereign Mesh shard backup, capability grants, DynamicMeshTrustStore, and native :7443 TLS 1.3 mTLS WireGuard transport.
 
 Module id: `mesh`.
 
@@ -15,11 +15,14 @@ Options:
 
 | Option | Type | Default | Required |
 | --- | --- | --- | --- |
+| `BindAddress` | `String` | unset | no |
 | `Enabled` | `Boolean` | `False` | no |
 | `MaxHostedBytesPerPeer` | `Int64` | `10737418240` | no |
+| `MaxShardBytes` | `Int64` | `67108864` | no |
 | `MeshPort` | `Int32` | `7443` | no |
 | `ShardStorageDirectory` | `String` | unset | no |
 | `Socks5ProxyUri` | `String` | unset | no |
+| `Tls13Only` | `Boolean` | `True` | no |
 
 Secrets (names only; values are sealed per brain, never configuration):
 

@@ -10,7 +10,9 @@ public sealed record MeshPeerTarget(
     string PeerSigningSpkiBase64,
     string[] AllowedScopes,
     long MaxStorageBytes,
-    int MaxRequestsPerMinute);
+    int MaxRequestsPerMinute,
+    string? WireGuardPublicKeyBase64 = null,
+    string? WireGuardEndpointHint = null);
 
 public sealed record MeshStatusSnapshot(
     long RevocationEpoch,

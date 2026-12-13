@@ -60,7 +60,7 @@ public sealed record InferenceNodeView(
 public sealed record InferenceNodeChanged(InferenceNodeView Node) : Signal;
 
 // A brain-scoped inference node connection ({brain}/connection/ai-node/{name}) for NVIDIA DGX Spark (vLLM / NIM / Riva),
-// custom LAN/Tailscale OpenAI-compatible servers, or custom Ollama endpoints. Plain endpoint & discovered models live in state;
+// custom LAN/WireGuard OpenAI-compatible servers, or custom Ollama endpoints. Plain endpoint & discovered models live in state;
 // optional Bearer credentials stay sealed inside ConnectionNeuron's vault.
 [NeuronAlias(ConnectorId), DefaultNeuronType(ConnectorId)]
 public interface IInferenceConnection : IConnection

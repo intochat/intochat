@@ -610,6 +610,7 @@ public static class BrainRelayTransportHosting
             var relayProvider = sp.GetRequiredService<KernelBrainRelayClientProvider>();
             var time = sp.GetService<TimeProvider>() ?? TimeProvider.System;
             var replayCache = sp.GetRequiredService<BrainEnvelopeReplayCache>();
+            var directMeshTransport = sp.GetService<IntoChat.Mesh.Domain.MeshDirectEnvelopeTransport>();
             var skew = opts.MaxClockSkew > TimeSpan.Zero ? opts.MaxClockSkew : BrainEnvelopeSealer.DefaultMaxClockSkew;
             BrainId? localBrain = !string.IsNullOrWhiteSpace(opts.LocalBrainId) ? new BrainId(opts.LocalBrainId) : null;
 
@@ -617,21 +618,46 @@ public static class BrainRelayTransportHosting
                 signer: signer,
                 keyLookup: directory.GetPinnedKeysAsync,
                 callers: callers,
-                relay: (envelope, ct) =>
+                relay: async (envelope, ct) =>
                 {
+                    // Direct P2P-first serverless routing (#909): if target Friend has an active :7443 WireGuard Mesh route, deliver directly!
+                    if (directMeshTransport is not null && directMeshTransport.HasDirectMeshRoute(envelope.To))
+                    {
+                        var directReply = await directMeshTransport.TryDeliverDirectAsync(envelope, ct).ConfigureAwait(false);
+                        if (directReply is not null)
+                        {
+                            return directReply;
+                        }
+                    }
+
                     var client = relayProvider.TryGetClient()
-                        ?? throw new InvalidOperationException("Cannot send remote brain envelope: IntoChatOS:BrainRelay:RelayBaseUri is not configured.");
-                    return client.SendAndWaitReplyAsync(envelope, ct);
+                        ?? throw new InvalidOperationException("Cannot send remote brain envelope: neither a direct :7443 Sovereign Mesh peer route nor IntoChatOS:BrainRelay:RelayBaseUri is configured.");
+                    return await client.SendAndWaitReplyAsync(envelope, ct).ConfigureAwait(false);
                 },
-                postRelay: (envelope, ct) =>
+                postRelay: async (envelope, ct) =>
                 {
+                    if (directMeshTransport is not null && directMeshTransport.HasDirectMeshRoute(envelope.To))
+                    {
+                        var directReply = await directMeshTransport.TryDeliverDirectAsync(envelope, ct).ConfigureAwait(false);
+                        if (directReply is not null)
+                        {
+                            return;
+                        }
+                    }
+
                     var client = relayProvider.TryGetClient()
-                        ?? throw new InvalidOperationException("Cannot post one-way remote brain envelope: IntoChatOS:BrainRelay:RelayBaseUri is not configured.");
-                    return client.SendOneWayAsync(envelope, ct);
+                        ?? throw new InvalidOperationException("Cannot post one-way remote brain envelope: neither a direct :7443 Sovereign Mesh peer route nor IntoChatOS:BrainRelay:RelayBaseUri is configured.");
+                    await client.SendOneWayAsync(envelope, ct).ConfigureAwait(false);
                 },
                 isRemote: brain =>
                 {
-                    if (!relayProvider.IsConfigured || brain.IsSystem)
+                    if (brain.IsSystem)
+                    {
+                        return false;
+                    }
+
+                    var hasDirectP2p = directMeshTransport is not null && directMeshTransport.HasDirectMeshRoute(brain);
+                    if (!relayProvider.IsConfigured && !hasDirectP2p)
                     {
                         return false;
                     }

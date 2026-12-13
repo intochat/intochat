@@ -11,6 +11,7 @@ public enum Accelerator
     DirectML,
     Npu,
     Metal,
+    Vulkan,
 }
 
 // What this machine offers local models; read by IHardwareProbe (IntoChat.OS.Host.Devices).

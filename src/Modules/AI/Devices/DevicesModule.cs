@@ -67,6 +67,13 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
                     if (string.IsNullOrWhiteSpace(section["Compute:AllowClientCodeSandbox"])) { options.Compute.AllowClientCodeSandbox = false; }
                 }
 
+                // Microsoft.AI.Foundry.Local ships Windows-only native libraries (foundry_local.dll / Microsoft.Windows.AI.MachineLearning.dll);
+                // default Enabled = false on non-Windows Linux/ARM64 Sovereign hosts (#904).
+                if (!OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(section["FoundryLocal:Enabled"]))
+                {
+                    options.FoundryLocal.Enabled = false;
+                }
+
                 if (string.IsNullOrWhiteSpace(options.SherpaOnnx.ModelDirectory))
                 {
                     var home = StateHome.Resolve(
@@ -149,11 +156,12 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IDeviceEnrollmentRedeemer, DeviceEnrollmentRedeemer>();
         services.TryAddSingleton<IPendingDeviceEnrollmentStore>(static sp => new PendingDeviceEnrollmentStore(
             sp.GetRequiredService<TimeProvider>()));
-        services.TryAddSingleton<IDeviceChatRoute>(static sp => new RelayDeviceChatRoute(
+        services.TryAddSingleton(static sp => new RelayDeviceChatRoute(
             sp.GetRequiredService<ICloudBrainRelayClient>(),
             sp.GetRequiredService<DigitalBrain.Identity.Local.Machine.MachineId>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<RelayDeviceChatRoute>>()));
+        services.TryAddSingleton<IDeviceChatRoute>(static sp => sp.GetRequiredService<RelayDeviceChatRoute>());
         services.TryAddSingleton<ICloudBrainRelayClient>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
         // GitHub and Linear reach IntoChat Cloud through the device link for token refresh and webhook relay registration.
         services.TryAddSingleton<IntoChat.OS.Modules.Integrations.IIntegrationCloudBroker>(static sp => new CloudIntegrationBroker(
@@ -210,6 +218,10 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             if (string.IsNullOrWhiteSpace(section["FoundryLocal:Enabled"])) { initial.FoundryLocal.Enabled = false; }
             if (string.IsNullOrWhiteSpace(section["SherpaOnnx:Enabled"])) { initial.SherpaOnnx.Enabled = false; }
             if (string.IsNullOrWhiteSpace(section["LlamaCpp:Enabled"])) { initial.LlamaCpp.Enabled = false; }
+        }
+        if (!OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(section["FoundryLocal:Enabled"]))
+        {
+            initial.FoundryLocal.Enabled = false;
         }
         if (initial.Ollama.Enabled)
         {

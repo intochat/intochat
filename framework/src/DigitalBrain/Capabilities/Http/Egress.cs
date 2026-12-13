@@ -11,7 +11,9 @@ public sealed record MeshPeerOptions(
     X509Certificate2 ClientCertificate,
     Func<X509Certificate2, bool> ValidateServerCertificate,
     Uri? LoopbackSocks5ProxyUri = null,
-    bool AllowLoopbackDirect = false);
+    bool AllowLoopbackDirect = false,
+    bool AllowWireGuardUlaAndPrivateLan = true,
+    bool Tls13Only = true);
 
 public static class Egress
 {
@@ -72,6 +74,56 @@ public static class Egress
 
     public static HttpClient OwnedUnixSocketClient(string socketPath)
         => new(UnixSocketHandler(socketPath), disposeHandler: true);
+
+    /// <summary>
+    /// Builds a pinned TCP endpoint handler (zero redirects, zero proxy, exact <see cref="IPEndPoint"/> dial)
+    /// for isolated local network-namespace veth links (e.g. <c>10.254.0.2:11435</c> / <c>:11434</c>).
+    /// </summary>
+    public static SocketsHttpHandler PinnedEndpointHandler(Func<IPEndPoint> resolveEndpoint)
+    {
+        ArgumentNullException.ThrowIfNull(resolveEndpoint);
+        return new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            ConnectCallback = async (_, ct) =>
+            {
+                var endpoint = resolveEndpoint();
+                var socket = new System.Net.Sockets.Socket(
+                    endpoint.AddressFamily,
+                    System.Net.Sockets.SocketType.Stream,
+                    System.Net.Sockets.ProtocolType.Tcp)
+                {
+                    NoDelay = true,
+                };
+                try
+                {
+                    await socket.ConnectAsync(endpoint, ct).ConfigureAwait(false);
+                    return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            },
+        };
+    }
+
+    public static IHttpClientBuilder AddPinnedEndpointEgressClient(
+        this IServiceCollection services,
+        string name,
+        Func<IServiceProvider, IPEndPoint> resolveEndpoint)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(resolveEndpoint);
+
+        services.AddSingleton(new EgressDeclaration(name, EgressPolicy.LoopbackAllowed));
+        services.TryAddSingleton<IEgress, DeclaredEgress>();
+        return services.AddHttpClient(name)
+            .ConfigurePrimaryHttpMessageHandler(sp => PinnedEndpointHandler(() => resolveEndpoint(sp)));
+    }
 
     // The one redirect walker, since no egress handler follows a redirect: a GET to url, then each redirect it answers, at most
     // maxRedirects of them. Every address, the first included, must pass hopAllowed, or the walk throws HostNotAllowedException
@@ -187,7 +239,7 @@ public static class Egress
             AllowAutoRedirect = false,
             SslOptions = new SslClientAuthenticationOptions
             {
-                EnabledSslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
+                EnabledSslProtocols = options.Tls13Only ? SslProtocols.Tls13 : (SslProtocols.Tls13 | SslProtocols.Tls12),
                 ClientCertificates = [options.ClientCertificate],
                 CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
                 RemoteCertificateValidationCallback = (_, certificate, _, _) =>
@@ -212,11 +264,94 @@ public static class Egress
         else
         {
             handler.UseProxy = false;
-            var connect = new VettedConnect(VettedConnect.Dns, options.AllowLoopbackDirect, fixedHosts: null);
-            handler.ConnectCallback = connect.Connect;
+            handler.ConnectCallback = async (context, ct) =>
+            {
+                var host = context.DnsEndPoint.Host.Trim('[', ']');
+                var addresses = IPAddress.TryParse(host, out var literal)
+                    ? [literal]
+                    : await VettedConnect.Dns(host, ct).ConfigureAwait(false);
+                var vetted = addresses.Where(ip => IsAllowedMeshAddress(ip, options.AllowLoopbackDirect, options.AllowWireGuardUlaAndPrivateLan)).ToArray();
+                if (vetted.Length == 0)
+                {
+                    throw new HostNotAllowedException(host);
+                }
+
+                Exception? last = null;
+                foreach (var address in vetted)
+                {
+                    var socket = new System.Net.Sockets.Socket(address.AddressFamily, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp) { NoDelay = true };
+                    try
+                    {
+                        await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), ct).ConfigureAwait(false);
+                        return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
+                    }
+                    catch (System.Net.Sockets.SocketException err)
+                    {
+                        socket.Dispose();
+                        last = err;
+                    }
+                    catch
+                    {
+                        socket.Dispose();
+                        throw;
+                    }
+                }
+
+                throw new HttpRequestException($"Could not connect to Mesh peer {host}.", last);
+            };
         }
 
         return handler;
+    }
+
+    private static bool IsAllowedMeshAddress(IPAddress ip, bool allowLoopback, bool allowWireGuardUlaAndLan)
+    {
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        if (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) || ip.Equals(IPAddress.Broadcast) || ip.IsIPv6Multicast)
+        {
+            return false;
+        }
+
+        if (IPAddress.IsLoopback(ip))
+        {
+            return allowLoopback;
+        }
+
+        if (HttpHosts.IsPublic(ip))
+        {
+            return true;
+        }
+
+        if (!allowWireGuardUlaAndLan)
+        {
+            return false;
+        }
+
+        // Reject cloud IMDS link-local 169.254.0.0/16 and fe80::/10 unconditionally even on Mesh!
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var bytes = ip.GetAddressBytes();
+            if (bytes[0] == 169 && bytes[1] == 254)
+            {
+                return false;
+            }
+
+            // RFC 1918 LAN or RFC 6598 CGNAT (100.64.0.0/10) WireGuard addresses
+            return true;
+        }
+
+        if (ip.IsIPv6LinkLocal)
+        {
+            return false;
+        }
+
+        // IPv6 Unique Local Address (fc00::/7, e.g. fd7a:6963::/32 point-to-point WireGuard peer ULA)
+        var v6 = ip.GetAddressBytes();
+        return (v6[0] & 0xFE) == 0xFC;
     }
 
     public static IEgress StandaloneMeshPeer(MeshPeerOptions options)

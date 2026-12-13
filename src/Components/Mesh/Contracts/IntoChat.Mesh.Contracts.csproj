@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="QRCoder" />
     <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../../IntoChat.OS/IntoChat.OS.csproj" />
   </ItemGroup>

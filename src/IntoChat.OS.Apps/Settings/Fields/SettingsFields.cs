@@ -262,8 +262,8 @@ internal static class SettingsControls
         return children.Form(InferenceNodeAddForm, new FormProps(
             [
                 new FormInput("name", "Node slug", Value: "", Placeholder: "dgx-spark", MaxLength: 32),
-                new FormInput("title", "Display name", Value: "", Placeholder: "NVIDIA DGX Spark (LAN / Tailscale)", MaxLength: 64),
-                new FormInput("url", "OpenAI / NIM / vLLM endpoint", Value: "", Placeholder: "http://dgx-spark.tailnet:8000/v1", MaxLength: 512),
+                new FormInput("title", "Display name", Value: "", Placeholder: "NVIDIA DGX Spark (LAN / WireGuard)", MaxLength: 64),
+                new FormInput("url", "OpenAI / NIM / vLLM endpoint", Value: "", Placeholder: "http://dgx-spark.mesh.local:8000/v1", MaxLength: 512),
                 new FormInput("token", "Bearer / NGC API key (optional)", FormFieldKind.Secret, Placeholder: "nvapi-… or leave blank for local LAN"),
             ],
             "Connect & probe node",

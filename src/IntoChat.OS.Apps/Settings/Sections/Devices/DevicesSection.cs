@@ -2,6 +2,8 @@ using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using IntoChat.ComputeFabric;
+using IntoChat.ComputeFabric.Screens;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Contracts;
 using IntoChat.OS.Host.Configuration;
@@ -131,9 +133,10 @@ internal sealed class DevicesSection : ISettingsSection
         return new SettingsPageModel(
             "devices",
             "Connect this PC to IntoChat Cloud",
-            "Link this Windows PC to your IntoChat Cloud brain for sandboxed code execution and consented PC access.",
+            "Manage Sovereign ComputeFabric GPUs, personal NVIDIA PAIR clusters, Mesh GPU lending, and optional IntoChat Cloud PC access.",
             [
-                new SettingsGroupModel("cloud-pairing", "Cloud pairing", pairingRows),
+                BuildSovereignComputeFabricGroup(state),
+                new SettingsGroupModel("cloud-pairing", "IntoChat Cloud Relay (Optional)", pairingRows),
                 new SettingsGroupModel("pc-access", "PC resource access",
                 [
                     new SettingsRowModel("devices:consent-code", "Run code on this PC",
@@ -151,6 +154,75 @@ internal sealed class DevicesSection : ISettingsSection
             ],
             BackLabel: "Back to General",
             Back: _ => Sends(new SettingsNavigate("general")));
+    }
+
+    private static SettingsGroupModel BuildSovereignComputeFabricGroup(DevicesSettingsState state)
+    {
+        var fabric = state.ComputeFabric;
+        var policy = fabric?.SharePolicy ?? new GpuSharePolicy(AllowPersonalPairCluster: true, AllowMeshFriendLending: false);
+        var rows = new List<SettingsRowModel>();
+
+        if (fabric is not null)
+        {
+            rows.Add(new SettingsRowModel(
+                "devices:compute-telemetry",
+                "Local GPU & thermal telemetry",
+                ComputeFabricScreenSection.FormatVramAndThermalSummary(fabric.Telemetry),
+                Below: _ => ComputeFabricScreenSection.RenderTelemetryBadges(fabric)));
+        }
+
+        rows.Add(new SettingsRowModel(
+            "devices:compute-share-actions",
+            "Sovereign GPU cluster & Mesh lending",
+            $"Battery floor {policy.MinBatteryPercentOnUnplugged}% · Max temp {policy.MaxGpuTemperatureCelsius}°C · Voice P0 preemption {(policy.PauseDuringOwnerVoiceCall ? "active" : "off")}",
+            Below: _ => HStack(Space.Sm)[
+                SoftButton(policy.AllowPersonalPairCluster ? "Disable NVIDIA PAIR" : "Enable NVIDIA PAIR", "cpu")
+                    .Key("settings:compute:toggle-pair")
+                    .Small()
+                    .Sends(new SettingsUpdateGpuSharePolicy(!policy.AllowPersonalPairCluster, policy.AllowMeshFriendLending, policy.MinBatteryPercentOnUnplugged, policy.MaxGpuTemperatureCelsius, policy.PauseDuringOwnerVoiceCall)),
+                SoftButton(policy.AllowMeshFriendLending ? "Disable Friend GPU lending" : "Allow Friend GPU lending", "share-2")
+                    .Key("settings:compute:toggle-mesh-friends")
+                    .Small()
+                    .Sends(new SettingsUpdateGpuSharePolicy(policy.AllowPersonalPairCluster, !policy.AllowMeshFriendLending, policy.MinBatteryPercentOnUnplugged, policy.MaxGpuTemperatureCelsius, policy.PauseDuringOwnerVoiceCall)),
+                PrimaryButton("Pair Personal RTX (6-digit PIN)", Icons.KeyRound)
+                    .Key("settings:compute:start-pair-pin")
+                    .Small()
+                    .Sends(new SettingsStartNvidiaPairPin("Personal RTX Cluster"))
+            ]));
+
+        if (state.ActivePairPinTicket is { } pinTicket)
+        {
+            rows.Add(new SettingsRowModel(
+                "devices:compute-active-pin",
+                $"NVIDIA PAIR PIN · {pinTicket.SixDigitPin}",
+                $"Bound strictly to wg-personal0 (no LAN mDNS) · Expires {pinTicket.ExpiresAtUtc.UtcDateTime:HH:mm:ss} UTC"));
+        }
+
+        foreach (var node in fabric?.PairNodes ?? [])
+        {
+            rows.Add(new SettingsRowModel(
+                $"devices:pair-node:{node.NodeId}",
+                $"{node.ClusterLabel} ({node.NodeId})",
+                node.WireGuardEndpoint,
+                Control: _ => DangerButton("Unpair", Icons.Trash2)
+                    .Key($"settings:compute:remove-pair:{node.NodeId}")
+                    .Small()
+                    .Sends(new SettingsRemoveNvidiaPairNode(node.NodeId))));
+        }
+
+        foreach (var peer in state.MeshStatus?.Peers ?? [])
+        {
+            rows.Add(new SettingsRowModel(
+                $"devices:mesh-peer:{peer.PeerId}",
+                $"Mesh peer · {peer.PeerId}",
+                $"{peer.EndpointUri} · {peer.MaxRequestsPerMinute} req/min",
+                Control: _ => DangerButton("Revoke", Icons.Trash2)
+                    .Key($"settings:compute:revoke-mesh:{peer.PeerId}")
+                    .Small()
+                    .Sends(new SettingsRevokeMeshPeer(peer.PeerId))));
+        }
+
+        return new SettingsGroupModel("sovereign-compute-fabric", "Sovereign ComputeFabric & NVIDIA PAIR", rows);
     }
 
     private static SettingsPageModel ConnectedDevicesPage(DevicesSettingsState state)

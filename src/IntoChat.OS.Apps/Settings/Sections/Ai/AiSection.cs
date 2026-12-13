@@ -255,7 +255,7 @@ internal sealed class AiSection : ISettingsSection
         rows.Add(new SettingsRowModel(
             "models:node:add",
             "Connect NVIDIA DGX Spark or OpenAI-compatible server",
-            "Attach vLLM, NVIDIA NIM / Riva, Ollama, or llama.cpp over LAN or Tailscale with an optional vault-sealed Bearer key.",
+            "Attach vLLM, NVIDIA NIM / Riva, Ollama, or llama.cpp over LAN or Sovereign WireGuard with an optional vault-sealed Bearer key.",
             Below: ctx => SettingsControls.InferenceNodeAddFormControl(ctx.Children, state)));
 
         return new SettingsGroupModel(

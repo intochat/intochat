@@ -38,6 +38,15 @@ public interface IMeshComputeExecutor
 }
 
 /// <summary>
+/// Streaming opt-in sandboxed compute execution port (<c>POST /mesh/v1/compute/stream</c>) emitting
+/// <see cref="MeshComputeStreamDelta"/> NDJSON frames per generated token.
+/// </summary>
+public interface IStreamingMeshComputeExecutor
+{
+    IAsyncEnumerable<MeshComputeStreamDelta> StreamAsync(MeshComputeRequest request, CancellationToken ct = default);
+}
+
+/// <summary>
 /// Confined local filesystem <see cref="IMeshShardStore"/> for hosting a friend's encrypted backup shards on a PC or NAS.
 /// Uses <see cref="PathConfinement.ResolveUnder"/> and atomic temp-file renames; zero plaintext ever touches disk.
 /// </summary>

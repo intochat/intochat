@@ -62,19 +62,130 @@ public sealed partial class HardwareProbe : IHardwareProbe
         }
         else if (OperatingSystem.IsLinux())
         {
-            var nvidiaBytes = NvidiaSmi.Query(TimeSpan.FromMilliseconds(1_500), logger).Sum(static gpu => gpu.MemoryBytes);
-            if (nvidiaBytes > 0)
+            var probe = ProbeLinuxAcceleratorsAndVram(ramBytes, logger);
+            vramBytes = probe.VramBytes;
+            foreach (var acc in probe.Accelerators)
             {
-                vramBytes = nvidiaBytes;
-                accelerators.Add(Accelerator.Cuda);
-            }
-            else
-            {
-                vramBytes = ProbeLinuxDrmVram(logger);
+                if (!accelerators.Contains(acc))
+                {
+                    accelerators.Add(acc);
+                }
             }
         }
 
         return new Hardware(ramBytes, vramBytes, [.. accelerators]);
+    }
+
+    internal static (long VramBytes, Accelerator[] Accelerators) ProbeLinuxAcceleratorsAndVram(
+        long ramBytes,
+        ILogger logger,
+        string drmRoot = "/sys/class/drm",
+        string pciRoot = "/sys/bus/pci/devices",
+        string procNvidiaRoot = "/proc/driver/nvidia/gpus",
+        string devAccelRoot = "/dev/accel",
+        string devKfdPath = "/dev/kfd",
+        bool? hasVulkanLibraryOverride = null,
+        Architecture? architectureOverride = null)
+    {
+        var accs = new List<Accelerator>();
+        long vramBytes = 0;
+
+        // 1. Check sleeping NVIDIA D3cold first so HardwareProbe never wakes a suspended laptop dGPU unnecessarily
+        if (NvmlAndPowerTelemetryProbe.TryDetectSleepingLinuxNvidiaD3Cold(pciRoot, procNvidiaRoot, out _))
+        {
+            accs.Add(Accelerator.Cuda);
+        }
+        else if (Directory.Exists(procNvidiaRoot) && Directory.EnumerateDirectories(procNvidiaRoot).Any())
+        {
+            accs.Add(Accelerator.Cuda);
+            var nvml = new NvmlAndPowerTelemetryProbe().ReadGpuTelemetry(pciRoot, procNvidiaRoot);
+            if (nvml is { TotalVramBytes: > 0 })
+            {
+                vramBytes = nvml.TotalVramBytes;
+            }
+            else
+            {
+                var nvidiaBytes = NvidiaSmi.Query(TimeSpan.FromMilliseconds(1_500), logger).Sum(static gpu => gpu.MemoryBytes);
+                if (nvidiaBytes > 0)
+                {
+                    vramBytes = nvidiaBytes;
+                }
+            }
+        }
+
+        // 2. Check Linux DRM sysfs (discrete AMD amdgpu, Intel Arc/xe/i915, or unified memory iGPU/SoC)
+        var hasRenderNode = false;
+        if (Directory.Exists(drmRoot))
+        {
+            try
+            {
+                foreach (var entry in Directory.EnumerateDirectories(drmRoot))
+                {
+                    var name = Path.GetFileName(entry);
+                    if (name.StartsWith("renderD", StringComparison.Ordinal))
+                    {
+                        hasRenderNode = true;
+                    }
+
+                    if (name.StartsWith("card", StringComparison.Ordinal))
+                    {
+                        var vramFile = Path.Combine(entry, "device", "mem_info_vram_total");
+                        var gttFile = Path.Combine(entry, "device", "mem_info_gtt_total");
+                        if (File.Exists(vramFile)
+                            && long.TryParse(File.ReadAllText(vramFile).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var cardVram)
+                            && cardVram > vramBytes)
+                        {
+                            vramBytes = cardVram;
+                        }
+                        else if (vramBytes == 0
+                            && File.Exists(gttFile)
+                            && long.TryParse(File.ReadAllText(gttFile).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var gttBytes)
+                            && gttBytes > vramBytes)
+                        {
+                            vramBytes = gttBytes;
+                        }
+                    }
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                logger.LogSwallowed(error, "reading Linux DRM VRAM/renderD sysfs files");
+            }
+        }
+
+        // 3. Detect Vulkan 1.3 capable renderD* nodes (AMD ROCm /dev/kfd, Intel xe/i915, Qualcomm Adreno / Mali / Immortalis)
+        var vulkanPresent = hasVulkanLibraryOverride ?? HasLinuxVulkanLoader();
+        if ((hasRenderNode && vulkanPresent) || File.Exists(devKfdPath))
+        {
+            accs.Add(Accelerator.Vulkan);
+        }
+
+        // 4. Detect Linux NPU accelerators (/dev/accel/accel* Intel NPU / AMD XDNA / Qualcomm Hexagon / Google Tensor TPU)
+        if ((Directory.Exists(devAccelRoot) && Directory.EnumerateFileSystemEntries(devAccelRoot, "accel*").Any())
+            || Directory.Exists("/sys/class/accel") && Directory.EnumerateFileSystemEntries("/sys/class/accel").Any())
+        {
+            accs.Add(Accelerator.Npu);
+        }
+
+        // 5. On unified-memory ARM64 SoCs or x86_64 iGPUs with Vulkan/NPU and 0 discrete VRAM bar, allocate 75% unified DRAM budget
+        var arch = architectureOverride ?? RuntimeInformation.ProcessArchitecture;
+        if (vramBytes == 0 && ramBytes > 0 && (arch == Architecture.Arm64 || accs.Contains(Accelerator.Vulkan)))
+        {
+            vramBytes = ramBytes * 3 / 4;
+        }
+
+        return (vramBytes, [.. accs]);
+    }
+
+    private static bool HasLinuxVulkanLoader()
+    {
+        if (!NativeLibrary.TryLoad("libvulkan.so.1", out var handle))
+        {
+            return false;
+        }
+
+        NativeLibrary.Free(handle);
+        return true;
     }
 
     [SupportedOSPlatform("windows")]

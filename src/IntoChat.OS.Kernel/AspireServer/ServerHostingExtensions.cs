@@ -199,6 +199,14 @@ public static partial class ServerHostingExtensions
         builder.Services.TryAddSingleton<IntoChat.OS.Modules.Apps.Scripts.IBehaviorSandboxExecutor>(
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>());
         builder.Services.AddBuiltIn<IntoChat.OS.Modules.Apps.IWorkspaceSandbox, IntoChat.OS.Kernel.Sandbox.PairedPcWorkspaceAdapter>();
+
+        // Unified 3-Tier Sovereign Compute Waterfall wrapping RelayDeviceChatRoute ("New in, old out": single IDeviceChatRoute authority).
+        builder.Services.Replace(ServiceDescriptor.Singleton<IntoChat.OS.Modules.Devices.IDeviceChatRoute>(static sp =>
+            new IntoChat.ComputeFabric.Domain.ComputeWaterfallRouter(
+                tier0LocalGpu: sp.GetService<IntoChat.ComputeFabric.Domain.Backends.JailedLocalGpuBackend>(),
+                tier1PersonalPair: sp.GetService<IntoChat.ComputeFabric.Domain.Backends.NvidiaPairClusterBackend>(),
+                tier1SovereignMesh: null,
+                tier2CloudRelayRoute: sp.GetService<IntoChat.OS.Modules.Devices.Link.RelayDeviceChatRoute>())));
         builder.Services.AddProblemDetails();
         builder.Services.AddResponseCompression(static options =>
         {
@@ -221,6 +229,19 @@ public static partial class ServerHostingExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
         if (!((IApplicationBuilder)app).Properties.TryAdd("IntoChat.OS.Mapped", true)) { throw new InvalidOperationException("MapIntoChatOSServer runs once per application."); }
+
+        // CRITICAL ISOLATION INVARIANT (#908): UseMeshPortIsolation MUST execute FIRST before SandboxEdge, Day0EphemeralBootstrap,
+        // static files, or auth so a peer hitting :7443 on any non-/mesh/v1/* path receives 404 immediately!
+        var meshOptions = app.Services.GetService<IntoChat.Mesh.MeshOptions>();
+        if (meshOptions is { Enabled: true })
+        {
+            DigitalBrain.Runtime.Http.Mesh.MeshHttpEndpoints.UseMeshPortIsolation(
+                app,
+                meshOptions.MeshPort,
+                DigitalBrain.Runtime.Http.Mesh.MeshHttpEndpoints.DefaultPrefix,
+                requireDedicatedMeshPort: true);
+        }
+
         IntoChat.OS.Kernel.Sandbox.SandboxEdgeUnixSocketHost.UseSandboxEdgeSocketRouteIsolation(app);
         app.UseDay0EphemeralBootstrap();
         UseStaticWebShell(app);
@@ -242,6 +263,14 @@ public static partial class ServerHostingExtensions
         IntoChat.OS.Kernel.RuntimeShutdownEndpoints.Map(app);
         IntoChat.OS.Kernel.Auth.WebViewTicketEndpoints.Map(app);
         IntoChat.OS.Kernel.Sandbox.SandboxEdgeEndpoints.Map(app);
+        if (meshOptions is { Enabled: true })
+        {
+            DigitalBrain.Runtime.Http.Mesh.MeshHttpEndpoints.MapBrainMesh(
+                app,
+                DigitalBrain.Runtime.Http.Mesh.MeshHttpEndpoints.DefaultPrefix,
+                app.Services.GetService<TimeProvider>(),
+                meshOptions.MaxShardBytes);
+        }
         app.MapIntoChatOSModules();
         app.MapIntoChatOSPlatform();
         app.MapKernelPlatform();

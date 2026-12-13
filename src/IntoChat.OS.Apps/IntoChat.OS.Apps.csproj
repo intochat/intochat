@@ -39,5 +39,8 @@
     <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" />
     <ProjectReference Include="../Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
     <ProjectReference Include="../Components/Aspire/IntoChat.Aspire.csproj" />
+    <ProjectReference Include="../Components/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />
+    <ProjectReference Include="../Components/ComputeFabric/IntoChat.ComputeFabric.csproj" />
+    <ProjectReference Include="../Components/Mesh/Contracts/IntoChat.Mesh.Contracts.csproj" />
   </ItemGroup>
 </Project>

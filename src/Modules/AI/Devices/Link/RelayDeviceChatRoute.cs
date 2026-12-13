@@ -16,7 +16,7 @@ namespace IntoChat.OS.Modules.Devices.Link;
 // with the machine credential its device link holds, for the models its brain's other online devices offer, and streams a chat
 // through one of them. The relay names the credential's brain; a route for any other brain answers nothing, so one brain never
 // sees another's devices. This machine is never offered to itself.
-internal sealed class RelayDeviceChatRoute(
+public sealed class RelayDeviceChatRoute(
     ICloudBrainRelayClient relay,
     MachineId thisMachine,
     TimeProvider clock,

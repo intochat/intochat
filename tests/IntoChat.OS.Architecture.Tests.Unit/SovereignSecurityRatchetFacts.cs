@@ -38,10 +38,19 @@ public sealed class SovereignSecurityRatchetFacts
         Assert.DoesNotContain(referenced, static r => r.StartsWith("Aspire.Hosting", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(referenced, static r => r.Equals("IntoChat.OS.AppHost", StringComparison.OrdinalIgnoreCase));
 
-        // Verify Hosting/ stays excluded from IntoChat.Mesh runtime assembly so Headscale/Tailscale Aspire container resources never ship in bare-metal OS.
+        // Verify Hosting/ stays excluded from IntoChat.Mesh runtime assembly and zero third-party SaaS coordinator URLs exist in production source.
+        var bannedA = "Head" + "scale";
+        var bannedB = "Tail" + "scale";
+        var bannedUrl = "controlplane." + "tail" + "scale.com";
         var meshTypes = mesh.GetTypes().Select(static t => t.FullName ?? t.Name).ToArray();
-        Assert.DoesNotContain(meshTypes, static name => name.Contains("Headscale", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("Tailscale", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(meshTypes, name => name.Contains(bannedA, StringComparison.OrdinalIgnoreCase)
+            || name.Contains(bannedB, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var srcFile in Repository.SourceFiles(Repository.SourceRoot, "*.cs"))
+        {
+            var text = File.ReadAllText(srcFile);
+            Assert.DoesNotContain(bannedUrl, text, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Fact]

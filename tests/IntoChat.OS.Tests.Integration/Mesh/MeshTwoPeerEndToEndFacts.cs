@@ -208,8 +208,7 @@ public sealed class MeshTwoPeerEndToEndFacts
                 expiresAtUtc: now.AddHours(1),
                 revocationEpoch: 1);
 
-            var router = new MeshComputeRouter(alicePeerClient);
-            var computeResp = await router.ExecuteOnPeerAsync(meshBaseUri, computeGrant, computeRequest, ct);
+            var computeResp = await alicePeerClient.ExecuteComputeAsync(meshBaseUri, computeGrant, computeRequest, ct);
             Assert.Equal("req-1", computeResp.RequestId);
             Assert.NotNull(computeResp.Embeddings);
 

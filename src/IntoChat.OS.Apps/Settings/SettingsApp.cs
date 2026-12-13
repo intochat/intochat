@@ -235,6 +235,11 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     [On] public Task MintEnrollmentCode(SettingsMintEnrollmentCode request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.MintEnrollmentCodeAsync(Turn, State, request)); }
     [On] public Task RevokeEnrolledDevice(SettingsRevokeEnrolledDevice request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.RevokeEnrolledDeviceAsync(Turn, State, request)); }
     [On] public Task SetDeviceConsent(SettingsSetDeviceConsent request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.SetDeviceConsentAsync(Turn, State, request)); }
+    [On] public Task UpdateGpuSharePolicy(SettingsUpdateGpuSharePolicy request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.UpdateGpuSharePolicyAsync(Turn, State, request)); }
+    [On] public Task StartNvidiaPairPin(SettingsStartNvidiaPairPin request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.StartNvidiaPairPinAsync(Turn, State, request)); }
+    [On] public Task CompleteNvidiaPairPin(SettingsCompleteNvidiaPairPin request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.CompleteNvidiaPairPinAsync(Turn, State, request)); }
+    [On] public Task RemoveNvidiaPairNode(SettingsRemoveNvidiaPairNode request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.RemoveNvidiaPairNodeAsync(Turn, State, request)); }
+    [On] public Task RevokeMeshPeer(SettingsRevokeMeshPeer request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.RevokeMeshPeerAsync(Turn, State, request)); }
 
     [On] public Task RefreshConnections(SettingsRefreshConnections request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Connections.RefreshConnectionsAsync(Turn, State, request)); }
     [On] public Task StartDeviceFlow(SettingsStartDeviceFlow request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Connections.StartDeviceFlowAsync(Turn, State, request)); }

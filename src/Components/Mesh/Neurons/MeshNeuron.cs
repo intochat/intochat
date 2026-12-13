@@ -2,6 +2,7 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using DigitalBrain.State;
+using IntoChat.Mesh.Domain;
 
 namespace IntoChat.Mesh;
 
@@ -17,10 +18,19 @@ internal sealed record MeshNeuronState(
 }
 
 [Neuron(MeshModule.ManifestName)]
-internal sealed class MeshNeuron : Neuron<MeshNeuronState>, IMesh
+internal sealed class MeshNeuron(DynamicMeshTrustStore? trustStore = null) : Neuron<MeshNeuronState>, IMesh
 {
+    protected override Task OnActivate(CancellationToken cancellationToken)
+    {
+        SyncTrustStore(State);
+        return Task.CompletedTask;
+    }
+
     public Task<MeshStatusSnapshot> Status()
-        => Task.FromResult(ToSnapshot(State));
+    {
+        SyncTrustStore(State);
+        return Task.FromResult(ToSnapshot(State));
+    }
 
     public async Task<MeshStatusSnapshot> RegisterPeer(MeshPeerTarget peer)
     {
@@ -39,6 +49,7 @@ internal sealed class MeshNeuron : Neuron<MeshNeuronState>, IMesh
             .ToArray();
         var next = State with { Peers = nextPeers };
         await Save(next, new MeshPeerRegistered(peer.PeerId));
+        SyncTrustStore(next);
         return ToSnapshot(next);
     }
 
@@ -56,6 +67,7 @@ internal sealed class MeshNeuron : Neuron<MeshNeuronState>, IMesh
 
         var next = State with { RevocationEpoch = State.RevocationEpoch + 1, Peers = nextPeers };
         await Save(next, new MeshPeerRevoked(peerId, next.RevocationEpoch));
+        SyncTrustStore(next);
         return ToSnapshot(next);
     }
 
@@ -64,6 +76,7 @@ internal sealed class MeshNeuron : Neuron<MeshNeuronState>, IMesh
         RequireOwnerOrModule();
         var next = State with { RevocationEpoch = State.RevocationEpoch + 1 };
         await Save(next, new MeshPeerRevoked("*", next.RevocationEpoch));
+        SyncTrustStore(next);
         return next.RevocationEpoch;
     }
 
@@ -74,6 +87,15 @@ internal sealed class MeshNeuron : Neuron<MeshNeuronState>, IMesh
         {
             var next = State with { LastReplicatedSequence = sequence };
             await Save(next, new MeshBrainReplicated("self", sequence, 0, 0));
+            SyncTrustStore(next);
+        }
+    }
+
+    private void SyncTrustStore(MeshNeuronState state)
+    {
+        if (trustStore is not null && !Id.Brain.IsSystem && !string.IsNullOrWhiteSpace(Id.Brain.Value))
+        {
+            trustStore.UpdateMeshStateOnly(Id.Brain, ToSnapshot(state));
         }
     }
 
@@ -90,7 +112,7 @@ internal sealed class MeshNeuron : Neuron<MeshNeuronState>, IMesh
             return;
         }
 
-        if (!caller.IsOwnerPresent)
+        if (!caller.IsOwnerPresent || caller.Brain != Id.Brain)
         {
             throw new UnauthorizedAccessException("Only the present brain owner may mutate Mesh peer trust or revocation epochs.");
         }

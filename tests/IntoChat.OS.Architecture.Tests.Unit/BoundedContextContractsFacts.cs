@@ -9,7 +9,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 // synapse builds that name it keep loading. The shared kernel (IntoChat.OS, DigitalBrain) stays outside the five.
 public sealed class BoundedContextContractsFacts
 {
-    internal const string AI = "AI", Workspace = "Workspace", Roslyn = "Roslyn", Plugins = "Plugins", Identity = "Identity", Mesh = "Mesh", SandboxWire = "SandboxWire";
+    internal const string AI = "AI", Workspace = "Workspace", Roslyn = "Roslyn", Plugins = "Plugins", Identity = "Identity", Mesh = "Mesh", ComputeFabric = "ComputeFabric", SandboxWire = "SandboxWire";
 
     internal const string Shared = "IntoChat.OS.Contracts";
 
@@ -22,6 +22,7 @@ public sealed class BoundedContextContractsFacts
         ["IntoChat.OS.Modules.Plugins.Contracts"] = Plugins,
         ["IntoChat.OS.Modules.Identity.Contracts"] = Identity,
         ["IntoChat.Mesh.Contracts"] = Mesh,
+        ["IntoChat.ComputeFabric.Contracts"] = ComputeFabric,
         [Shared] = SandboxWire,
     };
 
@@ -30,6 +31,7 @@ public sealed class BoundedContextContractsFacts
         [Identity] = [],
         [Roslyn] = [],
         [Mesh] = [],
+        [ComputeFabric] = [],
         [AI] = [Identity],
         [Plugins] = [AI, Identity],
         [Workspace] = [AI, Plugins, Roslyn, Identity, Mesh],
@@ -52,6 +54,7 @@ public sealed class BoundedContextContractsFacts
         ("IntoChat.Muncly", Plugins), ("IntoChat.Treg", Plugins),
         ("IntoChat.OS.Modules.Identity.Contracts", Identity),
         ("IntoChat.Mesh", Mesh),
+        ("IntoChat.ComputeFabric", ComputeFabric),
         ("IntoChat.OS.Sandbox.Wire", SandboxWire), ("IntoChat.OS.Contracts", SandboxWire),
     ];
 

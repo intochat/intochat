@@ -18,7 +18,9 @@ public static class PinnedPeerCertificateTools
         ECDsa peerKey,
         string peerId,
         DateTimeOffset nowUtc,
-        TimeSpan lifetime)
+        TimeSpan lifetime,
+        IReadOnlyList<System.Net.IPAddress>? extraSanIps = null,
+        IReadOnlyList<string>? extraSanDnsNames = null)
     {
         ArgumentNullException.ThrowIfNull(peerKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(peerId);
@@ -39,8 +41,31 @@ public static class PinnedPeerCertificateTools
 
         var sanBuilder = new SubjectAlternativeNameBuilder();
         sanBuilder.AddDnsName("localhost");
+        sanBuilder.AddDnsName("mesh.local");
+        if (extraSanDnsNames is not null)
+        {
+            foreach (var dns in extraSanDnsNames)
+            {
+                if (!string.IsNullOrWhiteSpace(dns))
+                {
+                    sanBuilder.AddDnsName(dns.Trim());
+                }
+            }
+        }
+
         sanBuilder.AddIpAddress(System.Net.IPAddress.Loopback);
         sanBuilder.AddIpAddress(System.Net.IPAddress.IPv6Loopback);
+        if (extraSanIps is not null)
+        {
+            foreach (var ip in extraSanIps)
+            {
+                if (ip is not null && !ip.Equals(System.Net.IPAddress.Loopback) && !ip.Equals(System.Net.IPAddress.IPv6Loopback))
+                {
+                    sanBuilder.AddIpAddress(ip);
+                }
+            }
+        }
+
         request.CertificateExtensions.Add(sanBuilder.Build());
 
         using var ephemeral = request.CreateSelfSigned(nowUtc.AddMinutes(-5), nowUtc.Add(lifetime));

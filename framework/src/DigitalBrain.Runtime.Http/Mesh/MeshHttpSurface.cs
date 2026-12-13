@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -26,13 +27,44 @@ public static class MeshKestrelExtensions
 {
     public const int DefaultMeshPort = 7443;
 
+    public static KestrelServerOptions ConfigureMeshMtlsEndpoint(
+        this KestrelServerOptions kestrel,
+        int meshPort,
+        Func<X509Certificate2> serverCertificateSelector,
+        PinnedPeerCertificateValidator clientCertificateValidator,
+        IPAddress? meshBindAddress = null,
+        bool tls13Only = true)
+    {
+        ArgumentNullException.ThrowIfNull(kestrel);
+        ArgumentNullException.ThrowIfNull(serverCertificateSelector);
+        ArgumentNullException.ThrowIfNull(clientCertificateValidator);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(meshPort, 0);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(meshPort, 65535);
+
+        kestrel.Listen(meshBindAddress ?? IPAddress.Loopback, meshPort, listenOptions =>
+        {
+            listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
+            listenOptions.UseHttps(new HttpsConnectionAdapterOptions
+            {
+                ServerCertificateSelector = (_, _) => serverCertificateSelector(),
+                SslProtocols = tls13Only ? SslProtocols.Tls13 : (SslProtocols.Tls13 | SslProtocols.Tls12),
+                ClientCertificateMode = ClientCertificateMode.RequireCertificate,
+                CheckCertificateRevocation = false,
+                ClientCertificateValidation = (certificate, _, _) => clientCertificateValidator.Validate(certificate),
+            });
+        });
+
+        return kestrel;
+    }
+
     public static KestrelServerOptions ConfigureIsolatedMeshEndpoints(
         this KestrelServerOptions kestrel,
         int ownerLoopbackPort,
         int meshPort,
         X509Certificate2 meshServerCertificate,
         PinnedPeerCertificateValidator clientCertificateValidator,
-        IPAddress? meshBindAddress = null)
+        IPAddress? meshBindAddress = null,
+        bool tls13Only = true)
     {
         ArgumentNullException.ThrowIfNull(kestrel);
         ArgumentNullException.ThrowIfNull(meshServerCertificate);
@@ -52,20 +84,12 @@ public static class MeshKestrelExtensions
             kestrel.Listen(IPAddress.Loopback, ownerLoopbackPort);
         }
 
-        kestrel.Listen(meshBindAddress ?? IPAddress.Loopback, meshPort, listenOptions =>
-        {
-            listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
-            listenOptions.UseHttps(new HttpsConnectionAdapterOptions
-            {
-                ServerCertificate = meshServerCertificate,
-                SslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
-                ClientCertificateMode = ClientCertificateMode.RequireCertificate,
-                CheckCertificateRevocation = false,
-                ClientCertificateValidation = (certificate, _, _) => clientCertificateValidator.Validate(certificate),
-            });
-        });
-
-        return kestrel;
+        return kestrel.ConfigureMeshMtlsEndpoint(
+            meshPort,
+            () => meshServerCertificate,
+            clientCertificateValidator,
+            meshBindAddress,
+            tls13Only);
     }
 }
 
@@ -234,10 +258,18 @@ public static class MeshHttpEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            var manifest = await JsonSerializer.DeserializeAsync(
-                http.Request.Body,
-                MeshJsonContext.Default.EncryptedBrainManifest,
-                ct).ConfigureAwait(false);
+            EncryptedBrainManifest? manifest;
+            try
+            {
+                manifest = await JsonSerializer.DeserializeAsync(
+                    http.Request.Body,
+                    MeshJsonContext.Default.EncryptedBrainManifest,
+                    ct).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest("Malformed EncryptedBrainManifest JSON.");
+            }
             if (manifest is null
                 || !string.Equals(manifest.BrainId, brainId, StringComparison.Ordinal)
                 || !ZeroKnowledgeShardSealer.VerifyManifest(manifest, grant.IssuerPublicKeySpki))
@@ -292,10 +324,18 @@ public static class MeshHttpEndpoints
                 return Results.StatusCode(StatusCodes.Status501NotImplemented);
             }
 
-            var envelope = await JsonSerializer.DeserializeAsync(
-                http.Request.Body,
-                RuntimeJsonContext.Default.BrainEnvelope,
-                ct).ConfigureAwait(false);
+            BrainEnvelope? envelope;
+            try
+            {
+                envelope = await JsonSerializer.DeserializeAsync(
+                    http.Request.Body,
+                    RuntimeJsonContext.Default.BrainEnvelope,
+                    ct).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest("Malformed BrainEnvelope.");
+            }
             if (envelope is null)
             {
                 return Results.BadRequest("Malformed BrainEnvelope.");
@@ -307,10 +347,18 @@ public static class MeshHttpEndpoints
 
         group.MapPost("/compute/execute", async (HttpContext http, CapabilityGrantVerifier verifier, CancellationToken ct) =>
         {
-            var request = await JsonSerializer.DeserializeAsync(
-                http.Request.Body,
-                MeshJsonContext.Default.MeshComputeRequest,
-                ct).ConfigureAwait(false);
+            MeshComputeRequest? request;
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync(
+                    http.Request.Body,
+                    MeshJsonContext.Default.MeshComputeRequest,
+                    ct).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest("Malformed MeshComputeRequest JSON.");
+            }
             if (request is null
                 || (request.Scope != MeshScopes.ComputeEmbed && request.Scope != MeshScopes.ComputeLlm))
             {
@@ -328,8 +376,89 @@ public static class MeshHttpEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            var result = await executor.ExecuteAsync(request, ct).ConfigureAwait(false);
-            return Results.Json(result, MeshJsonContext.Default.MeshComputeResponse);
+            try
+            {
+                var result = await executor.ExecuteAsync(request, ct).ConfigureAwait(false);
+                return Results.Json(result, MeshJsonContext.Default.MeshComputeResponse);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                http.Response.Headers.RetryAfter = "2";
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+        });
+
+        group.MapPost("/compute/stream", async (HttpContext http, CapabilityGrantVerifier verifier, CancellationToken ct) =>
+        {
+            MeshComputeRequest? request;
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync(
+                    http.Request.Body,
+                    MeshJsonContext.Default.MeshComputeRequest,
+                    ct).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                http.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            if (request is null || request.Scope != MeshScopes.ComputeLlm)
+            {
+                http.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            if (!TryAuthorize(http, verifier, request.Scope, projectedBytes: 0, time, out _, out var denial))
+            {
+                await denial!.ExecuteAsync(http).ConfigureAwait(false);
+                return;
+            }
+
+            var streamingExecutor = http.RequestServices.GetService<IStreamingMeshComputeExecutor>();
+            var unaryExecutor = http.RequestServices.GetService<IMeshComputeExecutor>();
+            if (streamingExecutor is null && unaryExecutor is null)
+            {
+                http.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+
+            http.Response.StatusCode = StatusCodes.Status200OK;
+            http.Response.ContentType = "application/x-ndjson";
+            http.Response.Headers.CacheControl = "no-store";
+
+            var newline = "\n"u8.ToArray();
+            if (streamingExecutor is not null)
+            {
+                await foreach (var delta in streamingExecutor.StreamAsync(request, ct).ConfigureAwait(false))
+                {
+                    var line = JsonSerializer.SerializeToUtf8Bytes(delta, MeshJsonContext.Default.MeshComputeStreamDelta);
+                    await http.Response.Body.WriteAsync(line, ct).ConfigureAwait(false);
+                    await http.Response.Body.WriteAsync(newline, ct).ConfigureAwait(false);
+                    await http.Response.Body.FlushAsync(ct).ConfigureAwait(false);
+                }
+
+                return;
+            }
+
+            try
+            {
+                var unary = await unaryExecutor!.ExecuteAsync(request, ct).ConfigureAwait(false);
+                var delta = new MeshComputeStreamDelta(request.RequestId, unary.OutputText, Done: true, CompletionTokens: unary.TokensUsed);
+                var line = JsonSerializer.SerializeToUtf8Bytes(delta, MeshJsonContext.Default.MeshComputeStreamDelta);
+                await http.Response.Body.WriteAsync(line, ct).ConfigureAwait(false);
+                await http.Response.Body.WriteAsync(newline, ct).ConfigureAwait(false);
+                await http.Response.Body.FlushAsync(ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                var preempted = new MeshComputeStreamDelta(request.RequestId, null, Done: true, PreemptedByOwner: true);
+                var line = JsonSerializer.SerializeToUtf8Bytes(preempted, MeshJsonContext.Default.MeshComputeStreamDelta);
+                await http.Response.Body.WriteAsync(line, ct).ConfigureAwait(false);
+                await http.Response.Body.WriteAsync(newline, ct).ConfigureAwait(false);
+                await http.Response.Body.FlushAsync(ct).ConfigureAwait(false);
+            }
         });
 
         return group;
@@ -515,6 +644,41 @@ public sealed class MeshPeerClient
         var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
         return JsonSerializer.Deserialize(bytes, MeshJsonContext.Default.MeshComputeResponse)
             ?? throw new InvalidOperationException("Mesh compute peer returned an empty response.");
+    }
+
+    public async IAsyncEnumerable<MeshComputeStreamDelta> StreamComputeAsync(
+        Uri peerBaseUri,
+        PeerCapabilityGrant grant,
+        MeshComputeRequest computeRequest,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(computeRequest);
+        using var client = _egress.Client(_egressClientName);
+        using var request = CreateRequest(HttpMethod.Post, BuildUri(peerBaseUri, "/mesh/v1/compute/stream"), grant);
+        var json = JsonSerializer.SerializeToUtf8Bytes(computeRequest, MeshJsonContext.Default.MeshComputeRequest);
+        request.Content = new ByteArrayContent(json);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
+            var delta = JsonSerializer.Deserialize(line, MeshJsonContext.Default.MeshComputeStreamDelta);
+            if (delta is not null)
+            {
+                yield return delta;
+                if (delta.Done)
+                {
+                    yield break;
+                }
+            }
+        }
     }
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, Uri uri, PeerCapabilityGrant grant)
