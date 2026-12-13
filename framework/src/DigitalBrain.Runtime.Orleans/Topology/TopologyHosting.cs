@@ -17,8 +17,8 @@ public static class TopologyHosting
     /// <summary>The package that carries the cloud topology.</summary>
     public const string CloudPackage = "DigitalBrain.Runtime.Orleans.Azure";
 
-    // The single composition entry: local and local+cloud are built in; cloud arrives through the Azure package.
-    private static ITopologyProfile[] BuiltIn(RuntimeOptions options) => [new LocalProfile(options), new LocalCloudProfile(options)];
+    // The single composition entry: local, local+cloud and bare-metal are built in; cloud arrives through the Azure package.
+    private static ITopologyProfile[] BuiltIn(RuntimeOptions options) => [new LocalProfile(options), new LocalCloudProfile(options), new BareMetalProfile(options)];
 
     /// <summary>
     /// Parses the topology, selects its implementation, validates settings, the implementation and every module need, and

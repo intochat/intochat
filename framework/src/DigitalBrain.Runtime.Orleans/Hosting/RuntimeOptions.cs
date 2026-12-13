@@ -63,6 +63,11 @@ public sealed record RuntimeOptions
     public string CustodyConfigurationKey { get; init; } = "DigitalBrain:Platform:Storage:Custody";
 
     /// <summary>
+    /// Host-specific configuration spelling for <see cref="Topology.BareMetal"/>; defaults to <c>bare-metal</c>.
+    /// </summary>
+    public string BareMetalTopologyValue { get; init; } = "bare-metal";
+
+    /// <summary>
     /// Allows <see cref="CloudStorageKey"/> (e.g. a local persistent Docker Azurite connection string) on <c>local</c> and
     /// <c>local+cloud</c> topologies so storage engine selection is decoupled from security/surface topology.
     /// </summary>

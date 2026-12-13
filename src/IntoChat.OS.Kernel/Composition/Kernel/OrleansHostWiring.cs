@@ -23,7 +23,7 @@ public static class OrleansHostWiring
         services.TryAddSingleton(OsRuntimeOptions.Value);
         CloudStorage.ConfigureServices(services, configuration);
         if (services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ImplementationInstance is
-            DigitalBrain.Runtime.Orleans.ITopologyProfile { Topology: DigitalBrain.Runtime.Orleans.Topology.Local or DigitalBrain.Runtime.Orleans.Topology.LocalCloud }))
+            DigitalBrain.Runtime.Orleans.ITopologyProfile { Topology: DigitalBrain.Runtime.Orleans.Topology.Local or DigitalBrain.Runtime.Orleans.Topology.LocalCloud or DigitalBrain.Runtime.Orleans.Topology.BareMetal }))
         {
             services.TryAddSingleton<Operations.ILocalProcessProbe, Operations.SystemLocalProcessProbe>();
             services.TryAddSingleton<DigitalBrain.Operations.IOperationDriverLifetime>(provider =>

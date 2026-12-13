@@ -17,11 +17,18 @@ public static class TopologyValidator
     /// <param name="value">The configured value.</param>
     /// <param name="topology">The parsed topology.</param>
     /// <param name="isAlias">True when the deprecated <c>local-cloud</c> spelling was used.</param>
-    public static bool TryParse(string? value, out Topology topology, out bool isAlias)
+    /// <param name="options">Optional runtime options carrying host-specific bare-metal value spelling.</param>
+    public static bool TryParse(string? value, out Topology topology, out bool isAlias, RuntimeOptions? options = null)
     {
         isAlias = false;
         topology = Topology.Local;
         var trimmed = value?.Trim();
+        var bareMetalValue = (options ?? RuntimeOptions.Default).BareMetalTopologyValue;
+        if (!string.IsNullOrWhiteSpace(bareMetalValue) && string.Equals(trimmed, bareMetalValue, StringComparison.OrdinalIgnoreCase))
+        {
+            topology = Topology.BareMetal;
+            return true;
+        }
         foreach (var candidate in Enum.GetValues<Topology>())
         {
             if (string.Equals(trimmed, candidate.ToConfigValue(), StringComparison.OrdinalIgnoreCase))
@@ -106,7 +113,7 @@ public static class TopologyValidator
             }
             topology = Topology.Local;
         }
-        else if (TryParse(raw, out var parsed, out var isAlias))
+        else if (TryParse(raw, out var parsed, out var isAlias, options))
         {
             topology = parsed;
             if (isAlias)

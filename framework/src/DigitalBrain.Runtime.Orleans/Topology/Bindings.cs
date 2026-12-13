@@ -58,6 +58,9 @@ public enum SecretsBinding
 
     /// <summary>Azure Key Vault.</summary>
     KeyVault,
+
+    /// <summary>Hardware-backed or sealed master-key custody (TPM 2.0 / FIDO2 / RAM).</summary>
+    HardwareCustody,
 }
 
 /// <summary>Outbound HTTP.</summary>
@@ -68,6 +71,9 @@ public enum HttpBinding
 
     /// <summary>Direct outbound calls.</summary>
     Direct,
+
+    /// <summary>Local Unix Domain Socket edge plus policy-governed outbound calls.</summary>
+    UnixSocket,
 }
 
 /// <summary>Where code sandboxes run.</summary>
@@ -81,6 +87,9 @@ public enum SandboxBinding
 
     /// <summary>A hosted container.</summary>
     HostedContainer,
+
+    /// <summary>An OS-confined local process jail without container runtime dependencies.</summary>
+    ConfinedProcess,
 }
 
 /// <summary>Which language model endpoint is used.</summary>
@@ -91,6 +100,9 @@ public enum ModelBinding
 
     /// <summary>The endpoint named in configuration.</summary>
     ConfiguredEndpoint,
+
+    /// <summary>An isolated offline GPU network-namespace jail.</summary>
+    LocalJail,
 }
 
 /// <summary>Where the UI is served.</summary>
@@ -104,6 +116,9 @@ public enum UiBinding
 
     /// <summary>A hosted web front.</summary>
     HostedWeb,
+
+    /// <summary>Direct native DRM/KMS GPU display shell over Unix Domain Socket.</summary>
+    NativeDrm,
 }
 
 /// <summary>Who provides the <c>cluster</c> grain store.</summary>
