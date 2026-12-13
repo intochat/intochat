@@ -4,9 +4,11 @@ using Microsoft.Extensions.Configuration.Memory;
 
 namespace IntoChat.OS.Host.Configuration;
 
-// The module defaults of a topology: local and local+cloud have no containers, so IntoChatOSNames.LocalDisabledModules
-// default to off; cloud keeps every module on. Every process that reads module configuration (kernel, MCP, AppHost) applies
-// them itself, only where no source has set them, so an explicit IntoChatOS:Modules:<id>:Enabled from any source still wins.
+// The module defaults of a topology: local, local+cloud, and sovereign have no external service containers, so
+// IntoChatOSNames.LocalDisabledModules default to off while relate, mesh, and compute-fabric stay enabled; cloud keeps
+// every module on. Every process that reads module configuration (kernel, MCP, AppHost) applies them itself, only where
+// no source has set them, so an explicit IntoChatOS:Modules:<id>:Enabled from any source still wins. Legacy topology
+// spellings (such as local-cloud) are never emitted here.
 public static class LocalRunDefaults
 {
     public static IReadOnlyDictionary<string, string?> For(string? topology)

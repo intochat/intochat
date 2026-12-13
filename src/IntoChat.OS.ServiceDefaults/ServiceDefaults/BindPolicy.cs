@@ -29,14 +29,15 @@ public sealed record BindPolicy(BindKind Kind, IReadOnlyList<IPAddress> Addresse
         if (string.IsNullOrWhiteSpace(topology)
             || string.Equals(topology, IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase)
             || string.Equals(topology, IntoChatOSNames.TopologyLocalCloud, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(topology, IntoChatOSNames.TopologyLocalCloudAlias, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(topology, IntoChatOSNames.TopologyLocalCloudAlias, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(topology, IntoChatOSNames.TopologySovereign, StringComparison.OrdinalIgnoreCase))
         {
             var addresses = ParseBind(configuration[BindKey]);
             return addresses.Count == 0 ? new BindPolicy(BindKind.Loopback, []) : new BindPolicy(BindKind.Explicit, addresses);
         }
         if (string.Equals(topology, IntoChatOSNames.TopologyCloud, StringComparison.OrdinalIgnoreCase)) { return new BindPolicy(BindKind.Hosted, []); }
         throw new InvalidOperationException(
-            $"{TopologyKey} must be one of {IntoChatOSNames.TopologyLocal}, {IntoChatOSNames.TopologyLocalCloud} or {IntoChatOSNames.TopologyCloud} (unset means {IntoChatOSNames.TopologyLocal}).");
+            $"{TopologyKey} must be one of {IntoChatOSNames.TopologyLocal}, {IntoChatOSNames.TopologyLocalCloud}, {IntoChatOSNames.TopologySovereign} or {IntoChatOSNames.TopologyCloud} (unset means {IntoChatOSNames.TopologyLocal}).");
     }
 
     // True when the loopback rules apply: local or local+cloud on the host. A container keeps today's exemption.

@@ -22,6 +22,10 @@ public static class IntoChatOSNames
     // The earlier spelling of local+cloud: still accepted (the runtime warns), never written.
     public const string TopologyLocalCloudAlias = "local-cloud";
     public const string TopologyCloud = "cloud";
+    public const string TopologySovereign = "sovereign";
+    public const string SocketPathKey = "IntoChatOS:SocketPath";
+    public const string DefaultSovereignSocketPath = "/run/intochat/neurons.sock";
+    public const string BootModeKey = "IntoChatOS:Boot:Mode";
     // Widens binding beyond loopback on local and local+cloud: a comma list of IP literals or localhost (0.0.0.0 or :: for every
     // interface). Unset means loopback only.
     public const string BindKey = "IntoChatOS:Bind";
@@ -54,13 +58,17 @@ public static class IntoChatOSNames
         if (string.IsNullOrWhiteSpace(value)) { return TopologyLocal; }
         var trimmed = value.Trim();
         if (string.Equals(trimmed, TopologyLocalCloudAlias, StringComparison.OrdinalIgnoreCase)) { return TopologyLocalCloud; }
-        foreach (var known in (string[])[TopologyLocal, TopologyLocalCloud, TopologyCloud])
+        foreach (var known in (string[])[TopologyLocal, TopologyLocalCloud, TopologyCloud, TopologySovereign])
         {
             if (string.Equals(trimmed, known, StringComparison.OrdinalIgnoreCase)) { return known; }
         }
         return null;
     }
 
-    // Local and local+cloud run without containers, so the LocalDisabledModules default applies to them.
-    public static bool UsesLocalModuleDefaults(string? topology) => CanonicalTopology(topology) is TopologyLocal or TopologyLocalCloud;
+    public static bool IsSovereignTopology(string? topology)
+        => string.Equals(CanonicalTopology(topology), TopologySovereign, StringComparison.Ordinal);
+
+    // Local, local+cloud, and sovereign run without container-managed external databases, so LocalDisabledModules default to off.
+    public static bool UsesLocalModuleDefaults(string? topology)
+        => CanonicalTopology(topology) is TopologyLocal or TopologyLocalCloud or TopologySovereign;
 }

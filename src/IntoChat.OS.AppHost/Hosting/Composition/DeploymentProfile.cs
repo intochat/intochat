@@ -18,7 +18,7 @@ public sealed record DeploymentProfile
 
     public required string Topology { get; init; }
     public bool Cloud => Topology == IntoChatOSNames.TopologyCloud;
-    public bool UsesDevice => Topology is IntoChatOSNames.TopologyLocal or IntoChatOSNames.TopologyLocalCloud;
+    public bool UsesDevice => Topology is IntoChatOSNames.TopologyLocal or IntoChatOSNames.TopologyLocalCloud or IntoChatOSNames.TopologySovereign;
     public bool UsesCloud => Topology is IntoChatOSNames.TopologyCloud or IntoChatOSNames.TopologyLocalCloud;
     public required string Home { get; init; }
     public int UiPort { get; init; } = DefaultUiPort;
@@ -41,7 +41,7 @@ public sealed record DeploymentProfile
         if (configuration[ConfigFileKey] is { Length: > 0 } configFile) { configuration.AddJsonFile(configFile, optional: false); }
         var topology = IntoChatOSNames.CanonicalTopology(configuration[IntoChatOSNames.TopologyKey])
             ?? throw new InvalidOperationException(
-                $"{IntoChatOSNames.TopologyKey} must be one of {IntoChatOSNames.TopologyLocal}, {IntoChatOSNames.TopologyLocalCloud} or {IntoChatOSNames.TopologyCloud}.");
+                $"{IntoChatOSNames.TopologyKey} must be one of {IntoChatOSNames.TopologyLocal}, {IntoChatOSNames.TopologyLocalCloud}, {IntoChatOSNames.TopologySovereign} or {IntoChatOSNames.TopologyCloud}.");
         var overrides = ExplicitModuleSettings(configuration, topology);
         var explicitlyDisabled = ExplicitDisabledModules(configuration);
         LocalRunDefaults.Apply(configuration);
