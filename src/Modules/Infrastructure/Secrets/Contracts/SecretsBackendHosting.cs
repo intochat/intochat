@@ -37,6 +37,13 @@ public static class SecretsBackendHosting
 
         if (string.Equals(backend, "AzureKeyVault", StringComparison.OrdinalIgnoreCase))
         {
+            if (IntoChat.OS.Host.Configuration.IntoChatOSNames.IsSovereignTopology(
+                configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]))
+            {
+                throw new InvalidOperationException(
+                    "Sovereign bare-metal OS requires hardware-sealed local vault custody, not cloud AzureKeyVault.");
+            }
+
             var options = new AzureKeyVaultSecretStoreOptions();
             configuration.GetSection(AzureKeyVaultSecretStoreOptions.SectionName).Bind(options);
             options.Validate();

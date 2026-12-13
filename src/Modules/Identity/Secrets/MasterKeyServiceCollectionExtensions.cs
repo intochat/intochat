@@ -23,12 +23,33 @@ public static class MasterKeyServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddOptions<MasterKeyOptions>().BindConfiguration(MasterKeyOptions.SectionName)
-            .Validate(options => !string.IsNullOrWhiteSpace(options.MasterKey),
-                $"Configure {IntoChatOSNames.MasterKeyConfigurationKey} via the {IntoChatOSNames.MasterKeyEnvironmentVariable} environment secret before starting the host.")
+            .Validate<IConfiguration>((options, config) =>
+            {
+                if (IntoChatOSNames.IsSovereignTopology(config[IntoChatOSNames.TopologyKey]))
+                {
+                    return true;
+                }
+
+                var custodyRaw = config[IntoChatOSNames.CustodyConfigurationKey];
+                if (!string.IsNullOrWhiteSpace(custodyRaw)
+                    && Enum.TryParse<MasterKeyCustodyKind>(custodyRaw, ignoreCase: true, out var kind)
+                    && kind != MasterKeyCustodyKind.Configured)
+                {
+                    return true;
+                }
+
+                return !string.IsNullOrWhiteSpace(options.MasterKey);
+            }, $"Configure {IntoChatOSNames.MasterKeyConfigurationKey} via the {IntoChatOSNames.MasterKeyEnvironmentVariable} environment secret before starting the host.")
             .ValidateOnStart();
 
         services.TryAddSingleton<IMasterKeyCustody>(sp =>
         {
+            var config = sp.GetService<IConfiguration>();
+            if (IntoChatOSNames.IsSovereignTopology(config?[IntoChatOSNames.TopologyKey]))
+            {
+                throw new InvalidOperationException("Sovereign OS forbids plaintext file or env-configured master key custody; use TPM2, PortableFido2, EphemeralRam, or StrongBox.");
+            }
+
             var master = sp.GetRequiredService<IOptions<MasterKeyOptions>>().Value.MasterKey;
             if (string.IsNullOrWhiteSpace(master))
             {

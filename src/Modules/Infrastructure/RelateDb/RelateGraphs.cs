@@ -11,7 +11,8 @@ namespace IntoChat.OS.Modules.RelateDb;
 internal sealed class RelateGraphs(
     BrainWorkspaceRoots? roots,
     BlobContainerClient? checkpointContainer = null,
-    ILogger<RelateGraphService>? logger = null) : IRelateGraphs, IDisposable
+    ILogger<RelateGraphService>? logger = null,
+    bool isSovereignTopology = false) : IRelateGraphs, IDisposable
 {
     internal const string CheckpointContainerName = "relate-graphs";
 
@@ -21,6 +22,11 @@ internal sealed class RelateGraphs(
         => _stores.GetOrAdd(brain, b => new Lazy<RelateGraphService>(() =>
         {
             var localPath = roots?.Relate(b);
+            if (localPath is null && isSovereignTopology)
+            {
+                throw new InvalidOperationException("Sovereign OS forbids opening RelateDB on Path.GetTempPath() or without an encrypted BrainWorkspaceRoots mount.");
+            }
+
             if (localPath is null && checkpointContainer is not null)
             {
                 localPath = Path.Combine(Path.GetTempPath(), "intochat-relate", b.Value, "relate.rl");

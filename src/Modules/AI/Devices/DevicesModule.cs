@@ -104,7 +104,24 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Invocation.RuntimeProtocol.Register(DeviceWireJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(DeviceLinkJson.Default);
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<IMachineKeyProtector>(static _ => MachineKeyProtectors.ForCurrentPlatform());
+        services.TryAddSingleton<IMachineKeyProtector>(sp =>
+        {
+            var config = sp.GetService<IConfiguration>() ?? configuration;
+            var isSovereign = IntoChatOSNames.IsSovereignTopology(config[IntoChatOSNames.TopologyKey]);
+            if (sp.GetService<DigitalBrain.Identity.Local.Custody.IMasterKeyCustody>() is { } custody)
+            {
+                return new IntoChat.OS.Host.Custody.CustodyBackedMachineKeyProtector(
+                    custody,
+                    allowLegacyUnsealedFallback: !isSovereign);
+            }
+
+            if (isSovereign)
+            {
+                throw new InvalidOperationException("Sovereign OS requires an active hardware IMasterKeyCustody before constructing IMachineKeyProtector.");
+            }
+
+            return MachineKeyProtectors.ForCurrentPlatform();
+        });
         services.TryAddSingleton(sp =>
         {
             var home = StateHome.Resolve(

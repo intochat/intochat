@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using IntoChat.OS.Host.Custody;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows.Tests.Integration;
 
@@ -10,9 +11,9 @@ public sealed class TpmCustodyFacts
     [Fact]
     public void AWrappedSecretUnwrapsThroughTheSameTpmKey()
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows() && TpmMasterKeyCustody.IsAvailable(), "No TPM (Microsoft Platform Crypto Provider) on this machine.");
+        Assert.SkipUnless(OperatingSystem.IsWindows() && WindowsCngTpmMasterKeyCustody.IsAvailable(), "No TPM (Microsoft Platform Crypto Provider) on this machine.");
         var account = $"test-{Guid.NewGuid():N}";
-        var custody = new TpmMasterKeyCustody();
+        var custody = new WindowsCngTpmMasterKeyCustody();
         try
         {
             var secret = RandomNumberGenerator.GetBytes(32);
@@ -22,23 +23,22 @@ public sealed class TpmCustodyFacts
             Assert.ThrowsAny<CryptographicException>(() => { custody.Unwrap(account, "part|y", wrapped); });
             Assert.ThrowsAny<CryptographicException>(() => { custody.Unwrap($"other-{Guid.NewGuid():N}", "part|x", wrapped); });
         }
-        finally { TpmMasterKeyCustody.Delete(account); }
+        finally { WindowsCngTpmMasterKeyCustody.Delete(account); }
     }
 
     [Fact]
     public void TheTpmKeyIsNotExportable()
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows() && TpmMasterKeyCustody.IsAvailable(), "No TPM (Microsoft Platform Crypto Provider) on this machine.");
+        Assert.SkipUnless(OperatingSystem.IsWindows() && WindowsCngTpmMasterKeyCustody.IsAvailable(), "No TPM (Microsoft Platform Crypto Provider) on this machine.");
         var account = $"test-{Guid.NewGuid():N}";
         try
         {
-            using var key = TpmMasterKeyCustody.OpenOrCreate(account);
+            using var key = WindowsCngTpmMasterKeyCustody.OpenOrCreate(account);
             using var rsa = new RSACng(key);
 
             Assert.ThrowsAny<CryptographicException>(() => rsa.ExportParameters(includePrivateParameters: true));
             Assert.Equal(2048, rsa.KeySize);
         }
-        finally { TpmMasterKeyCustody.Delete(account); }
+        finally { WindowsCngTpmMasterKeyCustody.Delete(account); }
     }
-
 }

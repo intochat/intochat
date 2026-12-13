@@ -4,7 +4,7 @@ using System.Text;
 using DigitalBrain.Cryptography;
 using DigitalBrain.Identity.Local.Custody;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.OS.Host.Custody;
 
 // R35: each account's master key is a non-exportable RSA-2048 key in the TPM (Microsoft Platform Crypto Provider).
 // A secret is sealed with a fresh AES-256-GCM data key (associated data = context) and that data key is wrapped by
@@ -12,7 +12,7 @@ namespace IntoChat.OS.Modules.Microsoft.Windows;
 // Keys are per user (no CngKeyCreationOptions.MachineKey): a host run under another account, such as a service
 // account, sees none of them, so its part opens fail with the R74 "not unwrappable on this machine" error.
 [SupportedOSPlatform("windows")]
-internal sealed class TpmMasterKeyCustody(string prefix = TpmMasterKeyCustody.DefaultPrefix) : IMasterKeyCustody
+public sealed class WindowsCngTpmMasterKeyCustody(string prefix = WindowsCngTpmMasterKeyCustody.DefaultPrefix) : IMasterKeyCustody
 {
     public const string DefaultPrefix = "intochat-os-";
 

@@ -97,7 +97,16 @@ public static class IdentityHosting
             provider.GetRequiredService<IOptions<AuthOptions>>().Value.Posture == IdentityPosture.Open
                 ? new PresenceProofValidator(provider.GetService<Microsoft.Extensions.Configuration.IConfiguration>())
                 : DisabledPresenceProof.Instance);
-        services.AddOptions<EphemeralBrainOptions>().BindConfiguration(EphemeralBrainOptions.SectionName);
+        services.AddOptions<EphemeralBrainOptions>().BindConfiguration(EphemeralBrainOptions.SectionName)
+            .PostConfigure<Microsoft.Extensions.Configuration.IConfiguration>((opts, config) =>
+            {
+                if (IntoChat.OS.Host.Configuration.IntoChatOSNames.IsSovereignTopology(config[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey])
+                    && IntoChat.OS.Host.Boot.KernelCmdlineParser.TryParseMode(config[IntoChat.OS.Host.Configuration.IntoChatOSNames.BootModeKey], out var mode)
+                    && mode == IntoChat.OS.Host.Boot.SovereignBootMode.Ephemeral)
+                {
+                    opts.MaxTrialTurns = int.MaxValue;
+                }
+            });
         services.TryAddSingleton(provider => new EphemeralBrainRegistry(
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IOptions<EphemeralBrainOptions>>(),

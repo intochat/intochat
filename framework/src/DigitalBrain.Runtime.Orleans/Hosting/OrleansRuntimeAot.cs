@@ -115,6 +115,7 @@ public static class OrleansRuntimeAot
         AddEnum<SiloStatus>(services);
         AddEnum<EnumerationResult>(services);
         AddEnum<DigitalBrain.Capabilities.Mesh.CapabilityGrantFailure>(services);
+        AddEnum<DigitalBrain.Identity.Local.Custody.MasterKeyCustodyKind>(services);
         AddEnum<DigitalBrain.Capabilities.Connections.Catalog.ConnectionKind>(services);
         AddEnum<DigitalBrain.Capabilities.Connections.Connectors.OAuthDevicePollStatus>(services);
         AddEnum<DigitalBrain.Capabilities.Connections.Requests.AuthorizationChallengeKind>(services);

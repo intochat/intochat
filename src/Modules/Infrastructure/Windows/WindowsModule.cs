@@ -40,6 +40,7 @@ public sealed class WindowsModule : DigitalBrain.Modules.Module, IHttpModule
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
+        _ = configuration;
         DigitalBrain.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
         services.TryAddSingleton<ConfinedDiskCoordinator>();
         services.TryAddSingleton<WindowsFolderWatcher>();
@@ -47,20 +48,5 @@ public sealed class WindowsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<LocalWindowsDeviceBootstrap>();
         services.AddHostedService(sp => sp.GetRequiredService<LocalWindowsDeviceBootstrap>());
         services.TryAddSingleton<IntoChat.OS.Modules.Devices.IConsentedFolderRootProvider, WindowsConsentedFolderRootProvider>();
-        var runtimeOptions = DigitalBrain.Runtime.Orleans.RuntimeOptions.Resolve(services);
-        if (OperatingSystem.IsWindows()
-            && Enum.TryParse<MasterKeyCustodyKind>(HostConfiguration.HostKey(configuration, runtimeOptions.CustodyConfigurationKey), ignoreCase: true, out var custody)
-            && custody == MasterKeyCustodyKind.Tpm)
-        { UseTpmCustody(services); }
-    }
-
-    // The local brain key stays wrapped by the TPM. Missing hardware refuses startup.
-    [SupportedOSPlatform("windows")]
-    private static void UseTpmCustody(IServiceCollection services)
-    {
-        services.RemoveAll<IMasterKeyCustody>();
-        services.AddSingleton<IMasterKeyCustody>(_ => TpmMasterKeyCustody.IsAvailable()
-            ? new TpmMasterKeyCustody()
-            : throw new InvalidOperationException("The Microsoft Platform Crypto Provider (TPM) is not available on this machine."));
     }
 }

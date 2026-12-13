@@ -121,6 +121,7 @@ public static partial class ServerHostingExtensions
             [.. modules.SelectMany(static module => module.TopologyProfiles)]);
         builder.UseOrleans(silo =>
         {
+            IntoChat.OS.Host.Custody.HostCustodyHosting.AddHostMasterKeyCustody(silo.Services, silo.Configuration);
             // When running local topology backed by Azurite (IntoChatOS:Cloud:Storage), bind Azure Blob GrainStorage
             // and AzureBlobJournalStorage ("Default") BEFORE ConfigureTopologySilo runs BrainStorageHosting,
             // so Orleans.Journaling never registers VolatileJournalStorageProvider first.
