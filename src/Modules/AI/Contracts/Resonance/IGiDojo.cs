@@ -37,6 +37,26 @@ public sealed record GiDojoSessionStatus(
     public GiDojoSessionStatus() : this("", "idle", 0, 0, "idle", 0, 0, 0, 0, 0, 0, 0, 0, 0, null, null, "No GI Dojo session has run yet.") { }
 }
 
+[GenerateSerializer, Alias("gi.dojo.readiness")]
+public sealed record GiReadinessSnapshot(
+    [property: Id(0)] string BrainId,
+    [property: Id(1)] int NodeCount,
+    [property: Id(2)] int EdgeCount,
+    [property: Id(3)] int ConsolidatedPatternCount,
+    [property: Id(4)] int PromotedRuleCount,
+    [property: Id(5)] int RejectedPoisonedRuleCount,
+    [property: Id(6)] int ActivePlaybookCount,
+    [property: Id(7)] long System1FastPathHits,
+    [property: Id(8)] long System2TeacherEscalations,
+    [property: Id(9)] double System1OffloadPercent,
+    [property: Id(10)] double LastFastPathLatencyMs,
+    [property: Id(11)] string? HeadMerkleCommitCid,
+    [property: Id(12)] string[] PromotedRuleIds,
+    [property: Id(13)] string[] PlaybookIds)
+{
+    public GiReadinessSnapshot() : this("", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, [], []) { }
+}
+
 /// <summary>
 /// Owner-only autonomous GI Training Dojo for <c>@ino</c>.
 /// Runs timed <c>2m</c>, <c>5m</c>, <c>10m</c>, <c>15m</c>, or <c>30m</c> closed-loop curriculum sessions that incrementally
@@ -61,4 +81,10 @@ public interface IGiDojo
 
     [Description("Gracefully stop an active background GI Training Dojo session after checkpointing everything learned so far to disk.")]
     Task<GiDojoSessionStatus> StopSession(CancellationToken ct = default);
+
+    [ReadOnlyCall, Description("Read the complete hydrated Graph B GI Readiness Snapshot (nodes, synapses, promoted C# rule IDs, active playbook IDs, System-1 offload %, and FastCDC Merkle commit CID).")]
+    Task<GiReadinessSnapshot> Scorecard(CancellationToken ct = default);
+
+    [Description("Run an immediate Counterfactual 32-Foil Sleep Consolidation cycle to synthesize, verify, promote, and durably flush new C# rules and Graph B state to disk.")]
+    Task<GiReadinessSnapshot> ConsolidateNow(CancellationToken ct = default);
 }

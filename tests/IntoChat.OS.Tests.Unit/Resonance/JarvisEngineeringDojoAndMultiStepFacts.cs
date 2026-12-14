@@ -551,6 +551,126 @@ public sealed class JarvisEngineeringDojoAndMultiStepFacts
         Assert.DoesNotContain(typeof(IGiDojo).FullName!, AppAgentContractPolicy.UniversalBaselineContracts);
     }
 
+    [Fact]
+    public async Task ColdRestartMidTeachingAndOverride_PreservesUnconsolidatedEpisodesOverridesCommitsAndPromotesOnNextBoot()
+    {
+        using var sandboxHost = new SandboxRoslynHost();
+        var ruleEvaluator = new SandboxedRuleExpressionEvaluator(sandboxHost);
+        var stateRoot = Path.Combine(Path.GetTempPath(), "ic-gi-crash-proof-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(stateRoot);
+
+        try
+        {
+            var brainId = new BrainId("owner");
+            var home = new SovereignHome(SovereignPersistenceMode.InstalledMainOs, stateRoot, IsInMemory: false, MasterKeyCustodyKind.Configured);
+            var custody = new ConfiguredMasterKeyCustody(RandomNumberGenerator.GetBytes(32));
+            string? promotedCommitCid;
+
+            // Boot #1: Teach ONLY 1 episode and immediately kill process BEFORE Sleep Consolidation runs!
+            {
+                var vs1 = new SlabBrainVectorStore(home, custody);
+                var cas1 = new SealedCasBlobStore(home, custody);
+                var csr1 = new SovereignGraphBCsrStore(home, custody);
+                var coord1 = new BrainResonanceCoordinator(vectorStore: vs1, csrStore: csr1, casStore: cas1, ruleEvaluator: ruleEvaluator);
+
+                const string u1 = "Inspect C# Roslyn outline and compiler diagnostics for file src/Kernel.cs";
+                await coord1.RecordSystemTwoEpisodeAsync(
+                    brainId,
+                    "ep-boot1-1",
+                    u1,
+                    "Inspected src/Kernel.cs.",
+                    [
+                        ("ino_workbench_roslyn_outline", "{\"relativePath\":\"src/Kernel.cs\"}", "{\"count\":8}"),
+                        ("ino_workbench_roslyn_diagnostics", "{\"relativePath\":\"src/Kernel.cs\"}", "{\"errors\":0}"),
+                    ],
+                    HybridMemoryEmbedder.LocalDeterministicEmbed(u1),
+                    ct: Ct);
+
+                Assert.True(File.Exists(home.BrainGraphBCsrPath(brainId.Value)));
+            }
+
+            // Boot #2: Hydrate from disk, teach 2nd episode + foil, run Sleep (proving Boot #1's episode survived!), then record 1-turn override & shut down!
+            {
+                var vs2 = new SlabBrainVectorStore(home, custody);
+                var cas2 = new SealedCasBlobStore(home, custody);
+                var csr2 = new SovereignGraphBCsrStore(home, custody);
+                var coord2 = new BrainResonanceCoordinator(vectorStore: vs2, csrStore: csr2, casStore: cas2, ruleEvaluator: ruleEvaluator);
+
+                const string u2 = "Inspect C# Roslyn outline and compiler diagnostics for file src/AppHost.cs";
+                await coord2.RecordSystemTwoEpisodeAsync(
+                    brainId,
+                    "ep-boot2-2",
+                    u2,
+                    "Inspected src/AppHost.cs.",
+                    [
+                        ("ino_workbench_roslyn_outline", "{\"relativePath\":\"src/AppHost.cs\"}", "{\"count\":14}"),
+                        ("ino_workbench_roslyn_diagnostics", "{\"relativePath\":\"src/AppHost.cs\"}", "{\"errors\":0}"),
+                    ],
+                    HybridMemoryEmbedder.LocalDeterministicEmbed(u2),
+                    ct: Ct);
+
+                const string foil = "What time is our team sprint planning?";
+                await coord2.RecordSystemTwoEpisodeAsync(
+                    brainId,
+                    "ep-boot2-foil",
+                    foil,
+                    "Sprint planning is Monday at 10:00.",
+                    [],
+                    HybridMemoryEmbedder.LocalDeterministicEmbed(foil),
+                    ct: Ct);
+
+                var sleep = await coord2.RunSleepConsolidationAsync(brainId, minClusterEpisodes: 2, ct: Ct);
+                Assert.Equal(1, sleep.PromotedExecutableRules);
+                Assert.NotNull(sleep.CommitCid);
+                promotedCommitCid = sleep.CommitCid;
+
+                const string overrideMsg = "Override previous rule: never inspect Roslyn diagnostics on sunday";
+                await coord2.RecordSystemTwoEpisodeAsync(
+                    brainId,
+                    "ep-boot2-override",
+                    overrideMsg,
+                    "Understood, inhibited Roslyn rule on Sunday.",
+                    [],
+                    HybridMemoryEmbedder.LocalDeterministicEmbed(overrideMsg),
+                    ct: Ct);
+            }
+
+            // Boot #3: Cold restart AGAIN — verify promoted 2-step rule hits fast path, Sunday override still vetoes it, and Merkle commit history hydrated!
+            {
+                var vs3 = new SlabBrainVectorStore(home, custody);
+                var cas3 = new SealedCasBlobStore(home, custody);
+                var csr3 = new SovereignGraphBCsrStore(home, custody);
+                var coord3 = new BrainResonanceCoordinator(vectorStore: vs3, csrStore: csr3, casStore: cas3, ruleEvaluator: ruleEvaluator);
+
+                await coord3.EnsureHydratedAsync(brainId, Ct);
+                Assert.Equal(1, coord3.GetReadinessScorecard(brainId).PromotedRuleCount);
+
+                const string unseenOk = "Inspect C# Roslyn outline and compiler diagnostics for file src/Settings.cs";
+                var okDecision = await coord3.TryResolveSystemOneTurnAsync(
+                    brainId,
+                    unseenOk,
+                    [HybridMemoryEmbedder.LocalDeterministicEmbed(unseenOk)],
+                    ct: Ct);
+                Assert.True(okDecision.HitFastPath);
+                Assert.Equal(2, okDecision.PlannedCalls.Count);
+
+                const string unseenVetoed = "Inspect C# Roslyn outline and compiler diagnostics for file src/Settings.cs on sunday";
+                var vetoDecision = await coord3.TryResolveSystemOneTurnAsync(
+                    brainId,
+                    unseenVetoed,
+                    [HybridMemoryEmbedder.LocalDeterministicEmbed(unseenVetoed)],
+                    ct: Ct);
+                Assert.False(vetoDecision.HitFastPath);
+
+                Assert.True(await coord3.RollbackConsciousnessCommitAsync(brainId, promotedCommitCid!, Ct));
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(stateRoot, recursive: true); } catch { }
+        }
+    }
+
     private static async Task RunGitCheckedAsync(SystemProcessRunner runner, string workDir, params string[] args)
     {
         var res = await runner.RunAsync("git", args, workDir, new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" }, Ct);

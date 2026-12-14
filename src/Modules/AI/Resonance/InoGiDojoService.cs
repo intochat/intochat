@@ -1244,6 +1244,42 @@ public sealed class InoGiDojoService
         _ => Math.Clamp(minutes, 2, 30),
     };
 
+    public async Task<GiReadinessSnapshot> GetReadinessSnapshotAsync(BrainId brain, CancellationToken ct = default)
+    {
+        await _coordinator.EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
+        var sc = _coordinator.GetReadinessScorecard(brain);
+        var playbooks = _coordinator.GetRegisteredPlaybooks(brain);
+        var arena = _coordinator.ArenaFor(brain);
+        string[] ruleIds;
+        lock (arena)
+        {
+            ruleIds = [.. arena.Rules.Keys.OrderBy(static k => k, StringComparer.Ordinal)];
+        }
+
+        return new GiReadinessSnapshot(
+            sc.BrainId,
+            sc.NodeCount,
+            sc.EdgeCount,
+            sc.ConsolidatedPatternCount,
+            sc.PromotedRuleCount,
+            sc.RejectedPoisonedRuleCount,
+            playbooks.Count,
+            sc.System1FastPathHits,
+            sc.System2TeacherEscalations,
+            sc.System1OffloadPercent,
+            sc.LastFastPathLatencyMs,
+            sc.HeadMerkleCommitCid,
+            ruleIds,
+            [.. playbooks.Select(static p => p.PlaybookId).OrderBy(static k => k, StringComparer.Ordinal)]);
+    }
+
+    public async Task<GiReadinessSnapshot> ConsolidateNowAsync(BrainId brain, CancellationToken ct = default)
+    {
+        await _coordinator.EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
+        _ = await _coordinator.RunSleepConsolidationAsync(brain, minClusterEpisodes: 2, ct: ct).ConfigureAwait(false);
+        return await GetReadinessSnapshotAsync(brain, ct).ConfigureAwait(false);
+    }
+
     private static string NormalizeBrain(BrainId brain)
         => string.IsNullOrWhiteSpace(brain.Value) ? "owner" : brain.Value;
 }
@@ -1276,6 +1312,19 @@ internal sealed class GiDojoNeuron(InoGiDojoService dojoService) : Neuron, IGiDo
     {
         RequireOwnerOrTrustedAgent();
         return dojoService.StopSessionAsync(Id.Brain, ct);
+    }
+
+    [ReadOnlyCall]
+    public Task<GiReadinessSnapshot> Scorecard(CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedAgent();
+        return dojoService.GetReadinessSnapshotAsync(Id.Brain, ct);
+    }
+
+    public Task<GiReadinessSnapshot> ConsolidateNow(CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedAgent();
+        return dojoService.ConsolidateNowAsync(Id.Brain, ct);
     }
 
     private void RequireOwnerOrTrustedAgent()

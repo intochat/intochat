@@ -87,7 +87,7 @@ internal sealed class MemoryConsolidationNeuron(
             try
             {
                 var arena = resonance.ArenaFor(Id.Brain);
-                if (arena.PendingDeltaEdgeCount >= 128)
+                if (arena.PendingDeltaEdgeCount >= 24)
                 {
                     _ = await resonance.RunSleepConsolidationAsync(Id.Brain).ConfigureAwait(true);
                 }

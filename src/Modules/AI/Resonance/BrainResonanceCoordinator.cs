@@ -98,10 +98,34 @@ public sealed record EngineeringPlaybook(
     string[] StandingConstraints,
     float QualityScore = 1.0f);
 
+internal sealed record PersistedToolCallWire(
+    string ToolName,
+    string ArgumentsJson,
+    string ResultJson);
+
+internal sealed record PersistedEpisodeJournalWire(
+    string EpisodeId,
+    string Utterance,
+    string ReplyText,
+    PersistedToolCallWire[] ToolCalls,
+    string[] ActiveConceptIds,
+    float[] CanonicalEmbedding,
+    long TimestampUnixMs);
+
+internal sealed record PersistedOverrideTriggerWire(
+    string OverrideId,
+    string[] TriggerConcepts,
+    string[] InhibitedRules,
+    string RawText,
+    long TimestampUnixMs);
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ConsciousnessDagCommit))]
 [JsonSerializable(typeof(EngineeringPlaybook))]
 [JsonSerializable(typeof(EngineeringPlaybook[]))]
+[JsonSerializable(typeof(PersistedToolCallWire))]
+[JsonSerializable(typeof(PersistedEpisodeJournalWire))]
+[JsonSerializable(typeof(PersistedOverrideTriggerWire))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
@@ -604,6 +628,11 @@ public sealed class BrainResonanceCoordinator
                 ct).ConfigureAwait(false);
         }
 
+        if (_csrStore is not null)
+        {
+            await _csrStore.SaveArenaSnapshotAsync(brain, ctx.Arena, ct).ConfigureAwait(false);
+        }
+
         if (_graphStore is not null)
         {
             var serializedPlaybook = JsonSerializer.Serialize(normalized, ResonanceCheckpointJsonContext.Default.EngineeringPlaybook);
@@ -731,7 +760,21 @@ public sealed class BrainResonanceCoordinator
             }
 
             var loadedFromCsr = _csrStore is not null && await _csrStore.TryHydrateArenaAsync(brain, ctx.Arena, ct).ConfigureAwait(false);
-            if (!loadedFromCsr && _graphStore is not null)
+            if (loadedFromCsr)
+            {
+                lock (ctx.Arena)
+                {
+                    foreach (var ruleId in ctx.Arena.Rules.Keys)
+                    {
+                        var lastColon = ruleId.LastIndexOf(':');
+                        if (lastColon > 0 && lastColon + 1 < ruleId.Length)
+                        {
+                            ctx.PromotedClusterSignatures[ruleId[(lastColon + 1)..]] = ruleId;
+                        }
+                    }
+                }
+            }
+            else if (_graphStore is not null)
             {
                 var edges = await _graphStore.LoadWorkingEdgesAsync(brain, maxEdges: 250_000, ct).ConfigureAwait(false);
                 if (edges.Count > 0)
@@ -777,6 +820,91 @@ public sealed class BrainResonanceCoordinator
                             if (parsedPb is not null)
                             {
                                 ctx.PlaybooksById[parsedPb.PlaybookId] = parsedPb;
+                            }
+                        }
+                    }
+
+                    // Hydrate durable System-2 episode journal so pre-restart teaching turns pair seamlessly after cold reboot
+                    var storedEpisodes = await _vectorStore.SearchTopKAsync(
+                        brain,
+                        collection: "gi_episode_journal",
+                        queryVector: ReadOnlyMemory<float>.Empty,
+                        lexicalQuery: null,
+                        filter: null,
+                        topK: 512,
+                        ct).ConfigureAwait(false);
+                    var hydratedTraces = new List<CognitiveEpisodeTrace>(storedEpisodes.Count);
+                    foreach (var hit in storedEpisodes)
+                    {
+                        if (hit.Metadata is not null
+                            && hit.Metadata.TryGetValue("episodeTraceJson", out var epJson)
+                            && !string.IsNullOrWhiteSpace(epJson))
+                        {
+                            var wire = JsonSerializer.Deserialize(epJson, ResonanceCheckpointJsonContext.Default.PersistedEpisodeJournalWire);
+                            if (wire is not null)
+                            {
+                                hydratedTraces.Add(new CognitiveEpisodeTrace(
+                                    wire.EpisodeId,
+                                    wire.Utterance,
+                                    wire.ReplyText,
+                                    [.. wire.ToolCalls.Select(static t => (t.ToolName, t.ArgumentsJson, t.ResultJson))],
+                                    wire.ActiveConceptIds,
+                                    wire.CanonicalEmbedding,
+                                    wire.TimestampUnixMs));
+                            }
+                        }
+                    }
+
+                    foreach (var trace in hydratedTraces.OrderBy(static t => t.TimestampUnixMs))
+                    {
+                        ctx.RecordEpisode(trace);
+                    }
+
+                    // Hydrate 1-turn user inhibitory override triggers so -1.0f vetoes wake across cold restarts
+                    var storedOverrides = await _vectorStore.SearchTopKAsync(
+                        brain,
+                        collection: "gi_overrides",
+                        queryVector: ReadOnlyMemory<float>.Empty,
+                        lexicalQuery: null,
+                        filter: null,
+                        topK: 128,
+                        ct).ConfigureAwait(false);
+                    foreach (var hit in storedOverrides.OrderBy(static h => h.OccurredAtUnixMs))
+                    {
+                        if (hit.Metadata is not null
+                            && hit.Metadata.TryGetValue("overrideJson", out var ovJson)
+                            && !string.IsNullOrWhiteSpace(ovJson))
+                        {
+                            var ov = JsonSerializer.Deserialize(ovJson, ResonanceCheckpointJsonContext.Default.PersistedOverrideTriggerWire);
+                            if (ov is not null)
+                            {
+                                lock (ctx.Arena)
+                                {
+                                    ctx.OverrideTriggers.Add((ov.TriggerConcepts, ov.InhibitedRules, ov.RawText));
+                                }
+                            }
+                        }
+                    }
+
+                    // Hydrate FastCDC ConsciousnessDagCommit history so Merkle rollback works across cold restarts
+                    var storedCommits = await _vectorStore.SearchTopKAsync(
+                        brain,
+                        collection: "gi_commits",
+                        queryVector: ReadOnlyMemory<float>.Empty,
+                        lexicalQuery: null,
+                        filter: null,
+                        topK: 128,
+                        ct).ConfigureAwait(false);
+                    foreach (var hit in storedCommits)
+                    {
+                        if (hit.Metadata is not null
+                            && hit.Metadata.TryGetValue("commitJson", out var cmJson)
+                            && !string.IsNullOrWhiteSpace(cmJson))
+                        {
+                            var cm = JsonSerializer.Deserialize(cmJson, ResonanceCheckpointJsonContext.Default.ConsciousnessDagCommit);
+                            if (cm is not null)
+                            {
+                                ctx.CommitsByCid[cm.CommitCid] = cm;
                             }
                         }
                     }
@@ -868,10 +996,12 @@ public sealed class BrainResonanceCoordinator
         CancellationToken ct = default)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        await EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
         var ctx = ContextFor(brain);
 
         // Extract deterministic concept tokens + any matching Override triggers so 1-turn overrides and promoted rules resonate
         var conceptSeeds = ExtractSalientConceptSeeds(ctx, utterance);
+        var utteranceConceptSet = conceptSeeds.Select(static s => s.NodeId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (extraSeeds is not null)
         {
             conceptSeeds.AddRange(extraSeeds);
@@ -900,6 +1030,13 @@ public sealed class BrainResonanceCoordinator
                 }
 
                 var netInhibition = ctx.Arena.ComputeNetInhibition(rule.RuleId, wave.ActiveNodes);
+                if (ctx.OverrideTriggers.Any(ov =>
+                        ov.InhibitedRules.Contains(rule.RuleId, StringComparer.Ordinal)
+                        && ov.TriggerConcepts.Any(utteranceConceptSet.Contains)))
+                {
+                    netInhibition = Math.Min(netInhibition, -1.0f);
+                }
+
                 if (netInhibition <= -0.15f)
                 {
                     continue;
@@ -1095,6 +1232,41 @@ public sealed class BrainResonanceCoordinator
             CanonicalEmbedding: alignedVec,
             TimestampUnixMs: nowMs);
         ctx.RecordEpisode(trace);
+
+        if (_vectorStore is not null && alignedVec.Length > 0)
+        {
+            var journalWire = new PersistedEpisodeJournalWire(
+                trace.EpisodeId,
+                trace.Utterance,
+                trace.ReplyText,
+                [.. toolCalls.Select(static t => new PersistedToolCallWire(t.ToolName, t.ArgumentsJson, t.ResultJson))],
+                [.. trace.ActiveConceptIds],
+                trace.CanonicalEmbedding,
+                trace.TimestampUnixMs);
+            var serializedTrace = JsonSerializer.Serialize(journalWire, ResonanceCheckpointJsonContext.Default.PersistedEpisodeJournalWire);
+            await _vectorStore.UpsertBatchAsync(
+                brain,
+                "gi_episode_journal",
+                [
+                    new VectorCompassEntry(
+                        $"ep:{runId}",
+                        "episode_journal",
+                        trace.Utterance.Length <= 80 ? trace.Utterance : trace.Utterance[..80],
+                        trace.Utterance,
+                        alignedVec,
+                        nowMs,
+                        new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["episodeTraceJson"] = serializedTrace,
+                        }),
+                ],
+                ct).ConfigureAwait(false);
+        }
+
+        if (_csrStore is not null)
+        {
+            await _csrStore.SaveArenaSnapshotAsync(brain, ctx.Arena, ct).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -1433,6 +1605,8 @@ public sealed class BrainResonanceCoordinator
 
         // Identify matching promoted rules or concepts whose governed vocabulary overlaps the user's override topic
         var inhibitedTargets = new List<string>();
+        string[] finalTriggers;
+        string[] finalInhibited;
         lock (ctx.Arena)
         {
             _ = ctx.Arena.EnsureNode(overrideCtxId, ResonanceNodeKind.ContextRay, timestampUnixMs: nowMs, modality: "override", anchor: overrideUtterance);
@@ -1447,10 +1621,18 @@ public sealed class BrainResonanceCoordinator
                 }
             }
 
-            // Wire -1.0f INHIBITS edge from every salient override condition token (e.g., "concept:friday" or "concept:deploy" if unconditional)
+            // Wire -1.0f INHIBITS edge from novel conditional qualifier tokens (e.g. "concept:sunday", "concept:friday", "concept:prod")
+            // when present, or from the rule's own domain concepts when the user issues an unconditional override!
+            var governedConcepts = inhibitedTargets
+                .SelectMany(ctx.Arena.GetGovernedNodesForRule)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var specificConditions = tokens.Where(static t => !IsGenericOverrideVerb(t)).ToArray();
-            var triggerConcepts = specificConditions.Length > 0
-                ? specificConditions.Select(static t => $"concept:{t}").ToArray()
+            var novelConditionQualifiers = specificConditions
+                .Where(t => !governedConcepts.Contains($"concept:{t}"))
+                .ToArray();
+            var effectiveConditions = novelConditionQualifiers.Length > 0 ? novelConditionQualifiers : specificConditions;
+            var triggerConcepts = effectiveConditions.Length > 0
+                ? effectiveConditions.Select(static t => $"concept:{t}").ToArray()
                 : ["concept:global_override"];
 
             foreach (var trig in triggerConcepts)
@@ -1464,7 +1646,38 @@ public sealed class BrainResonanceCoordinator
                 }
             }
 
-            ctx.OverrideTriggers.Add((triggerConcepts, inhibitedTargets.ToArray(), overrideUtterance));
+            finalTriggers = triggerConcepts;
+            finalInhibited = [.. inhibitedTargets];
+            ctx.OverrideTriggers.Add((finalTriggers, finalInhibited, overrideUtterance));
+        }
+
+        if (_vectorStore is not null)
+        {
+            var vec = overrideEmbedding.Length > 0 ? overrideEmbedding : HybridMemoryEmbedder.LocalDeterministicEmbed(overrideUtterance);
+            var ovWire = new PersistedOverrideTriggerWire(overrideCtxId, finalTriggers, finalInhibited, overrideUtterance, nowMs);
+            var ovJson = JsonSerializer.Serialize(ovWire, ResonanceCheckpointJsonContext.Default.PersistedOverrideTriggerWire);
+            await _vectorStore.UpsertBatchAsync(
+                brain,
+                "gi_overrides",
+                [
+                    new VectorCompassEntry(
+                        overrideCtxId,
+                        "override_trigger",
+                        overrideUtterance.Length <= 80 ? overrideUtterance : overrideUtterance[..80],
+                        overrideUtterance,
+                        vec,
+                        nowMs,
+                        new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["overrideJson"] = ovJson,
+                        }),
+                ],
+                ct).ConfigureAwait(false);
+        }
+
+        if (_csrStore is not null)
+        {
+            await _csrStore.SaveArenaSnapshotAsync(brain, ctx.Arena, ct).ConfigureAwait(false);
         }
 
         if (_graphStore is not null && inhibitedTargets.Count > 0)
@@ -1478,8 +1691,6 @@ public sealed class BrainResonanceCoordinator
                 edges,
                 ct).ConfigureAwait(false);
         }
-
-        _ = overrideEmbedding;
     }
 
     private async ValueTask<(bool Passed, string CompiledSha256, float Score)> VerifyCandidateRuleCounterfactuallyAsync(
@@ -2320,6 +2531,28 @@ public sealed class BrainResonanceCoordinator
             ctx.Arena.LastMerkleCommitCid = commitCid;
         }
 
+        if (_vectorStore is not null)
+        {
+            var commitJson = JsonSerializer.Serialize(commit, ResonanceCheckpointJsonContext.Default.ConsciousnessDagCommit);
+            await _vectorStore.UpsertBatchAsync(
+                brain,
+                "gi_commits",
+                [
+                    new VectorCompassEntry(
+                        $"commit:{commitCid}",
+                        "dag_commit",
+                        commitCid[..12],
+                        commitMaterial,
+                        HybridMemoryEmbedder.LocalDeterministicEmbed(commitCid),
+                        nowMs,
+                        new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["commitJson"] = commitJson,
+                        }),
+                ],
+                ct).ConfigureAwait(false);
+        }
+
         return commit;
     }
 
@@ -2364,14 +2597,19 @@ public sealed class BrainResonanceCoordinator
     private static List<(string NodeId, float Activation)> ExtractSalientConceptSeeds(BrainCognitiveContext ctx, string utterance)
     {
         var seeds = new List<(string, float)>();
-        foreach (var kw in ExtractKeywords(utterance))
+        lock (ctx.Arena)
         {
-            var cid = $"concept:{kw}";
-            lock (ctx.Arena)
+            var overrideTriggerSet = ctx.OverrideTriggers
+                .SelectMany(static ov => ov.TriggerConcepts)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var kw in ExtractKeywords(utterance))
             {
+                var cid = $"concept:{kw}";
                 if (ctx.Arena.TryGetNodeSlot(cid, out _))
                 {
-                    seeds.Add((cid, 0.88f));
+                    var act = overrideTriggerSet.Contains(cid) ? 1.0f : 0.88f;
+                    seeds.Add((cid, act));
                 }
             }
         }
