@@ -123,7 +123,8 @@ public static class CreatorBehaviorVerifier
         string csharpSource,
         BehaviorCapabilities capabilities,
         CancellationToken ct = default,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? roslynBridge = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
         ArgumentNullException.ThrowIfNull(capabilities);
@@ -181,7 +182,7 @@ public static class CreatorBehaviorVerifier
                 Scenarios: failedScenarios);
         }
 
-        var runner = BuildRunner(scriptId, csharpSource ?? string.Empty, capabilities, logger);
+        var runner = BuildRunner(scriptId, csharpSource ?? string.Empty, capabilities, logger, roslynBridge);
         var runResult = await runner.RunAsync(parsed, ct).ConfigureAwait(false);
         totalWatch.Stop();
 
@@ -230,14 +231,15 @@ public static class CreatorBehaviorVerifier
         string scriptId,
         string csharpSource,
         BehaviorCapabilities capabilities,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? roslynBridge = null)
     {
         var messageSequence = 0;
         var runner = new InMemoryFeatureRunner()
             .ConfigureTestOS(options =>
             {
                 options.DefaultBrain = OwnerBrain;
-                options.Services = BuildScenarioServices();
+                options.Services = BuildScenarioServices(roslynBridge);
             });
 
         runner.RegisterGiven(
@@ -653,7 +655,7 @@ public static class CreatorBehaviorVerifier
         public Task<JsonElement?> State(NeuronId id, CancellationToken cancellationToken = default) => Task.FromResult<JsonElement?>(null);
     }
 
-    private static ServiceProvider BuildScenarioServices()
+    private static ServiceProvider BuildScenarioServices(IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? roslynBridge = null)
     {
         var box = new ScenarioOsBox();
         var config = new ConfigurationBuilder()
@@ -665,6 +667,10 @@ public static class CreatorBehaviorVerifier
             .Build();
         var services = new ServiceCollection();
         services.AddSingleton(box);
+        if (roslynBridge is not null)
+        {
+            services.AddSingleton(roslynBridge);
+        }
         AIModule.ConfigureServices(services, config);
         AppsModule.ConfigureServices(services, config);
         CreatorTwinScenarioBindings.ConfigureTwinServices(services, config);

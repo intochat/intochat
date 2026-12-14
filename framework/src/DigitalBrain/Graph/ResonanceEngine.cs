@@ -790,28 +790,35 @@ public sealed class ResonanceArena
 
     private void RestoreRuleGovernanceAndSynapses(RuleExpression r, Dictionary<string, List<string>>? persistedMap)
     {
+        var anchorConcepts = new List<string>();
+        if (r.ContextBindings is not null
+            && r.ContextBindings.TryGetValue("anchors", out var anchorCsv)
+            && !string.IsNullOrWhiteSpace(anchorCsv))
+        {
+            foreach (var a in anchorCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var conceptId = $"concept:{a.ToLowerInvariant()}";
+                if (_indexById.ContainsKey(conceptId))
+                {
+                    anchorConcepts.Add(conceptId);
+                }
+            }
+        }
+
         List<string> governed;
         if (persistedMap is not null && persistedMap.TryGetValue(r.RuleId, out var persistedGov) && persistedGov.Count > 0)
         {
             governed = [.. persistedGov];
         }
+        else if (anchorConcepts.Count > 0)
+        {
+            // Legacy GBCS v1 fallback (200k-edge arenas before explicit RuleGovernedNodes): prefer focused intent anchors
+            // over scanning every Hebbian-coactivated row target so rule cohesion is never diluted on cold reboot!
+            governed = anchorConcepts;
+        }
         else
         {
             governed = [];
-            if (r.ContextBindings is not null
-                && r.ContextBindings.TryGetValue("anchors", out var anchorCsv)
-                && !string.IsNullOrWhiteSpace(anchorCsv))
-            {
-                foreach (var a in anchorCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    var conceptId = $"concept:{a.ToLowerInvariant()}";
-                    if (_indexById.ContainsKey(conceptId))
-                    {
-                        governed.Add(conceptId);
-                    }
-                }
-            }
-
             if (_indexById.TryGetValue(r.RuleId, out var rIdx))
             {
                 var start = _nodes[rIdx].StaticEdgeStart;

@@ -5,6 +5,7 @@ using DigitalBrain.Graph;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance.Infrastructure;
+using IntoChat.OS.Modules.Behaviors;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 
@@ -129,6 +130,51 @@ internal sealed class BrainMindAggregate(
         {
             _turnGate.Release();
         }
+    }
+
+    public async ValueTask<EngineeringPlaybook> IngestReactiveSkillAsync(
+        SkillSnapshot snapshot,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var playbook = ReactiveSkillGraphBridge.ProjectToPlaybook(snapshot, BrainKey);
+        await RegisterPlaybookAsync(playbook, embedding: null, ct).ConfigureAwait(false);
+
+        await _turnGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var skillId = ReactiveSkillGraphBridge.NormalizeSkillId(snapshot.SkillId);
+            var skillNodeId = $"skill:{skillId}";
+            _ = Arena.EnsureNode(skillNodeId, ResonanceNodeKind.Rule, hierarchyLevel: 2, modality: "csharp_skill", anchor: snapshot.Sha256);
+            Arena.UpsertSynapse(playbook.PlaybookId, skillNodeId, 0.92f, bidirectional: true);
+
+            foreach (var sig in snapshot.SubscribedSignals ?? [])
+            {
+                if (!string.IsNullOrWhiteSpace(sig))
+                {
+                    var sigNode = $"signal:{sig.Trim().ToLowerInvariant()}";
+                    _ = Arena.EnsureNode(sigNode, ResonanceNodeKind.Concept, hierarchyLevel: 1, modality: "signal", anchor: sig);
+                    Arena.UpsertSynapse(sigNode, skillNodeId, 0.90f, bidirectional: true);
+                    Arena.UpsertSynapse(sigNode, playbook.PlaybookId, 0.84f, bidirectional: true);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(snapshot.FeatureText))
+            {
+                var featureNode = $"feature:{skillId}";
+                _ = Arena.EnsureNode(featureNode, ResonanceNodeKind.Abstraction, hierarchyLevel: 2, modality: "gherkin_bdd", anchor: $"{skillId}.feature");
+                Arena.UpsertSynapse(skillNodeId, featureNode, 0.94f, bidirectional: true);
+                Arena.UpsertSynapse("concept:feature", featureNode, 0.80f, bidirectional: true);
+            }
+
+            await repository.SaveCsrSnapshotAsync(brain, Arena, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _turnGate.Release();
+        }
+
+        return playbook;
     }
 
     public async ValueTask<ResonanceWaveResult> ResonateAsync(

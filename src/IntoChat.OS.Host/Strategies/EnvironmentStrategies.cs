@@ -50,6 +50,10 @@ public sealed record SovereignHome(
 
     public string SystemVaultDbPath => Path.Combine(RootPath, "system.vault.db");
 
+    /// <summary>Default desktop WDDM / display / local voice VRAM headroom bytes on the current host platform.</summary>
+    public static long DefaultHostGpuDesktopReserveBytes
+        => OperatingSystem.IsWindows() ? 4_608L * 1024L * 1024L : 2_048L * 1024L * 1024L;
+
     public string PortableCustodyHeaderPath => Path.Combine(RootPath, "custody.icp2");
 
     public string BrainDirectory(string brainId) => Path.Combine(RootPath, "brains", brainId);

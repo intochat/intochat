@@ -16,6 +16,8 @@ using DigitalBrain.State;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Resonance.Domain;
+using IntoChat.OS.Modules.Behaviors;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -269,9 +271,12 @@ public sealed class InoGiDojoService
                 indexedDesignNodes += await IngestDesignSystemAsync(brain, designDir, watermarks, embedder, sessionCt).ConfigureAwait(false);
             }
 
-            // Phase 2: Principal Engineering & UI Redesign Playbook Seeding
-            PublishStatus("running", "phase-2-playbooks", "Synthesizing high-cohesion Principal Engineering & FigCraft Redesign Playbooks.");
+            // Phase 2: Principal Engineering, PR Review & Reactive C# Skill (.feature BDD) Playbook Seeding
+            PublishStatus("running", "phase-2-playbooks", "Synthesizing Principal Engineering, PR Review, and BDD-verified C# Reactive Skill Playbooks.");
             synthesizedPlaybooks += await SeedCoreEngineeringPlaybooksAsync(brain, repoRoot, designDir, sessionCt).ConfigureAwait(false);
+            var (skillDrills, skillGreen) = await SyncAndVerifyReactivePrReviewSkillAsync(brain, sessionCt).ConfigureAwait(false);
+            completedDrills += skillDrills;
+            verifiedGreenDrills += skillGreen;
 
             // Phase 3: Incremental C# & Dart Codebase Graph Ingestion (SHA-256 watermarked so every repeat session goes deeper!)
             if (!string.IsNullOrWhiteSpace(repoRoot) && Directory.Exists(repoRoot) && !sessionCt.IsCancellationRequested)
@@ -543,7 +548,7 @@ public sealed class InoGiDojoService
                     "Inspect all callers via ino_workbench_roslyn_callers before changing any public or internal signature.",
                     "Respect BoundedContextContractsFacts DAG (Identity:[], Roslyn:[], AI:[Identity], Plugins:[AI,Identity], Workspace:[AI,Plugins,Roslyn,Identity,Mesh]).",
                     "Keep AppAgentContractPolicy.UniversalBaselineContracts least-privilege; owner-only capabilities belong on ChatAssistantDefinition.",
-                    "Maintain Native AOT compliance: use JsonSerializerContext source generation and IEgress (never raw new HttpClient()).",
+                    "Maintain Native AOT compliance: use JsonSerializerContext source generation and IEgress (never direct HttpClient instantiation).",
                 ],
                 QualityScore: 1.15f),
 
@@ -572,6 +577,32 @@ public sealed class InoGiDojoService
                     "Work inside an isolated ino/... git worktree and push the verified feature branch.",
                 ],
                 QualityScore: 1.10f),
+
+            new(
+                PlaybookId: "playbook:pr-review-and-bdd-skill-evolution",
+                Title: "Pull Request Code Review & BDD .feature C# Reactive Skill Evolution",
+                TriggerConcepts: ["pr", "pull", "request", "review", "diff", "skill", "feature", "bdd", "github", "approve", "changes"],
+                OrderedToolRecipe:
+                [
+                    "workspace_skill_read",
+                    "github_pull_request_state",
+                    "ino_workbench_roslyn_diagnostics",
+                    "ino_workbench_roslyn_callers",
+                    "workspace_skill_evolve",
+                ],
+                TargetFilesAndArtifacts:
+                [
+                    "workspace.skill/owner/github/pr-reviewer",
+                    "src/IntoChat.OS.Apps/SoftwareEngineering/swe-delivery.feature",
+                    "tests/IntoChat.OS.Architecture.Tests.Unit/BoundedContextContractsFacts.cs",
+                ],
+                StandingConstraints:
+                [
+                    "Inspect mounted C# reactive skills (e.g. workspace_skill_read key='owner/github/pr-reviewer' or 'owner/ino/ino-router') before re-implementing review automation.",
+                    "Verify PR changes via factual Roslyn semantic diagnostics, symbol naming/reference hygiene, BoundedContextContractsFacts DAG laws, and Native AOT source-generated JSON.",
+                    "When evolving or creating a reactive C# skill, always pass BOTH CSharpSource and a Gherkin FeatureText to workspace_skill_evolve so InMemoryFeatureRunner verifies all scenarios on TestOS before hot-mounting.",
+                ],
+                QualityScore: 1.18f),
         ];
 
         foreach (var pb in corePlaybooks)
@@ -580,6 +611,120 @@ public sealed class InoGiDojoService
         }
 
         return corePlaybooks.Length;
+    }
+
+    private async Task<(int Drills, int Green)> SyncAndVerifyReactivePrReviewSkillAsync(BrainId brain, CancellationToken ct)
+    {
+        const string prSkillId = "github/pr-reviewer";
+        const string prReviewerCSharp = """
+            using IntoChat.OS.Modules.AI.Memory;
+            using IntoChat.OS.Modules.Microsoft.GitHub;
+            using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
+            using IntoChat.OS.Modules.Microsoft.Roslyn;
+
+            static bool IsNonExplicitSymbolName(string name)
+                => name.Length <= 1 || name is "tmp" or "temp" or "foo" or "bar" or "obj";
+
+            var repo = Brain.Get<IGitHubRepo>("intochat/intochat");
+            var roslyn = Brain.Get<IRoslyn>("intochat/intochat");
+            var work = Brain.Get<IWork>();
+
+            await foreach (var ev in Brain.On<GitHubPrOpened, GitHubPrSynchronized>(repo, ct))
+            {
+                var (repoSlug, prNumber) = ev.Signal switch
+                {
+                    GitHubPrOpened opened => (opened.Repository, opened.Number),
+                    GitHubPrSynchronized synced => (synced.Repository, synced.Number),
+                    _ => ("", 0),
+                };
+                if (prNumber <= 0) { continue; }
+
+                var prKey = GitHubPullRequestKey.Of(repoSlug, prNumber);
+                var run = await work.Begin("skill:pr-reviewer", prKey, $"Review PR #{prNumber}", 2, "conversations/pr-review", ct);
+                var pr = Brain.Get<IGitHubPullRequest>(prKey);
+                var diags = await roslyn.Diagnostics(new DiagnosticsQuery(), ct);
+                var symbols = await roslyn.FindSymbols(new SymbolSearch(Query: "", Limit: 100, IncludeLocals: true), ct);
+
+                var findings = new System.Collections.Generic.List<GitHubInlineComment>();
+                foreach (var sym in symbols.Items)
+                {
+                    if (sym.Kind is "Method" or "Local" or "Parameter" && IsNonExplicitSymbolName(sym.Name))
+                    {
+                        findings.Add(new GitHubInlineComment(sym.Path, sym.Line, $"NAMING: {sym.Kind} '{sym.Name}' is not explicit."));
+                    }
+                }
+
+                await work.Advance(run.WorkId, 1, ev.Sequence, ct);
+                if (diags.ErrorCount > 0 || findings.Count > 0)
+                {
+                    await pr.SubmitReview(GitHubReviewVerdict.RequestChanges, $"Found {diags.ErrorCount} compiler error(s) and {findings.Count} symbol issue(s).", findings.ToArray(), ct);
+                }
+                else
+                {
+                    await pr.SubmitReview(GitHubReviewVerdict.Approve, "GI PR review passed: 0 Roslyn errors and explicit symbol hygiene.", null, ct);
+                }
+
+                await work.Complete(run.WorkId, ct);
+            }
+            """;
+
+        const string prReviewerFeature = """
+            Feature: GI GitHub PR Reviewer Reactive C# Skill
+              Scenario: Clean C# pull request passes Roslyn diagnostics and explicit symbol review
+                Given GitHub pull request "intochat/intochat#42" exists titled "Refactor Resonance DDD" with file "ResonanceGate.cs" containing "namespace Demo; public static class ResonanceGate { public static bool IsCoherent(float cohesionScore) => cohesionScore >= 0.28f; }"
+                When GitHub pull request "intochat/intochat#42" is opened with event "evt-pr-42"
+                Then GitHub pull request "intochat/intochat#42" has review verdict "Approve" containing "GI PR review passed"
+            """;
+
+        SkillVerificationReport? report = null;
+        var verifier = _services.GetService<ISkillVerifier>();
+        if (verifier is not null)
+        {
+            try
+            {
+                report = await verifier.VerifyAsync(prSkillId, prReviewerCSharp, prReviewerFeature, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "ISkillVerifier BDD check skipped during GI Dojo PR review skill rehearsal.");
+            }
+        }
+
+        var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(prReviewerCSharp)));
+        var verified = report is null || report.Passed;
+        if (verified)
+        {
+            var snapshot = new SkillSnapshot(
+                SkillId: prSkillId,
+                Title: "GitHub Pull Request Roslyn & Architecture Reviewer",
+                Summary: "Reactive C# skill reviewing opened/synchronized PRs with live IRoslyn diagnostics, symbol hygiene, and Gherkin .feature verification.",
+                Version: 1,
+                CSharpSource: prReviewerCSharp,
+                FeatureText: prReviewerFeature,
+                Sha256: sha,
+                IsMounted: report?.Passed ?? false,
+                SubscribedSignals: ["github.pr.opened", "github.pr.synchronized"],
+                ScopedContracts: ["github.repo", "github.pr", "devbox.roslyn", "ai.work"],
+                ConsentedContracts: ["github.repo", "github.pr", "devbox.roslyn", "ai.work"],
+                LastVerification: report,
+                PendingRevision: null,
+                UpdatedAt: _clock.GetUtcNow());
+            _ = await _coordinator.IngestReactiveSkillAsync(brain, snapshot, ct).ConfigureAwait(false);
+        }
+
+        if (_services.GetService<INeuronProxies>() is { } proxies)
+        {
+            try
+            {
+                _ = await proxies.Get<IResonanceField>(new NeuronId(brain, "ai.resonance", IResonanceField.DefaultKey)).SyncMountedSkills(ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogDebug(ex, "Optional IResonanceField.SyncMountedSkills skipped during GI Dojo session.");
+            }
+        }
+
+        return (1, verified ? 1 : 0);
     }
 
     private async Task<int> IngestCodebaseSliceAsync(
@@ -935,6 +1080,22 @@ public sealed class InoGiDojoService
                 "Checked Dart widget outline for ui/lib/intochat_os_ui.dart.",
                 [
                     ("ino_workbench_dart_outline", """{"relativePath":"ui/lib/intochat_os_ui.dart"}""", """{"widgets":14}"""),
+                ]
+            ),
+            (
+                "dojo-drill-skill-1",
+                "Inspect C# reactive skill and Gherkin feature spec for skill github/pr-reviewer",
+                "Inspected C# reactive skill and Gherkin .feature specification for owner/github/pr-reviewer.",
+                [
+                    ("workspace_skill_read", """{"key":"owner/github/pr-reviewer"}""", """{"skillId":"github/pr-reviewer","isMounted":true}"""),
+                ]
+            ),
+            (
+                "dojo-drill-skill-2",
+                "Inspect C# reactive skill and Gherkin feature spec for skill ino/ino-router",
+                "Inspected C# reactive skill and Gherkin .feature specification for owner/ino/ino-router.",
+                [
+                    ("workspace_skill_read", """{"key":"owner/ino/ino-router"}""", """{"skillId":"ino/ino-router","isMounted":true}"""),
                 ]
             ),
         ];

@@ -1,4 +1,5 @@
 using IntoChat.OS.Host.Devices;
+using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
@@ -39,7 +40,7 @@ internal static class LlamaCppVramFitCalculator
         ArgumentNullException.ThrowIfNull(hardware);
 
         var clampedCtx = Math.Clamp(contextWindowTokens, 2048, 131_072);
-        var reserve = osAndVoiceReserveBytes ?? (OperatingSystem.IsWindows() ? DefaultDesktopAndVoiceReserveBytes : 2_048L * MiB);
+        var reserve = osAndVoiceReserveBytes ?? SovereignHome.DefaultHostGpuDesktopReserveBytes;
         var weightsBytes = spec.TotalBytes;
 
         // q8_0 KV cache + CUDA compute scratch estimate scaled by model weight class and context window.

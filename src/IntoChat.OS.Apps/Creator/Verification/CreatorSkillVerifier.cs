@@ -28,12 +28,20 @@ namespace IntoChat.OS.Apps.Creator;
 public sealed class CreatorSkillVerifier : ISkillVerifier
 {
     private readonly ILogger _logger;
+    private readonly IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? _roslynBridge;
 
-    public CreatorSkillVerifier() : this(null) { }
+    public CreatorSkillVerifier() : this(null, null) { }
+
+    public CreatorSkillVerifier(ILogger<CreatorSkillVerifier>? logger) : this(logger, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public CreatorSkillVerifier(ILogger<CreatorSkillVerifier>? logger = null)
-        => _logger = (ILogger?)logger ?? NullLogger<CreatorSkillVerifier>.Instance;
+    public CreatorSkillVerifier(
+        ILogger<CreatorSkillVerifier>? logger = null,
+        IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? roslynBridge = null)
+    {
+        _logger = (ILogger?)logger ?? NullLogger<CreatorSkillVerifier>.Instance;
+        _roslynBridge = roslynBridge;
+    }
 
     public async Task<SkillVerificationReport> VerifyAsync(
         string skillId,
@@ -62,7 +70,8 @@ public sealed class CreatorSkillVerifier : ISkillVerifier
             source,
             caps,
             ct,
-            _logger).ConfigureAwait(false);
+            _logger,
+            _roslynBridge).ConfigureAwait(false);
 
         return new SkillVerificationReport(
             SkillId: report.ScriptId,

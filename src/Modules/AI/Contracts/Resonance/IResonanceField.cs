@@ -42,4 +42,7 @@ public interface IResonanceField
 
     [ReadOnlyCall, Description("Read live Graph B readiness metrics, promoted rule IDs, and active playbooks for this brain.")]
     Task<GiReadinessSnapshot> Snapshot(CancellationToken ct = default);
+
+    [Description("Synchronize all mounted C# reactive skills (ISkill + Gherkin .feature specs) on this brain into Graph B as resonant skill nodes and playbooks.")]
+    Task<int> SyncMountedSkills(CancellationToken ct = default);
 }

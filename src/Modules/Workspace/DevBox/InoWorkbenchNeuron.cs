@@ -416,9 +416,12 @@ internal sealed partial class InoWorkbenchNeuron(
             return [];
         }
 
+        var dartExe = ExecutableLocator.Resolve("dart");
+        var isBatchShim = dartExe.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
+            || dartExe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase);
         var cmdRes = await RunProcessWithTimeoutAsync(
-            OperatingSystem.IsWindows() ? "cmd.exe" : "dart",
-            OperatingSystem.IsWindows() ? ["/c", "dart", "analyze", "--format=machine"] : ["analyze", "--format=machine"],
+            isBatchShim ? "cmd.exe" : dartExe,
+            isBatchShim ? ["/c", dartExe, "analyze", "--format=machine"] : ["analyze", "--format=machine"],
             targetDir,
             timeoutSeconds: 180,
             ct).ConfigureAwait(true);

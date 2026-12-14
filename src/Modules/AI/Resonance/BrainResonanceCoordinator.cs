@@ -5,6 +5,7 @@ using DigitalBrain.State;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.AI.Resonance.Infrastructure;
+using IntoChat.OS.Modules.Behaviors;
 
 namespace IntoChat.OS.Modules.AI.Resonance;
 
@@ -76,6 +77,12 @@ public sealed class BrainResonanceCoordinator
         float[]? embedding = null,
         CancellationToken ct = default)
         => MindFor(brain).RegisterPlaybookAsync(playbook, embedding, ct);
+
+    public ValueTask<EngineeringPlaybook> IngestReactiveSkillAsync(
+        BrainId brain,
+        SkillSnapshot snapshot,
+        CancellationToken ct = default)
+        => MindFor(brain).IngestReactiveSkillAsync(snapshot, ct);
 
     public ValueTask<ResonanceWaveResult> ResonateFromSensoryInputAsync(
         BrainId brain,
