@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
@@ -45,6 +46,16 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
     var rules = string.Join("; ", (await Brain.Get<IMemory>(IMemory.DefaultKey).RecallPack(d.SpecSummary ?? issueState.Title, SweExperienceDefaults.MemoryScope, 5)).OwnerRules.Select(static r => r.Body));
     var fence = d.OwnedPaths ?? ["*"];
     var feedback = string.Empty;
+    try
+    {
+        var resonance = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey)
+            .EvaluateTurn($"Developer reuse-first delivery for {d.LinearIssueId}: {d.SpecSummary ?? issueState.Title}", "swe-developer", "swe/developer", ct);
+        if (!string.IsNullOrWhiteSpace(resonance.ResonantPlaybookBlock))
+        {
+            rules = $"{rules}; {resonance.ResonantPlaybookBlock}";
+        }
+    }
+    catch (InvalidOperationException error) { System.Diagnostics.Trace.TraceWarning($"Resonance optional: {error.Message}"); }
 
     for (var round = 1; round <= SweExperienceDefaults.MaxCodeReviewRounds; round++)
     {
@@ -71,6 +82,20 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
             if (msWt is not null) { _ = await db.Exec("git", ["merge", "--no-ff", branch, "-m", $"Merge {d.LinearIssueId}"], worktreeId: msWt.WorktreeId, ct: ct); }
             await issue.Comment($"Passed build, Roslyn, and review ({round}/{SweExperienceDefaults.MaxCodeReviewRounds}) @ `{sha}`.", ct);
             await work.Complete(run.WorkId, ct);
+            try
+            {
+                _ = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).DistillEngineeringLesson(
+                    $"playbook:swe:{d.LinearIssueId.ToLowerInvariant()}",
+                    $"Verified SWE Story {d.LinearIssueId}: {issueState.Title}",
+                    [d.LinearIssueId.ToLowerInvariant(), "swe", "worktree", "iwork"],
+                    ["devbox_fork_worktree", "devbox_roslyn_diagnostics", "work_complete"],
+                    [.. written],
+                    ["Reuse IWork and C# Reactive Skills; preserve 0 warnings and wire compatibility."],
+                    d.SpecSummary ?? issueState.Title,
+                    $"Delivered {d.LinearIssueId} on {branch} ({sha}) in round {round}.",
+                    ct);
+            }
+            catch (InvalidOperationException error) { System.Diagnostics.Trace.TraceWarning($"Resonance distill optional: {error.Message}"); }
             await Brain.Publish(new StoryPrOpened(d.LinearIssueId, branch, sha, baseBranch, devBoxId, round, $"Review {round}/{SweExperienceDefaults.MaxCodeReviewRounds} Passed"), ct);
             feedback = "DONE"; break;
         }

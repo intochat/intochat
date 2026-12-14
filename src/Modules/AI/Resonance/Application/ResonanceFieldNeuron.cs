@@ -111,7 +111,7 @@ internal sealed class ResonanceFieldNeuron(
         string goalSpecification,
         CancellationToken ct = default)
     {
-        RequireTrustedBrainCaller();
+        RequirePrivilegedBrainCaller();
         var incomingCaller = Context.Caller;
         var normalizedId = ReactiveSkillGraphBridge.NormalizeSkillId(skillId);
         if (string.IsNullOrWhiteSpace(goalSpecification))
@@ -448,11 +448,28 @@ internal sealed class ResonanceFieldNeuron(
     private void RequireTrustedBrainCaller()
     {
         var caller = RequireSameBrain();
-        if (caller.Actor is Actor.Person or Actor.Kernel or Actor.Module or Actor.Agent)
+        if (caller.Actor is Actor.Person or Actor.Kernel or Actor.Module or Actor.Agent or Actor.App)
         {
             return;
         }
 
         throw new UnauthorizedAccessException($"ResonanceFieldNeuron refuses untrusted caller '{caller.Actor.GetType().Name}'.");
+    }
+
+    /// <summary>
+    /// Stricter gate for skill-synthesis / registry-mutating calls: same-brain consented reactive
+    /// C# skills (<see cref="Actor.App"/>) may read playbooks (<see cref="EvaluateTurn"/>) and distill
+    /// verified lessons (<see cref="DistillEngineeringLesson"/>), but only first-class principals
+    /// (Person/Kernel/Module/Agent) may synthesize and mount new reactive skills.
+    /// </summary>
+    private void RequirePrivilegedBrainCaller()
+    {
+        var caller = RequireSameBrain();
+        if (caller.Actor is Actor.Person or Actor.Kernel or Actor.Module or Actor.Agent)
+        {
+            return;
+        }
+
+        throw new UnauthorizedAccessException($"ResonanceFieldNeuron refuses non-privileged caller '{caller.Actor.GetType().Name}' for reactive skill synthesis.");
     }
 }
