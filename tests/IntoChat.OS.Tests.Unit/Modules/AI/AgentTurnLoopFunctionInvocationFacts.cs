@@ -162,6 +162,82 @@ public sealed class AgentTurnLoopFunctionInvocationFacts
         Assert.Contains("model-call budget", turnFailed.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AgentTurnLoopNormalizesOmittedAndDuplicateToolCallIdentitiesAcrossSteps(bool streaming)
+    {
+        var step = 0;
+        var chatClient = new ScriptedTurnChatClient((_, _) => step++ switch
+        {
+            0 => new ChatResponse(new ChatMessage(ChatRole.Assistant,
+            [
+                new FunctionCallContent("", "focus_clear", new Dictionary<string, object?>()),
+            ])),
+            1 => new ChatResponse(new ChatMessage(ChatRole.Assistant,
+            [
+                new FunctionCallContent("call_0", "focus_clear", new Dictionary<string, object?>()),
+            ])),
+            2 => new ChatResponse(new ChatMessage(ChatRole.Assistant,
+            [
+                new FunctionCallContent("call_0", "focus_clear", new Dictionary<string, object?>()),
+            ])),
+            _ => new ChatResponse(new ChatMessage(ChatRole.Assistant, "Normalized cleanly.")),
+        });
+
+        await using var harness = CreateLoopHarness(chatClient, new ProbeFocusNeuron(() => new InoToolResult("ok")));
+        var plan = CreatePlan([typeof(IFocus).FullName!], maxModelCalls: 6, streaming: streaming);
+
+        var events = new List<AgentTurnEvent>();
+        await foreach (var ev in harness.Loop.Run(plan, Ct))
+        {
+            events.Add(ev);
+        }
+
+        var completed = events.OfType<AgentTurnEvent.ToolCompleted>().ToArray();
+        Assert.Equal(3, completed.Length);
+        Assert.Equal(3, completed.Select(static c => c.CallId).Distinct(StringComparer.Ordinal).Count());
+        Assert.DoesNotContain(events, static e => e is AgentTurnEvent.TurnFailed);
+        Assert.IsType<AgentTurnEvent.Finished>(events[^1]);
+    }
+
+    [Fact]
+    public async Task AgentTurnLoopReturnsStructuredErrorForRecoverableToolExceptionSoModelCanSelfCorrect()
+    {
+        var step = 0;
+        var probeCalls = 0;
+        var chatClient = new ScriptedTurnChatClient((_, _) => step++ == 0
+            ? new ChatResponse(new ChatMessage(ChatRole.Assistant,
+            [
+                new FunctionCallContent("call-recover-1", "focus_clear", new Dictionary<string, object?>()),
+            ]))
+            : new ChatResponse(new ChatMessage(ChatRole.Assistant, "Self-corrected after missing file.")));
+
+        var probe = new ProbeFocusNeuron(() =>
+        {
+            if (probeCalls++ == 0)
+            {
+                throw new FileNotFoundException("Missing probe.txt");
+            }
+            return new InoToolResult("ok");
+        });
+
+        await using var harness = CreateLoopHarness(chatClient, probe);
+        var plan = CreatePlan([typeof(IFocus).FullName!], maxModelCalls: 4, streaming: true);
+
+        var events = new List<AgentTurnEvent>();
+        await foreach (var ev in harness.Loop.Run(plan, Ct))
+        {
+            events.Add(ev);
+        }
+
+        var completed = Assert.Single(events.OfType<AgentTurnEvent.ToolCompleted>());
+        Assert.Contains("tool_error", completed.Result, StringComparison.Ordinal);
+        Assert.Contains("Missing probe.txt", completed.Result, StringComparison.Ordinal);
+        Assert.DoesNotContain(events, static e => e is AgentTurnEvent.TurnFailed);
+        Assert.IsType<AgentTurnEvent.Finished>(events[^1]);
+    }
+
     [Fact]
     public async Task APlanRestrictedToOnlyToolsOffersExactlyThoseAndRefusesAnyOtherName()
     {

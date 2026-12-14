@@ -444,6 +444,10 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
             Context.Time.GetUtcNow()));
     }
 
+    // Orleans messaging ResponseTimeout is 120s; synchronous Exec inside a grain turn must finish before ResponseTimeout
+    // so callers receive a structured DevBoxCommandResult(TimedOut: true) rather than a severed Orleans grain timeout.
+    private const int MaxGrainExecSeconds = 100;
+
     public async Task<DevBoxCommandResult> Exec(
         string executable,
         string[] args,
@@ -457,8 +461,7 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
         ArgumentNullException.ThrowIfNull(args);
         await Check("devbox.exec", new DevBoxReadyRule(State.Placement, State.Lifecycle));
 
-        var resp = await ExecuteOrThrowAsync(
-            new DevBoxAgentRequest(
+        var resp = await router.DispatchAsync(Id.Brain, State.Placement, request: new DevBoxAgentRequest(
                 NewJobId(),
                 Id.Brain.Value,
                 Id.Key,
@@ -468,8 +471,11 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
                 Executable: executable,
                 Args: args,
                 WorkingSubdir: workingSubdir,
-                TimeoutSeconds: timeoutSeconds),
-            ct);
+                TimeoutSeconds: Math.Clamp(timeoutSeconds, 1, MaxGrainExecSeconds)), ct);
+        if (!resp.Ok && resp.CommandResult is null)
+        {
+            throw new InvalidOperationException(resp.Error ?? "DevBox operation 'exec' failed.");
+        }
         var result = resp.CommandResult ?? new DevBoxCommandResult(0, string.Empty, string.Empty, 0);
         await Publish(new DevBoxWorkspaceMutated(
             Id.Key,

@@ -72,6 +72,7 @@ internal static class ChatAssistantDefinition
             Contracts = DefaultContracts,
             Contexts = AppAgentContractPolicy.UniversalBaselineContexts,
             IncludeComponentOperations = true,
+            MaxModelCalls = 64,
         };
     }
 
