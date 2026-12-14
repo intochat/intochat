@@ -502,7 +502,7 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
                 }
 
                 double lexical = 0;
-                if (queryTokens.Count > 0)
+                if (queryTokens.Count > 0 && (dense > 0.14 || queryVector.IsEmpty || _entries.Count <= 2048 || ComputeTitleOverlap(queryTokens, e.Title) > 0))
                 {
                     lexical = ComputeLexicalOverlap(queryTokens, e.Title, e.Text);
                 }
@@ -910,6 +910,24 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
             }
 
             return set;
+        }
+
+        private static double ComputeTitleOverlap(HashSet<string> queryTokens, string title)
+        {
+            if (string.IsNullOrWhiteSpace(title) || queryTokens.Count == 0)
+            {
+                return 0;
+            }
+
+            foreach (var qt in queryTokens)
+            {
+                if (title.Contains(qt, StringComparison.OrdinalIgnoreCase))
+                {
+                    return 1.0;
+                }
+            }
+
+            return 0;
         }
 
         private static double ComputeLexicalOverlap(HashSet<string> queryTokens, string title, string body)
