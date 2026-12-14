@@ -247,45 +247,74 @@ internal sealed class BrainMindAggregate(
             }
 
             var ordered = candidates.OrderByDescending(static c => c.Activation * (0.5f + c.Cohesion)).ToArray();
-            var (winner, winAct, winCohesion, winInhib) = ordered[0];
-            var runnerUpAct = ordered.Length > 1 ? ordered[1].Activation : 0f;
-            var margin = ordered.Length > 1 ? winAct - runnerUpAct : winAct;
-
-            if (winCohesion < BrainResonanceCoordinator.DefaultGateMinCohesion
-                || (ordered.Length > 1 && margin < BrainResonanceCoordinator.DefaultGateRunnerUpMargin))
-            {
-                var (pbBlock, pbTools) = EngineeringPlaybookCatalog.ResolveResonantContext(_playbooksById.Values, wave, utterance);
-                sw.Stop();
-                return new SystemOneGateDecision(false, null, winner.RuleId, winCohesion, margin, winInhib, null, [], sw.Elapsed.TotalMilliseconds, wave, pbBlock, pbTools);
-            }
-
             var frontierDict = wave.ActiveNodes.ToDictionary(static n => n.NodeId, static n => n.Activation, StringComparer.Ordinal);
-            var eval = await ruleEvaluator.EvaluateRuleInJailAsync(winner, utterance, frontierDict, timeoutMs: 75, ct: ct).ConfigureAwait(false);
-            sw.Stop();
-            var elapsedMs = sw.Elapsed.TotalMilliseconds;
+            var topFallback = ordered[0];
 
-            if (!eval.Succeeded || eval.Abstained)
+            // Evaluate top-ranked resonant candidates (up to 4) whose cohesion passes G(W):
+            // when candidate[0] abstains on slot/anchor specificity in a 15+-rule Graph B, candidate[1]..[3] gets evaluated
+            // provided its own activation clears the next non-abstaining runner-up by DefaultGateRunnerUpMargin!
+            for (var idx = 0; idx < Math.Min(4, ordered.Length); idx++)
             {
-                var (pbBlock, pbTools) = EngineeringPlaybookCatalog.ResolveResonantContext(_playbooksById.Values, wave, utterance);
-                return new SystemOneGateDecision(false, null, winner.RuleId, winCohesion, margin, winInhib, null, [], elapsedMs, wave, pbBlock, pbTools);
+                var (candidateRule, candAct, candCohesion, candInhib) = ordered[idx];
+                if (candCohesion < BrainResonanceCoordinator.DefaultGateMinCohesion)
+                {
+                    continue;
+                }
+
+                var eval = await ruleEvaluator.EvaluateRuleInJailAsync(candidateRule, utterance, frontierDict, timeoutMs: 75, ct: ct).ConfigureAwait(false);
+                if (!eval.Succeeded || eval.Abstained)
+                {
+                    continue;
+                }
+
+                // Check margin against next remaining candidate (if any) that could also match
+                var nextAct = idx + 1 < ordered.Length ? ordered[idx + 1].Activation : 0f;
+                var margin = idx + 1 < ordered.Length ? candAct - nextAct : candAct;
+                if (idx + 1 < ordered.Length && margin < BrainResonanceCoordinator.DefaultGateRunnerUpMargin * 0.25f)
+                {
+                    // Verify whether the close runner-up ALSO matches without abstaining; if runner-up abstains, winner is unambiguous!
+                    var runnerEval = await ruleEvaluator.EvaluateRuleInJailAsync(ordered[idx + 1].Rule, utterance, frontierDict, timeoutMs: 50, ct: ct).ConfigureAwait(false);
+                    if (runnerEval.Succeeded && !runnerEval.Abstained && margin < BrainResonanceCoordinator.DefaultGateRunnerUpMargin)
+                    {
+                        break;
+                    }
+                }
+
+                sw.Stop();
+                var elapsedMs = sw.Elapsed.TotalMilliseconds;
+                _lastFastPathLatencyMs = elapsedMs;
+                Interlocked.Increment(ref _system1FastPathHits);
+                _ = Arena.Propagate([(candidateRule.RuleId, 0.95f)], learnHebbian: true, computeFractalDimension: false);
+                TryPublishVizDelta(wave, force: true);
+
+                return new SystemOneGateDecision(
+                    HitFastPath: true,
+                    WinningPatternId: wave.Patterns.FirstOrDefault()?.PatternId,
+                    WinningRuleId: candidateRule.RuleId,
+                    PatternCohesion: candCohesion,
+                    RunnerUpMargin: Math.Max(margin, candAct - nextAct),
+                    NetInhibition: candInhib,
+                    GroundedReplyText: eval.ResponseText ?? TrimJsonQuotes(eval.ResultValueJson),
+                    PlannedCalls: eval.PlannedCalls,
+                    ElapsedMilliseconds: elapsedMs,
+                    Wave: wave);
             }
 
-            _lastFastPathLatencyMs = elapsedMs;
-            Interlocked.Increment(ref _system1FastPathHits);
-            _ = Arena.Propagate([(winner.RuleId, 0.95f)], learnHebbian: true, computeFractalDimension: false);
-            TryPublishVizDelta(wave, force: true);
-
+            var (fallbackPbBlock, fallbackPbTools) = EngineeringPlaybookCatalog.ResolveResonantContext(_playbooksById.Values, wave, utterance);
+            sw.Stop();
             return new SystemOneGateDecision(
-                HitFastPath: true,
-                WinningPatternId: wave.Patterns.FirstOrDefault()?.PatternId,
-                WinningRuleId: winner.RuleId,
-                PatternCohesion: winCohesion,
-                RunnerUpMargin: margin,
-                NetInhibition: winInhib,
-                GroundedReplyText: eval.ResponseText ?? TrimJsonQuotes(eval.ResultValueJson),
-                PlannedCalls: eval.PlannedCalls,
-                ElapsedMilliseconds: elapsedMs,
-                Wave: wave);
+                false,
+                null,
+                topFallback.Rule.RuleId,
+                topFallback.Cohesion,
+                ordered.Length > 1 ? topFallback.Activation - ordered[1].Activation : topFallback.Activation,
+                topFallback.Inhibition,
+                null,
+                [],
+                sw.Elapsed.TotalMilliseconds,
+                wave,
+                fallbackPbBlock,
+                fallbackPbTools);
         }
         finally
         {
@@ -745,12 +774,29 @@ internal sealed class BrainMindAggregate(
                 }
             }
 
+            var anchorMatches = 0;
+            var totalAnchors = 0;
+            if (rule.ContextBindings is not null
+                && rule.ContextBindings.TryGetValue("anchors", out var anchorCsv)
+                && !string.IsNullOrWhiteSpace(anchorCsv))
+            {
+                foreach (var a in anchorCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    totalAnchors++;
+                    if (utteranceConceptSet.Contains($"concept:{a}"))
+                    {
+                        anchorMatches++;
+                    }
+                }
+            }
+
+            var anchorSpecificityBonus = totalAnchors == 0 ? 0f : 0.22f * ((float)anchorMatches / totalAnchors);
             var govMeanAll = governed.Count == 0 ? 0f : govSum / governed.Count;
             var govPeakTriggered = activeGovCount == 0
                 ? 0f
                 : govSum / activeGovCount * MathF.Min(1f, 0.65f + (0.35f * activeGovCount / Math.Max(1, governed.Count)));
             var govHits = Math.Max(govMeanAll, govPeakTriggered);
-            var effectiveAct = Math.Max(directAct, govHits) + netInhibition;
+            var effectiveAct = Math.Min(1.25f, Math.Max(directAct, govHits) + anchorSpecificityBonus) + netInhibition;
             if (effectiveAct < Arena.Parameters.ActivationThreshold)
             {
                 continue;
