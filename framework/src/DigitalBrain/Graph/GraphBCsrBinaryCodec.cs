@@ -30,8 +30,8 @@ internal static class GraphBCsrBinaryCodec
     public static byte[] Encode(
         long tick,
         int nodeCount,
-        CsrNodeSlot[] nodes,
-        CsrNodeMeta[] meta,
+        CsrKnotSlot[] nodes,
+        CsrKnotMeta[] meta,
         int csrEdgeCount,
         SynapticEdge[] csrEdges,
         int estimatedStringSlabBytes,
@@ -136,8 +136,8 @@ internal static class GraphBCsrBinaryCodec
         }
 
         var cap = Math.Max(64, NextPowerOfTwo(nodeCount));
-        var nodes = new CsrNodeSlot[cap];
-        var meta = new CsrNodeMeta[cap];
+        var nodes = new CsrKnotSlot[cap];
+        var meta = new CsrKnotMeta[cap];
         var indexById = new Dictionary<string, int>(nodeCount, StringComparer.Ordinal);
         var csrEdges = edgeCount == 0 ? [] : new SynapticEdge[edgeCount];
 
@@ -154,7 +154,7 @@ internal static class GraphBCsrBinaryCodec
             var ns = nodesSpan.Slice(i * NodeRecordSize, NodeRecordSize);
             var idOff = BinaryPrimitives.ReadInt32LittleEndian(ns[0..4]);
             var idLen = BinaryPrimitives.ReadUInt16LittleEndian(ns[4..6]);
-            var kind = (ResonanceNodeKind)ns[6];
+            var kind = (KnotKind)ns[6];
             var level = ns[7];
             var edgeStart = BinaryPrimitives.ReadInt32LittleEndian(ns[8..12]);
             var edgeCnt = BinaryPrimitives.ReadInt32LittleEndian(ns[12..16]);
@@ -169,7 +169,7 @@ internal static class GraphBCsrBinaryCodec
             var ancOff = modLen > 0 && modOff >= 0 ? modOff + modLen : idOff + idLen;
             var anc = ancLen > 0 ? Encoding.UTF8.GetString(strSpan.Slice(ancOff, ancLen)) : null;
 
-            nodes[i] = new CsrNodeSlot
+            nodes[i] = new CsrKnotSlot
             {
                 IdStringOffset = idOff,
                 IdStringLength = idLen,
@@ -179,7 +179,7 @@ internal static class GraphBCsrBinaryCodec
                 BaselineBias = bias,
                 TimestampUnixMs = ts,
             };
-            meta[i] = new CsrNodeMeta
+            meta[i] = new CsrKnotMeta
             {
                 Id = id,
                 Kind = kind,
@@ -249,8 +249,8 @@ internal sealed record DecodedCsrGraph(
     long Tick,
     int NodeCount,
     int Capacity,
-    CsrNodeSlot[] Nodes,
-    CsrNodeMeta[] Meta,
+    CsrKnotSlot[] Nodes,
+    CsrKnotMeta[] Meta,
     Dictionary<string, int> IndexById,
     int EdgeCount,
     SynapticEdge[] CsrEdges,

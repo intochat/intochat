@@ -1,17 +1,18 @@
 using System.Text.RegularExpressions;
+using DigitalBrain.Graph;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 
 /// <summary>
-/// Pure DDD domain service translating live C# Reactive Skills (<see cref="ISkill"/> / <see cref="SkillSnapshot"/>)
-/// and their paired Gherkin <c>.feature</c> BDD specifications into resonant <see cref="EngineeringPlaybook"/>s,
-/// Graph B <c>skill:*</c> / <c>signal:*</c> / <c>concept:*</c> nodes, and ordered <c>skill_read</c> / <c>skill_evolve</c> recipes.
+/// Pure domain bridge translating live C# Reactive Skills (<see cref="ISkill"/> / <see cref="SkillSnapshot"/>)
+/// and their paired Gherkin <c>.feature</c> BDD specs into universal <see cref="KnotObservation"/>s.
+/// Zero hardcoded tool names or domain keywords.
 /// </summary>
 public static partial class ReactiveSkillGraphBridge
 {
-    public static EngineeringPlaybook ProjectToPlaybook(SkillSnapshot snapshot, string brainId = "owner")
+    public static KnotObservation ProjectToObservation(SkillSnapshot snapshot, string brainId = "owner")
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var normalizedId = NormalizeSkillId(snapshot.SkillId);
@@ -21,114 +22,81 @@ public static partial class ReactiveSkillGraphBridge
         var scenarioTitles = ExtractFeatureScenarioTitles(snapshot.FeatureText);
         var featureTitle = ExtractFeatureTitle(snapshot.FeatureText);
 
-        var triggers = new List<string>(24);
+        var tiedKnots = new List<string>(24);
         foreach (var part in normalizedId.Split(['/', '-', '_', '.'], StringSplitOptions.RemoveEmptyEntries))
         {
             if (part.Length >= 2)
             {
-                triggers.Add(part.ToLowerInvariant());
+                tiedKnots.Add($"knot:{part.ToLowerInvariant()}");
             }
         }
 
-        foreach (var kw in ConceptTokenizer.ExtractKeywords(snapshot.Title))
+        foreach (var tok in ConceptTokenizer.ExtractStructuralTokens(snapshot.Title))
         {
-            triggers.Add(kw);
+            tiedKnots.Add($"knot:{tok}");
         }
 
-        foreach (var kw in ConceptTokenizer.ExtractKeywords(snapshot.Summary))
+        foreach (var tok in ConceptTokenizer.ExtractStructuralTokens(snapshot.Summary))
         {
-            triggers.Add(kw);
+            tiedKnots.Add($"knot:{tok}");
         }
 
         if (!string.IsNullOrWhiteSpace(featureTitle))
         {
-            foreach (var kw in ConceptTokenizer.ExtractKeywords(featureTitle))
+            foreach (var tok in ConceptTokenizer.ExtractStructuralTokens(featureTitle))
             {
-                triggers.Add(kw);
+                tiedKnots.Add($"knot:{tok}");
             }
         }
 
         foreach (var scenario in scenarioTitles)
         {
-            foreach (var kw in ConceptTokenizer.ExtractKeywords(scenario).Take(6))
+            foreach (var tok in ConceptTokenizer.ExtractStructuralTokens(scenario).Take(6))
             {
-                triggers.Add(kw);
+                tiedKnots.Add($"knot:{tok}");
             }
         }
 
         foreach (var sig in snapshot.SubscribedSignals ?? [])
         {
-            foreach (var part in sig.Split(['.', '-', '_'], StringSplitOptions.RemoveEmptyEntries))
+            if (!string.IsNullOrWhiteSpace(sig))
             {
-                if (part.Length >= 2)
+                tiedKnots.Add($"signal:{sig.Trim().ToLowerInvariant()}");
+                foreach (var part in sig.Split(['.', '-', '_'], StringSplitOptions.RemoveEmptyEntries))
                 {
-                    triggers.Add(part.ToLowerInvariant());
+                    if (part.Length >= 2)
+                    {
+                        tiedKnots.Add($"knot:{part.ToLowerInvariant()}");
+                    }
                 }
             }
         }
 
-        if (normalizedId.Contains("pr", StringComparison.OrdinalIgnoreCase)
-            || triggers.Any(static t => t.StartsWith("pull", StringComparison.OrdinalIgnoreCase)
-                                     || t.StartsWith("review", StringComparison.OrdinalIgnoreCase)))
+        foreach (var contract in snapshot.ScopedContracts ?? [])
         {
-            triggers.InsertRange(0, ["pr", "pull", "request", "review", "reviewer", "diff"]);
+            if (!string.IsNullOrWhiteSpace(contract))
+            {
+                tiedKnots.Add($"contract:{contract.Trim().ToLowerInvariant()}");
+            }
         }
 
-        triggers.AddRange(["skill", "feature", "bdd"]);
+        tiedKnots.Add("tool:workspace_skill_read");
+        tiedKnots.Add("tool:workspace_skill_evolve");
 
-        var distinctTriggers = triggers
-            .Where(static t => !string.IsNullOrWhiteSpace(t))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(28)
-            .ToArray();
+        var verifiedStatus = snapshot.LastVerification is { Passed: true } rep
+            ? $"BDD verified ({rep.PassedScenarios}/{rep.TotalScenarios} scenarios pass)"
+            : (!string.IsNullOrWhiteSpace(snapshot.FeatureText) ? "Has Gherkin feature spec" : "Mounted reactive C# skill");
+        var summary = $"Skill '{qualifiedKey}' v{Math.Max(1, snapshot.Version)}: {verifiedStatus}. Inspect with workspace_skill_read; update with workspace_skill_evolve.";
 
-        var tools = new List<string> { "workspace_skill_read" };
-        if ((snapshot.ScopedContracts ?? []).Any(static c => c.Contains("Roslyn", StringComparison.OrdinalIgnoreCase)))
-        {
-            tools.Add("ino_workbench_roslyn_diagnostics");
-        }
-
-        if ((snapshot.ScopedContracts ?? []).Any(static c => c.Contains("GitHub", StringComparison.OrdinalIgnoreCase)))
-        {
-            tools.Add("github_pull_request_state");
-        }
-
-        tools.Add("workspace_skill_evolve");
-
-        var verifiedBadge = snapshot.LastVerification is { Passed: true } rep
-            ? $"BDD Verified ({rep.PassedScenarios}/{rep.TotalScenarios} Gherkin scenarios green)"
-            : (!string.IsNullOrWhiteSpace(snapshot.FeatureText) ? "Has Gherkin .feature spec" : "Live mounted C# behavior script");
-        var mountState = snapshot.IsMounted ? "Mounted & active on IBehaviorHost" : "Registered in ISkill";
-        var signalSummary = snapshot.SubscribedSignals is { Length: > 0 } sigs
-            ? $"Reacts to signals: {string.Join(", ", sigs)}"
-            : "On-demand / reactive C# skill";
-        var scenarioSummary = scenarioTitles.Length > 0
-            ? $"Gherkin .feature scenarios: {string.Join(" | ", scenarioTitles)}"
-            : "Always evolve C# source together with its paired Gherkin .feature BDD specification via skill_evolve.";
-
-        var title = string.IsNullOrWhiteSpace(snapshot.Title) || string.Equals(snapshot.Title, normalizedId, StringComparison.OrdinalIgnoreCase)
-            ? (!string.IsNullOrWhiteSpace(featureTitle) ? $"C# Reactive Skill '{normalizedId}': {featureTitle}" : $"C# Reactive Skill '{normalizedId}'")
-            : $"C# Reactive Skill '{normalizedId}': {snapshot.Title}";
-
-        return new EngineeringPlaybook(
-            PlaybookId: $"playbook:skill:{normalizedId}",
-            Title: title,
-            TriggerConcepts: distinctTriggers,
-            OrderedToolRecipe: [.. tools.Distinct(StringComparer.Ordinal)],
-            TargetFilesAndArtifacts:
-            [
-                $"workspace.skill/{normalizedId}",
-                $"{normalizedId}.cs",
-                $"{normalizedId}.feature",
-            ],
-            StandingConstraints:
-            [
-                $"{mountState} (v{Math.Max(1, snapshot.Version)}, {verifiedBadge}). Inspect via workspace_skill_read(key='{qualifiedKey}') before duplicating logic.",
-                signalSummary,
-                scenarioSummary,
-                $"When updating or extending this skill, call workspace_skill_evolve(key='{qualifiedKey}', ...) with BOTH updated CSharpSource and Gherkin FeatureText so InMemoryFeatureRunner verifies every scenario on TestOS before hot-mounting.",
-            ],
-            QualityScore: snapshot.IsMounted ? 1.22f : 1.08f);
+        return new KnotObservation(
+            PrimaryKnotId: $"skill:{normalizedId}",
+            Modality: KnotModality.ToolBinding,
+            ContentCasSha256: snapshot.Sha256,
+            EnvironmentAnchor: $"workspace.skill/{qualifiedKey}",
+            TiedKnotIds: [.. tiedKnots.Where(static t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.Ordinal).Take(32)],
+            Embedding: null,
+            OutcomeScore: snapshot.IsMounted ? 1.20f : 1.05f,
+            Summary: summary);
     }
 
     public static SkillSnapshot ProjectManifestFallback(BehaviorScriptManifest manifest)
@@ -148,7 +116,23 @@ public static partial class ReactiveSkillGraphBridge
             ConsentedContracts: manifest.ScopedContracts ?? [],
             LastVerification: null,
             PendingRevision: null,
-            UpdatedAt: manifest.MountedAt);
+            UpdatedAt: null);
+    }
+
+    public static string NormalizeSkillId(string? skillId)
+    {
+        if (string.IsNullOrWhiteSpace(skillId))
+        {
+            return "unnamed-skill";
+        }
+
+        var trimmed = skillId.Trim().Trim('/');
+        if (trimmed.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = trimmed["skill:".Length..];
+        }
+
+        return trimmed.ToLowerInvariant();
     }
 
     public static string? ExtractFeatureTitle(string? featureText)
@@ -169,9 +153,8 @@ public static partial class ReactiveSkillGraphBridge
             return [];
         }
 
-        var matches = ScenarioLineRegex().Matches(featureText);
-        var list = new List<string>(matches.Count);
-        foreach (Match m in matches)
+        var list = new List<string>();
+        foreach (Match m in ScenarioLineRegex().Matches(featureText))
         {
             var title = m.Groups[1].Value.Trim();
             if (!string.IsNullOrWhiteSpace(title))
@@ -183,12 +166,9 @@ public static partial class ReactiveSkillGraphBridge
         return [.. list];
     }
 
-    public static string NormalizeSkillId(string skillId)
-        => string.IsNullOrWhiteSpace(skillId) ? "unnamed-skill" : skillId.Trim().Trim('/');
-
     [GeneratedRegex(@"^\s*Feature:\s*(.+)$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
     private static partial Regex FeatureLineRegex();
 
-    [GeneratedRegex(@"^\s*Scenario(?:\s+Outline)?:\s*(.+)$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*Scenario(?: Outline)?:\s*(.+)$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
     private static partial Regex ScenarioLineRegex();
 }

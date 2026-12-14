@@ -11,7 +11,7 @@ namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 
 /// <summary>
 /// DDD Aggregate Root owning a single brain's associative <see cref="ResonanceArena"/> (<c>Graph B</c>),
-/// learned <see cref="RuleExpression"/> skills, standing <c>-1.0f</c> inhibitory overrides, <see cref="EngineeringPlaybook"/>s,
+/// learned <see cref="RuleExpression"/> skills, standing <c>-1.0f</c> inhibitory overrides, atomic <see cref="ZettelKnotRecord"/>s,
 /// and episodic trace journal (<c>doc2 §2–4</c>, <c>doc3 §3.1</c>).
 /// Hosted per-brain by <c>[Neuron("ai.resonance")]</c> (<c>ResonanceFieldNeuron</c>), serialized cleanly via a single async
 /// turn gate so async repository I/O and synchronous CSR mutations never require scattered <c>lock(ctx.Arena)</c> blocks.
@@ -32,7 +32,7 @@ internal sealed class BrainMindAggregate(
     private readonly List<(string[] TriggerConcepts, string[] InhibitedRules, string RawText)> _overrideTriggers = [];
     private readonly ConcurrentDictionary<string, string> _promotedClusterSignatures = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ConsciousnessDagCommit> _commitsByCid = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, EngineeringPlaybook> _playbooksById = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ZettelKnotRecord> _zettelsById = new(StringComparer.Ordinal);
 
     private int _hydrated;
     private long _system1FastPathHits;
@@ -47,8 +47,8 @@ internal sealed class BrainMindAggregate(
     public ResonanceArena Arena { get; } = new();
     public ResonanceVizDelta? LatestVizDelta => _latestVizDelta;
 
-    public IReadOnlyList<EngineeringPlaybook> GetRegisteredPlaybooks()
-        => [.. _playbooksById.Values.OrderByDescending(static p => p.QualityScore)];
+    public IReadOnlyList<ZettelKnotRecord> GetRegisteredZettels()
+        => [.. _zettelsById.Values.OrderByDescending(static z => z.QualityScore)];
 
     public async ValueTask EnsureHydratedAsync(CancellationToken ct = default)
     {
@@ -74,57 +74,74 @@ internal sealed class BrainMindAggregate(
         }
     }
 
-    public async ValueTask RegisterPlaybookAsync(
-        EngineeringPlaybook playbook,
-        float[]? embedding = null,
-        CancellationToken ct = default)
+    public async ValueTask<string> ObserveKnotAsync(KnotObservation observation, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(playbook);
-        ArgumentException.ThrowIfNullOrWhiteSpace(playbook.PlaybookId);
+        ArgumentNullException.ThrowIfNull(observation);
+        ArgumentException.ThrowIfNullOrWhiteSpace(observation.PrimaryKnotId);
         await EnsureHydratedAsync(ct).ConfigureAwait(false);
 
         await _turnGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var nodeId = playbook.PlaybookId.StartsWith("playbook:", StringComparison.Ordinal)
-                ? playbook.PlaybookId
-                : $"playbook:{playbook.PlaybookId}";
-            var normalized = playbook with { PlaybookId = nodeId };
-
-            if (_playbooksById.TryGetValue(nodeId, out var existing) && existing.QualityScore > normalized.QualityScore)
-            {
-                return;
-            }
-
-            _playbooksById[nodeId] = normalized;
-            var conceptNodes = normalized.TriggerConcepts
-                .Where(static c => !string.IsNullOrWhiteSpace(c))
-                .Select(static c => c.StartsWith("concept:", StringComparison.Ordinal) ? c : $"concept:{c.Trim().ToLowerInvariant()}")
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-            var toolNodes = normalized.OrderedToolRecipe
-                .Where(static t => !string.IsNullOrWhiteSpace(t))
-                .Select(static t => $"tool:{t.Trim()}")
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-
-            foreach (var c in conceptNodes)
-            {
-                Arena.UpsertSynapse(c, nodeId, Math.Clamp(0.68f * normalized.QualityScore, 0.25f, 0.96f), bidirectional: true);
-            }
-
-            foreach (var t in toolNodes)
-            {
-                Arena.UpsertSynapse(nodeId, t, 0.72f, bidirectional: false);
-            }
-
-            var summaryBody = $"[EngineeringPlaybook] {normalized.Title} | Triggers: {string.Join(", ", normalized.TriggerConcepts)} | Tools: {string.Join(" -> ", normalized.OrderedToolRecipe)} | Files: {string.Join(", ", normalized.TargetFilesAndArtifacts)} | Laws: {string.Join("; ", normalized.StandingConstraints)}";
-            var vec = embedding is { Length: > 0 }
-                ? (embedding.Length == aligner.TargetDimensions ? embedding : aligner.Project(null, embedding))
-                : HybridMemoryEmbedder.LocalDeterministicEmbed(summaryBody);
             var nowMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
+            var primaryId = observation.PrimaryKnotId.Trim();
+            var tiedKnots = observation.TiedKnotIds
+                .Where(static k => !string.IsNullOrWhiteSpace(k))
+                .Select(static k => k.Trim())
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
 
-            await repository.PersistPlaybookAsync(brain, Arena, normalized, conceptNodes, toolNodes, summaryBody, vec, nowMs, ct).ConfigureAwait(false);
+            _ = Arena.EnsureKnot(
+                primaryId,
+                observation.Modality == KnotModality.ToolBinding ? KnotKind.Rule : KnotKind.Sensory,
+                hierarchyLevel: observation.Modality == KnotModality.StablePattern ? 1 : 0,
+                timestampUnixMs: nowMs,
+                modality: observation.Modality.ToString(),
+                anchor: observation.EnvironmentAnchor);
+
+            var allRayTargets = new List<string>(tiedKnots.Length + 2) { primaryId };
+            allRayTargets.AddRange(tiedKnots);
+
+            if (!string.IsNullOrWhiteSpace(observation.ContentCasSha256))
+            {
+                var shaPrefix = observation.ContentCasSha256.Length > 16
+                    ? observation.ContentCasSha256[..16]
+                    : observation.ContentCasSha256;
+                var casId = $"cas:{shaPrefix}";
+                _ = Arena.EnsureKnot(casId, KnotKind.Sensory, timestampUnixMs: nowMs, modality: "cas_sha256", anchor: observation.ContentCasSha256);
+                Arena.UpsertSynapse(primaryId, casId, 0.92f, bidirectional: true);
+                allRayTargets.Add(casId);
+            }
+
+            var tieWeight = Math.Clamp(0.68f * observation.OutcomeScore, 0.20f, 0.96f);
+            foreach (var tied in tiedKnots)
+            {
+                Arena.UpsertSynapse(tied, primaryId, tieWeight, bidirectional: true);
+            }
+
+            var ctxRay = new ContextKnot($"ctx:obs:{nowMs}:{primaryId.GetHashCode():x8}", nowMs, observation.Modality.ToString(), observation.EnvironmentAnchor);
+            _ = Arena.BindContextRay(ctxRay, allRayTargets, rayWeight: 0.72f);
+
+            var summaryBody = string.IsNullOrWhiteSpace(observation.Summary)
+                ? $"[{primaryId}] ({observation.EnvironmentAnchor}) -> {string.Join(", ", tiedKnots)}"
+                : observation.Summary.Trim();
+
+            var zettel = new ZettelKnotRecord(
+                primaryId,
+                summaryBody,
+                observation.Modality,
+                observation.ContentCasSha256,
+                observation.EnvironmentAnchor,
+                tiedKnots,
+                observation.OutcomeScore);
+            _zettelsById[primaryId] = zettel;
+
+            var vec = observation.Embedding is { Length: > 0 }
+                ? (observation.Embedding.Length == aligner.TargetDimensions ? observation.Embedding : aligner.Project(null, observation.Embedding))
+                : HybridMemoryEmbedder.LocalDeterministicEmbed(summaryBody);
+
+            await repository.PersistZettelObservationAsync(brain, Arena, zettel, summaryBody, vec, nowMs, ct).ConfigureAwait(false);
+            return primaryId;
         }
         finally
         {
@@ -132,49 +149,67 @@ internal sealed class BrainMindAggregate(
         }
     }
 
-    public async ValueTask<EngineeringPlaybook> IngestReactiveSkillAsync(
-        SkillSnapshot snapshot,
-        CancellationToken ct = default)
+    public async ValueTask<int> InhibitKnotAsync(KnotInhibition inhibition, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(snapshot);
-        var playbook = ReactiveSkillGraphBridge.ProjectToPlaybook(snapshot, BrainKey);
-        await RegisterPlaybookAsync(playbook, embedding: null, ct).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(inhibition);
+        ArgumentException.ThrowIfNullOrWhiteSpace(inhibition.TriggerKnotId);
+        await EnsureHydratedAsync(ct).ConfigureAwait(false);
 
         await _turnGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var skillId = ReactiveSkillGraphBridge.NormalizeSkillId(snapshot.SkillId);
-            var skillNodeId = $"skill:{skillId}";
-            _ = Arena.EnsureNode(skillNodeId, ResonanceNodeKind.Rule, hierarchyLevel: 2, modality: "csharp_skill", anchor: snapshot.Sha256);
-            Arena.UpsertSynapse(playbook.PlaybookId, skillNodeId, 0.92f, bidirectional: true);
+            var nowMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
+            var triggerId = inhibition.TriggerKnotId.Trim();
+            _ = Arena.EnsureKnot(triggerId, KnotKind.ContextRay, timestampUnixMs: nowMs, modality: "inhibition", anchor: inhibition.Reason ?? "inhibited");
 
-            foreach (var sig in snapshot.SubscribedSignals ?? [])
+            var count = 0;
+            foreach (var retired in inhibition.RetiredKnotIds.Where(static s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.Ordinal))
             {
-                if (!string.IsNullOrWhiteSpace(sig))
-                {
-                    var sigNode = $"signal:{sig.Trim().ToLowerInvariant()}";
-                    _ = Arena.EnsureNode(sigNode, ResonanceNodeKind.Concept, hierarchyLevel: 1, modality: "signal", anchor: sig);
-                    Arena.UpsertSynapse(sigNode, skillNodeId, 0.90f, bidirectional: true);
-                    Arena.UpsertSynapse(sigNode, playbook.PlaybookId, 0.84f, bidirectional: true);
-                }
+                Arena.InhibitNode(triggerId, retired.Trim(), inhibition.Weight);
+                count++;
             }
 
-            if (!string.IsNullOrWhiteSpace(snapshot.FeatureText))
+            if (count > 0)
             {
-                var featureNode = $"feature:{skillId}";
-                _ = Arena.EnsureNode(featureNode, ResonanceNodeKind.Abstraction, hierarchyLevel: 2, modality: "gherkin_bdd", anchor: $"{skillId}.feature");
-                Arena.UpsertSynapse(skillNodeId, featureNode, 0.94f, bidirectional: true);
-                Arena.UpsertSynapse("concept:feature", featureNode, 0.80f, bidirectional: true);
+                await repository.PersistInhibitionAsync(brain, Arena, triggerId, inhibition.RetiredKnotIds, inhibition.Weight, nowMs, ct).ConfigureAwait(false);
             }
 
-            await repository.SaveCsrSnapshotAsync(brain, Arena, ct).ConfigureAwait(false);
+            return count;
         }
         finally
         {
             _turnGate.Release();
         }
+    }
 
-        return playbook;
+    public async ValueTask<ZettelKnotRecord> IngestReactiveSkillAsync(
+        SkillSnapshot snapshot,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var observation = ReactiveSkillGraphBridge.ProjectToObservation(snapshot, BrainKey);
+        _ = await ObserveKnotAsync(observation, ct).ConfigureAwait(false);
+
+        await _turnGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var skillId = ReactiveSkillGraphBridge.NormalizeSkillId(snapshot.SkillId);
+            var skillKnotId = $"skill:{skillId}";
+
+            if (!string.IsNullOrWhiteSpace(snapshot.FeatureText))
+            {
+                var featureKnot = $"feature:{skillId}";
+                _ = Arena.EnsureKnot(featureKnot, KnotKind.Abstraction, hierarchyLevel: 2, modality: "gherkin_bdd", anchor: $"{skillId}.feature");
+                Arena.UpsertSynapse(skillKnotId, featureKnot, 0.94f, bidirectional: true);
+            }
+
+            await repository.SaveCsrSnapshotAsync(brain, Arena, ct).ConfigureAwait(false);
+            return _zettelsById[skillKnotId];
+        }
+        finally
+        {
+            _turnGate.Release();
+        }
     }
 
     public async ValueTask<ResonanceWaveResult> ResonateAsync(
@@ -183,7 +218,7 @@ internal sealed class BrainMindAggregate(
         IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null,
         bool learnHebbian = true,
         int topKSpotlight = 8,
-        ContextNode? contextRay = null,
+        ContextKnot? contextRay = null,
         bool forceVizPublish = false,
         CancellationToken ct = default)
     {
@@ -211,7 +246,7 @@ internal sealed class BrainMindAggregate(
     public async ValueTask<SystemOneGateDecision> TryResolveSystemOneTurnAsync(
         string utterance,
         IReadOnlyList<float[]> compassEmbeddings,
-        ContextNode? contextRay = null,
+        ContextKnot? contextRay = null,
         IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null,
         CancellationToken ct = default)
     {
@@ -222,7 +257,7 @@ internal sealed class BrainMindAggregate(
         try
         {
             var conceptSeeds = ConceptTokenizer.ExtractSalientSeeds(Arena, _overrideTriggers, utterance);
-            var utteranceConceptSet = conceptSeeds.Select(static s => s.NodeId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var utteranceConceptSet = conceptSeeds.Select(static s => s.KnotId).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (extraSeeds is not null)
             {
                 conceptSeeds.AddRange(extraSeeds);
@@ -238,16 +273,16 @@ internal sealed class BrainMindAggregate(
                 forceVizPublish: true,
                 ct: ct).ConfigureAwait(false);
 
-            var candidates = EvaluateRuleCandidates(wave, utteranceConceptSet);
+            var candidates = EvaluateRuleCandidates(wave, utteranceConceptSet, conceptSeeds);
             if (candidates.Count == 0)
             {
-                var (pbBlock, pbTools) = EngineeringPlaybookCatalog.ResolveResonantContext(_playbooksById.Values, wave, utterance);
+                var (topoBlock, topoTools) = KnotTopologyProjector.ProjectSettledWave(Arena, _zettelsById, wave);
                 sw.Stop();
-                return new SystemOneGateDecision(false, null, null, 0f, 0f, 0f, null, [], sw.Elapsed.TotalMilliseconds, wave, pbBlock, pbTools);
+                return new SystemOneGateDecision(false, null, null, 0f, 0f, 0f, null, [], sw.Elapsed.TotalMilliseconds, wave, topoBlock, topoTools);
             }
 
             var ordered = candidates.OrderByDescending(static c => c.Activation * (0.5f + c.Cohesion)).ToArray();
-            var frontierDict = wave.ActiveNodes.ToDictionary(static n => n.NodeId, static n => n.Activation, StringComparer.Ordinal);
+            var frontierDict = wave.ActiveKnots.ToDictionary(static n => n.KnotId, static n => n.Activation, StringComparer.Ordinal);
             var topFallback = ordered[0];
 
             // Evaluate every resonant candidate passing G(W) cohesion in rank order (< 0.05 ms each in-memory):
@@ -299,7 +334,7 @@ internal sealed class BrainMindAggregate(
                     Wave: wave);
             }
 
-            var (fallbackPbBlock, fallbackPbTools) = EngineeringPlaybookCatalog.ResolveResonantContext(_playbooksById.Values, wave, utterance);
+            var (fallbackBlock, fallbackTools) = KnotTopologyProjector.ProjectSettledWave(Arena, _zettelsById, wave);
             sw.Stop();
             return new SystemOneGateDecision(
                 false,
@@ -312,8 +347,8 @@ internal sealed class BrainMindAggregate(
                 [],
                 sw.Elapsed.TotalMilliseconds,
                 wave,
-                fallbackPbBlock,
-                fallbackPbTools);
+                fallbackBlock,
+                fallbackTools);
         }
         finally
         {
@@ -348,18 +383,12 @@ internal sealed class BrainMindAggregate(
                 : aligner.Project(modelId: null, canonicalEmbedding);
 
             var contentCid = await repository.ComputeOrStoreCasAnchorAsync(brain, utterance, ct).ConfigureAwait(false);
-            var concepts = ConceptTokenizer.ExtractConceptAndToolNodeIds(utterance, toolCalls);
+            var concepts = ConceptTokenizer.ExtractKnotAndToolIds(utterance, toolCalls);
             concepts.Add(contentCid);
 
             await repository.PersistSensoryEpisodeAnchorsAsync(brain, runId, contentCid, utterance, replyText, concepts, toolCalls, alignedVec, nowMs, ct).ConfigureAwait(false);
 
-            if (ConceptTokenizer.IsExplicitUserOverride(utterance))
-            {
-                await ApplyImmediateInhibitoryOverrideCoreAsync(utterance, alignedVec, nowMs, ct).ConfigureAwait(false);
-                return;
-            }
-
-            var contextRay = new ContextNode($"ctx:{runId}:{nowMs}", nowMs, modality, environmentAnchor);
+            var contextRay = new ContextKnot($"ctx:{runId}:{nowMs}", nowMs, modality, environmentAnchor);
             _ = Arena.BindContextRay(contextRay, concepts, rayWeight: 0.70f);
             _ = Arena.Propagate(concepts.Select(static c => (c, 0.90f)).ToArray(), learnHebbian: true);
 
@@ -368,12 +397,18 @@ internal sealed class BrainMindAggregate(
                 Utterance: utterance.Trim(),
                 ReplyText: replyText?.Trim() ?? string.Empty,
                 ToolCalls: toolCalls,
-                ActiveConceptIds: [.. concepts],
+                ActiveKnotIds: [.. concepts],
                 CanonicalEmbedding: alignedVec,
                 TimestampUnixMs: nowMs);
             RecordEpisode(trace);
 
             await repository.PersistSettledEpisodeJournalAsync(brain, Arena, trace, ct).ConfigureAwait(false);
+
+            // Continuous micro-consolidation: promote high-cohesion StablePatterns every 8 episodes without waiting for nightly sleep
+            if (_totalEpisodesRecorded % 8 == 0)
+            {
+                _ = await ConsolidateToLongTermGraphCoreAsync(minPromotionCohesion: 0.35f, ct).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -404,11 +439,11 @@ internal sealed class BrainMindAggregate(
                 foreach (var candidate in externalCandidateRules)
                 {
                     var verified = await CounterfactualSkillInducer.VerifyCandidateCounterfactuallyAsync(
-                        ruleEvaluator, candidate, episodes, positiveCluster: [], requirePositiveMatches: false, ct).ConfigureAwait(false);
+                        ruleEvaluator, candidate, episodes, positiveCluster: [], requirePositiveMatches: false, ct, Arena).ConfigureAwait(false);
                     if (verified.Passed)
                     {
                         var promoted = candidate with { CompiledSha256 = verified.CompiledSha256, VerificationScore = 1.0f };
-                        Arena.RegisterRuleNode(promoted, Arena.ConsolidatedPatterns.FirstOrDefault()?.NodeIds ?? ["concept:root"]);
+                        Arena.RegisterRuleNode(promoted, Arena.ConsolidatedPatterns.FirstOrDefault()?.KnotIds ?? ["knot:root"]);
                         promotedRules.Add(promoted);
                     }
                     else
@@ -451,7 +486,7 @@ internal sealed class BrainMindAggregate(
                 }
 
                 var verification = await CounterfactualSkillInducer.VerifyCandidateCounterfactuallyAsync(
-                    ruleEvaluator, candidate, foils, cluster, requirePositiveMatches: true, ct).ConfigureAwait(false);
+                    ruleEvaluator, candidate, foils, cluster, requirePositiveMatches: true, ct, Arena).ConfigureAwait(false);
                 if (!verification.Passed)
                 {
                     Interlocked.Increment(ref _rejectedPoisonedRules);
@@ -468,11 +503,11 @@ internal sealed class BrainMindAggregate(
 
                 var anchorConcepts = finalRule.ContextBindings.TryGetValue("anchors", out var anchorCsv) && !string.IsNullOrWhiteSpace(anchorCsv)
                     ? anchorCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                        .Select(static a => $"concept:{a.ToLowerInvariant()}")
+                        .Select(static a => $"knot:{a.ToLowerInvariant()}")
                         .ToArray()
                     : [];
                 var clusterConcepts = cluster
-                    .SelectMany(static c => c.ActiveConceptIds)
+                    .SelectMany(static c => c.ActiveKnotIds)
                     .Where(static id => !id.StartsWith("cas:", StringComparison.Ordinal))
                     .Distinct(StringComparer.Ordinal)
                     .ToArray();
@@ -584,7 +619,7 @@ internal sealed class BrainMindAggregate(
                     continue;
                 }
 
-                Arena.RegisterRuleNode(item.Rule with { CompiledSha256 = sha }, item.ConceptAnchors);
+                Arena.RegisterRuleNode(item.Rule with { CompiledSha256 = sha }, item.KnotAnchors);
                 imported++;
             }
 
@@ -619,7 +654,7 @@ internal sealed class BrainMindAggregate(
         return new JarvisReadinessScorecard(
             BrainId: BrainKey,
             CurrentTick: Arena.CurrentTick,
-            NodeCount: nodeCount,
+            KnotCount: nodeCount,
             EdgeCount: edgeCount,
             ConsolidatedPatternCount: patternCount,
             PromotedRuleCount: ruleCount,
@@ -662,7 +697,7 @@ internal sealed class BrainMindAggregate(
         _ = Arena.CompactCsr(materializeDecay: false);
     }
 
-    internal void RestorePlaybook(EngineeringPlaybook pb) => _playbooksById[pb.PlaybookId] = pb;
+    internal void RestoreZettel(ZettelKnotRecord zettel) => _zettelsById[zettel.KnotId] = zettel;
 
     internal void RestoreCommit(ConsciousnessDagCommit commit) => _commitsByCid[commit.CommitCid] = commit;
 
@@ -674,10 +709,10 @@ internal sealed class BrainMindAggregate(
             return;
         }
 
-        _ = Arena.EnsureNode(overrideId, ResonanceNodeKind.ContextRay, timestampUnixMs: ts, modality: "override", anchor: rawText);
+        _ = Arena.EnsureKnot(overrideId, KnotKind.ContextRay, timestampUnixMs: ts, modality: "override", anchor: rawText);
         foreach (var trig in triggers)
         {
-            _ = Arena.EnsureNode(trig, ResonanceNodeKind.Concept);
+            _ = Arena.EnsureKnot(trig, KnotKind.Sensory);
             Arena.UpsertSynapse(trig, overrideId, 0.95f);
             foreach (var target in inhibited)
             {
@@ -704,7 +739,7 @@ internal sealed class BrainMindAggregate(
         IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds,
         bool learnHebbian,
         int topKSpotlight,
-        ContextNode? contextRay,
+        ContextKnot? contextRay,
         bool forceVizPublish,
         CancellationToken ct)
     {
@@ -722,7 +757,7 @@ internal sealed class BrainMindAggregate(
             seeds.AddRange(extraSeeds);
         }
 
-        if (contextRay is not null && seeds.Count > 0)
+        if (learnHebbian && contextRay is not null && seeds.Count > 0)
         {
             _ = Arena.BindContextRay(contextRay, seeds.Select(static s => s.NodeId).Distinct(StringComparer.Ordinal), rayWeight: 0.68f);
             seeds.Add((contextRay.ContextId, 0.90f));
@@ -735,10 +770,11 @@ internal sealed class BrainMindAggregate(
 
     private List<(RuleExpression Rule, float Activation, float Cohesion, float Inhibition)> EvaluateRuleCandidates(
         ResonanceWaveResult wave,
-        HashSet<string> utteranceConceptSet)
+        HashSet<string> utteranceConceptSet,
+        IReadOnlyList<(string KnotId, float Activation)>? directSeeds = null)
     {
         var candidates = new List<(RuleExpression, float, float, float)>();
-        var activeMap = wave.ActiveNodes.ToDictionary(static n => n.NodeId, static n => n.Activation, StringComparer.Ordinal);
+        var activeMap = wave.ActiveKnots.ToDictionary(static n => n.KnotId, static n => n.Activation, StringComparer.Ordinal);
 
         foreach (var rule in Arena.Rules.Values)
         {
@@ -747,7 +783,11 @@ internal sealed class BrainMindAggregate(
                 continue;
             }
 
-            var netInhibition = Arena.ComputeNetInhibition(rule.RuleId, wave.ActiveNodes);
+            var netInhibition = Arena.ComputeNetInhibition(rule.RuleId, wave.ActiveKnots);
+            if (directSeeds is { Count: > 0 })
+            {
+                netInhibition = Math.Min(netInhibition, Arena.ComputeNetInhibition(rule.RuleId, directSeeds));
+            }
             if (_overrideTriggers.Any(ov =>
                     ov.InhibitedRules.Contains(rule.RuleId, StringComparer.Ordinal)
                     && ov.TriggerConcepts.Any(utteranceConceptSet.Contains)))
@@ -782,7 +822,7 @@ internal sealed class BrainMindAggregate(
                 foreach (var a in anchorCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
                     totalAnchors++;
-                    if (utteranceConceptSet.Contains($"concept:{a}"))
+                    if (utteranceConceptSet.Contains($"knot:{a}"))
                     {
                         anchorMatches++;
                     }
@@ -801,65 +841,13 @@ internal sealed class BrainMindAggregate(
                 continue;
             }
 
-            var matchingPattern = wave.Patterns.FirstOrDefault(p => p.NodeIds.Contains(rule.RuleId, StringComparer.Ordinal))
+            var matchingPattern = wave.Patterns.FirstOrDefault(p => p.KnotIds.Contains(rule.RuleId, StringComparer.Ordinal))
                 ?? wave.Patterns.OrderByDescending(static p => p.InternalCohesion).FirstOrDefault();
             var cohesion = Math.Max(matchingPattern?.InternalCohesion ?? 0f, govHits);
             candidates.Add((rule, effectiveAct, cohesion, netInhibition));
         }
 
         return candidates;
-    }
-
-    private async ValueTask ApplyImmediateInhibitoryOverrideCoreAsync(
-        string overrideUtterance,
-        float[] overrideEmbedding,
-        long nowMs,
-        CancellationToken ct)
-    {
-        var tokens = ConceptTokenizer.ExtractKeywords(overrideUtterance);
-        var overrideCtxId = $"override:{nowMs}";
-        var inhibitedTargets = new List<string>();
-
-        _ = Arena.EnsureNode(overrideCtxId, ResonanceNodeKind.ContextRay, timestampUnixMs: nowMs, modality: "override", anchor: overrideUtterance);
-        foreach (var (ruleId, rule) in Arena.Rules)
-        {
-            var governed = Arena.GetGovernedNodesForRule(ruleId);
-            if (governed.Any(g => tokens.Any(t => g.Contains(t, StringComparison.OrdinalIgnoreCase)))
-                || tokens.Any(t => rule.CSharpExpressionSource.Contains(t, StringComparison.OrdinalIgnoreCase)))
-            {
-                inhibitedTargets.Add(ruleId);
-            }
-        }
-
-        if (inhibitedTargets.Count == 0 && Arena.Rules.Count > 0)
-        {
-            inhibitedTargets.AddRange(Arena.Rules.Keys);
-        }
-
-        var specificConditions = tokens.Where(static t => !ConceptTokenizer.IsGenericOverrideVerb(t)).ToArray();
-        var governedConcepts = inhibitedTargets.SelectMany(Arena.GetGovernedNodesForRule).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var novelConditionQualifiers = specificConditions.Where(t => !governedConcepts.Contains($"concept:{t}")).ToArray();
-        var effectiveConditions = novelConditionQualifiers.Length > 0 ? novelConditionQualifiers : specificConditions;
-        var triggerConcepts = effectiveConditions.Length > 0
-            ? effectiveConditions.Select(static t => $"concept:{t}").ToArray()
-            : ["concept:global_override"];
-
-        foreach (var trig in triggerConcepts)
-        {
-            _ = Arena.EnsureNode(trig, ResonanceNodeKind.Concept);
-            Arena.UpsertSynapse(trig, overrideCtxId, 0.95f);
-            foreach (var target in inhibitedTargets)
-            {
-                Arena.InhibitNode(trig, target, -1.0f);
-                Arena.InhibitNode(overrideCtxId, target, -1.0f);
-            }
-        }
-
-        var finalInhibited = inhibitedTargets.ToArray();
-        _overrideTriggers.Add((triggerConcepts, finalInhibited, overrideUtterance));
-
-        var vec = overrideEmbedding.Length > 0 ? overrideEmbedding : HybridMemoryEmbedder.LocalDeterministicEmbed(overrideUtterance);
-        await repository.PersistOverrideAsync(brain, Arena, overrideCtxId, triggerConcepts, finalInhibited, overrideUtterance, vec, nowMs, ct).ConfigureAwait(false);
     }
 
     private async ValueTask<int> ConsolidateToLongTermGraphCoreAsync(float minPromotionCohesion, CancellationToken ct)
@@ -927,7 +915,7 @@ internal sealed class BrainMindAggregate(
             wave.Tick,
             wave.ActiveRatio,
             wave.FractalDimension,
-            [.. wave.ActiveNodes.Select(n => (n.NodeId, n.Activation, Arena.TryGetNodeSlot(n.NodeId, out var slot) ? slot.HierarchyLevel : 0))],
+            [.. wave.ActiveKnots.Select(n => (n.KnotId, n.Activation, Arena.TryGetKnotSlot(n.KnotId, out var slot) ? slot.HierarchyLevel : 0))],
             edges,
             wave.Patterns,
             nowMs,

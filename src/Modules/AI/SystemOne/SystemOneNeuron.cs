@@ -220,12 +220,12 @@ internal sealed class SystemOneNeuron(
                 learnHebbian: false,
                 topKSpotlight: 6,
                 ct: ct).ConfigureAwait(true);
-            if (wave.ActiveNodes.Count == 0)
+            if (wave.ActiveKnots.Count == 0)
             {
                 return rawState;
             }
 
-            var contextTags = string.Join(", ", wave.ActiveNodes.Take(5).Select(static n => $"{n.NodeId}({n.Activation:F2})"));
+            var contextTags = string.Join(", ", wave.ActiveKnots.Take(5).Select(static n => $"{n.KnotId}({n.Activation:F2})"));
             return $"{rawState}\n[ResonantBrainContext: {contextTags}]";
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

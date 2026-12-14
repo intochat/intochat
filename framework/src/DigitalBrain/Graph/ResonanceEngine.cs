@@ -6,7 +6,7 @@ namespace DigitalBrain.Graph;
 /// <summary>
 /// Graph B Node-Based General Intelligence Core (Two-Tier Flat CSR + Lazy Tick-Delta Decay, <c>doc2 §2–3</c>):
 /// <list type="bullet">
-///   <item>Packed <see cref="CsrNodeSlot"/> (32 B) + <see cref="SynapticEdge"/> (16 B) static CSR slab + bounded delta overlay.</item>
+///   <item>Packed <see cref="CsrKnotSlot"/> (32 B) + <see cref="SynapticEdge"/> (16 B) static CSR slab + bounded delta overlay.</item>
 ///   <item>Strictly <c>O(|Frontier| * d_bar)</c> 3-hop sparse wave propagation (<see cref="Propagate"/>) with lazy exponential tick-delta decay.</item>
 ///   <item>Homeostatic anti-seizure Hebbian plasticity (<see cref="HebbUpdate"/>): co-activation strengthening, weight cap <c>w_max</c>, row budget <c>sum(w_ij) &lt;= C</c>, and non-destructive <c>-1.0f</c> inhibitory forgetting edges.</item>
 ///   <item>Pure math &amp; topology — binary serialization delegates to <see cref="GraphBCsrBinaryCodec"/> and fractal metrics to <see cref="FractalTopologyMetrics"/>.</item>
@@ -22,8 +22,8 @@ public sealed class ResonanceArena
     private readonly Dictionary<string, RuleExpression> _rules = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _ruleGovernedNodes = new(StringComparer.Ordinal);
 
-    private CsrNodeSlot[] _nodes = new CsrNodeSlot[64];
-    private CsrNodeMeta[] _meta = new CsrNodeMeta[64];
+    private CsrKnotSlot[] _nodes = new CsrKnotSlot[64];
+    private CsrKnotMeta[] _meta = new CsrKnotMeta[64];
     private byte[] _stringSlab = new byte[2048];
     private int _stringSlabUsed;
 
@@ -61,7 +61,9 @@ public sealed class ResonanceArena
     public IReadOnlyList<StablePattern> ConsolidatedPatterns => _consolidatedPatterns;
     public IReadOnlyDictionary<string, RuleExpression> Rules => _rules;
 
-    public bool TryGetNodeSlot(string id, out ResonanceNodeSlot slot)
+    public bool TryGetKnotSlot(string id, out KnotSlot slot) => TryGetNodeSlot(id, out slot);
+
+    public bool TryGetNodeSlot(string id, out KnotSlot slot)
     {
         if (_indexById.TryGetValue(id, out var idx))
         {
@@ -73,11 +75,23 @@ public sealed class ResonanceArena
         return false;
     }
 
-    public ResonanceNodeSlot GetNodeSlotAt(int index) => ProjectNodeSlot(index);
+    public KnotSlot GetKnotSlotAt(int index) => ProjectNodeSlot(index);
+
+    public KnotSlot GetNodeSlotAt(int index) => ProjectNodeSlot(index);
+
+    public int EnsureKnot(
+        string id,
+        KnotKind kind = KnotKind.Sensory,
+        int hierarchyLevel = 0,
+        float baselineBias = 0f,
+        long timestampUnixMs = 0,
+        string? modality = null,
+        string? anchor = null)
+        => EnsureNode(id, kind, hierarchyLevel, baselineBias, timestampUnixMs, modality, anchor);
 
     public int EnsureNode(
         string id,
-        ResonanceNodeKind kind = ResonanceNodeKind.Concept,
+        KnotKind kind = KnotKind.Sensory,
         int hierarchyLevel = 0,
         float baselineBias = 0f,
         long timestampUnixMs = 0,
@@ -87,7 +101,7 @@ public sealed class ResonanceArena
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (_indexById.TryGetValue(id, out var existing))
         {
-            if (kind != ResonanceNodeKind.Concept && _meta[existing].Kind == ResonanceNodeKind.Concept)
+            if (kind != KnotKind.Sensory && _meta[existing].Kind == KnotKind.Sensory)
             {
                 _meta[existing].Kind = kind;
             }
@@ -105,7 +119,7 @@ public sealed class ResonanceArena
         var utf8Len = Encoding.UTF8.GetByteCount(id);
         var strOffset = AppendUtf8ToSlab(id, utf8Len);
         var idx = _nodeCount++;
-        _nodes[idx] = new CsrNodeSlot
+        _nodes[idx] = new CsrKnotSlot
         {
             IdStringOffset = strOffset,
             IdStringLength = utf8Len,
@@ -115,7 +129,7 @@ public sealed class ResonanceArena
             BaselineBias = baselineBias,
             TimestampUnixMs = timestampUnixMs,
         };
-        _meta[idx] = new CsrNodeMeta
+        _meta[idx] = new CsrKnotMeta
         {
             Id = id,
             Kind = kind,
@@ -128,22 +142,22 @@ public sealed class ResonanceArena
         return idx;
     }
 
-    public int BindContextRay(ContextNode context, IEnumerable<string> conceptNodeIds, float rayWeight = 0.65f)
+    public int BindContextRay(ContextKnot context, IEnumerable<string> tiedKnotIds, float rayWeight = 0.65f)
     {
         ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(conceptNodeIds);
+        ArgumentNullException.ThrowIfNull(tiedKnotIds);
 
         var ctxIdx = EnsureNode(
             context.ContextId,
-            ResonanceNodeKind.ContextRay,
+            KnotKind.ContextRay,
             hierarchyLevel: 0,
             timestampUnixMs: context.TimestampUnixMs,
             modality: context.Modality,
             anchor: context.EnvironmentAnchor);
 
-        foreach (var conceptId in conceptNodeIds)
+        foreach (var knotId in tiedKnotIds)
         {
-            var cIdx = EnsureNode(conceptId, ResonanceNodeKind.Concept);
+            var cIdx = EnsureNode(knotId, KnotKind.Sensory);
             UpsertDirectedEdge(ctxIdx, cIdx, rayWeight);
             UpsertDirectedEdge(cIdx, ctxIdx, rayWeight * 0.85f);
         }
@@ -160,7 +174,7 @@ public sealed class ResonanceArena
         _rules[rule.RuleId] = rule;
         _ruleGovernedNodes[rule.RuleId] = targets;
 
-        var ruleIdx = EnsureNode(rule.RuleId, ResonanceNodeKind.Rule, rule.HierarchyLevel);
+        var ruleIdx = EnsureNode(rule.RuleId, KnotKind.Rule, rule.HierarchyLevel);
         foreach (var target in targets)
         {
             var tIdx = EnsureNode(target);
@@ -554,8 +568,8 @@ public sealed class ResonanceArena
             ? $"L{nextLevel}:{pattern.PatternId}"
             : customNodeId.Trim();
 
-        var pIdx = EnsureNode(promotedId, ResonanceNodeKind.Abstraction, hierarchyLevel: nextLevel);
-        foreach (var memberId in pattern.NodeIds)
+        var pIdx = EnsureNode(promotedId, KnotKind.Abstraction, hierarchyLevel: nextLevel);
+        foreach (var memberId in pattern.KnotIds)
         {
             var mIdx = EnsureNode(memberId);
             UpsertDirectedEdge(pIdx, mIdx, 0.65f);
@@ -718,6 +732,10 @@ public sealed class ResonanceArena
     {
         var start = _nodes[u].StaticEdgeStart;
         var end = start + _nodes[u].StaticEdgeCount;
+        var deltaList = _deltaEdges[u];
+        var outDegree = _nodes[u].StaticEdgeCount + (deltaList?.Count ?? 0);
+        // Laplacian degree attenuation: specific patterns (<=12 ties) transmit 100%, noisy high-degree hubs attenuate by 1/sqrt(deg/12)
+        var excitatoryDegreeScale = outDegree <= 12 ? 1f : 1f / MathF.Sqrt(outDegree / 12f);
         for (var eIdx = start; eIdx < end; eIdx++)
         {
             ref var edge = ref _csrEdges[eIdx];
@@ -737,10 +755,11 @@ public sealed class ResonanceArena
                 continue;
             }
 
-            AccumulateNeighbor(edge.TargetIndex, uAct * edge.Weight, edge.Weight < 0f, touched, globalInhibitors);
+            var isInh = edge.Weight < 0f;
+            var signal = isInh ? uAct * edge.Weight : uAct * edge.Weight * excitatoryDegreeScale;
+            AccumulateNeighbor(edge.TargetIndex, signal, isInh, touched, globalInhibitors);
         }
 
-        var deltaList = _deltaEdges[u];
         if (deltaList is null)
         {
             return;
@@ -763,7 +782,9 @@ public sealed class ResonanceArena
                 deltaList[dIdx] = edge;
             }
 
-            AccumulateNeighbor(edge.TargetIndex, uAct * edge.Weight, edge.Weight < 0f, touched, globalInhibitors);
+            var isInh = edge.Weight < 0f;
+            var signal = isInh ? uAct * edge.Weight : uAct * edge.Weight * excitatoryDegreeScale;
+            AccumulateNeighbor(edge.TargetIndex, signal, isInh, touched, globalInhibitors);
         }
     }
 
@@ -897,11 +918,11 @@ public sealed class ResonanceArena
         return offset;
     }
 
-    private ResonanceNodeSlot ProjectNodeSlot(int idx)
+    private KnotSlot ProjectNodeSlot(int idx)
     {
         var s = _nodes[idx];
         var m = _meta[idx];
-        return new ResonanceNodeSlot
+        return new KnotSlot
         {
             Id = m.Id,
             Kind = m.Kind,
@@ -1277,9 +1298,9 @@ public sealed class ResonanceArena
         for (var i = 0; i < _consolidatedPatterns.Count; i++)
         {
             var existing = _consolidatedPatterns[i];
-            if (ComputeOverlapRatio(existing.NodeIds, orderedIds) >= Parameters.PatternMergeOverlap)
+            if (ComputeOverlapRatio(existing.KnotIds, orderedIds) >= Parameters.PatternMergeOverlap)
             {
-                var union = existing.NodeIds.Union(orderedIds, StringComparer.Ordinal).OrderBy(static s => s, StringComparer.Ordinal).ToArray();
+                var union = existing.KnotIds.Union(orderedIds, StringComparer.Ordinal).OrderBy(static s => s, StringComparer.Ordinal).ToArray();
                 var merged = new StablePattern(
                     existing.PatternId,
                     union,

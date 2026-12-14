@@ -13,7 +13,7 @@ public sealed record ResonanceVizDelta(
     long Tick,
     double ActiveRatio,
     double FractalDimension,
-    IReadOnlyList<(string NodeId, float Activation, int HierarchyLevel)> ActiveNodes,
+    IReadOnlyList<(string KnotId, float Activation, int HierarchyLevel)> ActiveKnots,
     IReadOnlyList<(string FromId, string ToId, float Weight, int CoActivations)> UpdatedSynapses,
     IReadOnlyList<StablePattern> ActivePatterns,
     long TimestampUnixMs,
@@ -26,7 +26,7 @@ public sealed record CognitiveEpisodeTrace(
     string Utterance,
     string ReplyText,
     IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> ToolCalls,
-    IReadOnlyList<string> ActiveConceptIds,
+    IReadOnlyList<string> ActiveKnotIds,
     float[] CanonicalEmbedding,
     long TimestampUnixMs);
 
@@ -36,7 +36,7 @@ public sealed record ConsciousnessDagCommit(
     string? ParentCommitCid,
     long Tick,
     long TimestampUnixMs,
-    int NodeCount,
+    int KnotCount,
     int EdgeCount,
     int PromotedRulesCount,
     string[] ShardCids);
@@ -45,7 +45,7 @@ public sealed record ConsciousnessDagCommit(
 public sealed record JarvisReadinessScorecard(
     string BrainId,
     long CurrentTick,
-    int NodeCount,
+    int KnotCount,
     int EdgeCount,
     int ConsolidatedPatternCount,
     int PromotedRuleCount,
@@ -70,20 +70,20 @@ public sealed record SystemOneGateDecision(
     IReadOnlyList<PlannedRuleCapabilityWire> PlannedCalls,
     double ElapsedMilliseconds,
     ResonanceWaveResult Wave,
-    string? ResonantPlaybookBlock = null,
+    string? ResonantTopologyBlock = null,
     string[]? PreferredToolHints = null);
 
 /// <summary>
-/// Learned or seeded high-cohesion engineering/design playbook stored in Graph B &amp; vector slab
-/// so creative multi-step turns inject exact architectural laws, target files, and ordered tool recipes in &lt; 10 ms on Turn 1.
+/// Universal domain-agnostic atomic Zettel-Knot descriptor stored in Graph B &amp; vector slab
+/// (<c>Level 1</c> distilled assertion, mechanism, or skill summary in STE-100 phrasing).
 /// </summary>
-public sealed record EngineeringPlaybook(
-    string PlaybookId,
-    string Title,
-    string[] TriggerConcepts,
-    string[] OrderedToolRecipe,
-    string[] TargetFilesAndArtifacts,
-    string[] StandingConstraints,
+public sealed record ZettelKnotRecord(
+    string KnotId,
+    string Summary,
+    KnotModality Modality,
+    string? ContentCasSha256,
+    string EnvironmentAnchor,
+    string[] TiedKnotIds,
     float QualityScore = 1.0f);
 
 public sealed record SleepConsolidationReport(
@@ -95,7 +95,7 @@ public sealed record SleepConsolidationReport(
 
 public sealed record PortableRuleDescriptor(
     RuleExpression Rule,
-    string[] ConceptAnchors);
+    string[] KnotAnchors);
 
 public sealed record PromotedSkillMeshBundle(
     string SourceBrainId,
@@ -112,21 +112,21 @@ internal sealed record PersistedEpisodeJournalWire(
     string Utterance,
     string ReplyText,
     PersistedToolCallWire[] ToolCalls,
-    string[] ActiveConceptIds,
+    string[] ActiveKnotIds,
     float[] CanonicalEmbedding,
     long TimestampUnixMs);
 
 internal sealed record PersistedOverrideTriggerWire(
     string OverrideId,
-    string[] TriggerConcepts,
+    string[] TriggerKnots,
     string[] InhibitedRules,
     string RawText,
     long TimestampUnixMs);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ConsciousnessDagCommit))]
-[JsonSerializable(typeof(EngineeringPlaybook))]
-[JsonSerializable(typeof(EngineeringPlaybook[]))]
+[JsonSerializable(typeof(ZettelKnotRecord))]
+[JsonSerializable(typeof(ZettelKnotRecord[]))]
 [JsonSerializable(typeof(PersistedToolCallWire))]
 [JsonSerializable(typeof(PersistedEpisodeJournalWire))]
 [JsonSerializable(typeof(PersistedOverrideTriggerWire))]

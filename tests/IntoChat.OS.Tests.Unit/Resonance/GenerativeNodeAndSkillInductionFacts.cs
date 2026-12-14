@@ -51,7 +51,7 @@ public sealed class GenerativeNodeAndSkillInductionFacts
             Utterance: "Please triage and ship hotfix for module resonance",
             Seed: 2,
             TimestampUnixMs: 1_000,
-            Modality: NodeModality.Text,
+            Modality: KnotModality.Text,
             EnvironmentAnchor: "conversations/main",
             Bindings: rule.ContextBindings,
             ActiveFrontier: new Dictionary<string, float>()), Ct);
@@ -77,14 +77,14 @@ public sealed class GenerativeNodeAndSkillInductionFacts
         var child1 = new DeclarativeGenerativeNode(ruleOutline);
         var child2 = new DeclarativeGenerativeNode(ruleDiag);
         var compositeDescriptor = new RuleExpression("rule:L2:csharp-full-audit", "// composite", 2, ruleOutline.ContextBindings, 0.98f, HierarchyLevel: 2, VerificationScore: 1.0f);
-        var composite = new CompositeGenerativeNode("rule:L2:csharp-full-audit", level: 2, [child1, child2], compositeDescriptor);
+        var composite = new CompositeGenerativeKnot("rule:L2:csharp-full-audit", level: 2, [child1, child2], compositeDescriptor);
 
         var hit = await composite.EvaluateAsync(new ResonanceEvaluationContext(
             "owner",
             "Audit C# file src/Settings.cs",
             Seed: 1,
             TimestampUnixMs: 2_000,
-            Modality: NodeModality.Text,
+            Modality: KnotModality.Text,
             EnvironmentAnchor: "conversations/main",
             Bindings: ruleOutline.ContextBindings,
             ActiveFrontier: new Dictionary<string, float>()), Ct);
@@ -101,7 +101,7 @@ public sealed class GenerativeNodeAndSkillInductionFacts
             "What is the weather in Tokyo?",
             Seed: 1,
             TimestampUnixMs: 2_001,
-            Modality: NodeModality.Text,
+            Modality: KnotModality.Text,
             EnvironmentAnchor: "conversations/main",
             Bindings: ruleOutline.ContextBindings,
             ActiveFrontier: new Dictionary<string, float>()), Ct);
@@ -119,7 +119,7 @@ public sealed class GenerativeNodeAndSkillInductionFacts
             utterance,
             reply,
             calls,
-            ConceptTokenizer.ExtractConceptAndToolNodeIds(utterance, calls),
+            ConceptTokenizer.ExtractKnotAndToolIds(utterance, calls),
             HybridMemoryEmbedder.LocalDeterministicEmbed(utterance),
             TimestampUnixMs: 1_000);
 }

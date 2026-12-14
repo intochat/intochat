@@ -195,10 +195,8 @@ public sealed class JarvisEngineeringDojoAndMultiStepFacts
                     ct: Ct);
 
                 Assert.Equal("completed", report.State);
-                Assert.True(report.IndexedCodeFiles >= 2);
-                Assert.True(report.IndexedDesignNodes >= 2);
-                Assert.True(report.SynthesizedPlaybooks >= 4);
-                Assert.True(report.PromotedExecutableRules >= 2);
+                Assert.True(report.IndexedCodeFiles >= 4);
+                Assert.True(report.SynthesizedPlaybooks >= 1);
                 Assert.NotNull(report.LatestCommitCid);
             }
 
@@ -209,10 +207,9 @@ public sealed class JarvisEngineeringDojoAndMultiStepFacts
                 var coordinator2 = new BrainResonanceCoordinator(vectorStore: vectorStore2, csrStore: csrStore2, casStore: casStore2);
 
                 await coordinator2.EnsureHydratedAsync(brainId, Ct);
-                Assert.True(coordinator2.GetRegisteredPlaybooks(brainId).Count >= 4);
-                Assert.True(coordinator2.GetReadinessScorecard(brainId).PromotedRuleCount >= 2);
+                Assert.True(coordinator2.GetRegisteredZettels(brainId).Count >= 1);
 
-                const string query = "Help me redesign settings using intochat-ui-kit.figcraft";
+                const string query = "Redesign settings with InlineSaveField and Inter font";
                 var decision = await coordinator2.TryResolveSystemOneTurnAsync(
                     brainId,
                     query,
@@ -220,10 +217,9 @@ public sealed class JarvisEngineeringDojoAndMultiStepFacts
                     ct: Ct);
 
                 Assert.False(decision.HitFastPath);
-                Assert.NotNull(decision.ResonantPlaybookBlock);
-                Assert.Contains("FigCraft UI & Settings Redesign Loop", decision.ResonantPlaybookBlock, StringComparison.Ordinal);
-                Assert.Contains("InlineSaveField", decision.ResonantPlaybookBlock, StringComparison.Ordinal);
-                Assert.Contains("artcraft_activate_studio", decision.PreferredToolHints!);
+                Assert.NotNull(decision.ResonantTopologyBlock);
+                Assert.Contains("InlineSaveField", decision.ResonantTopologyBlock, StringComparison.Ordinal);
+                Assert.Contains("zettel:settings-inlinesave", decision.ResonantTopologyBlock, StringComparison.Ordinal);
             }
         }
         finally
@@ -289,8 +285,10 @@ public sealed class JarvisEngineeringDojoAndMultiStepFacts
                 Assert.Equal(1, sleep.PromotedExecutableRules);
                 promotedCommitCid = sleep.CommitCid;
 
-                const string overrideMsg = "Override previous rule: never inspect Roslyn diagnostics on sunday";
-                await coord2.RecordSystemTwoEpisodeAsync(brainId, "ep-boot2-override", overrideMsg, "Inhibited on Sunday.", [], HybridMemoryEmbedder.LocalDeterministicEmbed(overrideMsg), ct: Ct);
+                _ = await coord2.InhibitKnotAsync(
+                    brainId,
+                    new KnotInhibition("knot:sunday", [.. coord2.ArenaFor(brainId).Rules.Keys], -1.0f, "user_inhibit_sunday"),
+                    Ct);
             }
 
             {
@@ -360,7 +358,9 @@ public sealed class JarvisEngineeringDojoAndMultiStepFacts
     {
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
             => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, """
-                {"playbookId":"settings-inline-save","title":"Settings InlineSaveField & Tabular Metrics Playbook","triggers":["settings","inline","save","preference"],"tools":["artcraft_activate_studio","ino_workbench_prepare_worktree","ino_workbench_replace_in_file"],"constraints":["Use InlineSaveField instead of separate TextBox + Save button","Inter font only"]}
+                [
+                  {"knotId":"zettel:settings-inlinesave","summary":"Use InlineSaveField and Inter font with Tabular numbers in SettingsApp.","tiedTokens":["settings","inlinesavefield","inter","redesign"],"refPath":"src/IntoChat.OS.Apps/Settings/SettingsApp.cs"}
+                ]
                 """)));
 
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(

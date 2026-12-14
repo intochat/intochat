@@ -50,9 +50,9 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
     {
         var resonance = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey)
             .EvaluateTurn($"Developer reuse-first delivery for {d.LinearIssueId}: {d.SpecSummary ?? issueState.Title}", "swe-developer", "swe/developer", ct);
-        if (!string.IsNullOrWhiteSpace(resonance.ResonantPlaybookBlock))
+        if (!string.IsNullOrWhiteSpace(resonance.ResonantTopologyBlock))
         {
-            rules = $"{rules}; {resonance.ResonantPlaybookBlock}";
+            rules = $"{rules}; {resonance.ResonantTopologyBlock}";
         }
     }
     catch (InvalidOperationException error) { System.Diagnostics.Trace.TraceWarning($"Resonance optional: {error.Message}"); }
@@ -84,15 +84,15 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
             await work.Complete(run.WorkId, ct);
             try
             {
-                _ = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).DistillEngineeringLesson(
-                    $"playbook:swe:{d.LinearIssueId.ToLowerInvariant()}",
-                    $"Verified SWE Story {d.LinearIssueId}: {issueState.Title}",
-                    [d.LinearIssueId.ToLowerInvariant(), "swe", "worktree", "iwork"],
-                    ["devbox_fork_worktree", "devbox_roslyn_diagnostics", "work_complete"],
-                    [.. written],
-                    ["Reuse IWork and C# Reactive Skills; preserve 0 warnings and wire compatibility."],
-                    d.SpecSummary ?? issueState.Title,
-                    $"Delivered {d.LinearIssueId} on {branch} ({sha}) in round {round}.",
+                _ = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).Observe(
+                    new KnotObservation(
+                        PrimaryKnotId: $"swe:{d.LinearIssueId.ToLowerInvariant()}",
+                        Modality: DigitalBrain.Graph.KnotModality.StructuralRef,
+                        ContentCasSha256: sha,
+                        EnvironmentAnchor: $"swe/{branch}",
+                        TiedKnotIds: [.. written.Select(static f => $"ref:{f}"), $"knot:{d.LinearIssueId.ToLowerInvariant()}", "tool:devbox_fork_worktree", "tool:devbox_roslyn_diagnostics", "tool:work_complete"],
+                        OutcomeScore: 1.0f,
+                        Summary: $"Verified {d.LinearIssueId} ({issueState.Title}) in round {round} on {branch}."),
                     ct);
             }
             catch (InvalidOperationException error) { System.Diagnostics.Trace.TraceWarning($"Resonance distill optional: {error.Message}"); }

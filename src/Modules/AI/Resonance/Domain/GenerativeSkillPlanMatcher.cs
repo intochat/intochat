@@ -248,17 +248,18 @@ internal static class GenerativeSkillPlanMatcher
 }
 
 /// <summary>
-/// Concrete <see cref="IGenerativeNode"/> wrapping a declarative <see cref="RuleExpression"/> (<c>doc2 §4</c>).
+/// Concrete <see cref="IGenerativeKnot"/> wrapping a declarative <see cref="RuleExpression"/> (<c>doc2 §4</c>).
 /// </summary>
-public sealed class DeclarativeGenerativeNode(RuleExpression descriptor) : IGenerativeNode
+public sealed class DeclarativeGenerativeNode(RuleExpression descriptor) : IGenerativeKnot
 {
     public string Id => descriptor.RuleId;
-    public NodeModality Modality => descriptor.HierarchyLevel >= 2 ? NodeModality.StablePattern : NodeModality.ToolBinding;
+    public KnotModality Modality => descriptor.HierarchyLevel >= 2 ? KnotModality.StablePattern : KnotModality.ToolBinding;
     public int Level => descriptor.HierarchyLevel;
+    public float Activation => 1.0f;
     public float VerificationScore => descriptor.VerificationScore;
     public RuleExpression Descriptor => descriptor;
 
-    public ValueTask<GenerativeNodeResult> EvaluateAsync(ResonanceEvaluationContext context, CancellationToken ct = default)
+    public ValueTask<GenerativeKnotResult> EvaluateAsync(ResonanceEvaluationContext context, CancellationToken ct = default)
     {
         var merged = new Dictionary<string, string>(context.Bindings, StringComparer.Ordinal);
         foreach (var (k, v) in descriptor.ContextBindings)
@@ -269,14 +270,14 @@ public sealed class DeclarativeGenerativeNode(RuleExpression descriptor) : IGene
         var outcome = GenerativeSkillPlanMatcher.EvaluateDeclarative(descriptor, merged, context.Utterance);
         if (!outcome.Succeeded || outcome.Abstained)
         {
-            return ValueTask.FromResult(GenerativeNodeResult.Abstain());
+            return ValueTask.FromResult(GenerativeKnotResult.Abstain());
         }
 
         var calls = outcome.PlannedCalls
             .Select(static c => new GenerativeToolCall(c.ToolOrContractName, c.ArgumentsJson))
             .ToArray();
         return ValueTask.FromResult(calls.Length == 0
-            ? GenerativeNodeResult.Reply(outcome.ResponseText ?? string.Empty)
-            : GenerativeNodeResult.Execute(calls, outcome.ResponseText));
+            ? GenerativeKnotResult.Reply(outcome.ResponseText ?? string.Empty)
+            : GenerativeKnotResult.Execute(calls, outcome.ResponseText));
     }
 }

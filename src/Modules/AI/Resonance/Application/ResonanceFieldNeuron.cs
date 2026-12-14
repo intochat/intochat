@@ -4,6 +4,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Contracts;
 using DigitalBrain.Graph;
 using DigitalBrain.Neurons;
+using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
@@ -23,6 +24,7 @@ namespace IntoChat.OS.Modules.AI.Resonance.Application;
 /// </summary>
 [Neuron("ai.resonance")]
 [Reacts(typeof(ISkill), typeof(SkillEvolved))]
+[Reacts(typeof(IAttachments), typeof(AttachmentStored))]
 internal sealed class ResonanceFieldNeuron(
     BrainResonanceCoordinator coordinator,
     EdgeAuthority? edge = null,
@@ -32,6 +34,50 @@ internal sealed class ResonanceFieldNeuron(
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ResonanceFieldNeuron>.Instance;
+
+    [On]
+    public async Task On(AttachmentStored attachment)
+    {
+        ArgumentNullException.ThrowIfNull(attachment);
+        if (string.IsNullOrWhiteSpace(attachment.FileName) && string.IsNullOrWhiteSpace(attachment.Sha256))
+        {
+            return;
+        }
+
+        try
+        {
+            var modality = attachment.MediaType switch
+            {
+                var m when m.StartsWith("image/", StringComparison.OrdinalIgnoreCase) => KnotModality.Image,
+                var m when m.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) => KnotModality.Audio,
+                var m when m.StartsWith("video/", StringComparison.OrdinalIgnoreCase) => KnotModality.Video,
+                _ => KnotModality.StructuralRef,
+            };
+            var sha = attachment.Sha256 ?? string.Empty;
+            var primaryId = !string.IsNullOrWhiteSpace(attachment.FileName)
+                ? $"ref:{attachment.FileName.Trim()}"
+                : $"cas:{sha[..Math.Min(16, sha.Length)]}";
+            var tied = ConceptTokenizer.ExtractStructuralTokens($"{attachment.FileName} {attachment.MediaType}")
+                .Select(static t => $"knot:{t}")
+                .ToArray();
+
+            _ = await coordinator.ObserveKnotAsync(
+                Id.Brain,
+                new KnotObservation(
+                    PrimaryKnotId: primaryId,
+                    Modality: modality,
+                    ContentCasSha256: attachment.Sha256,
+                    EnvironmentAnchor: string.IsNullOrWhiteSpace(attachment.ConversationKey) ? "attachments" : attachment.ConversationKey,
+                    TiedKnotIds: tied,
+                    OutcomeScore: 1.0f,
+                    Summary: $"Attachment '{attachment.FileName}' ({attachment.MediaType}) stored."),
+                CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Graph B reactive attachment observation skipped for '{FileName}'.", attachment.FileName);
+        }
+    }
 
     [On]
     public async Task On(SkillEvolved evolved)
@@ -68,7 +114,7 @@ internal sealed class ResonanceFieldNeuron(
         }
 
         var nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
-        var ctxRay = new ContextNode($"ctx:field:{nowMs}", nowMs, modality, anchor);
+        var ctxRay = new ContextKnot($"ctx:field:{nowMs}", nowMs, modality, anchor);
         float[][] vecs = [HybridMemoryEmbedder.LocalDeterministicEmbed(utterance)];
 
         var decision = await coordinator.TryResolveSystemOneTurnAsync(Id.Brain, utterance, vecs, ctxRay, ct: ct).ConfigureAwait(true);
@@ -77,7 +123,7 @@ internal sealed class ResonanceFieldNeuron(
             decision.WinningRuleId,
             decision.GroundedReplyText,
             [.. decision.PlannedCalls.Select(static c => new ResonancePlannedTool(c.ToolOrContractName, c.ArgumentsJson))],
-            decision.ResonantPlaybookBlock,
+            decision.ResonantTopologyBlock,
             decision.PreferredToolHints,
             decision.ElapsedMilliseconds);
     }
@@ -186,7 +232,7 @@ internal sealed class ResonanceFieldNeuron(
                         LastVerification = pending.Verification,
                     };
                 }
-                var pb = await coordinator.IngestReactiveSkillAsync(Id.Brain, snap, ct).ConfigureAwait(true);
+                var zettel = await coordinator.IngestReactiveSkillAsync(Id.Brain, snap, ct).ConfigureAwait(true);
                 return new ResonanceSkillSynthesisOutcome(
                     normalizedId,
                     Synthesized: true,
@@ -194,7 +240,7 @@ internal sealed class ResonanceFieldNeuron(
                     Verified: outcome.Verified,
                     Mounted: outcome.Mounted,
                     Version: outcome.Version,
-                    PlaybookId: pb.PlaybookId,
+                    KnotId: zettel.KnotId,
                     Summary: outcome.Verification?.Summary ?? $"Verified and registered {normalizedId} v{outcome.Version}.",
                     Diagnostics: outcome.Diagnostics);
             }
@@ -209,7 +255,7 @@ internal sealed class ResonanceFieldNeuron(
                     Verified: outcome.Verified,
                     Mounted: outcome.Mounted,
                     Version: outcome.Version,
-                    PlaybookId: null,
+                    KnotId: null,
                     Summary: $"Failed verification after 2 attempts: {lastFailure}",
                     Diagnostics: outcome.Diagnostics);
             }
@@ -218,54 +264,18 @@ internal sealed class ResonanceFieldNeuron(
         return new ResonanceSkillSynthesisOutcome(normalizedId, false, false, false, false, 0, null, lastFailure ?? "Synthesis did not produce valid C# skill JSON.", [lastFailure ?? "Invalid JSON"]);
     }
 
-    public async Task<string> DistillEngineeringLesson(
-        string playbookId,
-        string title,
-        string[] triggerConcepts,
-        string[] orderedToolRecipe,
-        string[] targetFiles,
-        string[] standingConstraints,
-        string? episodeUtterance = null,
-        string? episodeReplySummary = null,
-        CancellationToken ct = default)
+    public async Task<string> Observe(KnotObservation observation, CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
-        ArgumentException.ThrowIfNullOrWhiteSpace(playbookId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentNullException.ThrowIfNull(observation);
+        return await coordinator.ObserveKnotAsync(Id.Brain, observation, ct).ConfigureAwait(true);
+    }
 
-        await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
-
-        var cleanId = playbookId.StartsWith("playbook:", StringComparison.OrdinalIgnoreCase)
-            ? playbookId.Trim()
-            : $"playbook:{playbookId.Trim()}";
-        var playbook = new EngineeringPlaybook(
-            PlaybookId: cleanId,
-            Title: title.Trim(),
-            TriggerConcepts: [.. (triggerConcepts ?? []).Where(static c => !string.IsNullOrWhiteSpace(c)).Select(static c => c.Trim().ToLowerInvariant()).Distinct(StringComparer.Ordinal)],
-            OrderedToolRecipe: [.. (orderedToolRecipe ?? []).Where(static r => !string.IsNullOrWhiteSpace(r))],
-            TargetFilesAndArtifacts: [.. (targetFiles ?? []).Where(static f => !string.IsNullOrWhiteSpace(f))],
-            StandingConstraints: [.. (standingConstraints ?? []).Where(static s => !string.IsNullOrWhiteSpace(s))],
-            QualityScore: 0.98f);
-
-        await coordinator.RegisterEngineeringPlaybookAsync(Id.Brain, playbook, ct: ct).ConfigureAwait(true);
-
-        if (!string.IsNullOrWhiteSpace(episodeUtterance) && !string.IsNullOrWhiteSpace(episodeReplySummary))
-        {
-            var emb = HybridMemoryEmbedder.LocalDeterministicEmbed(episodeUtterance);
-            var runId = $"swe-guild-{Guid.NewGuid():N}";
-            await coordinator.RecordSystemTwoEpisodeAsync(
-                Id.Brain,
-                runId,
-                episodeUtterance.Trim(),
-                episodeReplySummary.Trim(),
-                toolCalls: [],
-                canonicalEmbedding: emb,
-                modality: "swe-guild",
-                environmentAnchor: "swe/guild",
-                ct: ct).ConfigureAwait(true);
-        }
-
-        return cleanId;
+    public async Task<int> Inhibit(KnotInhibition inhibition, CancellationToken ct = default)
+    {
+        RequireTrustedBrainCaller();
+        ArgumentNullException.ThrowIfNull(inhibition);
+        return await coordinator.InhibitKnotAsync(Id.Brain, inhibition, ct).ConfigureAwait(true);
     }
 
     private async Task<IChatClient?> ResolveTeacherClientAsync(CancellationToken ct)
@@ -426,23 +436,23 @@ internal sealed class ResonanceFieldNeuron(
     private GiReadinessSnapshot BuildSnapshot()
     {
         var sc = coordinator.GetReadinessScorecard(Id.Brain);
-        var playbooks = coordinator.GetRegisteredPlaybooks(Id.Brain);
+        var zettels = coordinator.GetRegisteredZettels(Id.Brain);
         var ruleIds = coordinator.ArenaFor(Id.Brain).Rules.Keys.OrderBy(static k => k, StringComparer.Ordinal).ToArray();
         return new GiReadinessSnapshot(
             sc.BrainId,
-            sc.NodeCount,
+            sc.KnotCount,
             sc.EdgeCount,
             sc.ConsolidatedPatternCount,
             sc.PromotedRuleCount,
             sc.RejectedPoisonedRuleCount,
-            playbooks.Count,
+            zettels.Count,
             sc.System1FastPathHits,
             sc.System2TeacherEscalations,
             sc.System1OffloadPercent,
             sc.LastFastPathLatencyMs,
             sc.HeadMerkleCommitCid,
             ruleIds,
-            [.. playbooks.Select(static p => p.PlaybookId).OrderBy(static k => k, StringComparer.Ordinal)]);
+            [.. zettels.Select(static z => z.KnotId).OrderBy(static k => k, StringComparer.Ordinal)]);
     }
 
     private void RequireTrustedBrainCaller()
@@ -458,8 +468,8 @@ internal sealed class ResonanceFieldNeuron(
 
     /// <summary>
     /// Stricter gate for skill-synthesis / registry-mutating calls: same-brain consented reactive
-    /// C# skills (<see cref="Actor.App"/>) may read playbooks (<see cref="EvaluateTurn"/>) and distill
-    /// verified lessons (<see cref="DistillEngineeringLesson"/>), but only first-class principals
+    /// C# skills (<see cref="Actor.App"/>) may evaluate turns (<see cref="EvaluateTurn"/>) and record
+    /// universal observations (<see cref="Observe"/>), but only first-class principals
     /// (Person/Kernel/Module/Agent) may synthesize and mount new reactive skills.
     /// </summary>
     private void RequirePrivilegedBrainCaller()

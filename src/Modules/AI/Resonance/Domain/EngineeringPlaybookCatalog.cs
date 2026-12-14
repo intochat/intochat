@@ -5,83 +5,87 @@ using DigitalBrain.Graph;
 namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 
 /// <summary>
-/// Pure DDD service evaluating resonant <see cref="EngineeringPlaybook"/> activation over a settled <see cref="ResonanceWaveResult"/>.
+/// Pure domain-agnostic topology projector (<c>doc2 §2.1 &amp; STE-100</c>):
+/// projects settled <see cref="ResonanceWaveResult"/> Knots, <see cref="StablePattern"/>s, and
+/// <see cref="ZettelKnotRecord"/>s into a compact, zero-filler <c>[Resonant Knot Topology]</c> block.
 /// </summary>
-internal static class EngineeringPlaybookCatalog
+internal static class KnotTopologyProjector
 {
-    public static (string? Block, string[]? PreferredTools) ResolveResonantContext(
-        ICollection<EngineeringPlaybook> playbooks,
-        ResonanceWaveResult wave,
-        string utterance)
+    public static (string? Block, string[]? PreferredTools) ProjectSettledWave(
+        ResonanceArena arena,
+        IReadOnlyDictionary<string, ZettelKnotRecord> zettels,
+        ResonanceWaveResult wave)
     {
-        if (playbooks.Count == 0)
+        if (wave.ActiveKnots.Count == 0 && wave.Patterns.Count == 0)
         {
             return (null, null);
         }
 
-        var activeMap = wave.ActiveNodes.ToDictionary(static n => n.NodeId, static n => n.Activation, StringComparer.Ordinal);
-        var keywords = ConceptTokenizer.ExtractKeywords(utterance).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var scored = new List<(EngineeringPlaybook Playbook, float Score)>();
+        var activeMap = wave.ActiveKnots.ToDictionary(static k => k.KnotId, static k => k.Activation, StringComparer.Ordinal);
+        var preferredTools = new List<string>();
+        var rankedZettels = new List<(ZettelKnotRecord Zettel, float Score)>();
 
-        foreach (var pb in playbooks)
+        foreach (var (knotId, zettel) in zettels)
         {
-            activeMap.TryGetValue(pb.PlaybookId, out var directAct);
-            var lexicalMatches = 0;
-            var waveMatches = 0;
-            foreach (var trig in pb.TriggerConcepts)
-            {
-                var clean = trig.StartsWith("concept:", StringComparison.Ordinal) ? trig["concept:".Length..] : trig;
-                if (clean.Length <= 2)
-                {
-                    // Short 2-char triggers (e.g. "pr", "cs", "ui") must match whole tokenized words, never substring inside "preferences"!
-                    if (keywords.Contains(clean) || ContainsWholeWord(utterance, clean))
-                    {
-                        lexicalMatches++;
-                    }
-                }
-                else if (keywords.Contains(clean) || utterance.Contains(clean, StringComparison.OrdinalIgnoreCase))
-                {
-                    lexicalMatches++;
-                }
-                else if (activeMap.TryGetValue($"concept:{clean.ToLowerInvariant()}", out var cAct) && cAct >= 0.35f)
-                {
-                    waveMatches++;
-                }
-            }
-
-            if (directAct < 0.22f && lexicalMatches == 0 && waveMatches == 0)
+            activeMap.TryGetValue(knotId, out var directAct);
+            var netInh = arena.ComputeNetInhibition(knotId, wave.ActiveKnots);
+            if (netInh <= -0.25f)
             {
                 continue;
             }
 
-            // Weight direct utterance lexical trigger overlap higher than ambient Graph B hub co-activation so 90+ playbook
-            // catalogs always wake the exact domain playbook (e.g. Settings/FigCraft vs PR Reviewer vs Contracts DAG)!
-            var totalScore = ((lexicalMatches * 0.48f) + (MathF.Min(3, waveMatches) * 0.14f) + (directAct * 0.45f))
-                * Math.Clamp(pb.QualityScore, 0.5f, 1.35f);
-            if (totalScore >= 0.32f)
+            var tiedActivation = 0f;
+            var tiedHits = 0;
+            foreach (var tied in zettel.TiedKnotIds)
             {
-                scored.Add((pb, totalScore));
+                if (activeMap.TryGetValue(tied, out var ta) && ta >= 0.25f)
+                {
+                    tiedActivation += ta;
+                    tiedHits++;
+                }
+            }
+
+            var score = ((directAct * 0.65f) + (MathF.Min(3, tiedHits) * 0.15f) + (tiedActivation * 0.10f))
+                        * Math.Clamp(zettel.QualityScore, 0.4f, 1.35f);
+            if (score >= 0.24f)
+            {
+                rankedZettels.Add((zettel, score));
             }
         }
 
-        if (scored.Count == 0)
+        foreach (var (knotId, _) in wave.ActiveKnots)
+        {
+            if (knotId.StartsWith("tool:", StringComparison.Ordinal))
+            {
+                var toolName = knotId["tool:".Length..];
+                if (!string.IsNullOrWhiteSpace(toolName) && !preferredTools.Contains(toolName, StringComparer.Ordinal))
+                {
+                    preferredTools.Add(toolName);
+                }
+            }
+        }
+
+        var topZettels = rankedZettels.OrderByDescending(static x => x.Score).Take(4).ToArray();
+        var topRefs = wave.ActiveKnots
+            .Where(static k => k.KnotId.StartsWith("ref:", StringComparison.Ordinal) || k.KnotId.StartsWith("cas:", StringComparison.Ordinal))
+            .Where(k => arena.ComputeNetInhibition(k.KnotId, wave.ActiveKnots) > -0.25f)
+            .Take(5)
+            .ToArray();
+
+        if (topZettels.Length == 0 && topRefs.Length == 0 && preferredTools.Count == 0)
         {
             return (null, null);
         }
 
-        var top = scored.OrderByDescending(static s => s.Score).Take(2).ToArray();
         var sb = new StringBuilder();
-        sb.AppendLine("Graph B Resonant Engineering & Design Playbooks (woken in <10ms from GI memory):");
-        var preferredTools = new List<string>();
-
-        foreach (var (pb, score) in top)
+        sb.AppendLine("[Resonant Knot Topology]");
+        foreach (var (z, score) in topZettels)
         {
-            sb.Append(CultureInfo.InvariantCulture, $"- [{pb.Title}] (resonance={score:F2}): ");
-            if (pb.OrderedToolRecipe.Length > 0)
+            foreach (var tied in z.TiedKnotIds)
             {
-                sb.Append("Tool recipe: ").Append(string.Join(" -> ", pb.OrderedToolRecipe)).Append(". ");
-                foreach (var t in pb.OrderedToolRecipe)
+                if (tied.StartsWith("tool:", StringComparison.Ordinal))
                 {
+                    var t = tied["tool:".Length..];
                     if (!preferredTools.Contains(t, StringComparer.Ordinal))
                     {
                         preferredTools.Add(t);
@@ -89,38 +93,19 @@ internal static class EngineeringPlaybookCatalog
                 }
             }
 
-            if (pb.TargetFilesAndArtifacts.Length > 0)
-            {
-                sb.Append("Key files/artifacts: ").Append(string.Join(", ", pb.TargetFilesAndArtifacts)).Append(". ");
-            }
+            sb.AppendLine(CultureInfo.InvariantCulture, $"- ({score:F2}) [{z.KnotId}] {z.Summary}");
+        }
 
-            if (pb.StandingConstraints.Length > 0)
-            {
-                sb.Append("Mandatory invariants: ").Append(string.Join(" | ", pb.StandingConstraints));
-            }
+        if (topRefs.Length > 0)
+        {
+            sb.Append("Refs: ").AppendLine(string.Join(", ", topRefs.Select(static r => $"{r.KnotId}({r.Activation:F2})")));
+        }
 
-            sb.AppendLine();
+        if (preferredTools.Count > 0)
+        {
+            sb.Append("Tools: ").AppendLine(string.Join(" -> ", preferredTools.Take(5)));
         }
 
         return (sb.ToString().TrimEnd(), preferredTools.Count > 0 ? [.. preferredTools] : null);
-    }
-
-    private static bool ContainsWholeWord(string text, string word)
-    {
-        var idx = 0;
-        while ((idx = text.IndexOf(word, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
-        {
-            var startOk = idx == 0 || !char.IsLetterOrDigit(text[idx - 1]);
-            var after = idx + word.Length;
-            var endOk = after >= text.Length || !char.IsLetterOrDigit(text[after]);
-            if (startOk && endOk)
-            {
-                return true;
-            }
-
-            idx = after;
-        }
-
-        return false;
     }
 }

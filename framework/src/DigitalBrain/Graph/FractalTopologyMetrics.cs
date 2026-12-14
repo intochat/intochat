@@ -8,7 +8,7 @@ internal static class FractalTopologyMetrics
 {
     public static double ComputeBoxCountingDimension(
         int nodeCount,
-        CsrNodeSlot[] nodes,
+        CsrKnotSlot[] nodes,
         SynapticEdge[] csrEdges,
         List<SynapticEdge>?[] deltaEdges,
         int sampleCap)
@@ -43,7 +43,7 @@ internal static class FractalTopologyMetrics
     private static int CountGreedyBoxes(
         int radius,
         int count,
-        CsrNodeSlot[] nodes,
+        CsrKnotSlot[] nodes,
         SynapticEdge[] csrEdges,
         List<SynapticEdge>?[] deltaEdges)
     {

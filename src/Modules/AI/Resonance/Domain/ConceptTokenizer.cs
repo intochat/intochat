@@ -4,18 +4,13 @@ using DigitalBrain.Graph;
 namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 
 /// <summary>
-/// Pure domain tokenizer &amp; inhibitory-intent recognizer mapping utterances into Graph B <c>concept:*</c> and <c>tool:*</c> node IDs.
+/// Language-agnostic structural &amp; CAS sub-knot extractor.
+/// Zero hardcoded stop-words, zero plural hacks, and zero hardcoded natural-language override phrases:
+/// noisy high-degree hubs are suppressed naturally by Laplacian degree attenuation inside <see cref="ResonanceArena"/>.
 /// </summary>
 internal static class ConceptTokenizer
 {
-    private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "the", "and", "for", "with", "that", "this", "from", "into", "please", "right", "now",
-        "can", "you", "could", "would", "should", "what", "when", "where", "which", "does",
-        "our", "your", "their", "have", "has", "had", "will", "just", "all", "any", "are", "was",
-    };
-
-    public static string[] ExtractKeywords(string? text)
+    public static string[] ExtractStructuralTokens(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -47,75 +42,59 @@ internal static class ConceptTokenizer
         {
             var tok = b.ToString().Trim('-', '_');
             b.Clear();
-            if (tok.Length >= 3 && !StopWords.Contains(tok))
+            if (tok.Length >= 3)
             {
-                if (tok.Length > 5 && tok.EndsWith("days", StringComparison.Ordinal))
-                {
-                    acc.Add(tok[..^1]);
-                }
-
                 acc.Add(tok);
             }
         }
     }
 
-    public static List<string> ExtractConceptAndToolNodeIds(
+    public static List<string> ExtractKnotAndToolIds(
         string utterance,
         IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> toolCalls)
     {
         var list = new List<string>(16);
-        foreach (var kw in ExtractKeywords(utterance).Take(10))
+        foreach (var tok in ExtractStructuralTokens(utterance).Take(12))
         {
-            list.Add($"concept:{kw}");
+            list.Add($"knot:{tok}");
         }
 
         foreach (var tc in toolCalls)
         {
-            list.Add($"tool:{tc.ToolName}");
+            if (!string.IsNullOrWhiteSpace(tc.ToolName))
+            {
+                list.Add($"tool:{tc.ToolName}");
+            }
         }
 
         return [.. list.Distinct(StringComparer.Ordinal)];
     }
 
-    public static List<(string NodeId, float Activation)> ExtractSalientSeeds(
+    public static List<(string KnotId, float Activation)> ExtractSalientSeeds(
         ResonanceArena arena,
-        IReadOnlyList<(string[] TriggerConcepts, string[] InhibitedRules, string RawText)> overrides,
+        IReadOnlyList<(string[] TriggerKnots, string[] InhibitedRules, string RawText)> overrides,
         string utterance)
     {
         var seeds = new List<(string, float)>();
         var overrideTriggerSet = overrides
-            .SelectMany(static ov => ov.TriggerConcepts)
+            .SelectMany(static ov => ov.TriggerKnots)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var kw in ExtractKeywords(utterance))
+        foreach (var tok in ExtractStructuralTokens(utterance))
         {
-            var cid = $"concept:{kw}";
-            if (arena.TryGetNodeSlot(cid, out _))
+            var kid = $"knot:{tok}";
+            if (arena.TryGetKnotSlot(kid, out _))
             {
-                seeds.Add((cid, overrideTriggerSet.Contains(cid) ? 1.0f : 0.88f));
+                seeds.Add((kid, overrideTriggerSet.Contains(kid) ? 1.0f : 0.96f));
+            }
+
+            var cid = $"concept:{tok}";
+            if (arena.TryGetKnotSlot(cid, out _))
+            {
+                seeds.Add((cid, overrideTriggerSet.Contains(cid) ? 1.0f : 0.96f));
             }
         }
 
         return seeds;
     }
-
-    public static bool IsExplicitUserOverride(string? utterance)
-    {
-        if (string.IsNullOrWhiteSpace(utterance))
-        {
-            return false;
-        }
-
-        var lower = utterance.ToLowerInvariant();
-        return lower.Contains("override previous", StringComparison.Ordinal)
-            || lower.Contains("override rule", StringComparison.Ordinal)
-            || (lower.Contains("never ", StringComparison.Ordinal) && lower.Contains("override", StringComparison.Ordinal))
-            || lower.StartsWith("override:", StringComparison.Ordinal)
-            || lower.Contains("forget previous rule", StringComparison.Ordinal)
-            || lower.Contains("отмени старое правило", StringComparison.Ordinal);
-    }
-
-    public static bool IsGenericOverrideVerb(string token)
-        => token is "override" or "previous" or "rule" or "never" or "forget" or "stop" or "cancel"
-            or "deploy" or "push" or "release" or "ship" or "run" or "execute";
 }

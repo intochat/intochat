@@ -62,16 +62,15 @@ public sealed class ReactiveSkillGraphBridgeFacts
             PendingRevision: null,
             UpdatedAt: DateTimeOffset.UtcNow);
 
-        var playbook = ReactiveSkillGraphBridge.ProjectToPlaybook(snapshot);
+        var obs = ReactiveSkillGraphBridge.ProjectToObservation(snapshot);
 
-        Assert.Equal("playbook:skill:github/pr-reviewer", playbook.PlaybookId);
-        Assert.Contains("workspace_skill_read", playbook.OrderedToolRecipe);
-        Assert.Contains("workspace_skill_evolve", playbook.OrderedToolRecipe);
-        Assert.Contains("pr", playbook.TriggerConcepts, StringComparer.OrdinalIgnoreCase);
-        Assert.Contains("review", playbook.TriggerConcepts, StringComparer.OrdinalIgnoreCase);
-        Assert.Contains(playbook.StandingConstraints, static c => c.Contains("owner/github/pr-reviewer", StringComparison.Ordinal));
-        Assert.Contains(playbook.StandingConstraints, static c => c.Contains("BDD Verified (2/2 Gherkin scenarios green)", StringComparison.Ordinal));
-        Assert.Contains(playbook.StandingConstraints, static c => c.Contains("Flags non-explicit variable in PR diff", StringComparison.Ordinal));
+        Assert.Equal("skill:github/pr-reviewer", obs.PrimaryKnotId);
+        Assert.Contains("tool:workspace_skill_read", obs.TiedKnotIds);
+        Assert.Contains("tool:workspace_skill_evolve", obs.TiedKnotIds);
+        Assert.Contains("knot:pr", obs.TiedKnotIds, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("knot:reviewer", obs.TiedKnotIds, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("owner/github/pr-reviewer", obs.Summary!, StringComparison.Ordinal);
+        Assert.Contains("BDD verified (2/2 scenarios pass)", obs.Summary!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -143,12 +142,12 @@ public sealed class ReactiveSkillGraphBridgeFacts
 
         var field = os.Brain.Get<IResonanceField>(IResonanceField.DefaultKey);
         var snapshot = await field.Snapshot(Ct);
-        Assert.Contains("playbook:skill:github/pr-reviewer", snapshot.PlaybookIds);
+        Assert.Contains("skill:github/pr-reviewer", snapshot.PlaybookIds);
 
         var gate = await field.EvaluateTurn("Please review PR #77 and check our PR reviewer C# skill and feature spec", ct: Ct);
-        Assert.NotNull(gate.ResonantPlaybookBlock);
-        Assert.Contains("github/pr-reviewer", gate.ResonantPlaybookBlock, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("workspace_skill_read", gate.ResonantPlaybookBlock, StringComparison.Ordinal);
+        Assert.NotNull(gate.ResonantTopologyBlock);
+        Assert.Contains("github/pr-reviewer", gate.ResonantTopologyBlock, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("workspace_skill_read", gate.ResonantTopologyBlock, StringComparison.Ordinal);
 
         var coordinator = os.Services.GetRequiredService<BrainResonanceCoordinator>();
         var arena = coordinator.ArenaFor(OwnerBrain);
@@ -174,11 +173,11 @@ public sealed class ReactiveSkillGraphBridgeFacts
         Assert.True(res.Compiled, string.Join("; ", res.Diagnostics));
         Assert.True(res.Verified, res.Summary);
         Assert.True(res.Mounted);
-        Assert.Equal("playbook:skill:ino/standup-note-keeper", res.PlaybookId);
+        Assert.Equal("skill:ino/standup-note-keeper", res.KnotId);
         Assert.Equal(2, scriptedTeacher.Calls); // Attempt 1 failed BDD, Attempt 2 repaired and passed!
 
         var snap = await field.Snapshot(Ct);
-        Assert.Contains("playbook:skill:ino/standup-note-keeper", snap.PlaybookIds);
+        Assert.Contains("skill:ino/standup-note-keeper", snap.PlaybookIds);
     }
 
     private static TestOS CreateSkillAndResonanceTestOs(IChatClient? teacher = null)

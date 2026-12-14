@@ -55,14 +55,14 @@ internal sealed class BrainMindRepository(
 
         try
         {
-            var storedPlaybooks = await vectorStore.SearchTopKAsync(brain, "gi_playbooks", ReadOnlyMemory<float>.Empty, null, null, 128, ct).ConfigureAwait(false);
-            foreach (var hit in storedPlaybooks)
+            var storedZettels = await vectorStore.SearchTopKAsync(brain, "gi_zettels", ReadOnlyMemory<float>.Empty, null, null, 256, ct).ConfigureAwait(false);
+            foreach (var hit in storedZettels)
             {
-                if (hit.Metadata is not null && hit.Metadata.TryGetValue("playbookJson", out var pbJson) && !string.IsNullOrWhiteSpace(pbJson))
+                if (hit.Metadata is not null && hit.Metadata.TryGetValue("zettelJson", out var zJson) && !string.IsNullOrWhiteSpace(zJson))
                 {
-                    if (JsonSerializer.Deserialize(pbJson, ResonanceCheckpointJsonContext.Default.EngineeringPlaybook) is { } pb)
+                    if (JsonSerializer.Deserialize(zJson, ResonanceCheckpointJsonContext.Default.ZettelKnotRecord) is { } zettel)
                     {
-                        aggregate.RestorePlaybook(pb);
+                        aggregate.RestoreZettel(zettel);
                     }
                 }
             }
@@ -79,7 +79,7 @@ internal sealed class BrainMindRepository(
                             ep.Utterance,
                             ep.ReplyText,
                             [.. ep.ToolCalls.Select(static t => (t.ToolName, t.ArgumentsJson, t.ResultJson))],
-                            ep.ActiveConceptIds,
+                            ep.ActiveKnotIds,
                             ep.CanonicalEmbedding,
                             ep.TimestampUnixMs));
                     }
@@ -93,7 +93,7 @@ internal sealed class BrainMindRepository(
                 {
                     if (JsonSerializer.Deserialize(ovJson, ResonanceCheckpointJsonContext.Default.PersistedOverrideTriggerWire) is { } ov)
                     {
-                        aggregate.RestoreOverride(ov.OverrideId, ov.TriggerConcepts, ov.InhibitedRules, ov.RawText, ov.TimestampUnixMs, !loadedFromCsr);
+                        aggregate.RestoreOverride(ov.OverrideId, ov.TriggerKnots, ov.InhibitedRules, ov.RawText, ov.TimestampUnixMs, !loadedFromCsr);
                     }
                 }
             }
@@ -143,32 +143,30 @@ internal sealed class BrainMindRepository(
         return $"cas:{localSha[..16]}";
     }
 
-    public async ValueTask PersistPlaybookAsync(
+    public async ValueTask PersistZettelObservationAsync(
         BrainId brain,
         ResonanceArena arena,
-        EngineeringPlaybook normalized,
-        string[] conceptNodes,
-        string[] toolNodes,
+        ZettelKnotRecord zettel,
         string summaryBody,
         float[] vec,
         long nowMs,
         CancellationToken ct)
     {
-        var serializedPlaybook = JsonSerializer.Serialize(normalized, ResonanceCheckpointJsonContext.Default.EngineeringPlaybook);
+        var serialized = JsonSerializer.Serialize(zettel, ResonanceCheckpointJsonContext.Default.ZettelKnotRecord);
         if (vectorStore is not null && vec.Length > 0)
         {
             await vectorStore.UpsertBatchAsync(
                 brain,
-                "gi_playbooks",
+                "gi_zettels",
                 [
                     new VectorCompassEntry(
-                        normalized.PlaybookId,
-                        "engineering_playbook",
-                        normalized.Title,
+                        zettel.KnotId,
+                        "zettel_knot",
+                        zettel.KnotId,
                         summaryBody,
                         vec,
                         nowMs,
-                        new Dictionary<string, string>(StringComparer.Ordinal) { ["playbookJson"] = serializedPlaybook }),
+                        new Dictionary<string, string>(StringComparer.Ordinal) { ["zettelJson"] = serialized }),
                 ],
                 ct).ConfigureAwait(false);
         }
@@ -180,21 +178,21 @@ internal sealed class BrainMindRepository(
 
         if (graphStore is not null)
         {
-            var edges = conceptNodes
-                .Select(c => new GraphEdgeRecord(c, normalized.PlaybookId, "TRIGGERS_PLAYBOOK", 0.75f, nowMs))
-                .Concat(toolNodes.Select(t => new GraphEdgeRecord(normalized.PlaybookId, t, "RECOMMENDS_TOOL", 0.78f, nowMs)))
+            var edges = zettel.TiedKnotIds
+                .Select(t => new GraphEdgeRecord(t, zettel.KnotId, "TIED_TO", 0.75f, nowMs))
                 .ToArray();
             await graphStore.UpsertGraphBatchAsync(
                 brain,
                 [
                     new GraphNodeRecord(
-                        normalized.PlaybookId,
-                        ["EngineeringPlaybook", "Skill"],
+                        zettel.KnotId,
+                        ["Knot", zettel.Modality.ToString()],
                         new Dictionary<string, object?>
                         {
-                            ["title"] = normalized.Title,
-                            ["playbookJson"] = serializedPlaybook,
-                            ["quality"] = normalized.QualityScore,
+                            ["summary"] = zettel.Summary,
+                            ["zettelJson"] = serialized,
+                            ["casSha256"] = zettel.ContentCasSha256,
+                            ["quality"] = zettel.QualityScore,
                         }),
                 ],
                 edges,
@@ -264,7 +262,7 @@ internal sealed class BrainMindRepository(
                 trace.Utterance,
                 trace.ReplyText,
                 [.. trace.ToolCalls.Select(static t => new PersistedToolCallWire(t.ToolName, t.ArgumentsJson, t.ResultJson))],
-                [.. trace.ActiveConceptIds],
+                [.. trace.ActiveKnotIds],
                 trace.CanonicalEmbedding,
                 trace.TimestampUnixMs);
             var serializedTrace = JsonSerializer.Serialize(journalWire, ResonanceCheckpointJsonContext.Default.PersistedEpisodeJournalWire);
@@ -290,6 +288,34 @@ internal sealed class BrainMindRepository(
         if (csrStore is not null)
         {
             await csrStore.SaveArenaSnapshotAsync(brain, arena, ct).ConfigureAwait(false);
+        }
+    }
+
+    public async ValueTask PersistInhibitionAsync(
+        BrainId brain,
+        ResonanceArena arena,
+        string triggerId,
+        IReadOnlyList<string> retiredKnotIds,
+        float weight,
+        long nowMs,
+        CancellationToken ct)
+    {
+        if (csrStore is not null)
+        {
+            await csrStore.SaveArenaSnapshotAsync(brain, arena, ct).ConfigureAwait(false);
+        }
+
+        if (graphStore is not null && retiredKnotIds.Count > 0)
+        {
+            var edges = retiredKnotIds
+                .Where(static s => !string.IsNullOrWhiteSpace(s))
+                .Select(r => new GraphEdgeRecord(triggerId, r.Trim(), "INHIBITS", weight, nowMs))
+                .ToArray();
+            await graphStore.UpsertGraphBatchAsync(
+                brain,
+                [new GraphNodeRecord(triggerId, ["Inhibition"], new Dictionary<string, object?> { ["timestamp"] = nowMs })],
+                edges,
+                ct).ConfigureAwait(false);
         }
     }
 
@@ -402,7 +428,7 @@ internal sealed class BrainMindRepository(
             ParentCommitCid: parentCid,
             Tick: tick,
             TimestampUnixMs: nowMs,
-            NodeCount: nodeCount,
+            KnotCount: nodeCount,
             EdgeCount: edgeCount,
             PromotedRulesCount: newlyPromotedRules,
             ShardCids: shardCids);

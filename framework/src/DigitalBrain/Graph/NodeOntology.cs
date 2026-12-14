@@ -2,17 +2,17 @@ using System.Runtime.InteropServices;
 
 namespace DigitalBrain.Graph;
 
-/// <summary>Cognitive modality or structural role of a node inside the Graph B working arena (<c>doc2 §4</c>).</summary>
-public enum ResonanceNodeKind : byte
+/// <summary>Cognitive topological role of a knot inside the Graph B working arena (<c>doc2 §4</c>).</summary>
+public enum KnotKind : byte
 {
-    Concept = 0,
+    Sensory = 0,
     ContextRay = 1,
     Rule = 2,
     Abstraction = 3,
 }
 
-/// <summary>Sensory &amp; generative modality taxonomy (<c>doc2 §4 NodeModality</c>).</summary>
-public enum NodeModality : byte
+/// <summary>Sensory &amp; generative modality taxonomy (<c>doc2 §4 KnotModality</c>).</summary>
+public enum KnotModality : byte
 {
     Text = 0,
     Image = 1,
@@ -22,11 +22,24 @@ public enum NodeModality : byte
     Timestamp = 5,
     ToolBinding = 6,
     StablePattern = 7,
+    StructuralRef = 8,
 }
 
-/// <summary>Cache-aligned flat node header inside the two-tier CSR Graph B working arena (32 bytes fixed, zero heap refs).</summary>
+/// <summary>
+/// Universal cognitive unit ("Fired Together, Tied Together"): a topological intersection where
+/// content-addressed sensory anchors, <see cref="ContextKnot"/> rays, and weighted <see cref="SynapticEdge"/>s converge.
+/// </summary>
+public interface IKnot
+{
+    string Id { get; }
+    KnotModality Modality { get; }
+    int Level { get; }
+    float Activation { get; }
+}
+
+/// <summary>Cache-aligned flat knot header inside the two-tier CSR Graph B working arena (32 bytes fixed, zero heap refs).</summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-public struct CsrNodeSlot
+public struct CsrKnotSlot
 {
     public int IdStringOffset { get; set; }
     public int IdStringLength { get; set; }
@@ -37,10 +50,10 @@ public struct CsrNodeSlot
     public long TimestampUnixMs { get; set; }
 }
 
-/// <summary>Sidecar cold metadata for a node slot (kept out of the hot 32-byte propagation stride).</summary>
-internal struct CsrNodeMeta
+/// <summary>Sidecar cold metadata for a knot slot (kept out of the hot 32-byte propagation stride).</summary>
+internal struct CsrKnotMeta
 {
-    public ResonanceNodeKind Kind { get; set; }
+    public KnotKind Kind { get; set; }
     public byte HierarchyLevel { get; set; }
     public ushort Flags { get; set; }
     public string Id { get; set; }
@@ -48,11 +61,11 @@ internal struct CsrNodeMeta
     public string? Anchor { get; set; }
 }
 
-/// <summary>Contiguous cache-friendly node slot projection for external callers and snapshots.</summary>
-public struct ResonanceNodeSlot
+/// <summary>Contiguous cache-friendly knot slot projection for external callers and snapshots.</summary>
+public struct KnotSlot
 {
     public string Id { get; set; }
-    public ResonanceNodeKind Kind { get; set; }
+    public KnotKind Kind { get; set; }
     public int HierarchyLevel { get; set; }
     public float Activation { get; set; }
     public float BaselineBias { get; set; }
@@ -93,16 +106,16 @@ public sealed class ResonanceParameters
     public int DeltaCompactionThreshold { get; set; } = 4096;
 }
 
-/// <summary>Emergent connected component of mutually resonant nodes extracted after a wave settles.</summary>
+/// <summary>Emergent connected component of mutually resonant knots extracted after a wave settles.</summary>
 public sealed record StablePattern(
     string PatternId,
-    IReadOnlyList<string> NodeIds,
+    IReadOnlyList<string> KnotIds,
     float MeanActivation,
     float InternalCohesion,
     int HierarchyLevel);
 
-/// <summary>Temporal &amp; environmental context anchor binding an episode without duplicating shared basis concept nodes.</summary>
-public sealed record ContextNode(
+/// <summary>Temporal &amp; environmental context anchor binding an experience without duplicating shared basis knots.</summary>
+public sealed record ContextKnot(
     string ContextId,
     long TimestampUnixMs,
     string Modality,
@@ -123,76 +136,74 @@ public sealed record RuleExpression(
 /// <summary>Result of a single 3-hop sparse wave propagation tick on Graph B.</summary>
 public sealed record ResonanceWaveResult(
     long Tick,
-    IReadOnlyList<(string NodeId, float Activation)> ActiveNodes,
+    IReadOnlyList<(string KnotId, float Activation)> ActiveKnots,
     IReadOnlyList<StablePattern> Patterns,
     double ActiveRatio,
     double FractalDimension,
     int ConvergenceHops = 0);
 
-/// <summary>Context supplied to an <see cref="IGenerativeNode"/> evaluation (<c>doc2 §4</c>).</summary>
+/// <summary>Context supplied to an <see cref="IGenerativeKnot"/> evaluation (<c>doc2 §4</c>).</summary>
 public sealed record ResonanceEvaluationContext(
     string BrainId,
     string Utterance,
     long Seed,
     long TimestampUnixMs,
-    NodeModality Modality,
+    KnotModality Modality,
     string EnvironmentAnchor,
     IReadOnlyDictionary<string, string> Bindings,
     IReadOnlyDictionary<string, float> ActiveFrontier);
 
-/// <summary>Planned capability call produced by an <see cref="IGenerativeNode"/>.</summary>
+/// <summary>Planned capability call produced by an <see cref="IGenerativeKnot"/>.</summary>
 public sealed record GenerativeToolCall(string ToolName, string ArgumentsJson);
 
-/// <summary>Outcome of evaluating an <see cref="IGenerativeNode"/> (either Abstain or Execute).</summary>
-public sealed record GenerativeNodeResult(
+/// <summary>Outcome of evaluating an <see cref="IGenerativeKnot"/> (either Abstain or Execute).</summary>
+public sealed record GenerativeKnotResult(
     bool Abstained,
     string? ResponseText,
     IReadOnlyList<GenerativeToolCall> PlannedCalls)
 {
-    public static GenerativeNodeResult Abstain() => new(true, null, []);
+    public static GenerativeKnotResult Abstain() => new(true, null, []);
 
-    public static GenerativeNodeResult Reply(string text) => new(false, text, []);
+    public static GenerativeKnotResult Reply(string text) => new(false, text, []);
 
-    public static GenerativeNodeResult Execute(IReadOnlyList<GenerativeToolCall> calls, string? summaryText = null)
+    public static GenerativeKnotResult Execute(IReadOnlyList<GenerativeToolCall> calls, string? summaryText = null)
         => new(false, summaryText, calls);
 }
 
 /// <summary>
-/// First-class fractal generative node (<c>doc2 §2.3 &amp; §4</c>): Level-0 sensory/CAS anchors, Level-1 skills,
-/// and Level-(N+1) <see cref="CompositeGenerativeNode"/> workflows that compose child <see cref="IGenerativeNode"/>s.
+/// First-class fractal generative knot (<c>doc2 §2.3 &amp; §4</c>): Level-0 sensory/CAS anchors, Level-1 rules,
+/// and Level-(N+1) <see cref="CompositeGenerativeKnot"/> workflows that compose child <see cref="IGenerativeKnot"/>s.
 /// </summary>
-public interface IGenerativeNode
+public interface IGenerativeKnot : IKnot
 {
-    string Id { get; }
-    NodeModality Modality { get; }
-    int Level { get; }
     float VerificationScore { get; }
     RuleExpression Descriptor { get; }
-    ValueTask<GenerativeNodeResult> EvaluateAsync(ResonanceEvaluationContext context, CancellationToken ct = default);
+    ValueTask<GenerativeKnotResult> EvaluateAsync(ResonanceEvaluationContext context, CancellationToken ct = default);
 }
 
 /// <summary>
-/// Level-(N+1) Fractal Composition (<c>doc2 Layer 5</c>): invokes ordered child <see cref="IGenerativeNode"/>s
+/// Level-(N+1) Fractal Composition (<c>doc2 Layer 5</c>): invokes ordered child <see cref="IGenerativeKnot"/>s
 /// so higher-order workflows compose lower-level skills without duplicating step definitions.
 /// </summary>
-public sealed class CompositeGenerativeNode(
+public sealed class CompositeGenerativeKnot(
     string id,
     int level,
-    IReadOnlyList<IGenerativeNode> children,
-    RuleExpression descriptor) : IGenerativeNode
+    IReadOnlyList<IGenerativeKnot> children,
+    RuleExpression descriptor) : IGenerativeKnot
 {
     public string Id { get; } = id;
-    public NodeModality Modality => NodeModality.StablePattern;
+    public KnotModality Modality => KnotModality.StablePattern;
     public int Level { get; } = Math.Max(2, level);
+    public float Activation { get; set; } = 1.0f;
     public RuleExpression Descriptor { get; } = descriptor;
     public float VerificationScore => Descriptor.VerificationScore;
-    public IReadOnlyList<IGenerativeNode> Children { get; } = children;
+    public IReadOnlyList<IGenerativeKnot> Children { get; } = children;
 
-    public async ValueTask<GenerativeNodeResult> EvaluateAsync(ResonanceEvaluationContext context, CancellationToken ct = default)
+    public async ValueTask<GenerativeKnotResult> EvaluateAsync(ResonanceEvaluationContext context, CancellationToken ct = default)
     {
         if (Children.Count == 0)
         {
-            return GenerativeNodeResult.Abstain();
+            return GenerativeKnotResult.Abstain();
         }
 
         var calls = new List<GenerativeToolCall>(Children.Count * 2);
@@ -202,7 +213,7 @@ public sealed class CompositeGenerativeNode(
             var step = await child.EvaluateAsync(context, ct).ConfigureAwait(false);
             if (step.Abstained)
             {
-                return GenerativeNodeResult.Abstain();
+                return GenerativeKnotResult.Abstain();
             }
 
             calls.AddRange(step.PlannedCalls);
@@ -212,6 +223,6 @@ public sealed class CompositeGenerativeNode(
             }
         }
 
-        return GenerativeNodeResult.Execute(calls, string.Join(' ', summaries));
+        return GenerativeKnotResult.Execute(calls, string.Join(' ', summaries));
     }
 }

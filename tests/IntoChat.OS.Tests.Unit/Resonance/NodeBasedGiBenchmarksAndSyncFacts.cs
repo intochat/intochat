@@ -47,7 +47,7 @@ public sealed class NodeBasedGiBenchmarksAndSyncFacts
         Assert.True(wFireHeat > 0.25f, $"Expected strong Hebbian synapse fire->heat, got {wFireHeat}");
 
         var recall = arena.Propagate([("concept:fire", 0.98f)], learnHebbian: false);
-        var recalledIds = recall.ActiveNodes.Select(static n => n.NodeId).ToHashSet(StringComparer.Ordinal);
+        var recalledIds = recall.ActiveKnots.Select(static n => n.KnotId).ToHashSet(StringComparer.Ordinal);
         Assert.Contains("concept:fire", recalledIds);
         Assert.Contains("concept:smoke", recalledIds);
         Assert.Contains("concept:heat", recalledIds);
@@ -142,9 +142,9 @@ public sealed class NodeBasedGiBenchmarksAndSyncFacts
 
         // 3 distinct sunset episodes sharing the EXACT SAME basis node ("concept:sunset") without duplicating it,
         // each anchored by its own temporal/spatial ContextNode ray and unique episodic detail!
-        var ctxSantorini = new ContextNode("ctx:2024-santorini", 1_718_000_000_000L, "journal", "Santorini Caldera");
-        var ctxKyoto = new ContextNode("ctx:2025-kyoto", 1_743_000_000_000L, "journal", "Kyoto Arashiyama");
-        var ctxSahara = new ContextNode("ctx:2026-sahara", 1_765_000_000_000L, "journal", "Sahara Erg Chebbi");
+        var ctxSantorini = new ContextKnot("ctx:2024-santorini", 1_718_000_000_000L, "journal", "Santorini Caldera");
+        var ctxKyoto = new ContextKnot("ctx:2025-kyoto", 1_743_000_000_000L, "journal", "Kyoto Arashiyama");
+        var ctxSahara = new ContextKnot("ctx:2026-sahara", 1_765_000_000_000L, "journal", "Sahara Erg Chebbi");
 
         arena.BindContextRay(ctxSantorini, ["concept:sunset", "detail:white_domes", "detail:aegean_ferry"], rayWeight: 0.78f);
         arena.BindContextRay(ctxKyoto, ["concept:sunset", "detail:bamboo_grove", "detail:temple_bell"], rayWeight: 0.78f);
@@ -158,7 +158,7 @@ public sealed class NodeBasedGiBenchmarksAndSyncFacts
         var kyotoWave = arena.Propagate(
             [("concept:sunset", 0.90f), ("ctx:2025-kyoto", 0.95f)],
             learnHebbian: false);
-        var active = kyotoWave.ActiveNodes.Select(static n => n.NodeId).ToHashSet(StringComparer.Ordinal);
+        var active = kyotoWave.ActiveKnots.Select(static n => n.KnotId).ToHashSet(StringComparer.Ordinal);
 
         Assert.Contains("concept:sunset", active);
         Assert.Contains("detail:bamboo_grove", active);

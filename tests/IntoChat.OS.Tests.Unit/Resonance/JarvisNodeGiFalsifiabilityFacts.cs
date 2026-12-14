@@ -514,7 +514,7 @@ public sealed class JarvisNodeGiFalsifiabilityFacts
         arena.UpsertSynapse("concept:aot", "concept:sandbox", 0.14f, bidirectional: true);
 
         var pass1 = arena.Propagate([("concept:kernel", 0.95f), ("concept:aot", 0.90f), ("concept:sandbox", 0.88f)], learnHebbian: true);
-        var cohesionPass1 = pass1.Patterns.First(p => p.NodeIds.Contains("concept:kernel")).InternalCohesion;
+        var cohesionPass1 = pass1.Patterns.First(p => p.KnotIds.Contains("concept:kernel")).InternalCohesion;
 
         for (var k = 0; k < 5; k++)
         {
@@ -522,7 +522,7 @@ public sealed class JarvisNodeGiFalsifiabilityFacts
         }
 
         var pass2 = arena.Propagate([("concept:kernel", 0.95f)], learnHebbian: false);
-        var cohesionPass2 = pass2.Patterns.First(p => p.NodeIds.Contains("concept:kernel")).InternalCohesion;
+        var cohesionPass2 = pass2.Patterns.First(p => p.KnotIds.Contains("concept:kernel")).InternalCohesion;
         Assert.True(cohesionPass2 >= cohesionPass1 * 1.35f, $"Expected >=35% cohesion gain on Pass 2 ({cohesionPass1:F3} -> {cohesionPass2:F3})");
 
         // 2. Zero-Lexical-Overlap Basis Generalization (doc2 Test 2): 0% shared content words activate target StablePattern at >= 0.80 precision!
@@ -565,8 +565,8 @@ public sealed class JarvisNodeGiFalsifiabilityFacts
             ct: Ct);
 
         var topPattern = zeroOverlapWave.Patterns[0];
-        var hitsInTarget = topPattern.NodeIds.Count(id => targetNodes.Contains(id, StringComparer.Ordinal));
-        var precision = (double)hitsInTarget / topPattern.NodeIds.Count;
+        var hitsInTarget = topPattern.KnotIds.Count(id => targetNodes.Contains(id, StringComparer.Ordinal));
+        var precision = (double)hitsInTarget / topPattern.KnotIds.Count;
         Assert.True(precision >= 0.80, $"Expected >=0.80 pattern precision on 0%-lexical-overlap query, got {precision:F2}");
 
         // 3. Shared CAS Node + Distinct Temporal ContextNode Rays (doc2 Test 3a): 3 identical utterances -> 1 CAS node + 3 ContextRays
@@ -626,15 +626,11 @@ public sealed class JarvisNodeGiFalsifiabilityFacts
         Assert.True(beforeOverride.HitFastPath);
         Assert.Equal("rule:deploy_anyday", beforeOverride.WinningRuleId);
 
-        // Issue explicit 1-turn user correction!
-        await coordinator.RecordSystemTwoEpisodeAsync(
+        // Issue explicit 1-turn user inhibition!
+        _ = await coordinator.InhibitKnotAsync(
             brain,
-            runId: "override-friday-1",
-            utterance: "Never deploy on Fridays; override previous rule",
-            replyText: "Understood — Friday deployments are now inhibited.",
-            toolCalls: [],
-            canonicalEmbedding: neutralQueryVec,
-            ct: Ct);
+            new KnotInhibition("knot:friday", ["rule:deploy_anyday"], -1.0f, "never_deploy_on_friday"),
+            Ct);
 
         // Immediately on the VERY NEXT TURN (1 turn, 0 Sleep needed): Friday deployment is suppressed below threshold by -1.0f INHIBITS edge!
         var afterOverrideFriday = await coordinator.TryResolveSystemOneTurnAsync(

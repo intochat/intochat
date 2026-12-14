@@ -65,20 +65,25 @@ public sealed class BrainResonanceCoordinator
 
     public ResonanceVizDelta? GetLatestVizDelta(BrainId brain) => MindFor(brain).LatestVizDelta;
 
-    public IReadOnlyList<EngineeringPlaybook> GetRegisteredPlaybooks(BrainId brain)
-        => MindFor(brain).GetRegisteredPlaybooks();
+    public IReadOnlyList<ZettelKnotRecord> GetRegisteredZettels(BrainId brain)
+        => MindFor(brain).GetRegisteredZettels();
 
     public ValueTask EnsureHydratedAsync(BrainId brain, CancellationToken ct = default)
         => MindFor(brain).EnsureHydratedAsync(ct);
 
-    public ValueTask RegisterEngineeringPlaybookAsync(
+    public ValueTask<string> ObserveKnotAsync(
         BrainId brain,
-        EngineeringPlaybook playbook,
-        float[]? embedding = null,
+        KnotObservation observation,
         CancellationToken ct = default)
-        => MindFor(brain).RegisterPlaybookAsync(playbook, embedding, ct);
+        => MindFor(brain).ObserveKnotAsync(observation, ct);
 
-    public ValueTask<EngineeringPlaybook> IngestReactiveSkillAsync(
+    public ValueTask<int> InhibitKnotAsync(
+        BrainId brain,
+        KnotInhibition inhibition,
+        CancellationToken ct = default)
+        => MindFor(brain).InhibitKnotAsync(inhibition, ct);
+
+    public ValueTask<ZettelKnotRecord> IngestReactiveSkillAsync(
         BrainId brain,
         SkillSnapshot snapshot,
         CancellationToken ct = default)
@@ -91,7 +96,7 @@ public sealed class BrainResonanceCoordinator
         IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null,
         bool learnHebbian = true,
         int topKSpotlight = 8,
-        ContextNode? contextRay = null,
+        ContextKnot? contextRay = null,
         bool forceVizPublish = false,
         CancellationToken ct = default)
         => MindFor(brain).ResonateAsync(compassEmbeddings, lexicalQuery, extraSeeds, learnHebbian, topKSpotlight, contextRay, forceVizPublish, ct);
@@ -100,7 +105,7 @@ public sealed class BrainResonanceCoordinator
         BrainId brain,
         string utterance,
         IReadOnlyList<float[]> compassEmbeddings,
-        ContextNode? contextRay = null,
+        ContextKnot? contextRay = null,
         IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null,
         CancellationToken ct = default)
         => MindFor(brain).TryResolveSystemOneTurnAsync(utterance, compassEmbeddings, contextRay, extraSeeds, ct);
@@ -151,9 +156,6 @@ public sealed class BrainResonanceCoordinator
         IReadOnlyList<Dictionary<string, string>> completedStepOutputs,
         bool escapeForJson)
         => CounterfactualSkillInducer.ResolveStepDataflowPlaceholders(template, completedStepOutputs, escapeForJson);
-
-    internal static bool IsExplicitUserOverride(string? utterance)
-        => ConceptTokenizer.IsExplicitUserOverride(utterance);
 
     private static string NormalizeBrainId(BrainId brain)
         => string.IsNullOrWhiteSpace(brain.Value) ? "owner" : brain.Value;

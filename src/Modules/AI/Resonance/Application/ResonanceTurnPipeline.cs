@@ -19,7 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IntoChat.OS.Modules.AI.Resonance.Application;
 
 /// <summary>
-/// Official <see cref="Microsoft.Agents.AI.AIContextProvider"/> integrating Graph B resonant <see cref="EngineeringPlaybook"/>s
+/// Official <see cref="Microsoft.Agents.AI.AIContextProvider"/> integrating Graph B resonant Knot topology
 /// directly into <see cref="ChatClientAgent"/>'s pre-turn invocation pipeline (<c>ProvideAIContextAsync</c>).
 /// </summary>
 internal sealed class ResonanceContextProvider(string? resonantPlaybookInstructions) : AIContextProvider
@@ -70,27 +70,9 @@ internal static class ResonanceTurnPipeline
         var attachmentStore = scopedServices?.GetService<FileAttachmentStore>();
         var casStore = scopedServices?.GetService<IBrainCasStore>();
 
-        if (BrainResonanceCoordinator.IsExplicitUserOverride(recallQuery))
-        {
-            var overrideVec = memoryEmbedder is not null
-                ? await memoryEmbedder.EmbedAsync(recallQuery, ct).ConfigureAwait(false)
-                : HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery);
-            await coordinator.RecordSystemTwoEpisodeAsync(
-                brain,
-                replyId,
-                recallQuery,
-                "Applied standing inhibitory override.",
-                [],
-                overrideVec,
-                modality: currentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat",
-                environmentAnchor: conversationKey,
-                ct: ct).ConfigureAwait(false);
-            return new PreTurnOutcome(false, null, null, null, null);
-        }
-
         var extraAttachmentSeeds = await HashAttachmentsIntoCasSeedsAsync(brain, currentSaid, attachmentStore, casStore, ct).ConfigureAwait(false);
         var nowUnixMs = (scopedServices?.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow().ToUnixTimeMilliseconds();
-        var ctxRay = new ContextNode(
+        var ctxRay = new ContextKnot(
             $"ctx:{replyId}",
             nowUnixMs,
             currentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat",
@@ -141,10 +123,10 @@ internal static class ResonanceTurnPipeline
             ? new SystemOneHint(pbTools[0], 0.94)
             : null;
         var sc = coordinator.GetReadinessScorecard(brain);
-        var meterLine = $"[GI Turn Meter: GraphB={sc.NodeCount} nodes / {sc.EdgeCount} synapses | Tier0Rules={sc.PromotedRuleCount} | Offload={sc.System1OffloadPercent:F1}% | Gate={decision.ElapsedMilliseconds:F1}ms — execute directly with woken playbook/tools; avoid redundant tools_search or blind repo scans.]";
-        var combinedContext = string.IsNullOrWhiteSpace(decision.ResonantPlaybookBlock)
+        var meterLine = $"[GI Meter: Knots={sc.KnotCount} Edges={sc.EdgeCount} Rules={sc.PromotedRuleCount} Offload={sc.System1OffloadPercent:F1}% Gate={decision.ElapsedMilliseconds:F1}ms. Use woken topology directly.]";
+        var combinedContext = string.IsNullOrWhiteSpace(decision.ResonantTopologyBlock)
             ? meterLine
-            : meterLine + "\n" + decision.ResonantPlaybookBlock;
+            : meterLine + "\n" + decision.ResonantTopologyBlock;
         return new PreTurnOutcome(
             HandledBySystemOne: false,
             FastPathModelId: null,

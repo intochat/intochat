@@ -26,35 +26,35 @@ public sealed class ProcrustesCompassAligner
     public int TargetDimensions => _targetDim;
 
     /// <summary>
-    /// Built-in deterministic multilingual + code + OS-operation anchor sentences used to calibrate
-    /// heterogeneous local encoders (<c>embeddinggemma</c>, <c>qwen</c>, deterministic lexical compass) into one shared geometric subspace.
+    /// Built-in domain-agnostic multilingual geometric anchor sentences used to calibrate
+    /// heterogeneous local encoders into one shared orthogonal subspace (<c>D_canon = 384</c>).
     /// </summary>
     public static IReadOnlyList<string> DefaultAnchorCorpus { get; } =
     [
-        "Deploy the service build to the staging environment now.",
-        "Never deploy production releases on Friday afternoons.",
-        "Move unsolicited promotional spam emails directly to trash.",
-        "Escalate urgent customer support outage tickets to priority zero.",
-        "Mount encrypted portable USB sovereign brain storage.",
-        "Verify SHA-256 content-addressed Merkle shard integrity.",
-        "Schedule a morning architecture review meeting on the calendar.",
-        "Summarize voice call decisions and open engineering action items.",
-        "Switch workspace interface theme to dark mode.",
-        "Compile pure C# rule expression inside isolated sandbox jail.",
-        "Establish WireGuard peer-to-peer mesh tunnel on port 7443.",
-        "Обсудили архитектуру DigitalBrain и гибридный поиск памяти.",
-        "Сохрани важное правило владельца и отмени старую настройку.",
-        "Extract foreground object boundary from uniform background image.",
-        "Inspect live 3D neural wave propagation and synaptic weights.",
-        "Query local SQLite write-ahead log and property graph lineage.",
-        "Run offline local inference without cloud internet connectivity.",
-        "Revoke capability grant for untrusted external room participant.",
-        "Compute box-counting fractal dimension across hierarchical patterns.",
-        "Restore consciousness snapshot from content-addressed commit hash.",
-        "Filter incoming inbox messages for billing and invoice requests.",
-        "Search repository syntax tree for interface implementations.",
-        "Transcribe recorded voice note into timestamped speaker turns.",
-        "Check GPU thermal envelope and battery threshold before lending.",
+        "Two waves interfere constructively when their phases align.",
+        "Measure the temperature gradient across the metal boundary.",
+        "Compare the structural difference between two immutable snapshots.",
+        "Compute the shortest path through a weighted directed graph.",
+        "Separate high-frequency edges from a smooth uniform background.",
+        "Verify cryptographic hash integrity before storing a block.",
+        "Archive the timestamped observation with its environmental context.",
+        "Cancel the previous constraint and apply the new threshold.",
+        "Group recurring co-activated elements into a higher-level pattern.",
+        "Suppress noisy hub connections that fire on unrelated inputs.",
+        "Обсудили структуру графа и согласование векторных пространств.",
+        "Сохрани новое правило и ослабь устаревшую связь.",
+        "Detect anomalous vibration in the rotating mechanical assembly.",
+        "Schedule recurring background consolidation during idle cycles.",
+        "Translate structured data between two independent schemas.",
+        "Evaluate a pure deterministic rule against local context bindings.",
+        "Track causal dependencies across sequential transformation steps.",
+        "Normalize vectors onto the unit hypersphere before dot product.",
+        "Estimate fractal dimension across multiple spatial scales.",
+        "Restore system state from an earlier content-addressed checkpoint.",
+        "Filter incoming signals by spectral energy and semantic proximity.",
+        "Identify callers and dependents of a named symbol in source text.",
+        "Transcribe spoken audio segments into timestamped text entries.",
+        "Balance resource allocation under bounded thermal and memory budgets.",
     ];
 
     /// <summary>

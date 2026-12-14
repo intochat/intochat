@@ -219,7 +219,7 @@ public sealed class WholeBrainGraphService(
         var arena = coordinator.ArenaFor(brain);
 
         // Expose live GI Readiness Scorecard sentinel node under lobe:memory so WholeBrainScene HUD & click-inspection surface System-1 Offload % and D_B.
-        if (scorecard.NodeCount > 0 || scorecard.PromotedRuleCount > 0 || delta is not null)
+        if (scorecard.KnotCount > 0 || scorecard.PromotedRuleCount > 0 || delta is not null)
         {
             var hudSummary = $"S1 {scorecard.System1OffloadPercent:F0}% · D_B {scorecard.FractalDimension:F2} · {scorecard.PromotedRuleCount} rules";
             graph.UpsertNode(
@@ -257,8 +257,8 @@ public sealed class WholeBrainGraphService(
             return;
         }
 
-        var activeSet = delta.ActiveNodes.ToDictionary(static n => n.NodeId, static n => n.Activation, StringComparer.Ordinal);
-        foreach (var (nodeId, activation, level) in delta.ActiveNodes.Take(48))
+        var activeSet = delta.ActiveKnots.ToDictionary(static n => n.KnotId, static n => n.Activation, StringComparer.Ordinal);
+        foreach (var (nodeId, activation, level) in delta.ActiveKnots.Take(48))
         {
             var vizId = $"res:{nodeId}";
             var isRule = nodeId.StartsWith("rule:", StringComparison.Ordinal);

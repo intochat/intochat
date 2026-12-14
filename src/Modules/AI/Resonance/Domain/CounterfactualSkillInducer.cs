@@ -13,12 +13,6 @@ namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 /// </summary>
 internal static class CounterfactualSkillInducer
 {
-    private static readonly string[] SyntheticNoiseFoils =
-    [
-        "What is the boiling temperature of salted pasta water at sea level?",
-        "Calculate the eigenvalue spectrum of a 4-regular Petersen graph.",
-        "Remind me to buy organic coffee beans tomorrow evening.",
-    ];
 
     public static List<List<CognitiveEpisodeTrace>> GroupIntoCandidateClusters(
         IReadOnlyList<CognitiveEpisodeTrace> episodes,
@@ -78,7 +72,8 @@ internal static class CounterfactualSkillInducer
         IReadOnlyList<CognitiveEpisodeTrace> foils,
         IReadOnlyList<CognitiveEpisodeTrace> positiveCluster,
         bool requirePositiveMatches,
-        CancellationToken ct)
+        CancellationToken ct,
+        ResonanceArena? arena = null)
     {
         var (valid, sha, _) = await evaluator.ValidateAndCompileAsync(candidate, ct).ConfigureAwait(false);
         if (!valid || string.IsNullOrEmpty(sha))
@@ -95,7 +90,7 @@ internal static class CounterfactualSkillInducer
 
             foreach (var ep in positiveCluster)
             {
-                var frontier = ep.ActiveConceptIds.ToDictionary(static id => id, static _ => 0.85f, StringComparer.Ordinal);
+                var frontier = ep.ActiveKnotIds.ToDictionary(static id => id, static _ => 0.85f, StringComparer.Ordinal);
                 var res = await evaluator.EvaluateRuleInJailAsync(candidate, ep.Utterance, frontier, timeoutMs: 50, ct: ct).ConfigureAwait(false);
                 if (!res.Succeeded || res.Abstained || ep.ToolCalls.Count != res.PlannedCalls.Length)
                 {
@@ -117,23 +112,49 @@ internal static class CounterfactualSkillInducer
             }
         }
 
+        var checkedFoils = 0;
         foreach (var foil in foils.Take(32))
         {
-            var frontier = foil.ActiveConceptIds.ToDictionary(static id => id, static _ => 0.85f, StringComparer.Ordinal);
+            var frontier = foil.ActiveKnotIds.ToDictionary(static id => id, static _ => 0.85f, StringComparer.Ordinal);
             var res = await evaluator.EvaluateRuleInJailAsync(candidate, foil.Utterance, frontier, timeoutMs: 50, ct: ct).ConfigureAwait(false);
             if (!res.Succeeded || !res.Abstained)
             {
                 return (false, sha, 0f);
             }
+
+            checkedFoils++;
         }
 
-        foreach (var noise in SyntheticNoiseFoils)
+        if (arena is not null && checkedFoils < 32)
         {
-            var res = await evaluator.EvaluateRuleInJailAsync(candidate, noise, new Dictionary<string, float>(), timeoutMs: 50, ct: ct).ConfigureAwait(false);
-            if (!res.Abstained)
+            var positiveKnots = positiveCluster.SelectMany(static p => p.ActiveKnotIds).ToHashSet(StringComparer.Ordinal);
+            for (var i = 0; i < arena.NodeCount && checkedFoils < 32; i++)
             {
-                return (false, sha, 0f);
+                var slot = arena.GetKnotSlotAt(i);
+                if (positiveKnots.Contains(slot.Id) || slot.Kind == KnotKind.Rule)
+                {
+                    continue;
+                }
+
+                var res = await evaluator.EvaluateRuleInJailAsync(
+                    candidate,
+                    slot.Anchor ?? slot.Id,
+                    new Dictionary<string, float>(StringComparer.Ordinal) { [slot.Id] = 0.85f },
+                    timeoutMs: 50,
+                    ct: ct).ConfigureAwait(false);
+                if (!res.Succeeded || !res.Abstained)
+                {
+                    return (false, sha, 0f);
+                }
+
+                checkedFoils++;
             }
+        }
+
+        var emptyRes = await evaluator.EvaluateRuleInJailAsync(candidate, string.Empty, new Dictionary<string, float>(), timeoutMs: 50, ct: ct).ConfigureAwait(false);
+        if (!emptyRes.Abstained)
+        {
+            return (false, sha, 0f);
         }
 
         return (true, sha, 1.0f);
@@ -314,7 +335,7 @@ internal static class CounterfactualSkillInducer
         bindings["__slot_count"] = slotIdx.ToString(CultureInfo.InvariantCulture);
 
         var allSlotVals = keys.SelectMany(k => parsedArgs.Select(p => p![k].RawText)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var slotSubTokens = allSlotVals.SelectMany(ConceptTokenizer.ExtractKeywords).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var slotSubTokens = allSlotVals.SelectMany(ConceptTokenizer.ExtractStructuralTokens).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var cleanAnchors = anchorWords.Where(a => !allSlotVals.Contains(a) && !slotSubTokens.Contains(a)).ToArray();
         if (cleanAnchors.Length > 0)
         {
@@ -464,7 +485,7 @@ internal static class CounterfactualSkillInducer
             }
         }
 
-        var slotSubTokens = allSlotWords.SelectMany(ConceptTokenizer.ExtractKeywords).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var slotSubTokens = allSlotWords.SelectMany(ConceptTokenizer.ExtractStructuralTokens).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var cleanAnchors = anchorWords.Where(a => !allSlotWords.Contains(a) && !slotSubTokens.Contains(a)).ToArray();
         if (cleanAnchors.Length > 0)
         {
@@ -721,7 +742,7 @@ internal static class CounterfactualSkillInducer
         var freq = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var ep in cluster)
         {
-            foreach (var kw in ConceptTokenizer.ExtractKeywords(ep.Utterance))
+            foreach (var kw in ConceptTokenizer.ExtractStructuralTokens(ep.Utterance))
             {
                 freq[kw] = freq.GetValueOrDefault(kw) + 1;
             }
