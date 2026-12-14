@@ -140,11 +140,16 @@ internal static class ResonanceTurnPipeline
         var hint = decision.PreferredToolHints is { Length: > 0 } pbTools
             ? new SystemOneHint(pbTools[0], 0.94)
             : null;
+        var sc = coordinator.GetReadinessScorecard(brain);
+        var meterLine = $"[GI Turn Meter: GraphB={sc.NodeCount} nodes / {sc.EdgeCount} synapses | Tier0Rules={sc.PromotedRuleCount} | Offload={sc.System1OffloadPercent:F1}% | Gate={decision.ElapsedMilliseconds:F1}ms — execute directly with woken playbook/tools; avoid redundant tools_search or blind repo scans.]";
+        var combinedContext = string.IsNullOrWhiteSpace(decision.ResonantPlaybookBlock)
+            ? meterLine
+            : meterLine + "\n" + decision.ResonantPlaybookBlock;
         return new PreTurnOutcome(
             HandledBySystemOne: false,
             FastPathModelId: null,
             SingleToolName: null,
-            ResonantPlaybookInstructions: decision.ResonantPlaybookBlock,
+            ResonantPlaybookInstructions: combinedContext,
             PreferredToolHint: hint);
     }
 

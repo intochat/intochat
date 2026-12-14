@@ -69,6 +69,8 @@ internal sealed class DevBoxAspireLocalSupervisor(
             ["ASPIRE_ALLOW_UNSECURED_TRANSPORT"] = "true",
             ["ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"] = "true",
             ["DOTNET_ENVIRONMENT"] = "Development",
+            ["IntoChatOS__Home"] = ":amnesic:",
+            ["ASPNETCORE_URLS"] = "http://127.0.0.1:0",
         };
 
         session.BackgroundTask = Task.Run(async () =>

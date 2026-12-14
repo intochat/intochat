@@ -1,12 +1,16 @@
+using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Contracts;
 using DigitalBrain.Graph;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -15,12 +19,14 @@ namespace IntoChat.OS.Modules.AI.Resonance.Application;
 /// <summary>
 /// Per-brain Orleans grain (<c>[Neuron("ai.resonance")]</c>, <c>doc3 §3.1</c>) hosting the brain's
 /// <see cref="BrainMindAggregate"/> behind typed <see cref="IResonanceField"/> neuron calls and reactively
-/// ingesting live C# <see cref="ISkill"/> + Gherkin <c>.feature</c> evolutions into Graph B.
+/// ingesting &amp; synthesizing live C# <see cref="ISkill"/> + Gherkin <c>.feature</c> specs into Graph B.
 /// </summary>
 [Neuron("ai.resonance")]
 [Reacts(typeof(ISkill), typeof(SkillEvolved))]
 internal sealed class ResonanceFieldNeuron(
     BrainResonanceCoordinator coordinator,
+    EdgeAuthority? edge = null,
+    IServiceProvider? services = null,
     TimeProvider? clock = null,
     ILogger<ResonanceFieldNeuron>? logger = null) : Neuron, IResonanceField
 {
@@ -98,6 +104,222 @@ internal sealed class ResonanceFieldNeuron(
         RequireTrustedBrainCaller();
         await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
         return await SyncMountedSkillsCoreAsync(ct).ConfigureAwait(true);
+    }
+
+    public async Task<ResonanceSkillSynthesisOutcome> SynthesizeAndMountReactiveSkill(
+        string skillId,
+        string goalSpecification,
+        CancellationToken ct = default)
+    {
+        RequireTrustedBrainCaller();
+        var incomingCaller = Context.Caller;
+        var normalizedId = ReactiveSkillGraphBridge.NormalizeSkillId(skillId);
+        if (string.IsNullOrWhiteSpace(goalSpecification))
+        {
+            return new ResonanceSkillSynthesisOutcome(normalizedId, false, false, false, false, 0, null, "Goal specification cannot be empty.", []);
+        }
+
+        if (Context.ClassOf("workspace.skill") is null)
+        {
+            return new ResonanceSkillSynthesisOutcome(normalizedId, false, false, false, false, 0, null, "workspace.skill is not registered in this brain.", []);
+        }
+
+        var teacher = await ResolveTeacherClientAsync(ct).ConfigureAwait(true);
+        if (teacher is null)
+        {
+            return new ResonanceSkillSynthesisOutcome(normalizedId, false, false, false, false, 0, null, "No Teacher IChatClient configured for C# skill synthesis.", []);
+        }
+
+        string? lastFailure = null;
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            var prompt = BuildReactiveSkillSynthesisPrompt(normalizedId, goalSpecification, lastFailure);
+            ChatResponse resp;
+            try
+            {
+                resp = await teacher.GetResponseAsync([new ChatMessage(ChatRole.User, prompt)], cancellationToken: ct).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return new ResonanceSkillSynthesisOutcome(normalizedId, false, false, false, false, 0, null, $"Teacher LLM failed: {ex.Message}", [ex.Message]);
+            }
+
+            if (!TryParseSkillDraft(resp.Text, normalizedId, out var title, out var summary, out var csharp, out var feature))
+            {
+                lastFailure = "Response was not valid JSON with { title, summary, csharpSource, featureText }.";
+                continue;
+            }
+
+            var skillKey = IScriptCursor.Name(normalizedId);
+            SkillEvolutionOutcome outcome;
+            var outerProxies = incomingCaller?.Actor is Actor.Person ? services?.GetService<INeuronProxies>() : null;
+            if (outerProxies is not null && edge is not null && incomingCaller is not null)
+            {
+                using (edge.Enter(incomingCaller))
+                {
+                    outcome = await outerProxies.Get<ISkill>(new NeuronId(Id.Brain, "workspace.skill", skillKey)).Evolve(
+                        new SkillEvolutionRequest(csharp, feature, title, summary, AutoMountWhenVerified: true),
+                        ct).ConfigureAwait(true);
+                }
+            }
+            else
+            {
+                outcome = await Brain.Get<ISkill>(skillKey).Evolve(
+                    new SkillEvolutionRequest(csharp, feature, title, summary, AutoMountWhenVerified: true),
+                    ct).ConfigureAwait(true);
+            }
+
+            if (outcome.Compiled && outcome.Verified)
+            {
+                var snap = await Brain.Get<ISkill>(skillKey).Read(ct).ConfigureAwait(true);
+                if (!outcome.Mounted && snap.PendingRevision is { } pending)
+                {
+                    snap = snap with
+                    {
+                        Title = pending.Title,
+                        Summary = pending.Summary,
+                        CSharpSource = pending.CSharpSource,
+                        FeatureText = pending.FeatureText,
+                        Sha256 = pending.Sha256,
+                        SubscribedSignals = pending.SubscribedSignals,
+                        ScopedContracts = pending.ScopedContracts,
+                        LastVerification = pending.Verification,
+                    };
+                }
+                var pb = await coordinator.IngestReactiveSkillAsync(Id.Brain, snap, ct).ConfigureAwait(true);
+                return new ResonanceSkillSynthesisOutcome(
+                    normalizedId,
+                    Synthesized: true,
+                    Compiled: outcome.Compiled,
+                    Verified: outcome.Verified,
+                    Mounted: outcome.Mounted,
+                    Version: outcome.Version,
+                    PlaybookId: pb.PlaybookId,
+                    Summary: outcome.Verification?.Summary ?? $"Verified and registered {normalizedId} v{outcome.Version}.",
+                    Diagnostics: outcome.Diagnostics);
+            }
+
+            lastFailure = string.Join("; ", outcome.Diagnostics);
+            if (attempt == 2)
+            {
+                return new ResonanceSkillSynthesisOutcome(
+                    normalizedId,
+                    Synthesized: true,
+                    Compiled: outcome.Compiled,
+                    Verified: outcome.Verified,
+                    Mounted: outcome.Mounted,
+                    Version: outcome.Version,
+                    PlaybookId: null,
+                    Summary: $"Failed verification after 2 attempts: {lastFailure}",
+                    Diagnostics: outcome.Diagnostics);
+            }
+        }
+
+        return new ResonanceSkillSynthesisOutcome(normalizedId, false, false, false, false, 0, null, lastFailure ?? "Synthesis did not produce valid C# skill JSON.", [lastFailure ?? "Invalid JSON"]);
+    }
+
+    private async Task<IChatClient?> ResolveTeacherClientAsync(CancellationToken ct)
+    {
+        if (services?.GetService<ModelCatalog>() is { } catalog)
+        {
+            try
+            {
+                var role = await catalog.ResolveRoleClientAsync(Id.Brain, ModelRole.Fast, requiresTools: false, invokesTools: false, ct: ct).ConfigureAwait(true);
+                return role.Client;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "ModelCatalog Fast teacher unavailable in ResonanceFieldNeuron; falling back to IChatClient.");
+            }
+        }
+
+        return services?.GetService<IChatClient>();
+    }
+
+    private static string BuildReactiveSkillSynthesisPrompt(string skillId, string goalSpecification, string? previousFailure)
+    {
+        var repairHint = string.IsNullOrWhiteSpace(previousFailure)
+            ? string.Empty
+            : $"\nPREVIOUS ATTEMPT FAILED COMPILATION/BDD VERIFICATION — FIX THIS EXACT ERROR:\n{previousFailure}\n";
+
+        return $$"""
+            You are synthesizing a live IntoChat OS Reactive C# Behavior Skill (`{{skillId}}`) with a paired Gherkin `.feature` BDD specification.
+            Goal specification: {{goalSpecification}}{{repairHint}}
+
+            RULES FOR C# BEHAVIOR SCRIPTS (`csharpSource`):
+            1. Top-level C# script running with ambient `Brain` (`IBrain`) and `CancellationToken ct`.
+            2. Allowed namespaces/contracts:
+               - `using IntoChat.OS.Modules.AI.Memory;` (`Brain.Get<IMemory>()`, `Brain.Get<IWork>()`)
+               - `using IntoChat.OS.Modules.Flutter.Conversations;` (`Brain.Get<IConversation>("conversations/main")`, `Brain.On<UserMessagePosted>(ct: ct)`)
+               - `using IntoChat.OS.Modules.Microsoft.GitHub; using IntoChat.OS.Modules.Microsoft.GitHub.Signals; using IntoChat.OS.Modules.Microsoft.Roslyn;`
+            3. Subscribe to reactive signal streams using NAMED `ct: ct` (`await foreach (var ev in Brain.On<SignalType>(ct: ct))` — NEVER positional `(ct)`, because the first optional parameter is `object? source = null`!) or object-scoped `Brain.On<GitHubPrOpened, GitHubPrSynchronized>(repo, ct)`.
+            4. Never use `System.IO.File`, `HttpClient`, `Process`, or `Environment.Exit`.
+
+            RULES FOR GHERKIN `.feature` (`featureText`) — ONLY USE THESE BUILT-IN STEP DEFINITIONS:
+            - `Given a clean DigitalBrain TestOS`
+            - `When user posts "<message>" in conversation "main"`
+            - `Then script is valid`
+            - `And script subscribes to "<CSharpSignalTypeName>"` (IMPORTANT: pass the C# signal record type name used in `Brain.On<T>`, e.g. `"UserMessagePosted"`, `"GitHubPrOpened"`)
+            - `And memory contains fact "<substring>"` / `And memory contains episode "<substring>"`
+            - OR for GitHub PR skills:
+              `Given GitHub pull request "intochat/intochat#10" exists titled "<title>" with file "Sample.cs" containing "<valid C# code>"`
+              `When GitHub pull request "intochat/intochat#10" is opened with event "evt-10"`
+              `Then GitHub pull request "intochat/intochat#10" has review verdict "Approve" containing "<substring>"`
+
+            Respond ONLY with a single raw JSON object (no markdown fences):
+            {
+              "title": "Concise Skill Title",
+              "summary": "One sentence summary of what this reactive skill does",
+              "csharpSource": "...",
+              "featureText": "Feature: ...\n  Scenario: ...\n    Given ...\n    Then ..."
+            }
+            """;
+    }
+
+    private static bool TryParseSkillDraft(
+        string? raw,
+        string fallbackId,
+        out string title,
+        out string summary,
+        out string csharpSource,
+        out string featureText)
+    {
+        title = fallbackId;
+        summary = string.Empty;
+        csharpSource = string.Empty;
+        featureText = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.Trim();
+        var start = trimmed.IndexOf('{');
+        var end = trimmed.LastIndexOf('}');
+        if (start < 0 || end <= start)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(trimmed[start..(end + 1)]);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            title = root.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? fallbackId : fallbackId;
+            summary = root.TryGetProperty("summary", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() ?? "" : "";
+            csharpSource = root.TryGetProperty("csharpSource", out var cs) && cs.ValueKind == JsonValueKind.String ? cs.GetString() ?? "" : "";
+            featureText = root.TryGetProperty("featureText", out var ft) && ft.ValueKind == JsonValueKind.String ? ft.GetString() ?? "" : "";
+            return !string.IsNullOrWhiteSpace(csharpSource) && !string.IsNullOrWhiteSpace(featureText);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private async Task<int> SyncMountedSkillsCoreAsync(CancellationToken ct)

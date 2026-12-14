@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using DigitalBrain;
+using Microsoft.Extensions.AI;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Connections.Sealing;
@@ -155,7 +157,31 @@ public sealed class ReactiveSkillGraphBridgeFacts
         Assert.True(arena.TryGetNodeSlot("signal:github.pr.opened", out _));
     }
 
-    private static TestOS CreateSkillAndResonanceTestOs()
+    [Fact]
+    public async Task ResonanceFieldNeuron_SynthesizeAndMountReactiveSkill_SelfRepairsAndMountsBddVerifiedSkill()
+    {
+        var scriptedTeacher = new ScriptedSkillSynthesisTeacher();
+        await using var os = CreateSkillAndResonanceTestOs(scriptedTeacher);
+        using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+
+        var field = os.Brain.Get<IResonanceField>(IResonanceField.DefaultKey);
+        var res = await field.SynthesizeAndMountReactiveSkill(
+            "ino/standup-note-keeper",
+            "Whenever the user posts a message in conversation main, capture a short standup episode in IMemory.",
+            Ct);
+
+        Assert.True(res.Synthesized, res.Summary);
+        Assert.True(res.Compiled, string.Join("; ", res.Diagnostics));
+        Assert.True(res.Verified, res.Summary);
+        Assert.True(res.Mounted);
+        Assert.Equal("playbook:skill:ino/standup-note-keeper", res.PlaybookId);
+        Assert.Equal(2, scriptedTeacher.Calls); // Attempt 1 failed BDD, Attempt 2 repaired and passed!
+
+        var snap = await field.Snapshot(Ct);
+        Assert.Contains("playbook:skill:ino/standup-note-keeper", snap.PlaybookIds);
+    }
+
+    private static TestOS CreateSkillAndResonanceTestOs(IChatClient? teacher = null)
     {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection([new KeyValuePair<string, string?>(IntoChatOSNames.HomeKey, ":memory:")])
@@ -179,12 +205,21 @@ public sealed class ReactiveSkillGraphBridgeFacts
         services.AddSingleton<ISecretRedactor>(NoopRedactor.Instance);
         services.AddSingleton<ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
         services.AddSingleton<ISkillVerifier>(new CreatorSkillVerifier());
+        if (teacher is not null)
+        {
+            services.RemoveAll<IChatClient>();
+            services.AddSingleton(teacher);
+        }
 
+        TestOS? osRef = null;
+        services.AddSingleton(_ => osRef!.Edge);
+        services.AddSingleton(_ => osRef!.Proxies);
         var os = TestOS.Local(o =>
         {
             o.DefaultBrain = OwnerBrain;
             o.Services = services.BuildServiceProvider();
         });
+        osRef = os;
         os.Register(typeof(AIModule).Assembly);
         os.Register(typeof(AppsModule).Assembly);
         os.Register(typeof(GitHubModule).Assembly);
@@ -204,5 +239,48 @@ public sealed class ReactiveSkillGraphBridgeFacts
         public static PassthroughSealer Instance { get; } = new();
         public SealedSecret Seal(string name, string plaintext) => new() { KeyId = "mk", Cipher = plaintext };
         public string Open(SealedSecret secret) => secret.Cipher;
+    }
+
+    private sealed class ScriptedSkillSynthesisTeacher : IChatClient
+    {
+        public int Calls { get; private set; }
+
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            if (Calls == 1)
+            {
+                // First attempt deliberately misses the expected signal subscription in the .feature test
+                return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, """
+                    {
+                      "title": "Standup Note Keeper",
+                      "summary": "Captures standup messages",
+                      "csharpSource": "using IntoChat.OS.Modules.AI.Memory;\nvar mem = Brain.Get<IMemory>();",
+                      "featureText": "Feature: Standup Keeper\n  Scenario: Subscribes to user messages\n    Given a clean DigitalBrain TestOS\n    Then script subscribes to \"conversation.user-message-posted\""
+                    }
+                    """)));
+            }
+
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, """
+                {
+                  "title": "Standup Note Keeper",
+                  "summary": "Reactively captures standup messages posted by user into IMemory",
+                  "csharpSource": "using IntoChat.OS.Modules.AI.Memory;\nusing IntoChat.OS.Modules.Flutter.Conversations;\nvar mem = Brain.Get<IMemory>();\nawait foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))\n{\n    await mem.CaptureEpisode(\"standup\", ev.Signal.Text, 5);\n}",
+                  "featureText": "Feature: Standup Keeper\n  Scenario: Subscribes to user messages and captures standup episode\n    Given a clean DigitalBrain TestOS\n    When user posts \"Standup: shipped GI skill bridge\" in conversation \"main\"\n    Then script is valid\n    And script subscribes to \"UserMessagePosted\"\n    And memory contains episode \"Standup: shipped GI skill bridge\""
+                }
+                """)));
+        }
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var r = await GetResponseAsync(messages, options, cancellationToken);
+            yield return new ChatResponseUpdate(ChatRole.Assistant, r.Text);
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
     }
 }

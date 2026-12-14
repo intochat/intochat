@@ -323,7 +323,7 @@ internal sealed class BrainMindAggregate(
             var concepts = ConceptTokenizer.ExtractConceptAndToolNodeIds(utterance, toolCalls);
             concepts.Add(contentCid);
 
-            await repository.PersistSensoryEpisodeAnchorsAsync(brain, runId, contentCid, utterance, concepts, toolCalls, alignedVec, nowMs, ct).ConfigureAwait(false);
+            await repository.PersistSensoryEpisodeAnchorsAsync(brain, runId, contentCid, utterance, replyText, concepts, toolCalls, alignedVec, nowMs, ct).ConfigureAwait(false);
 
             if (ConceptTokenizer.IsExplicitUserOverride(utterance))
             {

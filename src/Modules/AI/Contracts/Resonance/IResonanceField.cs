@@ -45,4 +45,22 @@ public interface IResonanceField
 
     [Description("Synchronize all mounted C# reactive skills (ISkill + Gherkin .feature specs) on this brain into Graph B as resonant skill nodes and playbooks.")]
     Task<int> SyncMountedSkills(CancellationToken ct = default);
+
+    [Description("Synthesize, verify on TestOS via Gherkin .feature BDD scenarios, hot-mount (or stage), and wire a new live C# reactive skill into Graph B from a natural-language engineering or personal-assistant specification.")]
+    Task<ResonanceSkillSynthesisOutcome> SynthesizeAndMountReactiveSkill(string skillId, string goalSpecification, CancellationToken ct = default);
+}
+
+[GenerateSerializer, Alias("gi.field.skill-synthesis-outcome")]
+public sealed record ResonanceSkillSynthesisOutcome(
+    [property: Id(0)] string SkillId,
+    [property: Id(1)] bool Synthesized,
+    [property: Id(2)] bool Compiled,
+    [property: Id(3)] bool Verified,
+    [property: Id(4)] bool Mounted,
+    [property: Id(5)] int Version,
+    [property: Id(6)] string? PlaybookId,
+    [property: Id(7)] string Summary,
+    [property: Id(8)] string[] Diagnostics)
+{
+    public ResonanceSkillSynthesisOutcome() : this("", false, false, false, false, 0, null, "", []) { }
 }

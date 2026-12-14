@@ -207,6 +207,7 @@ internal sealed class BrainMindRepository(
         string runId,
         string contentCid,
         string utterance,
+        string replyText,
         IReadOnlyList<string> concepts,
         IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> toolCalls,
         float[] alignedVec,
@@ -218,6 +219,13 @@ internal sealed class BrainMindRepository(
             return;
         }
 
+        var trimmedReply = string.IsNullOrWhiteSpace(replyText)
+            ? string.Empty
+            : (replyText.Length <= 1800 ? replyText.Trim() : replyText[..1800].Trim());
+        var fullBody = string.IsNullOrEmpty(trimmedReply)
+            ? utterance
+            : $"Q: {utterance.Trim()}\nA: {trimmedReply}";
+
         await vectorStore.UpsertBatchAsync(
             brain,
             "gi_episodes",
@@ -226,13 +234,14 @@ internal sealed class BrainMindRepository(
                     contentCid,
                     "episode_anchor",
                     utterance.Length <= 80 ? utterance : utterance[..80],
-                    utterance,
+                    fullBody,
                     alignedVec,
                     nowMs,
                     new Dictionary<string, string>(StringComparer.Ordinal)
                     {
                         ["runId"] = runId,
                         ["tools"] = string.Join(',', toolCalls.Select(static t => t.ToolName)),
+                        ["replySummary"] = trimmedReply,
                     }),
                 .. concepts
                     .Where(static c => c.StartsWith("concept:", StringComparison.Ordinal))
@@ -259,6 +268,9 @@ internal sealed class BrainMindRepository(
                 trace.CanonicalEmbedding,
                 trace.TimestampUnixMs);
             var serializedTrace = JsonSerializer.Serialize(journalWire, ResonanceCheckpointJsonContext.Default.PersistedEpisodeJournalWire);
+            var journalBody = string.IsNullOrWhiteSpace(trace.ReplyText)
+                ? trace.Utterance
+                : $"Q: {trace.Utterance}\nA: {(trace.ReplyText.Length <= 1800 ? trace.ReplyText : trace.ReplyText[..1800])}";
             await vectorStore.UpsertBatchAsync(
                 brain,
                 "gi_episode_journal",
@@ -267,7 +279,7 @@ internal sealed class BrainMindRepository(
                         $"ep:{trace.EpisodeId}",
                         "episode_journal",
                         trace.Utterance.Length <= 80 ? trace.Utterance : trace.Utterance[..80],
-                        trace.Utterance,
+                        journalBody,
                         trace.CanonicalEmbedding,
                         trace.TimestampUnixMs,
                         new Dictionary<string, string>(StringComparer.Ordinal) { ["episodeTraceJson"] = serializedTrace }),
