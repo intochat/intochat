@@ -33,6 +33,7 @@ public sealed class DevBoxModule : DigitalBrain.Modules.Module
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<SweGuildBuildSemaphore>();
+        services.TryAddSingleton<SweGuildService>();
         services.TryAddSingleton<IProcessRunner, SystemProcessRunner>();
         services.AddEgressClient("devbox.agent", DigitalBrain.Capabilities.Http.EgressPolicy.LoopbackAllowed)
             .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromMinutes(15));
