@@ -31,7 +31,40 @@ public sealed record UserSettingsState(
     NotificationSetting[]? Notifications = null,
     string? NewTabApp = null)
 {
+    public const string ComposerSubmitLabelVariableKey = "ui.composer.submit-label";
+    public const string XqcModeToggleVariableKey = "settings.toggle.xqc-mode";
+
     public UserSettingsState() : this("User", "dark", "", [], "warm-paper", "floating-glass", "auto", "cream", "English", "UTC", "17 Oct 2026", "wasm-ui", null, null, null) { }
+
+    /// <summary>
+    /// Declarative composer CTA label projected by C# settings/policy neurons so the Flutter shell renders
+    /// whatever label the neuron specifies without hardcoded feature-specific flags in widget code.
+    /// </summary>
+    public string? ComposerSubmitLabel
+    {
+        get
+        {
+            var explicitLabel = (Variables ?? [])
+                .FirstOrDefault(static v => string.Equals(v.Key, ComposerSubmitLabelVariableKey, StringComparison.OrdinalIgnoreCase))
+                ?.Value?.Trim();
+            if (!string.IsNullOrEmpty(explicitLabel))
+            {
+                return explicitLabel;
+            }
+
+            var xqcOn = (Variables ?? [])
+                .FirstOrDefault(static v => string.Equals(v.Key, XqcModeToggleVariableKey, StringComparison.OrdinalIgnoreCase))
+                ?.Value?.Trim();
+            if (xqcOn is not null && (string.Equals(xqcOn, "true", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(xqcOn, "1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(xqcOn, "on", StringComparison.OrdinalIgnoreCase)))
+            {
+                return "Start Megacoocking";
+            }
+
+            return null;
+        }
+    }
 
     public ModelId? RoleOf(ModelRole role)
     {

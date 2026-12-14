@@ -23,9 +23,7 @@ public static class AppAgentContractPolicy
         typeof(IFiles).FullName!,
         typeof(IFocus).FullName!,
         typeof(IBrainMemory).FullName!,
-        typeof(IMemory).FullName!,
-        typeof(IPersonalMemory).FullName!,
-        typeof(IWorkingMemory).FullName!,
+        typeof(IWork).FullName!,
         typeof(IUiIntrospector).FullName!,
         "IntoChat.Aspire.IAspire",
         typeof(Trace.ITraceReader).FullName!,
@@ -46,15 +44,18 @@ public static class AppAgentContractPolicy
 
     private static readonly string[] SpecialistExtraContracts =
     [
+        typeof(IMemory).FullName!,
         typeof(IMemoryEntry).FullName!,
+        typeof(IPersonalMemory).FullName!,
+        typeof(IWorkingMemory).FullName!,
         typeof(ISessionJournal).FullName!,
     ];
 
     private static readonly string[] AllAllowedContracts =
     [
-        .. BaselineContracts[..8],
+        .. BaselineContracts[..6],
         .. SpecialistExtraContracts,
-        .. BaselineContracts[8..],
+        .. BaselineContracts[6..],
     ];
 
     private static readonly string[] CuratedContexts =

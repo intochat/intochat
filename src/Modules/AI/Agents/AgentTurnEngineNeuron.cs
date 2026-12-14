@@ -239,6 +239,7 @@ internal sealed class AgentTurnEngineNeuron(
 
         var ownerRulesBlock = string.Empty;
         SystemOneHint? fastPathHint = null;
+        var hasResonanceField = !isSharedRoom && Context.ClassOf("ai.resonance") is not null;
         var recallQuery = !string.IsNullOrWhiteSpace(request.UserMessage)
             ? request.UserMessage
             : (currentSaid is not null ? ConversationSupport.SummarizePrompt(currentSaid.Text, currentSaid.Attachments) : string.Empty);
@@ -248,11 +249,18 @@ internal sealed class AgentTurnEngineNeuron(
             var explicitRecallCtx = seated?.Contexts?.FirstOrDefault(c =>
                 c.EndsWith("memory.recall", StringComparison.Ordinal)
                 && (!string.Equals(c, "context/memory.recall", StringComparison.Ordinal) || seatedCtxCount <= 2));
-            var memoryTask = LoadMemoryBlockAsync(recallQuery, explicitRecallCtx, ct);
-            var fastPathTask = TryResolveSystemOneHintAsync(recallQuery);
-            await Task.WhenAll(memoryTask, fastPathTask).ConfigureAwait(true);
-            ownerRulesBlock = await memoryTask.ConfigureAwait(true);
-            fastPathHint = await fastPathTask.ConfigureAwait(true);
+            if (hasResonanceField)
+            {
+                ownerRulesBlock = await LoadMemoryBlockAsync(recallQuery, explicitRecallCtx, ct).ConfigureAwait(true);
+            }
+            else
+            {
+                var memoryTask = LoadMemoryBlockAsync(recallQuery, explicitRecallCtx, ct);
+                var fastPathTask = TryResolveSystemOneHintAsync(recallQuery);
+                await Task.WhenAll(memoryTask, fastPathTask).ConfigureAwait(true);
+                ownerRulesBlock = await memoryTask.ConfigureAwait(true);
+                fastPathHint = await fastPathTask.ConfigureAwait(true);
+            }
         }
 
         var instructions = BuildInstructions(handle, seated, ownerRulesBlock);
@@ -376,7 +384,11 @@ internal sealed class AgentTurnEngineNeuron(
                 ? (summaryText, persistCt) => conversation.AppendCompactionCheckpoint(handle, anchorId, summaryText, persistCt)
                 : null;
 
+            IResonanceField? resonanceField = hasResonanceField
+                ? Brain.Get<IResonanceField>(IResonanceField.DefaultKey)
+                : null;
             string? resonantPlaybookInstructions = null;
+            string[]? resonantToolHints = null;
             if (!isSharedRoom && !string.IsNullOrWhiteSpace(recallQuery))
             {
                 var preTurn = await IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.EvaluatePreTurnAsync(
@@ -391,6 +403,7 @@ internal sealed class AgentTurnEngineNeuron(
                     edge,
                     capturedCaller,
                     conversation,
+                    resonanceField,
                     turnCt).ConfigureAwait(true);
 
                 if (preTurn.HandledBySystemOne)
@@ -407,12 +420,9 @@ internal sealed class AgentTurnEngineNeuron(
 
                 resonantPlaybookInstructions = preTurn.ResonantPlaybookInstructions;
                 fastPathHint ??= preTurn.PreferredToolHint;
-            }
-
-            string[]? resonantToolHints = null;
-            if (!isSharedRoom && !string.IsNullOrWhiteSpace(recallQuery))
-            {
-                resonantToolHints = IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.ExtractResonantToolHints(resonantPlaybookInstructions);
+                resonantToolHints = preTurn.PreferredToolNames is { Length: > 0 }
+                    ? preTurn.PreferredToolNames
+                    : IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.ExtractResonantToolHints(resonantPlaybookInstructions);
             }
 
             if (canRunTurnLoop)
@@ -545,6 +555,7 @@ internal sealed class AgentTurnEngineNeuron(
                         currentSaid,
                         conversationKey,
                         scopedServices,
+                        resonanceField,
                         turnCt).ConfigureAwait(true);
                 }
             }

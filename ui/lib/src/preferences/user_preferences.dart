@@ -17,6 +17,7 @@ class UserPreferences {
     this.showBarNotifications = true,
     this.showBarCompute = true,
     this.showBarClock = true,
+    this.composerSubmitLabel,
     this.accent,
     this.density,
     this.radius,
@@ -33,6 +34,7 @@ class UserPreferences {
   final bool showBarNotifications;
   final bool showBarCompute;
   final bool showBarClock;
+  final String? composerSubmitLabel;
   final String? accent;
   final String? density;
   final String? radius;
@@ -47,6 +49,8 @@ class UserPreferences {
     bool? showBarNotifications,
     bool? showBarCompute,
     bool? showBarClock,
+    String? composerSubmitLabel,
+    bool clearComposerSubmitLabel = false,
     String? accent,
     String? density,
     String? radius,
@@ -61,6 +65,9 @@ class UserPreferences {
       showBarNotifications: showBarNotifications ?? this.showBarNotifications,
       showBarCompute: showBarCompute ?? this.showBarCompute,
       showBarClock: showBarClock ?? this.showBarClock,
+      composerSubmitLabel: clearComposerSubmitLabel
+          ? null
+          : (composerSubmitLabel ?? this.composerSubmitLabel),
       accent: accent ?? this.accent,
       density: density ?? this.density,
       radius: radius ?? this.radius,
@@ -102,6 +109,16 @@ class UserPreferences {
     final rawPreset = (json['stylePreset'] as String?)?.trim().toLowerCase();
     final rawLayout = (json['barLayout'] as String?)?.trim().toLowerCase();
     final rawTone = (json['desktopTone'] as String?)?.trim().toLowerCase();
+    final rawProjectedLabel = (json['composerSubmitLabel'] as String?)?.trim();
+    final rawVarLabel = vars['ui.composer.submit-label']?.trim();
+    final resolvedSubmitLabel =
+        (rawProjectedLabel != null && rawProjectedLabel.isNotEmpty)
+            ? rawProjectedLabel
+            : ((rawVarLabel != null && rawVarLabel.isNotEmpty)
+                ? rawVarLabel
+                : (parseBool('settings.toggle.xqc-mode', false)
+                    ? 'Start Megacoocking'
+                    : null));
 
     return fallback.copyWith(
       displayName: (rawName != null && rawName.isNotEmpty && rawName != 'User')
@@ -131,6 +148,8 @@ class UserPreferences {
         'settings.toggle.bar-clock',
         fallback.showBarClock,
       ),
+      composerSubmitLabel: resolvedSubmitLabel,
+      clearComposerSubmitLabel: resolvedSubmitLabel == null,
       accent: vars['ui.accent'] ?? fallback.accent,
       density: vars['ui.density'] ?? fallback.density,
       radius: vars['ui.radius'] ?? fallback.radius,
@@ -173,6 +192,7 @@ class UserPreferences {
       other.showBarNotifications == showBarNotifications &&
       other.showBarCompute == showBarCompute &&
       other.showBarClock == showBarClock &&
+      other.composerSubmitLabel == composerSubmitLabel &&
       other.accent == accent &&
       other.density == density &&
       other.radius == radius &&
@@ -188,6 +208,7 @@ class UserPreferences {
     showBarNotifications,
     showBarCompute,
     showBarClock,
+    composerSubmitLabel,
     accent,
     density,
     radius,

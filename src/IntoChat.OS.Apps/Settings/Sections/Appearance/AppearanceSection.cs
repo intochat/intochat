@@ -170,6 +170,22 @@ internal sealed class AppearanceSection : ISettingsSection
                             ctx.Children, state.Variables, "bar-clock", "Show clock and schedule in the bar", state.ShowOsBarClock,
                             Sends(new SettingsSetToggle("bar-clock", state.ShowOsBarClock)))),
                 ]),
+                new SettingsGroupModel("features", "Features",
+                [
+                    new SettingsRowModel("desktop:xqc-mode", "xQc Mode",
+                        "Change the chat Send button to Start Megacoocking.",
+                        Control: ctx =>
+                        {
+                            var isOn = string.Equals(
+                                state.Variables?.FirstOrDefault(v => string.Equals(v.Key, "settings.toggle.xqc-mode", StringComparison.OrdinalIgnoreCase))?.Value,
+                                "true",
+                                StringComparison.OrdinalIgnoreCase);
+                            return SettingsControls.InlineToggle(
+                                ctx.Children, state.Variables, "xqc-mode", "Enable xQc Mode", isOn,
+                                Sends(new SettingsSetToggle("xqc-mode", isOn)));
+                        },
+                        Icon: "flame"),
+                ]),
             ]);
     }
 

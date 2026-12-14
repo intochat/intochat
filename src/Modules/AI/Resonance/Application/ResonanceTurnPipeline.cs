@@ -44,7 +44,8 @@ internal static class ResonanceTurnPipeline
         string? FastPathModelId,
         string? SingleToolName,
         string? ResonantPlaybookInstructions,
-        SystemOneHint? PreferredToolHint);
+        SystemOneHint? PreferredToolHint,
+        string[]? PreferredToolNames = null);
 
     public static async Task<PreTurnOutcome> EvaluatePreTurnAsync(
         BrainId brain,
@@ -58,25 +59,76 @@ internal static class ResonanceTurnPipeline
         EdgeAuthority? edge,
         Caller? capturedCaller,
         IConversation conversation,
+        IResonanceField? resonanceField,
         CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(recallQuery))
+        {
+            return new PreTurnOutcome(false, null, null, null, null);
+        }
+
+        var attachmentStore = scopedServices?.GetService<FileAttachmentStore>();
+        var casStore = scopedServices?.GetService<IBrainCasStore>();
+        var extraAttachmentSeeds = await HashAttachmentsIntoCasSeedsAsync(brain, currentSaid, attachmentStore, casStore, ct).ConfigureAwait(false);
+        var modality = currentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat";
+
+        if (resonanceField is not null)
+        {
+            var pack = await resonanceField.PrepareTurn(
+                recallQuery,
+                conversationKey,
+                modality,
+                extraAttachmentSeeds.Count > 0 ? [.. extraAttachmentSeeds.Select(static s => s.NodeId)] : null,
+                ct).ConfigureAwait(false);
+
+            if (pack.HitSystemOne)
+            {
+                var plannedWire = pack.PlannedCalls
+                    .Select(static c => new IntoChat.OS.Sandbox.Wire.PlannedRuleCapabilityWire(c.ToolName, c.ArgumentsJson))
+                    .ToArray();
+                var executed = await TryExecuteReflexCallsCoreAsync(
+                    plannedWire,
+                    pack.GroundedReplyText,
+                    scopedServices,
+                    edge,
+                    capturedCaller,
+                    conversation,
+                    conversationKey,
+                    replyId,
+                    contracts,
+                    seated,
+                    ct).ConfigureAwait(false);
+                if (executed)
+                {
+                    var singleTool = plannedWire.Length == 1 ? plannedWire[0].ToolOrContractName : null;
+                    return new PreTurnOutcome(
+                        HandledBySystemOne: true,
+                        FastPathModelId: $"gi-system1:{pack.WinningRuleId}",
+                        SingleToolName: singleTool,
+                        ResonantPlaybookInstructions: null,
+                        PreferredToolHint: null);
+                }
+            }
+
+            var grainHint = pack.PreferredTools is { Length: > 0 } gTools ? new SystemOneHint(gTools[0], 0.94) : null;
+            return new PreTurnOutcome(
+                HandledBySystemOne: false,
+                FastPathModelId: null,
+                SingleToolName: null,
+                ResonantPlaybookInstructions: pack.ExpertiseInstructionsBlock,
+                PreferredToolHint: grainHint,
+                PreferredToolNames: pack.PreferredTools);
+        }
+
         var coordinator = scopedServices?.GetService<BrainResonanceCoordinator>();
-        if (coordinator is null || string.IsNullOrWhiteSpace(recallQuery))
+        if (coordinator is null)
         {
             return new PreTurnOutcome(false, null, null, null, null);
         }
 
         var memoryEmbedder = scopedServices?.GetService<IMemoryEmbedder>();
-        var attachmentStore = scopedServices?.GetService<FileAttachmentStore>();
-        var casStore = scopedServices?.GetService<IBrainCasStore>();
-
-        var extraAttachmentSeeds = await HashAttachmentsIntoCasSeedsAsync(brain, currentSaid, attachmentStore, casStore, ct).ConfigureAwait(false);
         var nowUnixMs = (scopedServices?.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow().ToUnixTimeMilliseconds();
-        var ctxRay = new ContextKnot(
-            $"ctx:{replyId}",
-            nowUnixMs,
-            currentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat",
-            conversationKey);
+        var ctxRay = new ContextKnot($"ctx:{replyId}", nowUnixMs, modality, conversationKey);
 
         // Zero-network local deterministic compass first (< 2 ms). Skip the remote embedding round-trip on System-1 misses
         // when the local wave already woke strong topology (high-activation ref:/zettel:/skill: Knots) and no rule candidates need paraphrase disambiguation.
@@ -127,7 +179,7 @@ internal static class ResonanceTurnPipeline
             : null;
         var sc = coordinator.GetReadinessScorecard(brain);
         var meterLine = $"[GI Meter: Knots={sc.KnotCount} Edges={sc.EdgeCount} Rules={sc.PromotedRuleCount} Offload={sc.System1OffloadPercent:F1}% Gate={decision.ElapsedMilliseconds:F1}ms. Use woken topology directly.]";
-        var refPreviews = await HydrateWokenRefPreviewsAsync(brain, recallQuery, decision.Wave, scopedServices?.GetService<IBrainVectorStore>(), ct).ConfigureAwait(false);
+        var refPreviews = await HydrateWokenRefPreviewsCoreAsync(brain, recallQuery, decision.Wave, scopedServices?.GetService<IBrainVectorStore>(), ct).ConfigureAwait(false);
         var combinedContext = string.IsNullOrWhiteSpace(decision.ResonantTopologyBlock)
             ? meterLine
             : meterLine + "\n" + decision.ResonantTopologyBlock;
@@ -190,7 +242,7 @@ internal static class ResonanceTurnPipeline
         return arena.Rules.Count > 0 || string.IsNullOrWhiteSpace(localDecision.ResonantTopologyBlock);
     }
 
-    private static async Task<string?> HydrateWokenRefPreviewsAsync(
+    internal static async Task<string?> HydrateWokenRefPreviewsCoreAsync(
         BrainId brain,
         string recallQuery,
         ResonanceWaveResult wave,
@@ -251,10 +303,33 @@ internal static class ResonanceTurnPipeline
         Said? currentSaid,
         string conversationKey,
         IServiceProvider? scopedServices,
+        IResonanceField? resonanceField,
         CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(recallQuery))
+        {
+            return;
+        }
+
+        var modality = currentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat";
+        if (resonanceField is not null)
+        {
+            var calls = toolTraces
+                .Select(static t => new ResonanceEpisodeToolCall(t.ToolName, t.ArgumentsJson, t.ResultJson))
+                .ToArray();
+            await resonanceField.RecordEpisode(
+                replyId,
+                recallQuery,
+                fullReplyText,
+                calls,
+                modality,
+                conversationKey,
+                ct).ConfigureAwait(false);
+            return;
+        }
+
         var coordinator = scopedServices?.GetService<BrainResonanceCoordinator>();
-        if (coordinator is null || string.IsNullOrWhiteSpace(recallQuery))
+        if (coordinator is null)
         {
             return;
         }
@@ -306,7 +381,7 @@ internal static class ResonanceTurnPipeline
         return seeds;
     }
 
-    private static async Task<bool> TryExecuteReflexCallsAsync(
+    private static Task<bool> TryExecuteReflexCallsAsync(
         SystemOneGateDecision decision,
         IServiceProvider? scopedServices,
         EdgeAuthority? edge,
@@ -317,9 +392,34 @@ internal static class ResonanceTurnPipeline
         string[] contracts,
         AgentDefinition? seated,
         CancellationToken ct)
+        => TryExecuteReflexCallsCoreAsync(
+            decision.PlannedCalls,
+            decision.GroundedReplyText,
+            scopedServices,
+            edge,
+            capturedCaller,
+            conversation,
+            conversationKey,
+            replyId,
+            contracts,
+            seated,
+            ct);
+
+    private static async Task<bool> TryExecuteReflexCallsCoreAsync(
+        IReadOnlyList<IntoChat.OS.Sandbox.Wire.PlannedRuleCapabilityWire> plannedCalls,
+        string? groundedReplyText,
+        IServiceProvider? scopedServices,
+        EdgeAuthority? edge,
+        Caller? capturedCaller,
+        IConversation conversation,
+        string conversationKey,
+        string replyId,
+        string[] contracts,
+        AgentDefinition? seated,
+        CancellationToken ct)
     {
-        var completedStepOutputs = new List<Dictionary<string, string>>(decision.PlannedCalls.Count);
-        if (decision.PlannedCalls.Count > 0)
+        var completedStepOutputs = new List<Dictionary<string, string>>(plannedCalls.Count);
+        if (plannedCalls.Count > 0)
         {
             var surface = scopedServices?.GetService<NeuronSurface>();
             using var callerScope = edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null;
@@ -346,13 +446,13 @@ internal static class ResonanceTurnPipeline
                     .ToDictionary(static t => t.Name, StringComparer.Ordinal);
             }
 
-            if (decision.PlannedCalls.Any(p => !availableTools.ContainsKey(p.ToolOrContractName)))
+            if (plannedCalls.Any(p => !availableTools.ContainsKey(p.ToolOrContractName)))
             {
                 return false;
             }
 
             var idx = 0;
-            foreach (var planned in decision.PlannedCalls)
+            foreach (var planned in plannedCalls)
             {
                 idx++;
                 var callId = $"gi-s1-{replyId}-{idx}";
@@ -384,7 +484,7 @@ internal static class ResonanceTurnPipeline
             }
         }
 
-        var rawReply = string.IsNullOrWhiteSpace(decision.GroundedReplyText) ? "Done." : decision.GroundedReplyText;
+        var rawReply = string.IsNullOrWhiteSpace(groundedReplyText) ? "Done." : groundedReplyText;
         var replyText = BrainResonanceCoordinator.ResolveStepDataflowPlaceholders(rawReply, completedStepOutputs, escapeForJson: false);
         await conversation.StreamDelta(replyId, replyText, ct).ConfigureAwait(false);
         return true;

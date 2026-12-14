@@ -9,7 +9,7 @@ Ino is the agent that does work for you. It is the headless Chat workspace, `Cha
 `ChatAssistantDefinition` builds the `AgentDefinition` that the workspace seats on the conversation (`IConversation.Seat`). It holds three things:
 
 - **Instructions.** The persona, with your display name filled in from settings.
-- **Contracts.** The neuron contracts the model may act on, for example `IData`, `IFocus`, `IBrainMemory`, `IMemory`, `ITasks` and `ICodeGraph`.
+- **Contracts.** The neuron contracts the model may act on, for example `IData`, `IFocus`, `IBrainMemory`, `IResonanceField`, `IScreenDirectory`, `IInstalledApps`, `IApp`, `IWork`, `ITasks` and `ICodeGraph`.
 - **Contexts.** The context neurons the agent reads at the start of every turn.
 
 Models are catalogued as `ModelCard` entries in `KnownModels` and routed by `ModelRole` (`Chat`, `Think`, `Fast`, `Hear`, `Speak`, `Talk`, `Embed`, `Image`) through `IModelCatalog` (`List`, `Pick`, `SetRole`, `Roles`, `Availability`), `IModelRoleClients` (`ModelRoleClients`, `DeviceFailoverChatClient`), and `ILLM` (`LlmNeuron`). Choosing a model in the chat thread header's model menu switches that conversation; pinning it or choosing a role in Settings → AI updates the person's role override read by `ModelCatalog.Decide` ahead of the deployment `RoleMap` defaults.
@@ -19,14 +19,14 @@ Models are catalogued as `ModelCard` entries in `KnownModels` and routed by `Mod
 1. You send a message through `IConversation.PostUserMessage` or `IConversation.Say`.
 2. A message that starts with `/` is handled as a command. If the compute budget is exceeded, the turn stops there.
 3. `ConversationNeuron` appends the person's `Said` entry and publishes `UserMessagePosted`, routing the turn via `DirectConversationTurnRouter` (`IConversationTurnRouter`) or a mounted C# Cortex router (`ino-router.cs`) to `AgentTurnEngineNeuron` (`IAgentTurnEngine`).
-4. `AgentTurnEngineNeuron` atomically slices the post-summary history and opens the run in one hop via `IConversation.BeginTurnSlice`, loads attachment bytes only for post-summary entries, preloads memory in one hop via `IBrainMemory.AssembleTurnPack` (`BrainMemoryNeuron`), checks `IVennSystemOne` (`tools`) for System-1 tool precedents, and executes the turn through `AgentTurnLoop` and `InoAgentRuntime` (`ChatClientAgent`, `TieredToolContextProvider`, `TurnCompactionFactory`, and `CompactionProvider`). When long threads cross the compaction threshold, `TurnCompactionFactory` writes durable `Summarized` checkpoints directly into `ConversationNeuron` via `IConversation.AppendCompactionCheckpoint` so summaries stay strictly per-conversation. Skills and workflows invoke bounded, idempotent agent steps on Plane 1 via `IAgentAsk.AskAgent` (`AgentAskNeuron`, `AgentAskRequest`). Calendar and Plaud `.sqlite` archives are imported in the background over `IAttachments`, `ISqliteImporters`, `IPersonalMemory`, and `IWork`.
+4. `AgentTurnEngineNeuron` atomically slices the post-summary history and opens the run in one hop via `IConversation.BeginTurnSlice`, tracks turn execution on `IWork` (`ai.work/main`), loads attachment bytes only for post-summary entries, preloads autobiographical memory in one hop via `IBrainMemory.AssembleTurnPack` (`BrainMemoryNeuron`), queries executable expertise and Tier-0 System-1 reflexes in one hop via `IResonanceField.PrepareTurn` (`ResonanceFieldNeuron`), and executes the turn through `AgentTurnLoop` and `InoAgentRuntime` (`ChatClientAgent`, `TieredToolContextProvider`, `TurnCompactionFactory`, and `CompactionProvider`). When long threads cross the compaction threshold, `TurnCompactionFactory` writes durable `Summarized` checkpoints directly into `ConversationNeuron` via `IConversation.AppendCompactionCheckpoint` so summaries stay strictly per-conversation. Skills and workflows invoke bounded, idempotent agent steps on Plane 1 via `IAgentAsk.AskAgent` (`AgentAskNeuron`, `AgentAskRequest`). Calendar and Plaud `.sqlite` archives are imported in the background over `IAttachments`, `ISqliteImporters`, `IPersonalMemory`, and `IWork`.
 5. `ConversationNeuron` publishes `ConversationChanged`, and the shell draws the updated `ConversationView`.
 
 Stopping an active run calls `IConversation.Stop` (`AgentTurnEngineNeuron.CancelTurnAsync`) while preserving partial text; retrying a failed or cancelled bubble calls `IConversation.Regenerate`.
 
 ## Tools
 
-Each method on a contract in the agent definition is exposed directly as a typed tool (`ContractTool`, generated from `ToolSchema`) taking named JSON arguments; `AgentToolSet` and `TieredToolContextProvider` pin language-agnostic Tier 0 core tools alongside external MCP `ToolSourceTools`, open-app `OperationTool` actions, and meta discovery (`neurons_search`, `neurons_list`, `neurons_context`, `tools_search` in `AgentTools`). When the model calls `tools_search` or `neurons_search`, matching allowed tools are widened into the turn for the next step. All calls bind through `NeuronSurface`, the same surface MCP and gRPC use. See [architecture](architecture.md).
+Each method on a contract in the agent definition is exposed directly as a typed tool (`ContractTool`, generated from `ToolSchema`) taking named JSON arguments; `AgentToolSet` and `TieredToolContextProvider` pin language-agnostic Tier 0 core tools alongside external MCP `ToolSourceTools`, open-app `OperationTool` actions, and meta discovery/invocation (`neurons_search`, `neurons_list`, `neurons_context`, `neurons_call`, `tools_search` in `AgentTools`). When the model calls `tools_search` or `neurons_search`, matching allowed tools are widened into the turn for the next step. All calls bind through `NeuronSurface`, the same surface MCP and gRPC use. See [architecture](architecture.md).
 
 The tools come only from the contracts in the agent definition. A context entry never adds a tool.
 
@@ -58,9 +58,14 @@ A specialist's `AllowedContracts` are preferences inside the baseline: they keep
 
 In a cross-brain shared thread, `SharedRoomAgentPolicy.Confine` strips any seated agent to room-safe contracts with no contexts, memory scope or preferences, whatever its baseline.
 
-## Memory
+## Autobiographical Memory vs. Executable Expertise
 
-`IBrainMemory` (`BrainMemoryNeuron`, neuron type `ai.brain-memory`) is the unified Memory Bounded Context facade coordinating scoped `MemoryNeuron` (`IMemory`), per-episode `PersonalMemoryNeuron` (`IPersonalMemory` / `IMemoryEntry` + `IVectorMemoryIndex` + RelateDB `IRelateGraph`), and `WorkingMemoryNeuron` (`IWorkingMemory`). `MemoryScopes` names four scopes (`MemoryScopeKind`):
+IntoChat cleanly separates **Autobiographical Archive** (`IBrainMemory`) from **Executable Expertise** (`IResonanceField`):
+
+- **`IBrainMemory` (`BrainMemoryNeuron`, `ai.brain-memory/main`)** stores *who & what happened*: owner preferences, biographical facts, and daily conversation episodes (`daily-{conversationId}-{yyyy-MM-dd}`). Raw sub-stores (`IMemory`, `IPersonalMemory`, `IWorkingMemory`) stay encapsulated behind `IBrainMemory` on universal agent tool surfaces.
+- **`IResonanceField` (`ResonanceFieldNeuron`, `ai.resonance/main`)** stores *how to think & act*: constitutional architecture (`IntoChatSelfModelConstitution`), STE-100 Zettel-Knots (`Observe` / `Inhibit` `-1.0f`), `< 5s` two-speed project X-Ray (`StartProjectXRay` + `IWork` deep background distillation), single-tool precedents, verified `< 1 ms` System-1 `RuleExpression` reflexes, and portable `ExperienceBundle` expertise (`ExportExperienceExpertise` / `ImportExperienceExpertise`).
+
+`MemoryScopes` names four scopes (`MemoryScopeKind`) inside `IBrainMemory`:
 
 | Scope | Key | Reads |
 | --- | --- | --- |
@@ -84,7 +89,7 @@ A scope stored before the store owned its facts and links kept them in its own s
 
 **Writing.** Ino records facts, preferences, and rules through `IBrainMemory.RememberFactOrRule` (`IMemory.RememberPreference` / `IMemory.RememberFact`). A note written through a model's tool call has `Agent` trust. A note you write directly has `Owner` trust, and `PromoteNote` raises a note to `Owner` trust.
 
-**After a turn.** An owner-trusted conversation publishes `TurnSettled` once the reply is committed. `MemoryConsolidationNeuron` reacts off the reply path via `IBrainMemory.RecordSettledTurn`: it records the turn in the agent's own scope, appends to a rolling daily conversation episode (`daily-{conversationId}-{yyyy-MM-dd}`) in `IPersonalMemory` without per-turn grain proliferation, and when the turn was resolved by exactly one tool it teaches the `IVennSystemOne` neuron keyed `tools` that precedent.
+**After a turn.** An owner-trusted conversation publishes `TurnSettled` once the reply is committed. `MemoryConsolidationNeuron` records the autobiographical turn via `IBrainMemory.RecordSettledTurn`, while `ResonanceFieldNeuron` reacts to `TurnSettled` under single-writer Orleans grain ownership to reinforce single-tool precedents (`tool:<name>`) in `Graph B` and run background Sleep consolidation when pending delta edges cross threshold.
 
 **Recall before a turn.** `AgentTurnEngineNeuron` calls `IBrainMemory.AssembleTurnPack` in a single hop, combining standing `Owner` rules, `IWorkingMemory` user profile notes, batched RelateDB graph context (`EpisodeMemoryPipeline`), and hybrid episodic hits. If recall fails, the turn runs without it.
 

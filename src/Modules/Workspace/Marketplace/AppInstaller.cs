@@ -14,6 +14,7 @@ using Idn = DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Capabilities.Identity;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -358,7 +359,8 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         CancellationToken ct = default,
         IBehaviorHost? explicitBehaviorHost = null,
         DigitalBrain.Access.Caller? explicitCaller = null,
-        Func<string, ISkill?>? explicitSkillResolver = null)
+        Func<string, ISkill?>? explicitSkillResolver = null,
+        IResonanceField? explicitResonanceField = null)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         ArgumentNullException.ThrowIfNull(bundle.Manifest);
@@ -497,6 +499,8 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
                     seededRuleIds.Add(savedRule.Id);
                 }
             }
+
+            await TrySeedExperienceResonanceAsync(brainId, experienceId, bundle, explicitResonanceField, ct).ConfigureAwait(true);
         }
         catch (Exception error) when (error is InvalidOperationException or InvalidDataException)
         {
@@ -533,7 +537,8 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         InstalledExperienceRecord? record = null,
         CancellationToken ct = default,
         IBehaviorHost? explicitBehaviorHost = null,
-        DigitalBrain.Access.Caller? explicitCaller = null)
+        DigitalBrain.Access.Caller? explicitCaller = null,
+        IResonanceField? explicitResonanceField = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
         var normalizedId = experienceId.Trim();
@@ -598,6 +603,8 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
             }
         }
 
+        await TryInhibitExperienceResonanceAsync(brainId, normalizedId, scriptIds, explicitResonanceField, ct).ConfigureAwait(true);
+
         return removedAny || record is not null;
     }
 
@@ -631,6 +638,121 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
             ? proxies.Get<ISkill>(id)
             : SiloNeurons.Get<ISkill>(plain, id);
+    }
+
+    private IResonanceField ResonanceFieldIn(BrainId brainId)
+    {
+        var id = new NeuronId(brainId, "ai.resonance", IResonanceField.DefaultKey);
+        return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
+            ? proxies.Get<IResonanceField>(id)
+            : SiloNeurons.Get<IResonanceField>(plain, id);
+    }
+
+    private static string NormalizeExperienceSlug(string experienceId)
+    {
+        var raw = experienceId.Trim().ToLowerInvariant();
+        var sb = new System.Text.StringBuilder(raw.Length);
+        foreach (var ch in raw)
+        {
+            sb.Append(char.IsLetterOrDigit(ch) ? ch : '-');
+        }
+
+        return sb.ToString().Trim('-');
+    }
+
+    private async Task TrySeedExperienceResonanceAsync(
+        BrainId brainId,
+        string experienceId,
+        ExperienceBundle bundle,
+        IResonanceField? explicitResonanceField,
+        CancellationToken ct)
+    {
+        try
+        {
+            var resonance = explicitResonanceField ?? ResonanceFieldIn(brainId);
+            if (bundle.Expertise is not null)
+            {
+                _ = await resonance.ImportExperienceExpertise(bundle.Expertise, experienceAnchor: $"experience:{experienceId}", ct: ct)
+                    .WaitAsync(ct).ConfigureAwait(true);
+            }
+
+            if (bundle.OwnerRules is { Length: > 0 })
+            {
+                var slug = NormalizeExperienceSlug(experienceId);
+                var ruleIndex = 0;
+                foreach (var rule in bundle.OwnerRules)
+                {
+                    if (string.IsNullOrWhiteSpace(rule.Subject) || string.IsNullOrWhiteSpace(rule.RuleText))
+                    {
+                        continue;
+                    }
+
+                    ruleIndex++;
+                    var knotId = $"zettel:exp-{slug}-rule-{ruleIndex}";
+                    _ = await resonance.Observe(
+                        new KnotObservation(
+                            PrimaryKnotId: knotId,
+                            Modality: DigitalBrain.Graph.KnotModality.StablePattern,
+                            ContentCasSha256: null,
+                            EnvironmentAnchor: $"experience:{experienceId}",
+                            TiedKnotIds: [],
+                            OutcomeScore: 1.15f,
+                            Summary: $"{rule.Subject.Trim()}: {rule.RuleText.Trim()}"),
+                        ct).WaitAsync(ct).ConfigureAwait(true);
+                }
+            }
+
+            if (bundle.Scripts is { Length: > 0 })
+            {
+                _ = await resonance.SyncMountedSkills(ct).WaitAsync(ct).ConfigureAwait(true);
+            }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogSwallowed(error, "Resonance field neuron is optional in minimal test hosts during Experience install.");
+        }
+    }
+
+    private async Task TryInhibitExperienceResonanceAsync(
+        BrainId brainId,
+        string experienceId,
+        IReadOnlyCollection<string> scriptIds,
+        IResonanceField? explicitResonanceField,
+        CancellationToken ct)
+    {
+        try
+        {
+            var resonance = explicitResonanceField ?? ResonanceFieldIn(brainId);
+            var slug = NormalizeExperienceSlug(experienceId);
+            var candidateKnots = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 1; i <= 8; i++)
+            {
+                candidateKnots.Add($"zettel:exp-{slug}-rule-{i}");
+            }
+
+            foreach (var scriptId in scriptIds)
+            {
+                if (!string.IsNullOrWhiteSpace(scriptId))
+                {
+                    candidateKnots.Add($"skill:{scriptId.Trim()}");
+                }
+            }
+
+            if (candidateKnots.Count > 0)
+            {
+                _ = await resonance.Inhibit(
+                    new KnotInhibition(
+                        TriggerKnotId: $"experience:uninstall:{slug}",
+                        RetiredKnotIds: [.. candidateKnots],
+                        Weight: -1.0f,
+                        Reason: $"Experience '{experienceId}' uninstalled."),
+                    ct).WaitAsync(ct).ConfigureAwait(true);
+            }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogSwallowed(error, "Resonance field neuron is optional in minimal test hosts during Experience uninstall.");
+        }
     }
 
     private static string MatchFeatureForScript(ExperienceFeatureFile[]? features, string scriptId)

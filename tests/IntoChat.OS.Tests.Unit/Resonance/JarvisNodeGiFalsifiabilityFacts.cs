@@ -763,13 +763,15 @@ public sealed class JarvisNodeGiFalsifiabilityFacts
             var sleep1 = await writerCoordinator.RunSleepConsolidationAsync(brain, ct: Ct);
             Assert.NotNull(sleep1.CommitCid);
             Assert.True(File.Exists(usbHome.BrainGraphBCsrPath(brain.Value)));
+            var committedNodeCount = writerArena.NodeCount;
+            Assert.True(committedNodeCount >= targetNodes + 1);
 
             // Mutate graph after Commit 1, then verify Consciousness Merkle Rollback ("Git for consciousness") restores exact state!
             writerArena.EnsureNode("n:transient_hallucination");
-            Assert.Equal(targetNodes + 2, writerArena.NodeCount); // 50,000 + 1 rule + 1 transient
+            Assert.Equal(committedNodeCount + 1, writerArena.NodeCount);
             var rolledBack = await writerCoordinator.RollbackConsciousnessCommitAsync(brain, sleep1.CommitCid!, Ct);
             Assert.True(rolledBack);
-            Assert.Equal(targetNodes + 1, writerArena.NodeCount);
+            Assert.Equal(committedNodeCount, writerArena.NodeCount);
 
             // Cold process restart simulation: measure warm hydration of 50,000 nodes + 250,000+ synapses off disk!
             GC.Collect();
@@ -785,7 +787,7 @@ public sealed class JarvisNodeGiFalsifiabilityFacts
             var memDeltaMb = Math.Max(0, GC.GetTotalMemory(forceFullCollection: false) - memBefore) / (1024.0 * 1024.0);
             var hydratedArena = coldBootCoordinator.ArenaFor(brain);
 
-            Assert.Equal(targetNodes + 1, hydratedArena.NodeCount);
+            Assert.Equal(committedNodeCount, hydratedArena.NodeCount);
             Assert.True(hydratedArena.TotalEdgeCount >= 250_000, $"Expected >=250,000 hydrated synapses, got {hydratedArena.TotalEdgeCount}");
             Assert.True(sw.Elapsed.TotalMilliseconds < 500.0, $"Expected 50k-node / 250k-synapse warm hydration < 500 ms, took {sw.Elapsed.TotalMilliseconds:F1} ms");
             Assert.True(memDeltaMb < 250.0, $"Expected working set delta < 250 MB, got {memDeltaMb:F1} MB");

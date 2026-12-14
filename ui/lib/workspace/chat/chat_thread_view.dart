@@ -1375,13 +1375,28 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                       onDraft: _appendTranscribedDraft,
                     ),
                     const SizedBox(width: 4),
-                    _ComposerSubmitButton(
-                      key: const ValueKey('chat-composer-send-btn'),
-                      busy: busy,
-                      enabled: _canSend,
-                      onSend: _submit,
-                      onStop: () => unawaited(ctrl.stopRun()),
-                    ),
+                    if (widget.session != null)
+                      ListenableBuilder(
+                        listenable: widget.session!.preferences,
+                        builder: (context, _) => _ComposerSubmitButton(
+                          key: const ValueKey('chat-composer-send-btn'),
+                          busy: busy,
+                          enabled: _canSend,
+                          submitLabel:
+                              widget.session!.preferences.value.composerSubmitLabel,
+                          onSend: _submit,
+                          onStop: () => unawaited(ctrl.stopRun()),
+                        ),
+                      )
+                    else
+                      _ComposerSubmitButton(
+                        key: const ValueKey('chat-composer-send-btn'),
+                        busy: busy,
+                        enabled: _canSend,
+                        submitLabel: null,
+                        onSend: _submit,
+                        onStop: () => unawaited(ctrl.stopRun()),
+                      ),
                   ],
                 ),
               ],
@@ -1398,12 +1413,14 @@ class _ComposerSubmitButton extends StatelessWidget {
     super.key,
     required this.busy,
     required this.enabled,
+    required this.submitLabel,
     required this.onSend,
     required this.onStop,
   });
 
   final bool busy;
   final bool enabled;
+  final String? submitLabel;
   final VoidCallback onSend;
   final VoidCallback onStop;
 
@@ -1411,26 +1428,41 @@ class _ComposerSubmitButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final active = busy || enabled;
+    final customLabel = (!busy && submitLabel != null && submitLabel!.isNotEmpty)
+        ? submitLabel
+        : null;
     return Tooltip(
-      message: busy ? 'Stop reply' : 'Send message',
+      message: busy ? 'Stop reply' : (customLabel ?? 'Send message'),
       child: Opacity(
         opacity: active ? 1.0 : 0.45,
         child: InkWell(
           onTap: busy ? onStop : (enabled ? onSend : null),
           borderRadius: BorderRadius.circular(UiRadius.pill),
           child: Container(
-            width: 34,
+            width: customLabel != null ? null : 34,
             height: 34,
+            padding: customLabel != null
+                ? const EdgeInsets.symmetric(horizontal: 12)
+                : null,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: busy ? c.surfaceInk : c.accent,
               borderRadius: BorderRadius.circular(UiRadius.pill),
             ),
-            child: Icon(
-              busy ? LucideIcons.square : LucideIcons.arrowUp,
-              size: busy ? 13 : 16,
-              color: busy ? c.onInk : c.onAccent,
-            ),
+            child: customLabel != null
+                ? Text(
+                    customLabel,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: c.onAccent,
+                    ),
+                  )
+                : Icon(
+                    busy ? LucideIcons.square : LucideIcons.arrowUp,
+                    size: busy ? 13 : 16,
+                    color: busy ? c.onInk : c.onAccent,
+                  ),
           ),
         ),
       ),

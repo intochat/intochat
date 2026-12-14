@@ -93,6 +93,17 @@ A script is a small C# file that runs outside the brain as its client: it follow
 
 Ino is the agent that does work for you. It lives in Chat, the messenger for friends, DMs, rooms, squads and agents: the screen id `app.ino` (`ChatWorkspaceDefaults.AppName` is `ino`), which `ScreenTargetResolver` maps to `IScreenTargetResolver.AgentAppKind` when the installed app's manifest declares an agent (`AppManifest.Agent`). The workspace is `ChatWorkspaceNeuron` at `chat.workspace/default` (`IChatWorkspace`), and `ChatAssistantDefinition` holds its persona, the contracts it may act on and the contexts it reads each turn.
 
-Each conversation is one aggregate neuron (`ConversationNeuron`, addressed through `IConversation` at `conversations/{id}` and listed by `IThreadDirectory`). It owns one append-only log of `ConversationEntry` records (`Said`, `Called`, `Returned`, `Summarized`) together with its seated agents and active run; `AgentTurnEngineNeuron` slices post-summary turns atomically (`IConversation.BeginTurnSlice`), runs `AgentTurnLoop` (`InoAgentRuntime` on `ChatClientAgent` + `TurnCompactionFactory` persisting `Summarized` checkpoints via `IConversation.AppendCompactionCheckpoint`), and `ChatWorkspaceNeuron` reads the thread from `ConversationView` without keeping a second copy of messages.
+Each conversation is one aggregate neuron (`ConversationNeuron`, addressed through `IConversation` at `conversations/{id}` and listed by `IThreadDirectory`). It owns one append-only log of `ConversationEntry` records (`Said`, `Called`, `Returned`, `Summarized`) together with its seated agents and active run; `AgentTurnEngineNeuron` slices post-summary turns atomically (`IConversation.BeginTurnSlice`), prepares executable expertise in `< 5 ms` via `IResonanceField.PrepareTurn` (`ResonanceFieldNeuron`), runs `AgentTurnLoop` (`InoAgentRuntime` on `ChatClientAgent` + `TurnCompactionFactory` persisting `Summarized` checkpoints via `IConversation.AppendCompactionCheckpoint`), and `ChatWorkspaceNeuron` reads the thread from `ConversationView` without keeping a second copy of messages.
 
-Ino acts through neurons in your brain, like any other app. It cannot approve a confirmation that is meant for a person. See [Ino and memory](ino-and-memory.md).
+Ino acts directly on neurons and UI screens in your brain (`IScreenDirectory`, `IInstalledApps`, `IApp`, `IWork`, `neurons_call`), like any other app. It cannot approve a confirmation that is meant for a person.
+
+## Two-Scale Digital Brain Physics (Matter, Photons & Resonance Field)
+
+IntoChat separates coarse stateful components from sub-millisecond associative expertise across two scales:
+
+- **Matter (`Neuron<TState>` & `Screen` UI neurons)**: Coarse Orleans grains (`10`–`500` per brain) owning durable state, capability security, and live C#-projected UI (`IScreen`, `IScreenDirectory`, `IApp`).
+- **Photons (`[Signal]` records)**: Massless, immutable event quanta emitted by neurons and carried across held streams (`Brain.On<TSignal>()`), weighted by salience in the resonance field.
+- **Universal Resonance Field (`IResonanceField` / `Graph B`)**: Contiguous `32`-byte `CsrKnotSlot` + `16`-byte `SynapticEdge` slab owned by `ResonanceFieldNeuron` (`ai.resonance/main`), holding `10^4`–`10^6` STE-100 Zettel-Knots (`zettel:*`), file/symbol pointers (`ref:*`, `file:*`), tool affinities (`tool:*`), and constitutional self-knowledge (`IntoChatSelfModelConstitution`).
+- **Standing-Wave Motor Circuits (`ISkill` & `RuleExpression`)**: Verified C# behavior scripts (`ISkill`, tested via Gherkin `.feature` BDD on `TestOS`) and `32`-foil-verified `< 1 ms` System-1 reflexes (`RuleExpression`), packageable and shareable across brains inside SHA-256-locked `ExperienceBundle`s (`ExportExperienceExpertise` / `ImportExperienceExpertise`).
+
+See [Ino and memory](ino-and-memory.md) and [Ino generalized knowledge](ino-generalized-knowledge.md).

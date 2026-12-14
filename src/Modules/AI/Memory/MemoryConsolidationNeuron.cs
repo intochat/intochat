@@ -68,33 +68,38 @@ internal sealed class MemoryConsolidationNeuron(
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(settled.SingleTool) && !string.IsNullOrWhiteSpace(settled.UserText))
+        // When ResonanceFieldNeuron (ai.resonance) is hosted, its own [On] TurnSettled handler folds single-tool precedents
+        // into Graph B and runs Sleep consolidation under single-writer Orleans grain ownership. Keep VennSystemOne + direct
+        // coordinator fallback only when ai.resonance is not hosted (e.g. standalone memory unit tests).
+        if (Context.ClassOf("ai.resonance") is null)
         {
-            try
+            if (!string.IsNullOrWhiteSpace(settled.SingleTool) && !string.IsNullOrWhiteSpace(settled.UserText))
             {
-                await Brain.Get<IVennSystemOne>(ToolPrecedentsKey)
-                    .LearnFromText(ToolPrecedentDomain, settled.UserText, settled.SingleTool.Trim());
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogWarning(error, "System-1 precedent for turn {RunId} could not be learned.", settled.RunId);
-            }
-        }
-
-        // Autonomous post-turn Resonance consolidation & background Sleep trigger when delta threshold reached
-        if (resonance is not null && !string.IsNullOrWhiteSpace(settled.UserText))
-        {
-            try
-            {
-                var arena = resonance.ArenaFor(Id.Brain);
-                if (arena.PendingDeltaEdgeCount >= 24)
+                try
                 {
-                    _ = await resonance.RunSleepConsolidationAsync(Id.Brain).ConfigureAwait(true);
+                    await Brain.Get<IVennSystemOne>(ToolPrecedentsKey)
+                        .LearnFromText(ToolPrecedentDomain, settled.UserText, settled.SingleTool.Trim());
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    _logger.LogWarning(error, "System-1 precedent for turn {RunId} could not be learned.", settled.RunId);
                 }
             }
-            catch (Exception error) when (error is not OperationCanceledException)
+
+            if (resonance is not null && !string.IsNullOrWhiteSpace(settled.UserText))
             {
-                _logger.LogDebug(error, "Background Resonance Sleep consolidation skipped for turn {RunId}.", settled.RunId);
+                try
+                {
+                    var arena = resonance.ArenaFor(Id.Brain);
+                    if (arena.PendingDeltaEdgeCount >= 24)
+                    {
+                        _ = await resonance.RunSleepConsolidationAsync(Id.Brain).ConfigureAwait(true);
+                    }
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    _logger.LogDebug(error, "Background Resonance Sleep consolidation skipped for turn {RunId}.", settled.RunId);
+                }
             }
         }
         _ = embedder;

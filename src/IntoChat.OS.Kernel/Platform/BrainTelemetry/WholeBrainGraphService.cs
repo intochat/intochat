@@ -279,7 +279,11 @@ public sealed class WholeBrainGraphService(
                 active: activation >= 0.22f);
         }
 
-        foreach (var (fromId, toId, weight, _) in delta.UpdatedSynapses.Take(96))
+        var prioritizedSynapses = delta.UpdatedSynapses
+            .OrderByDescending(s => (s.Weight < 0f ? 2 : 0) + (activeSet.ContainsKey(s.FromId) ? 1 : 0) + (activeSet.ContainsKey(s.ToId) ? 1 : 0))
+            .ThenByDescending(static s => MathF.Abs(s.Weight))
+            .Take(96);
+        foreach (var (fromId, toId, weight, _) in prioritizedSynapses)
         {
             if (MathF.Abs(weight) < 0.08f)
             {

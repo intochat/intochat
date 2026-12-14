@@ -5,6 +5,7 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Graph;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Strategies;
+using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
@@ -12,6 +13,8 @@ using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
+using IntoChat.OS.Modules.Flutter.Conversations;
+using DigitalBrain.State;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -32,6 +35,7 @@ namespace IntoChat.OS.Modules.AI.Resonance.Application;
 [Reacts(typeof(IInoWorkbench), typeof(DevBoxWorkspaceMutated))]
 [Reacts(typeof(IInoWorkbench), typeof(DevBoxGitChanged))]
 [Reacts(typeof(IWork), typeof(WorkEvent.CodeChanged))]
+[Reacts(typeof(IConversation), typeof(TurnSettled))]
 internal sealed class ResonanceFieldNeuron(
     BrainResonanceCoordinator coordinator,
     EdgeAuthority? edge = null,
@@ -249,6 +253,51 @@ internal sealed class ResonanceFieldNeuron(
         }
     }
 
+    [On]
+    public async Task On(TurnSettled settled)
+    {
+        ArgumentNullException.ThrowIfNull(settled);
+        if (string.IsNullOrWhiteSpace(settled.UserText))
+        {
+            return;
+        }
+
+        try
+        {
+            await coordinator.EnsureHydratedAsync(Id.Brain, CancellationToken.None).ConfigureAwait(true);
+
+            // Single-tool precedent reinforcement directly in Graph B (folding IVennSystemOne tool centroids into ResonanceArena)
+            if (!string.IsNullOrWhiteSpace(settled.SingleTool))
+            {
+                var toolName = settled.SingleTool.Trim();
+                var toolKnot = $"tool:{toolName}";
+                var intentTokens = ConceptTokenizer.ExtractStructuralTokens(settled.UserText)
+                    .Take(10)
+                    .Select(static t => $"knot:{t}")
+                    .ToArray();
+                var arena = coordinator.ArenaFor(Id.Brain);
+                var nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
+                _ = arena.EnsureKnot(toolKnot, KnotKind.Rule, hierarchyLevel: 1, timestampUnixMs: nowMs, modality: "tool_precedent", anchor: toolName);
+                foreach (var tok in intentTokens)
+                {
+                    arena.UpsertSynapse(tok, toolKnot, 0.86f, bidirectional: true);
+                }
+
+                var ctxRay = new ContextKnot($"ctx:settled:{settled.RunId}:{nowMs}", nowMs, "chat", $"conversations/{settled.ConversationId}");
+                _ = arena.BindContextRay(ctxRay, intentTokens.Append(toolKnot), rayWeight: 0.74f);
+            }
+
+            if (coordinator.ArenaFor(Id.Brain).PendingDeltaEdgeCount >= 24)
+            {
+                _ = await coordinator.RunSleepConsolidationAsync(Id.Brain, ct: CancellationToken.None).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Graph B reactive TurnSettled handling skipped for '{RunId}'.", settled.RunId);
+        }
+    }
+
     private static string SanitizeKnotToken(string raw)
     {
         var chars = raw.ToLowerInvariant()
@@ -285,6 +334,252 @@ internal sealed class ResonanceFieldNeuron(
             decision.ResonantTopologyBlock,
             decision.PreferredToolHints,
             decision.ElapsedMilliseconds);
+    }
+
+    [ReadOnlyCall]
+    public async Task<ExpertiseTurnPack> PrepareTurn(
+        string utterance,
+        string conversationKey = "conversations/main",
+        string modality = "chat",
+        string[]? extraCasSeeds = null,
+        CancellationToken ct = default)
+    {
+        RequireTrustedBrainCaller();
+        if (string.IsNullOrWhiteSpace(utterance))
+        {
+            return new ExpertiseTurnPack();
+        }
+
+        await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
+        var nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
+        var ctxRay = new ContextKnot($"ctx:prep:{nowMs}", nowMs, modality, conversationKey);
+        var seedTuples = extraCasSeeds is { Length: > 0 }
+            ? extraCasSeeds.Where(static s => !string.IsNullOrWhiteSpace(s)).Select(static s => (s.Trim(), 0.95f)).ToList()
+            : null;
+
+        float[][] localCompasses = [HybridMemoryEmbedder.LocalDeterministicEmbed(utterance)];
+        var decision = await coordinator.TryResolveSystemOneTurnAsync(Id.Brain, utterance, localCompasses, ctxRay, seedTuples, ct).ConfigureAwait(true);
+
+        var memoryEmbedder = services?.GetService<IMemoryEmbedder>();
+        if (!decision.HitFastPath
+            && memoryEmbedder is not null
+            && ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(decision, coordinator.ArenaFor(Id.Brain)))
+        {
+            var remoteCompasses = (await memoryEmbedder.EmbedParallelCompassesAsync(utterance, ct).ConfigureAwait(true))
+                .Select(static c => c.Vector)
+                .ToArray();
+            if (remoteCompasses.Length > 0)
+            {
+                decision = await coordinator.TryResolveSystemOneTurnAsync(Id.Brain, utterance, remoteCompasses, ctxRay, seedTuples, ct).ConfigureAwait(true);
+            }
+        }
+
+        if (decision.HitFastPath)
+        {
+            return new ExpertiseTurnPack(
+                HitSystemOne: true,
+                WinningRuleId: decision.WinningRuleId,
+                GroundedReplyText: decision.GroundedReplyText,
+                PlannedCalls: [.. decision.PlannedCalls.Select(static c => new ResonancePlannedTool(c.ToolOrContractName, c.ArgumentsJson))],
+                ExpertiseInstructionsBlock: null,
+                PreferredTools: decision.PreferredToolHints ?? [],
+                ElapsedMilliseconds: decision.ElapsedMilliseconds);
+        }
+
+        var sc = coordinator.GetReadinessScorecard(Id.Brain);
+        var meterLine = $"[GI Meter: Knots={sc.KnotCount} Edges={sc.EdgeCount} Rules={sc.PromotedRuleCount} Offload={sc.System1OffloadPercent:F1}% Gate={decision.ElapsedMilliseconds:F1}ms. Use woken topology directly.]";
+        var refPreviews = await ResonanceTurnPipeline.HydrateWokenRefPreviewsCoreAsync(
+            Id.Brain,
+            utterance,
+            decision.Wave,
+            services?.GetService<IBrainVectorStore>(),
+            ct).ConfigureAwait(true);
+
+        var combinedContext = string.IsNullOrWhiteSpace(decision.ResonantTopologyBlock)
+            ? meterLine
+            : meterLine + "\n" + decision.ResonantTopologyBlock;
+        if (!string.IsNullOrWhiteSpace(refPreviews))
+        {
+            combinedContext += "\n" + refPreviews;
+        }
+
+        var preferredTools = decision.PreferredToolHints
+            ?? ResonanceTurnPipeline.ExtractResonantToolHints(decision.ResonantTopologyBlock)
+            ?? [];
+
+        return new ExpertiseTurnPack(
+            HitSystemOne: false,
+            WinningRuleId: decision.WinningRuleId,
+            GroundedReplyText: null,
+            PlannedCalls: [],
+            ExpertiseInstructionsBlock: combinedContext,
+            PreferredTools: preferredTools,
+            ElapsedMilliseconds: decision.ElapsedMilliseconds);
+    }
+
+    public async Task RecordEpisode(
+        string runId,
+        string utterance,
+        string replyText,
+        ResonanceEpisodeToolCall[] toolCalls,
+        string modality = "chat",
+        string conversationKey = "conversations/main",
+        CancellationToken ct = default)
+    {
+        RequireTrustedBrainCaller();
+        if (string.IsNullOrWhiteSpace(utterance))
+        {
+            return;
+        }
+
+        var memoryEmbedder = services?.GetService<IMemoryEmbedder>();
+        var epVec = memoryEmbedder is not null
+            ? await memoryEmbedder.EmbedAsync(utterance, ct).ConfigureAwait(true)
+            : HybridMemoryEmbedder.LocalDeterministicEmbed(utterance);
+
+        var traces = (toolCalls ?? [])
+            .Select(static t => (t.ToolName, t.ArgumentsJson, t.ResultJson))
+            .ToArray();
+
+        await coordinator.RecordSystemTwoEpisodeAsync(
+            Id.Brain,
+            runId,
+            utterance,
+            replyText,
+            traces,
+            epVec,
+            modality,
+            conversationKey,
+            ct).ConfigureAwait(true);
+    }
+
+    public async Task<GiProjectXRayOutcome> StartProjectXRay(
+        string rootPath,
+        string? projectGoal = null,
+        int maxFiles = 512,
+        bool queueTeacherDistillation = true,
+        CancellationToken ct = default)
+    {
+        RequireTrustedBrainCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
+
+        var hasWork = Context.ClassOf("ai.work") is not null;
+        var workId = $"xray-{Guid.NewGuid():N}";
+        IWork? workProxy = null;
+        if (hasWork)
+        {
+            workProxy = Brain.Get<IWork>(IWork.DefaultKey);
+            var folderName = Path.GetFileName(rootPath.TrimEnd('\\', '/'));
+            var snap = await workProxy.Begin(
+                "ai.resonance",
+                $"xray:{rootPath.GetHashCode():x8}:{_clock.GetUtcNow().ToUnixTimeSeconds()}",
+                $"Project X-Ray: {folderName}",
+                Math.Clamp(maxFiles, 16, 1024),
+                "system/resonance",
+                ct).ConfigureAwait(true);
+            workId = snap.WorkId;
+        }
+
+        var outcome = await ProjectXRayPipeline.ExecuteSkeletonPassAsync(
+            coordinator,
+            Id.Brain,
+            rootPath,
+            projectGoal,
+            workId,
+            services?.GetService<IBrainVectorStore>(),
+            services?.GetService<IBrainGraphStore>(),
+            _clock,
+            ct).ConfigureAwait(true);
+
+        if (queueTeacherDistillation)
+        {
+            var teacher = await ResolveTeacherClientAsync(ct).ConfigureAwait(true);
+            var home = services?.GetService<SovereignHome>();
+            ProjectXRayPipeline.LaunchBackgroundDeepDistillation(
+                coordinator,
+                Id.Brain,
+                rootPath,
+                projectGoal,
+                maxFiles,
+                teacher,
+                home,
+                workProxy,
+                hasWork ? workId : null,
+                _logger);
+            return outcome with { BackgroundDistillationQueued = true };
+        }
+
+        if (workProxy is not null)
+        {
+            await workProxy.Complete(workId, ct).ConfigureAwait(true);
+        }
+
+        return outcome;
+    }
+
+    [ReadOnlyCall]
+    public async Task<GiExportedExpertisePack> ExportExperienceExpertise(
+        string? domainPrefix = null,
+        float minQualityScore = 1.0f,
+        CancellationToken ct = default)
+    {
+        RequireTrustedBrainCaller();
+        await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
+        return ProjectXRayPipeline.ExportSanitizedExpertise(coordinator, Id.Brain, domainPrefix, minQualityScore, _clock);
+    }
+
+    public async Task<int> ImportExperienceExpertise(
+        GiExportedExpertisePack pack,
+        string? experienceAnchor = null,
+        CancellationToken ct = default)
+    {
+        RequireTrustedBrainCaller();
+        ArgumentNullException.ThrowIfNull(pack);
+        await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
+
+        var imported = 0;
+        var anchorOverride = string.IsNullOrWhiteSpace(experienceAnchor) ? null : experienceAnchor.Trim();
+
+        foreach (var z in pack.Zettels ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(z.KnotId) || string.IsNullOrWhiteSpace(z.Summary))
+            {
+                continue;
+            }
+
+            _ = await coordinator.ObserveKnotAsync(
+                Id.Brain,
+                new KnotObservation(
+                    PrimaryKnotId: z.KnotId,
+                    Modality: z.Modality,
+                    ContentCasSha256: null,
+                    EnvironmentAnchor: anchorOverride ?? z.EnvironmentAnchor,
+                    TiedKnotIds: z.TiedKnotIds ?? [],
+                    OutcomeScore: Math.Clamp(z.QualityScore, 0.8f, 1.3f),
+                    Summary: z.Summary),
+                ct).ConfigureAwait(true);
+            imported++;
+        }
+
+        if (pack.Rules is { Length: > 0 })
+        {
+            var portableRules = pack.Rules
+                .Select(static r => new PortableRuleDescriptor(
+                    new RuleExpression(
+                        r.RuleId,
+                        r.CSharpExpressionSource,
+                        Seed: r.SupportCount,
+                        ContextBindings: (r.ContextBindings ?? []).ToDictionary(static b => b.Key, static b => b.Value, StringComparer.Ordinal),
+                        Score: r.SupportCount,
+                        HierarchyLevel: r.HierarchyLevel,
+                        VerificationScore: r.VerificationScore),
+                    r.KnotAnchors ?? []))
+                .ToArray();
+            var bundle = new PromotedSkillMeshBundle(pack.SourceTag, pack.ExportedAtUnixMs, portableRules);
+            imported += await coordinator.ImportPromotedSkillBundleAsync(Id.Brain, bundle, ct).ConfigureAwait(true);
+        }
+
+        return imported;
     }
 
     public async Task<GiSourceIngestionOutcome> IngestSource(

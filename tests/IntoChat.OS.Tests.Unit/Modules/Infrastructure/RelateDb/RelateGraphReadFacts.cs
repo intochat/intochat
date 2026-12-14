@@ -87,9 +87,9 @@ public sealed class RelateGraphReadFacts
         // Specialists on the universal baseline must NOT gain RelateDB privileges.
         Assert.DoesNotContain(typeof(IRelateGraphRead).FullName!, AppAgentContractPolicy.UniversalBaselineContracts);
 
-        // PersonaTemplate documents all three memory layers.
-        Assert.Contains("ai_memory_search", ino.Instructions, StringComparison.Ordinal);
-        Assert.Contains("ai_personal_memory_search", ino.Instructions, StringComparison.Ordinal);
+        // PersonaTemplate documents unified autobiographical archive, executable expertise field, and RelateDB layers.
+        Assert.Contains("ai_brain_memory_search_memory", ino.Instructions, StringComparison.Ordinal);
+        Assert.Contains("ai_resonance_start_project_x_ray", ino.Instructions, StringComparison.Ordinal);
         Assert.Contains("relate_graph_read_query_read", ino.Instructions, StringComparison.Ordinal);
         Assert.Contains("relate_graph_read_snapshot", ino.Instructions, StringComparison.Ordinal);
     }

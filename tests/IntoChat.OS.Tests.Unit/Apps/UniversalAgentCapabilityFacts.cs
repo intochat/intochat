@@ -39,6 +39,9 @@ public sealed class UniversalAgentCapabilityFacts
         Assert.Equal(
             [
                 typeof(IUserSettings).FullName!,
+                typeof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory).FullName!,
+                typeof(IInstalledApps).FullName!,
+                typeof(IApp).FullName!,
                 typeof(IntoChat.OS.Modules.Devices.IRemotePcResource).FullName!,
                 typeof(IntoChat.OS.Modules.RelateDb.IRelateGraphRead).FullName!,
                 typeof(IntoChat.OS.Modules.Apps.DevBox.IInoWorkbench).FullName!,

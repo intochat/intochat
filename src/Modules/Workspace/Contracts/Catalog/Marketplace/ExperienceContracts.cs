@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain.Access;
 using DigitalBrain.Contracts;
+using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -60,13 +61,14 @@ public sealed record ExperienceSharePayload(
     [property: Id(8)] string[] RequiredContracts,
     [property: Id(9)] string Sha256);
 
-/// <summary>Complete SHA-256-locked Experience bundle including behavior scripts, screen keys, BDD features, and owner rules.</summary>
+/// <summary>Complete SHA-256-locked Experience bundle including behavior scripts, screen keys, BDD features, owner rules, and optional portable Graph B expertise.</summary>
 [GenerateSerializer, Alias("apps.experience-bundle")]
 public sealed record ExperienceBundle(
     [property: Id(0)] ExperienceManifest Manifest,
     [property: Id(1)] ExperienceBehaviorScript[] Scripts,
     [property: Id(2)] ExperienceFeatureFile[] FeatureFiles,
-    [property: Id(3)] ExperienceOwnerRule[] OwnerRules)
+    [property: Id(3)] ExperienceOwnerRule[] OwnerRules,
+    [property: Id(4), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GiExportedExpertisePack? Expertise = null)
 {
     [JsonIgnore]
     public string[] ScreenAppKeys => Manifest.ScreenAppKeys;
@@ -95,7 +97,8 @@ public sealed record ExperienceBundle(
         string[]? screenAppKeys,
         ExperienceFeatureFile[]? featureFiles,
         string[]? requiredContracts,
-        ExperienceOwnerRule[]? ownerRules)
+        ExperienceOwnerRule[]? ownerRules,
+        GiExportedExpertisePack? expertise = null)
     {
         var sb = new StringBuilder(512);
         sb.Append("exp-v1|")
@@ -134,6 +137,24 @@ public sealed record ExperienceBundle(
             sb.Append("|rule:").Append(rule.Subject).Append(':').Append(rule.RuleText).Append(':').Append(rule.Importance);
         }
 
+        if (expertise is not null)
+        {
+            sb.Append("|expertise:").Append(expertise.SourceTag);
+            foreach (var zettel in (expertise.Zettels ?? []).OrderBy(static z => z.KnotId, StringComparer.Ordinal))
+            {
+                sb.Append("|z:").Append(zettel.KnotId).Append(':').Append(zettel.Summary).Append(':').Append(zettel.QualityScore);
+                foreach (var tied in (zettel.TiedKnotIds ?? []).OrderBy(static t => t, StringComparer.Ordinal))
+                {
+                    sb.Append(':').Append(tied);
+                }
+            }
+
+            foreach (var r in (expertise.Rules ?? []).OrderBy(static r => r.RuleId, StringComparer.Ordinal))
+            {
+                sb.Append("|r:").Append(r.RuleId).Append(':').Append(r.CSharpExpressionSource);
+            }
+        }
+
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
     }
 
@@ -149,7 +170,8 @@ public sealed record ExperienceBundle(
         ScreenAppKeys,
         FeatureFiles,
         RequiredContracts,
-        OwnerRules);
+        OwnerRules,
+        Expertise);
 
     public ExperienceBundle WithComputedDigest()
     {
@@ -174,7 +196,8 @@ public sealed record ExperienceBundle(
             screens,
             features,
             contracts,
-            rules);
+            rules,
+            Expertise);
 
         var nextManifest = Manifest with
         {
@@ -186,7 +209,60 @@ public sealed record ExperienceBundle(
             OwnerRuleCount = rules.Length,
         };
 
-        return new ExperienceBundle(nextManifest, scripts, features, rules);
+        return new ExperienceBundle(nextManifest, scripts, features, rules, Expertise);
+    }
+
+    /// <summary>Creates a signed, SHA-256-locked <see cref="ExperienceBundle"/> from an exported <see cref="GiExportedExpertisePack"/>.</summary>
+    public static ExperienceBundle FromExportedExpertise(
+        GiExportedExpertisePack pack,
+        string publisher,
+        string slug = "senior-expertise",
+        string version = "1.0.0",
+        string? title = null,
+        string? summary = null,
+        string icon = "sparkles",
+        string category = "Engineering",
+        ExperienceBehaviorScript[]? scripts = null,
+        ExperienceFeatureFile[]? featureFiles = null,
+        ExperienceOwnerRule[]? ownerRules = null,
+        string[]? screenAppKeys = null,
+        string[]? requiredContracts = null)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentException.ThrowIfNullOrWhiteSpace(publisher);
+        var cleanSlug = string.IsNullOrWhiteSpace(slug) ? "senior-expertise" : slug.Trim();
+        if (cleanSlug.Contains('/', StringComparison.Ordinal))
+        {
+            cleanSlug = cleanSlug[(cleanSlug.LastIndexOf('/') + 1)..];
+        }
+
+        var normalizedId = NormalizeId(publisher, cleanSlug);
+        var resolvedTitle = string.IsNullOrWhiteSpace(title) ? $"Senior Expertise ({cleanSlug})" : title.Trim();
+        var resolvedSummary = string.IsNullOrWhiteSpace(summary)
+            ? $"Portable Knot-GI expertise pack ({pack.Zettels.Length} Zettel-Knots, {pack.Rules.Length} verified rules)."
+            : summary.Trim();
+
+        var draftManifest = new ExperienceManifest(
+            ExperienceId: normalizedId,
+            Publisher: publisher.Trim().ToLowerInvariant(),
+            Version: string.IsNullOrWhiteSpace(version) ? "1.0.0" : version.Trim(),
+            Title: resolvedTitle,
+            Summary: resolvedSummary,
+            Icon: icon,
+            Category: category,
+            ScreenAppKeys: screenAppKeys ?? [],
+            RequiredContracts: requiredContracts ?? [],
+            Sha256: string.Empty,
+            ScriptCount: (scripts ?? []).Length,
+            FeatureCount: (featureFiles ?? []).Length,
+            OwnerRuleCount: (ownerRules ?? []).Length);
+
+        return new ExperienceBundle(
+            draftManifest,
+            scripts ?? [],
+            featureFiles ?? [],
+            ownerRules ?? [],
+            pack with { SourceTag = normalizedId }).WithComputedDigest();
     }
 
     public ExperienceSharePayload ToSharePayload() => new(
@@ -321,4 +397,8 @@ public interface IExperienceStore
 [JsonSerializable(typeof(ExperiencesChanged))]
 [JsonSerializable(typeof(PublicProfileMetadata))]
 [JsonSerializable(typeof(PublicProfileMetadata[]))]
+[JsonSerializable(typeof(GiExportedZettel))]
+[JsonSerializable(typeof(GiExportedRuleBinding))]
+[JsonSerializable(typeof(GiExportedRule))]
+[JsonSerializable(typeof(GiExportedExpertisePack))]
 public sealed partial class MarketplaceContractsJson : JsonSerializerContext;

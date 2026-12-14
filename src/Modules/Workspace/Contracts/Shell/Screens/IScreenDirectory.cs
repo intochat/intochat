@@ -8,10 +8,11 @@ namespace IntoChat.OS.Modules.Flutter.Screens;
 /// Unified screen gateway for listing, reading and acting on UI across built-in apps and runtime units. It answers no confirmation:
 /// a person answers one on POST /brains/{id}/confirmations/{planId}.
 /// </summary>
-[NeuronAlias("ui.screens"), DefaultNeuronType("ui.screens")]
+[NeuronAlias("ui.screens"), DefaultNeuronType("ui.screens"), DefaultNeuronKey(DefaultKey)]
 public interface IScreenDirectory
 {
     const string TypeName = "ui.screens";
+    const string DefaultKey = "main";
 
     static string Key(string brainId) => $"{brainId}/main";
 

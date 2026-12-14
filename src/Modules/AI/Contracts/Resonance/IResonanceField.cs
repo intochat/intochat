@@ -121,6 +121,122 @@ public interface IResonanceField
 
     [Description("Attach non-destructive -1.0f inhibitory edges from a trigger Knot to retired, deleted, or failed Knots.")]
     Task<int> Inhibit(KnotInhibition inhibition, CancellationToken ct = default);
+
+    [ReadOnlyCall, Description("Single-hop pre-turn Expertise evaluation: runs Graph B wave propagation, checks Tier-0 System-1 reflexes, pre-hydrates woken [Ref Previews], and returns PreferredTools.")]
+    Task<ExpertiseTurnPack> PrepareTurn(
+        string utterance,
+        string conversationKey = "conversations/main",
+        string modality = "chat",
+        string[]? extraCasSeeds = null,
+        CancellationToken ct = default);
+
+    [Description("Record a settled System-2 turn trace (utterance, reply, and tool calls) into Graph B through the single-writer ResonanceFieldNeuron grain.")]
+    Task RecordEpisode(
+        string runId,
+        string utterance,
+        string replyText,
+        ResonanceEpisodeToolCall[] toolCalls,
+        string modality = "chat",
+        string conversationKey = "conversations/main",
+        CancellationToken ct = default);
+
+    [Description("Fast <5s zero-token architectural skeleton X-Ray of any software project (manifests, docs, contracts, recent git commits) plus non-blocking IWork background Teacher Zettel distillation.")]
+    Task<GiProjectXRayOutcome> StartProjectXRay(
+        string rootPath,
+        string? projectGoal = null,
+        int maxFiles = 512,
+        bool queueTeacherDistillation = true,
+        CancellationToken ct = default);
+
+    [ReadOnlyCall, Description("Export generalized STE-100 Zettel-Knots and counterfactual-verified RuleExpressions from this brain (stripped of private transcripts and local paths) for packaging into a portable ExperienceBundle.")]
+    Task<GiExportedExpertisePack> ExportExperienceExpertise(
+        string? domainPrefix = null,
+        float minQualityScore = 1.0f,
+        CancellationToken ct = default);
+
+    [Description("Import an exported GiExportedExpertisePack (Zettel-Knots and counterfactual-verified RuleExpressions) into this brain's Resonance Field.")]
+    Task<int> ImportExperienceExpertise(
+        GiExportedExpertisePack pack,
+        string? experienceAnchor = null,
+        CancellationToken ct = default);
+}
+
+[GenerateSerializer, Alias("gi.field.turn-pack")]
+public sealed record ExpertiseTurnPack(
+    [property: Id(0)] bool HitSystemOne,
+    [property: Id(1)] string? WinningRuleId,
+    [property: Id(2)] string? GroundedReplyText,
+    [property: Id(3)] ResonancePlannedTool[] PlannedCalls,
+    [property: Id(4)] string? ExpertiseInstructionsBlock,
+    [property: Id(5)] string[] PreferredTools,
+    [property: Id(6)] double ElapsedMilliseconds)
+{
+    public ExpertiseTurnPack() : this(false, null, null, [], null, [], 0) { }
+}
+
+[GenerateSerializer, Alias("gi.field.episode-tool-call")]
+public sealed record ResonanceEpisodeToolCall(
+    [property: Id(0)] string ToolName,
+    [property: Id(1)] string ArgumentsJson,
+    [property: Id(2)] string ResultJson)
+{
+    public ResonanceEpisodeToolCall() : this("", "{}", "{}") { }
+}
+
+[GenerateSerializer, Alias("gi.field.project-xray-outcome")]
+public sealed record GiProjectXRayOutcome(
+    [property: Id(0)] string WorkId,
+    [property: Id(1)] string ProjectKnotId,
+    [property: Id(2)] string[] DetectedStacks,
+    [property: Id(3)] string[] TopModules,
+    [property: Id(4)] int SkeletonFilesIndexed,
+    [property: Id(5)] bool BackgroundDistillationQueued,
+    [property: Id(6)] string SkeletonSummary)
+{
+    public GiProjectXRayOutcome() : this("", "", [], [], 0, false, "") { }
+}
+
+[GenerateSerializer, Alias("gi.field.exported-zettel")]
+public sealed record GiExportedZettel(
+    [property: Id(0)] string KnotId,
+    [property: Id(1)] string Summary,
+    [property: Id(2)] KnotModality Modality,
+    [property: Id(3)] string EnvironmentAnchor,
+    [property: Id(4)] string[] TiedKnotIds,
+    [property: Id(5)] float QualityScore = 1.0f)
+{
+    public GiExportedZettel() : this("", "", KnotModality.StablePattern, "experience", [], 1.0f) { }
+}
+
+[GenerateSerializer, Alias("gi.field.rule-binding")]
+public sealed record GiExportedRuleBinding(
+    [property: Id(0)] string Key,
+    [property: Id(1)] string Value)
+{
+    public GiExportedRuleBinding() : this("", "") { }
+}
+
+[GenerateSerializer, Alias("gi.field.exported-rule")]
+public sealed record GiExportedRule(
+    [property: Id(0)] string RuleId,
+    [property: Id(1)] string CSharpExpressionSource,
+    [property: Id(2)] int SupportCount,
+    [property: Id(3)] GiExportedRuleBinding[] ContextBindings,
+    [property: Id(4)] float VerificationScore,
+    [property: Id(5)] int HierarchyLevel,
+    [property: Id(6)] string[] KnotAnchors)
+{
+    public GiExportedRule() : this("", "", 0, [], 1.0f, 1, []) { }
+}
+
+[GenerateSerializer, Alias("gi.field.exported-expertise-pack")]
+public sealed record GiExportedExpertisePack(
+    [property: Id(0)] string SourceTag,
+    [property: Id(1)] long ExportedAtUnixMs,
+    [property: Id(2)] GiExportedZettel[] Zettels,
+    [property: Id(3)] GiExportedRule[] Rules)
+{
+    public GiExportedExpertisePack() : this("", 0, [], []) { }
 }
 
 [GenerateSerializer, Alias("gi.field.skill-synthesis-outcome")]

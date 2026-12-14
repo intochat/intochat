@@ -66,6 +66,23 @@ internal sealed class BrainMindAggregate(
             }
 
             await repository.HydrateAggregateAsync(brain, this, ct).ConfigureAwait(false);
+            var nowMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
+            var seededZettels = new List<(ZettelKnotRecord Zettel, float[] Vec)>();
+            if (IntoChatSelfModelConstitution.SeedInMemoryIfMissing(
+                    Arena,
+                    nowMs,
+                    (zettel, vec) =>
+                    {
+                        _zettelsById.TryAdd(zettel.KnotId, zettel);
+                        seededZettels.Add((zettel, vec));
+                    }) > 0)
+            {
+                foreach (var (zettel, vec) in seededZettels)
+                {
+                    await repository.PersistZettelObservationAsync(brain, Arena, zettel, zettel.Summary, vec, nowMs, ct).ConfigureAwait(false);
+                }
+            }
+
             Volatile.Write(ref _hydrated, 1);
         }
         finally
@@ -455,8 +472,14 @@ internal sealed class BrainMindAggregate(
             }
 
             var groups = CounterfactualSkillInducer.GroupIntoCandidateClusters(episodes, minClusterEpisodes);
+            var evaluatedCandidates = 0;
             foreach (var cluster in groups)
             {
+                if (evaluatedCandidates >= 6)
+                {
+                    break;
+                }
+
                 var clusterSig = CounterfactualSkillInducer.ComputeClusterSignature(cluster);
                 if (_promotedClusterSignatures.ContainsKey(clusterSig))
                 {
@@ -482,13 +505,16 @@ internal sealed class BrainMindAggregate(
 
                 if (candidate is null)
                 {
+                    _promotedClusterSignatures[clusterSig] = string.Empty;
                     continue;
                 }
 
+                evaluatedCandidates++;
                 var verification = await CounterfactualSkillInducer.VerifyCandidateCounterfactuallyAsync(
                     ruleEvaluator, candidate, foils, cluster, requirePositiveMatches: true, ct, Arena).ConfigureAwait(false);
                 if (!verification.Passed)
                 {
+                    _promotedClusterSignatures[clusterSig] = string.Empty;
                     Interlocked.Increment(ref _rejectedPoisonedRules);
                     rejectedRules++;
                     continue;
@@ -904,7 +930,12 @@ internal sealed class BrainMindAggregate(
         }
 
         _lastVizUnixMs = nowMs;
-        var edges = Arena.SnapshotEdges(maxEdges: 256);
+        var rawEdges = Arena.SnapshotEdges(maxEdges: 1024);
+        var activeIds = wave.ActiveKnots.Select(static k => k.KnotId).ToHashSet(StringComparer.Ordinal);
+        var edges = rawEdges
+            .OrderByDescending(e => (e.Weight < 0f ? 2 : 0) + (activeIds.Contains(e.FromId) ? 1 : 0) + (activeIds.Contains(e.ToId) ? 1 : 0))
+            .Take(256)
+            .ToArray();
         var ruleCount = Arena.Rules.Count;
         var s1 = Interlocked.Read(ref _system1FastPathHits);
         var s2 = Interlocked.Read(ref _system2Escalations);
