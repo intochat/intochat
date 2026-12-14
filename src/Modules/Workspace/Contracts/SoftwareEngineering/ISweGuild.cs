@@ -43,9 +43,10 @@ public sealed record SweWorkerLaneRequest(
     [property: Id(3)] string BaseBranch,
     [property: Id(4)] SweGuildSlicePlan Slice,
     [property: Id(5)] string ArchitectureContextBlock,
-    [property: Id(6)] int MaxReviewRounds = 3)
+    [property: Id(6)] int MaxReviewRounds = 3,
+    [property: Id(7)] string? ModelId = null)
 {
-    public SweWorkerLaneRequest() : this("", 1, "", "sovereign", new SweGuildSlicePlan(), "", 3) { }
+    public SweWorkerLaneRequest() : this("", 1, "", "sovereign", new SweGuildSlicePlan(), "", 3, null) { }
 }
 
 /// <summary>Verified delivery outcome returned by one parallel <see cref="ISweWorkerLane"/> grain.</summary>
@@ -77,9 +78,10 @@ public sealed record SweGuildMissionRequest(
     [property: Id(3)] int MaxParallelLanes = 20,
     [property: Id(4)] bool OpenGitHubPullRequest = true,
     [property: Id(5)] bool RunArchitectureTests = true,
-    [property: Id(6)] string? RepositoryPath = null)
+    [property: Id(6)] string? RepositoryPath = null,
+    [property: Id(7)] string? ModelId = null)
 {
-    public SweGuildMissionRequest() : this("", null, "sovereign", 20, true, true, null) { }
+    public SweGuildMissionRequest() : this("", null, "sovereign", 20, true, true, null, null) { }
 }
 
 /// <summary>Live and final telemetry snapshot of a parallel Software Engineering Guild mission.</summary>

@@ -43,10 +43,25 @@ internal sealed partial class SweGuildService
         return await action(rf).ConfigureAwait(false);
     }
 
-    private async Task<IModelRoleClient?> ResolveRoleClientAsync(BrainId brain, ModelRole role, CancellationToken ct)
+    private async Task<IModelRoleClient?> ResolveRoleClientAsync(BrainId brain, ModelRole role, string? explicitModelId, CancellationToken ct)
     {
         if (services.GetService<IModelRoleClients>() is { } roleClients)
         {
+            var explicitSelection = !string.IsNullOrWhiteSpace(explicitModelId)
+                ? new ModelSelection(explicitModelId.Trim())
+                : null;
+
+            if (explicitSelection is not null)
+            {
+                return await roleClients.ResolveAsync(brain, role, new ModelRoleClientRequest(ExplicitSelection: explicitSelection, RequiresTools: false), ct).ConfigureAwait(false);
+            }
+
+            var frontier = await roleClients.ResolveFrontierAsync(brain, role, requiresTools: false, ct).ConfigureAwait(false);
+            if (frontier is not null)
+            {
+                return frontier;
+            }
+
             return await roleClients.ResolveAsync(brain, role, new ModelRoleClientRequest(RequiresTools: false), ct).ConfigureAwait(false);
         }
 

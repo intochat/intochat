@@ -76,7 +76,7 @@ internal sealed partial class SweGuildService(
     {
         var repoRoot = ResolveRepositoryRoot(repositoryPath);
         var missionId = "m-" + Guid.NewGuid().ToString("N")[..8];
-        return await SynthesizeArchitectBlueprintAsync(brain, caller, missionId, goal.Trim(), targetArea, Math.Clamp(maxSlices, 1, 20), repoRoot, ct).ConfigureAwait(false);
+        return await SynthesizeArchitectBlueprintAsync(brain, caller, missionId, goal.Trim(), targetArea, Math.Clamp(maxSlices, 1, 20), repoRoot, explicitModelId: null, ct).ConfigureAwait(false);
     }
 
     public SweGuildMissionStatus StartBackgroundMission(
@@ -201,7 +201,7 @@ internal sealed partial class SweGuildService(
         PublishStatus(status);
 
         _ = await SyncArchitectureAtlasAsync(brain, caller, request.TargetArea, repoRoot, ct).ConfigureAwait(false);
-        var blueprint = await SynthesizeArchitectBlueprintAsync(brain, caller, missionId, request.Goal.Trim(), request.TargetArea, Math.Min(maxParallelLanes, 8), repoRoot, ct).ConfigureAwait(false);
+        var blueprint = await SynthesizeArchitectBlueprintAsync(brain, caller, missionId, request.Goal.Trim(), request.TargetArea, Math.Min(maxParallelLanes, 8), repoRoot, request.ModelId, ct).ConfigureAwait(false);
         var nonOverlappingSlices = SweGuildNeuron.EnforceDisjointWaveDependencies(blueprint.Slices);
         blueprint = blueprint with { Slices = nonOverlappingSlices };
 
@@ -281,7 +281,8 @@ internal sealed partial class SweGuildService(
                     BaseBranch: baseBranch,
                     Slice: slice,
                     ArchitectureContextBlock: archContextBlock,
-                    MaxReviewRounds: SweExperienceDefaults.MaxCodeReviewRounds);
+                    MaxReviewRounds: SweExperienceDefaults.MaxCodeReviewRounds,
+                    ModelId: request.ModelId);
 
                 laneTasks.Add(Task.Run(async () =>
                 {
@@ -611,7 +612,7 @@ internal sealed partial class SweGuildService(
                 designGuidance = BuildDesignerUiKitAuditBlock(request.RepositoryPath);
             }
 
-            using var roleClient = await ResolveRoleClientAsync(brain, ModelRole.Chat, ct).ConfigureAwait(false);
+            using var roleClient = await ResolveRoleClientAsync(brain, ModelRole.Chat, request.ModelId, ct).ConfigureAwait(false);
             if (roleClient is null)
             {
                 return FailOutcome(slice.SliceId, request.LaneNumber, wt.WorktreeId, wt.BranchName, sw, "No DeepSeek / Chat IModelRoleClient configured.");
@@ -793,6 +794,7 @@ internal sealed partial class SweGuildService(
         string? targetArea,
         int maxSlices,
         string repoRoot,
+        string? explicitModelId,
         CancellationToken ct)
     {
         var hotspots = SweGuildArchitectureAtlas.ScanComplexityHotspots(repoRoot, targetArea, maxResults: 20);
@@ -846,7 +848,7 @@ internal sealed partial class SweGuildService(
         }
 
         // Use Fast/Chat DeepSeek V4.1 Flash for fast <12s blueprint synthesis (AppHost maps Fast/Balanced/Reasoning to DeepSeek V4.1 Flash; Cloud default Think is Kimi which is slower).
-        using var roleClient = await ResolveRoleClientAsync(brain, ModelRole.Chat, ct).ConfigureAwait(false);
+        using var roleClient = await ResolveRoleClientAsync(brain, ModelRole.Chat, explicitModelId, ct).ConfigureAwait(false);
         if (roleClient is not null)
         {
             var prompt = $$"""
