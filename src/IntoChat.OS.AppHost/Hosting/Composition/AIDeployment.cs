@@ -163,8 +163,11 @@ public sealed class AIDeployment
             }
         }
 
-        // Bind Cloud roles whenever topology uses cloud, OR when running local-host with Cloud-only AI (.Device omitted).
-        if (hasCloud && (profile.UsesCloud || !hasDevice))
+        // Bind Cloud roles whenever topology uses cloud, when running local-host with Cloud-only AI (.Device omitted),
+        // or as fallback for roles not bound on Device (e.g. SovereignJarvis: local voice on Device + DeepSeek on Cloud).
+        var bindAllCloudRoles = profile.UsesCloud || !hasDevice;
+        var hasFallbackCloudRoles = !bindAllCloudRoles && hasCloud && _cloud!.RoleBindings.Bindings.Keys.Any(r => !ai.Roles.Device.ContainsKey(r));
+        if (hasCloud && (bindAllCloudRoles || hasFallbackCloudRoles))
         {
             if (_cloud!.AzureFoundryEnabled)
             {
@@ -181,7 +184,10 @@ public sealed class AIDeployment
 
             foreach (var (role, card) in _cloud!.RoleBindings.Bindings)
             {
-                ai.WithRole(role, card, Where.Cloud);
+                if (bindAllCloudRoles || !ai.Roles.Device.ContainsKey(role))
+                {
+                    ai.WithRole(role, card, Where.Cloud);
+                }
             }
         }
 

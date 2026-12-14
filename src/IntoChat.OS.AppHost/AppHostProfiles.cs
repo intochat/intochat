@@ -19,9 +19,10 @@ internal static class AppHostProfiles
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(profile);
-        if (profile.HasDevice && profile.HasCloud && string.IsNullOrWhiteSpace(builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]))
+        if (string.IsNullOrWhiteSpace(builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"]))
         {
-            builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey] = IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyLocalCloud;
+            // Keep zero-Docker NativeFigCraftEngine & ArtCraftStudioNeuron hosted in local runs while ArtCraft container backing stays Off.
+            builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"] = "true";
         }
 
         return OperatingSystemHosting.AddIntoChatOS(builder, name, hosting)

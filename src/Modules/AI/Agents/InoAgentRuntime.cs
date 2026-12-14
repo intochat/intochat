@@ -27,6 +27,8 @@ internal static class InoAgentRuntime
         ModelSelection? selection,
         InferenceOptions? settings,
         ResolvedModel initialResolved,
+        ModelDescriptor initialDescriptor,
+        TurnCompactionBudget initialCompactionBudget,
         ChatOptions initialOptions,
         IReadOnlyList<ChatMessage> historyMessages,
         IReadOnlyList<ChatMessage> knowledgeMessages,
@@ -64,6 +66,8 @@ internal static class InoAgentRuntime
 
         var seenCallIds = new HashSet<string>(StringComparer.Ordinal);
         var activeResolved = initialResolved;
+        var activeDescriptor = initialDescriptor;
+        var activeCompactionBudget = initialCompactionBudget;
         var failoverClient = new DeviceFailoverChatClient(
             primaryClient,
             async (reason, currentOptions, fallbackCt) =>
@@ -90,6 +94,13 @@ internal static class InoAgentRuntime
                     activeResolved,
                     activeTools,
                     openApps);
+                activeDescriptor = descriptor;
+                activeCompactionBudget = TurnCompactionFactory.CalculateBudget(
+                    activeResolved,
+                    activeDescriptor,
+                    rebuilt.Instructions,
+                    activeTools,
+                    knowledgeMessages);
                 CopyChatOptions(rebuilt, currentOptions);
                 await EmitAndAwaitAckAsync(new AgentTurnEvent.ModelSelected(activeResolved, descriptor), fallbackCt).ConfigureAwait(false);
                 var cloudClient = await catalog.CreateClient(effectivePlan.ScopeId, activeResolved, fallbackCt).ConfigureAwait(false);
@@ -100,6 +111,10 @@ internal static class InoAgentRuntime
             failoverClient,
             seenCallIds,
             additionalTools,
+            () => activeCompactionBudget,
+            summarizerClient,
+            onCompactionSummary,
+            logger,
             TryEmit,
             turn);
 
@@ -178,6 +193,12 @@ internal static class InoAgentRuntime
                     if (string.Equals(context.Function.Name, AgentTools.SearchName, StringComparison.Ordinal))
                     {
                         AgentToolSet.WidenFromNeuronsSearch(result, serialized, routableTools, activeTools, initialOptions, context.Options, logger);
+                        activeCompactionBudget = TurnCompactionFactory.CalculateBudget(
+                            activeResolved,
+                            activeDescriptor,
+                            context.Options?.Instructions ?? initialOptions.Instructions,
+                            activeTools,
+                            knowledgeMessages);
                     }
                     else if (operationProxies is not null
                         && ToolPolicy.TryExtractLaunchedAppId(context.Function.Name, call.Arguments) is { } launchedAppId)
@@ -194,10 +215,33 @@ internal static class InoAgentRuntime
                             initialOptions,
                             context.Options,
                             logger);
+                        activeCompactionBudget = TurnCompactionFactory.CalculateBudget(
+                            activeResolved,
+                            activeDescriptor,
+                            context.Options?.Instructions ?? initialOptions.Instructions,
+                            activeTools,
+                            knowledgeMessages);
+                    }
+                    else if (string.Equals(context.Function.Name, AgentToolSet.ToolsSearchName, StringComparison.Ordinal)
+                        || string.Equals(context.Function.Name, AgentToolSet.ActivateArtCraftStudioName, StringComparison.Ordinal))
+                    {
+                        activeCompactionBudget = TurnCompactionFactory.CalculateBudget(
+                            activeResolved,
+                            activeDescriptor,
+                            context.Options?.Instructions ?? initialOptions.Instructions,
+                            activeTools,
+                            knowledgeMessages);
                     }
 
+                    var compactedToolSerialized = TurnCompactionFactory.ClipToolPayloadIfNeeded(
+                        serialized,
+                        activeCompactionBudget.MaxToolResultChars);
+                    var modelToolReturn = ReferenceEquals(compactedToolSerialized, serialized)
+                        ? result
+                        : compactedToolSerialized;
+
                     await EmitAndAwaitAckAsync(
-                        new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, serialized),
+                        new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, compactedToolSerialized),
                         invocationCt).ConfigureAwait(false);
 
                     if (trackingClient.ModelCalls >= effectivePlan.MaxModelCalls)
@@ -206,7 +250,7 @@ internal static class InoAgentRuntime
                         context.Terminate = true;
                     }
 
-                    return result;
+                    return modelToolReturn;
                 };
             })
             .Build();
@@ -215,6 +259,7 @@ internal static class InoAgentRuntime
         {
             new TieredToolContextProvider(activeTools, runtimeInstructions: null, contextMessages: null),
             TurnCompactionFactory.CreateProvider(
+                budget: activeCompactionBudget,
                 summarizerClient: summarizerClient,
                 onSummaryPersisted: onCompactionSummary,
                 loggerFactory: loggerFactory),
@@ -362,6 +407,10 @@ internal static class InoAgentRuntime
         IChatClient inner,
         HashSet<string> seenCallIds,
         List<AITool> additionalTools,
+        Func<TurnCompactionBudget> budgetAccessor,
+        IChatClient? summarizerClient,
+        Func<string, CancellationToken, Task>? onCompactionSummary,
+        ILogger logger,
         Action<AgentTurnEvent> emit,
         Activity? turn) : DelegatingChatClient(inner)
     {
@@ -391,7 +440,8 @@ internal static class InoAgentRuntime
                 }
             }
 
-            var response = await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+            var effectiveMessages = await CompactIntraTurnIfNeededAsync(step, messages, cancellationToken).ConfigureAwait(false);
+            var response = await base.GetResponseAsync(effectiveMessages, options, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (response.Messages.Count == 0)
             {
@@ -428,8 +478,9 @@ internal static class InoAgentRuntime
                 }
             }
 
+            var effectiveMessages = await CompactIntraTurnIfNeededAsync(step, messages, cancellationToken).ConfigureAwait(false);
             var updates = new List<ChatResponseUpdate>();
-            await foreach (var update in base.GetStreamingResponseAsync(messages, options, cancellationToken).ConfigureAwait(false))
+            await foreach (var update in base.GetStreamingResponseAsync(effectiveMessages, options, cancellationToken).ConfigureAwait(false))
             {
                 updates.Add(update);
                 if (!string.IsNullOrEmpty(update.Text))
@@ -451,6 +502,31 @@ internal static class InoAgentRuntime
             {
                 yield return update;
             }
+        }
+
+        private async Task<IEnumerable<ChatMessage>> CompactIntraTurnIfNeededAsync(
+            int step,
+            IEnumerable<ChatMessage> messages,
+            CancellationToken ct)
+        {
+            if (step <= 0)
+            {
+                return messages;
+            }
+
+            var budget = budgetAccessor();
+            var list = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
+            return await TurnCompactionFactory.CompactMessagesAsync(
+                list,
+                summarizerClient: summarizerClient,
+                summarizeThresholdTokens: budget.SummarizeThresholdTokens,
+                summarizeMessageThreshold: budget.SummarizeMessageThreshold,
+                maxContextWindowTokens: budget.AvailableHistoryWindowTokens,
+                maxOutputTokens: budget.MaxOutputTokens,
+                preserveToolResultGroups: budget.PreserveToolResultGroups,
+                onSummaryPersisted: onCompactionSummary,
+                logger: logger,
+                ct: ct).ConfigureAwait(false);
         }
 
         private void RecordFirstTokenIfNeeded()

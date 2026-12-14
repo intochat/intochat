@@ -346,8 +346,8 @@ internal sealed class AgentTurnEngineNeuron(
                 : [new AiText(inputText)];
             var inputMessage = new AiMessage("user", inputContents) { Sender = inputSender };
 
-            EntryId? checkpointAnchor = postSummaryEntries.Length >= 8
-                ? postSummaryEntries[^Math.Min(4, postSummaryEntries.Length)].Id
+            EntryId? checkpointAnchor = postSummaryEntries.Length >= 4
+                ? postSummaryEntries[^Math.Min(2, postSummaryEntries.Length)].Id
                 : null;
             Func<string, CancellationToken, Task>? onCompactionSummary = checkpointAnchor is { } anchorId
                 ? (summaryText, persistCt) => conversation.AppendCompactionCheckpoint(handle, anchorId, summaryText, persistCt)
@@ -381,9 +381,8 @@ internal sealed class AgentTurnEngineNeuron(
                 }
                 else
                 {
-                    var compassVectors = memoryEmbedder is not null
-                        ? (await memoryEmbedder.EmbedParallelCompassesAsync(recallQuery, turnCt).ConfigureAwait(true)).Select(static c => c.Vector).ToArray()
-                        : [HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery)];
+                    // Zero-network local deterministic compass first so Tier-0 System-1 hits execute in < 15 ms with 0 remote API calls!
+                    float[][] compassVectors = [HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery)];
                     var nowUnixMs = (scopedServices?.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow().ToUnixTimeMilliseconds();
                     var ctxRay = new DigitalBrain.Graph.ContextNode(
                         $"ctx:{replyHandle.ReplyId}",
@@ -398,6 +397,23 @@ internal sealed class AgentTurnEngineNeuron(
                         ctxRay,
                         extraAttachmentSeeds,
                         turnCt).ConfigureAwait(true);
+
+                    if (!gateDecision.HitFastPath && memoryEmbedder is not null)
+                    {
+                        var remoteCompasses = (await memoryEmbedder.EmbedParallelCompassesAsync(recallQuery, turnCt).ConfigureAwait(true))
+                            .Select(static c => c.Vector)
+                            .ToArray();
+                        if (remoteCompasses.Length > 0)
+                        {
+                            gateDecision = await resonanceCoordinator.TryResolveSystemOneTurnAsync(
+                                Id.Brain,
+                                recallQuery,
+                                remoteCompasses,
+                                ctxRay,
+                                extraAttachmentSeeds,
+                                turnCt).ConfigureAwait(true);
+                        }
+                    }
 
                     if (gateDecision.HitFastPath)
                     {

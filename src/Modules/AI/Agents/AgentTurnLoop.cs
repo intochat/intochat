@@ -259,9 +259,18 @@ internal sealed partial class AgentTurnLoop(
             options.Tools = [.. activeTools];
         }
 
+        var compactionBudget = TurnCompactionFactory.CalculateBudget(
+            resolved,
+            selectedDescriptor,
+            options.Instructions,
+            activeTools,
+            knowledgeMessages);
+
         ResolvedRoleClient? summarizerLease = null;
-        if (effectivePlan.OnCompactionSummary is not null
-            && historyMessages.Count >= TurnCompactionFactory.DefaultSummarizeMessageThreshold)
+        var estimatedHistoryChars = historyMessages.Sum(static m => m.Text?.Length ?? 0);
+        var needsSummarizer = historyMessages.Count >= compactionBudget.SummarizeMessageThreshold
+            || (estimatedHistoryChars / 3) >= compactionBudget.SummarizeThresholdTokens;
+        if (needsSummarizer)
         {
             try
             {
@@ -285,6 +294,8 @@ internal sealed partial class AgentTurnLoop(
                 selection,
                 settings,
                 resolved,
+                selectedDescriptor,
+                compactionBudget,
                 options,
                 historyMessages,
                 knowledgeMessages,
@@ -300,7 +311,7 @@ internal sealed partial class AgentTurnLoop(
                 turn,
                 _logger,
                 loggerFactory,
-                summarizerClient: summarizerLease?.Client ?? (effectivePlan.OnCompactionSummary is not null ? client : null),
+                summarizerClient: summarizerLease?.Client ?? (needsSummarizer ? client : null),
                 onCompactionSummary: effectivePlan.OnCompactionSummary,
                 ct: ct))
             {

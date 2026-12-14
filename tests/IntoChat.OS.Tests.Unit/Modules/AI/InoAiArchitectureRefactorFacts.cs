@@ -12,6 +12,7 @@ using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Conversations;
+using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
@@ -114,6 +115,39 @@ public sealed class InoAiArchitectureRefactorFacts
         Assert.NotNull(persistedSummary);
         Assert.Contains("Condensed summary", persistedSummary, StringComparison.Ordinal);
         Assert.True(compacted.Count < messages.Length);
+
+        // Model-window-aware & tool-schema-aware budget prevents 32k local GGUF models (e.g. LFM3 1.7B) from overflowing!
+        var heavyTools = Enumerable.Range(1, 48)
+            .Select(i => (AITool)AIFunctionFactory.Create(
+                (string filePath, string symbolQuery, int maxDepth) => "ok",
+                $"ino_workbench_heavy_tool_{i:00}",
+                new string('D', 240)))
+            .ToArray();
+        var localResolved = new ResolvedModel(AiProvider.LlamaCpp, "lfm3-1.7b-uncensored", null, null, string.Empty, Abilities.Text | Abilities.Tools, null, null);
+        var localDescriptor = new ModelDescriptor(
+            "LlamaCpp",
+            "lfm3-1.7b-uncensored",
+            null,
+            string.Empty,
+            CapabilitySupport.Supported,
+            CapabilitySupport.Unsupported,
+            CapabilitySupport.Supported,
+            ContextWindowTokens: 32_768);
+        var budget = TurnCompactionFactory.CalculateBudget(
+            localResolved,
+            localDescriptor,
+            instructions: new string('I', 4_500),
+            activeTools: heavyTools);
+
+        Assert.Equal(32_768, budget.ModelContextWindowTokens);
+        Assert.True(budget.EstimatedNonHistoryOverheadTokens > 5_000);
+        Assert.True(budget.AvailableHistoryWindowTokens + budget.EstimatedNonHistoryOverheadTokens < 32_768);
+        Assert.True(budget.SummarizeThresholdTokens < budget.AvailableHistoryWindowTokens);
+        Assert.Equal(1, budget.PreserveToolResultGroups);
+
+        var clippedPayload = TurnCompactionFactory.ClipToolPayloadIfNeeded(new string('X', 25_000), budget.MaxToolResultChars);
+        Assert.True(clippedPayload.Length <= budget.MaxToolResultChars + 128);
+        Assert.Contains("compacted", clippedPayload, StringComparison.Ordinal);
     }
 
     [Fact]

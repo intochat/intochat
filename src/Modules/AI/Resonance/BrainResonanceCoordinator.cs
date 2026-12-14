@@ -1100,7 +1100,6 @@ public sealed class BrainResonanceCoordinator
 
         sw.Stop();
         var elapsedMs = sw.Elapsed.TotalMilliseconds;
-        ctx.LastFastPathLatencyMs = elapsedMs;
 
         if (!eval.Succeeded || eval.Abstained)
         {
@@ -1108,6 +1107,7 @@ public sealed class BrainResonanceCoordinator
             return new SystemOneGateDecision(false, null, winner.RuleId, winCohesion, margin, winInhib, null, [], elapsedMs, wave, pbBlock, pbTools);
         }
 
+        ctx.LastFastPathLatencyMs = elapsedMs;
         Interlocked.Increment(ref ctx.System1FastPathHits);
         // Reinforce winning pathway softly
         lock (ctx.Arena)
@@ -2176,14 +2176,8 @@ public sealed class BrainResonanceCoordinator
                 slots[i] = v;
             }
             var n = int.Parse(ctx["__synthesized_step_count"], CultureInfo.InvariantCulture);
-            var calls = new (string Tool, string ArgsJson)[n];
-            var rep = ctx["__synthesized_reply_template"];
-            for (var i = 0; i < sc; i++) rep = rep.Replace($"{{SLOT_{i}}}", slots[i]);
-            for (var s = 0; s < n; s++) {
-                var a = ctx[$"__step_{s}_args"];
-                for (var i = 0; i < sc; i++) a = a.Replace($"{{SLOT_{i}}}", JsonEscape(slots[i]));
-                calls[s] = (ctx[$"__step_{s}_tool"], a);
-            }
+            var calls = Enumerable.Range(0, n).Select(s => (ctx[$"__step_{s}_tool"], Enumerable.Range(0, sc).Aggregate(ctx[$"__step_{s}_args"], (a, i) => a.Replace($"{{SLOT_{i}}}", JsonEscape(slots[i]))))).ToArray();
+            var rep = Enumerable.Range(0, sc).Aggregate(ctx["__synthesized_reply_template"], (r, i) => r.Replace($"{{SLOT_{i}}}", slots[i]));
             return CallMany(calls, rep);
             """;
 
