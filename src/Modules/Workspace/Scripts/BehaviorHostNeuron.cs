@@ -208,18 +208,19 @@ internal sealed class BehaviorHostNeuron(
                 ct).ConfigureAwait(true);
 
             var initialHead = await ReadJournalHeadAsync(ct).ConfigureAwait(true);
-            foreach (var signalAlias in compilation.Capabilities.SubscribedSignals)
+            if (compilation.Capabilities.SubscribedSignals.Length > 0)
             {
-                var key = StreamKeyOf([signalAlias], null);
-                if (!preservedCursors.ContainsKey(key))
+                var aliases = compilation.Capabilities.SubscribedSignals;
+                var multiKey = StreamKeyOf(aliases, null);
+                if (!preservedCursors.ContainsKey(multiKey))
                 {
-                    preservedCursors[key] = new PersistedBehaviorCursor(key, signalAlias, initialHead, null);
+                    preservedCursors[multiKey] = new PersistedBehaviorCursor(multiKey, aliases[0], initialHead, null);
                 }
 
                 if (_held is not null)
                 {
                     var subscriber = IScriptCursor.Subscriber(Id.Brain.Value, normalizedId, null);
-                    await _held.Hold(new HeldStream(subscriber, [signalAlias], null), preservedCursors[key].Position, ct).ConfigureAwait(true);
+                    await _held.Hold(new HeldStream(subscriber, aliases, null), preservedCursors[multiKey].Position, ct).ConfigureAwait(true);
                 }
             }
 
@@ -341,14 +342,18 @@ internal sealed class BehaviorHostNeuron(
         }
 
         var cursors = record.Cursors.ToDictionary(static c => c.StreamKey, StringComparer.Ordinal);
-        if (_held is not null)
+        if (_held is not null && compilation.Capabilities.SubscribedSignals.Length > 0)
         {
-            foreach (var alias in compilation.Capabilities.SubscribedSignals)
-            {
-                var subscriber = IScriptCursor.Subscriber(Id.Brain.Value, record.ScriptId, null);
-                var fromPos = cursors.Values.FirstOrDefault(c => string.Equals(c.SignalAlias, alias, StringComparison.Ordinal))?.Position ?? 0;
-                await _held.Hold(new HeldStream(subscriber, [alias], null), fromPos, ct).ConfigureAwait(true);
-            }
+            var aliases = compilation.Capabilities.SubscribedSignals;
+            var subscriber = IScriptCursor.Subscriber(Id.Brain.Value, record.ScriptId, null);
+            var streamKey = StreamKeyOf(aliases, null);
+            var fromPos = cursors.TryGetValue(streamKey, out var multiCursor)
+                ? multiCursor.Position
+                : aliases
+                    .Select(a => cursors.Values.FirstOrDefault(c => string.Equals(c.SignalAlias, a, StringComparison.Ordinal))?.Position ?? 0)
+                    .DefaultIfEmpty(0)
+                    .Min();
+            await _held.Hold(new HeldStream(subscriber, aliases, null), fromPos, ct).ConfigureAwait(true);
         }
 
         await EnsureGrantsIfIdentityPresentAsync(
