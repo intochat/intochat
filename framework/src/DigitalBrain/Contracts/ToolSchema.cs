@@ -278,7 +278,7 @@ public static class ToolSchemas
             var values = new JsonArray();
             foreach (var name in Enum.GetNames(type))
             {
-                values.Add((JsonNode)JsonValue.Create(name)!);
+                values.Add((JsonNode)JsonValue.Create(EnumJsonName(type, name))!);
             }
 
             return new JsonObject
@@ -409,7 +409,8 @@ public static class ToolSchemas
     {
         if (underlying.IsEnum)
         {
-            return JsonValue.Create(value.ToString());
+            var name = value.ToString();
+            return name is null ? null : JsonValue.Create(EnumJsonName(underlying, name));
         }
 
         return value switch
@@ -430,6 +431,12 @@ public static class ToolSchemas
             _ => JsonValue.Create(Convert.ToString(value, CultureInfo.InvariantCulture)),
         };
     }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Enum fields are preserved at compile time by AotPreservationGenerator.")]
+    private static string EnumJsonName(Type enumType, string name)
+        => enumType.GetField(name, BindingFlags.Public | BindingFlags.Static) is { } field
+            ? field.GetCustomAttribute<System.Text.Json.Serialization.JsonStringEnumMemberNameAttribute>(inherit: false)?.Name ?? name
+            : name;
 
     private static bool IsOptionalOrNullable(ParameterInfo param)
     {

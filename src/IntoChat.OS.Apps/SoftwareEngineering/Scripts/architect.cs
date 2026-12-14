@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Linear;
@@ -32,6 +33,17 @@ await foreach (var ev in Brain.On<StoryRefinementRequested>(ct: ct))
 
     var pack = await Brain.Get<IMemory>(IMemory.DefaultKey).RecallPack(req.Goal, SweExperienceDefaults.MemoryScope, 6);
     var rules = string.Join("; ", pack.OwnerRules.Select(static r => r.Body).Where(static b => !string.IsNullOrWhiteSpace(b)));
+    try
+    {
+        var resonance = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey)
+            .EvaluateTurn($"Architect reuse-first refinement for {req.LinearIssueId}: {req.Goal}", "swe-architect", "swe/architect", ct);
+        if (!string.IsNullOrWhiteSpace(resonance.ResonantPlaybookBlock))
+        {
+            rules = $"{rules}; {resonance.ResonantPlaybookBlock}";
+        }
+    }
+    catch (InvalidOperationException error) { System.Diagnostics.Trace.TraceWarning($"Resonance optional: {error.Message}"); }
+
     var issue = Brain.Get<ILinearIssue>(req.LinearIssueId);
     var issueState = await issue.State(ct);
     var projectSlug = !string.IsNullOrWhiteSpace(req.ProjectSlug) ? req.ProjectSlug.Trim().ToLowerInvariant() : issueState.Project ?? "swe-feature";

@@ -123,13 +123,4 @@ public sealed record SweRolePromptRequested(
 [JsonSerializable(typeof(ReleaseSignOffRequested))]
 [JsonSerializable(typeof(ReleaseApproved))]
 [JsonSerializable(typeof(SweRolePromptRequested))]
-[JsonSerializable(typeof(SweGuildSlicePlan))]
-[JsonSerializable(typeof(SweGuildSlicePlan[]))]
-[JsonSerializable(typeof(SweArchitectureBlueprint))]
-[JsonSerializable(typeof(SweWorkerLaneRequest))]
-[JsonSerializable(typeof(SweWorkerLaneOutcome))]
-[JsonSerializable(typeof(SweWorkerLaneOutcome[]))]
-[JsonSerializable(typeof(SweGuildMissionRequest))]
-[JsonSerializable(typeof(SweGuildMissionStatus))]
-[JsonSerializable(typeof(SweArchitectureAtlasReport))]
 public sealed partial class SweSignalsJsonContext : JsonSerializerContext;

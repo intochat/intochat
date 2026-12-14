@@ -33,6 +33,9 @@ internal sealed partial class InoWorkbenchNeuron(
     TimeProvider? clock = null,
     ILogger<InoWorkbenchNeuron>? logger = null) : Neuron<InoWorkbenchState>, IInoWorkbench
 {
+    // Orleans messaging ResponseTimeout is 120s (2 minutes); like ConsoleNeuron.MaxTimeoutSeconds, every synchronous
+    // grain subprocess must complete and return a structured TimedOut DevBoxCommandResult BEFORE the grain call expires.
+    private const int MaxGrainSubprocessSeconds = 100;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<InoWorkbenchNeuron>.Instance;
 
@@ -423,7 +426,7 @@ internal sealed partial class InoWorkbenchNeuron(
             isBatchShim ? "cmd.exe" : dartExe,
             isBatchShim ? ["/c", dartExe, "analyze", "--format=machine"] : ["analyze", "--format=machine"],
             targetDir,
-            timeoutSeconds: 180,
+            timeoutSeconds: MaxGrainSubprocessSeconds,
             ct).ConfigureAwait(true);
 
         var combined = (cmdRes.Output + "\n" + cmdRes.Error).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -473,7 +476,7 @@ internal sealed partial class InoWorkbenchNeuron(
                 Executable: executable,
                 Args: args,
                 WorkingSubdir: workingSubdir,
-                TimeoutSeconds: Math.Clamp(timeoutSeconds, 5, 900)),
+                TimeoutSeconds: Math.Clamp(timeoutSeconds, 5, MaxGrainSubprocessSeconds)),
             ct).ConfigureAwait(true);
 
         if (!resp.Ok && resp.CommandResult is null)

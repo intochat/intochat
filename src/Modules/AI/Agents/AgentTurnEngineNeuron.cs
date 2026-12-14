@@ -43,7 +43,7 @@ internal sealed class AgentTurnEngineNeuron(
     ILoggerFactory? loggerFactory = null)
     : DigitalBrain.Neurons.Neuron, IAgentTurnEngine
 {
-    private const int MaxModelCalls = 16;
+    private const int DefaultMaxModelCalls = 32;
 
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeTurns = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Task<AgentTurnOutcome>> _inFlightByMessageKey = new(StringComparer.Ordinal);
@@ -399,7 +399,7 @@ internal sealed class AgentTurnEngineNeuron(
                     Contexts: contexts,
                     Model: resolvedModel,
                     Options: null,
-                    MaxModelCalls: MaxModelCalls,
+                    MaxModelCalls: Math.Clamp(seated?.MaxModelCalls ?? DefaultMaxModelCalls, 1, 512),
                     Streaming: true)
                 {
                     AgentName = handle,

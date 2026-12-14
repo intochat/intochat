@@ -176,18 +176,52 @@ internal static class InoAgentRuntime
 
                     if (fault is not null)
                     {
-                        var cancelled = fault.SourceException is OperationCanceledException;
-                        if (!cancelled)
+                        var source = fault.SourceException;
+                        var cancelled = source is OperationCanceledException;
+                        var recoverable = source is FileNotFoundException
+                            or DirectoryNotFoundException
+                            or ArgumentException
+                            or System.Text.Json.JsonException
+                            or InvalidOperationException;
+                        var fatal = cancelled
+                            || source is UnauthorizedAccessException
+                            || source.Message.Contains("stamped caller", StringComparison.OrdinalIgnoreCase)
+                            || !recoverable;
+
+                        if (fatal)
                         {
-                            fault.SourceException.Data["AgentToolFailed"] = true;
+                            if (!cancelled)
+                            {
+                                source.Data["AgentToolFailed"] = true;
+                            }
+
+                            TryEmit(new AgentTurnEvent.ToolFailed(
+                                call.CallId,
+                                call.Name,
+                                cancelled ? "tool_cancelled" : "tool_failed",
+                                cancelled ? "The tool call was interrupted." : source.Message));
+                            fault.Throw();
                         }
 
-                        TryEmit(new AgentTurnEvent.ToolFailed(
-                            call.CallId,
-                            call.Name,
-                            cancelled ? "tool_cancelled" : "tool_failed",
-                            cancelled ? "The tool call was interrupted." : fault.SourceException.Message));
-                        fault.Throw();
+                        var errPayload = new Dictionary<string, object?>
+                        {
+                            ["isError"] = true,
+                            ["code"] = "tool_error",
+                            ["tool"] = call.Name,
+                            ["message"] = source.Message,
+                        };
+
+                        await EmitAndAwaitAckAsync(
+                            new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, ToolJson.Serialize(errPayload)),
+                            invocationCt).ConfigureAwait(false);
+
+                        if (trackingClient.ModelCalls >= effectivePlan.MaxModelCalls)
+                        {
+                            budgetExhausted = true;
+                            context.Terminate = true;
+                        }
+
+                        return errPayload;
                     }
 
                     if (string.Equals(context.Function.Name, AgentTools.SearchName, StringComparison.Ordinal))
@@ -455,7 +489,7 @@ internal static class InoAgentRuntime
                 emit(new AgentTurnEvent.TextChunk(response.Text));
             }
 
-            ValidateAndPrepareCalls(response.Messages.SelectMany(static m => m.Contents).OfType<FunctionCallContent>());
+            NormalizeAndPrepareCalls(step, response.Messages);
             return response;
         }
 
@@ -498,10 +532,10 @@ internal static class InoAgentRuntime
                 throw new InvalidOperationException("The provider returned no messages.");
             }
 
-            ValidateAndPrepareCalls(snapshot.Messages.SelectMany(static m => m.Contents).OfType<FunctionCallContent>());
-            foreach (var update in updates)
+            NormalizeAndPrepareCalls(step, snapshot.Messages);
+            foreach (var normalizedUpdate in snapshot.ToChatResponseUpdates())
             {
-                yield return update;
+                yield return normalizedUpdate;
             }
         }
 
@@ -539,18 +573,40 @@ internal static class InoAgentRuntime
             }
         }
 
-        private void ValidateAndPrepareCalls(IEnumerable<FunctionCallContent> functionCalls)
+        /// <summary>
+        /// Normalizes provider-emitted tool call identities before <see cref="FunctionInvokingChatClient"/> consumes them.
+        /// OpenAI-compatible streaming providers (notably OpenRouter DeepSeek emitting parallel or consecutive tool-call
+        /// chunks) sometimes omit <see cref="FunctionCallContent.CallId"/> or reuse a flat chunk index such as
+        /// <c>"call_0"</c> across separate model steps inside one turn. A live turn must never die over a provider's
+        /// missing/reused streaming tool ID: we deterministically synthesize a unique normalized identity, rewrite it
+        /// in place on the message <see cref="ChatMessage.Contents"/> so invocation emits match the
+        /// <c>ToolStarted</c>/<c>ToolCompleted</c> events, and register an unavailable-tool placeholder when the name is
+        /// not offered, so the model can self-correct on the next step.
+        /// </summary>
+        private void NormalizeAndPrepareCalls(int step, IList<ChatMessage> messages)
         {
-            foreach (var call in functionCalls)
+            for (var m = 0; m < messages.Count; m++)
             {
-                if (string.IsNullOrWhiteSpace(call.CallId) || !seenCallIds.Add(call.CallId))
+                var message = messages[m];
+                for (var i = 0; i < message.Contents.Count; i++)
                 {
-                    throw new InvalidOperationException("The model reused or omitted a tool call identity.");
-                }
+                    if (message.Contents[i] is not FunctionCallContent call)
+                    {
+                        continue;
+                    }
 
-                if (!additionalTools.OfType<AIFunction>().Any(t => string.Equals(t.Name, call.Name, StringComparison.Ordinal)))
-                {
-                    additionalTools.Add(new UnavailableToolFunction(call.Name));
+                    if (string.IsNullOrWhiteSpace(call.CallId) || !seenCallIds.Add(call.CallId))
+                    {
+                        var freshId = $"call_{step}_{i}_{Guid.NewGuid().ToString("N")[..8]}";
+                        seenCallIds.Add(freshId);
+                        call = new FunctionCallContent(freshId, call.Name, call.Arguments);
+                        message.Contents[i] = call;
+                    }
+
+                    if (!additionalTools.OfType<AIFunction>().Any(t => string.Equals(t.Name, call.Name, StringComparison.Ordinal)))
+                    {
+                        additionalTools.Add(new UnavailableToolFunction(call.Name));
+                    }
                 }
             }
         }
