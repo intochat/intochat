@@ -267,7 +267,9 @@ internal static class CounterfactualSkillInducer
         bindings["__slot_count"] = "0";
 
         const string csharpFact = """
-            if (!ctx["anchors"].Split('|').Any(a => utterance.Contains(a, StringComparison.OrdinalIgnoreCase))) return Abstain("no_anchor");
+            var anchors = ctx["anchors"].Split('|', StringSplitOptions.RemoveEmptyEntries);
+            var minRequired = Math.Min(3, Math.Max(1, (anchors.Length + 1) / 2));
+            if (anchors.Count(a => utterance.Contains(a, StringComparison.OrdinalIgnoreCase)) < minRequired) return Abstain("no_anchor");
             return Reply(ctx["reply"]);
             """;
         return new RuleExpression($"rule:fact:{clusterSig}", csharpFact, cluster.Count, bindings, Score: 0.94f, HierarchyLevel: 1);

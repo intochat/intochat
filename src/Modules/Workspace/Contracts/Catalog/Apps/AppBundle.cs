@@ -32,7 +32,8 @@ public sealed record AppBundle(
         Dictionary<string, string>? files = null)
     {
         var type = typeof(TApp);
-        var component = ComponentManifests.Of(type) ?? ComponentManifests.Of(new ComponentId("app." + name));
+        var componentId = new ComponentId("app." + name);
+        var component = ComponentManifests.Of(type) ?? ComponentManifests.Of(componentId);
         var baseManifest = component is not null
             ? AppManifest.From(component)
             : new AppManifest(name, string.Empty, [], [], []);
@@ -48,6 +49,29 @@ public sealed record AppBundle(
             SideWidth = sideWidth ?? baseManifest.SideWidth,
             Studio = studio || baseManifest.Studio,
         };
+
+        if (operations is { Length: > 0 })
+        {
+            var signalMap = DigitalBrain.Kernel.ScreenSignals.For(type);
+            var specs = operations
+                .Select(op =>
+                {
+                    var alias = op.Name.Contains('.', StringComparison.Ordinal)
+                        ? op.Name
+                        : $"{name}.{op.Name}";
+                    var signalType = signalMap.GetValueOrDefault(alias) ?? signalMap.GetValueOrDefault(op.Name);
+                    var paramsJson = signalType is not null
+                        ? DigitalBrain.Contracts.ToolSchemas.SchemaJsonOf(signalType)
+                        : null;
+                    return new OperationSpec(op.Name, op.Description, signalType, paramsJson, signalType is not null ? alias : null);
+                })
+                .ToArray();
+            ComponentManifests.Register(type, new ComponentManifest(
+                componentId,
+                Face: component?.Face,
+                Operations: specs));
+        }
+
         return new AppBundle(
             name,
             version,

@@ -242,6 +242,13 @@ public static class ToolSchemas
         return obj;
     }
 
+    /// <summary>Builds a JSON Schema string for a record or signal parameter object type.</summary>
+    public static string SchemaJsonOf(Type signalOrObjectType)
+    {
+        ArgumentNullException.ThrowIfNull(signalOrObjectType);
+        return BuildTypeSchema(signalOrObjectType, depth: 0).ToJsonString();
+    }
+
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract parameter types and public properties are preserved at compile time by AotPreservationGenerator.")]
     private static JsonObject BuildTypeSchema(Type rawType, int depth)
     {

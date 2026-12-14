@@ -46,6 +46,21 @@ public sealed class ReactiveCompletionWorkAndGiFacts
     }
 
     [Fact]
+    public void AppBundleFromScreenPopulatesTypedComponentManifestOperationsAndKnotModalityAcceptsStringJson()
+    {
+        _ = IntoChat.Markdraw.Screens.MarkdrawApp.Bundle;
+        var manifest = ComponentManifests.Of(new ComponentId("app.markdraw"));
+        Assert.NotNull(manifest);
+        Assert.Contains(manifest!.Operations, static op => op.Name == "sync-scene" && op.SignalAlias == "markdraw.sync-scene" && op.ParametersJson is { Length: > 2 });
+        Assert.Contains(manifest.Operations, static op => op.Name == "save" && op.SignalAlias == "markdraw.save");
+
+        var obs = System.Text.Json.JsonSerializer.Deserialize<KnotObservation>(
+            """{"PrimaryKnotId":"zettel:test","Modality":"StablePattern","ContentCasSha256":null,"EnvironmentAnchor":"main","TiedKnotIds":[]}""");
+        Assert.NotNull(obs);
+        Assert.Equal(DigitalBrain.Graph.KnotModality.StablePattern, obs!.Modality);
+    }
+
+    [Fact]
     public void KnotIngestionPrioritizesContractsAndNeuronsOverRootDotfiles()
     {
         Assert.Equal(0, KnotSourceIngestionPipeline.ScoreSampleForTeacherDistillation(".gitignore"));

@@ -1,8 +1,10 @@
 using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
 
 namespace DigitalBrain.Graph;
 
 /// <summary>Cognitive topological role of a knot inside the Graph B working arena (<c>doc2 §4</c>).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<KnotKind>))]
 public enum KnotKind : byte
 {
     Sensory = 0,
@@ -12,6 +14,7 @@ public enum KnotKind : byte
 }
 
 /// <summary>Sensory &amp; generative modality taxonomy (<c>doc2 §4 KnotModality</c>).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<KnotModality>))]
 public enum KnotModality : byte
 {
     Text = 0,
