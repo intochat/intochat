@@ -1,0 +1,45 @@
+using System.ComponentModel;
+using DigitalBrain.Contracts;
+
+namespace IntoChat.OS.Modules.AI.Resonance;
+
+[GenerateSerializer, Alias("gi.field.tool-call")]
+public sealed record ResonancePlannedTool([property: Id(0)] string ToolName, [property: Id(1)] string ArgumentsJson)
+{
+    public ResonancePlannedTool() : this("", "{}") { }
+}
+
+[GenerateSerializer, Alias("gi.field.gate-outcome")]
+public sealed record ResonanceFieldGateOutcome(
+    [property: Id(0)] bool HitFastPath,
+    [property: Id(1)] string? WinningRuleId,
+    [property: Id(2)] string? GroundedReplyText,
+    [property: Id(3)] ResonancePlannedTool[] PlannedCalls,
+    [property: Id(4)] string? ResonantPlaybookBlock,
+    [property: Id(5)] string[]? PreferredToolHints,
+    [property: Id(6)] double ElapsedMilliseconds)
+{
+    public ResonanceFieldGateOutcome() : this(false, null, null, [], null, null, 0) { }
+}
+
+/// <summary>
+/// Per-brain Orleans Resonance Field Neuron (<c>[Neuron("ai.resonance")]</c>, <c>doc3 §3.1</c>):
+/// encapsulates one brain's contiguous <c>Graph B</c> <see cref="DigitalBrain.Graph.ResonanceArena"/>,
+/// Tier-0 reflex gate, Tier-1 resonant playbooks, and counterfactual Sleep consolidation under Orleans's
+/// single-threaded grain turn guarantee.
+/// </summary>
+[NeuronAlias("ai.resonance"), DefaultNeuronType("ai.resonance"), DefaultNeuronKey(DefaultKey)]
+[Description("Per-brain Node-GI Resonance Field hosting Graph B wave propagation, Tier-0 zero-token skills, resonant playbooks, and counterfactual Sleep consolidation.")]
+public interface IResonanceField
+{
+    const string DefaultKey = "main";
+
+    [ReadOnlyCall, Description("Evaluate the Graph B System-1 Gate and resonant engineering playbooks for an utterance.")]
+    Task<ResonanceFieldGateOutcome> EvaluateTurn(string utterance, string modality = "chat", string anchor = "conversations/main", CancellationToken ct = default);
+
+    [Description("Run Counterfactual 32-Foil Sleep Consolidation on this brain's Resonance Field and seal checkpoints.")]
+    Task<GiReadinessSnapshot> Consolidate(int minClusterEpisodes = 2, CancellationToken ct = default);
+
+    [ReadOnlyCall, Description("Read live Graph B readiness metrics, promoted rule IDs, and active playbooks for this brain.")]
+    Task<GiReadinessSnapshot> Snapshot(CancellationToken ct = default);
+}

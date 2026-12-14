@@ -28,6 +28,7 @@ internal sealed record TurnPlan(
     public string? MemoryScopeKey { get; init; }
     public string[]? PreferredContracts { get; init; }
     public SystemOneHint? FastPath { get; init; }
+    public string? ResonantPlaybookInstructions { get; init; }
     public bool RequireApprovalForWrites { get; init; }
     public Func<string, CancellationToken, Task>? OnCompactionSummary { get; init; }
 

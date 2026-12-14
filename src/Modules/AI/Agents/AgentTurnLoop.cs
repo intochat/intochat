@@ -262,7 +262,9 @@ internal sealed partial class AgentTurnLoop(
         var compactionBudget = TurnCompactionFactory.CalculateBudget(
             resolved,
             selectedDescriptor,
-            options.Instructions,
+            string.IsNullOrWhiteSpace(effectivePlan.ResonantPlaybookInstructions)
+                ? options.Instructions
+                : options.Instructions + "\n\n" + effectivePlan.ResonantPlaybookInstructions,
             activeTools,
             knowledgeMessages);
 

@@ -353,108 +353,36 @@ internal sealed class AgentTurnEngineNeuron(
                 ? (summaryText, persistCt) => conversation.AppendCompactionCheckpoint(handle, anchorId, summaryText, persistCt)
                 : null;
 
-            var resonanceCoordinator = scopedServices?.GetService<BrainResonanceCoordinator>();
-            var memoryEmbedder = scopedServices?.GetService<IMemoryEmbedder>();
-            var casStore = scopedServices?.GetService<DigitalBrain.State.IBrainCasStore>();
-
-            // 1. Sovereign Node GI System-1 Perception + Fast Path Gate (< 15 ms, 0 LLM tokens!)
-            if (!isSharedRoom && resonanceCoordinator is not null && !string.IsNullOrWhiteSpace(recallQuery))
+            string? resonantPlaybookInstructions = null;
+            if (!isSharedRoom && !string.IsNullOrWhiteSpace(recallQuery))
             {
-                var extraAttachmentSeeds = await HashAttachmentsIntoCasSeedsAsync(currentSaid, attachmentStore, casStore, turnCt).ConfigureAwait(true);
+                var preTurn = await IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.EvaluatePreTurnAsync(
+                    Id.Brain,
+                    recallQuery,
+                    replyHandle.ReplyId,
+                    conversationKey,
+                    currentSaid,
+                    contracts,
+                    seated,
+                    scopedServices,
+                    edge,
+                    capturedCaller,
+                    conversation,
+                    turnCt).ConfigureAwait(true);
 
-                // Immediate 1-turn user inhibitory override ("never deploy on Fridays; override previous rule")
-                if (BrainResonanceCoordinator.IsExplicitUserOverride(recallQuery))
+                if (preTurn.HandledBySystemOne)
                 {
-                    var overrideVec = memoryEmbedder is not null
-                        ? await memoryEmbedder.EmbedAsync(recallQuery, turnCt).ConfigureAwait(true)
-                        : HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery);
-                    await resonanceCoordinator.RecordSystemTwoEpisodeAsync(
-                        Id.Brain,
+                    await conversation.CompleteReply(
                         replyHandle.ReplyId,
-                        recallQuery,
-                        "Applied standing inhibitory override.",
-                        [],
-                        overrideVec,
-                        modality: currentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat",
-                        environmentAnchor: conversationKey,
-                        ct: turnCt).ConfigureAwait(true);
+                        cards: null,
+                        singleTool: preTurn.SingleToolName,
+                        ct: ct,
+                        modelId: preTurn.FastPathModelId).ConfigureAwait(true);
+                    return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
                 }
-                else
-                {
-                    // Zero-network local deterministic compass first so Tier-0 System-1 hits execute in < 15 ms with 0 remote API calls!
-                    float[][] compassVectors = [HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery)];
-                    var nowUnixMs = (scopedServices?.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow().ToUnixTimeMilliseconds();
-                    var ctxRay = new DigitalBrain.Graph.ContextNode(
-                        $"ctx:{replyHandle.ReplyId}",
-                        nowUnixMs,
-                        currentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat",
-                        conversationKey);
 
-                    var gateDecision = await resonanceCoordinator.TryResolveSystemOneTurnAsync(
-                        Id.Brain,
-                        recallQuery,
-                        compassVectors,
-                        ctxRay,
-                        extraAttachmentSeeds,
-                        turnCt).ConfigureAwait(true);
-
-                    if (!gateDecision.HitFastPath && memoryEmbedder is not null)
-                    {
-                        var remoteCompasses = (await memoryEmbedder.EmbedParallelCompassesAsync(recallQuery, turnCt).ConfigureAwait(true))
-                            .Select(static c => c.Vector)
-                            .ToArray();
-                        if (remoteCompasses.Length > 0)
-                        {
-                            gateDecision = await resonanceCoordinator.TryResolveSystemOneTurnAsync(
-                                Id.Brain,
-                                recallQuery,
-                                remoteCompasses,
-                                ctxRay,
-                                extraAttachmentSeeds,
-                                turnCt).ConfigureAwait(true);
-                        }
-                    }
-
-                    if (gateDecision.HitFastPath)
-                    {
-                        var fastSucceeded = await TryExecuteSystemOneFastPathAsync(
-                            gateDecision,
-                            scopedServices,
-                            edge,
-                            capturedCaller,
-                            conversation,
-                            conversationKey,
-                            replyHandle.ReplyId,
-                            contracts,
-                            seated,
-                            turnCt).ConfigureAwait(true);
-
-                        if (fastSucceeded.Executed)
-                        {
-                            streamedAny = true;
-                            actualModelId = $"gi-system1:{gateDecision.WinningRuleId}";
-                            if (gateDecision.PlannedCalls.Count == 1)
-                            {
-                                singleTool = gateDecision.PlannedCalls[0].ToolOrContractName;
-                            }
-
-                            await conversation.CompleteReply(replyHandle.ReplyId, cards: null, singleTool: singleTool, ct: ct, modelId: actualModelId).ConfigureAwait(true);
-                            return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
-                        }
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(gateDecision.ResonantPlaybookBlock))
-                    {
-                        instructions = string.IsNullOrWhiteSpace(instructions)
-                            ? gateDecision.ResonantPlaybookBlock
-                            : instructions + "\n\n" + gateDecision.ResonantPlaybookBlock;
-                    }
-
-                    if (fastPathHint is null && gateDecision.PreferredToolHints is { Length: > 0 } pbTools)
-                    {
-                        fastPathHint = new SystemOneHint(pbTools[0], 0.94);
-                    }
-                }
+                resonantPlaybookInstructions = preTurn.ResonantPlaybookInstructions;
+                fastPathHint ??= preTurn.PreferredToolHint;
             }
 
             if (canRunTurnLoop)
@@ -479,6 +407,7 @@ internal sealed class AgentTurnEngineNeuron(
                     MemoryScopeKey = isSharedRoom ? null : (seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}"),
                     PreferredContracts = isSharedRoom ? null : seated?.PreferredContracts,
                     FastPath = fastPathHint,
+                    ResonantPlaybookInstructions = resonantPlaybookInstructions,
                     OnCompactionSummary = onCompactionSummary,
                 };
 
@@ -573,22 +502,18 @@ internal sealed class AgentTurnEngineNeuron(
                     singleTool = completedTools[0];
                 }
 
-                // 2. Scaffold Graph B synapses & counterfactual episode trace from settled System-2 teacher execution!
-                if (!isSharedRoom && failureError is null && !cancelledByStop && resonanceCoordinator is not null && !string.IsNullOrWhiteSpace(recallQuery))
+                if (!isSharedRoom && failureError is null && !cancelledByStop && !string.IsNullOrWhiteSpace(recallQuery))
                 {
-                    var epVec = memoryEmbedder is not null
-                        ? await memoryEmbedder.EmbedAsync(recallQuery, turnCt).ConfigureAwait(true)
-                        : HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery);
-                    await resonanceCoordinator.RecordSystemTwoEpisodeAsync(
+                    await IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.RecordPostTurnAsync(
                         Id.Brain,
                         replyHandle.ReplyId,
                         recallQuery,
                         fullReplyAccum.ToString(),
                         recordedToolTraces,
-                        epVec,
-                        modality: currentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat",
-                        environmentAnchor: conversationKey,
-                        ct: turnCt).ConfigureAwait(true);
+                        currentSaid,
+                        conversationKey,
+                        scopedServices,
+                        turnCt).ConfigureAwait(true);
                 }
             }
             else
@@ -904,157 +829,6 @@ internal sealed class AgentTurnEngineNeuron(
             _logger.LogDebug(ex, "WorkingMemory User slice read skipped during turn setup.");
             return null;
         }
-    }
-
-    private async Task<List<(string NodeId, float Activation)>> HashAttachmentsIntoCasSeedsAsync(
-        Said? currentSaid,
-        FileAttachmentStore? attachmentStore,
-        DigitalBrain.State.IBrainCasStore? casStore,
-        CancellationToken ct)
-    {
-        var seeds = new List<(string, float)>();
-        if (currentSaid?.Attachments is not { Length: > 0 } attachments || attachmentStore is null)
-        {
-            return seeds;
-        }
-
-        foreach (var att in attachments)
-        {
-            var stored = await attachmentStore.TryReadAsync(Id.Brain, att.Id, ct).ConfigureAwait(true);
-            if (stored is null || stored.Bytes.Length == 0)
-            {
-                continue;
-            }
-
-            var shaHex = casStore is not null
-                ? await casStore.PutContentAsync(Id.Brain, stored.Bytes, ct).ConfigureAwait(true)
-                : Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stored.Bytes));
-
-            seeds.Add(($"cas:file:{shaHex[..16]}", 0.95f));
-        }
-
-        return seeds;
-    }
-
-    private async Task<(bool Executed, string? Error)> TryExecuteSystemOneFastPathAsync(
-        SystemOneGateDecision decision,
-        IServiceProvider? scopedServices,
-        EdgeAuthority? edge,
-        Caller? capturedCaller,
-        IConversation conversation,
-        string conversationKey,
-        string replyId,
-        string[] contracts,
-        AgentDefinition? seated,
-        CancellationToken ct)
-    {
-        var completedStepOutputs = new List<Dictionary<string, string>>(decision.PlannedCalls.Count);
-        if (decision.PlannedCalls.Count > 0)
-        {
-            var surface = scopedServices?.GetService<DigitalBrain.Runtime.Http.Surface.NeuronSurface>();
-            if (surface is null || !surface.CanObserve)
-            {
-                return (false, "NeuronSurface unavailable for System-1 tool execution.");
-            }
-
-            var composed = contracts.Select(surface.CurrentName).Distinct(StringComparer.Ordinal).ToArray();
-            var hosted = (await surface.Contracts(ct).ConfigureAwait(true)).ToHashSet(StringComparer.Ordinal);
-            composed = [.. composed.Where(hosted.Contains)];
-            if (composed.Length == 0)
-            {
-                return (false, "No hosted contracts available for System-1 fast path.");
-            }
-
-            var restricted = await surface.Restrict(composed, ct).ConfigureAwait(true);
-            Type[] contractTypes = [.. composed.Select(surface.FindContract)];
-            var memoryScopeKey = seated?.MemoryScopeKey ?? "memory/bots/ino";
-            var availableTools = IntoChat.OS.Modules.AI.Agents.Tools.AgentTools.For(edge, restricted, contractTypes, conversationKey, memoryScopeKey)
-                .ToDictionary(static t => t.Name, StringComparer.Ordinal);
-
-            // Verify every planned tool exists in the agent's consented contract set before executing a single call
-            foreach (var planned in decision.PlannedCalls)
-            {
-                if (!availableTools.ContainsKey(planned.ToolOrContractName))
-                {
-                    return (false, $"Tool '{planned.ToolOrContractName}' is not in the seated agent's consented contracts.");
-                }
-            }
-
-            var idx = 0;
-            foreach (var planned in decision.PlannedCalls)
-            {
-                idx++;
-                var callId = $"gi-s1-{replyId}-{idx}";
-                var tool = availableTools[planned.ToolOrContractName];
-                var resolvedArgsJson = BrainResonanceCoordinator.ResolveStepDataflowPlaceholders(
-                    planned.ArgumentsJson,
-                    completedStepOutputs,
-                    escapeForJson: true);
-                var argsDict = ParseFlatAIFunctionArgs(resolvedArgsJson);
-                await conversation.RecordToolCall(replyId, callId, tool.Name, resolvedArgsJson, ct).ConfigureAwait(true);
-
-                try
-                {
-                    object? toolRes;
-                    using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
-                    {
-                        toolRes = await tool.InvokeAsync(argsDict, ct).ConfigureAwait(true);
-                    }
-
-                    var serialized = ToolJson.Serialize(toolRes);
-                    completedStepOutputs.Add(BrainResonanceCoordinator.ExtractFlatJsonResultFields(serialized));
-                    await conversation.RecordToolResult(replyId, callId, tool.Name, serialized, ok: true, ct).ConfigureAwait(true);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    await conversation.RecordToolResult(replyId, callId, tool.Name, ex.Message, ok: false, ct).ConfigureAwait(true);
-                    return (false, ex.Message);
-                }
-            }
-        }
-
-        var rawReply = string.IsNullOrWhiteSpace(decision.GroundedReplyText)
-            ? "Done."
-            : decision.GroundedReplyText;
-        var replyText = BrainResonanceCoordinator.ResolveStepDataflowPlaceholders(rawReply, completedStepOutputs, escapeForJson: false);
-        await conversation.StreamDelta(replyId, replyText, ct).ConfigureAwait(true);
-        return (true, null);
-    }
-
-    private static AIFunctionArguments ParseFlatAIFunctionArgs(string argsJson)
-    {
-        var args = new AIFunctionArguments();
-        if (string.IsNullOrWhiteSpace(argsJson))
-        {
-            return args;
-        }
-
-        try
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(argsJson);
-            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
-            {
-                return args;
-            }
-
-            foreach (var prop in doc.RootElement.EnumerateObject())
-            {
-                args[prop.Name] = prop.Value.ValueKind switch
-                {
-                    System.Text.Json.JsonValueKind.String => prop.Value.GetString(),
-                    System.Text.Json.JsonValueKind.True => true,
-                    System.Text.Json.JsonValueKind.False => false,
-                    System.Text.Json.JsonValueKind.Number when prop.Value.TryGetInt64(out var l) => l,
-                    System.Text.Json.JsonValueKind.Number when prop.Value.TryGetDouble(out var d) => d,
-                    _ => prop.Value.Clone(),
-                };
-            }
-        }
-        catch (System.Text.Json.JsonException)
-        {
-        }
-
-        return args;
     }
 
     private static string NormalizeContextKey(string key, string brainId)

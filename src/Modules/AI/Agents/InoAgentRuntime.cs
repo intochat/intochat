@@ -255,9 +255,10 @@ internal static class InoAgentRuntime
             })
             .Build();
 
-        var contextProviders = new List<AIContextProvider>(2)
+        var contextProviders = new List<AIContextProvider>(3)
         {
             new TieredToolContextProvider(activeTools, runtimeInstructions: null, contextMessages: null),
+            new IntoChat.OS.Modules.AI.Resonance.Application.ResonanceContextProvider(effectivePlan.ResonantPlaybookInstructions),
             TurnCompactionFactory.CreateProvider(
                 budget: activeCompactionBudget,
                 summarizerClient: summarizerClient,
