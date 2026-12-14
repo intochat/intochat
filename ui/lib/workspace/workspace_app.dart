@@ -302,9 +302,13 @@ class WorkspaceAppState extends State<WorkspaceApp>
             _remoteMotion = extras.motion;
           });
         },
-        onDesktopActionError: (_) {
+        onDesktopActionError: (error) {
           if (mounted) {
-            _toast('The desktop changed. Try again.', tone: UiTone.error);
+            final friendly = FriendlyErrorFormatter.format(
+              error,
+              action: 'update the desktop',
+            );
+            _toast(friendly.summary, tone: UiTone.error);
           }
         },
         desktopEnabled: isDesktopRoot,
