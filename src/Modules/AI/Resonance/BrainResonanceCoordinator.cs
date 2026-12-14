@@ -914,6 +914,14 @@ public sealed class BrainResonanceCoordinator
                     // Ignore malformed legacy playbook metadata during hydration; fresh playbooks overwrite cleanly.
                     Interlocked.Exchange(ref ctx.Hydrated, ctx.Hydrated);
                 }
+                foreach (var rule in ctx.Arena.Rules.Values)
+                {
+                    _ = _ruleEvaluator.EvaluateRuleInJailAsync(
+                        rule,
+                        utterance: "__warmup_precompile__",
+                        timeoutMs: 250,
+                        ct: ct).AsTask();
+                }
             }
 
             Volatile.Write(ref ctx.Hydrated, 1);
@@ -975,7 +983,7 @@ public sealed class BrainResonanceCoordinator
                 seeds.Add((contextRay.ContextId, 0.90f));
             }
 
-            wave = arena.Propagate(seeds, learnHebbian);
+            wave = arena.Propagate(seeds, learnHebbian, computeFractalDimension: learnHebbian);
         }
 
         TryPublishVizDelta(brain, ctx, wave, force: forceVizPublish);

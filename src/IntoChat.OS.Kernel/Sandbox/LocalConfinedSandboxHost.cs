@@ -518,6 +518,10 @@ internal sealed class LocalConfinedSandboxHost(
             var isTcpCallback = !string.IsNullOrWhiteSpace(kernelCallbackUrl)
                 && !IntoChat.OS.Host.Http.UnixSocketReadinessProbe.TryExtractSocketPath(kernelCallbackUrl, out _);
 
+            var maxMemBytes = workspaceRoots is { Count: > 0 }
+                ? 4096L * 1024 * 1024
+                : 1024L * 1024 * 1024;
+
             return new ConfinementSpec(
                 SandboxId: string.IsNullOrWhiteSpace(sandboxId)
                     ? "sandbox-" + Guid.NewGuid().ToString("N")[..12]
@@ -531,7 +535,7 @@ internal sealed class LocalConfinedSandboxHost(
                 Network: windows || isTcpCallback
                     ? NetworkPolicy.LoopbackOnly
                     : NetworkPolicy.None, // Enforces bwrap --unshare-net when using UDS edge callback (zero NICs, zero /etc/resolv.conf)
-                MaxMemoryBytes: 1024L * 1024 * 1024,
+                MaxMemoryBytes: maxMemBytes,
                 MaxProcesses: 16,
                 PreferAppContainer: false,
                 UseLessPrivilegedAppContainer: false);

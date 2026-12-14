@@ -382,7 +382,8 @@ public sealed class ResonanceArena
     /// </summary>
     public ResonanceWaveResult Propagate(
         IReadOnlyList<(string NodeId, float SeedActivation)> seeds,
-        bool learnHebbian = true)
+        bool learnHebbian = true,
+        bool computeFractalDimension = true)
     {
         ArgumentNullException.ThrowIfNull(seeds);
         var currentTick = (int)Math.Min(++_tick, int.MaxValue);
@@ -606,7 +607,9 @@ public sealed class ResonanceArena
 
         var wavePatterns = ExtractAndMergePatterns(frontier);
         var activeRatio = _nodeCount == 0 ? 0.0 : (double)activeList.Length / _nodeCount;
-        var fractalDim = _nodeCount <= 512 ? ComputeBoxCountingFractalDimension() : EstimateSampledFractalDimension();
+        var fractalDim = !computeFractalDimension
+            ? 0.0
+            : (_nodeCount <= 512 ? ComputeBoxCountingFractalDimension() : EstimateSampledFractalDimension());
 
         return new ResonanceWaveResult(_tick, activeList, wavePatterns, activeRatio, fractalDim, convergenceHops);
     }

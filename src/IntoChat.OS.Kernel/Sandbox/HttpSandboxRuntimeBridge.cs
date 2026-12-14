@@ -111,15 +111,31 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         ArgumentNullException.ThrowIfNull(responseTypeInfo);
         ct.ThrowIfCancellationRequested();
 
-        var worker = await ResolveWorkerAsync(_workerClient.ResolveKernelCallbackUrl(), ct).ConfigureAwait(false);
-        return await _workerClient.CallRoslynAsync(
-            worker.WorkerUrl,
-            operation,
-            request,
-            requestTypeInfo,
-            responseTypeInfo,
-            ct,
-            worker.EnrollKey).ConfigureAwait(false);
+        var callbackUrl = _workerClient.ResolveKernelCallbackUrl();
+        var worker = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
+        try
+        {
+            return await _workerClient.CallRoslynAsync(
+                worker.WorkerUrl,
+                operation,
+                request,
+                requestTypeInfo,
+                responseTypeInfo,
+                ct,
+                worker.EnrollKey).ConfigureAwait(false);
+        }
+        catch (HttpRequestException) when (string.IsNullOrWhiteSpace(_options.Value.Url) && !ct.IsCancellationRequested)
+        {
+            var restarted = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
+            return await _workerClient.CallRoslynAsync(
+                restarted.WorkerUrl,
+                operation,
+                request,
+                requestTypeInfo,
+                responseTypeInfo,
+                ct,
+                restarted.EnrollKey).ConfigureAwait(false);
+        }
     }
 
     public async Task<CompileScriptWireResponse> CompileBehaviorAsync(
@@ -129,12 +145,25 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
 
-        var worker = await ResolveWorkerAsync(_workerClient.ResolveKernelCallbackUrl(), ct).ConfigureAwait(false);
-        return await _workerClient.CompileBehaviorAsync(
-            worker.WorkerUrl,
-            request,
-            ct,
-            worker.EnrollKey).ConfigureAwait(false);
+        var callbackUrl = _workerClient.ResolveKernelCallbackUrl();
+        var worker = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
+        try
+        {
+            return await _workerClient.CompileBehaviorAsync(
+                worker.WorkerUrl,
+                request,
+                ct,
+                worker.EnrollKey).ConfigureAwait(false);
+        }
+        catch (HttpRequestException) when (string.IsNullOrWhiteSpace(_options.Value.Url) && !ct.IsCancellationRequested)
+        {
+            var restarted = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
+            return await _workerClient.CompileBehaviorAsync(
+                restarted.WorkerUrl,
+                request,
+                ct,
+                restarted.EnrollKey).ConfigureAwait(false);
+        }
     }
 
     public async Task<EvaluateRuleWireResponse> EvaluateRuleAsync(
@@ -144,12 +173,25 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
 
-        var worker = await ResolveWorkerAsync(_workerClient.ResolveKernelCallbackUrl(), ct).ConfigureAwait(false);
-        return await _workerClient.EvaluateRuleAsync(
-            worker.WorkerUrl,
-            request,
-            ct,
-            worker.EnrollKey).ConfigureAwait(false);
+        var callbackUrl = _workerClient.ResolveKernelCallbackUrl();
+        var worker = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
+        try
+        {
+            return await _workerClient.EvaluateRuleAsync(
+                worker.WorkerUrl,
+                request,
+                ct,
+                worker.EnrollKey).ConfigureAwait(false);
+        }
+        catch (HttpRequestException) when (string.IsNullOrWhiteSpace(_options.Value.Url) && !ct.IsCancellationRequested)
+        {
+            var restarted = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
+            return await _workerClient.EvaluateRuleAsync(
+                restarted.WorkerUrl,
+                request,
+                ct,
+                restarted.EnrollKey).ConfigureAwait(false);
+        }
     }
 
     public Task<SandboxDeploymentResult> DeployBehaviorAsync(
