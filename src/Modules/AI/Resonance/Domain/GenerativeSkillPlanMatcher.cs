@@ -30,12 +30,24 @@ internal static class GenerativeSkillPlanMatcher
         var sw = Stopwatch.StartNew();
         var sha = ComputeSourceSha256(rule.CSharpExpressionSource);
 
+        // Scope/length guardrail: complex multi-paragraph engineering specifications, numbered multi-step plans,
+        // or fenced code blocks must ALWAYS escalate to System-2 reasoning instead of matching a 1-step/2-step reflex!
+        if (IsComplexMultiGoalSpecification(utterance))
+        {
+            return new EvaluateRuleWireResponse(true, Abstained: true, sha, null, null, [], ElapsedMicros(sw), 0, []);
+        }
+
         if (bindings.TryGetValue("anchors", out var anchorCsv) && !string.IsNullOrWhiteSpace(anchorCsv))
         {
             var anchors = anchorCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (anchors.Length > 0 && !anchors.Any(a => utterance.Contains(a, StringComparison.OrdinalIgnoreCase)))
+            if (anchors.Length > 0)
             {
-                return new EvaluateRuleWireResponse(true, Abstained: true, sha, null, null, [], ElapsedMicros(sw), 0, []);
+                var matchedAnchors = anchors.Count(a => utterance.Contains(a, StringComparison.OrdinalIgnoreCase));
+                var minRequired = anchors.Length >= 4 ? 2 : 1;
+                if (matchedAnchors < minRequired)
+                {
+                    return new EvaluateRuleWireResponse(true, Abstained: true, sha, null, null, [], ElapsedMicros(sw), 0, []);
+                }
             }
         }
 
@@ -205,6 +217,31 @@ internal static class GenerativeSkillPlanMatcher
 
     private static long ElapsedMicros(Stopwatch sw)
         => Math.Max(1L, (long)(sw.Elapsed.TotalMilliseconds * 1000.0));
+
+    private static bool IsComplexMultiGoalSpecification(string utterance)
+    {
+        if (string.IsNullOrWhiteSpace(utterance))
+        {
+            return false;
+        }
+
+        if (utterance.Length > 340)
+        {
+            return true;
+        }
+
+        var newlineCount = 0;
+        foreach (var ch in utterance)
+        {
+            if (ch == '\n' && ++newlineCount >= 3)
+            {
+                return true;
+            }
+        }
+
+        return utterance.Contains("```", StringComparison.Ordinal)
+            || (utterance.Contains("1.", StringComparison.Ordinal) && utterance.Contains("2.", StringComparison.Ordinal) && utterance.Contains("3.", StringComparison.Ordinal));
+    }
 }
 
 /// <summary>
