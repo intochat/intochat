@@ -6,8 +6,23 @@ import 'dart:typed_data';
 import 'package:grpc/grpc.dart';
 import 'package:grpc/grpc_connection_interface.dart';
 
+/// Derives the dedicated HTTP/2 cleartext (`h2c` prior-knowledge) Unix socket
+/// path (`neurons.h2c.sock`) from an owner socket path (`neurons.sock`),
+/// matching `KernelHost.DeriveNativeGrpcSocketPath`.
+String _deriveH2cSocketPath(String ownerSocketPath) {
+  final lastSlash = ownerSocketPath.lastIndexOf(RegExp(r'[/\\]'));
+  final lastDot = ownerSocketPath.lastIndexOf('.');
+  if (lastDot > lastSlash) {
+    return '${ownerSocketPath.substring(0, lastDot)}.h2c${ownerSocketPath.substring(lastDot)}';
+  }
+  return '$ownerSocketPath.h2c';
+}
+
 /// Creates a gRPC channel to the kernel on desktop/mobile (`dart:io`).
 ///
+/// - For `unix://`, uses native HTTP/2 [ClientChannel] with cleartext `h2c`
+///   against the dedicated `.h2c.sock` when present (falling back to the
+///   configured socket path).
 /// - For `https://`, uses native HTTP/2 [ClientChannel] with TLS.
 /// - For plaintext `http://`, uses gRPC-Web over HTTP/1.1 (`application/grpc-web+proto`),
 ///   because local Kestrel/Aspire proxies reject HTTP/2 cleartext (`h2c`) with
@@ -16,8 +31,10 @@ import 'package:grpc/grpc_connection_interface.dart';
 ClientChannelBase createNeuronChannel(Uri baseUri) {
   if (baseUri.scheme == 'unix') {
     final socketPath = Uri.decodeComponent(baseUri.path);
+    final h2cPath = _deriveH2cSocketPath(socketPath);
+    final targetPath = File(h2cPath).existsSync() ? h2cPath : socketPath;
     return ClientChannel(
-      InternetAddress(socketPath, type: InternetAddressType.unix),
+      InternetAddress(targetPath, type: InternetAddressType.unix),
       port: 0,
       options: const ChannelOptions(credentials: ChannelCredentials.insecure()),
     );
@@ -26,7 +43,11 @@ ClientChannelBase createNeuronChannel(Uri baseUri) {
     return ClientChannel(
       baseUri.host,
       port: baseUri.hasPort ? baseUri.port : 443,
-      options: const ChannelOptions(credentials: ChannelCredentials.secure()),
+      options: const ChannelOptions(
+        credentials: ChannelCredentials.secure(),
+        idleTimeout: Duration(minutes: 4),
+        connectionTimeout: Duration(seconds: 10),
+      ),
     );
   }
   return _Http1GrpcWebClientChannel(baseUri);

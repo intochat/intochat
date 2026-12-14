@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:grpc/grpc.dart' show GrpcError;
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -136,6 +137,55 @@ x-intochat-presence: A-48pJSkHemtcgho26XU3z2cG22X0hWOpknOiqUMMC0
 
       expect(result.summary, 'LiveKit offline');
       expect(result.technicalDetails, isNull);
+    });
+
+    test('formats GrpcError HTTP/2 and transport failures cleanly', () {
+      const http2Error = GrpcError.unknown(
+        'HTTP/2 error: Connection error: Connection is being forcefully terminated. (errorCode: 1)',
+      );
+      final interrupted = FriendlyErrorFormatter.format(
+        http2Error,
+        action: 'send your message',
+      );
+      expect(
+        interrupted.summary,
+        "Couldn't send your message. The connection was interrupted. Try again.",
+      );
+      expect(interrupted.retryable, isTrue);
+      expect(interrupted.technicalDetails, contains('HTTP/2 error'));
+
+      const unavailable = GrpcError.unavailable('connect failed');
+      final unreachable = FriendlyErrorFormatter.format(
+        unavailable,
+        action: 'refresh this conversation',
+      );
+      expect(
+        unreachable.summary,
+        "Couldn't refresh this conversation. The server is unreachable. Check your connection and try again.",
+      );
+      expect(unreachable.retryable, isTrue);
+
+      const deadline = GrpcError.deadlineExceeded('timed out');
+      final timedOut = FriendlyErrorFormatter.format(
+        deadline,
+        action: 'send your message',
+      );
+      expect(
+        timedOut.summary,
+        "Couldn't send your message. The request timed out. Try again.",
+      );
+      expect(timedOut.retryable, isTrue);
+
+      const unauth = GrpcError.unauthenticated('expired');
+      final signedOut = FriendlyErrorFormatter.format(
+        unauth,
+        action: 'open this conversation',
+      );
+      expect(
+        signedOut.summary,
+        "Couldn't open this conversation. Your session expired—please sign in again.",
+      );
+      expect(signedOut.retryable, isFalse);
     });
   });
 }
