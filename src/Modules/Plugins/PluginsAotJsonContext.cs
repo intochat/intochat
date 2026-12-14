@@ -6,20 +6,6 @@ using IntoChat.OS.Modules.Salesforce;
 
 namespace IntoChat.OS.Modules.Plugins;
 
-internal sealed record ArtCraftPathsOpenWire(
-    [property: JsonPropertyName("paths")] string[] Paths);
-
-internal sealed record ArtCraftPathWire(
-    [property: JsonPropertyName("path")] string Path);
-
-internal sealed record ArtCraftPdfSaveWire(
-    [property: JsonPropertyName("doc")] int Doc,
-    [property: JsonPropertyName("path")] string Path);
-
-internal sealed record ArtCraftFormatSaveWire(
-    [property: JsonPropertyName("path")] string Path,
-    [property: JsonPropertyName("format")] string Format);
-
 internal sealed record GitHubInstallTokenWire(
     [property: JsonPropertyName("repository_ids")] long[] RepositoryIds,
     [property: JsonPropertyName("permissions")] Dictionary<string, string> Permissions);
@@ -75,10 +61,6 @@ internal sealed record SalesforceTextWire(
 [JsonSerializable(typeof(JsonNode))]
 [JsonSerializable(typeof(JsonObject))]
 [JsonSerializable(typeof(JsonArray))]
-[JsonSerializable(typeof(ArtCraftPathsOpenWire))]
-[JsonSerializable(typeof(ArtCraftPathWire))]
-[JsonSerializable(typeof(ArtCraftPdfSaveWire))]
-[JsonSerializable(typeof(ArtCraftFormatSaveWire))]
 [JsonSerializable(typeof(GitHubInstallTokenWire))]
 [JsonSerializable(typeof(GitHubAppJwtWire))]
 [JsonSerializable(typeof(GoogleDriveMetadataWire))]
