@@ -75,6 +75,45 @@ internal static class AgentTools
                 ? schema with { DefaultKey = memoryScopeKey }
                 : schema;
 
+    public static IReadOnlyList<OperationTool> AllInstalledOperations(
+        EdgeAuthority? edge,
+        INeuronProxies proxies,
+        string conversation,
+        ILogger? logger = null)
+        => AllInstalledOperations(edge, proxies, conversation, ComponentManifests.All, logger);
+
+    internal static IReadOnlyList<OperationTool> AllInstalledOperations(
+        EdgeAuthority? edge,
+        INeuronProxies proxies,
+        string conversation,
+        IEnumerable<ComponentManifest> manifests,
+        ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(proxies);
+        ArgumentNullException.ThrowIfNull(manifests);
+
+        var tools = new List<OperationTool>();
+        var seenNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var manifest in manifests.OrderBy(static m => m.Id.Value, StringComparer.Ordinal))
+        {
+            if (!manifest.Id.Value.StartsWith("app.", StringComparison.Ordinal) || manifest.Operations.Length == 0)
+            {
+                continue;
+            }
+
+            foreach (var op in manifest.Operations)
+            {
+                var tool = new OperationTool(manifest.Id, op, manifest.Face?.Title, edge, proxies, conversation, logger);
+                if (seenNames.Add(tool.Name))
+                {
+                    tools.Add(tool);
+                }
+            }
+        }
+
+        return tools;
+    }
+
     public static IReadOnlyList<OperationTool> Operations(
         EdgeAuthority? edge,
         INeuronProxies proxies,

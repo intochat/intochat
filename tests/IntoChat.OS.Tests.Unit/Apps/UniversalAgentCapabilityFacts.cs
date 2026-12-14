@@ -41,6 +41,13 @@ public sealed class UniversalAgentCapabilityFacts
                 typeof(IUserSettings).FullName!,
                 typeof(IntoChat.OS.Modules.Devices.IRemotePcResource).FullName!,
                 typeof(IntoChat.OS.Modules.RelateDb.IRelateGraphRead).FullName!,
+                typeof(IntoChat.OS.Modules.Apps.DevBox.IInoWorkbench).FullName!,
+                typeof(IntoChat.OS.Modules.Apps.DevBox.IDevBox).FullName!,
+                typeof(IntoChat.OS.Modules.Apps.DevBox.IAspireHost).FullName!,
+                typeof(IntoChat.OS.Modules.Apps.DevBox.IRoslynSolution).FullName!,
+                typeof(IntoChat.OS.Modules.Microsoft.Roslyn.IRoslyn).FullName!,
+                typeof(IntoChat.OS.Modules.AI.Resonance.IResonanceField).FullName!,
+                typeof(IntoChat.OS.Modules.Microsoft.Playwright.IPlaywright).FullName!,
             ],
             ino.Contracts.Except(specialist.Contracts, StringComparer.Ordinal));
         Assert.True(ino.IncludeComponentOperations);

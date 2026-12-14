@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DigitalBrain.Runtime.Orleans;
+namespace DigitalBrain.Identity.Local.Custody;
 
 /// <summary>
 /// The one reader and writer of a machine master-key file. A key is a string; a minted key's file holds its 32 bytes sealed by an
@@ -41,7 +41,7 @@ public static partial class MachineKeyFile
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stateDirectory);
         if (Read(keyFile, protector) is { } existing) { return existing; }
-        if (Directory.Exists(stateDirectory) && Directory.EnumerateFiles(stateDirectory, "*", SearchOption.AllDirectories).Any())
+        if (System.IO.Directory.Exists(stateDirectory) && System.IO.Directory.EnumerateFiles(stateDirectory, "*", SearchOption.AllDirectories).Any())
         {
             throw new InvalidOperationException(
                 $"{Path.GetFileName(keyFile)} is missing under {Path.GetDirectoryName(keyFile)} but {stateDirectory} holds data. "
@@ -133,7 +133,7 @@ public static partial class MachineKeyFile
     private static void PrepareFolder(string keyFile, Action? prepareFolder)
     {
         if (prepareFolder is not null) { prepareFolder(); }
-        else { Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(keyFile))!); }
+        else { System.IO.Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(keyFile))!); }
     }
 
     // Seals the key, opens the sealed bytes again and compares, and only then moves the file in; false when another file got there first.

@@ -52,6 +52,7 @@ public static class McpHosting
 
         var server = services.AddMcpServer().WithHttpTransport(options => options.Stateless = true)
             .WithTools<Tools.NeuronTools>(mcpSerializerOptions)
+            .WithTools<Tools.ReactiveWaitTools>(mcpSerializerOptions)
             .WithTools<Tools.ScreenTools>(mcpSerializerOptions)
             .WithTools<Tools.CodeGraphTools>(mcpSerializerOptions)
             .WithTools<Tools.FlutterTools>(mcpSerializerOptions)

@@ -1,6 +1,5 @@
 using System.Reflection;
 using DigitalBrain.Log;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
@@ -20,7 +19,6 @@ namespace IntoChat.OS.Modules.AI.Agents.Tools;
 // under the agent caller stamp and returns the screen's status/view summary to the model.
 internal sealed class OperationTool : AIFunction
 {
-    private const int MaxToolNameLength = 64;
     private const int MaxSummaryLength = 2_000;
 
     private static readonly HashSet<string> TextProperties = new(StringComparer.OrdinalIgnoreCase)
@@ -112,30 +110,7 @@ internal sealed class OperationTool : AIFunction
     }
 
     internal static string BuildToolName(string componentId, string operationName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(componentId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(operationName);
-
-        var rawApp = componentId.StartsWith("app.", StringComparison.Ordinal)
-            ? componentId["app.".Length..]
-            : componentId;
-        var appSnake = ToSnakeCase(rawApp);
-        var opSnake = ToSnakeCase(operationName);
-        var combined = appSnake.Length == 0
-            ? opSnake
-            : opSnake.Length == 0
-                ? appSnake
-                : appSnake + "_" + opSnake;
-
-        if (combined.Length <= MaxToolNameLength)
-        {
-            return combined;
-        }
-
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(combined));
-        var suffix = Convert.ToHexStringLower(hash.AsSpan(0, 3));
-        return combined[..57] + "_" + suffix;
-    }
+        => IntoChat.OS.Modules.Apps.AppToolName.For(componentId, operationName);
 
     private static string ResolveSignalAlias(OperationSpec operation)
     {
@@ -282,49 +257,6 @@ internal sealed class OperationTool : AIFunction
 
     private static string Clip(string text)
         => text.Length <= MaxSummaryLength ? text : text[..MaxSummaryLength];
-
-    private static string ToSnakeCase(string raw)
-    {
-        var sb = new StringBuilder(raw.Length + 4);
-        var prevUnderscore = true;
-        for (var i = 0; i < raw.Length; i++)
-        {
-            var c = raw[i];
-            if (char.IsAsciiLetterOrDigit(c))
-            {
-                if (char.IsAsciiLetterUpper(c))
-                {
-                    var prevIsLowerOrDigit = i > 0 && (char.IsAsciiLetterLower(raw[i - 1]) || char.IsAsciiDigit(raw[i - 1]));
-                    var nextIsLower = i + 1 < raw.Length && char.IsAsciiLetterLower(raw[i + 1]);
-                    var prevIsUpper = i > 0 && char.IsAsciiLetterUpper(raw[i - 1]);
-                    if (!prevUnderscore && (prevIsLowerOrDigit || (prevIsUpper && nextIsLower)))
-                    {
-                        sb.Append('_');
-                    }
-
-                    sb.Append(char.ToLowerInvariant(c));
-                }
-                else
-                {
-                    sb.Append(c);
-                }
-
-                prevUnderscore = false;
-            }
-            else if (!prevUnderscore)
-            {
-                sb.Append('_');
-                prevUnderscore = true;
-            }
-        }
-
-        while (sb.Length > 0 && sb[^1] == '_')
-        {
-            sb.Length--;
-        }
-
-        return sb.ToString();
-    }
 
     private static JsonElement ParseSchema(string? parametersJson, ILogger? logger = null)
     {

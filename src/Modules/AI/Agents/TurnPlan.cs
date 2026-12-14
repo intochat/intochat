@@ -27,6 +27,7 @@ internal sealed record TurnPlan(
     public string[]? ToolSources { get; init; }
     public string? MemoryScopeKey { get; init; }
     public string[]? PreferredContracts { get; init; }
+    public string[]? PreferredToolNames { get; init; }
     public SystemOneHint? FastPath { get; init; }
     public string? ResonantPlaybookInstructions { get; init; }
     public bool RequireApprovalForWrites { get; init; }

@@ -78,11 +78,14 @@ internal static class ResonanceTurnPipeline
             currentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat",
             conversationKey);
 
-        // Zero-network local deterministic compass first (< 2 ms), falling back to parallel semantic compasses on paraphrases
+        // Zero-network local deterministic compass first (< 2 ms). Skip the remote embedding round-trip on System-1 misses
+        // when the local wave already woke strong topology (high-activation ref:/zettel:/skill: Knots) and no rule candidates need paraphrase disambiguation.
         float[][] localCompasses = [HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery)];
         var decision = await coordinator.TryResolveSystemOneTurnAsync(brain, recallQuery, localCompasses, ctxRay, extraAttachmentSeeds, ct).ConfigureAwait(false);
 
-        if (!decision.HitFastPath && memoryEmbedder is not null)
+        if (!decision.HitFastPath
+            && memoryEmbedder is not null
+            && ShouldFallbackToRemoteCompasses(decision, coordinator.ArenaFor(brain)))
         {
             var remoteCompasses = (await memoryEmbedder.EmbedParallelCompassesAsync(recallQuery, ct).ConfigureAwait(false))
                 .Select(static c => c.Vector)
@@ -124,15 +127,119 @@ internal static class ResonanceTurnPipeline
             : null;
         var sc = coordinator.GetReadinessScorecard(brain);
         var meterLine = $"[GI Meter: Knots={sc.KnotCount} Edges={sc.EdgeCount} Rules={sc.PromotedRuleCount} Offload={sc.System1OffloadPercent:F1}% Gate={decision.ElapsedMilliseconds:F1}ms. Use woken topology directly.]";
+        var refPreviews = await HydrateWokenRefPreviewsAsync(brain, recallQuery, decision.Wave, scopedServices?.GetService<IBrainVectorStore>(), ct).ConfigureAwait(false);
         var combinedContext = string.IsNullOrWhiteSpace(decision.ResonantTopologyBlock)
             ? meterLine
             : meterLine + "\n" + decision.ResonantTopologyBlock;
+        if (!string.IsNullOrWhiteSpace(refPreviews))
+        {
+            combinedContext += "\n" + refPreviews;
+        }
+
         return new PreTurnOutcome(
             HandledBySystemOne: false,
             FastPathModelId: null,
             SingleToolName: null,
             ResonantPlaybookInstructions: combinedContext,
             PreferredToolHint: hint);
+    }
+
+    internal static string[]? ExtractResonantToolHints(string? resonantPlaybookInstructions)
+    {
+        if (string.IsNullOrWhiteSpace(resonantPlaybookInstructions))
+        {
+            return null;
+        }
+
+        foreach (var rawLine in resonantPlaybookInstructions.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (rawLine.StartsWith("Tools: ", StringComparison.Ordinal))
+            {
+                var parsed = rawLine["Tools: ".Length..]
+                    .Split("->", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Where(static t => t.Length > 0)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+                return parsed.Length > 0 ? parsed : null;
+            }
+        }
+
+        return null;
+    }
+
+    internal static bool ShouldFallbackToRemoteCompasses(SystemOneGateDecision localDecision, ResonanceArena arena)
+    {
+        // When promoted rules exist and either a candidate rule was close or no structural topology woke up yet,
+        // run parallel semantic compasses so paraphrased System-1 reflex utterances still hit fast-path.
+        if (arena.Rules.Count > 0 && !string.IsNullOrWhiteSpace(localDecision.WinningRuleId))
+        {
+            return true;
+        }
+
+        var strongStructuralHits = localDecision.Wave.ActiveKnots.Count(static k =>
+            k.Activation >= 0.55f
+            && (k.KnotId.StartsWith("ref:", StringComparison.Ordinal)
+                || k.KnotId.StartsWith("zettel:", StringComparison.Ordinal)
+                || k.KnotId.StartsWith("skill:", StringComparison.Ordinal)));
+
+        if (strongStructuralHits >= 2 && !string.IsNullOrWhiteSpace(localDecision.ResonantTopologyBlock))
+        {
+            return false;
+        }
+
+        return arena.Rules.Count > 0 || string.IsNullOrWhiteSpace(localDecision.ResonantTopologyBlock);
+    }
+
+    private static async Task<string?> HydrateWokenRefPreviewsAsync(
+        BrainId brain,
+        string recallQuery,
+        ResonanceWaveResult wave,
+        IBrainVectorStore? vectorStore,
+        CancellationToken ct)
+    {
+        if (vectorStore is null || wave.ActiveKnots.Count == 0)
+        {
+            return null;
+        }
+
+        var wokenRefs = wave.ActiveKnots
+            .Where(static k => k.Activation >= 0.50f && k.KnotId.StartsWith("ref:", StringComparison.Ordinal))
+            .Take(4)
+            .Select(static k => k.KnotId)
+            .ToHashSet(StringComparer.Ordinal);
+        if (wokenRefs.Count == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var localVec = HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery);
+            var hits = await vectorStore.SearchTopKAsync(brain, "gi_ingest_files", localVec, recallQuery, filter: null, topK: 8, ct).ConfigureAwait(false);
+            var matched = hits
+                .Where(h => wokenRefs.Contains(h.EntryId) && !string.IsNullOrWhiteSpace(h.Text))
+                .Take(3)
+                .ToArray();
+            if (matched.Length == 0)
+            {
+                return null;
+            }
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("[Ref Previews]");
+            foreach (var hit in matched)
+            {
+                var snippet = hit.Text.Length <= 360 ? hit.Text.Trim() : hit.Text[..360].Trim() + "…";
+                sb.Append("--- ").Append(hit.Title).AppendLine(" ---");
+                sb.AppendLine(snippet);
+            }
+
+            return sb.ToString().TrimEnd();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     public static async Task RecordPostTurnAsync(

@@ -61,7 +61,8 @@ internal sealed class AgentToolSet
         string inputText,
         string[]? preferredContracts,
         SystemOneHint? fastPath,
-        bool hasMetaDiscovery)
+        bool hasMetaDiscovery,
+        string[]? preferredToolNames = null)
     {
         if (routableTools.Count == 0)
         {
@@ -140,7 +141,7 @@ internal sealed class AgentToolSet
             }
         }
 
-        return Boosted(selected, routableTools, preferredContracts, fastPath);
+        return Boosted(selected, routableTools, preferredContracts, fastPath, preferredToolNames);
     }
 
     public static AIFunction CreateToolsSearchFunction(
@@ -287,14 +288,33 @@ internal sealed class AgentToolSet
         IReadOnlyList<AIFunction> routed,
         IReadOnlyList<AIFunction> pool,
         string[]? preferredContracts,
-        SystemOneHint? fastPath)
+        SystemOneHint? fastPath,
+        string[]? preferredToolNames = null)
     {
-        if ((preferredContracts is not { Length: > 0 }) && fastPath is null) { return routed; }
+        if ((preferredContracts is not { Length: > 0 })
+            && (preferredToolNames is not { Length: > 0 })
+            && fastPath is null)
+        {
+            return routed;
+        }
+
         var preferred = new HashSet<string>(preferredContracts ?? [], StringComparer.Ordinal);
-        var result = new List<AIFunction>(routed.Count + 8);
+        var result = new List<AIFunction>(routed.Count + 10);
         if (fastPath is not null && pool.FirstOrDefault(tool => string.Equals(tool.Name, fastPath.Tool, StringComparison.Ordinal)) is { } hinted)
         {
             result.Add(hinted);
+        }
+
+        if (preferredToolNames is { Length: > 0 })
+        {
+            foreach (var toolName in preferredToolNames.Take(6))
+            {
+                if (pool.FirstOrDefault(t => string.Equals(t.Name, toolName, StringComparison.Ordinal)) is { } resonantTool
+                    && !result.Contains(resonantTool))
+                {
+                    result.Add(resonantTool);
+                }
+            }
         }
 
         foreach (var tool in routed)

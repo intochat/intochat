@@ -1,5 +1,6 @@
 using System.Reflection;
 using DigitalBrain.Capabilities.Http;
+using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Modules.Options;

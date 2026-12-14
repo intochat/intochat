@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain.Runtime.Orleans;
+using DigitalBrain.Identity.Local.Custody;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 

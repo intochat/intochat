@@ -18,7 +18,7 @@ public sealed class BoundaryFacts
     // configuration names with no dependencies, which deployments share.
     private static readonly string[] KernelLayers =
     [
-        "DigitalBrain", "IntoChat.OS", "IntoChat.OS.Host", "IntoChat.OS.Modules.Identity.Contracts", "IntoChat.OS.Modules.Identity"
+        "DigitalBrain", "IntoChat.OS.Bootstrap", "IntoChat.OS", "IntoChat.OS.Host", "IntoChat.OS.Modules.Identity.Contracts", "IntoChat.OS.Modules.Identity"
     ];
 
     [Theory]
@@ -76,7 +76,7 @@ public sealed class BoundaryFacts
         var architecture = ProductionArchitecture.Graph.Value;
         var contracts = ProductionArchitecture.Assemblies.Where(ContractRing.IsContractAssembly).ToArray();
         var runtime = ProductionArchitecture.Assemblies.Except(contracts)
-            .Where(assembly => assembly.GetName().Name is not ("IntoChat.OS" or "DigitalBrain" or "DigitalBrain.UI")).ToArray();
+            .Where(assembly => assembly.GetName().Name is not ("IntoChat.OS" or "IntoChat.OS.Bootstrap" or "DigitalBrain" or "DigitalBrain.UI")).ToArray();
         Assert.NotEmpty(contracts);
         var contractProjects = contracts.Where(ContractRing.IsContractsProject).ToArray();
 

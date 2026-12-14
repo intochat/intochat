@@ -144,6 +144,7 @@ internal sealed partial class AgentTurnLoop(
 
         DigitalBrain.Neurons.INeuronProxies? operationProxies = null;
         IReadOnlyList<string> openApps = [];
+        List<AIFunction> deferredAppOperationTools = [];
         if (plan.IncludeComponentOperations && services.GetService<DigitalBrain.Neurons.INeuronProxies>() is { } proxies)
         {
             operationProxies = proxies;
@@ -154,6 +155,17 @@ internal sealed partial class AgentTurnLoop(
             var operationTools = AgentTools.Operations(edge, proxies, plan.Conversation, allowedApps, _logger);
             routableTools.AddRange(operationTools);
             allTools.AddRange(operationTools);
+
+            // Index installed first-party app operations in the deferred catalog so tools_search (e.g. "markdraw")
+            // or Graph B PreferredToolNames can activate a closed app's operations in 1 step without bloating initial activeTools.
+            var openNames = operationTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+            foreach (var installedOp in AgentTools.AllInstalledOperations(edge, proxies, plan.Conversation, _logger))
+            {
+                if (openNames.Add(installedOp.Name))
+                {
+                    deferredAppOperationTools.Add(installedOp);
+                }
+            }
         }
 
         var catalog = services.GetRequiredService<ModelCatalog>();
@@ -162,7 +174,8 @@ internal sealed partial class AgentTurnLoop(
         {
             selection = selection with { Model = plan.Model.Model };
         }
-        var resolved = await catalog.Resolve(plan.ScopeId, selection, allTools.Count > 0, ct);
+        var hasAnyTools = allTools.Count > 0 || deferredAppOperationTools.Count > 0;
+        var resolved = await catalog.Resolve(plan.ScopeId, selection, hasAnyTools, ct);
         IChatClient? client = null;
         if (resolved.Provider == AiProvider.Device)
         {
@@ -174,11 +187,11 @@ internal sealed partial class AgentTurnLoop(
             else
             {
                 resolved = await catalog.ResolveCloudFallbackAsync(
-                    plan.ScopeId, ModelRole.Chat, selection, allTools.Count > 0, resolved.Model, unavailableReason ?? "offline", ct);
+                    plan.ScopeId, ModelRole.Chat, selection, hasAnyTools, resolved.Model, unavailableReason ?? "offline", ct);
             }
         }
 
-        if (restricted is not null || routableTools.Count > 0)
+        if (restricted is not null || routableTools.Count > 0 || deferredAppOperationTools.Count > 0)
         {
             var useNativeWebSearch = restricted is not null
                 && resolved.Provider == AiProvider.Anthropic
@@ -192,13 +205,39 @@ internal sealed partial class AgentTurnLoop(
             }
 
             var inputText = string.Join(" ", plan.Input.Content.OfType<AiText>().Select(static part => part.Text));
-            var routed = AgentToolSet.SelectInitial(routableTools, inputText, plan.PreferredContracts, plan.FastPath, hasMetaDiscovery: meta.Count > 0);
+            var routed = AgentToolSet.SelectInitial(
+                routableTools,
+                inputText,
+                plan.PreferredContracts,
+                plan.FastPath,
+                hasMetaDiscovery: meta.Count > 0,
+                preferredToolNames: plan.PreferredToolNames);
+            if (deferredAppOperationTools.Count > 0)
+            {
+                routableTools.AddRange(deferredAppOperationTools);
+                allTools.AddRange(deferredAppOperationTools);
+            }
+
             activeTools.AddRange(meta);
             foreach (var fn in routed)
             {
                 var readOnly = (fn as ContractTool)?.Schema.ReadOnly ?? false;
                 activeTools.Add(ToolApproval.WithApprovalIfNeeded(fn, readOnly, plan.RequireApprovalForWrites));
             }
+
+            if (deferredAppOperationTools.Count > 0 && plan.PreferredToolNames is { Length: > 0 } resonantNames)
+            {
+                var activeSet = activeTools.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+                foreach (var name in resonantNames.Take(6))
+                {
+                    if (deferredAppOperationTools.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.Ordinal)) is { } deferredHit
+                        && activeSet.Add(deferredHit.Name))
+                    {
+                        activeTools.Add(ToolApproval.WithApprovalIfNeeded(deferredHit, readOnly: false, plan.RequireApprovalForWrites));
+                    }
+                }
+            }
+
             if (useNativeWebSearch)
             {
                 activeTools.Add(new HostedWebSearchTool());
@@ -206,12 +245,13 @@ internal sealed partial class AgentTurnLoop(
         }
 
         var (options, selectedDescriptor, effectivePlan) = BuildTurnOptions(catalog, plan, selection, settings, resolved, activeTools, openApps);
-        if (routableTools.Count > activeTools.OfType<AIFunction>().Count() && meta.Count > 0)
+        if (routableTools.Count > activeTools.OfType<AIFunction>().Count() && (meta.Count > 0 || deferredAppOperationTools.Count > 0))
         {
             var searchFn = AgentToolSet.CreateToolsSearchFunction(routableTools, activeTools, options);
             allTools.Add(searchFn);
             activeTools.Add(searchFn);
             options.Tools = [.. activeTools];
+            options.ToolMode = ChatToolMode.Auto;
         }
 
         yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);

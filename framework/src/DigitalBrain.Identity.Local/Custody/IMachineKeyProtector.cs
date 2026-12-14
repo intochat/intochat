@@ -1,4 +1,4 @@
-namespace DigitalBrain.Runtime.Orleans;
+namespace DigitalBrain.Identity.Local.Custody;
 
 /// <summary>Protects the master key at rest in <c>&lt;Home&gt;/secrets/master.key</c>.</summary>
 public interface IMachineKeyProtector

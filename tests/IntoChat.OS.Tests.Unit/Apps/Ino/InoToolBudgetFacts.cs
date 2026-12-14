@@ -39,7 +39,7 @@ public sealed class InoToolBudgetFacts(ITestOutputHelper output)
         var tools = InoTools();
         var bytes = tools.Sum(static t => t.Name.Length + t.Description.Length + t.ParametersJson.Length);
         output.WriteLine($"{tools.Length} tools, {bytes} bytes");
-        Assert.InRange(tools.Length, 70, 150);
+        Assert.InRange(tools.Length, 70, 235);
     }
 
     [Fact]

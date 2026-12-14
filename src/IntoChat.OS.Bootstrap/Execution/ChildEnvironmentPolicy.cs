@@ -53,7 +53,7 @@ public static class ChildEnvironmentPolicy
 
     /// <summary>
     /// The parent variables a cloud CLI (pulumi, az, the Azure SDK credential chain) authenticates with: cloud
-    /// provider credentials an operator or CI set for that CLI, forwarded through <see cref="HostProcessRequest.Forward"/>.
+    /// provider credentials an operator or CI set for that CLI, forwarded through <c>HostProcessRequest.Forward</c>.
     /// </summary>
     public static IReadOnlyList<string> CloudCliVariables { get; } =
     [

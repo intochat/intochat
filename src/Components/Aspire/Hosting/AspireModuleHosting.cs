@@ -132,13 +132,15 @@ public sealed class AspireModuleHosting : ModuleHosting<IntoChat.Aspire.AspireMo
             }
         }
         // Aspire 13.6 writes a TimeSpan of the cluster config as its fields (INTERVAL__TICKS, ...), which YARP's
-        // binder does not read; the probe cadence is set as the section's own value instead.
+        // binder does not read; the probe cadence and forwarder activity timeout are set as each section's own value instead.
         foreach (var cluster in endpoints.Select(endpoint => endpoint.Resource.Name).Prepend(allInstances))
         {
-            var health = $"REVERSEPROXY__CLUSTERS__cluster_{cluster}__HEALTHCHECK__";
+            var clusterPrefix = $"REVERSEPROXY__CLUSTERS__cluster_{cluster}__";
+            var health = clusterPrefix + "HEALTHCHECK__";
             front.WithEnvironment(health + "ACTIVE__INTERVAL", ProbeInterval.ToString("c"))
                 .WithEnvironment(health + "ACTIVE__TIMEOUT", ProbeTimeout.ToString("c"))
-                .WithEnvironment(health + "PASSIVE__REACTIVATIONPERIOD", Reactivation.ToString("c"));
+                .WithEnvironment(health + "PASSIVE__REACTIVATIONPERIOD", Reactivation.ToString("c"))
+                .WithEnvironment(clusterPrefix + "HTTPREQUEST__ACTIVITYTIMEOUT", FrontActivityTimeout.ToString("c"));
         }
         return front;
     }
@@ -155,6 +157,8 @@ public sealed class AspireModuleHosting : ModuleHosting<IntoChat.Aspire.AspireMo
             Passive = new Yarp.ReverseProxy.Configuration.PassiveHealthCheckConfig { Enabled = true },
         });
 
+    // YARP's default 100s ActivityTimeout drops long-running MCP tool calls and SSE streams (/brains/{id}/journal/tail).
+    public static readonly TimeSpan FrontActivityTimeout = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(1);
     // A busy silo answers its probe in more than a second; a timed-out probe counts as a failure.
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(3);

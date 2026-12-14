@@ -6,6 +6,7 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Identity;
+using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Orleans;

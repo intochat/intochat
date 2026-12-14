@@ -256,6 +256,29 @@ internal sealed class AgentTurnEngineNeuron(
         }
 
         var instructions = BuildInstructions(handle, seated, ownerRulesBlock);
+        var maxTurnSteps = Math.Clamp(seated?.MaxModelCalls ?? DefaultMaxModelCalls, 1, 512);
+        string? turnWorkId = null;
+        if (!isSharedRoom && Context.ClassOf("ai.work") is not null)
+        {
+            try
+            {
+                var titlePreview = string.IsNullOrWhiteSpace(recallQuery)
+                    ? $"@{handle} turn"
+                    : (recallQuery.Length <= 72 ? recallQuery.Trim() : recallQuery[..72].Trim() + "…");
+                var workSnap = await Brain.Get<IWork>(IWork.DefaultKey).Begin(
+                    owner: "ai.turn-engine",
+                    key: $"turn:{replyHandle.ReplyId}",
+                    title: titlePreview,
+                    total: maxTurnSteps,
+                    conversationKey: conversationKey,
+                    ct: ct).ConfigureAwait(true);
+                turnWorkId = workSnap.WorkId;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Optional IWork turn tracking Begin skipped for {ReplyId}.", replyHandle.ReplyId);
+            }
+        }
 
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _activeTurns[replyHandle.ReplyId] = turnCts;
@@ -372,6 +395,7 @@ internal sealed class AgentTurnEngineNeuron(
 
                 if (preTurn.HandledBySystemOne)
                 {
+                    await TryFinishTurnWorkAsync(turnWorkId, "completed", error: null, CancellationToken.None).ConfigureAwait(true);
                     await conversation.CompleteReply(
                         replyHandle.ReplyId,
                         cards: null,
@@ -383,6 +407,12 @@ internal sealed class AgentTurnEngineNeuron(
 
                 resonantPlaybookInstructions = preTurn.ResonantPlaybookInstructions;
                 fastPathHint ??= preTurn.PreferredToolHint;
+            }
+
+            string[]? resonantToolHints = null;
+            if (!isSharedRoom && !string.IsNullOrWhiteSpace(recallQuery))
+            {
+                resonantToolHints = IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.ExtractResonantToolHints(resonantPlaybookInstructions);
             }
 
             if (canRunTurnLoop)
@@ -399,13 +429,14 @@ internal sealed class AgentTurnEngineNeuron(
                     Contexts: contexts,
                     Model: resolvedModel,
                     Options: null,
-                    MaxModelCalls: Math.Clamp(seated?.MaxModelCalls ?? DefaultMaxModelCalls, 1, 512),
+                    MaxModelCalls: maxTurnSteps,
                     Streaming: true)
                 {
                     AgentName = handle,
                     IncludeComponentOperations = !isSharedRoom && (seated?.IncludeComponentOperations ?? true),
                     MemoryScopeKey = isSharedRoom ? null : (seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}"),
                     PreferredContracts = isSharedRoom ? null : seated?.PreferredContracts,
+                    PreferredToolNames = resonantToolHints,
                     FastPath = fastPathHint,
                     ResonantPlaybookInstructions = resonantPlaybookInstructions,
                     OnCompactionSummary = onCompactionSummary,
@@ -472,6 +503,7 @@ internal sealed class AgentTurnEngineNeuron(
                             var startedArgs = pendingToolArgsById.TryGetValue(toolCompleted.CallId, out var st) ? st.Args : "{}";
                             recordedToolTraces.Add((toolCompleted.Name, startedArgs, toolCompleted.Result));
                             await conversation.RecordToolResult(replyHandle.ReplyId, toolCompleted.CallId, toolCompleted.Name, toolCompleted.Result, ok: true, turnCt).ConfigureAwait(true);
+                            await TryAdvanceTurnWorkAsync(turnWorkId, completedTools.Count, turnCt).ConfigureAwait(true);
                             break;
                         case AgentTurnEvent.ToolFailed toolFailed:
                             await FlushDeltasAsync().ConfigureAwait(true);
@@ -584,17 +616,66 @@ internal sealed class AgentTurnEngineNeuron(
 
         if (cancelledByStop)
         {
+            await TryFinishTurnWorkAsync(turnWorkId, "cancelled", "Stopped by caller.", CancellationToken.None).ConfigureAwait(true);
             return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: "Stopped by caller.");
         }
 
         if (failureError is not null)
         {
+            await TryFinishTurnWorkAsync(turnWorkId, "failed", failureError, CancellationToken.None).ConfigureAwait(true);
             await conversation.FailReply(replyHandle.ReplyId, failureError, ct).ConfigureAwait(true);
             return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: failureError);
         }
 
+        await TryFinishTurnWorkAsync(turnWorkId, "completed", error: null, CancellationToken.None).ConfigureAwait(true);
         await conversation.CompleteReply(replyHandle.ReplyId, cards: null, singleTool: singleTool, ct: ct, modelId: actualModelId).ConfigureAwait(true);
         return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
+    }
+
+    private async Task TryAdvanceTurnWorkAsync(string? workId, int completedStepCount, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(workId) || Context.ClassOf("ai.work") is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await Brain.Get<IWork>(IWork.DefaultKey).Advance(workId, completedStepCount, completedStepCount, ct).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Optional IWork turn Advance skipped for {WorkId}.", workId);
+        }
+    }
+
+    private async Task TryFinishTurnWorkAsync(string? workId, string terminalPhase, string? error, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(workId) || Context.ClassOf("ai.work") is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var work = Brain.Get<IWork>(IWork.DefaultKey);
+            switch (terminalPhase)
+            {
+                case "completed":
+                    await work.Complete(workId, ct).ConfigureAwait(true);
+                    break;
+                case "cancelled":
+                    _ = await work.Cancel(workId, error ?? "Stopped by caller.", ct).ConfigureAwait(true);
+                    break;
+                default:
+                    await work.Fail(workId, error ?? "Turn failed.", ct).ConfigureAwait(true);
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Optional IWork turn completion ({Phase}) skipped for {WorkId}.", terminalPhase, workId);
+        }
     }
 
     private async Task<SystemOneHint?> TryResolveSystemOneHintAsync(string userMessage)

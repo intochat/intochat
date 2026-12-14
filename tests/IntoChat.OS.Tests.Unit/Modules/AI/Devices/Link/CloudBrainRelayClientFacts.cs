@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Identity;
+using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Testing;
 using IntoChat.OS.Kernel.Platform;

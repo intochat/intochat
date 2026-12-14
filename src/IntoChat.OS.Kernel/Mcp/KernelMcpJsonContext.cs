@@ -13,6 +13,7 @@ using IntoChat.OS.Kernel.Auth;
 using IntoChat.OS.Kernel.Mcp.Tools;
 using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Kernel.Sandbox;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Screens;
@@ -109,4 +110,9 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimeShutdownPayload))]
 [JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimePowerActionRequest))]
 [JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimePowerActionResponse))]
+[JsonSerializable(typeof(McpWorkAwaitResult))]
+[JsonSerializable(typeof(McpChatTurnAwaitResult))]
+[JsonSerializable(typeof(WorkSnapshot))]
+[JsonSerializable(typeof(WorkPhaseState))]
+[JsonSerializable(typeof(WorkBlockReason))]
 internal sealed partial class KernelMcpJsonContext : JsonSerializerContext;

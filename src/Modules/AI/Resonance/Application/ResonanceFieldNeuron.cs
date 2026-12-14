@@ -9,6 +9,7 @@ using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
+using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
 using Microsoft.Extensions.AI;
@@ -21,11 +22,16 @@ namespace IntoChat.OS.Modules.AI.Resonance.Application;
 /// <summary>
 /// Per-brain Orleans grain (<c>[Neuron("ai.resonance")]</c>, <c>doc3 §3.1</c>) hosting the brain's
 /// <see cref="BrainMindAggregate"/> behind typed <see cref="IResonanceField"/> neuron calls and reactively
-/// ingesting &amp; synthesizing live C# <see cref="ISkill"/> + Gherkin <c>.feature</c> specs into Graph B.
+/// ingesting &amp; synthesizing live C# <see cref="ISkill"/> + Gherkin <c>.feature</c> specs and DevBox/Work outcomes into Graph B.
 /// </summary>
 [Neuron("ai.resonance")]
 [Reacts(typeof(ISkill), typeof(SkillEvolved))]
 [Reacts(typeof(IAttachments), typeof(AttachmentStored))]
+[Reacts(typeof(IDevBox), typeof(DevBoxWorkspaceMutated))]
+[Reacts(typeof(IDevBox), typeof(DevBoxGitChanged))]
+[Reacts(typeof(IInoWorkbench), typeof(DevBoxWorkspaceMutated))]
+[Reacts(typeof(IInoWorkbench), typeof(DevBoxGitChanged))]
+[Reacts(typeof(IWork), typeof(WorkEvent.CodeChanged))]
 internal sealed class ResonanceFieldNeuron(
     BrainResonanceCoordinator coordinator,
     EdgeAuthority? edge = null,
@@ -99,6 +105,158 @@ internal sealed class ResonanceFieldNeuron(
         {
             _logger.LogDebug(ex, "Graph B reactive skill ingestion skipped for evolved skill '{SkillId}'.", evolved.SkillId);
         }
+    }
+
+    [On]
+    public async Task On(DevBoxWorkspaceMutated mutated)
+    {
+        ArgumentNullException.ThrowIfNull(mutated);
+        if (string.IsNullOrWhiteSpace(mutated.Target))
+        {
+            return;
+        }
+
+        try
+        {
+            var target = mutated.Target.Trim().Replace('\\', '/');
+            var tokens = ConceptTokenizer.ExtractStructuralTokens($"{mutated.Operation} {target}")
+                .Select(static t => $"knot:{t}")
+                .ToArray();
+            var anchor = string.IsNullOrWhiteSpace(mutated.WorktreeId) ? $"devbox/{mutated.DevBoxKey}" : $"worktree/{mutated.WorktreeId}";
+
+            if (mutated.ExitCode is int code and not 0)
+            {
+                var failTarget = string.Equals(mutated.Operation, "exec", StringComparison.OrdinalIgnoreCase)
+                    ? $"cmd:{SanitizeKnotToken(target)}"
+                    : $"ref:{target}";
+                _ = await coordinator.InhibitKnotAsync(
+                    Id.Brain,
+                    new KnotInhibition(
+                        TriggerKnotId: $"ctx:devbox_fail:{_clock.GetUtcNow().ToUnixTimeMilliseconds()}",
+                        RetiredKnotIds: [failTarget],
+                        Weight: -1.0f,
+                        Reason: $"{mutated.Operation} failed with exit code {code}: {target}"),
+                    CancellationToken.None).ConfigureAwait(true);
+                return;
+            }
+
+            var primaryKnot = string.Equals(mutated.Operation, "exec", StringComparison.OrdinalIgnoreCase)
+                ? $"zettel:verified-cmd-{SanitizeKnotToken(target)}"
+                : $"ref:{target}";
+            var modality = string.Equals(mutated.Operation, "exec", StringComparison.OrdinalIgnoreCase)
+                ? KnotModality.StablePattern
+                : KnotModality.StructuralRef;
+            _ = await coordinator.ObserveKnotAsync(
+                Id.Brain,
+                new KnotObservation(
+                    PrimaryKnotId: primaryKnot,
+                    Modality: modality,
+                    ContentCasSha256: null,
+                    EnvironmentAnchor: anchor,
+                    TiedKnotIds: tokens,
+                    OutcomeScore: mutated.ExitCode == 0 ? 1.05f : 1.0f,
+                    Summary: $"{mutated.Operation} succeeded on '{target}'."),
+                CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Graph B reactive DevBoxWorkspaceMutated feedback skipped for '{Target}'.", mutated.Target);
+        }
+    }
+
+    [On]
+    public async Task On(DevBoxGitChanged gitChanged)
+    {
+        ArgumentNullException.ThrowIfNull(gitChanged);
+        if (string.IsNullOrWhiteSpace(gitChanged.CommitSha)
+            || string.Equals(gitChanged.Operation, "prepare-worktree", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(gitChanged.Operation, "fork-worktree", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            var sha = gitChanged.CommitSha.Trim();
+            var shortSha = sha[..Math.Min(12, sha.Length)];
+            var branch = string.IsNullOrWhiteSpace(gitChanged.Branch) ? "HEAD" : gitChanged.Branch.Trim();
+            var tied = ConceptTokenizer.ExtractStructuralTokens($"{gitChanged.Operation} {branch}")
+                .Select(static t => $"knot:{t}")
+                .Append($"cas:{shortSha}")
+                .ToArray();
+            _ = await coordinator.ObserveKnotAsync(
+                Id.Brain,
+                new KnotObservation(
+                    PrimaryKnotId: $"zettel:git-{SanitizeKnotToken(branch)}-{shortSha}",
+                    Modality: KnotModality.StablePattern,
+                    ContentCasSha256: sha,
+                    EnvironmentAnchor: string.IsNullOrWhiteSpace(gitChanged.WorktreeId) ? $"git/{branch}" : $"worktree/{gitChanged.WorktreeId}",
+                    TiedKnotIds: tied,
+                    OutcomeScore: 1.08f,
+                    Summary: $"Verified {gitChanged.Operation} {shortSha} on branch '{branch}'."),
+                CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Graph B reactive DevBoxGitChanged feedback skipped for '{Operation}'.", gitChanged.Operation);
+        }
+    }
+
+    [On]
+    public async Task On(WorkEvent.CodeChanged codeChanged)
+    {
+        ArgumentNullException.ThrowIfNull(codeChanged);
+        if (codeChanged.ChangedFiles is not { Length: > 0 })
+        {
+            return;
+        }
+
+        try
+        {
+            var refs = codeChanged.ChangedFiles
+                .Where(static f => !string.IsNullOrWhiteSpace(f))
+                .Select(static f => $"ref:{f.Trim().Replace('\\', '/')}")
+                .Take(12)
+                .ToArray();
+            if (refs.Length == 0)
+            {
+                return;
+            }
+
+            var descTokens = ConceptTokenizer.ExtractStructuralTokens(codeChanged.Description)
+                .Select(static t => $"knot:{t}")
+                .Take(8);
+            var shortSha = !string.IsNullOrWhiteSpace(codeChanged.CommitSha)
+                ? codeChanged.CommitSha.Trim()[..Math.Min(12, codeChanged.CommitSha.Trim().Length)]
+                : codeChanged.WorkId[..Math.Min(12, codeChanged.WorkId.Length)];
+            _ = await coordinator.ObserveKnotAsync(
+                Id.Brain,
+                new KnotObservation(
+                    PrimaryKnotId: $"zettel:commit-{shortSha}",
+                    Modality: KnotModality.StablePattern,
+                    ContentCasSha256: codeChanged.CommitSha,
+                    EnvironmentAnchor: string.IsNullOrWhiteSpace(codeChanged.ConversationKey) ? "work/code-changed" : codeChanged.ConversationKey,
+                    TiedKnotIds: [.. refs, .. descTokens],
+                    OutcomeScore: 1.10f,
+                    Summary: string.IsNullOrWhiteSpace(codeChanged.Description)
+                        ? $"Code commit {shortSha} updated {refs.Length} file(s)."
+                        : codeChanged.Description.Trim()),
+                CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Graph B reactive WorkEvent.CodeChanged feedback skipped for '{WorkId}'.", codeChanged.WorkId);
+        }
+    }
+
+    private static string SanitizeKnotToken(string raw)
+    {
+        var chars = raw.ToLowerInvariant()
+            .Select(static c => char.IsAsciiLetterOrDigit(c) ? c : '-')
+            .ToArray();
+        var clean = string.Join('-', new string(chars).Split('-', StringSplitOptions.RemoveEmptyEntries));
+        if (clean.Length == 0) { return "op"; }
+        return clean.Length <= 36 ? clean : clean[..36].TrimEnd('-');
     }
 
     [ReadOnlyCall]

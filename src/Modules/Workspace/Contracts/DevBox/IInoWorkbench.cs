@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using DigitalBrain.Contracts;
+using IntoChat.OS.Modules.AI.Memory;
 
 namespace IntoChat.OS.Modules.Apps.DevBox;
 
@@ -105,6 +106,14 @@ public interface IInoWorkbench
 
     [Description("Run a build, test, or verification command (e.g. 'dotnet', 'dart', 'flutter', 'git') inside an isolated worktree.")]
     Task<DevBoxCommandResult> RunCommand(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 300, CancellationToken ct = default);
+
+    [Description("Start a durable IWork-backed background command (up to 900s, bypassing the 100s grain turn limit) inside a worktree or checkout; await completion reactively via work_await or ISignalWatch on WorkChanged, then read output with ReadCommandWorkResult.")]
+    Task<WorkSnapshot> StartCommandWork(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 900, CancellationToken ct = default)
+        => throw new NotSupportedException();
+
+    [ReadOnlyCall, Interleaves, Description("Read the captured DevBoxCommandResult of a completed StartCommandWork workId.")]
+    Task<DevBoxCommandResult?> ReadCommandWorkResult(string workId, CancellationToken ct = default)
+        => Task.FromResult<DevBoxCommandResult?>(null);
 
     [Description("Stage changes in an isolated 'ino/...' worktree, create a verified git commit, and optionally push the feature branch to the 'origin' remote.")]
     Task<InoWorktreeCommitResult> CommitAndPushWorktree(string worktreeId, string commitMessage, bool pushToRemote = true, CancellationToken ct = default);

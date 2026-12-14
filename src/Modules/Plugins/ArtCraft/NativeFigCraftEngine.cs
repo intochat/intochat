@@ -550,93 +550,93 @@ public sealed class NativeFigCraftEngine
         switch (command.ToLowerInvariant())
         {
             case "node.rename":
-            {
-                var id = GetInt(prms, "nodeId") ?? GetInt(prms, "id") ?? throw new ArgumentException("node.rename requires nodeId.");
-                var newName = GetString(prms, "name") ?? throw new ArgumentException("node.rename requires name.");
-                var node = RequireNode(nodesObj, id);
-                node["name"] = newName;
-                summaryMessage = $"Renamed node {id} to '{newName}'.";
-                break;
-            }
-            case "text.set":
-            {
-                var id = GetInt(prms, "nodeId") ?? GetInt(prms, "id") ?? throw new ArgumentException("text.set requires nodeId.");
-                var text = GetString(prms, "characters") ?? GetString(prms, "text") ?? throw new ArgumentException("text.set requires characters.");
-                var node = RequireNode(nodesObj, id);
-                node["characters"] = text;
-                if (GetString(prms, "name") is { Length: > 0 } nm)
                 {
-                    node["name"] = nm;
+                    var id = GetInt(prms, "nodeId") ?? GetInt(prms, "id") ?? throw new ArgumentException("node.rename requires nodeId.");
+                    var newName = GetString(prms, "name") ?? throw new ArgumentException("node.rename requires name.");
+                    var node = RequireNode(nodesObj, id);
+                    node["name"] = newName;
+                    summaryMessage = $"Renamed node {id} to '{newName}'.";
+                    break;
                 }
-                summaryMessage = $"Updated text on node {id} ({text.Length} chars).";
-                break;
-            }
+            case "text.set":
+                {
+                    var id = GetInt(prms, "nodeId") ?? GetInt(prms, "id") ?? throw new ArgumentException("text.set requires nodeId.");
+                    var text = GetString(prms, "characters") ?? GetString(prms, "text") ?? throw new ArgumentException("text.set requires characters.");
+                    var node = RequireNode(nodesObj, id);
+                    node["characters"] = text;
+                    if (GetString(prms, "name") is { Length: > 0 } nm)
+                    {
+                        node["name"] = nm;
+                    }
+                    summaryMessage = $"Updated text on node {id} ({text.Length} chars).";
+                    break;
+                }
             case "node.resize":
-            {
-                var id = GetInt(prms, "nodeId") ?? GetInt(prms, "id") ?? throw new ArgumentException("node.resize requires nodeId.");
-                var node = RequireNode(nodesObj, id);
-                if (GetDouble(prms, "width") is { } w) { node["width"] = w; }
-                if (GetDouble(prms, "height") is { } h) { node["height"] = h; }
-                summaryMessage = $"Resized node {id}.";
-                break;
-            }
+                {
+                    var id = GetInt(prms, "nodeId") ?? GetInt(prms, "id") ?? throw new ArgumentException("node.resize requires nodeId.");
+                    var node = RequireNode(nodesObj, id);
+                    if (GetDouble(prms, "width") is { } w) { node["width"] = w; }
+                    if (GetDouble(prms, "height") is { } h) { node["height"] = h; }
+                    summaryMessage = $"Resized node {id}.";
+                    break;
+                }
             case "frame.create":
             case "node.create_frame":
-            {
-                var nextId = docObj["next_id"]?.GetValue<int>() ?? (nodesObj.Count + 10);
-                while (nodesObj.ContainsKey(nextId.ToString(CultureInfo.InvariantCulture)))
                 {
-                    nextId++;
-                }
-
-                var pages = docObj["pages"] as JsonArray;
-                var defaultParent = pages is { Count: > 0 } ? (pages[0]?.GetValue<int>() ?? 1) : 1;
-                var parentId = GetInt(prms, "parentId") ?? GetInt(prms, "pageId") ?? defaultParent;
-                var parentNode = RequireNode(nodesObj, parentId);
-                var frameName = GetString(prms, "name") ?? $"Frame {nextId}";
-                var width = GetDouble(prms, "width") ?? 720.0;
-                var height = GetDouble(prms, "height") ?? 480.0;
-
-                var newFrame = new JsonObject
-                {
-                    ["id"] = nextId,
-                    ["name"] = frameName,
-                    ["type"] = "frame",
-                    ["parent"] = parentId,
-                    ["children"] = new JsonArray(),
-                    ["width"] = width,
-                    ["height"] = height,
-                    ["fills"] = new JsonArray((JsonNode)new JsonObject
+                    var nextId = docObj["next_id"]?.GetValue<int>() ?? (nodesObj.Count + 10);
+                    while (nodesObj.ContainsKey(nextId.ToString(CultureInfo.InvariantCulture)))
                     {
-                        ["type"] = "solid",
-                        ["color"] = new JsonObject { ["r"] = 0.086, ["g"] = 0.11, ["b"] = 0.165, ["a"] = 1.0 },
-                        ["opacity"] = 1.0,
-                        ["visible"] = true,
-                        ["blend"] = "normal",
-                    }),
-                };
+                        nextId++;
+                    }
 
-                nodesObj[nextId.ToString(CultureInfo.InvariantCulture)] = newFrame;
-                var childrenArr = parentNode["children"] as JsonArray ?? [];
-                childrenArr.Add((JsonNode)JsonValue.Create(nextId));
-                parentNode["children"] = childrenArr;
-                docObj["next_id"] = nextId + 1;
-                summaryMessage = $"Created frame '{frameName}' (id={nextId}, {width}x{height}) under parent {parentId}.";
-                break;
-            }
+                    var pages = docObj["pages"] as JsonArray;
+                    var defaultParent = pages is { Count: > 0 } ? (pages[0]?.GetValue<int>() ?? 1) : 1;
+                    var parentId = GetInt(prms, "parentId") ?? GetInt(prms, "pageId") ?? defaultParent;
+                    var parentNode = RequireNode(nodesObj, parentId);
+                    var frameName = GetString(prms, "name") ?? $"Frame {nextId}";
+                    var width = GetDouble(prms, "width") ?? 720.0;
+                    var height = GetDouble(prms, "height") ?? 480.0;
+
+                    var newFrame = new JsonObject
+                    {
+                        ["id"] = nextId,
+                        ["name"] = frameName,
+                        ["type"] = "frame",
+                        ["parent"] = parentId,
+                        ["children"] = new JsonArray(),
+                        ["width"] = width,
+                        ["height"] = height,
+                        ["fills"] = new JsonArray((JsonNode)new JsonObject
+                        {
+                            ["type"] = "solid",
+                            ["color"] = new JsonObject { ["r"] = 0.086, ["g"] = 0.11, ["b"] = 0.165, ["a"] = 1.0 },
+                            ["opacity"] = 1.0,
+                            ["visible"] = true,
+                            ["blend"] = "normal",
+                        }),
+                    };
+
+                    nodesObj[nextId.ToString(CultureInfo.InvariantCulture)] = newFrame;
+                    var childrenArr = parentNode["children"] as JsonArray ?? [];
+                    childrenArr.Add((JsonNode)JsonValue.Create(nextId));
+                    parentNode["children"] = childrenArr;
+                    docObj["next_id"] = nextId + 1;
+                    summaryMessage = $"Created frame '{frameName}' (id={nextId}, {width}x{height}) under parent {parentId}.";
+                    break;
+                }
             default:
-            {
-                // Generic metadata/comment stamp so standard ArtCraft EditDocument probes succeed cleanly without container.
-                var comments = docObj["comments"] as JsonArray ?? [];
-                comments.Add((JsonNode)new JsonObject
                 {
-                    ["command"] = command,
-                    ["appliedAtUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
-                });
-                docObj["comments"] = comments;
-                summaryMessage = $"Recorded FigCraft command '{command}' on '{Path.GetFileName(outputPhysical)}'.";
-                break;
-            }
+                    // Generic metadata/comment stamp so standard ArtCraft EditDocument probes succeed cleanly without container.
+                    var comments = docObj["comments"] as JsonArray ?? [];
+                    comments.Add((JsonNode)new JsonObject
+                    {
+                        ["command"] = command,
+                        ["appliedAtUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                    });
+                    docObj["comments"] = comments;
+                    summaryMessage = $"Recorded FigCraft command '{command}' on '{Path.GetFileName(outputPhysical)}'.";
+                    break;
+                }
         }
 
         SaveFigCraftArchive(outputPhysical, docObj, thumbBytes);

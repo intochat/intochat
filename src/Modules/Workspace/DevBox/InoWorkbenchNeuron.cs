@@ -5,11 +5,13 @@ using System.Text;
 using System.Text.RegularExpressions;
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Caching;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.State;
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.DevBox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -29,6 +31,7 @@ internal sealed record InoWorkbenchState
 internal sealed partial class InoWorkbenchNeuron(
     ILocalDevBoxExecutor localExecutor,
     IProcessRunner processes,
+    EdgeAuthority? edge = null,
     IConfiguration? configuration = null,
     TimeProvider? clock = null,
     ILogger<InoWorkbenchNeuron>? logger = null) : Neuron<InoWorkbenchState>, IInoWorkbench
@@ -38,6 +41,7 @@ internal sealed partial class InoWorkbenchNeuron(
     private const int MaxGrainSubprocessSeconds = 100;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<InoWorkbenchNeuron>.Instance;
+    private readonly BoundedCache<string, DevBoxCommandResult> _commandWorkResults = new(64);
 
     [GeneratedRegex(@"^(?<indent>\s*)(?:abstract\s+|sealed\s+|base\s+|final\s+|interface\s+|mixin\s+)*(?<kind>class|mixin|enum|extension|typedef)\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex DartTypeRegex();
@@ -105,6 +109,13 @@ internal sealed partial class InoWorkbenchNeuron(
             .Append(session)
             .ToArray();
         await Store(State with { Worktrees = updated, DefaultRepositoryPath = State.DefaultRepositoryPath ?? repoRoot }).ConfigureAwait(true);
+        await Publish(new DevBoxGitChanged(
+            Id.Key,
+            "prepare-worktree",
+            branchName,
+            baseSha,
+            worktreeId,
+            _clock.GetUtcNow())).ConfigureAwait(true);
         return session;
     }
 
@@ -179,6 +190,13 @@ internal sealed partial class InoWorkbenchNeuron(
 
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         await File.WriteAllTextAsync(full, content, new UTF8Encoding(false), ct).ConfigureAwait(true);
+        await Publish(new DevBoxWorkspaceMutated(
+            Id.Key,
+            "write-file",
+            NormalizeRelative(relativePath),
+            worktreeId,
+            ExitCode: null,
+            _clock.GetUtcNow())).ConfigureAwait(true);
         return $"Wrote {content.Length} chars to '{relativePath}' in worktree '{worktreeId}'.";
     }
 
@@ -219,11 +237,25 @@ internal sealed partial class InoWorkbenchNeuron(
             var usesCrLf = original.Contains("\r\n", StringComparison.Ordinal);
             var finalContent = usesCrLf ? updatedNorm.Replace("\n", "\r\n", StringComparison.Ordinal) : updatedNorm;
             await File.WriteAllTextAsync(full, finalContent, new UTF8Encoding(false), ct).ConfigureAwait(true);
+            await Publish(new DevBoxWorkspaceMutated(
+                Id.Key,
+                "replace-in-file",
+                NormalizeRelative(relativePath),
+                worktreeId,
+                ExitCode: null,
+                _clock.GetUtcNow())).ConfigureAwait(true);
             return $"Updated '{relativePath}' in worktree '{worktreeId}'.";
         }
 
         var updated = ReplaceFirst(original, targetText, replacementText);
         await File.WriteAllTextAsync(full, updated, new UTF8Encoding(false), ct).ConfigureAwait(true);
+        await Publish(new DevBoxWorkspaceMutated(
+            Id.Key,
+            "replace-in-file",
+            NormalizeRelative(relativePath),
+            worktreeId,
+            ExitCode: null,
+            _clock.GetUtcNow())).ConfigureAwait(true);
         return $"Updated '{relativePath}' in worktree '{worktreeId}'.";
     }
 
@@ -355,7 +387,22 @@ internal sealed partial class InoWorkbenchNeuron(
                 WorkspaceRoot: root,
                 Edits: edits),
             ct).ConfigureAwait(true);
-        return resp.EditResult ?? new DevBoxRoslynEditResult(resp.Ok, [], [], string.Empty, resp.Error);
+        var editRes = resp.EditResult ?? new DevBoxRoslynEditResult(resp.Ok, [], [], string.Empty, resp.Error);
+        if (editRes.Succeeded)
+        {
+            foreach (var modified in editRes.TouchedFiles)
+            {
+                await Publish(new DevBoxWorkspaceMutated(
+                    Id.Key,
+                    "roslyn-apply-edits",
+                    modified,
+                    worktreeId,
+                    ExitCode: 0,
+                    _clock.GetUtcNow())).ConfigureAwait(true);
+            }
+        }
+
+        return editRes;
     }
 
     [ReadOnlyCall]
@@ -466,9 +513,13 @@ internal sealed partial class InoWorkbenchNeuron(
         ArgumentNullException.ThrowIfNull(args);
 
         var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: false);
+        var jobKey = NewJobId();
+        var cmdLabel = FormatCommandTitle(executable, args);
+        var workId = await TryBeginWorkAsync($"cmd:{jobKey}", cmdLabel, total: 1, ct).ConfigureAwait(true);
+
         var resp = await localExecutor.ExecuteAsync(
             new DevBoxAgentRequest(
-                NewJobId(),
+                workId ?? jobKey,
                 Id.Brain.Value,
                 "ino-wb",
                 "exec",
@@ -481,10 +532,82 @@ internal sealed partial class InoWorkbenchNeuron(
 
         if (!resp.Ok && resp.CommandResult is null)
         {
-            throw new InvalidOperationException(resp.Error ?? $"Command '{executable}' failed.");
+            var err = resp.Error ?? $"Command '{executable}' failed.";
+            await TryFinishWorkAsync(workId, succeeded: false, err, CancellationToken.None).ConfigureAwait(true);
+            throw new InvalidOperationException(err);
         }
 
-        return resp.CommandResult ?? new DevBoxCommandResult(0, string.Empty, string.Empty, 0);
+        var result = resp.CommandResult ?? new DevBoxCommandResult(0, string.Empty, string.Empty, 0);
+        await Publish(new DevBoxWorkspaceMutated(
+            Id.Key,
+            "exec",
+            cmdLabel,
+            worktreeId,
+            result.ExitCode,
+            _clock.GetUtcNow())).ConfigureAwait(true);
+        await TryFinishWorkAsync(
+            workId,
+            succeeded: result.ExitCode == 0 && !result.TimedOut,
+            error: result.TimedOut ? "Command timed out." : $"Exit code {result.ExitCode}",
+            CancellationToken.None).ConfigureAwait(true);
+        return result;
+    }
+
+    public async Task<WorkSnapshot> StartCommandWork(
+        string executable,
+        string[] args,
+        string? workingSubdir = null,
+        string? worktreeId = null,
+        int timeoutSeconds = 900,
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
+        ArgumentNullException.ThrowIfNull(args);
+
+        if (Context.ClassOf("ai.work") is null)
+        {
+            throw new InvalidOperationException("ai.work is not registered in this brain.");
+        }
+
+        var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: false);
+        var clampedTimeout = Math.Clamp(timeoutSeconds, 5, 900);
+        var jobKey = $"async-cmd:{Guid.NewGuid():N}";
+        var cmdLabel = FormatCommandTitle(executable, args);
+        var capturedCaller = Context.Caller;
+        var brainId = Id.Brain;
+        var workProxy = Brain.Get<IWork>(IWork.DefaultKey);
+        var snap = await workProxy.Begin("ino.workbench", jobKey, cmdLabel, total: 1, "system/ino-workbench", ct).ConfigureAwait(true);
+
+        _ = InoWorkbenchBackgroundWorkRunner.Launch(
+            localExecutor,
+            edge,
+            capturedCaller,
+            workProxy,
+            _commandWorkResults,
+            _logger,
+            snap.WorkId,
+            brainId.Value,
+            root,
+            executable,
+            args,
+            workingSubdir,
+            clampedTimeout);
+
+        return snap;
+    }
+
+    [ReadOnlyCall, Interleaves]
+    public Task<DevBoxCommandResult?> ReadCommandWorkResult(string workId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        RequireOwnerOrTrustedInoCaller();
+        if (string.IsNullOrWhiteSpace(workId))
+        {
+            return Task.FromResult<DevBoxCommandResult?>(null);
+        }
+
+        return Task.FromResult(_commandWorkResults.TryGet(workId.Trim(), out var res) ? res : null);
     }
 
     public async Task<InoWorktreeCommitResult> CommitAndPushWorktree(
@@ -594,6 +717,44 @@ internal sealed partial class InoWorkbenchNeuron(
             }
         }
 
+        var now = _clock.GetUtcNow();
+        await Publish(new DevBoxGitChanged(
+            Id.Key,
+            pushed ? "commit-and-push" : "git-commit",
+            session.BranchName,
+            commitSha,
+            session.WorktreeId,
+            now)).ConfigureAwait(true);
+
+        var commitWorkId = await TryBeginWorkAsync(
+            $"commit:{session.WorktreeId}:{commitSha[..Math.Min(12, commitSha.Length)]}",
+            $"Commit {session.BranchName}",
+            total: 1,
+            ct).ConfigureAwait(true);
+        if (commitWorkId is not null && Context.ClassOf("ai.work") is not null)
+        {
+            try
+            {
+                var work = Brain.Get<IWork>(IWork.DefaultKey);
+                await work.PublishEvent(
+                    commitWorkId,
+                    new WorkEvent.CodeChanged(
+                        commitWorkId,
+                        "ino.workbench",
+                        "system/ino-workbench",
+                        now,
+                        changedFiles,
+                        commitMessage.Trim(),
+                        commitSha),
+                    ct).ConfigureAwait(true);
+                await work.Complete(commitWorkId, ct).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Optional IWork CodeChanged publication skipped for '{WorkId}'.", commitWorkId);
+            }
+        }
+
         return new InoWorktreeCommitResult(
             true,
             session.BranchName,
@@ -603,6 +764,59 @@ internal sealed partial class InoWorkbenchNeuron(
             pushed,
             remoteRef,
             detail);
+    }
+
+    private static string FormatCommandTitle(string executable, string[] args)
+    {
+        var joined = args.Length == 0 ? executable.Trim() : $"{executable.Trim()} {string.Join(' ', args)}";
+        return joined.Length <= 80 ? joined : joined[..80] + "…";
+    }
+
+    private async Task<string?> TryBeginWorkAsync(string key, string title, int total, CancellationToken ct)
+    {
+        if (Context.ClassOf("ai.work") is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var snap = await Brain.Get<IWork>(IWork.DefaultKey)
+                .Begin("ino.workbench", key, title, total, "system/ino-workbench", ct)
+                .ConfigureAwait(true);
+            return snap.WorkId;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Optional IWork.Begin skipped in InoWorkbenchNeuron for '{Key}'.", key);
+            return null;
+        }
+    }
+
+    private async Task TryFinishWorkAsync(string? workId, bool succeeded, string? error, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(workId) || Context.ClassOf("ai.work") is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var work = Brain.Get<IWork>(IWork.DefaultKey);
+            if (succeeded)
+            {
+                await work.Advance(workId, 1, 1, ct).ConfigureAwait(true);
+                await work.Complete(workId, ct).ConfigureAwait(true);
+            }
+            else
+            {
+                await work.Fail(workId, error ?? "Workbench command failed.", ct).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Optional IWork finish skipped in InoWorkbenchNeuron for '{WorkId}'.", workId);
+        }
     }
 
     private void RequireOwnerOrTrustedInoCaller()
@@ -805,4 +1019,70 @@ internal sealed partial class InoWorkbenchNeuron(
     }
 
     private static string NewJobId() => "inowb-" + Guid.NewGuid().ToString("N")[..10];
+}
+
+internal static class InoWorkbenchBackgroundWorkRunner
+{
+    public static Task Launch(
+        ILocalDevBoxExecutor localExecutor,
+        EdgeAuthority? edge,
+        Caller? capturedCaller,
+        IWork workProxy,
+        BoundedCache<string, DevBoxCommandResult> resultCache,
+        ILogger logger,
+        string workId,
+        string brainId,
+        string workspaceRoot,
+        string executable,
+        string[] args,
+        string? workingSubdir,
+        int clampedTimeout)
+        => Task.Run(async () =>
+        {
+            try
+            {
+                var resp = await localExecutor.ExecuteAsync(
+                    new DevBoxAgentRequest(
+                        workId,
+                        brainId,
+                        "ino-wb",
+                        "exec",
+                        WorkspaceRoot: workspaceRoot,
+                        Executable: executable,
+                        Args: args,
+                        WorkingSubdir: workingSubdir,
+                        TimeoutSeconds: clampedTimeout),
+                    CancellationToken.None).ConfigureAwait(false);
+
+                var res = resp.CommandResult ?? new DevBoxCommandResult(resp.Ok ? 0 : 1, string.Empty, resp.Error ?? string.Empty, 0);
+                resultCache.Set(workId, res);
+
+                using var scope = edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null;
+                if (resp.Ok && res.ExitCode == 0 && !res.TimedOut)
+                {
+                    await workProxy.Advance(workId, 1, 1, CancellationToken.None).ConfigureAwait(false);
+                    await workProxy.Complete(workId, CancellationToken.None).ConfigureAwait(false);
+                }
+                else
+                {
+                    var err = res.TimedOut
+                        ? $"Timed out after {clampedTimeout}s."
+                        : (!string.IsNullOrWhiteSpace(resp.Error) ? resp.Error : $"Command exited with code {res.ExitCode}.");
+                    await workProxy.Fail(workId, err, CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogDebug(ex, "Background StartCommandWork '{WorkId}' faulted.", workId);
+                try
+                {
+                    using var scope = edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null;
+                    await workProxy.Fail(workId, ex.Message, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception inner)
+                {
+                    logger.LogDebug(inner, "Recording StartCommandWork failure skipped for '{WorkId}'.", workId);
+                }
+            }
+        }, CancellationToken.None);
 }

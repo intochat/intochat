@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Access;
+using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Testing;

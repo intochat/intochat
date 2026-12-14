@@ -62,7 +62,7 @@ internal static class KnotSourceIngestionPipeline
         var vectorBatch = new List<VectorCompassEntry>(64);
         var graphNodes = new List<GraphNodeRecord>(64);
         var graphEdges = new List<GraphEdgeRecord>(128);
-        var samples = new List<(string RelPath, string Preview)>(8);
+        var candidateSamples = new List<(string RelPath, string Preview, int Score)>(32);
         var indexedFiles = 0;
         var cap = Math.Clamp(maxFiles, 1, 4096);
 
@@ -137,9 +137,10 @@ internal static class KnotSourceIngestionPipeline
                 graphEdges.Add(new GraphEdgeRecord(tied, refKnotId, "TIED_TO", 0.72f, nowMs));
             }
 
-            if (samples.Count < 8)
+            var sampleScore = ScoreSampleForTeacherDistillation(relPath, focusTopic);
+            if (sampleScore > 0)
             {
-                samples.Add((relPath, preview));
+                UpsertTopTeacherSample(candidateSamples, (relPath, preview, sampleScore), maxCapacity: 12);
             }
 
             watermarks[relPath] = sha256;
@@ -181,9 +182,14 @@ internal static class KnotSourceIngestionPipeline
         }
 
         var distilledZettels = 0;
-        if (teacherClient is not null && samples.Count > 0)
+        if (teacherClient is not null && candidateSamples.Count > 0)
         {
-            distilledZettels = await DistillAtomicZettelsWithTeacherAsync(coordinator, brain, teacherClient, samples, focusTopic, logger, ct).ConfigureAwait(false);
+            var orderedSamples = candidateSamples
+                .OrderByDescending(static s => s.Score)
+                .ThenBy(static s => s.RelPath, StringComparer.Ordinal)
+                .Select(static s => (s.RelPath, s.Preview))
+                .ToArray();
+            distilledZettels = await DistillAtomicZettelsWithTeacherAsync(coordinator, brain, teacherClient, orderedSamples, focusTopic, logger, ct).ConfigureAwait(false);
         }
 
         var report = await coordinator.RunSleepConsolidationAsync(brain, minClusterEpisodes: 2, ct: ct).ConfigureAwait(false);
@@ -383,6 +389,87 @@ internal static class KnotSourceIngestionPipeline
         }
         catch (IOException)
         {
+        }
+    }
+
+    internal static int ScoreSampleForTeacherDistillation(string relPath, string? focusTopic = null)
+    {
+        if (string.IsNullOrWhiteSpace(relPath))
+        {
+            return 0;
+        }
+
+        var fileName = Path.GetFileName(relPath);
+        if (fileName.StartsWith('.'))
+        {
+            return 0;
+        }
+
+        var ext = Path.GetExtension(fileName);
+        var score = ext.ToLowerInvariant() switch
+        {
+            ".cs" => 40,
+            ".dart" => 28,
+            ".feature" => 24,
+            ".md" when string.Equals(fileName, "CLAUDE.md", StringComparison.OrdinalIgnoreCase) => 55,
+            ".md" => 12,
+            ".slnx" or ".csproj" => 10,
+            _ => 4,
+        };
+
+        if (relPath.Contains("/Contracts/", StringComparison.OrdinalIgnoreCase))
+        {
+            score += 45;
+        }
+
+        if (fileName.EndsWith("Facts.cs", StringComparison.Ordinal)
+            && relPath.Contains("Architecture", StringComparison.OrdinalIgnoreCase))
+        {
+            score += 42;
+        }
+        else if (fileName.EndsWith("Neuron.cs", StringComparison.Ordinal)
+            || fileName.EndsWith("Aggregate.cs", StringComparison.Ordinal))
+        {
+            score += 35;
+        }
+        else if (fileName.StartsWith('I') && ext.Equals(".cs", StringComparison.OrdinalIgnoreCase) && fileName.Length > 2 && char.IsUpper(fileName[1]))
+        {
+            score += 30;
+        }
+
+        if (!string.IsNullOrWhiteSpace(focusTopic) && relPath.Contains(focusTopic.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            score += 80;
+        }
+
+        return score;
+    }
+
+    private static void UpsertTopTeacherSample(
+        List<(string RelPath, string Preview, int Score)> candidates,
+        (string RelPath, string Preview, int Score) item,
+        int maxCapacity)
+    {
+        if (candidates.Count < maxCapacity)
+        {
+            candidates.Add(item);
+            return;
+        }
+
+        var minIndex = 0;
+        var minScore = candidates[0].Score;
+        for (var i = 1; i < candidates.Count; i++)
+        {
+            if (candidates[i].Score < minScore)
+            {
+                minScore = candidates[i].Score;
+                minIndex = i;
+            }
+        }
+
+        if (item.Score > minScore)
+        {
+            candidates[minIndex] = item;
         }
     }
 

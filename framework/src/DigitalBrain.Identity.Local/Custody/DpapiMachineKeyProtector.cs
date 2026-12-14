@@ -2,7 +2,7 @@ using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DigitalBrain.Runtime.Orleans;
+namespace DigitalBrain.Identity.Local.Custody;
 
 /// <summary>Seals the key with DPAPI for the current Windows user.</summary>
 public sealed class DpapiMachineKeyProtector : IMachineKeyProtector
