@@ -142,6 +142,7 @@ public static class OrleansRuntimeAot
         AddNullableValue<float>(services);
         AddValue<decimal>(services);
         AddNullableValue<decimal>(services);
+        AddEnum<DigitalBrain.Graph.KnotModality>(services);
 
         AddValueSurrogate<JsonElement, JsonElementSurrogate, JsonElementSurrogateConverter>(services);
         AddClassSurrogate<RuntimeInvocation, RuntimeInvocationSurrogate, RuntimeInvocationSurrogateConverter>(services);

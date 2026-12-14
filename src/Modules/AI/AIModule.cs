@@ -179,7 +179,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<Resonance.SandboxedRuleExpressionEvaluator>();
         services.TryAddSingleton<DigitalBrain.Hosting.IRuleExpressionEvaluator>(static sp => sp.GetRequiredService<Resonance.SandboxedRuleExpressionEvaluator>());
         services.TryAddSingleton<Resonance.BrainResonanceCoordinator>();
-        services.TryAddSingleton<Resonance.InoGiDojoService>();
     }
 
     // The calling brain's model list for the shell's model picker; never endpoints or secrets. The
@@ -254,56 +253,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
 
             var imported = await coordinator.ImportPromotedSkillBundleAsync(caller.Brain, bundle, ct).ConfigureAwait(false);
             return Results.Ok(imported);
-        });
-        endpoints.MapPost("/ai/gi/dojo/start", async (HttpContext http, Resonance.InoGiDojoService dojo, CancellationToken ct) =>
-        {
-            if (StampedCaller(http) is not { } caller)
-            {
-                return Results.Unauthorized();
-            }
-
-            if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
-            {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
-
-            Resonance.GiDojoSessionRequest? req = null;
-            if (http.Request.ContentLength is > 0 || http.Request.HasJsonContentType())
-            {
-                req = await System.Text.Json.JsonSerializer.DeserializeAsync(http.Request.Body, AiModuleWebJsonContext.Default.GiDojoSessionRequest, ct).ConfigureAwait(false);
-            }
-
-            var status = await dojo.StartBackgroundSessionAsync(caller.Brain, req ?? new Resonance.GiDojoSessionRequest(), ct).ConfigureAwait(false);
-            return Results.Json(status, AiModuleWebJsonContext.Default.GiDojoSessionStatus);
-        });
-        endpoints.MapGet("/ai/gi/dojo/status", (HttpContext http, Resonance.InoGiDojoService dojo) =>
-        {
-            if (StampedCaller(http) is not { } caller)
-            {
-                return Results.Unauthorized();
-            }
-
-            if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
-            {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
-
-            return Results.Json(dojo.GetStatus(caller.Brain), AiModuleWebJsonContext.Default.GiDojoSessionStatus);
-        });
-        endpoints.MapPost("/ai/gi/dojo/stop", async (HttpContext http, Resonance.InoGiDojoService dojo, CancellationToken ct) =>
-        {
-            if (StampedCaller(http) is not { } caller)
-            {
-                return Results.Unauthorized();
-            }
-
-            if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
-            {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
-
-            var status = await dojo.StopSessionAsync(caller.Brain, ct).ConfigureAwait(false);
-            return Results.Json(status, AiModuleWebJsonContext.Default.GiDojoSessionStatus);
         });
         endpoints.MapCallsEndpoints();
         MeshDirectCallSignalBroker.MapEndpoints(endpoints);

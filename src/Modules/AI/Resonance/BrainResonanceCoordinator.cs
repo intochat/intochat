@@ -3,9 +3,11 @@ using DigitalBrain;
 using DigitalBrain.Graph;
 using DigitalBrain.State;
 using IntoChat.OS.Host.Storage;
+using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.AI.Resonance.Infrastructure;
 using IntoChat.OS.Modules.Behaviors;
+using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.Resonance;
 
@@ -82,6 +84,30 @@ public sealed class BrainResonanceCoordinator
         KnotInhibition inhibition,
         CancellationToken ct = default)
         => MindFor(brain).InhibitKnotAsync(inhibition, ct);
+
+    public Task<GiSourceIngestionOutcome> IngestSourceAsync(
+        BrainId brain,
+        string rootPath,
+        string? focusTopic = null,
+        int maxFiles = 256,
+        IChatClient? teacherClient = null,
+        SovereignHome? sovereignHome = null,
+        Func<int, Task>? onProgress = null,
+        CancellationToken ct = default)
+        => IntoChat.OS.Modules.AI.Resonance.Application.KnotSourceIngestionPipeline.IngestDirectoryAsync(
+            this,
+            brain,
+            rootPath,
+            focusTopic,
+            maxFiles,
+            teacherClient,
+            sovereignHome,
+            _repository.VectorStore,
+            _repository.GraphStore,
+            _clock,
+            logger: null,
+            onProgress,
+            ct);
 
     public ValueTask<ZettelKnotRecord> IngestReactiveSkillAsync(
         BrainId brain,

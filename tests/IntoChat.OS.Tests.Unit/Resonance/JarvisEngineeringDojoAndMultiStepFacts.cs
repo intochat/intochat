@@ -185,19 +185,19 @@ public sealed class JarvisEngineeringDojoAndMultiStepFacts
                 var casStore1 = new SealedCasBlobStore(home, custody);
                 var csrStore1 = new SovereignGraphBCsrStore(home, custody);
                 var coordinator1 = new BrainResonanceCoordinator(vectorStore: vectorStore1, csrStore: csrStore1, casStore: casStore1);
-                var services1 = new ServiceCollection().AddSingleton<IChatClient>(new StubTeacherPlaybookClient()).BuildServiceProvider();
-
-                var dojo = new InoGiDojoService(coordinator1, home, services1, vectorStore1, graphStore: null);
-                var report = await dojo.RunBoundedSessionAsync(
+                var teacherClient = new StubTeacherPlaybookClient();
+                var report = await coordinator1.IngestSourceAsync(
                     brainId,
-                    new GiDojoSessionRequest(DurationMinutes: 2, FocusTopic: "Settings", RepositoryPath: miniRepo, DesignDirectoryPath: designDir, UseTeacherModel: true),
-                    maxWallClockOverride: TimeSpan.FromSeconds(30),
+                    miniRepo,
+                    focusTopic: "Settings",
+                    maxFiles: 128,
+                    teacherClient: teacherClient,
+                    sovereignHome: home,
                     ct: Ct);
 
-                Assert.Equal("completed", report.State);
-                Assert.True(report.IndexedCodeFiles >= 4);
-                Assert.True(report.SynthesizedPlaybooks >= 1);
-                Assert.NotNull(report.LatestCommitCid);
+                Assert.True(report.IndexedFiles >= 2);
+                Assert.True(report.DistilledZettels >= 1);
+                Assert.NotNull(report.CommitCid);
             }
 
             {

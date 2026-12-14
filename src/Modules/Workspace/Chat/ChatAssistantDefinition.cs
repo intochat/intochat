@@ -26,7 +26,6 @@ internal static class ChatAssistantDefinition
         typeof(DevBox.IAspireHost).FullName!,
         typeof(DevBox.IRoslynSolution).FullName!,
         typeof(IntoChat.OS.Modules.Microsoft.Roslyn.IRoslyn).FullName!,
-        typeof(IntoChat.OS.Modules.AI.Resonance.IGiDojo).FullName!,
         typeof(IntoChat.OS.Modules.AI.Resonance.IResonanceField).FullName!,
         typeof(IntoChat.OS.Modules.Microsoft.Playwright.IPlaywright).FullName!,
     ];

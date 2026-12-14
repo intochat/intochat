@@ -4,6 +4,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Contracts;
 using DigitalBrain.Graph;
 using DigitalBrain.Neurons;
+using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
@@ -126,6 +127,63 @@ internal sealed class ResonanceFieldNeuron(
             decision.ResonantTopologyBlock,
             decision.PreferredToolHints,
             decision.ElapsedMilliseconds);
+    }
+
+    public async Task<GiSourceIngestionOutcome> IngestSource(
+        string rootPath,
+        string? focusTopic = null,
+        int maxFiles = 256,
+        bool useTeacherModel = true,
+        CancellationToken ct = default)
+    {
+        RequireTrustedBrainCaller();
+        var hasWork = Context.ClassOf("ai.work") is not null;
+        string? workId = null;
+        if (hasWork)
+        {
+            var work = Brain.Get<IWork>();
+            var snap = await work.Begin(
+                "ai.resonance",
+                $"ingest:{rootPath.GetHashCode():x8}",
+                $"Ingest {Path.GetFileName(rootPath.TrimEnd('\\', '/'))}",
+                Math.Clamp(maxFiles, 1, 4096),
+                "system/resonance",
+                ct).ConfigureAwait(true);
+            workId = snap.WorkId;
+        }
+
+        try
+        {
+            var teacher = useTeacherModel ? await ResolveTeacherClientAsync(ct).ConfigureAwait(true) : null;
+            var home = services?.GetService<SovereignHome>();
+            var outcome = await coordinator.IngestSourceAsync(
+                Id.Brain,
+                rootPath,
+                focusTopic,
+                maxFiles,
+                teacher,
+                home,
+                onProgress: workId is null
+                    ? null
+                    : async done => await Brain.Get<IWork>().Advance(workId, done, done, ct).ConfigureAwait(true),
+                ct: ct).ConfigureAwait(true);
+
+            if (workId is not null)
+            {
+                await Brain.Get<IWork>().Complete(workId, ct).ConfigureAwait(true);
+            }
+
+            return outcome with { WorkId = workId };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (workId is not null)
+            {
+                await Brain.Get<IWork>().Fail(workId, ex.Message, CancellationToken.None).ConfigureAwait(true);
+            }
+
+            throw;
+        }
     }
 
     public async Task<GiReadinessSnapshot> Consolidate(int minClusterEpisodes = 2, CancellationToken ct = default)

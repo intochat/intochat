@@ -54,20 +54,55 @@ public sealed record KnotInhibition(
     public KnotInhibition() : this("", [], -1.0f, null) { }
 }
 
+[GenerateSerializer, Alias("gi.dojo.readiness")]
+public sealed record GiReadinessSnapshot(
+    [property: Id(0)] string BrainId,
+    [property: Id(1)] int NodeCount,
+    [property: Id(2)] int EdgeCount,
+    [property: Id(3)] int ConsolidatedPatternCount,
+    [property: Id(4)] int PromotedRuleCount,
+    [property: Id(5)] int RejectedPoisonedRuleCount,
+    [property: Id(6)] int ActivePlaybookCount,
+    [property: Id(7)] long System1FastPathHits,
+    [property: Id(8)] long System2TeacherEscalations,
+    [property: Id(9)] double System1OffloadPercent,
+    [property: Id(10)] double LastFastPathLatencyMs,
+    [property: Id(11)] string? HeadMerkleCommitCid,
+    [property: Id(12)] string[] PromotedRuleIds,
+    [property: Id(13)] string[] PlaybookIds)
+{
+    public GiReadinessSnapshot() : this("", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, [], []) { }
+}
+
+[GenerateSerializer, Alias("gi.field.ingestion-outcome")]
+public sealed record GiSourceIngestionOutcome(
+    [property: Id(0)] string? WorkId,
+    [property: Id(1)] int IndexedFiles,
+    [property: Id(2)] int DistilledZettels,
+    [property: Id(3)] int PromotedRules,
+    [property: Id(4)] string? CommitCid,
+    [property: Id(5)] string Summary)
+{
+    public GiSourceIngestionOutcome() : this(null, 0, 0, 0, null, "") { }
+}
+
 /// <summary>
 /// Per-brain Orleans Resonance Field Neuron (<c>[Neuron("ai.resonance")]</c>, <c>doc3 §3.1</c>):
 /// encapsulates one brain's contiguous <c>Graph B</c> <see cref="DigitalBrain.Graph.ResonanceArena"/>,
 /// Tier-0 reflex gate, universal <see cref="KnotObservation"/> / <see cref="KnotInhibition"/> ingestion,
-/// and counterfactual Sleep consolidation under Orleans's single-threaded grain turn guarantee.
+/// <see cref="IWork"/>-tracked source ingestion, and counterfactual Sleep consolidation.
 /// </summary>
 [NeuronAlias("ai.resonance"), DefaultNeuronType("ai.resonance"), DefaultNeuronKey(DefaultKey)]
-[Description("Per-brain Knot-GI Resonance Field hosting Graph B wave propagation, Tier-0 zero-token skills, universal Knot observations/inhibitions, and counterfactual Sleep consolidation.")]
+[Description("Per-brain Knot-GI Resonance Field hosting Graph B wave propagation, Tier-0 zero-token skills, universal Knot observations/inhibitions, source ingestion, and counterfactual Sleep consolidation.")]
 public interface IResonanceField
 {
     const string DefaultKey = "main";
 
     [ReadOnlyCall, Description("Evaluate the Graph B System-1 Gate and resonant Knot topology for an utterance.")]
     Task<ResonanceFieldGateOutcome> EvaluateTurn(string utterance, string modality = "chat", string anchor = "conversations/main", CancellationToken ct = default);
+
+    [Description("Ingest any directory or repository into Graph B as content-addressed Knots, structural ties, and STE-100 Zettel-Knots (tracked via IWork).")]
+    Task<GiSourceIngestionOutcome> IngestSource(string rootPath, string? focusTopic = null, int maxFiles = 256, bool useTeacherModel = true, CancellationToken ct = default);
 
     [Description("Run Counterfactual 32-Foil Sleep Consolidation on this brain's Resonance Field and seal checkpoints.")]
     Task<GiReadinessSnapshot> Consolidate(int minClusterEpisodes = 2, CancellationToken ct = default);

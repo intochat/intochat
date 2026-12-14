@@ -78,9 +78,9 @@ internal sealed class BrainMindRepository(
                             ep.EpisodeId,
                             ep.Utterance,
                             ep.ReplyText,
-                            [.. ep.ToolCalls.Select(static t => (t.ToolName, t.ArgumentsJson, t.ResultJson))],
-                            ep.ActiveKnotIds,
-                            ep.CanonicalEmbedding,
+                            [.. (ep.ToolCalls ?? []).Select(static t => (t.ToolName, t.ArgumentsJson, t.ResultJson))],
+                            ep.ActiveKnotIds ?? [],
+                            ep.CanonicalEmbedding ?? [],
                             ep.TimestampUnixMs));
                     }
                 }
@@ -93,7 +93,7 @@ internal sealed class BrainMindRepository(
                 {
                     if (JsonSerializer.Deserialize(ovJson, ResonanceCheckpointJsonContext.Default.PersistedOverrideTriggerWire) is { } ov)
                     {
-                        aggregate.RestoreOverride(ov.OverrideId, ov.TriggerKnots, ov.InhibitedRules, ov.RawText, ov.TimestampUnixMs, !loadedFromCsr);
+                        aggregate.RestoreOverride(ov.OverrideId, ov.TriggerKnots ?? [], ov.InhibitedRules ?? [], ov.RawText, ov.TimestampUnixMs, !loadedFromCsr);
                     }
                 }
             }

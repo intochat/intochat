@@ -143,8 +143,6 @@ internal sealed partial class AiModulePascalJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(Resonance.JarvisReadinessScorecard))]
 [JsonSerializable(typeof(Resonance.SleepConsolidationReport))]
 [JsonSerializable(typeof(Resonance.PromotedSkillMeshBundle))]
-[JsonSerializable(typeof(Resonance.GiDojoSessionRequest))]
-[JsonSerializable(typeof(Resonance.GiDojoSessionStatus))]
 [JsonSerializable(typeof(Resonance.GiReadinessSnapshot))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(string[]))]

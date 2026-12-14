@@ -205,6 +205,16 @@ internal static class GraphBCsrBinaryCodec
         var tail = tailBytesLen > 0
             ? JsonSerializer.Deserialize(tailSpan, ResonanceCsrJsonContext.Default.CsrPersistedTail)
             : null;
+        if (tail is not null)
+        {
+            var normalizedPatterns = (tail.Patterns ?? [])
+                .Select(static p => p.KnotIds is null ? p with { KnotIds = [] } : p)
+                .ToList();
+            var normalizedRules = (tail.Rules ?? [])
+                .Select(static r => r.ContextBindings is null ? r with { ContextBindings = new Dictionary<string, string>(StringComparer.Ordinal) } : r)
+                .ToList();
+            tail = tail with { Patterns = normalizedPatterns, Rules = normalizedRules };
+        }
 
         return new DecodedCsrGraph(
             tick,

@@ -83,20 +83,20 @@ public sealed class ConceptTokenizerFacts
             await File.WriteAllTextAsync(legacyRs, "pub fn old_global_lock() { /* deprecated */ }", ct);
 
             var brainId = new BrainId("rust-test");
-            var home = new SovereignHome(SovereignPersistenceMode.PortableAmnesic, stateRoot, IsInMemory: true, MasterKeyCustodyKind.EphemeralRam);
+            var home = new SovereignHome(SovereignPersistenceMode.PortableStateful, stateRoot, IsInMemory: false, MasterKeyCustodyKind.EphemeralRam);
             var vectors = new SlabBrainVectorStore(home);
             var coordinator = new BrainResonanceCoordinator(vectorStore: vectors);
-            var services = new ServiceCollection().BuildServiceProvider();
-            var dojo = new InoGiDojoService(coordinator, home, services, vectors);
 
-            var status = await dojo.RunBoundedSessionAsync(
+            var status = await coordinator.IngestSourceAsync(
                 brainId,
-                new GiDojoSessionRequest(DurationMinutes: 2, FocusTopic: null, RepositoryPath: rustRepo, UseTeacherModel: false),
-                maxWallClockOverride: TimeSpan.FromSeconds(15),
+                rustRepo,
+                focusTopic: null,
+                maxFiles: 64,
+                teacherClient: null,
+                sovereignHome: home,
                 ct: ct);
 
-            Assert.Equal("completed", status.State);
-            Assert.Equal(3, status.IndexedCodeFiles);
+            Assert.Equal(3, status.IndexedFiles);
 
             var gate1 = await coordinator.TryResolveSystemOneTurnAsync(
                 brainId,
@@ -105,16 +105,19 @@ public sealed class ConceptTokenizerFacts
                 ct: ct);
             Assert.Contains(gate1.Wave.ActiveKnots, k => k.KnotId == "ref:src/main.rs");
 
-            // Delete legacy_scheduler.rs and re-run Dojo -> must attach -1.0f inhibitory edge
+            // Delete legacy_scheduler.rs and re-run IngestSourceAsync -> must attach -1.0f inhibitory edge
             File.Delete(legacyRs);
-            _ = await dojo.RunBoundedSessionAsync(
+            _ = await coordinator.IngestSourceAsync(
                 brainId,
-                new GiDojoSessionRequest(DurationMinutes: 2, FocusTopic: null, RepositoryPath: rustRepo, UseTeacherModel: false),
-                maxWallClockOverride: TimeSpan.FromSeconds(15),
+                rustRepo,
+                focusTopic: null,
+                maxFiles: 64,
+                teacherClient: null,
+                sovereignHome: home,
                 ct: ct);
 
             var arena = coordinator.ArenaFor(brainId);
-            Assert.True(arena.GetEdgeWeight("ctx:dojo_deleted", "ref:src/legacy_scheduler.rs") <= -0.95f);
+            Assert.True(arena.GetEdgeWeight("ctx:ingest_deleted", "ref:src/legacy_scheduler.rs") <= -0.95f);
         }
         finally
         {

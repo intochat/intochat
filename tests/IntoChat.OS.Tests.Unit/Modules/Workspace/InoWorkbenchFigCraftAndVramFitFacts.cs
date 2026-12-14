@@ -208,9 +208,9 @@ public sealed class InoWorkbenchFigCraftAndVramFitFacts
 
         var inoDef = ChatAssistantDefinition.For(settings: null);
         Assert.Contains(typeof(IInoWorkbench).FullName!, inoDef.Contracts!);
-        Assert.Contains(typeof(IGiDojo).FullName!, inoDef.Contracts!);
+        Assert.Contains(typeof(IResonanceField).FullName!, inoDef.Contracts!);
         Assert.DoesNotContain(typeof(IInoWorkbench).FullName!, AppAgentContractPolicy.UniversalBaselineContracts);
-        Assert.DoesNotContain(typeof(IGiDojo).FullName!, AppAgentContractPolicy.UniversalBaselineContracts);
+        Assert.DoesNotContain(typeof(IResonanceField).FullName!, AppAgentContractPolicy.UniversalBaselineContracts);
     }
 
     private static async Task RunGitCheckedAsync(SystemProcessRunner runner, string workDir, params string[] args)
