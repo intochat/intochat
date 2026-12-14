@@ -4,14 +4,15 @@ using System.Xml.Linq;
 
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
-// The solution mirrors the disk. A project at src/A/B/<Name>/<Name>.csproj sits in the solution
-// folder /A/B/ with the "IntoChat.OS." prefix dropped from each segment that carries it
-// (src/IntoChat.OS.Aspire → /Aspire/, src/IntoChat.OS.Modules/AI → /Modules/AI/); a project
-// directly under src has no folder. Module tests live under their module's tests/ directory and
-// are grouped either with the module or in a /tests/ subfolder; ring tests sit beside their ring.
+// The solution mirrors the disk. A project sits in the solution folder of the directory that holds it,
+// with a trailing Contracts/Generators/tests segment folded into the unit above it, and projects that sit
+// directly under src/ or tests/ grouped at that root. No project sits at the solution root; FIX_LAYOUT=1 heals.
 public sealed class RepositoryLayoutFacts
 {
     private const string Prefix = "IntoChat.OS.";
+
+    // FIX_LAYOUT=1 rewrites Intochat.OS.slnx from disk and verifies the rewrite instead of only failing.
+    private static readonly bool FixLayout = Environment.GetEnvironmentVariable("FIX_LAYOUT") == "1";
 
     private static readonly Dictionary<string, string> RootNamespaces = new(StringComparer.Ordinal)
     {
@@ -22,16 +23,16 @@ public sealed class RepositoryLayoutFacts
     public void EveryProjectHasOneSolutionEntryInItsPhysicalGroup()
     {
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var entries = Repository.Solution.Descendants("Project").Where(entry => !Repository.IsFrameworkEntry(entry) && !Repository.IsFeatureEntry(entry)).ToArray();
-        var paths = entries.Select(entry => entry.Attribute("Path")!.Value.Replace('\\', '/')).ToArray();
-        Assert.Equal(paths.Length, paths.Distinct(comparer).Count());
         var disk = Repository.SourceFiles(Repository.SourceRoot, "*.csproj",
                 path => !Repository.Relative(path).Split('/').Any(part => part is "framework" or "features" or "artifacts" or "templates"))
             .Select(Repository.Relative).Order().ToArray();
+        var solution = FixLayout ? WriteSolutionFromDisk(disk) : Repository.Solution;
+        var entries = solution.Descendants("Project").Where(entry => !Repository.IsFrameworkEntry(entry) && !Repository.IsFeatureEntry(entry)).ToArray();
+        var paths = entries.Select(entry => entry.Attribute("Path")!.Value.Replace('\\', '/')).ToArray();
+        Assert.Equal(paths.Length, paths.Distinct(comparer).Count());
         Assert.True(disk.SequenceEqual(paths.Order(), comparer),
             "Solution entries differ from the projects on disk; fix with FIX_LAYOUT=1.\nOn disk only: "
             + string.Join(", ", disk.Except(paths, comparer)) + "\nIn the solution only: " + string.Join(", ", paths.Except(disk, comparer)));
-        var sourceRoot = Repository.Relative(Repository.SourceRoot);
         var modulesRoot = Repository.Relative(Repository.ModulesRoot);
         var componentsRoot = Repository.Relative(Repository.ComponentsRoot);
         foreach (var entry in entries)
@@ -52,9 +53,9 @@ public sealed class RepositoryLayoutFacts
                 $"{path} directory '{folderName}' is not the project name.");
             var group = directory[..directory.LastIndexOf('/')];
             var folder = entry.Parent!.Name.LocalName == "Folder" ? entry.Parent.Attribute("Name")!.Value : null;
-            var expected = ExpectedFolders(group, sourceRoot);
-            Assert.True(expected.Contains(folder, StringComparer.Ordinal),
-                $"{path} sits in solution folder '{folder}', not where its directory puts it ({string.Join(" or ", expected.Select(f => f ?? "<root>"))}).");
+            // Every project MUST sit in its physical solution folder; a flat root entry (null) can never pass.
+            var expected = ExpectedFolder(directory);
+            Assert.Equal(expected, folder);
             var isTest = name.EndsWith(".Tests", StringComparison.Ordinal) || name.Contains(".Tests.", StringComparison.Ordinal);
             if (isTest && directory.StartsWith(modulesRoot + "/", StringComparison.Ordinal))
             {
@@ -185,21 +186,38 @@ public sealed class RepositoryLayoutFacts
         Assert.Empty(desktopConsumers);
     }
 
-    // null stands for "no folder": the project is a direct child of the solution.
-    private static string?[] ExpectedFolders(string group, string sourceRoot)
+    // The solution folder a project must sit in: the directory that holds it, with a trailing
+    // Contracts/Generators/tests segment folded into the unit above it. A project directly under
+    // src/ or tests/ is grouped at that root. Never null: no project sits at the solution root.
+    private static string ExpectedFolder(string directory)
     {
-        if (group == sourceRoot)
+        var parts = directory.Split('/');
+        var length = parts.Length > 1 && parts[^1] is "Contracts" or "Generators" or "tests" ? parts.Length - 1 : parts.Length;
+        return length == 2 && parts[0] is Repository.SourceFolder or "tests"
+            ? "/" + parts[0] + "/"
+            : "/" + string.Join('/', parts, 0, length) + "/";
+    }
+
+    // FIX_LAYOUT=1: rebuild Intochat.OS.slnx so every project sits in ExpectedFolder, preserving the
+    // framework and feature groups verbatim, then return the reloaded solution so the fact still verifies.
+    private static XDocument WriteSolutionFromDisk(string[] disk)
+    {
+        var preserved = Repository.Solution.Root!.Elements("Folder")
+            .Where(folder => folder.Attribute("Name")!.Value.StartsWith("/framework/", StringComparison.Ordinal)
+                || folder.Attribute("Name")!.Value.StartsWith("/features/", StringComparison.Ordinal))
+            .Select(folder => new XElement(folder));
+        var grouped = disk
+            .GroupBy(ExpectedFolder, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new XElement("Folder",
+                new XAttribute("Name", group.Key),
+                group.Order(StringComparer.Ordinal).Select(path => new XElement("Project", new XAttribute("Path", path)))));
+        var document = new XDocument(new XElement("Solution", preserved, grouped));
+        var file = Path.Combine(Repository.Root, Repository.SolutionFile);
+        using (var writer = XmlWriter.Create(file, new XmlWriterSettings { OmitXmlDeclaration = true, Indent = true, IndentChars = "  " }))
         {
-            return [null];
+            document.Save(writer);
         }
-        var segments = (sourceRoot == "." ? group : group[(sourceRoot.Length + 1)..]).Split('/')
-            .Select(segment => segment.StartsWith(Prefix, StringComparison.Ordinal) ? segment[Prefix.Length..] : segment)
-            .ToArray();
-        var folder = "/" + string.Join('/', segments) + "/";
-        // A module's Contracts/, implementation and tests/ directories (by module, R4-03) are grouped either with the module or
-        // as their own subfolder. Slnd/slnx may also flatten all entries to root.
-        return segments[^1] is "tests" or "Contracts" or "Generators" or Repository.SourceFolder
-            ? [null, folder, "/" + string.Join('/', segments[..^1]) + "/"]
-            : [null, folder];
+        return XDocument.Load(file);
     }
 }
