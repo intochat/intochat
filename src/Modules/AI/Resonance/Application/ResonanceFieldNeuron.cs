@@ -218,6 +218,56 @@ internal sealed class ResonanceFieldNeuron(
         return new ResonanceSkillSynthesisOutcome(normalizedId, false, false, false, false, 0, null, lastFailure ?? "Synthesis did not produce valid C# skill JSON.", [lastFailure ?? "Invalid JSON"]);
     }
 
+    public async Task<string> DistillEngineeringLesson(
+        string playbookId,
+        string title,
+        string[] triggerConcepts,
+        string[] orderedToolRecipe,
+        string[] targetFiles,
+        string[] standingConstraints,
+        string? episodeUtterance = null,
+        string? episodeReplySummary = null,
+        CancellationToken ct = default)
+    {
+        RequireTrustedBrainCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(playbookId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+
+        await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
+
+        var cleanId = playbookId.StartsWith("playbook:", StringComparison.OrdinalIgnoreCase)
+            ? playbookId.Trim()
+            : $"playbook:{playbookId.Trim()}";
+        var playbook = new EngineeringPlaybook(
+            PlaybookId: cleanId,
+            Title: title.Trim(),
+            TriggerConcepts: [.. (triggerConcepts ?? []).Where(static c => !string.IsNullOrWhiteSpace(c)).Select(static c => c.Trim().ToLowerInvariant()).Distinct(StringComparer.Ordinal)],
+            OrderedToolRecipe: [.. (orderedToolRecipe ?? []).Where(static r => !string.IsNullOrWhiteSpace(r))],
+            TargetFilesAndArtifacts: [.. (targetFiles ?? []).Where(static f => !string.IsNullOrWhiteSpace(f))],
+            StandingConstraints: [.. (standingConstraints ?? []).Where(static s => !string.IsNullOrWhiteSpace(s))],
+            QualityScore: 0.98f);
+
+        await coordinator.RegisterEngineeringPlaybookAsync(Id.Brain, playbook, ct: ct).ConfigureAwait(true);
+
+        if (!string.IsNullOrWhiteSpace(episodeUtterance) && !string.IsNullOrWhiteSpace(episodeReplySummary))
+        {
+            var emb = HybridMemoryEmbedder.LocalDeterministicEmbed(episodeUtterance);
+            var runId = $"swe-guild-{Guid.NewGuid():N}";
+            await coordinator.RecordSystemTwoEpisodeAsync(
+                Id.Brain,
+                runId,
+                episodeUtterance.Trim(),
+                episodeReplySummary.Trim(),
+                toolCalls: [],
+                canonicalEmbedding: emb,
+                modality: "swe-guild",
+                environmentAnchor: "swe/guild",
+                ct: ct).ConfigureAwait(true);
+        }
+
+        return cleanId;
+    }
+
     private async Task<IChatClient?> ResolveTeacherClientAsync(CancellationToken ct)
     {
         if (services?.GetService<ModelCatalog>() is { } catalog)

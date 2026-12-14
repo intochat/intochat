@@ -48,6 +48,18 @@ public interface IResonanceField
 
     [Description("Synthesize, verify on TestOS via Gherkin .feature BDD scenarios, hot-mount (or stage), and wire a new live C# reactive skill into Graph B from a natural-language engineering or personal-assistant specification.")]
     Task<ResonanceSkillSynthesisOutcome> SynthesizeAndMountReactiveSkill(string skillId, string goalSpecification, CancellationToken ct = default);
+
+    [Description("Record a verified engineering/design playbook and optional System-2 episode trace into Graph B so all parallel worker lanes immediately resonate with the new architectural pattern.")]
+    Task<string> DistillEngineeringLesson(
+        string playbookId,
+        string title,
+        string[] triggerConcepts,
+        string[] orderedToolRecipe,
+        string[] targetFiles,
+        string[] standingConstraints,
+        string? episodeUtterance = null,
+        string? episodeReplySummary = null,
+        CancellationToken ct = default);
 }
 
 [GenerateSerializer, Alias("gi.field.skill-synthesis-outcome")]

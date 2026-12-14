@@ -29,8 +29,10 @@ public sealed class DevBoxModule : DigitalBrain.Modules.Module
 
         DigitalBrain.Invocation.RuntimeProtocol.Register(DevBoxJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(DevBoxWireJson.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.SoftwareEngineering.Contracts.SweSignalsJsonContext.Default);
 
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<SweGuildBuildSemaphore>();
         services.TryAddSingleton<IProcessRunner, SystemProcessRunner>();
         services.AddEgressClient("devbox.agent", DigitalBrain.Capabilities.Http.EgressPolicy.LoopbackAllowed)
             .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromMinutes(15));
