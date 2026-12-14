@@ -42,8 +42,11 @@ internal static class GenerativeSkillPlanMatcher
             var anchors = anchorCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (anchors.Length > 0)
             {
+                var hasSlots = int.TryParse(bindings.GetValueOrDefault("__slot_count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var sc) && sc > 0;
                 var matchedAnchors = anchors.Count(a => utterance.Contains(a, StringComparison.OrdinalIgnoreCase));
-                var minRequired = anchors.Length >= 4 ? 2 : 1;
+                // Slotless 0-arg rules require >=2 anchor hits when >=4 anchors exist to prevent 1-word false triggers;
+                // parametric slot rules are already strictly constrained by their induced slot regex!
+                var minRequired = (!hasSlots && anchors.Length >= 4) ? 2 : 1;
                 if (matchedAnchors < minRequired)
                 {
                     return new EvaluateRuleWireResponse(true, Abstained: true, sha, null, null, [], ElapsedMicros(sw), 0, []);

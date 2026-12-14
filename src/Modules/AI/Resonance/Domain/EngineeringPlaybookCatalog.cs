@@ -26,27 +26,39 @@ internal static class EngineeringPlaybookCatalog
         foreach (var pb in playbooks)
         {
             activeMap.TryGetValue(pb.PlaybookId, out var directAct);
-            var conceptMatches = 0;
+            var lexicalMatches = 0;
+            var waveMatches = 0;
             foreach (var trig in pb.TriggerConcepts)
             {
                 var clean = trig.StartsWith("concept:", StringComparison.Ordinal) ? trig["concept:".Length..] : trig;
-                if (keywords.Contains(clean) || utterance.Contains(clean, StringComparison.OrdinalIgnoreCase))
+                if (clean.Length <= 2)
                 {
-                    conceptMatches++;
+                    // Short 2-char triggers (e.g. "pr", "cs", "ui") must match whole tokenized words, never substring inside "preferences"!
+                    if (keywords.Contains(clean) || ContainsWholeWord(utterance, clean))
+                    {
+                        lexicalMatches++;
+                    }
                 }
-                else if (activeMap.TryGetValue($"concept:{clean.ToLowerInvariant()}", out var cAct) && cAct >= 0.25f)
+                else if (keywords.Contains(clean) || utterance.Contains(clean, StringComparison.OrdinalIgnoreCase))
                 {
-                    conceptMatches++;
+                    lexicalMatches++;
+                }
+                else if (activeMap.TryGetValue($"concept:{clean.ToLowerInvariant()}", out var cAct) && cAct >= 0.35f)
+                {
+                    waveMatches++;
                 }
             }
 
-            if (directAct < 0.18f && conceptMatches == 0)
+            if (directAct < 0.22f && lexicalMatches == 0 && waveMatches == 0)
             {
                 continue;
             }
 
-            var totalScore = (directAct * 0.65f + MathF.Min(1.0f, conceptMatches * 0.30f)) * Math.Clamp(pb.QualityScore, 0.5f, 1.5f);
-            if (totalScore >= 0.28f)
+            // Weight direct utterance lexical trigger overlap higher than ambient Graph B hub co-activation so 90+ playbook
+            // catalogs always wake the exact domain playbook (e.g. Settings/FigCraft vs PR Reviewer vs Contracts DAG)!
+            var totalScore = ((lexicalMatches * 0.48f) + (MathF.Min(3, waveMatches) * 0.14f) + (directAct * 0.45f))
+                * Math.Clamp(pb.QualityScore, 0.5f, 1.35f);
+            if (totalScore >= 0.32f)
             {
                 scored.Add((pb, totalScore));
             }
@@ -91,5 +103,24 @@ internal static class EngineeringPlaybookCatalog
         }
 
         return (sb.ToString().TrimEnd(), preferredTools.Count > 0 ? [.. preferredTools] : null);
+    }
+
+    private static bool ContainsWholeWord(string text, string word)
+    {
+        var idx = 0;
+        while ((idx = text.IndexOf(word, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
+        {
+            var startOk = idx == 0 || !char.IsLetterOrDigit(text[idx - 1]);
+            var after = idx + word.Length;
+            var endOk = after >= text.Length || !char.IsLetterOrDigit(text[after]);
+            if (startOk && endOk)
+            {
+                return true;
+            }
+
+            idx = after;
+        }
+
+        return false;
     }
 }

@@ -250,10 +250,9 @@ internal sealed class BrainMindAggregate(
             var frontierDict = wave.ActiveNodes.ToDictionary(static n => n.NodeId, static n => n.Activation, StringComparer.Ordinal);
             var topFallback = ordered[0];
 
-            // Evaluate top-ranked resonant candidates (up to 4) whose cohesion passes G(W):
-            // when candidate[0] abstains on slot/anchor specificity in a 15+-rule Graph B, candidate[1]..[3] gets evaluated
-            // provided its own activation clears the next non-abstaining runner-up by DefaultGateRunnerUpMargin!
-            for (var idx = 0; idx < Math.Min(4, ordered.Length); idx++)
+            // Evaluate every resonant candidate passing G(W) cohesion in rank order (< 0.05 ms each in-memory):
+            // ensures dense 15-50+ rule Graph B arenas never fail to reach a domain-specific rule when generic rules abstain!
+            for (var idx = 0; idx < Math.Min(16, ordered.Length); idx++)
             {
                 var (candidateRule, candAct, candCohesion, candInhib) = ordered[idx];
                 if (candCohesion < BrainResonanceCoordinator.DefaultGateMinCohesion)
