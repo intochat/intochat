@@ -751,14 +751,31 @@ internal sealed class BehaviorHostNeuron(
                 elevatedOwnerScope = edge.Enter(edge.Person(principal, account, Id.Brain));
             }
 
+            var existingGrants = await identityClient.ListGrants(brainId).ConfigureAwait(true);
+            var alreadyGrantedTargets = new HashSet<string>(
+                existingGrants
+                    .Where(g => !g.Revoked
+                        && string.Equals(g.Grantee, grantee, StringComparison.Ordinal)
+                        && string.Equals(g.Scope, Idn.GrantRelations.Run, StringComparison.Ordinal))
+                    .Select(static g => g.Target),
+                StringComparer.Ordinal);
+
             foreach (var contract in effectiveContracts)
             {
-                var tuple = Idn.Grant.Tuple($"brain:{brainId}", grantee, $"{contract}/{brainId}/*", Idn.GrantRelations.Run);
-                await identityClient.GrantAsOwner(brainId, tuple).ConfigureAwait(true);
+                var target = $"{contract}/{brainId}/*";
+                if (alreadyGrantedTargets.Add(target))
+                {
+                    var tuple = Idn.Grant.Tuple($"brain:{brainId}", grantee, target, Idn.GrantRelations.Run);
+                    await identityClient.GrantAsOwner(brainId, tuple).ConfigureAwait(true);
+                }
             }
 
-            var cursorTuple = Idn.Grant.Tuple($"brain:{brainId}", grantee, $"{IScriptCursor.SubscriberType}/{brainId}/*", Idn.GrantRelations.Run);
-            await identityClient.GrantAsOwner(brainId, cursorTuple).ConfigureAwait(true);
+            var cursorTarget = $"{IScriptCursor.SubscriberType}/{brainId}/*";
+            if (alreadyGrantedTargets.Add(cursorTarget))
+            {
+                var cursorTuple = Idn.Grant.Tuple($"brain:{brainId}", grantee, cursorTarget, Idn.GrantRelations.Run);
+                await identityClient.GrantAsOwner(brainId, cursorTuple).ConfigureAwait(true);
+            }
         }
         catch (UnauthorizedAccessException ex)
         {
