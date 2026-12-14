@@ -17,38 +17,26 @@ public sealed class BrainPreferenceStore(IUserSettings userSettings)
         return _userSettings.Read();
     }
 
-    /// <summary>Writes one visual extra into the one appearance aggregate; false for a key that is not an appearance value.</summary>
+    /// <summary>Writes one visual extra atomically through <see cref="IUserSettings.Patch"/>; false for a key that is not an appearance value.</summary>
     public async Task<bool> ApplyAppearanceAsync(
         IAppearanceSettings? appearance,
         string key,
         string value,
         CancellationToken cancellationToken = default)
     {
-        var storageKey = key switch
+        _ = appearance;
+        _ = cancellationToken;
+        AppearancePatch? patch = key switch
         {
-            "accent" => AppearanceSettingsKeys.Accent,
-            "density" => AppearanceSettingsKeys.Density,
-            "radius" => AppearanceSettingsKeys.Radius,
-            "motion" => AppearanceSettingsKeys.Motion,
+            "accent" => new AppearancePatch(Accent: value),
+            "density" => new AppearancePatch(Density: value),
+            "radius" => new AppearancePatch(Radius: value),
+            "motion" => new AppearancePatch(Motion: value),
             _ => null,
         };
-        if (storageKey is null) { return false; }
+        if (patch is null) { return false; }
 
-        if (appearance is not null)
-        {
-            var current = await appearance.Read(cancellationToken);
-            var next = key switch
-            {
-                "accent" => current with { Accent = value },
-                "density" => current with { Density = value },
-                "radius" => current with { Radius = value },
-                _ => current with { Motion = value },
-            };
-            await appearance.Apply(next, cancellationToken: cancellationToken);
-            return true;
-        }
-
-        await _userSettings.SetVariable(storageKey, value);
+        await _userSettings.Patch(new PreferencesPatch(Appearance: patch));
         return true;
     }
 
@@ -59,30 +47,35 @@ public sealed class BrainPreferenceStore(IUserSettings userSettings)
         ArgumentNullException.ThrowIfNull(current);
 
         var requestedMode = request.ThemeMode
-            ?? (request.Theme is "light" or "dark" ? request.Theme : null)
-            ?? current.ThemeMode;
-        var updated = await _userSettings.SetProfile(
-            request.DisplayName ?? current.DisplayName,
-            requestedMode,
-            request.DefaultModel ?? string.Empty);
+            ?? (request.Theme is "light" or "dark" ? request.Theme : null);
 
-        if (!string.IsNullOrWhiteSpace(request.StylePreset) || !string.IsNullOrWhiteSpace(request.BarLayout))
-        {
-            updated = await _userSettings.SetUiIdentity(
-                request.StylePreset ?? current.StylePreset,
-                request.BarLayout ?? current.BarLayout);
-        }
+        var appearancePatch = requestedMode is not null
+            || !string.IsNullOrWhiteSpace(request.StylePreset)
+            || !string.IsNullOrWhiteSpace(request.DesktopTone)
+            ? new AppearancePatch(
+                Mode: requestedMode is not null ? AppearanceSettingsMapping.Mode(requestedMode) : null,
+                Preset: !string.IsNullOrWhiteSpace(request.StylePreset) ? AppearanceSettingsMapping.Preset(request.StylePreset) : null,
+                Tone: !string.IsNullOrWhiteSpace(request.DesktopTone) ? AppearanceSettingsMapping.Tone(request.DesktopTone) : null)
+            : null;
 
-        if (new[] { request.ThemeMode, request.DesktopTone, request.Language, request.TimeZone, request.DateFormat }.Any(v => !string.IsNullOrWhiteSpace(v)))
-        {
-            updated = await _userSettings.SetPreferences(
-                request.ThemeMode ?? current.ThemeMode,
-                request.DesktopTone ?? current.DesktopTone,
-                request.Language ?? current.Language,
-                request.TimeZone ?? current.TimeZone,
-                request.DateFormat ?? current.DateFormat);
-        }
+        var desktopPatch = !string.IsNullOrWhiteSpace(request.BarLayout)
+            ? new DesktopShellPatch(BarLayout: request.BarLayout)
+            : null;
 
-        return updated;
+        var localePatch = !string.IsNullOrWhiteSpace(request.Language)
+            || !string.IsNullOrWhiteSpace(request.TimeZone)
+            || !string.IsNullOrWhiteSpace(request.DateFormat)
+            ? new LocalizationPatch(
+                Language: request.Language,
+                TimeZone: request.TimeZone,
+                DateFormat: request.DateFormat)
+            : null;
+
+        return await _userSettings.Patch(new PreferencesPatch(
+            DisplayName: request.DisplayName,
+            DefaultModel: request.DefaultModel,
+            Appearance: appearancePatch,
+            Desktop: desktopPatch,
+            Locale: localePatch));
     }
 }

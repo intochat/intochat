@@ -11,6 +11,7 @@ import '../core/neuron_method_caller.dart';
 import '../design/app_icon/ic_app_icon.dart' show IcAppIcon;
 import '../design/app_icon/smart_app_tile_spec.dart';
 import '../nodes/node_context.dart';
+import '../preferences/user_preferences.dart';
 import '../theme/tokens/ui_tokens.dart'
     show BarLayout, DesktopTone, IcStylePreset;
 import 'folded_apps.dart';
@@ -123,6 +124,14 @@ class BrainSessionController extends ChangeNotifier {
   }
 
   static const _settingsContract = 'IntoChat.OS.Modules.Apps.IUserSettings';
+
+  /// Single typed source of truth for brain-synced user preferences.
+  final UserPreferencesStore preferences = UserPreferencesStore();
+
+  /// Sends a single atomic `PreferencesPatch` to `os.settings` (`IUserSettings.Patch`).
+  Future<void> patchPreferences(Map<String, dynamic> patch) async {
+    await callNeuron(_settingsContract, 'settings', 'Patch', [patch]);
+  }
   static const _profileContract = 'os.profile';
   static const _presenceContract = 'IntoChat.OS.Modules.Apps.IPresence';
   static const _approvalsContract =
@@ -1087,6 +1096,9 @@ class BrainSessionController extends ChangeNotifier {
       final desktopToneRaw = settings?['desktopTone'] as String?;
       if (desktopToneRaw != null && desktopToneRaw.trim().isNotEmpty) {
         remoteDesktopTone = desktopToneRaw.trim().toLowerCase();
+      }
+      if (settings != null) {
+        preferences.applyRemoteJson(settings);
       }
       final settingsName = (settings?['displayName'] as String?)?.trim();
       if (settingsName != null &&

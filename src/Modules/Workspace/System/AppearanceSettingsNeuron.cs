@@ -26,19 +26,19 @@ internal sealed class AppearanceSettingsNeuron : DigitalBrain.Neurons.Neuron, IA
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var userSettings = UserSettings();
-        var current = await userSettings.Read();
-        await userSettings.SetPreferences(
-            AppearanceSettingsMapping.Id(next.Mode),
-            AppearanceSettingsMapping.Id(next.Tone),
-            next.Language,
-            next.TimeZone,
-            next.DateFormat);
-        await userSettings.SetUiIdentity(AppearanceSettingsMapping.Id(next.Preset), current.BarLayout);
-        await userSettings.SetVariable(AppearanceSettingsKeys.Accent, next.Accent);
-        await userSettings.SetVariable(AppearanceSettingsKeys.Density, next.Density);
-        await userSettings.SetVariable(AppearanceSettingsKeys.Radius, next.Radius);
-        await userSettings.SetVariable(AppearanceSettingsKeys.Motion, next.Motion);
+        await UserSettings().Patch(new PreferencesPatch(
+            Appearance: new AppearancePatch(
+                Mode: next.Mode,
+                Preset: next.Preset,
+                Tone: next.Tone,
+                Accent: next.Accent,
+                Density: next.Density,
+                Radius: next.Radius,
+                Motion: next.Motion),
+            Locale: new LocalizationPatch(
+                Language: next.Language,
+                TimeZone: next.TimeZone,
+                DateFormat: next.DateFormat)));
     }
 
     private IUserSettings UserSettings() => Brain.Get<IUserSettings>(new DigitalBrain.NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey));

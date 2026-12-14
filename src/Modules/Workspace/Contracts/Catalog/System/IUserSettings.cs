@@ -102,4 +102,9 @@ public interface IUserSettings
     Task<UserSettingsState> SetVariable(string key, string value);
 
     Task<UserSettingsState> SetRole(ModelRole role, ModelId model);
+
+    /// <summary>
+    /// Applies a typed partial patch atomically in a single save and a single <see cref="UserSettingsChanged"/> broadcast.
+    /// </summary>
+    Task<UserSettingsState> Patch(PreferencesPatch patch);
 }

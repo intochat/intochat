@@ -79,17 +79,7 @@ public sealed class UserSettingsNeuron(ILogger<UserSettingsNeuron> logger) : Dig
             DefaultModel = nextDefaultModel,
             Roles = nextRoles,
         };
-        await Save(next, new UserSettingsChanged(
-            next.DisplayName,
-            next.Theme,
-            next.DefaultModel,
-            next.StylePreset,
-            next.BarLayout,
-            next.ThemeMode,
-            next.DesktopTone,
-            next.Language,
-            next.TimeZone,
-            next.DateFormat));
+        await Save(next, Changed(next));
         if (!string.IsNullOrWhiteSpace(defaultModel))
         {
             await ClearStaleInferenceModelAsync();
@@ -128,17 +118,7 @@ public sealed class UserSettingsNeuron(ILogger<UserSettingsNeuron> logger) : Dig
             StylePreset = string.IsNullOrWhiteSpace(stylePreset) ? State.StylePreset : SettingChoices.NormalizeStylePreset(stylePreset),
             BarLayout = string.IsNullOrWhiteSpace(barLayout) ? State.BarLayout : SettingChoices.NormalizeBarLayout(barLayout),
         };
-        await Save(next, new UserSettingsChanged(
-            next.DisplayName,
-            next.Theme,
-            next.DefaultModel,
-            next.StylePreset,
-            next.BarLayout,
-            next.ThemeMode,
-            next.DesktopTone,
-            next.Language,
-            next.TimeZone,
-            next.DateFormat));
+        await Save(next, Changed(next));
         return next;
     }
 
@@ -176,18 +156,7 @@ public sealed class UserSettingsNeuron(ILogger<UserSettingsNeuron> logger) : Dig
             ArtCraftDefaultMode = normalizedArtCraftMode,
         };
         next = next with { Theme = ProjectTheme(next.ThemeMode, next.Theme) };
-        await Save(next, new UserSettingsChanged(
-            next.DisplayName,
-            next.Theme,
-            next.DefaultModel,
-            next.StylePreset,
-            next.BarLayout,
-            next.ThemeMode,
-            next.DesktopTone,
-            next.Language,
-            next.TimeZone,
-            next.DateFormat,
-            next.ArtCraftDefaultMode));
+        await Save(next, Changed(next));
         return next;
     }
 
@@ -208,17 +177,7 @@ public sealed class UserSettingsNeuron(ILogger<UserSettingsNeuron> logger) : Dig
         }
 
         var next = State with { Variables = [.. variables] };
-        await Save(next, new UserSettingsChanged(
-            next.DisplayName,
-            next.Theme,
-            next.DefaultModel,
-            next.StylePreset,
-            next.BarLayout,
-            next.ThemeMode,
-            next.DesktopTone,
-            next.Language,
-            next.TimeZone,
-            next.DateFormat));
+        await Save(next, Changed(next));
         return next;
     }
 
@@ -243,23 +202,168 @@ public sealed class UserSettingsNeuron(ILogger<UserSettingsNeuron> logger) : Dig
             DefaultModel = role == ModelRole.Chat ? normalized.Value : State.DefaultModel,
             Roles = [.. roles],
         };
-        await Save(next, new UserSettingsChanged(
-            next.DisplayName,
-            next.Theme,
-            next.DefaultModel,
-            next.StylePreset,
-            next.BarLayout,
-            next.ThemeMode,
-            next.DesktopTone,
-            next.Language,
-            next.TimeZone,
-            next.DateFormat,
-            next.ArtCraftDefaultMode));
+        await Save(next, Changed(next));
         if (role == ModelRole.Chat)
         {
             await ClearStaleInferenceModelAsync();
         }
         return next;
+    }
+
+    public async Task<UserSettingsState> Patch(PreferencesPatch patch)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        if (patch.IsEmpty)
+        {
+            return State;
+        }
+
+        var nextDisplayName = string.IsNullOrWhiteSpace(patch.DisplayName) ? State.DisplayName : patch.DisplayName.Trim();
+        var nextDefaultModel = string.IsNullOrWhiteSpace(patch.DefaultModel) ? State.DefaultModel : patch.DefaultModel.Trim();
+        var nextRoles = State.Roles;
+        if (!string.IsNullOrWhiteSpace(patch.DefaultModel) && nextRoles is { Length: > 0 })
+        {
+            var normalized = KnownModels.Find(nextDefaultModel)?.Id ?? new ModelId(nextDefaultModel);
+            var list = nextRoles.ToList();
+            var chatIndex = list.FindIndex(entry => entry.Role == ModelRole.Chat);
+            if (chatIndex >= 0)
+            {
+                list[chatIndex] = new RoleChoice(ModelRole.Chat, normalized);
+                nextRoles = [.. list];
+            }
+        }
+
+        var nextMode = patch.Appearance?.Mode is { } mode
+            ? AppearanceSettingsMapping.Id(mode)
+            : State.ThemeMode;
+        var nextPreset = patch.Appearance?.Preset is { } preset
+            ? AppearanceSettingsMapping.Id(preset)
+            : State.StylePreset;
+        var nextTone = patch.Appearance?.Tone is { } tone
+            ? AppearanceSettingsMapping.Id(tone)
+            : State.DesktopTone;
+
+        var nextBarLayout = string.IsNullOrWhiteSpace(patch.Desktop?.BarLayout)
+            ? State.BarLayout
+            : SettingChoices.NormalizeBarLayout(patch.Desktop.BarLayout);
+
+        var nextLanguage = string.IsNullOrWhiteSpace(patch.Locale?.Language) ? State.Language : patch.Locale.Language.Trim();
+        var nextTimeZone = string.IsNullOrWhiteSpace(patch.Locale?.TimeZone) ? State.TimeZone : patch.Locale.TimeZone.Trim();
+        var nextDateFormat = string.IsNullOrWhiteSpace(patch.Locale?.DateFormat) ? State.DateFormat : patch.Locale.DateFormat.Trim();
+
+        var nextArtCraftMode = string.IsNullOrWhiteSpace(patch.ArtCraftDefaultMode)
+            ? State.ArtCraftDefaultMode
+            : patch.ArtCraftDefaultMode.Trim().ToLowerInvariant() is ArtCraftEngineRunner.WasmUiMode or ArtCraftEngineRunner.McpMode
+                ? patch.ArtCraftDefaultMode.Trim().ToLowerInvariant()
+                : State.ArtCraftDefaultMode;
+
+        var variables = (State.Variables ?? []).ToList();
+        var variablesChanged = false;
+        void UpsertVar(string key, string? value)
+        {
+            if (value is null) { return; }
+            var trimmed = value.Trim();
+            var idx = variables.FindIndex(entry => string.Equals(entry.Key, key, StringComparison.Ordinal));
+            if (idx >= 0)
+            {
+                if (!string.Equals(variables[idx].Value, trimmed, StringComparison.Ordinal))
+                {
+                    variables[idx] = new UserVariableEntry(key, trimmed);
+                    variablesChanged = true;
+                }
+            }
+            else
+            {
+                variables.Add(new UserVariableEntry(key, trimmed));
+                variablesChanged = true;
+            }
+        }
+
+        if (patch.Appearance is { } a)
+        {
+            UpsertVar(AppearanceSettingsKeys.Accent, a.Accent);
+            UpsertVar(AppearanceSettingsKeys.Density, a.Density);
+            UpsertVar(AppearanceSettingsKeys.Radius, a.Radius);
+            UpsertVar(AppearanceSettingsKeys.Motion, a.Motion);
+        }
+
+        if (patch.Desktop is { } d)
+        {
+            if (d.ShowNotifications is { } showNotif) { UpsertVar(DesktopShellPreferences.BarNotificationsKey, showNotif ? "true" : "false"); }
+            if (d.ShowComputeMeter is { } showComp) { UpsertVar(DesktopShellPreferences.BarComputeKey, showComp ? "true" : "false"); }
+            if (d.ShowClock is { } showClock) { UpsertVar(DesktopShellPreferences.BarClockKey, showClock ? "true" : "false"); }
+        }
+
+        if (patch.Variables is { Count: > 0 })
+        {
+            foreach (var (key, value) in patch.Variables)
+            {
+                if (!string.IsNullOrWhiteSpace(key) && value is not null)
+                {
+                    UpsertVar(key.Trim(), value);
+                }
+            }
+        }
+
+        var next = State with
+        {
+            DisplayName = nextDisplayName,
+            Theme = ProjectTheme(nextMode, State.Theme),
+            ThemeMode = nextMode,
+            DefaultModel = nextDefaultModel,
+            Roles = nextRoles,
+            StylePreset = nextPreset,
+            BarLayout = nextBarLayout,
+            DesktopTone = nextTone,
+            Language = nextLanguage,
+            TimeZone = nextTimeZone,
+            DateFormat = nextDateFormat,
+            ArtCraftDefaultMode = nextArtCraftMode,
+            Variables = variablesChanged ? [.. variables] : (State.Variables ?? []),
+        };
+
+        await Save(next, Changed(next));
+
+        if (!string.IsNullOrWhiteSpace(patch.DefaultModel))
+        {
+            await ClearStaleInferenceModelAsync();
+        }
+        if (!string.IsNullOrWhiteSpace(patch.DisplayName))
+        {
+            await SyncProfileDisplayNameAsync(next.DisplayName);
+        }
+
+        return next;
+    }
+
+    private async Task SyncProfileDisplayNameAsync(string displayName)
+    {
+        if (Context.ClassOf("os.profile") is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var profile = Brain.Get<IProfile>(new DigitalBrain.NeuronId(Id.Brain, "os.profile", "profile"));
+            var currentProfile = await profile.Read();
+            if (!string.Equals(currentProfile.DisplayName, displayName, StringComparison.Ordinal))
+            {
+                await profile.UpdateProfile(
+                    currentProfile.Handle,
+                    displayName,
+                    currentProfile.Bio,
+                    currentProfile.PinnedApps ?? [],
+                    currentProfile.AvatarUrl);
+            }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogDebug(
+                error,
+                "Skipping optional os.profile DisplayName sync for '{DisplayName}'.",
+                displayName);
+        }
     }
 
     private static string NormalizeMode(string? mode, string fallback) => mode?.Trim().ToLowerInvariant() switch

@@ -403,13 +403,13 @@ class WorkspaceAppState extends State<WorkspaceApp>
 
   void _persistRemoteDensity(UiDensity density) {
     if (_session case final session?) {
+      session.preferences.updateOptimistic(
+        (current) => current.copyWith(density: density.id),
+      );
       unawaited(
-        session.callNeuron(
-          'IntoChat.OS.Modules.Apps.IUserSettings',
-          'settings',
-          'SetVariable',
-          ['ui.density', density.id],
-        ),
+        session.patchPreferences({
+          'appearance': {'density': density.id},
+        }),
       );
     }
   }
