@@ -1,4 +1,5 @@
 using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.Muncly;
 
@@ -46,9 +47,7 @@ public sealed class MunclyOptions : IModuleOptions
                 throw new ArgumentException("Muncly BaseUrl must be an absolute https URL (http is allowed only for loopback) without credentials.");
             }
 
-            var allowed = uri.Scheme == Uri.UriSchemeHttps
-                || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
-            if (!allowed)
+            if (!HttpsEndpoint.IsValid(uri, requireHttps: true, allowLoopbackHttp: true))
             {
                 throw new ArgumentException("Muncly BaseUrl must use https (http is allowed only for loopback).");
             }

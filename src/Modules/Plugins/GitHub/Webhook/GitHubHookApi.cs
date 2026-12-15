@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 
@@ -106,15 +107,11 @@ internal sealed class GitHubHookApi(IEgress egress) : IGitHubHookApi
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string token, byte[]? body, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(method, new Uri(Api, path));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        HttpContent? content = body is null
+            ? null
+            : new ByteArrayContent(body) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") { CharSet = Encoding.UTF8.WebName } } };
+        using var request = ConnectorHttp.Request(method, new Uri(Api, path), content, bearer: token, accept: null);
         GitHubInstallationTokens.AddHeaders(request);
-        if (body is not null)
-        {
-            request.Content = new ByteArrayContent(body);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = Encoding.UTF8.WebName };
-        }
-
         return await egress.Client(HttpClientName).SendAsync(request, ct).ConfigureAwait(false);
     }
 

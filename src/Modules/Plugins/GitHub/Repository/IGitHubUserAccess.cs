@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
@@ -147,11 +148,16 @@ internal sealed class GitHubUserAccess(IHttpClientFactory clients) : IGitHubUser
 
     private static async Task<JsonDocument> Read(HttpClient client, string token, string path, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("https://api.github.com/" + path));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Headers.Accept.ParseAdd("application/vnd.github+json");
-        request.Headers.UserAgent.ParseAdd("IntoChatOS/1.0");
-        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        using var request = ConnectorHttp.Request(
+            HttpMethod.Get,
+            new Uri("https://api.github.com/" + path),
+            bearer: token,
+            accept: "application/vnd.github+json",
+            headers: headers =>
+            {
+                headers.UserAgent.ParseAdd("IntoChatOS/1.0");
+                headers.Add("X-GitHub-Api-Version", "2022-11-28");
+            });
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {

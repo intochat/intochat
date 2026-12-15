@@ -10,6 +10,7 @@ using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -781,13 +782,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource
         string unavailableMessage,
         CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(method, new Uri(repository.ApiHost, endpoint));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-        GitHubInstallationTokens.AddHeaders(request);
-        if (payloadJson is not null)
-        {
-            request.Content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
-        }
+        using var request = ConnectorHttp.Request(method, new Uri(repository.ApiHost, endpoint), JsonBody(payloadJson), bearer: bearer, accept: null, headers: ApplyGitHubHeaders);
 
         try
         {
@@ -968,9 +963,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource
                     ? GitHubCredentialScope.RequirePersonalAccessToken(repository.Key)
                     : await _tokens.GetTokenAsync(repository, refresh: attempt > 0, token).ConfigureAwait(false);
 
-                using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(repository.ApiHost, path));
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-                GitHubInstallationTokens.AddHeaders(request);
+                using var request = ConnectorHttp.Request(HttpMethod.Get, new Uri(repository.ApiHost, path), bearer: bearer, accept: null, headers: ApplyGitHubHeaders);
 
                 using var response = await Client().SendAsync(request, token).ConfigureAwait(false);
                 if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 0 && !repository.IsDirectToken)
@@ -1015,6 +1008,12 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource
         => (response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining)
                 && remaining.Any(static r => string.Equals(r.Trim(), "0", StringComparison.Ordinal)))
             || response.Headers.RetryAfter is not null;
+
+    private static HttpContent? JsonBody(string? payloadJson)
+        => payloadJson is null ? null : new StringContent(payloadJson, Encoding.UTF8, "application/json");
+
+    private static void ApplyGitHubHeaders(System.Net.Http.Headers.HttpRequestHeaders headers)
+        => ConnectorHttp.GitHubHeaders(headers);
 
     internal static GitHubReviewVerdict ParseReviewVerdict(string? state) => state?.ToLowerInvariant() switch
     {

@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -589,12 +590,12 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options,
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         var payload = JsonSerializer.Serialize(new GraphQlRequest<TVariables>(query, variables), requestTypeInfo);
-        using var request = new HttpRequestMessage(HttpMethod.Post, options.Value.ApiUrl)
-        {
-            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
-        };
-        request.Headers.TryAddWithoutValidation("Authorization", AuthorizationOf(token));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        using var request = ConnectorHttp.Request(
+            HttpMethod.Post,
+            options.Value.ApiUrl,
+            new StringContent(payload, Encoding.UTF8, "application/json"),
+            accept: "application/json",
+            headers: headers => headers.TryAddWithoutValidation("Authorization", AuthorizationOf(token)));
 
         using var response = await egress.Client(HttpClientName).SendAsync(request, ct).ConfigureAwait(false);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)

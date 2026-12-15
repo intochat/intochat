@@ -4,6 +4,7 @@ using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -103,9 +104,8 @@ internal sealed partial class WebSearchNeuron(
                         provider = overrideProvider;
                     }
                     else if (string.Equals(entry.Key, SearxngUrlVariable, StringComparison.Ordinal)
-                        && !string.IsNullOrWhiteSpace(entry.Value)
-                        && Uri.TryCreate(entry.Value.Trim(), UriKind.Absolute, out var parsedUrl)
-                        && parsedUrl.Scheme is "http" or "https")
+                        && entry.Value is not null
+                        && HttpsEndpoint.TryParseHttp(entry.Value, out var parsedUrl))
                     {
                         searxngUrl = parsedUrl;
                     }

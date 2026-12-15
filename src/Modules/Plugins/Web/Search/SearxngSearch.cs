@@ -1,5 +1,4 @@
-using System.Net.Http.Headers;
-using System.Text.Json;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Web.Search;
 
@@ -11,13 +10,8 @@ internal sealed class SearxngSearch(HttpClient client, Uri baseUrl) : ISearchAda
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
         var endpoint = new Uri(baseUrl.AbsoluteUri.TrimEnd('/') + $"/search?q={Uri.EscapeDataString(query)}&format=json&safesearch=1");
-        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        var payload = await JsonSerializer.DeserializeAsync(stream, WebJson.Default.SearxngResponse, ct).ConfigureAwait(false);
+        using var request = ConnectorHttp.Request(HttpMethod.Get, endpoint);
+        var payload = await ConnectorHttp.SendJsonAsync(client, request, WebJson.Default.SearxngResponse, ct).ConfigureAwait(false);
         if (payload?.Results is not { Length: > 0 } items)
         {
             return [];
@@ -33,7 +27,7 @@ internal sealed class SearxngSearchRegistration(IHttpClientFactory? clients = nu
     public override ISearchAdapter Create(SearchAdapterContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (context.SearxngUrl is null || !context.SearxngUrl.IsAbsoluteUri || context.SearxngUrl.Scheme is not ("http" or "https"))
+        if (context.SearxngUrl is null || !HttpsEndpoint.IsValid(context.SearxngUrl, requireHttps: false, allowLoopbackHttp: true))
         {
             throw new InvalidOperationException("SearXNG needs a URL. Configure it in Settings → AI → Web & tools.");
         }

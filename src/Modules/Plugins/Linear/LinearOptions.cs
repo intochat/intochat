@@ -1,5 +1,6 @@
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Linear;
 
@@ -21,7 +22,7 @@ public sealed class LinearOptions : IModuleOptions
     public void Validate()
     {
         if (!ApiUrl.IsAbsoluteUri) { throw new ArgumentException("The Linear API URL must be absolute."); }
-        if (!Uri.TryCreate(McpUrl, UriKind.Absolute, out var mcp) || mcp.Scheme is not ("https" or "http"))
+        if (!HttpsEndpoint.TryParseHttp(McpUrl, out _))
         { throw new ArgumentException("The Linear MCP URL must be an absolute HTTP(S) URL."); }
         if (SignIn is not (LoopbackSignIn or CloudBrokerSignIn)) { throw new ArgumentException("Linear SignIn is loopback or cloud-broker."); }
     }

@@ -1,6 +1,5 @@
 using DigitalBrain.Capabilities.Connections.Connectors;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Google.Auth;
 
@@ -25,14 +24,6 @@ internal static class GoogleAuth
             .Validate<IServiceProvider>((_, provider) => provider.GetService<GoogleAuthRegistration>() is not null,
                 $"{moduleId} requires the {GoogleAuthModule.ModuleName} module")
             .ValidateOnStart();
-    }
-
-    // Throws now when google-auth is missing; startup validation calls the same check.
-    public static void EnsureRegistered(IServiceProvider services, string moduleId)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        try { _ = services.GetRequiredService<IOptionsMonitor<GoogleAuthRequirement>>().Get(moduleId); }
-        catch (OptionsValidationException error) { throw new InvalidOperationException(error.Message, error); }
     }
 }
 
