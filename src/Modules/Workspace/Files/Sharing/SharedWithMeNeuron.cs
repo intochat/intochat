@@ -1,4 +1,5 @@
 using DigitalBrain.Log;
+using DigitalBrain.Operations;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.State;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,7 +44,7 @@ internal sealed class SharedWithMeNeuron(IServiceProvider services, ILogger<Shar
                 var shares = await Door(friend.Brain.Value).SharedWithCaller();
                 pointers.AddRange(shares.Select(share => new SharedPointer(friend.Brain.Value, friend.Account.Value, share.Id, share.Path, share.IsFolder, share.Role)));
             }
-            catch (UnauthorizedAccessException refused) { logger.LogSwallowed(refused, "a friend's door shares nothing with this brain"); }
+            catch (UnauthorizedAccessException refused) { await Faulted("shared-with-me.door", refused).ConfigureAwait(true); }
             catch (Exception error) when (error is TimeoutException or IOException)
             {
                 pointers.AddRange(State.Pointers.Where(pointer => pointer.OwnerBrain == friend.Brain.Value));
@@ -52,6 +53,20 @@ internal sealed class SharedWithMeNeuron(IServiceProvider services, ILogger<Shar
 
         await Store(new SharedWithMeRecord { Pointers = [.. pointers] });
         return State.Pointers;
+    }
+
+    // A friend's door refusing or a read failing is reported as an observable fault; the pointer list stays as before.
+    private async Task Faulted(string operation, Exception error)
+    {
+        var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
+        try
+        {
+            await Publish(new OperationFaulted(operation, "shared-with-me.read", Retryable: true, detail)).ConfigureAwait(true);
+        }
+        catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
+        {
+            logger.LogSwallowed(publishError, $"publishing {operation} fault");
+        }
     }
 
     public async Task Forget(string ownerBrain, string shareId)

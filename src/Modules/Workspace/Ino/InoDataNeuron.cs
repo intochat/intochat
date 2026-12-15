@@ -1,5 +1,6 @@
 using DigitalBrain.Capabilities;
 using DigitalBrain.Log;
+using DigitalBrain.Operations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -38,7 +39,7 @@ internal sealed class InoDataNeuron(ILogger<InoDataNeuron> logger, ICapabilityBr
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, "executing Ino data query");
+            await Faulted("ino.data.query", error).ConfigureAwait(true);
             return new InoToolResult($"Could not run the query: {error.Message}", Ok: false);
         }
 
@@ -63,10 +64,25 @@ internal sealed class InoDataNeuron(ILogger<InoDataNeuron> logger, ICapabilityBr
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, "building Ino data chart");
+            await Faulted("ino.data.chart", error).ConfigureAwait(true);
             return new InoToolResult($"Could not build the chart: {error.Message}", Ok: false);
         }
 
         return new InoToolResult($"Rendered a {result.ChartKind} chart '{result.ChartTitle}' with {result.ChartPoints.Length} point(s).", State.Charts[^1]);
+    }
+
+    // A failure the query engine contained surfaces as an observable fault on this brain's signal log; the caller
+    // still gets its refusal text, and a fault that cannot publish is logged instead of masking the refusal.
+    private async Task Faulted(string operation, Exception error)
+    {
+        var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
+        try
+        {
+            await Publish(new OperationFaulted(operation, "ino.data.execute", Retryable: false, detail)).ConfigureAwait(true);
+        }
+        catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
+        {
+            logger.LogSwallowed(publishError, $"publishing {operation} fault");
+        }
     }
 }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DigitalBrain.Log;
+using DigitalBrain.Operations;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using Microsoft.Extensions.Logging;
@@ -25,7 +26,7 @@ internal sealed class InoFocusNeuron(ILogger<InoFocusNeuron> logger) : DigitalBr
         try { await Focus.Set(new ContextEntry(IFocus.EntryName, text, [], [ContextTags.UiFocus])); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, "pointing Ino focus");
+            await Faulted("ino.focus.point", error).ConfigureAwait(true);
             return new InoToolResult($"Could not point at {target}: {error.Message}", Ok: false);
         }
         return new InoToolResult($"Pointing at {target}.");
@@ -36,7 +37,7 @@ internal sealed class InoFocusNeuron(ILogger<InoFocusNeuron> logger) : DigitalBr
         try { await Focus.Remove(IFocus.EntryName); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, "clearing Ino focus");
+            await Faulted("ino.focus.clear", error).ConfigureAwait(true);
             return new InoToolResult($"Could not clear the focus: {error.Message}", Ok: false);
         }
         return new InoToolResult("Cleared the focus.");
@@ -57,6 +58,19 @@ internal sealed class InoFocusNeuron(ILogger<InoFocusNeuron> logger) : DigitalBr
         var id = $"node-{Guid.NewGuid():N}";
         var card = new InoCard(id, "node", title.Trim(), string.Empty, IFocus.DefaultKey, "done") { Node = node };
         return Task.FromResult(new InoToolResult("Shown.", card));
+    }
+
+    private async Task Faulted(string operation, Exception error)
+    {
+        var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
+        try
+        {
+            await Publish(new OperationFaulted(operation, "ino.focus.context", Retryable: false, detail)).ConfigureAwait(true);
+        }
+        catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
+        {
+            logger.LogSwallowed(publishError, $"publishing {operation} fault");
+        }
     }
 }
 

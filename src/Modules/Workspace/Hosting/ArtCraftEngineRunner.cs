@@ -1,4 +1,5 @@
 using DigitalBrain.Log;
+using DigitalBrain.Operations;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -28,12 +29,13 @@ public static class ArtCraftEngineRunner
         string executionMode,
         IArtCraftStudio? studio,
         BrainWorkspaceFiles? vfs = null,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        DigitalBrain.IBrain? brain = null)
     {
         var log = logger ?? NullLogger.Instance;
         var descriptor = ArtCraftCatalog.Get(app);
         var mode = NormalizeMode(executionMode);
-        var inputDoc = await ResolveInputDocumentAsync(descriptor, currentDocument, vfs, log).ConfigureAwait(true);
+        var inputDoc = await ResolveInputDocumentAsync(descriptor, currentDocument, vfs, log, brain).ConfigureAwait(true);
 
         if (string.IsNullOrWhiteSpace(instructionOrCommand))
         {
@@ -67,13 +69,13 @@ public static class ArtCraftEngineRunner
                 || error.Message.Contains("not connected", StringComparison.OrdinalIgnoreCase)
                 || error.Message.Contains("No neuron class", StringComparison.OrdinalIgnoreCase)))
         {
-            log.LogSwallowed(error, $"{descriptor.Title} studio session is not available");
+            await FaultedAsync(brain, "artcraft.backend.unavailable", $"{descriptor.Id}.edit", error, log).ConfigureAwait(true);
             return Failure(descriptor, mode, commandId, commandTitle, paramsJson, inputDoc, outputDoc,
                 $"{descriptor.Title} MCP server '{descriptor.Id}-mcp' is not connected. Connect {descriptor.Title} in Settings to run '{commandId}'.");
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            log.LogSwallowed(error, $"{descriptor.Title} MCP execution failed");
+            await FaultedAsync(brain, "artcraft.execute.failed", $"{descriptor.Id}.edit", error, log).ConfigureAwait(true);
             return Failure(descriptor, mode, commandId, commandTitle, paramsJson, inputDoc, outputDoc,
                 $"{descriptor.Title} execution failed: {error.Message}");
         }
@@ -87,7 +89,7 @@ public static class ArtCraftEngineRunner
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                log.LogSwallowed(error, $"verifying {descriptor.Title} output artifact");
+                await FaultedAsync(brain, "artcraft.artifact.resolve", $"{descriptor.Id}.artifact", error, log).ConfigureAwait(true);
             }
         }
 
@@ -117,7 +119,8 @@ public static class ArtCraftEngineRunner
         ArtCraftAppDescriptor descriptor,
         string? currentDocument,
         BrainWorkspaceFiles? vfs,
-        ILogger log)
+        ILogger log,
+        DigitalBrain.IBrain? brain)
     {
         var doc = string.IsNullOrWhiteSpace(currentDocument) ? descriptor.DefaultDocument : currentDocument.Trim();
         if (!doc.StartsWith('/')) { doc = "/work/" + doc; }
@@ -132,10 +135,29 @@ public static class ArtCraftEngineRunner
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            log.LogSwallowed(error, $"resolving {descriptor.Title} input document");
+            await FaultedAsync(brain, "artcraft.input.resolve", $"{descriptor.Id}.input", error, log).ConfigureAwait(true);
         }
 
         return doc;
+    }
+
+    private static async Task FaultedAsync(DigitalBrain.IBrain? brain, string code, string operation, Exception error, ILogger log)
+    {
+        if (brain is null)
+        {
+            log.LogSwallowed(error, operation);
+            return;
+        }
+
+        var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
+        try
+        {
+            await brain.Publish(new OperationFaulted(operation, code, Retryable: false, detail), CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
+        {
+            log.LogSwallowed(publishError, $"publishing {operation} fault");
+        }
     }
 
     private static ArtCraftEngineResult Failure(

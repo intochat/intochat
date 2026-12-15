@@ -6,6 +6,7 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Errors;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
+using DigitalBrain.Operations;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.State;
 using DigitalBrain.UI;
@@ -54,6 +55,21 @@ internal sealed partial class ScreenDirectoryNeuron(
     private T ResolveNeuron<T>(NeuronId id) where T : class => UseDirectContextGet ? Get<T>(id) : (proxies?.Get<T>(id) ?? Get<T>(id));
     private T ResolveNeuron<T>(string key) where T : class => ResolveNeuron<T>(PlainNeuronContracts.IdOf(typeof(T), key));
 
+    // A contained read failure is reported as an observable fault on the brain's signal log; the directory still
+    // builds what it can from the neurons that answered. A fault that cannot publish is logged, never thrown.
+    private async Task Faulted(string operation, Exception error)
+    {
+        var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
+        try
+        {
+            await Publish(new OperationFaulted(operation, "screen.directory.read", Retryable: true, detail)).ConfigureAwait(true);
+        }
+        catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
+        {
+            _logger.LogSwallowed(publishError, $"publishing {operation} fault");
+        }
+    }
+
     [DigitalBrain.Contracts.ReadOnlyCall]
     public async Task<ScreenSummary[]> List()
     {
@@ -69,6 +85,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogSwallowed(ex, "Workspace could not be read for screen directory.");
+            await Faulted("screen.directory.workspace", ex).ConfigureAwait(true);
         }
 
         // 2. Read Pending Approvals count by app / subject
@@ -86,6 +103,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogSwallowed(ex, "IApprovals could not be read for screen directory.");
+            await Faulted("screen.directory.approvals", ex).ConfigureAwait(true);
             try
             {
                 var inbox = await ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brainId)).Read();
@@ -97,6 +115,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             catch (Exception inboxEx) when (inboxEx is not OperationCanceledException)
             {
                 _logger.LogSwallowed(inboxEx, "IConfirmationInbox could not be read for screen directory.");
+                await Faulted("screen.directory.confirmation-inbox", inboxEx).ConfigureAwait(true);
             }
         }
 
@@ -133,6 +152,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogSwallowed(ex, "IAppStore could not be read for screen directory.");
+            await Faulted("screen.directory.app-store", ex).ConfigureAwait(true);
         }
 
         if (catalogEntries is { Count: > 0 })
@@ -203,6 +223,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogSwallowed(ex, "ConfirmationView render failed.");
+                await Faulted("screen.directory.confirmations", ex).ConfigureAwait(true);
             }
         }
 
@@ -233,6 +254,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogSwallowed(ex, "IScreen read failed.");
+                await Faulted("screen.directory.screen", ex).ConfigureAwait(true);
             }
         }
 
@@ -252,6 +274,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogSwallowed(ex, "IView read failed.");
+                await Faulted("screen.directory.view", ex).ConfigureAwait(true);
             }
         }
 
@@ -275,6 +298,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogSwallowed(ex, "IViewReader read failed.");
+                await Faulted("screen.directory.view-reader", ex).ConfigureAwait(true);
             }
         }
 
@@ -302,6 +326,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogSwallowed(ex, "IInstalls check for runtime unit failed.");
+                await Faulted("screen.directory.installs", ex).ConfigureAwait(true);
             }
         }
 
@@ -315,6 +340,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogSwallowed(ex, "View serialization failed.");
+                await Faulted("screen.directory.view-serialize", ex).ConfigureAwait(true);
             }
         }
 
@@ -342,6 +368,7 @@ internal sealed partial class ScreenDirectoryNeuron(
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         _logger.LogSwallowed(ex, "IApp auto-open failed.");
+                        await Faulted("screen.directory.app-open", ex).ConfigureAwait(true);
                     }
 
                     if (viewJson is null)
@@ -361,6 +388,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogSwallowed(ex, "IApp read failed.");
+                await Faulted("screen.directory.app", ex).ConfigureAwait(true);
             }
             if (viewJson is null)
             {
@@ -377,6 +405,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogSwallowed(ex, "View deserialization failed.");
+                await Faulted("screen.directory.view-deserialize", ex).ConfigureAwait(true);
             }
         }
 
@@ -447,6 +476,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogSwallowed(ex, $"Acting on '{key}' of '{appId}' failed.");
+            await Faulted("screen.directory.act", ex).ConfigureAwait(true);
             return new ScreenActionResult(false, ex.Message);
         }
     }
