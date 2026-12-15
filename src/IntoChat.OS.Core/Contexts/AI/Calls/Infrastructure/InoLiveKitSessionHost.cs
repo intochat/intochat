@@ -447,7 +447,7 @@ internal sealed class InoLiveKitSessionHost(
                         .BuildVoiceToolsAsync(neuronProxies, hostBrain, convKey, surface, edge, logger, ct)
                         .ConfigureAwait(false);
                     var instructions = await VoiceContextAssembler
-                        .BuildInstructionsAsync(neuronProxies, hostBrain, conversationSlot, AgentDisplayName, call.IsSoloOwnerCall, logger, ct, locale)
+                        .BuildInstructionsAsync(neuronProxies, hostBrain, conversationSlot, AgentDisplayName, call.IsSoloOwnerCall, logger, ct, locale, edge)
                         .ConfigureAwait(false);
                     var sessionOptions = TalkEndpoint.BuildSessionOptions(
                         talk,

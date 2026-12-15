@@ -31,6 +31,8 @@ internal sealed class BehaviorScriptSemanticInspector(
     private static readonly string NeuronBaseFullName = typeof(Neuron).FullName!;
     private static readonly string IBrainFullName = typeof(DigitalBrain.IBrain).FullName!;
     private static readonly string PersonOnlyAttrFullName = typeof(PersonOnlyAttribute).FullName!;
+    private static readonly string InternalAttrFullName = typeof(InternalAttribute).FullName!;
+    private static readonly string PerAccountAttrFullName = typeof(PerAccountAttribute).FullName!;
     private static readonly string SignalAttrFullName = typeof(SignalAttribute).FullName!;
 
     public override void VisitUsingDirective(UsingDirectiveSyntax node)
@@ -432,6 +434,18 @@ internal sealed class BehaviorScriptSemanticInspector(
             .Concat(method.OriginalDefinition.GetAttributes())
             .Any(static a => a.AttributeClass is { } cls
                 && string.Equals(AppPackageCompiler.FullTypeName(cls), PersonOnlyAttrFullName, StringComparison.Ordinal));
+
+        // A method-level [Internal]/[PerAccount] access declaration is an internal orchestration operation: scripts never call it.
+        var isRestrictedOperation = method.GetAttributes()
+            .Concat(method.OriginalDefinition.GetAttributes())
+            .Any(static a => a.AttributeClass is { } cls
+                && (string.Equals(AppPackageCompiler.FullTypeName(cls), InternalAttrFullName, StringComparison.Ordinal)
+                    || string.Equals(AppPackageCompiler.FullTypeName(cls), PerAccountAttrFullName, StringComparison.Ordinal)));
+        if (isRestrictedOperation)
+        {
+            errors.Add($"Internal operation '{iface.Name}.{method.Name}' cannot be called by behavior scripts.");
+            return;
+        }
 
         if (!hasPersonOnly && resolved is not null)
         {

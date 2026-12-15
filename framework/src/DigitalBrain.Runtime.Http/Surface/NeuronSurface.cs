@@ -107,6 +107,59 @@ public sealed class NeuronSurface
     public async Task<IReadOnlyList<string>> Contracts(CancellationToken ct)
         => [.. (await Neurons(ct).ConfigureAwait(false)).Keys.Where(Allowed).Order(StringComparer.Ordinal)];
 
+    /// <summary>
+    /// Returns a surface restricted to the neuron contracts of this brain that <paramref name="caller"/> may call: a contract is
+    /// kept when at least one of its public operations passes <see cref="AccessQuery.CanCall"/>. Screen neuron entries are not
+    /// contracts and are reached through screen contracts and component operations instead.
+    /// </summary>
+    public Task<NeuronSurface> ForCallerAsync(Caller caller, CancellationToken ct)
+        => ForCallerAsync(caller, contractFilter: null, ct);
+
+    /// <summary>
+    /// Returns a surface restricted to the neuron contracts of this brain that <paramref name="caller"/> may call and whose CLR
+    /// contract interface satisfies <paramref name="contractFilter"/> when one is given (for example a thread-posture room filter).
+    /// </summary>
+    public async Task<NeuronSurface> ForCallerAsync(Caller caller, Func<Type, bool>? contractFilter, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        var neurons = await Neurons(ct).ConfigureAwait(false);
+        var allowed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in neurons.Values)
+        {
+            if (!Allowed(entry.Name) || LoadedContracts.TryFind(entry.Name, _assemblies) is not { IsInterface: true } contract)
+            {
+                continue;
+            }
+
+            if (contractFilter is not null && !contractFilter(contract))
+            {
+                continue;
+            }
+
+            if (IsCallableBy(caller, entry, contract))
+            {
+                allowed.Add(entry.Name);
+            }
+        }
+
+        return new NeuronSurface(_proxies, _observer, _search, _assemblies, _callers, _dispatcher, allowed);
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces are preserved at compile time by AotPreservationGenerator.")]
+    private static bool IsCallableBy(Caller caller, BrainType entry, Type contract)
+    {
+        var target = new NeuronId(caller.Brain, string.IsNullOrWhiteSpace(entry.Alias) ? entry.Name : entry.Alias, "surface");
+        foreach (var method in contract.GetMethods(BindingFlags.Instance | BindingFlags.Public))
+        {
+            if (!method.IsSpecialName && AccessQuery.CanCall(caller, target, contract, method))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Lists neuron instances in the current brain, optionally filtered by contract name or alias.</summary>
     public async Task<IReadOnlyList<NeuronInstance>> List(string? contract, CancellationToken ct)
     {

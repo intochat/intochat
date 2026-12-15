@@ -99,11 +99,11 @@ public sealed class PersonalMemoryFacts
     }
 
     [Fact]
-    public void PersonalMemoryAndMemoryEntryAreInCuratedContractsAndInoContexts()
+    public void InoContextsKeepPersonalStandingAndTheDefinitionStoresNoContractTable()
     {
-        Assert.True(AppAgentContractPolicy.IsAllowedContract(typeof(IPersonalMemory).FullName));
-        Assert.True(AppAgentContractPolicy.IsAllowedContract(typeof(IMemoryEntry).FullName));
         Assert.Contains("context/personal.standing", UniversalAgentCapabilities.InoContexts);
+        Assert.Null(typeof(IntoChat.OS.Modules.AI.Agents.AgentDefinition).GetProperty("Contracts"));
+        Assert.Contains(ToolSchemas.Of(typeof(IBrainMemory)), static s => s.Name == "ai_brain_memory_search_memory");
     }
 
     [Fact]

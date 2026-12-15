@@ -169,11 +169,6 @@ internal sealed class AgentTurnEngineNeuron(
             SharedRoomAgentPolicy.AssertConfined(seated);
         }
 
-        var contracts = isSharedRoom
-            ? (seated?.Contracts ?? [])
-            : seated?.Contracts is { Length: > 0 } seatedContracts
-                ? seatedContracts
-                : UniversalAgentCapabilities.Contracts;
         var baselineContexts = UniversalAgentCapabilities.InoContexts;
         var contexts = isSharedRoom
             ? []

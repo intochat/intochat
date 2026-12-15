@@ -39,19 +39,12 @@ public sealed record DiscoveredNeuronContract(
 /// </summary>
 public static class NeuronContractDiscovery
 {
-    private static readonly string[] AuthorityContractPrefixes =
-    [
-        "DigitalBrain.Confirmation.",
-        "DigitalBrain.Capabilities.Identity.",
-        "DigitalBrain.Capabilities.Secrets.",
-        "DigitalBrain.Capabilities.Connections.Sealing.",
-        "DigitalBrain.Identity.",
-        "DigitalBrain.Policies.",
-        "IntoChat.OS.Modules.Apps.Approvals.",
-        "IntoChat.OS.Modules.Identity.",
-    ];
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> AuthorityByName = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Returns true when the contract name belongs to an authority surface that sandboxed scripts may never invoke.</summary>
+    /// <summary>
+    /// Returns true when the name names an authority surface that sandboxed scripts may never invoke: a type (by full name or
+    /// simple name) carrying restricted framework access metadata, or a namespace containing such a type.
+    /// </summary>
     public static bool IsAuthorityContract(string? contractName)
     {
         if (string.IsNullOrWhiteSpace(contractName))
@@ -60,21 +53,122 @@ public static class NeuronContractDiscovery
         }
 
         var trimmed = contractName.Trim();
-        return AuthorityContractPrefixes.Any(prefix =>
-            trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(trimmed, prefix.TrimEnd('.'), StringComparison.OrdinalIgnoreCase));
+        return AuthorityByName.GetOrAdd(trimmed, static name =>
+        {
+            if (ResolveLoadedType(name) is { } resolved)
+            {
+                return IsAuthorityOrInternal(resolved);
+            }
+
+            foreach (var type in LoadedTypes())
+            {
+                if (type.Namespace is not { Length: > 0 } ns || !IsAuthorityOrInternal(type))
+                {
+                    continue;
+                }
+
+                if (string.Equals(ns, name, StringComparison.OrdinalIgnoreCase)
+                    || ns.StartsWith(name + ".", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(type.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        });
     }
 
-    /// <summary>Returns true when <paramref name="type"/> is an authority contract or marked <see cref="InternalAttribute"/>.</summary>
+    /// <summary>
+    /// Returns true when <paramref name="type"/> is an authority contract derived from framework access metadata: the interface
+    /// declares <see cref="InternalAttribute"/>, <see cref="PerAccountAttribute"/>, <see cref="PersonOnlyAttribute"/> or any other
+    /// non-public/non-shared <see cref="AccessAttribute"/>. Method-level restricted operations are filtered from the described
+    /// surface and enforced by the kernel access gate at call time.
+    /// </summary>
     public static bool IsAuthorityOrInternal(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        if (type.IsDefined(typeof(InternalAttribute), inherit: false))
+        return HasRestrictedAccess(type) || DeclaresExplicitNonPublicAccess(type);
+    }
+
+    private static bool HasRestrictedAccess(MemberInfo member)
+    {
+        foreach (var attribute in member.GetCustomAttributes(inherit: false))
         {
-            return true;
+            if (attribute is PersonOnlyAttribute)
+            {
+                return true;
+            }
+
+            if (attribute is AccessAttribute access && access is not (PublicAttribute or SharedAttribute))
+            {
+                return true;
+            }
         }
 
-        return IsAuthorityContract(type.FullName) || IsAuthorityContract(type.Name);
+        return false;
+    }
+
+    // A contract whose every public operation explicitly declares its access level (and not Public) is an authority surface
+    // even when that level is [Shared] (e.g. cross-brain shared identity contracts): scripts never get a broad grant to it.
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces and methods are preserved at compile time by AotPreservationGenerator.")]
+    private static bool DeclaresExplicitNonPublicAccess(Type type)
+    {
+        if (!type.IsInterface)
+        {
+            return false;
+        }
+
+        var methods = type.GetMethods(BindingFlags.Instance | BindingFlags.Public).Where(static method => !method.IsSpecialName).ToArray();
+        return methods.Length > 0 && methods.All(static method =>
+            method.GetCustomAttribute<AccessAttribute>(inherit: false) is { } access && access is not PublicAttribute);
+    }
+
+    private static bool IsRestrictedAccessMethod(MethodInfo method)
+        => method.GetCustomAttribute<AccessAttribute>(inherit: false) is { } access && access is not (PublicAttribute or SharedAttribute);
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract interfaces and their attributes are preserved by AotPreservationGenerator.")]
+    private static IEnumerable<Type> LoadedTypes()
+    {
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (assembly.IsDynamic)
+            {
+                continue;
+            }
+
+            foreach (var type in LoadableTypes(assembly))
+            {
+                yield return type;
+            }
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract interfaces are preserved by AotPreservationGenerator.")]
+    private static Type? ResolveLoadedType(string name)
+    {
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (assembly.IsDynamic)
+            {
+                continue;
+            }
+
+            foreach (var type in LoadableTypes(assembly))
+            {
+                if (type.FullName is { } full && string.Equals(full, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return type;
+                }
+
+                if (string.Equals(type.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return type;
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Returns true when <paramref name="type"/> is a discoverable Neuron contract interface.</summary>
@@ -161,7 +255,7 @@ public static class NeuronContractDiscovery
 
         var methods = contractType
             .GetMethods(BindingFlags.Instance | BindingFlags.Public)
-            .Where(static method => !method.IsSpecialName && !method.IsDefined(typeof(InternalAttribute), inherit: false))
+            .Where(static method => !method.IsSpecialName && !IsRestrictedAccessMethod(method))
             .OrderBy(static method => method.Name, StringComparer.Ordinal)
             .Select(method =>
             {

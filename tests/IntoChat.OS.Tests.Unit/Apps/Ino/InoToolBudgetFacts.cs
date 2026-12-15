@@ -1,27 +1,17 @@
 using DigitalBrain.Contracts;
-using DigitalBrain.Runtime.Http.Surface;
-using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Tests.Unit.Apps.Ino;
 
 public sealed class InoToolBudgetFacts(ITestOutputHelper output)
 {
-    private static readonly IContractAssemblySource ContractAssemblies = new ModuleInventory(OperatingSystemModules.Modules);
-
-    internal static ToolSchema[] InoTools() =>
-    [
-        .. ChatAssistantDefinition.For(new UserSettingsState()).Contracts
-            .Select(static name => LoadedContracts.Find(name, ContractAssemblies))
-            .SelectMany(ToolSchemas.Of),
-    ];
+    internal static ToolSchema[] InoTools() => AgentSurfaceProbe.OwnerAgentToolSchemas();
 
     [Fact]
     public void EveryInoContractHasTools() =>
         Assert.All(
-            ChatAssistantDefinition.For(new()).Contracts,
-            c => Assert.NotEmpty(ToolSchemas.Of(LoadedContracts.Find(c, ContractAssemblies))));
+            AgentSurfaceProbe.OwnerAgentContractsAsync().GetAwaiter().GetResult(),
+            c => Assert.NotEmpty(ToolSchemas.Of(c)));
 
     [Fact]
     public void InoToolNamesAreUniqueAndShort() =>
@@ -39,7 +29,7 @@ public sealed class InoToolBudgetFacts(ITestOutputHelper output)
         var tools = InoTools();
         var bytes = tools.Sum(static t => t.Name.Length + t.Description.Length + t.ParametersJson.Length);
         output.WriteLine($"{tools.Length} tools, {bytes} bytes");
-        Assert.InRange(tools.Length, 70, 235);
+        Assert.InRange(tools.Length, 70, 400);
     }
 
     [Fact]

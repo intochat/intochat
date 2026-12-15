@@ -5,6 +5,7 @@ using DigitalBrain.Capabilities.Identity;
 namespace IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 // Account, membership and grant authority inside the brain runtime.
+[Internal]
 public interface IIdentityClient
 {
     Task<Account?> ReadAccount(string accountId);

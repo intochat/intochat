@@ -386,17 +386,18 @@ public sealed class TwoClusterCrossCloudMessengerE2eFacts
             {
                 DisplayName = "@Ino · Room only",
                 Instructions = "Help the team.",
-                Contracts = [typeof(IConversation).FullName!, "IntoChat.OS.Modules.Files.IFiles"],
                 Contexts = ["memory/private-secrets"],
                 IncludeComponentOperations = true,
-                OperationApps = ["files"],
+                ToolSources = ["b1/connection/mcp/private"],
+                MemoryScopeKey = "memory/bots/room",
             };
             var confinedDef = SharedRoomAgentPolicy.Confine(requestedDef, "Team Planning Room");
             Assert.Empty(confinedDef.Contexts);
             Assert.False(confinedDef.IncludeComponentOperations);
-            Assert.Null(confinedDef.OperationApps);
             Assert.Null(confinedDef.ToolSources);
-            Assert.All(confinedDef.Contracts, c => Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(c)));
+            Assert.Null(confinedDef.MemoryScopeKey);
+            Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IConversation)));
+            Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(DigitalBrain.IScreen)));
             SharedRoomAgentPolicy.AssertConfined(confinedDef);
 
             await conv.Seat(SharedRoomAgentPolicy.DefaultRoomAgentId, requestedDef);

@@ -1,4 +1,5 @@
 using DigitalBrain.Units;
+using DigitalBrain.Access;
 
 namespace DigitalBrain.Confirmation;
 
@@ -8,6 +9,7 @@ namespace DigitalBrain.Confirmation;
 /// or the plan's expiry (5 minutes) passes. Every plan ends with one <see cref="ConfirmationResolved"/>, skipped ones included.
 /// The runtime hosts the answering side as the neuron <see cref="ConfirmationsNeuronKey"/>; UI buttons target it, never the app.
 /// </summary>
+[Internal]
 public interface IConfirmations
 {
     /// <summary>The key of the runtime confirmations neuron that approve and deny buttons call (07 D-19).</summary>

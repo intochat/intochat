@@ -1,7 +1,10 @@
 
+using DigitalBrain.Access;
+
 namespace DigitalBrain.Capabilities.Secrets;
 
 // Masks the calling brain's vault values in text before it is announced, stored or exported.
+[Internal]
 public interface ISecretRedactor
 {
     ValueTask<string?> Redact(string? text, CancellationToken cancellationToken);

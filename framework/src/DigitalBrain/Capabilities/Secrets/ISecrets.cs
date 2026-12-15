@@ -1,3 +1,5 @@
+using DigitalBrain.Access;
+
 namespace DigitalBrain.Capabilities.Secrets;
 
 /// <summary>
@@ -10,6 +12,7 @@ namespace DigitalBrain.Capabilities.Secrets;
 /// </remarks>
 [Capability("secrets", 1)]
 [DigitalBrain.Brains.RequiresCapability(DigitalBrain.Brains.BrainCapability.DurableSecrets)]
+[Internal]
 public interface ISecrets
 {
     /// <summary>Stores <paramref name="value"/> under <paramref name="name"/>, replacing any earlier value.</summary>

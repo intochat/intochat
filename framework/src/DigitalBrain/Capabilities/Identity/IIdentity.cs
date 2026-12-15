@@ -1,3 +1,5 @@
+using DigitalBrain.Access;
+
 namespace DigitalBrain.Capabilities.Identity;
 
 /// <summary>
@@ -11,6 +13,7 @@ namespace DigitalBrain.Capabilities.Identity;
 /// additively.
 /// </remarks>
 [Capability("identity", 1)]
+[Internal]
 public interface IIdentity
 {
     /// <summary>The account, or null.</summary>

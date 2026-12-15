@@ -1,4 +1,5 @@
 using DigitalBrain.Modules;
+using DigitalBrain.Access;
 
 namespace DigitalBrain.Capabilities.Identity;
 
@@ -9,6 +10,7 @@ namespace DigitalBrain.Capabilities.Identity;
 /// The cookie write stays with the host's HTTP edge (<c>ISessionIssuer</c> in DigitalBrain.Runtime.Http).
 /// </summary>
 [Capability("identity", 1)]
+[Internal]
 public interface ISessions
 {
     /// <summary>Issues a session for <see cref="SessionRequest.Member"/>.</summary>

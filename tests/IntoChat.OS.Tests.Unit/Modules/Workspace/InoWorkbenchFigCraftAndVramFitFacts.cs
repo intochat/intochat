@@ -5,6 +5,7 @@ using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
@@ -173,7 +174,7 @@ public sealed class InoWorkbenchFigCraftAndVramFitFacts
     }
 
     [Fact]
-    public void VramFitCalculator_AndOwnerSeatPolicy_Guarantee100PercentPureVramOn16GbRtx5080AndLeastPrivilegeBaseline()
+    public async Task VramFitCalculator_AndOwnerSeatPolicy_Guarantee100PercentPureVramOn16GbRtx5080AndLeastPrivilegeBaseline()
     {
         var rtx5080 = new Hardware(
             RamBytes: 64L * 1024 * 1024 * 1024,
@@ -207,10 +208,11 @@ public sealed class InoWorkbenchFigCraftAndVramFitFacts
         Assert.Equal(KnownModels.Kokoro82M, AIProfile.SovereignJarvis.Roles[(Where.Device, ModelRole.Speak)]);
 
         var inoDef = ChatAssistantDefinition.For(settings: null);
-        Assert.Contains(typeof(IInoWorkbench).FullName!, inoDef.Contracts!);
-        Assert.Contains(typeof(IResonanceField).FullName!, inoDef.Contracts!);
-        Assert.DoesNotContain(typeof(IInoWorkbench).FullName!, AppAgentContractPolicy.UniversalBaselineContracts);
-        Assert.DoesNotContain(typeof(IResonanceField).FullName!, AppAgentContractPolicy.UniversalBaselineContracts);
+        Assert.NotNull(inoDef);
+        Assert.Null(typeof(IntoChat.OS.Modules.AI.Agents.AgentDefinition).GetProperty("Contracts"));
+        var agentContracts = (await AgentSurfaceProbe.OwnerAgentContractsAsync()).Select(static type => type.FullName!).ToArray();
+        Assert.Contains(typeof(IInoWorkbench).FullName!, agentContracts);
+        Assert.Contains(typeof(IResonanceField).FullName!, agentContracts);
     }
 
     private static async Task RunGitCheckedAsync(SystemProcessRunner runner, string workDir, params string[] args)

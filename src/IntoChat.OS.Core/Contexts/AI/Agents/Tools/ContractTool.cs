@@ -26,12 +26,16 @@ internal sealed class ContractTool : AIFunction
             (object?)await call(contract, key, method, arguments, ct).ConfigureAwait(false) ?? new { ok = true };
     }
 
-    internal ContractTool(ToolSchema schema, EdgeAuthority? edge, NeuronSurface surface, string conversation)
+    internal ContractTool(ToolSchema schema, EdgeAuthority? edge, NeuronSurface surface, string conversation, bool coreTool = false)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(surface);
         Schema = schema;
         _jsonSchema = ParseSchema(schema.ParametersJson);
+        if (coreTool)
+        {
+            AdditionalProperties = new AdditionalPropertiesDictionary { [AgentToolSet.CoreToolProperty] = true };
+        }
         _invoke = async (contract, key, method, arguments, ct) =>
             await AgentTools.Marked(
                 edge,

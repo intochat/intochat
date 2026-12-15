@@ -169,7 +169,7 @@ public sealed class MemoryScopeIsolationFacts
     }
 
     [Fact]
-    public void ASharedRoomConfinesAUniversalSpecialistToRoomSafeTools()
+    public void ASharedRoomConfinesTheSeatToPostureInvariantsAndFiltersTheCallerSurfaceToRoomSafeContracts()
     {
         var manifest = new AppManifest(
             Title: "Reviewer",
@@ -179,19 +179,24 @@ public sealed class MemoryScopeIsolationFacts
             Slots: [],
             Agent: new AppAgent("Review.", MemoryScope: MemoryScope.IsolatedBotScope));
         var universal = AgentAppPolicy.Definition(manifest, null, "reviewer", "owner");
-        Assert.Contains(typeof(IMemory).FullName!, universal.Contracts);
-        Assert.Contains(typeof(IFiles).FullName!, universal.Contracts);
+        Assert.True(universal.IncludeComponentOperations);
+        Assert.NotNull(universal.MemoryScopeKey);
 
         var confined = SharedRoomAgentPolicy.Confine(universal, "Friends");
         SharedRoomAgentPolicy.AssertConfined(confined);
-        Assert.DoesNotContain(typeof(IMemory).FullName!, confined.Contracts);
-        Assert.DoesNotContain(typeof(IFiles).FullName!, confined.Contracts);
-        Assert.All(confined.Contracts, static c => Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(c), c));
         Assert.Null(confined.MemoryScopeKey);
-        Assert.Null(confined.PreferredContracts);
         Assert.Empty(confined.Contexts);
         Assert.False(confined.IncludeComponentOperations);
+        Assert.Null(confined.ToolSources);
 
-        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { PreferredContracts = [typeof(IData).FullName!] }));
+        // The room filter keeps only [RoomSafe] contracts on the caller-derived surface.
+        Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IConversation)));
+        Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IFiles)));
+        Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IMemory)));
+        Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IData)));
+
+        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { IncludeComponentOperations = true }));
+        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { MemoryScopeKey = "memory/bots/reviewer" }));
+        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { ToolSources = ["b1/connection/mcp/x"] }));
     }
 }

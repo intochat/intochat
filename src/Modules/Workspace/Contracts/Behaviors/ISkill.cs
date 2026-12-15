@@ -16,6 +16,7 @@ public interface ISkill
     /// <summary>Reads the current durable snapshot (C# source, Gherkin feature, version, mounted status) of this skill.</summary>
     [ReadOnlyCall]
     [Description("Read the live C# behavior script source, Gherkin .feature BDD test, version, and mounted status of a skill (pass skill id as key, e.g. 'ino/ino-router' or 'greeting-responder').")]
+    [CoreTool]
     Task<SkillSnapshot> Read(CancellationToken ct = default);
 
     /// <summary>

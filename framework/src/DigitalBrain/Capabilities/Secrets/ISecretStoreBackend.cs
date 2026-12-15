@@ -1,3 +1,5 @@
+using DigitalBrain.Access;
+
 namespace DigitalBrain.Capabilities.Secrets;
 
 /// <summary>
@@ -16,6 +18,7 @@ public sealed record SecretEntry(string Name, string Label, string Value)
 /// authorization, capability policy enforcement, signal publication, and redaction cache updates
 /// happen exclusively in the vault gate above this SPI.
 /// </summary>
+[Internal]
 public interface ISecretStoreBackend
 {
     /// <summary>Retrieves the secret <paramref name="name"/> for <paramref name="owner"/>, or <see langword="null"/> when absent.</summary>

@@ -20,7 +20,7 @@ public interface IPersonalMemory
     }
 
     [Description("Search personal memories (calls, chats, Plaud recordings, Calendar meetings, facts, and rules) via hybrid vector + lexical RRF, returning snippets and MemoryId pointers.")]
-    [ReadOnlyCall, Interleaves]
+    [CoreTool, ReadOnlyCall, Interleaves]
     Task<PersonalMemoryHit[]> Search(PersonalMemorySearchRequest request, CancellationToken ct = default);
 
     [Description("Read the full authoritative state (including transcript, decisions, and action items) of one memory grain from Blob storage by its MemoryId.")]
@@ -44,7 +44,7 @@ public interface IPersonalMemory
     Task<int> RebuildIndexes(CancellationToken ct = default);
 
     [Description("Fetch a collaborator dossier (organization, shared meetings, and open commitments) from RelateDB and personal memory.")]
-    [ReadOnlyCall, Interleaves]
+    [CoreTool, ReadOnlyCall, Interleaves]
     Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default);
 
     [Description("Read a recording's structured summary, decisions, action items, and transcript from its authoritative memory grain or RelateDB graph.")]

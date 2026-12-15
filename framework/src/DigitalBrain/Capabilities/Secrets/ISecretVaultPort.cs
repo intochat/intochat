@@ -1,5 +1,6 @@
 using DigitalBrain.Modules;
 using DigitalBrain.Capabilities;
+using DigitalBrain.Access;
 
 namespace DigitalBrain.Capabilities.Secrets;
 
@@ -54,6 +55,7 @@ public sealed record SecretVaultResult
 /// Later capability versions add members additively, with fail-closed defaults (09-03: Seal, Open, Named). Resolve also
 /// answers named references (<see cref="SecretRef.NamedPrefix"/>) once the runtime has checked the manifest declaration.
 /// </summary>
+[Internal]
 public interface ISecretVaultPort
 {
     /// <summary>Stores <paramref name="value"/> as <paramref name="name"/> in the caller's brain.</summary>

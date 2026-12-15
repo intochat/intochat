@@ -113,6 +113,7 @@ public interface ITasks
 
     /// <summary>Lists tasks without an arbitrary UI cap, optionally filtered by status.</summary>
     [ReadOnlyCall, Interleaves]
+    [CoreTool]
     Task<TaskRecord[]> List(TaskStatus? status = null);
 
     /// <summary>Reads a single task by id, or null when unknown.</summary>
@@ -120,6 +121,7 @@ public interface ITasks
     Task<TaskRecord?> Read(string taskId);
 
     /// <summary>Creates and enqueues a durable task.</summary>
+    [CoreTool]
     Task<TaskRecord> Create(
         string title,
         string description = "",

@@ -65,6 +65,13 @@ internal static class AgentTools
         var tools = new List<ContractTool>();
         foreach (var contract in contracts)
         {
+            // Authority contracts (secrets, confirmations, identity, internal) are never offered as agent tools: the same
+            // metadata-based helper the sandbox discovery uses decides.
+            if (IntoChat.OS.Host.Surface.NeuronContractDiscovery.IsAuthorityOrInternal(contract))
+            {
+                continue;
+            }
+
             foreach (var schema in ToolSchemas.Of(contract))
             {
                 if (!IsCallable(caller, contract, schema.Method))

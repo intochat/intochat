@@ -37,7 +37,8 @@ internal static class VoiceContextAssembler
         bool isSoloOwnerCall,
         ILogger logger,
         CancellationToken ct,
-        VoiceLocalePolicy? localeOverride = null)
+        VoiceLocalePolicy? localeOverride = null,
+        EdgeAuthority? edge = null)
     {
         var locale = localeOverride ?? await VoiceLocalePolicy.ResolveForBrainAsync(neurons, hostBrain, logger, ct).ConfigureAwait(false);
         var sb = new StringBuilder(TalkEndpoint.DefaultPersona);
@@ -78,6 +79,8 @@ internal static class VoiceContextAssembler
 
         try
         {
+            // AssembleTurnPack is an [Internal] orchestration operation; the voice host reads it as the AI module, never as the edge person.
+            using var voiceMemoryScope = edge?.Enter(edge.Module(AIModule.ModuleName, hostBrain));
             var unified = await neurons
                 .Get<IBrainMemory>(new NeuronId(hostBrain, IBrainMemory.NeuronType, IBrainMemory.DefaultKey))
                 .AssembleTurnPack("today recent calls conversations rules preferences", activeScope: "owner", limit: 6, ct)

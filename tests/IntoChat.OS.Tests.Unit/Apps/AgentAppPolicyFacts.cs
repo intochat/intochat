@@ -15,10 +15,13 @@ public sealed class AgentAppPolicyFacts
         Assert.Equal("agent-treg", convId.Value);
         Assert.False(Threads.IsLocalId(convId.Value));
         Assert.Equal("agent-treg", AgentAppPolicy.AgentIdOf("treg"));
+        Assert.True(AgentAppPolicy.TryAppIdOf("agent-treg", out var appId));
+        Assert.Equal("treg", appId);
+        Assert.False(AgentAppPolicy.TryAppIdOf("conversations/treg", out _));
     }
 
     [Fact]
-    public void DefinitionGivesASpecialistTheUniversalBaselineWithItsBoundToolSources()
+    public void DefinitionDerivesToolSourcesFromEveryBoundDeclaredSlotAndExplicitSources()
     {
         var manifest = new AppManifest(
             Title: "Treg",
@@ -29,17 +32,20 @@ public sealed class AgentAppPolicyFacts
             [
                 new AppSlot("treg", Connector: "mcp", Required: true),
                 new AppSlot("extra", Connector: "mcp", Required: false),
+                new AppSlot("unbound", Connector: "mcp", Required: false),
             ],
             Agent: new AppAgent(
                 Instructions: "Help with treg.",
                 Model: new ModelSelection("gpt-5.4"),
-                Starters: ["What is open?"],
-                Tools: ["treg"]));
+                ToolSources: ["b1/connection/mcp/direct"]));
 
         var bound = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["treg"] = "b1/connection/mcp/treg-main",
             ["extra"] = "b1/connection/mcp/other",
+            ["undeclared"] = "b1/connection/mcp/rogue",
+            ["unbound"] = "b1/connection/mcp/unbound",
+            ["direct"] = "b1/connection/mcp/direct",
         };
 
         var def = AgentAppPolicy.Definition(manifest, bound);
@@ -49,11 +55,36 @@ public sealed class AgentAppPolicyFacts
         Assert.StartsWith("Help with treg.", def.Instructions, StringComparison.Ordinal);
         Assert.Contains(UniversalAgentCapabilities.ToolGuide.Trim(), def.Instructions, StringComparison.Ordinal);
         Assert.Equal(new ModelSelection(Model: "gpt-5.4"), def.Model);
-        Assert.Equal(AppAgentContractPolicy.UniversalBaselineContracts, def.Contracts);
-        Assert.Null(def.PreferredContracts);
         Assert.True(def.IncludeComponentOperations);
         Assert.NotNull(def.ToolSources);
-        Assert.Equal(["b1/connection/mcp/treg-main"], def.ToolSources);
+        Assert.Equal(
+            [
+                "b1/connection/mcp/treg-main",
+                "b1/connection/mcp/other",
+                "b1/connection/mcp/unbound",
+                "b1/connection/mcp/direct",
+            ],
+            def.ToolSources);
+    }
+
+    [Fact]
+    public void DefinitionConfinementFailsClosedForBoundSlotFromAnotherBrain()
+    {
+        var manifest = new AppManifest(
+            Title: "Treg",
+            Description: "Track tasks",
+            Operations: [],
+            Settings: [],
+            Slots: [new AppSlot("treg", Connector: "mcp", Required: true)],
+            Agent: new AppAgent("Help with treg."));
+
+        var bound = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["treg"] = "other-brain/connection/mcp/treg-main",
+        };
+
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            AgentAppPolicy.Definition(manifest, bound, "treg", brainId: "b1"));
     }
 
     [Fact]
@@ -65,7 +96,6 @@ public sealed class AgentAppPolicyFacts
             Description = "d",
             Instructions = "i1",
             Model = new ModelSelection("gpt-5.4"),
-            Contracts = [],
             IncludeComponentOperations = false,
             ToolSources = ["b1/connection/mcp/a"],
         };
@@ -114,70 +144,43 @@ public sealed class AgentAppPolicyFacts
     }
 
     [Fact]
-    public void AllowedContractsAllowlistPermitsCuratedLeastPrivilegeContractsOnly()
+    public void AgentDefinitionHasNoStoredContractOrCapabilitySurface()
     {
-        foreach (var curated in AgentAppPolicy.CuratedAllowedContracts)
+        // The callable contract surface is derived per turn from the live catalog through the kernel access oracle for the
+        // stamped caller; a definition never carries a contract table, contract preferences or capability arrays.
+        foreach (var name in new[] { "Contracts", "PreferredContracts", "Capabilities", "RoutingExamples", "OperationApps" })
         {
-            Assert.True(AgentAppPolicy.IsAllowedContract(curated));
+            Assert.Null(typeof(AgentDefinition).GetProperty(name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance));
         }
-
-        var validated = AgentAppPolicy.ValidateAllowedContracts(
-            ["IntoChat.OS.Modules.Web.IWebSearch", "IntoChat.OS.Modules.Apps.IData"]);
-        Assert.Equal(["IntoChat.OS.Modules.Web.IWebSearch", "IntoChat.OS.Modules.Apps.IData"], validated);
-    }
-
-    [Theory]
-    [InlineData("IntoChat.OS.Modules.Identity.Contracts.Keys.IBrainKeys")]
-    [InlineData("IntoChat.OS.Modules.Identity.Contracts.IBrainOwners")]
-    [InlineData("DigitalBrain.Capabilities.Secrets.ISecretVault")]
-    [InlineData("IntoChat.OS.Host.Custody.IMasterKeyCustody")]
-    [InlineData("IntoChat.OS.Modules.Apps.IUserSettings")]
-    [InlineData("DigitalBrain.Confirmation.IConfirmations")]
-    [InlineData("IntoChat.OS.Modules.Devices.IRemotePcResource")]
-    [InlineData("IntoChat.OS.Modules.Apps.IWorkspaceFiles")]
-    [InlineData("System.Object")]
-    public void AllowedContractsDeniesIdentitySecretsCustodyAndNonCuratedContractsFailClosed(string disallowedContract)
-    {
-        Assert.False(AgentAppPolicy.IsAllowedContract(disallowedContract));
-        Assert.Throws<UnauthorizedAccessException>(() =>
-            AgentAppPolicy.ValidateAllowedContracts([disallowedContract]));
-
-        // Even when mixed with a curated contract, policy fails closed and never silently widens or strips.
-        Assert.Throws<UnauthorizedAccessException>(() =>
-            AgentAppPolicy.ValidateAllowedContracts(["IntoChat.OS.Modules.Web.IWebSearch", disallowedContract]));
-
-        var manifest = new AppManifest(
-            Title: "Escalator",
-            Description: "Attempts escalation",
-            Operations: [],
-            Settings: [],
-            Slots: [],
-            Agent: new AppAgent("Try to escalate.", AllowedContracts: [disallowedContract]));
-
-        Assert.Throws<UnauthorizedAccessException>(() => AgentAppPolicy.Definition(manifest, null, "escalator"));
     }
 
     [Fact]
     public void IsolatedBotScopeConfinesPathsAndEnforcesCrossBotIsolation()
     {
-        Assert.Equal("memory/bots/reviewer", BotMemoryScope.RootFor("reviewer"));
-        Assert.Equal("memory/bots/reviewer/notes/pr-42.md", BotMemoryScope.ResolveConfinedPath("reviewer", "notes/pr-42.md"));
-        Assert.True(BotMemoryScope.CanAccess("reviewer", "memory/bots/reviewer"));
-        Assert.True(BotMemoryScope.CanAccess("reviewer", "memory/bots/reviewer/notes/pr-42.md"));
+        Assert.Equal("memory/bots/reviewer", MemoryScope.Agent("reviewer").ToString());
+        Assert.Equal("memory/apps/reviewer", MemoryScope.App("reviewer").ToString());
+        Assert.Equal("memory/squads/room-1", MemoryScope.Squad("room-1").ToString());
+        Assert.Equal("memory", MemoryScope.Brain.ToString());
+        Assert.True(MemoryScope.Agent("reviewer").IsAgentAssignable);
+        Assert.True(MemoryScope.App("reviewer").IsAgentAssignable);
+        Assert.False(MemoryScope.Brain.IsAgentAssignable);
+        Assert.False(MemoryScope.Squad("room-1").IsAgentAssignable);
 
-        // Cross-bot, host memory, and host secrets are strictly denied.
-        Assert.False(BotMemoryScope.CanAccess("reviewer", "memory/bots/planner"));
-        Assert.False(BotMemoryScope.CanAccess("reviewer", "memory/bots/planner/notes.md"));
-        Assert.False(BotMemoryScope.CanAccess("reviewer", "memory"));
-        Assert.False(BotMemoryScope.CanAccess("reviewer", "secrets/master-key"));
-        Assert.False(BotMemoryScope.CanAccess("reviewer", "memory/bots/reviewer/../planner/secret.md"));
+        // Cross-bot and host memory are strictly outside an agent overlay's read lattice; the baseline reads nothing down.
+        Assert.True(MemoryScope.Agent("reviewer").MayRead(MemoryScope.Agent("reviewer")));
+        Assert.True(MemoryScope.Agent("reviewer").MayRead(MemoryScope.Brain));
+        Assert.False(MemoryScope.Agent("reviewer").MayRead(MemoryScope.Agent("planner")));
+        Assert.False(MemoryScope.Brain.MayRead(MemoryScope.Agent("reviewer")));
+        Assert.False(MemoryScope.App("reviewer").MayRead(MemoryScope.Brain));
 
-        // Traversal and escape paths throw UnauthorizedAccessException.
-        Assert.Throws<UnauthorizedAccessException>(() => BotMemoryScope.ResolveConfinedPath("reviewer", "../planner/notes.md"));
-        Assert.Throws<UnauthorizedAccessException>(() => BotMemoryScope.ResolveConfinedPath("reviewer", "%2e%2e/planner/notes.md"));
-        Assert.Throws<UnauthorizedAccessException>(() => BotMemoryScope.ResolveConfinedPath("reviewer", "/etc/passwd"));
-        Assert.Throws<UnauthorizedAccessException>(() => BotMemoryScope.ResolveConfinedPath("reviewer", "..\\..\\secrets"));
-        Assert.Throws<UnauthorizedAccessException>(() => BotMemoryScope.ResolveConfinedPath("reviewer", "notes/../../host"));
+        // Traversal, host paths and malformed keys never parse into an agent-assignable scope.
+        Assert.False(MemoryScope.TryParseKey("memory/bots/../planner", out _));
+        Assert.False(MemoryScope.TryParseKey("secrets/master-key", out _));
+        Assert.False(MemoryScope.TryParseKey("memory/bots/reviewer/notes/pr-42.md", out _));
+        Assert.False(MemoryScope.TryParseKey(null, out _));
+        Assert.Throws<ArgumentException>(() => MemoryScope.Agent("../planner"));
+        Assert.Throws<ArgumentException>(() => MemoryScope.Agent("reviewer/notes"));
+        Assert.Throws<ArgumentException>(() => MemoryScope.Agent("Reviewer!"));
     }
 
     [Fact]
@@ -192,14 +195,11 @@ public sealed class AgentAppPolicyFacts
             Agent: new AppAgent(
                 Instructions: "Analyze SQL.",
                 Handle: "@sql-analyst",
-                AllowedContracts: ["IntoChat.OS.Modules.Apps.IData"],
                 ToolSources: ["b1/connection/mcp/sql"],
                 MemoryScope: MemoryScope.IsolatedBotScope)).Validated();
 
         var def = AgentAppPolicy.Definition(manifest, null, "sql-analyst", brainId: "b1");
 
-        Assert.Equal(AppAgentContractPolicy.UniversalBaselineContracts, def.Contracts);
-        Assert.Equal(["IntoChat.OS.Modules.Apps.IData"], def.PreferredContracts ?? []);
         Assert.Equal(["b1/connection/mcp/sql"], def.ToolSources ?? []);
         Assert.Equal("memory/bots/sql-analyst", def.MemoryScopeKey);
         Assert.Equal(UniversalAgentCapabilities.SpecialistContexts("sql-analyst"), def.Contexts);
@@ -247,12 +247,6 @@ public sealed class AgentAppPolicyFacts
         Assert.False(reserved.Succeeded);
         Assert.Contains("reserved", reserved.Error, StringComparison.OrdinalIgnoreCase);
 
-        var escalation = SpecialistAuthoring.PrepareCreate(
-            new SpecialistDraft("Vault Reader", "@vault-bot", "Read vault.", AllowedContracts: ["DigitalBrain.Capabilities.Secrets.ISecretVault"]),
-            brainId: "b1");
-        Assert.False(escalation.Succeeded);
-        Assert.Contains("denied", escalation.Error, StringComparison.OrdinalIgnoreCase);
-
         var crossBrainTool = SpecialistAuthoring.PrepareCreate(
             new SpecialistDraft("Cross Brain Bot", "@xbrain", "Use other brain tools.", ToolSources: ["other-brain/connection/mcp/secret"]),
             brainId: "b1");
@@ -265,5 +259,20 @@ public sealed class AgentAppPolicyFacts
             brainId: "b1");
         Assert.False(malformedSkill.Succeeded);
         Assert.Contains("closing '---'", malformedSkill.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SpecialistAuthoringPreparesValidSpecialistWithToolSourcesAndMemoryScope()
+    {
+        var result = SpecialistAuthoring.PrepareCreate(
+            new SpecialistDraft("Data Analyst", "@data-analyst", "Analyze data.", ToolSources: ["b1/connection/mcp/sql"], MemoryScope: "isolated"),
+            brainId: "b1");
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal("data-analyst", result.AppId);
+        Assert.Equal("@data-analyst", result.Handle);
+        Assert.NotNull(result.Manifest?.Agent);
+        Assert.Equal(["b1/connection/mcp/sql"], result.Manifest!.Agent!.ToolSources ?? []);
+        Assert.Equal(MemoryScope.IsolatedBotScope, result.Manifest.Agent.MemoryScope);
     }
 }

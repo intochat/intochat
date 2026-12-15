@@ -21,7 +21,8 @@ public sealed class RoomSafeAttribute : Attribute;
 /// <summary>
 /// Enforces strict private-brain confinement for agents and pinned screens in <see cref="ThreadTrustPosture.CrossBrainShared"/> threads:
 /// empty <see cref="AgentDefinition.Contexts"/>, <see cref="AgentDefinition.IncludeComponentOperations"/> set to <see langword="false"/>,
-/// <see cref="RoomSafeAttribute"/> contract allowlist only, explicit <c>@agentId</c> mention trigger only, and host-private screen denylist.
+/// <see cref="RoomSafeAttribute"/> contract filter on the caller-derived tool surface, explicit <c>@agentId</c> mention trigger only,
+/// and host-private screen denylist.
 /// </summary>
 public static partial class SharedRoomAgentPolicy
 {
@@ -32,12 +33,6 @@ public static partial class SharedRoomAgentPolicy
     public const int MaxSquadHandoffDepth = 3;
 
     public static readonly SenderIdentity RoomAgentSender = new(DefaultRoomAgentId, DefaultRoomDisplayName, SenderKind.Agent, RoomScoped: true);
-
-    /// <summary>Room-safe contracts only: strictly zero access to host personal brain, files, memory, secrets, or */* capabilities.</summary>
-    public static readonly string[] RoomSafeContracts =
-    [
-        typeof(IConversation).FullName!,
-    ];
 
     private static readonly string[] HostPrivatePrefixes =
     [
@@ -270,16 +265,11 @@ public static partial class SharedRoomAgentPolicy
         return false;
     }
 
-    /// <summary>Returns <see langword="true"/> when <paramref name="contractFullName"/> is on the room-safe allowlist or marked <see cref="RoomSafeAttribute"/>.</summary>
-    public static bool IsRoomSafeContract(string? contractFullName)
+    /// <summary>Returns <see langword="true"/> when <paramref name="contract"/> is marked <see cref="RoomSafeAttribute"/>: strictly zero access to host personal brain, files, memory, secrets, or */* capabilities.</summary>
+    public static bool IsRoomSafeContract(Type contract)
     {
-        if (string.IsNullOrWhiteSpace(contractFullName))
-        {
-            return false;
-        }
-
-        return RoomSafeContracts.Contains(contractFullName, StringComparer.Ordinal)
-            || string.Equals(contractFullName, typeof(IConversation).FullName, StringComparison.Ordinal);
+        ArgumentNullException.ThrowIfNull(contract);
+        return contract.IsDefined(typeof(RoomSafeAttribute), inherit: false);
     }
 
     /// <summary>Creates the default room-scoped <see cref="AgentDefinition"/> with strict private-brain isolation.</summary>
@@ -292,10 +282,8 @@ public static partial class SharedRoomAgentPolicy
             Description = "Room-scoped assistant with access only to this room.",
             Instructions = RoomPersona.Replace("{room}", label, StringComparison.Ordinal).Trim(),
             Model = model,
-            Contracts = [.. RoomSafeContracts],
             Contexts = [],
             IncludeComponentOperations = false,
-            OperationApps = null,
             ToolSources = null,
         };
     }
@@ -304,15 +292,6 @@ public static partial class SharedRoomAgentPolicy
     public static AgentDefinition Confine(AgentDefinition definition, string? roomTitle = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        var safeContracts = (definition.Contracts ?? [])
-            .Where(IsRoomSafeContract)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        if (safeContracts.Length == 0)
-        {
-            safeContracts = [.. RoomSafeContracts];
-        }
-
         var label = string.IsNullOrWhiteSpace(roomTitle) ? "this room" : roomTitle.Trim();
         var isolationPrefix = RoomPersona.Replace("{room}", label, StringComparison.Ordinal).Trim();
         var instructions = string.IsNullOrWhiteSpace(definition.Instructions)
@@ -324,13 +303,10 @@ public static partial class SharedRoomAgentPolicy
         return definition with
         {
             Instructions = instructions,
-            Contracts = safeContracts,
             Contexts = [],
             IncludeComponentOperations = false,
-            OperationApps = null,
             ToolSources = null,
             MemoryScopeKey = null,
-            PreferredContracts = null,
         };
     }
 
@@ -340,11 +316,8 @@ public static partial class SharedRoomAgentPolicy
         ArgumentNullException.ThrowIfNull(definition);
         if (definition.Contexts.Length != 0
             || definition.IncludeComponentOperations
-            || definition.OperationApps is not null
             || definition.ToolSources is not null
-            || definition.MemoryScopeKey is not null
-            || definition.PreferredContracts is not null
-            || definition.Contracts.Any(c => !IsRoomSafeContract(c)))
+            || definition.MemoryScopeKey is not null)
         {
             throw new InvalidOperationException("SharedRoomAgentPolicy violated private-brain isolation invariants.");
         }

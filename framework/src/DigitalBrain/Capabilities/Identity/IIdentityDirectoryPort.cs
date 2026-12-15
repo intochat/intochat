@@ -1,4 +1,5 @@
 using DigitalBrain.Capabilities;
+using DigitalBrain.Access;
 
 namespace DigitalBrain.Capabilities.Identity;
 
@@ -8,6 +9,7 @@ namespace DigitalBrain.Capabilities.Identity;
 /// (<see cref="DigitalBrain.Access.ICallerAmbient"/>); they take no caller argument. The rest mirror <see cref="IIdentity"/>. Neutral DigitalBrain records only. Sessions and the
 /// description use the separate <see cref="IIdentitySessionPort"/> (09-03).
 /// </summary>
+[Internal]
 public interface IIdentityDirectoryPort
 {
     /// <summary>See <see cref="IIdentity.ReadAccount"/>.</summary>

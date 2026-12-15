@@ -9,6 +9,7 @@ using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Flutter.Workspace;
 using IntoChat.OS.Modules.Web;
 using Microsoft.Extensions.AI;
@@ -60,8 +61,8 @@ internal sealed partial class AgentTurnLoop(
         if (failure is not null) { turn?.SetStatus(ActivityStatusCode.Error, failure.Message); yield return failure; }
     }
 
-    internal static IReadOnlyList<AIFunction> Boosted(IReadOnlyList<AIFunction> routed, IReadOnlyList<AIFunction> pool, string[]? preferredContracts, SystemOneHint? fastPath)
-        => AgentToolSet.Boosted(routed, pool, preferredContracts, fastPath);
+    internal static IReadOnlyList<AIFunction> Boosted(IReadOnlyList<AIFunction> routed, IReadOnlyList<AIFunction> pool, SystemOneHint? fastPath)
+        => AgentToolSet.Boosted(routed, pool, fastPath);
 
     // "{brain}/{app}/conversations/{id}" names the agent after its app; a key with no app segment names itself.
     internal static string AgentName(string conversation)
@@ -70,13 +71,16 @@ internal sealed partial class AgentTurnLoop(
         return parts.Length > 1 ? parts[1] : conversation;
     }
 
+    // A cross-brain shared thread confines the caller-derived surface to [RoomSafe] contracts; an owner-trusted thread does not filter.
+    private static Func<Type, bool>? RoomFilter(TurnPlan plan)
+        => plan.TrustPosture == ThreadTrustPosture.CrossBrainShared ? SharedRoomAgentPolicy.IsRoomSafeContract : null;
+
     private bool SensitiveTelemetry => services.GetService<IOptions<AIOptions>>()?.Value.Telemetry.EnableSensitiveData ?? false;
 
     private async IAsyncEnumerable<AgentTurnEvent> Steps(TurnPlan plan, Activity? turn, [EnumeratorCancellation] CancellationToken ct)
     {
         if (plan.MaxModelCalls is < 1 or > 512) { throw new ArgumentOutOfRangeException(nameof(plan), "MaxModelCalls must be between 1 and 512."); }
-        if (plan.Contracts.Distinct(StringComparer.Ordinal).Count() != plan.Contracts.Length) { throw new ArgumentException("Contracts must be unique.", nameof(plan)); }
-        if (plan.OnlyTools is not null && (plan.Contracts.Length > 0 || plan.ToolSources is not null || plan.IncludeComponentOperations))
+        if (plan.OnlyTools is not null && (plan.RequestedContracts is { Length: > 0 } || plan.ToolSources is not null || plan.IncludeComponentOperations))
         {
             throw new ArgumentException("A plan restricted to OnlyTools cannot also compose contracts, tool sources or component operations.", nameof(plan));
         }
@@ -95,27 +99,36 @@ internal sealed partial class AgentTurnLoop(
             .Select(entry => InferenceOverride.Parse(entry.Text))
             .ToArray();
         var surface = services.GetService<NeuronSurface>();
-        // B06: Callable tools come from the agent definition's declared contracts, scoped ToolSources, and installed components' operations; context entries never widen tools.
-        string[] composed = surface is null
-            ? []
-            : [.. plan.Contracts.Select(surface.CurrentName).Distinct(StringComparer.Ordinal)];
+        DigitalBrain.Access.EdgeAuthority? edge = services.GetService<DigitalBrain.Access.EdgeAuthority>();
+        // The callable tool surface is derived from the live brain catalog for the stamped caller's agent through the kernel
+        // access oracle (never from an authored contract list); a cross-brain shared thread filters it to [RoomSafe] contracts.
         var contractTools = new List<ContractTool>();
         var routableTools = new List<AIFunction>();
         var allTools = new List<AIFunction>();
         var activeTools = new List<AITool>();
         NeuronSurface? restricted = null;
-        DigitalBrain.Access.EdgeAuthority? edge = null;
         IReadOnlyList<AIFunction> meta = [];
-        if (composed.Length > 0 && surface is { CanObserve: true })
+        Type[] contractTypes = [];
+        if (plan.OnlyTools is null
+            && surface is { CanObserve: true }
+            && AgentTools.AgentCaller(edge, plan.Conversation) is { } agentCaller)
         {
-            var hosted = (await surface.Contracts(ct)).ToHashSet(StringComparer.Ordinal);
-            composed = [.. composed.Where(hosted.Contains)];
-            if (composed.Length > 0)
+            var roomFiltered = await surface.ForCallerAsync(agentCaller, RoomFilter(plan), ct).ConfigureAwait(false);
+            IReadOnlyList<string> callable = await roomFiltered.Contracts(ct).ConfigureAwait(false);
+            // Authority contracts (secrets, confirmations, identity internals) stay off the agent surface even when the raw access
+            // level would allow an in-cluster hop: the one metadata helper decides, like script discovery.
+            callable = [.. callable.Where(name => !IntoChat.OS.Host.Surface.NeuronContractDiscovery.IsAuthorityOrInternal(roomFiltered.FindContract(name)))];
+            if (plan.RequestedContracts is { Length: > 0 } requested)
             {
-                restricted = await surface.Restrict(composed, ct);
-                edge = services.GetService<DigitalBrain.Access.EdgeAuthority>();
+                var wanted = requested.Select(surface.CurrentName).ToHashSet(StringComparer.Ordinal);
+                callable = [.. callable.Where(wanted.Contains)];
+            }
+
+            if (callable.Count > 0)
+            {
+                restricted = roomFiltered.Restrict([.. callable]);
                 meta = AgentTools.Meta(edge, restricted, plan.Conversation);
-                Type[] contractTypes = [.. composed.Select(surface.FindContract)];
+                contractTypes = [.. callable.Select(surface.FindContract).Distinct()];
                 contractTools.AddRange(AgentTools.For(edge, restricted, contractTypes, plan.Conversation, plan.MemoryScopeKey));
                 routableTools.AddRange(contractTools);
                 if (plan.ToolSources is null)
@@ -195,7 +208,7 @@ internal sealed partial class AgentTurnLoop(
         {
             var useNativeWebSearch = restricted is not null
                 && resolved.Provider == AiProvider.Anthropic
-                && Array.Exists(composed, static c => string.Equals(c, typeof(IWebSearch).FullName, StringComparison.Ordinal))
+                && Array.Exists(contractTypes, static c => c == typeof(IWebSearch))
                 && await IsNativeWebSearchEnabledAsync(restricted, edge, plan.Conversation, ct);
             if (useNativeWebSearch)
             {
@@ -208,7 +221,6 @@ internal sealed partial class AgentTurnLoop(
             var routed = AgentToolSet.SelectInitial(
                 routableTools,
                 inputText,
-                plan.PreferredContracts,
                 plan.FastPath,
                 hasMetaDiscovery: meta.Count > 0,
                 preferredToolNames: plan.PreferredToolNames);
@@ -280,8 +292,8 @@ internal sealed partial class AgentTurnLoop(
         var inputMessage = InferenceMapping.ToChatMessage(effectivePlan.Input);
         var additionalTools = new List<AITool>(allTools);
         if (restricted is not null
-            && Array.Exists(composed, static c => string.Equals(c, typeof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio).FullName, StringComparison.Ordinal))
-            && Array.Exists(composed, static c => string.Equals(c, "IntoChat.OS.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
+            && Array.Exists(contractTypes, static c => c == typeof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio))
+            && Array.Exists(contractTypes, static c => string.Equals(c.FullName, "IntoChat.OS.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
         {
             var activateStudioFn = AgentToolSet.CreateActivateArtCraftStudioFunction(
                 restricted,

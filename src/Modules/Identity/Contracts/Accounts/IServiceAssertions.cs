@@ -1,7 +1,10 @@
+using DigitalBrain.Access;
+
 namespace IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 // A trusted issuer calling this install's edge on its own behalf (DigitalBrain.Capabilities.Identity.ServiceAssertion): the edge
 // passes the request as it arrived, never an identity taken from it. Only an issuer listed with Services is trusted for it.
+[Internal]
 public interface IServiceAssertions
 {
     // The issuer whose assertion admits exactly this request for this operation, or null. The assertion must be in

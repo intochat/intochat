@@ -1,4 +1,5 @@
 using DigitalBrain.Capabilities;
+using DigitalBrain.Access;
 
 namespace DigitalBrain.Capabilities.Identity;
 
@@ -8,6 +9,7 @@ namespace DigitalBrain.Capabilities.Identity;
 /// <see cref="IIdentityDirectoryPort"/> so existing directory ports keep compiling. The runtime checks the caller's privileged
 /// grant and the request's claims before it calls the port; the port stores and answers.
 /// </summary>
+[Internal]
 public interface IIdentitySessionPort
 {
     /// <summary>Issues a session for the checked <paramref name="request"/>, on behalf of the stamped caller.</summary>

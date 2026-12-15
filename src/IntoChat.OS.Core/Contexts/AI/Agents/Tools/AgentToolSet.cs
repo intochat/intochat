@@ -24,41 +24,17 @@ internal sealed partial class AgentToolSet
 {
     public const string ToolsSearchName = "tools_search";
     public const string ActivateArtCraftStudioName = "artcraft_activate_studio";
+
+    /// <summary>MEAI <see cref="AITool.AdditionalProperties"/> key marking a Tier 0 language-agnostic core OS tool.</summary>
+    public const string CoreToolProperty = "intochat.agent.core";
     private const int InlineExternalPackLimit = 24;
     private const int InlineOsToolLimit = 18;
     private const int RoutedOsTopK = 8;
     private const int MaxActivatedStudioTools = 32;
 
-    /// <summary>
-    /// Tier 0 language-agnostic core OS tools always included when a non-English/0-score prompt would otherwise
-    /// fall back to an arbitrary alphabetical slice.
-    /// </summary>
-    internal static readonly HashSet<string> Tier0CorePinnedToolNames = new(StringComparer.Ordinal)
-    {
-        "ai_brain_memory_search_memory",
-        "ai_brain_memory_read_memory_detail",
-        "ai_brain_memory_remember_fact_or_rule",
-        "ai_brain_memory_person_brief",
-        "ai_memory_search",
-        "ai_memory_expand",
-        "ai_memory_remember_fact",
-        "ai_memory_remember_preference",
-        "ai_personal_memory_search",
-        "ai_personal_memory_person_brief",
-        "files_list",
-        "files_read",
-        "tasks_list",
-        "tasks_create",
-        "web_search",
-        "web_read",
-        "focus_point",
-        "workspace_skill_read",
-    };
-
     public static IReadOnlyList<AIFunction> SelectInitial(
         IReadOnlyList<AIFunction> routableTools,
         string inputText,
-        string[]? preferredContracts,
         SystemOneHint? fastPath,
         bool hasMetaDiscovery,
         string[]? preferredToolNames = null)
@@ -121,10 +97,10 @@ internal sealed partial class AgentToolSet
             else
             {
                 // Non-English / Cyrillic / CJK / zero-lexical-match query: pin Tier 0 language-agnostic core tools
-                // instead of falling back to an alphabetical 0-score slice!
+                // (MEAI metadata on the tool) instead of falling back to an alphabetical 0-score slice.
                 foreach (var core in internalOsTools)
                 {
-                    if (Tier0CorePinnedToolNames.Contains(core.Name) && !selected.Contains(core))
+                    if (IsCoreTool(core) && !selected.Contains(core))
                     {
                         selected.Add(core);
                     }
@@ -140,8 +116,13 @@ internal sealed partial class AgentToolSet
             }
         }
 
-        return Boosted(selected, routableTools, preferredContracts, fastPath, preferredToolNames);
+        return Boosted(selected, routableTools, fastPath, preferredToolNames);
     }
+
+    private static bool IsCoreTool(AIFunction tool)
+        => tool.AdditionalProperties is { } properties
+            && properties.TryGetValue(CoreToolProperty, out bool core)
+            && core;
 
     public static AIFunction CreateToolsSearchFunction(
         List<AIFunction> routableTools,
@@ -286,18 +267,15 @@ internal sealed partial class AgentToolSet
     public static IReadOnlyList<AIFunction> Boosted(
         IReadOnlyList<AIFunction> routed,
         IReadOnlyList<AIFunction> pool,
-        string[]? preferredContracts,
         SystemOneHint? fastPath,
         string[]? preferredToolNames = null)
     {
-        if ((preferredContracts is not { Length: > 0 })
-            && (preferredToolNames is not { Length: > 0 })
+        if ((preferredToolNames is not { Length: > 0 })
             && fastPath is null)
         {
             return routed;
         }
 
-        var preferred = new HashSet<string>(preferredContracts ?? [], StringComparer.Ordinal);
         var result = new List<AIFunction>(routed.Count + 10);
         if (fastPath is not null && pool.FirstOrDefault(tool => string.Equals(tool.Name, fastPath.Tool, StringComparison.Ordinal)) is { } hinted)
         {
@@ -319,17 +297,6 @@ internal sealed partial class AgentToolSet
         foreach (var tool in routed)
         {
             if (!result.Contains(tool)) { result.Add(tool); }
-        }
-
-        var added = 0;
-        foreach (var tool in pool)
-        {
-            if (added >= 8) { break; }
-            if (tool is ContractTool contract && preferred.Contains(contract.Schema.Contract) && !result.Contains(tool))
-            {
-                result.Add(tool);
-                added++;
-            }
         }
 
         return result;

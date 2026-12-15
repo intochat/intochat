@@ -330,12 +330,14 @@ public sealed class AgentTurnLoopFunctionInvocationFacts
         Summary: null,
         Input: new AiMessage("user", [new AiText("ping")]),
         Instructions: "Be concise.",
-        Contracts: contracts,
         Contexts: [],
         Model: null,
         Options: null,
         MaxModelCalls: maxModelCalls,
-        Streaming: streaming);
+        Streaming: streaming)
+    {
+        RequestedContracts = contracts.Length > 0 ? contracts : null,
+    };
 
     private static LoopHarness CreateLoopHarness(
         IChatClient chatClient,

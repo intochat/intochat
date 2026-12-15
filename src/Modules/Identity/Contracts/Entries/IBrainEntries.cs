@@ -30,6 +30,7 @@ public sealed record EntrySummary(
 // One per brain, keyed by the brain scope id. Not a neuron, so no script or app proxy can address it;
 // the Authority's owner-only HTTP edge is its only external door.
 [Alias("brain.entries"), Orleans.Metadata.DefaultGrainType("brain.entries")]
+[Internal]
 public interface IBrainEntries : IGrainWithStringKey
 {
     [PersonOnly("Installed apps cannot use brain entries.")]
@@ -54,6 +55,7 @@ public interface IBrainEntries : IGrainWithStringKey
 // The AI module's door to a brain's provider key: Authority holds the Platform stamp Release needs,
 // so a module never constructs one. Only provider:{id} entries are reachable; null when none is set.
 // Public SPI: IntoChat.OS.Authority implements it, IntoChat.OS.Modules.AI calls it. Registering it is the host's job.
+[Internal]
 public interface IBrainProviderKeys
 {
     Task<string?> Release(string brainId, string providerId, CancellationToken cancellationToken = default);
@@ -62,6 +64,7 @@ public interface IBrainProviderKeys
 // Which provider keys the caller's own brain holds, as provider ids (KeyedProviderIds and WebSearchKeyIds) and nothing more:
 // no value, tail or length. The brain is the stamped caller's; a brainId naming any other brain is refused. Settings
 // reads it to show key status; IBrainProviderKeys stays the only door to a key itself.
+[Internal]
 public interface IBrainProviderKeyStatus
 {
     Task<string[]> Configured(string brainId, CancellationToken cancellationToken = default);

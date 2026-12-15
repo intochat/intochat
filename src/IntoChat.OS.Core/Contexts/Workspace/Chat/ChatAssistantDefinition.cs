@@ -1,6 +1,7 @@
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.Apps.Trace;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -14,24 +15,6 @@ internal static class ChatAssistantDefinition
     public const string DefaultAgentId = "ino";
     public const string DefaultHandle = "@ino";
     public const string ReasoningEffortVariable = "ai.reasoning.effort";
-
-    private static readonly string[] DefaultContracts =
-    [
-        .. AppAgentContractPolicy.UniversalBaselineContracts,
-        typeof(IUserSettings).FullName!,
-        typeof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory).FullName!,
-        typeof(IInstalledApps).FullName!,
-        typeof(IApp).FullName!,
-        typeof(IntoChat.OS.Modules.Devices.IRemotePcResource).FullName!,
-        typeof(IntoChat.OS.Modules.RelateDb.IRelateGraphRead).FullName!,
-        typeof(DevBox.IInoWorkbench).FullName!,
-        typeof(DevBox.IDevBox).FullName!,
-        typeof(DevBox.IAspireHost).FullName!,
-        typeof(DevBox.IRoslynSolution).FullName!,
-        typeof(IntoChat.OS.Modules.Microsoft.Roslyn.IRoslyn).FullName!,
-        typeof(IntoChat.OS.Modules.AI.Resonance.IResonanceField).FullName!,
-        typeof(IntoChat.OS.Modules.Microsoft.Playwright.IPlaywright).FullName!,
-    ];
 
     private const string PersonaTemplate = """
     You are Ino, the personal Knot-GI Jarvis & Principal Software Engineer/Designer of IntoChat OS (user: {user}).
@@ -73,8 +56,7 @@ internal static class ChatAssistantDefinition
             Description = "The brain's personal assistant.",
             Instructions = PersonaTemplate.Replace("{user}", displayName, StringComparison.Ordinal).Trim(),
             Model = modelId is null && reasoning is null ? null : new ModelSelection(modelId, Reasoning: reasoning),
-            Contracts = DefaultContracts,
-            Contexts = AppAgentContractPolicy.UniversalBaselineContexts,
+            Contexts = UniversalAgentCapabilities.InoContexts,
             IncludeComponentOperations = true,
             MaxModelCalls = 32,
         };

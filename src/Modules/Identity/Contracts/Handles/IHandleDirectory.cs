@@ -7,6 +7,7 @@ namespace IntoChat.OS.Modules.Identity.Contracts.Handles;
 
 public sealed record HandleLandingResponse(string ContentType, string Body, string? ContentSecurityPolicy = null);
 
+[Internal]
 public interface IHandleLandingRenderer
 {
     Task<HandleLandingResponse> RenderAsync(string normalizedHandle, BrainId brain, bool wantsJson, CancellationToken cancellationToken);
@@ -14,6 +15,7 @@ public interface IHandleLandingRenderer
 
 [Shareable, NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
 [DigitalBrain.Brains.GuestDenied]
+[Internal]
 public interface IHandleDirectory
 {
     const string TypeName = "identity.handles";

@@ -1,4 +1,5 @@
 using DigitalBrain.Capabilities;
+using DigitalBrain.Access;
 namespace DigitalBrain.Capabilities.Identity;
 
 /// <summary>
@@ -9,6 +10,7 @@ namespace DigitalBrain.Capabilities.Identity;
 /// the runtime-stamped caller.
 /// </remarks>
 [Capability("identity", 1)]
+[Internal]
 public interface IGrants
 {
     /// <summary>Authorizes <paramref name="request"/> for the runtime caller; null when no decision applies.</summary>

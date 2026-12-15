@@ -111,7 +111,6 @@ internal static class ResonanceTurnPipeline
         string replyId,
         string conversationKey,
         Said? currentSaid,
-        string[] contracts,
         AgentDefinition? seated,
         IServiceProvider? scopedServices,
         EdgeAuthority? edge,
@@ -153,7 +152,6 @@ internal static class ResonanceTurnPipeline
                     conversation,
                     conversationKey,
                     replyId,
-                    contracts,
                     seated,
                     ct).ConfigureAwait(false);
                 if (executed)
@@ -209,7 +207,6 @@ internal static class ResonanceTurnPipeline
                 conversation,
                 conversationKey,
                 replyId,
-                contracts,
                 seated,
                 ct).ConfigureAwait(false);
 
@@ -430,7 +427,6 @@ internal static class ResonanceTurnPipeline
         IConversation conversation,
         string conversationKey,
         string replyId,
-        string[] contracts,
         AgentDefinition? seated,
         CancellationToken ct)
         => TryExecuteReflexCallsCoreAsync(
@@ -442,7 +438,6 @@ internal static class ResonanceTurnPipeline
             conversation,
             conversationKey,
             replyId,
-            contracts,
             seated,
             ct);
 
@@ -455,7 +450,6 @@ internal static class ResonanceTurnPipeline
         IConversation conversation,
         string conversationKey,
         string replyId,
-        string[] contracts,
         AgentDefinition? seated,
         CancellationToken ct)
     {
@@ -464,21 +458,21 @@ internal static class ResonanceTurnPipeline
         {
             var surface = scopedServices?.GetService<NeuronSurface>();
             using var callerScope = edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null;
-            if (surface is null || !surface.CanObserve)
+            if (surface is null || !surface.CanObserve || AgentTools.AgentCaller(edge, conversationKey) is not { } agentCaller)
             {
                 return false;
             }
 
-            var composed = contracts.Select(surface.CurrentName).Distinct(StringComparer.Ordinal).ToArray();
-            var hosted = (await surface.Contracts(ct).ConfigureAwait(false)).ToHashSet(StringComparer.Ordinal);
-            composed = [.. composed.Where(hosted.Contains)];
-            if (composed.Length == 0)
+            // The reflex calls resolve against the same caller-derived live surface the turn loop offers the model.
+            var callableSurface = await surface.ForCallerAsync(agentCaller, ct).ConfigureAwait(false);
+            var composed = await callableSurface.Contracts(ct).ConfigureAwait(false);
+            if (composed.Count == 0)
             {
                 return false;
             }
 
-            var restricted = await surface.Restrict(composed, ct).ConfigureAwait(false);
-            Type[] contractTypes = [.. composed.Select(surface.FindContract)];
+            var restricted = callableSurface.Restrict(composed);
+            Type[] contractTypes = [.. composed.Select(callableSurface.FindContract).Distinct()];
             var memoryScopeKey = seated?.MemoryScopeKey ?? "memory/bots/ino";
             Dictionary<string, ContractTool> availableTools;
             using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)

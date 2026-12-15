@@ -169,7 +169,7 @@ internal static partial class TalkEndpoint
             var edge = http.RequestServices.GetService<EdgeAuthority>();
             var instructions = talk.RecordsItself
                 ? null
-                : await VoiceContextAssembler.BuildInstructionsAsync(brain, caller.Brain, conversation, "Assistant", isSoloOwnerCall: true, logger, ct, locale).ConfigureAwait(false);
+                : await VoiceContextAssembler.BuildInstructionsAsync(brain, caller.Brain, conversation, "Assistant", isSoloOwnerCall: true, logger, ct, locale, edge).ConfigureAwait(false);
             var curatedTools = talk.RecordsItself
                 ? null
                 : await VoiceContextAssembler.BuildVoiceToolsAsync(brain, caller.Brain, convKey, surface, edge, logger, ct).ConfigureAwait(false);

@@ -1,5 +1,6 @@
 using DigitalBrain.Confirmation;
 using DigitalBrain.Contracts;
+using DigitalBrain.Access;
 
 namespace DigitalBrain.Confirmation;
 
@@ -7,6 +8,7 @@ namespace DigitalBrain.Confirmation;
 /// The confirmations neuron interface for managing pending confirmations.
 /// </summary>
 [NeuronAlias("confirmations"), DefaultNeuronType("runtime.confirmations")]
+[PersonOnly]
 public interface IConfirmationInbox
 {
     /// <summary>Canonical key of the confirmations inbox.</summary>

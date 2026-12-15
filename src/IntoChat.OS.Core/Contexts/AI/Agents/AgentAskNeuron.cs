@@ -66,7 +66,7 @@ internal sealed partial class AgentAskNeuron(
 
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Prompt);
         var maxSteps = Math.Clamp(request.MaxSteps <= 0 ? DefaultMaxToolModelCalls : request.MaxSteps, 1, 32);
-        var validatedContracts = ValidateRequestedContracts(request.Contracts);
+        var validatedContracts = await ValidateRequestedContractsAsync(request.Contracts, ct).ConfigureAwait(true);
         var normalizedToolSources = NormalizeToolSources(request.ToolSources, Id.Brain.Value);
 
         var (effectiveInstructions, effectiveModel, effectiveMemoryScope) = await BuildEffectiveContextAsync(request, ct).ConfigureAwait(true);
@@ -164,7 +164,8 @@ internal sealed partial class AgentAskNeuron(
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron contract aliases are preserved at compile time by AotPreservationGenerator.")]
     private async Task<bool> IsCallableContractAsync(NeuronSurface? surface, Caller? caller, string contractName, CancellationToken ct)
     {
-        if (surface is null || caller is null || await surface.TryResolveContract(contractName, ct).ConfigureAwait(true) is not { IsInterface: true } contract)
+        if (surface is null || caller is null || await surface.TryResolveContract(contractName, ct).ConfigureAwait(true) is not { IsInterface: true } contract
+            || IntoChat.OS.Host.Surface.NeuronContractDiscovery.IsAuthorityOrInternal(contract))
         {
             return false;
         }

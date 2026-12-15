@@ -168,7 +168,6 @@ public sealed class ReactiveCompletionWorkAndGiFacts
             Summary: null,
             Input: new AiMessage("user", [new AiText("Sketch architecture in markdraw")]),
             Instructions: "Be concise.",
-            Contracts: [typeof(IWork).FullName!],
             Contexts: [],
             Model: null,
             Options: null,
@@ -176,6 +175,7 @@ public sealed class ReactiveCompletionWorkAndGiFacts
             Streaming: false)
         {
             IncludeComponentOperations = true,
+            RequestedContracts = [typeof(IWork).FullName!],
         };
 
         await foreach (var _ in loop.Run(plan, Ct)) { }

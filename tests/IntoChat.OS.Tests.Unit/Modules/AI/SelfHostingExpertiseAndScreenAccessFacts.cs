@@ -167,16 +167,14 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
     }
 
     [Fact]
-    public async Task InoExposesDirectUiScreenAndAppReplacementToolsWithoutDuplicateRawMemoryStoresAndProjectsComposerLabel()
+    public async Task InoExposesDirectUiScreenAndAppReplacementToolsThroughTheCallerDerivedSurfaceAndProjectsComposerLabel()
     {
-        var ino = ChatAssistantDefinition.For(new UserSettingsState { DisplayName = "Vlad" });
-        var toolNames = ino.Contracts
-            .Select(static name => LoadedContracts.Find(name, ContractAssemblies))
+        var toolNames = (await AgentSurfaceProbe.OwnerAgentContractsAsync(ct: Ct))
             .SelectMany(ToolSchemas.Of)
             .Select(static t => t.Name)
             .ToHashSet(StringComparer.Ordinal);
 
-        // Direct UI Screen, App hot-replace, Work, and Resonance tools exist on @Ino:
+        // Direct UI Screen, App hot-replace, Work, and Resonance tools exist on the owner-trusted agent surface:
         Assert.Contains("ui_screens_list", toolNames);
         Assert.Contains("ui_screens_read", toolNames);
         Assert.Contains("ui_screens_act", toolNames);
@@ -187,21 +185,18 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
         Assert.Contains("ai_resonance_export_experience_expertise", toolNames);
         Assert.Contains("ai_brain_memory_search_memory", toolNames);
 
-        // Duplicate raw sub-memory stores are pruned from universal/default agent surface:
-        Assert.DoesNotContain(typeof(IMemory).FullName!, ino.Contracts);
-        Assert.DoesNotContain(typeof(IPersonalMemory).FullName!, ino.Contracts);
-        Assert.DoesNotContain(typeof(IWorkingMemory).FullName!, ino.Contracts);
-
-        // Specialist backward-compatibility: explicit specialist manifest requesting IMemory still passes curated policy:
+        // Specialist manifests carry no contract preferences: the callable surface is derived from the live catalog through
+        // the kernel access oracle for the stamped caller, never stored on the definition.
         var legacyManifest = new AppManifest(
             Title: "Legacy Memory Bot",
             Description: "Uses raw IMemory",
             Operations: [],
             Settings: [],
             Slots: [],
-            Agent: new AppAgent("You are legacy.", AllowedContracts: [typeof(IMemory).FullName!]));
+            Agent: new AppAgent("You are legacy."));
         var legacyDef = IntoChat.OS.Modules.Apps.Agents.AgentAppPolicy.Definition(legacyManifest, null, "legacy", "owner");
-        Assert.Contains(typeof(IMemory).FullName!, legacyDef.PreferredContracts ?? []);
+        Assert.Equal("memory/bots/legacy", legacyDef.MemoryScopeKey);
+        Assert.Null(typeof(IntoChat.OS.Modules.AI.Agents.AgentDefinition).GetProperty("Contracts"));
 
         // AgentTools.Meta exposes direct neurons_call:
         await using var os = TestOS.Local(o => o.DefaultBrain = new BrainId("meta-check"));
@@ -309,7 +304,7 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
           "zettels": [
             {
               "knotId": "zettel:senior-csharp-ddd-contracts-ratchet",
-              "summary": "Contracts Ratchet (Senior C#/DDD/Orleans): public grain interfaces and [GenerateSerializer] wire records live strictly in *.Contracts assemblies, never in the grain implementation. Persisted/wire records use concrete arrays (T[]) instead of Dictionary<K,V>/List<T> to keep serializer-versioned, AOT-safe, zero-wipe shapes. Every contract change must preserve ForwardedTypes.txt parity so mixed-version clusters deserialize old payloads without wipes. Verify with ino_workbench_roslyn_diagnostics before committing.",
+              "summary": "Contracts Ratchet (Senior C#/DDD/Orleans): public grain interfaces and [GenerateSerializer] wire records live strictly in *.Contracts assemblies, never in the grain implementation. Persisted/wire records use concrete arrays (T[]) instead of Dictionary<K,V>/List<T> to keep serializer-versioned, AOT-safe, zero-wipe shapes. A compiled synapse build carries the contract ABI fingerprint it compiled against; a stale build is marked contract-abi-changed and rebuilt from its stored source. Verify with ino_workbench_roslyn_diagnostics before committing.",
               "modality": "StablePattern",
               "environmentAnchor": "experience/shared",
               "tiedKnotIds": ["knot:ddd", "knot:contracts", "knot:orleans", "knot:serializer", "knot:array", "tool:ino_workbench_roslyn_diagnostics"],

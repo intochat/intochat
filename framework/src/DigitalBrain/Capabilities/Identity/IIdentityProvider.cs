@@ -1,7 +1,10 @@
+using DigitalBrain.Access;
+
 namespace DigitalBrain.Capabilities.Identity;
 
 /// <summary>identity@1, description: what the connected identity implementation declares about itself.</summary>
 [Capability("identity", 1)]
+[Internal]
 public interface IIdentityProvider
 {
     /// <summary>The descriptor; constant for the life of the connection.</summary>

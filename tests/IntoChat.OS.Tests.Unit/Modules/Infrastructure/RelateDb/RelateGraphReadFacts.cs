@@ -5,6 +5,7 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,13 +80,14 @@ public sealed class RelateGraphReadFacts
     }
 
     [Fact]
-    public void ChatAssistantDefinition_IncludesRelateGraphRead_WhileUniversalBaselineExcludesIt()
+    public async Task ChatAssistantDefinition_AndTheOwnerTrustedAgentSurface_IncludeRelateGraphRead()
     {
         var ino = ChatAssistantDefinition.For(settings: null);
-        Assert.Contains(typeof(IRelateGraphRead).FullName!, ino.Contracts);
+        Assert.Null(typeof(IntoChat.OS.Modules.AI.Agents.AgentDefinition).GetProperty("Contracts"));
 
-        // Specialists on the universal baseline must NOT gain RelateDB privileges.
-        Assert.DoesNotContain(typeof(IRelateGraphRead).FullName!, AppAgentContractPolicy.UniversalBaselineContracts);
+        // The caller-derived live surface for an owner-trusted agent includes the RelateDB read contract.
+        var agentContracts = (await AgentSurfaceProbe.OwnerAgentContractsAsync()).Select(static type => type.FullName!).ToArray();
+        Assert.Contains(typeof(IRelateGraphRead).FullName!, agentContracts);
 
         // PersonaTemplate documents unified autobiographical archive, executable expertise field, and RelateDB layers.
         Assert.Contains("ai_brain_memory_search_memory", ino.Instructions, StringComparison.Ordinal);

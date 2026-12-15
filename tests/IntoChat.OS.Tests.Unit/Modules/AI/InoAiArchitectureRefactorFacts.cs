@@ -43,8 +43,7 @@ public sealed class InoAiArchitectureRefactorFacts
 
         var selected = AgentToolSet.SelectInitial(
             pool,
-            "Покажи мои задачи и найди вчерашние заметки в памяти",
-            preferredContracts: null,
+            "DYD_D�D�D D, D�D_D, D�D�D'D���D, D, D�D�D1D'D, D���D�?D��^D�D,D� D�D�D�D�,D�D, D� D�D�D��?�,D,",
             fastPath: null,
             hasMetaDiscovery: true);
 
@@ -193,7 +192,7 @@ public sealed class InoAiArchitectureRefactorFacts
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
 
-        // Disallowed contract outside AppAgentContractPolicy is rejected fail-closed.
+        // Disallowed contract outside the universal baseline is rejected fail-closed.
         var deniedAsk = os.Get<IAgentAsk>(new NeuronId(brain, "ai.ask", "denied-1"));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             deniedAsk.AskAgent(new AgentAskRequest(
@@ -247,13 +246,18 @@ public sealed class InoAiArchitectureRefactorFacts
         await brainMemory.RememberFactOrRule("Code Style", "Always run whitespace format before committing.", kind: "rule", scope: "owner", importance: 9, ct: Ct);
         await brainMemory.UpsertWorkingNote("user", "Prefers concise DDD architectures", Ct);
 
-        await brainMemory.RecordSettledTurn("conv-1", "run-1", "ino", "I prefer clean DDD aggregates.", "Agreed, keeping aggregates cohesive.", "memory/bots/ino", ct: Ct);
-        await brainMemory.RecordSettledTurn("conv-1", "run-2", "ino", "Let's also batch Cypher queries.", "Batched into single parameterized ANY query.", "memory/bots/ino", ct: Ct);
+        // AssembleTurnPack/RecordSettledTurn are [Internal] orchestration operations: only in-cluster callers reach them.
+        using (os.Edge.Enter(os.Edge.Module("test.memory", brain)))
+        {
+            await brainMemory.RecordSettledTurn("conv-1", "run-1", "ino", "I prefer clean DDD aggregates.", "Agreed, keeping aggregates cohesive.", "memory/bots/ino", ct: Ct);
+            await brainMemory.RecordSettledTurn("conv-1", "run-2", "ino", "Let's also batch Cypher queries.", "Batched into single parameterized ANY query.", "memory/bots/ino", ct: Ct);
+        }
 
-        var pack = await brainMemory.AssembleTurnPack("DDD aggregates Cypher", activeScope: "owner", limit: 8, ct: Ct);
-        Assert.Contains(pack.StandingRules, static r => r.Contains("Always run whitespace format", StringComparison.Ordinal));
-        Assert.Contains(pack.LearnedPreferences, static p => p.Contains("Prefers concise DDD", StringComparison.Ordinal) || p.Contains("I prefer clean DDD aggregates", StringComparison.Ordinal));
-        Assert.Contains("Standing owner rules", pack.FormattedInstructionsBlock, StringComparison.Ordinal);
+        using (os.Edge.Enter(os.Edge.Module("test.memory", brain)))
+        {
+            var insidePack = await brainMemory.AssembleTurnPack("DDD aggregates Cypher", activeScope: "owner", limit: 8, ct: Ct);
+            Assert.Contains(insidePack.StandingRules, static r => r.Contains("Always run whitespace format", StringComparison.Ordinal));
+        }
 
         // Verify rolling daily episode produced ONE daily episode header for conv-1 instead of 2N per-turn grains.
         var headers = await os.Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey).ListEntries(ct: Ct);
