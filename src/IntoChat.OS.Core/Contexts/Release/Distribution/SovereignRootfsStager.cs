@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.SystemLifecycle.Domain;
 
-namespace IntoChat.OS.Aspire.Hosting.Distribution;
+namespace IntoChat.OS.Release.Distribution;
 
 public sealed record FirmwareAllowlistManifest(
     int SchemaVersion,

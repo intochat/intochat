@@ -1,4 +1,5 @@
 using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Host.Execution;
 

@@ -1,5 +1,5 @@
-using IntoChat.OS.Aspire.Hosting.Distribution;
-using IntoChat.OS.Aspire.Hosting.Virtualization;
+using IntoChat.OS.Release.Distribution;
+using IntoChat.OS.Release.Virtualization;
 using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Custody.Ephemeral;
 using IntoChat.OS.Host.Custody.Portable;

@@ -6,7 +6,7 @@ using System.Text.Json;
 using IntoChat.SystemLifecycle;
 using IntoChat.SystemLifecycle.Domain;
 
-namespace IntoChat.OS.Aspire.Hosting.Distribution;
+namespace IntoChat.OS.Release.Distribution;
 
 public sealed record PackagedSovereignOsArtifacts(
     string DiskImageZstPath,

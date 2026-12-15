@@ -1,9 +1,10 @@
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Modules.Flutter;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
+namespace IntoChat.OS.Release.Devices;
 
-internal sealed partial class AndroidDeviceProvisioner(ILogger<AndroidDeviceProvisioner> logger)
+public sealed partial class AndroidDeviceProvisioner(ILogger<AndroidDeviceProvisioner> logger)
 {
     public static string? ResolveAdbPath()
     {

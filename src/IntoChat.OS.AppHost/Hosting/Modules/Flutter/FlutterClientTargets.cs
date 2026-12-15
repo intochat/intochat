@@ -2,9 +2,12 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Release;
+using IntoChat.OS.Release.Devices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 
@@ -21,11 +24,6 @@ internal static class FlutterClientTargets
     public static string AndroidResourceName => ShellNames.AndroidResourceName;
     public static string IosResourceName => ShellNames.IosResourceName;
     public static string WebResourceName => ShellNames.WebResourceName;
-
-    internal sealed record IosDeviceCandidate(
-        string Id,
-        string Name,
-        IosDebugTransport Transport);
 
     private const int DefaultKernelPort = 5080;
 
@@ -51,6 +49,9 @@ internal static class FlutterClientTargets
 
         appHost.Services.TryAddSingleton<AndroidDeviceProvisioner>();
         appHost.Services.TryAddSingleton<IosDeviceProvisioner>();
+        appHost.Services.TryAddSingleton<IDeviceProvisioner>(sp => new DeviceProvisioner(
+            sp.GetRequiredService<AndroidDeviceProvisioner>(),
+            sp.GetRequiredService<IosDeviceProvisioner>()));
 
         var effectiveOptions = options ?? new FlutterHostOptions();
         var flutterCommand = FlutterHostLaunch.ResolveFlutterCommand(effectiveOptions, appHost.Configuration);
@@ -112,9 +113,9 @@ internal static class FlutterClientTargets
                 .WithParentRelationship(parentResource)
                 .OnBeforeResourceStarted(async (_, evt, ct) =>
                 {
-                    var provisioner = evt.Services.GetRequiredService<AndroidDeviceProvisioner>();
+                    var provisioner = evt.Services.GetRequiredService<IDeviceProvisioner>();
                     var kernelPort = ResolveKernelPort(getKernelEndpoint);
-                    resolvedDevice = await provisioner.PrepareAsync(
+                    resolvedDevice = await provisioner.PrepareAndroidAsync(
                         effectiveOptions.AndroidTransport,
                         effectiveOptions.AndroidDevice,
                         kernelPort,
@@ -154,9 +155,9 @@ internal static class FlutterClientTargets
                     CommandAudience.GuardedConfirmation,
                     async context =>
                     {
-                        var provisioner = context.Services.GetRequiredService<AndroidDeviceProvisioner>();
+                        var provisioner = context.Services.GetRequiredService<IDeviceProvisioner>();
                         var kernelPort = ResolveKernelPort(getKernelEndpoint);
-                        var (connected, message) = await provisioner.ConnectWirelessAndReverseAsync(
+                        var (connected, message) = await provisioner.ConnectAndroidWirelessAsync(
                             effectiveOptions.AndroidDevice,
                             kernelPort,
                             context.CancellationToken).ConfigureAwait(false);
@@ -308,8 +309,8 @@ internal static class FlutterClientTargets
             .WithParentRelationship(parentResource)
             .OnBeforeResourceStarted(async (_, evt, ct) =>
             {
-                var provisioner = evt.Services.GetRequiredService<IosDeviceProvisioner>();
-                resolvedIosDevice = await provisioner.ResolveTargetDeviceAsync(
+                var provisioner = evt.Services.GetRequiredService<IDeviceProvisioner>();
+                resolvedIosDevice = await provisioner.ResolveIosDeviceAsync(
                     options.IosTransport,
                     options.IosDevice,
                     ct).ConfigureAwait(false);
@@ -352,8 +353,8 @@ internal static class FlutterClientTargets
                 CommandAudience.GuardedConfirmation,
                 async context =>
                 {
-                    var provisioner = context.Services.GetRequiredService<IosDeviceProvisioner>();
-                    var selected = await provisioner.ResolveTargetDeviceAsync(
+                    var provisioner = context.Services.GetRequiredService<IDeviceProvisioner>();
+                    var selected = await provisioner.ResolveIosDeviceAsync(
                         IosDebugTransport.Wireless,
                         options.IosDevice,
                         context.CancellationToken).ConfigureAwait(false);

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Aspire.Hosting.Distribution;
+using IntoChat.OS.Release.Distribution;
 using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Custody.Ephemeral;
 using IntoChat.OS.Host.Execution;
@@ -11,7 +11,7 @@ using IntoChat.OS.Host.Networking;
 using IntoChat.SystemLifecycle;
 using IntoChat.SystemLifecycle.Domain;
 
-namespace IntoChat.OS.Aspire.Hosting.Virtualization;
+namespace IntoChat.OS.Release.Virtualization;
 
 public sealed record SovereignBootAssertionReport(
     bool TamperedUkiRejectedByUefiFirmware,

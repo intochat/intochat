@@ -1,6 +1,5 @@
 using System.Globalization;
 using DigitalBrain.Modules.Configuration;
-using IntoChat.OS.Aspire.Hosting;
 
 namespace IntoChat.OS.LocalSetup;
 
@@ -53,10 +52,10 @@ public sealed class PreflightContext(IProbeEnvironment environment, PreflightOpt
     private int ResolveUiPort()
     {
         if (Options.UiPort is { } explicitPort) { return explicitPort; }
-        var value = Environment.Env(ModuleConfiguration.EnvironmentName(DeploymentProfile.UiPortKey));
+        var value = Environment.Env(ModuleConfiguration.EnvironmentName(LocalSetupKeys.UiPortKey));
         return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port is > 0 and <= 65535
             ? port
-            : DeploymentProfile.DefaultUiPort;
+            : LocalSetupKeys.DefaultUiPort;
     }
 
     private async Task<DockerInfo?> LoadDockerInfoAsync(CancellationToken cancellationToken)

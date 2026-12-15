@@ -5,9 +5,6 @@
 // Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|gi-scorecard|stage-os|package-desktop|package-mobile|package-release|package-dry-run|package-os|boot-vm|test-mesh-vms|verify-os-iso|verify-reproducible-os|<config>.json] [-- <AppHost arguments>]` from the repository root.
 using System.Diagnostics;
 using IntoChat.OS.Aspire.Hosting;
-using IntoChat.OS.Aspire.Hosting.Distribution;
-using IntoChat.OS.Aspire.Hosting.Virtualization;
-using IntoChat.OS.Host.Boot;
 using IntoChat.OS.LocalSetup;
 using Microsoft.Extensions.Configuration;
 
@@ -19,32 +16,26 @@ switch (args)
     case [ReleasePipelineExtensions.StageOsStepName or ReleasePipelineExtensions.PackageDesktopStepName or ReleasePipelineExtensions.PackageMobileStepName or ReleasePipelineExtensions.PackageReleaseStepName or ReleasePipelineExtensions.PackageDryRunStepName, .. var stepArgs]:
         return await RunAspirePipelineStepAsync(root, appHost, args[0], TranslatePackageFlags(stepArgs));
 
+    // Thin aliases: every release/gate command runs the same Aspire pipeline step the AppHost defines, instead of
+    // duplicating packaging logic here. --platform/--arch/--version/--output/--profile/--mode map to Release:* config.
     case [ReleasePipelineExtensions.PackageOsStepName, .. var pkgOsArgs]:
-        return RunPackageOsDirect(root, pkgOsArgs);
+        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.PackageOsStepName, TranslatePackageOsFlags(pkgOsArgs));
 
-    case ["verify-reproducible-os"]:
-        var repro = SovereignReproducibilityVerifier.VerifyBitForBitReproducibility(root);
-        Console.WriteLine($"Reproducible EROFS & dm-verity root: {repro.BuildADmVerityRootHash} (identical={repro.BitForBitIdentical})");
-        return repro.BitForBitIdentical ? 0 : 1;
+    case [ReleasePipelineExtensions.VerifyOsIsoStepName, .. var verifyArgs]:
+        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.VerifyOsIsoStepName, TranslateBootArgs(verifyArgs));
 
-    case ["verify-os-iso", .. var verifyArgs]:
-        var report = await VerifyOsIsoGate.RunHeadlessGateAsync(root);
-        Console.WriteLine($"Sovereign OS Gate: AllPassed={report.AllPassed} | PID1={report.Pid1ReadyElapsed.TotalMilliseconds:0}ms | Verity={report.DmVerityRootHash[..16]}…");
-        _ = verifyArgs;
-        return report.AllPassed ? 0 : 1;
+    case [ReleasePipelineExtensions.VerifyReproducibleOsStepName, .. var reproArgs]:
+        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.VerifyReproducibleOsStepName, TranslateBootArgs(reproArgs));
 
-    case ["test-mesh-vms"]:
-        var meshReport = await TwoVmNatMeshHarness.RunVerificationAsync(root);
-        Console.WriteLine($"Two-VM NAT Mesh Gate: AllPassed={meshReport.AllPassed} | WAN Open Ports=({meshReport.OpenWanTcpPortsOnNodeA},{meshReport.OpenWanTcpPortsOnNodeB}) | WG+7443={meshReport.MtlsPort7443VerifiedInsideTunnel}");
-        return meshReport.AllPassed ? 0 : 1;
+    case [ReleasePipelineExtensions.TestMeshVmsStepName, .. var meshArgs]:
+        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.TestMeshVmsStepName, TranslateBootArgs(meshArgs));
 
-    case ["boot-vm", .. var vmArgs]:
-        return RunBootVmPreviewOrLaunch(root, vmArgs);
+    case [ReleasePipelineExtensions.BootVmStepName, .. var vmArgs]:
+        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.BootVmStepName, TranslateBootArgs(vmArgs));
 
     case ["gi-scorecard", .. var giArgs]:
         return await RunGiScorecardAsync(giArgs);
 }
-
 var command = LauncherCommand.Parse(args);
 if (command.ImmediateExitCode is { } immediate) { Console.Error.WriteLine(command.Error); return immediate; }
 if (command.Kind == LauncherKind.Preflight) { return await Preflight.RunAsync(args, Console.Out, CancellationToken.None); }
@@ -161,110 +152,67 @@ static void StopStaleLocalKernelProcesses()
     }
 }
 
-static int RunPackageOsDirect(string repoRoot, string[] rawArgs)
+static List<string> TranslatePackageOsFlags(string[] rawArgs)
 {
-    var arch = "x86_64";
-    var version = "1.0.0";
-    var profile = SovereignOsImagePackager.DefaultProfile;
-    var outDir = Path.Combine(repoRoot, "artifacts", "release");
-
+    var translated = new List<string>();
     for (var i = 0; i < rawArgs.Length; i++)
     {
         switch (rawArgs[i].ToLowerInvariant())
         {
-            case "--platform" or "--rid" or "--arch" when i + 1 < rawArgs.Length:
-                var plat = rawArgs[++i];
-                arch = plat.Contains("arm64", StringComparison.OrdinalIgnoreCase) || plat.Contains("aarch64", StringComparison.OrdinalIgnoreCase)
-                    ? "arm64"
-                    : "x86_64";
+            case "--platform" or "--rid" when i + 1 < rawArgs.Length:
+                translated.Add($"--Release:Platform={rawArgs[++i]}");
+                break;
+            case "--arch" when i + 1 < rawArgs.Length:
+                var arch = rawArgs[++i];
+                translated.Add($"--Release:Platform={(arch.Contains("arm64", StringComparison.OrdinalIgnoreCase) || arch.Contains("aarch64", StringComparison.OrdinalIgnoreCase) ? "sovereign-arm64" : "sovereign-x64")}");
                 break;
             case "--profile" when i + 1 < rawArgs.Length:
-                profile = rawArgs[++i];
+                translated.Add($"--Release:Profile={rawArgs[++i]}");
                 break;
             case "--version" when i + 1 < rawArgs.Length:
-                version = rawArgs[++i].TrimStart('v', 'V');
+                translated.Add($"--Release:Version={rawArgs[++i].TrimStart('v', 'V')}");
                 break;
             case "--output" or "--output-dir" or "-o" when i + 1 < rawArgs.Length:
-                outDir = Path.GetFullPath(rawArgs[++i]);
+                translated.Add($"--Release:OutputDir={Path.GetFullPath(rawArgs[++i])}");
+                break;
+            default:
+                translated.Add(rawArgs[i]);
                 break;
         }
     }
-
-    var res = SovereignOsImagePackager.PackageDeterministicOsRelease(repoRoot, outDir, arch, version, profile: profile);
-    Console.WriteLine($"Packaged Sovereign OS ({arch} v{version}, profile={profile}):");
-    Console.WriteLine($"  Disk Image : {res.DiskImageZstPath}");
-    Console.WriteLine($"  Hybrid ISO : {res.HybridIsoPath}");
-    Console.WriteLine($"  Manifest   : {res.ReleaseManifestPath} (dm-verity={res.Manifest.DmVerityRootHash})");
-    if (!string.IsNullOrEmpty(res.ConfidentialLaunchDigestHex))
-    {
-        Console.WriteLine($"  TEE Digest : {res.ConfidentialLaunchDigestHex}");
-    }
-
-    if (!string.IsNullOrEmpty(res.PhoneAvbBundleZipPath))
-    {
-        Console.WriteLine($"  Phone AVB  : {res.PhoneAvbBundleZipPath} (key={res.AvbCustomPublicKeyMetadataPath})");
-    }
-
-    return 0;
+    return translated;
 }
 
-static int RunBootVmPreviewOrLaunch(string repoRoot, string[] vmArgs)
+static List<string> TranslateBootArgs(string[] rawArgs)
 {
-    var mode = SovereignBootMode.Ephemeral;
-    var arch = "x86_64";
-    string? gpuBdf = null;
-    var dryRun = false;
-
-    for (var i = 0; i < vmArgs.Length; i++)
+    var translated = new List<string>();
+    for (var i = 0; i < rawArgs.Length; i++)
     {
-        switch (vmArgs[i].ToLowerInvariant())
+        switch (rawArgs[i].ToLowerInvariant())
         {
-            case "--mode" when i + 1 < vmArgs.Length && KernelCmdlineParser.TryParseMode(vmArgs[++i], out var parsed):
-                mode = parsed;
+            case "--mode" when i + 1 < rawArgs.Length:
+                translated.Add($"--Release:BootMode={rawArgs[++i]}");
                 break;
-            case "--arch" or "--platform" when i + 1 < vmArgs.Length:
-                var a = vmArgs[++i];
-                arch = a.Contains("arm64", StringComparison.OrdinalIgnoreCase) || a.Contains("aarch64", StringComparison.OrdinalIgnoreCase)
-                    ? "arm64"
-                    : "x86_64";
+            case "--arch" or "--platform" when i + 1 < rawArgs.Length:
+                translated.Add($"--Release:Architecture={rawArgs[++i]}");
                 break;
-            case "--gpu-passthrough" when i + 1 < vmArgs.Length:
-                gpuBdf = vmArgs[++i];
+            case "--gpu-passthrough" when i + 1 < rawArgs.Length:
+                translated.Add($"--Release:GpuPassthroughBdf={rawArgs[++i]}");
                 break;
             case "--dry-run":
-                dryRun = true;
+                // boot-vm is always a preview command in the pipeline; keep the flag as a recorded config value.
+                translated.Add("--Release:DryRun=true");
+                break;
+            case "--require-all-invariants":
+                // verify-os-iso always evaluates every assertion in the gate report (AllPassed) and exits non-zero on any failure.
+                break;
+            default:
+                translated.Add(rawArgs[i]);
                 break;
         }
     }
-
-    var outDir = Path.Combine(repoRoot, "artifacts", "release");
-    var isoPath = Path.Combine(outDir, $"intochat-os-{arch}.iso");
-    if (!File.Exists(isoPath))
-    {
-        _ = SovereignOsImagePackager.PackageDeterministicOsRelease(repoRoot, outDir, arch, "1.0.0");
-    }
-
-    var ovmfCode = arch == "arm64"
-        ? "/usr/share/AAVMF/AAVMF_CODE.secboot.fd"
-        : "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd";
-
-    var spec = new QemuVmSpec(
-        OsImagePath: isoPath,
-        InternalNvmeQcow2Path: null,
-        OvmfCodePath: ovmfCode,
-        EnrolledOvmfVarsPath: Path.Combine(outDir, $"UEFI_VARS.{arch}.enrolled.fd"),
-        SwtpmStateDirectory: Path.Combine(outDir, "swtpm"),
-        Headless: dryRun,
-        BootMode: mode,
-        VfioGpuPassthroughBdf: gpuBdf,
-        Architecture: arch);
-
-    var qemuBin = QemuMotherboardRunner.ResolveQemuBinary(arch);
-    var qemuArgs = QemuMotherboardRunner.BuildQemuArguments(spec, Path.Combine(spec.SwtpmStateDirectory, "swtpm.sock"));
-    Console.WriteLine($"{qemuBin} {string.Join(' ', qemuArgs)}");
-    return 0;
+    return translated;
 }
-
 static async Task<int> RunGiScorecardAsync(string[] giArgs)
 {
     string? url = null;

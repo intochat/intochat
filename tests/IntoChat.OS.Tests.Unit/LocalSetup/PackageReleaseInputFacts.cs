@@ -1,4 +1,4 @@
-using IntoChat.OS.Aspire.Hosting.Distribution;
+using IntoChat.OS.Release.Distribution;
 
 namespace IntoChat.OS.Kernel.Tests.Unit.Install;
 

@@ -3,6 +3,8 @@ using Aspire.Hosting;
 using Aspire.Hosting.Pipelines;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.LocalSetup;
+using IntoChat.OS.Modules.Flutter;
+using IntoChat.OS.Release.Distribution;
 using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
 

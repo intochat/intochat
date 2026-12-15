@@ -16,6 +16,9 @@ public static class LocalSetupKeys
     public const string SocketPathEnvironmentVariable = IntoChatOSNames.SocketPathEnvironmentVariable;
     public const string BootMode = IntoChatOSNames.BootModeKey;
     public const string BootModeEnvironmentVariable = IntoChatOSNames.BootModeEnvironmentVariable;
+    // Mirrors the AppHost's DeploymentProfile.UiPortKey and DefaultUiPort; preflight reads the port before AppHost composition.
+    public const string UiPortKey = "IntoChatOS:Http:UiPort";
+    public const int DefaultUiPort = 5080;
 
     public static string Argument(string key, string value) => $"--{key}={value}";
 }

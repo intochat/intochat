@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using IntoChat.OS.Host.Boot;
 
-namespace IntoChat.OS.Aspire.Hosting.Virtualization;
+namespace IntoChat.OS.Release.Virtualization;
 
 public sealed record QemuVmSpec(
     string OsImagePath,

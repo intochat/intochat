@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace IntoChat.OS.Aspire.Hosting.Distribution;
+namespace IntoChat.OS.Release.Distribution;
 
 /// <summary>
 /// Supported client distribution targets across Desktop (Velopack + composite OS bundle) and Mobile (Flutter remote UI).
@@ -141,10 +141,16 @@ public sealed record DistributionOptions
     public bool SkipFlutter { get; init; }
     public string? BundleDir { get; init; }
     public string? OutputDir { get; init; }
+    public string? Profile { get; init; }
     public ReleaseStamp Stamp { get; init; } = new(null);
     public string? AzureSigningEndpoint { get; init; }
     public string? AzureSigningAccount { get; init; }
     public string? AzureSigningProfile { get; init; }
+    public string? Commit { get; init; }
+    public string? OsImage { get; init; }
+    public string? SandboxImage { get; init; }
+    public string? DevBoxImage { get; init; }
+    public string? DevSlotImage { get; init; }
 
     public bool HasAzureTrustedSigning =>
         !string.IsNullOrWhiteSpace(AzureSigningEndpoint)
@@ -160,6 +166,8 @@ public sealed record DistributionOptions
         => !string.IsNullOrWhiteSpace(OutputDir)
             ? Path.GetFullPath(OutputDir)
             : Path.Combine(RepoRoot, "artifacts", "release");
+
+    public string ResolveReleaseManifestPath() => Path.Combine(ResolveOutputDir(), "release-manifest.json");
 
     public static string FindRepoRoot(string? startDir = null)
     {

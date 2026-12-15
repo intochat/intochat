@@ -1,7 +1,7 @@
-using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Host.Boot;
 

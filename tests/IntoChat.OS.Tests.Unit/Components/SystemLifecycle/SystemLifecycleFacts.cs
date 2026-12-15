@@ -4,7 +4,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
-using IntoChat.OS.Aspire.Hosting.Virtualization;
+using IntoChat.OS.Release.Virtualization;
 using IntoChat.OS.Host.Boot;
 using IntoChat.SystemLifecycle;
 using IntoChat.SystemLifecycle.Domain;

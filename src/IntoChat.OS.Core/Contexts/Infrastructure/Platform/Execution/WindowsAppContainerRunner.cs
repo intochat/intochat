@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32.SafeHandles;
 using Native = IntoChat.OS.Host.Execution.WindowsConfinementNative;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Host.Execution;
 

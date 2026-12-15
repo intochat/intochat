@@ -1,7 +1,7 @@
 using System.Text;
 using IntoChat.OS.Host.Execution;
 
-namespace IntoChat.OS.Aspire.Hosting.Distribution;
+namespace IntoChat.OS.Release.Distribution;
 
 /// <summary>
 /// Version-independent composite desktop OS bundle assembler.

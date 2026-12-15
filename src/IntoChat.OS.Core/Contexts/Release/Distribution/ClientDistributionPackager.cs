@@ -5,8 +5,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Boot.Contracts;
 
-namespace IntoChat.OS.Aspire.Hosting.Distribution;
+namespace IntoChat.OS.Release.Distribution;
 
 /// <summary>
 /// Packages a pre-staged versionless <see cref="OsBundleLayout"/> into cross-platform Velopack installers

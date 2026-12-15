@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Host.Execution;
 

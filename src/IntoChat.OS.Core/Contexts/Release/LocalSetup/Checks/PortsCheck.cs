@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 
 namespace IntoChat.OS.LocalSetup.Checks;
 
@@ -12,13 +11,12 @@ public sealed partial class PortsCheck : IPreflightCheck
     // ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL, ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL, ASPIRE_DASHBOARD_MCP_ENDPOINT_URL and
     // ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL, plus the applicationUrl, in src/IntoChat.OS.AppHost/Properties/launchSettings.json.
     public static readonly IReadOnlyList<int> FixedPorts = [15100, 17197, 21123, 21124, 21125, 22146];
-    // The same ports ShellHostingExtensions starts the shell on, never restated.
-    private static readonly IReadOnlyList<int> ShellPorts =
-    [
-        ShellNames.FlutterDdsPort,
-        ShellNames.FlutterVmServicePort,
-        ShellNames.FlutterWebPort,
-    ];
+    // Mirrored from the AppHost's ShellNames (FlutterDdsPort, FlutterVmServicePort, FlutterWebPort); the shell hosting
+    // owns those constants and this preflight runs before the AppHost module hosting is loaded.
+    private const int FlutterDdsPort = 54721;
+    private const int FlutterVmServicePort = 54722;
+    private const int FlutterWebPort = 54723;
+    private static readonly IReadOnlyList<int> ShellPorts = [FlutterDdsPort, FlutterVmServicePort, FlutterWebPort];
 
     [GeneratedRegex(@"^\s*(\d+)\s+(\d+)\s*\*?\s*$", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex Range();

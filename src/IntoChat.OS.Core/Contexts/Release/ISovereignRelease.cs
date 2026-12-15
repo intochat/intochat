@@ -1,3 +1,4 @@
+using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Release.Distribution;
 using IntoChat.OS.Release.Virtualization;
 
@@ -27,15 +28,8 @@ public interface ISovereignRelease
     Task<QemuVmSpec> PrepareBootVmAsync(string repoRoot, SovereignBootMode mode, string architecture, string? gpuPassthroughBdf, CancellationToken cancellationToken = default);
 
     IReadOnlyList<string> PreviewBootVmArguments(QemuVmSpec spec);
+
+    Task<int> PublishPortableUsbAsync(string usbDriveRoot, string repositoryRoot, CancellationToken cancellationToken = default);
 }
 
 public sealed record PackageOsResult(PackagedSovereignOsArtifacts Artifacts, string Architecture, string Version, string Profile);
-
-public interface IDeviceProvisioner
-{
-    Task<string?> PrepareAndroidAsync(string? explicitDevice, int kernelPort, CancellationToken cancellationToken = default);
-
-    Task<(string? Device, string Message)> ConnectAndroidWirelessAsync(string? explicitDevice, int kernelPort, CancellationToken cancellationToken = default);
-
-    Task<string?> ResolveIosDeviceAsync(IntoChat.OS.Modules.Workspace.Release.IosDeviceCandidate? _, CancellationToken cancellationToken = default);
-}

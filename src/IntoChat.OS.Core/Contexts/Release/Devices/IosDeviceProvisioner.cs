@@ -2,23 +2,26 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.Json;
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Modules.Flutter;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
+namespace IntoChat.OS.Release.Devices;
 
-internal sealed partial class IosDeviceProvisioner(ILogger<IosDeviceProvisioner> logger)
+public sealed record IosDeviceCandidate(string Id, string Name, IosDebugTransport Transport);
+
+public sealed partial class IosDeviceProvisioner(ILogger<IosDeviceProvisioner> logger)
 {
-    public async Task<FlutterClientTargets.IosDeviceCandidate?> ResolveTargetDeviceAsync(
+    public async Task<IosDeviceCandidate?> ResolveTargetDeviceAsync(
         IosDebugTransport transport,
         string? explicitDevice,
         CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(explicitDevice))
         {
-            return new FlutterClientTargets.IosDeviceCandidate(explicitDevice.Trim(), explicitDevice.Trim(), transport);
+            return new IosDeviceCandidate(explicitDevice.Trim(), explicitDevice.Trim(), transport);
         }
 
-        var candidates = new List<FlutterClientTargets.IosDeviceCandidate>();
+        var candidates = new List<IosDeviceCandidate>();
 
         if (transport is IosDebugTransport.Auto or IosDebugTransport.Wireless or IosDebugTransport.Usb)
         {
@@ -110,9 +113,9 @@ internal sealed partial class IosDeviceProvisioner(ILogger<IosDeviceProvisioner>
         }
     }
 
-    public static IReadOnlyList<FlutterClientTargets.IosDeviceCandidate> ParseDevicectlDevices(string json, ILogger? logger = null)
+    public static IReadOnlyList<IosDeviceCandidate> ParseDevicectlDevices(string json, ILogger? logger = null)
     {
-        var devices = new List<FlutterClientTargets.IosDeviceCandidate>();
+        var devices = new List<IosDeviceCandidate>();
         try
         {
             using var doc = JsonDocument.Parse(json);
@@ -168,7 +171,7 @@ internal sealed partial class IosDeviceProvisioner(ILogger<IosDeviceProvisioner>
                     ? IosDebugTransport.Wireless
                     : IosDebugTransport.Usb;
 
-                devices.Add(new FlutterClientTargets.IosDeviceCandidate(udid, name, transport));
+                devices.Add(new IosDeviceCandidate(udid, name, transport));
             }
         }
         catch (JsonException ex)
@@ -179,9 +182,9 @@ internal sealed partial class IosDeviceProvisioner(ILogger<IosDeviceProvisioner>
         return devices;
     }
 
-    public static IReadOnlyList<FlutterClientTargets.IosDeviceCandidate> ParseSimctlBootedDevices(string json, ILogger? logger = null)
+    public static IReadOnlyList<IosDeviceCandidate> ParseSimctlBootedDevices(string json, ILogger? logger = null)
     {
-        var devices = new List<FlutterClientTargets.IosDeviceCandidate>();
+        var devices = new List<IosDeviceCandidate>();
         try
         {
             using var doc = JsonDocument.Parse(json);
@@ -211,7 +214,7 @@ internal sealed partial class IosDeviceProvisioner(ILogger<IosDeviceProvisioner>
                     var name = sim.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : udid;
                     if (!string.IsNullOrWhiteSpace(udid))
                     {
-                        devices.Add(new FlutterClientTargets.IosDeviceCandidate(udid, name ?? udid, IosDebugTransport.Simulator));
+                        devices.Add(new IosDeviceCandidate(udid, name ?? udid, IosDebugTransport.Simulator));
                     }
                 }
             }
@@ -224,8 +227,8 @@ internal sealed partial class IosDeviceProvisioner(ILogger<IosDeviceProvisioner>
         return devices;
     }
 
-    public static FlutterClientTargets.IosDeviceCandidate? SelectIosDevice(
-        IReadOnlyList<FlutterClientTargets.IosDeviceCandidate> candidates,
+    public static IosDeviceCandidate? SelectIosDevice(
+        IReadOnlyList<IosDeviceCandidate> candidates,
         IosDebugTransport transport)
     {
         if (candidates.Count == 0)

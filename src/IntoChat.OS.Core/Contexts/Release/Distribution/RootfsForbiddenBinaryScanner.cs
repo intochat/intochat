@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Aspire.Hosting.Distribution;
+namespace IntoChat.OS.Release.Distribution;
 
 /// <summary>
 /// Enforces the Sovereign OS "No Shell / No Interpreter / No SUID Escape Surface" invariant (#961):

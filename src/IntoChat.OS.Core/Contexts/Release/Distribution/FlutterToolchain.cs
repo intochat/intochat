@@ -1,7 +1,7 @@
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
+using IntoChat.OS.Modules.Flutter;
 
-namespace IntoChat.OS.Aspire.Hosting;
+namespace IntoChat.OS.Release.Distribution;
 
 /// <summary>
 /// Single strongly-typed Flutter CLI port shared across local developer pipelines (<c>aspire do build-*</c>)

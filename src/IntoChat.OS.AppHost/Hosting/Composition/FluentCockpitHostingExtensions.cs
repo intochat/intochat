@@ -1,10 +1,13 @@
-using System.Diagnostics;
+using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using IntoChat.Mesh.Hosting;
+using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Host.Strategies;
+using IntoChat.OS.Release;
 using IntoChat.OS.Modules.AI.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.AppHost;
@@ -113,45 +116,18 @@ public static class FluentCockpitHostingExtensions
             displayName: "Deploy Portable USB (F:\\)",
             executeCommand: async context =>
             {
-                var driveRoot = Path.GetPathRoot(usbDriveRoot);
-                if (string.IsNullOrWhiteSpace(driveRoot) || !SovereignHome.IsPathOnRemovableDrive(usbDriveRoot))
+                if (!SovereignHome.IsPathOnRemovableDrive(usbDriveRoot))
                 {
                     return CommandResults.Failure($"Removable USB drive '{usbDriveRoot}' is not mounted or is not a Removable volume.");
                 }
 
+                var release = context.Services.GetRequiredService<ISovereignRelease>();
                 var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-                var binDir = Path.Combine(usbDriveRoot, "bin");
-                var osDir = Path.Combine(binDir, "os");
-                Directory.CreateDirectory(osDir);
-
                 context.Logger.LogInformation("Publishing Native AOT Portable IntoChat OS to {UsbTarget}...", usbDriveRoot);
-                var psi = new ProcessStartInfo("dotnet")
-                {
-                    WorkingDirectory = repoRoot,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                };
-                psi.ArgumentList.Add("publish");
-                psi.ArgumentList.Add("src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj");
-                psi.ArgumentList.Add("-c");
-                psi.ArgumentList.Add("Release");
-                psi.ArgumentList.Add("-r");
-                psi.ArgumentList.Add("win-x64");
-                psi.ArgumentList.Add("-p:IntoChatOSAot=true");
-                psi.ArgumentList.Add("-o");
-                psi.ArgumentList.Add(osDir);
-
-                using var proc = Process.Start(psi);
-                if (proc is null)
-                {
-                    return CommandResults.Failure("Failed to start dotnet publish.");
-                }
-
-                await proc.WaitForExitAsync(context.CancellationToken).ConfigureAwait(false);
-                return proc.ExitCode == 0
+                var exitCode = await release.PublishPortableUsbAsync(usbDriveRoot, repoRoot, context.CancellationToken).ConfigureAwait(false);
+                return exitCode == 0
                     ? CommandResults.Success()
-                    : CommandResults.Failure($"dotnet publish exited with code {proc.ExitCode}.");
+                    : CommandResults.Failure($"dotnet publish exited with code {exitCode}.");
             },
             commandOptions: new CommandOptions
             {
@@ -162,16 +138,30 @@ public static class FluentCockpitHostingExtensions
         kernel.WithCommand(
             name: "boot-os-vm",
             displayName: "Boot Sovereign OS QEMU VM",
-            executeCommand: _ => Task.FromResult(
-                SovereignHome.IsPathOnRemovableDrive(usbDriveRoot)
-                    ? CommandResults.Success()
-                    : CommandResults.Failure("Mount Sovereign OS image or USB target first.")),
+            executeCommand: async context =>
+            {
+                var release = context.Services.GetRequiredService<ISovereignRelease>();
+                var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+                var spec = await release.PrepareBootVmAsync(
+                    repoRoot,
+                    SovereignBootMode.Ephemeral,
+                    "x86_64",
+                    gpuPassthroughBdf: null,
+                    context.CancellationToken).ConfigureAwait(false);
+                var args = release.PreviewBootVmArguments(spec);
+                return CommandResults.Success(JsonSerializer.Serialize(new
+                {
+                    command = args[0],
+                    arguments = args.Skip(1).ToArray(),
+                    spec.OsImagePath,
+                    spec.BootMode,
+                }));
+            },
             commandOptions: new CommandOptions
             {
                 IconName = "Desktop",
-                Description = "Boots the Sovereign OS image inside QEMU motherboard emulation.",
+                Description = "Prepares the Sovereign OS image inside QEMU motherboard emulation and returns the QEMU command line.",
             });
-
         return kernel;
     }
 

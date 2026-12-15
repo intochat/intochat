@@ -104,7 +104,7 @@ Bringing an Orleans + DigitalBrain + ASP.NET Core Minimal API + MCP server runti
 2. **Zero-Signing Windows One-Line Installer (`eng/install/install.ps1`)**:
    - Portable CLI install path (`irm https://github.com/intochat/intochat/releases/latest/download/install.ps1 | iex`): verifies SHA-256, clears Mark-of-the-Web (`Unblock-File`) on staged files under `~/.intochat/bin`, registers User `PATH`, creates the Start Menu shortcut (`IntoChat OS.lnk`), and provides clean `-Uninstall` while strictly preserving `~/.intochat/secrets` (`master.key`) and `~/.intochat/state`.
 3. **Aspire Distribution Pipeline (`stage-os` + `package-desktop` via Velopack `vpk`)**:
-   - Located in [`src/IntoChat.OS.AppHost/Hosting/Distribution/`](../src/IntoChat.OS.AppHost/Hosting/Distribution/) and invoked via `intochat.cs` or `IntoChat.OS.AppHost`:
+   - Located in [`src/IntoChat.OS.Core/Contexts/Release/Distribution/`](../src/IntoChat.OS.Core/Contexts/Release/Distribution/) and invoked via `intochat.cs` or `IntoChat.OS.AppHost`:
      ```powershell
      dotnet run intochat.cs stage-os --platform win-x64
      dotnet run intochat.cs package-desktop --platform win-x64 --version 0.30.4
