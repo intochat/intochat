@@ -1,7 +1,9 @@
 using System.Text.Json;
+using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Kernel;
+using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans;
@@ -77,10 +79,29 @@ public static class McpHosting
             .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: true));
 
         // The one door a /try guest has. The root /mcp map above is not one.
-        BrainRouteGroups.Brain(app).MapMcp("/mcp")
+        // The MCP brain route refuses unknown brains instead of admitting and auto-creating them: the loopback Open-posture
+        // owner owns every existing brain, not arbitrary new ids a client names.
+        BrainRouteGroups.Brain(app, beforeAdmission: RequireExistingBrainAsync).MapMcp("/mcp")
             .RequireAuthorization(IntoChatAuthSchemes.Policy)
             .WithMetadata(GuestSurface.Door.Instance)
             .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: false));
+    }
+
+    // A brain exists once its brain neuron was created (by OwnerBootstrap, BrainBirths, an ephemeral mint or a non-MCP route
+    // admission). The MCP brain route never creates one on first access: an unknown brain id is refused with 404.
+    private static async ValueTask<IResult?> RequireExistingBrainAsync(HttpContext http)
+    {
+        if (http.Request.RouteValues["brainId"] is not string { Length: > 0 } brainId) { return Results.NotFound(); }
+        if (http.RequestServices.GetService<INeuronProxies>() is not { } proxies) { return Results.NotFound(); }
+        try
+        {
+            _ = await proxies.Get<DigitalBrain.Brains.IBrain>(new BrainId(brainId)).Read().WaitAsync(http.RequestAborted).ConfigureAwait(false);
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            return Results.NotFound();
+        }
     }
 
     // The edge already proved the caller once (cookie scheme, LocalEdge scheme, or the AccountSession middleware).
@@ -111,9 +132,10 @@ public static class McpHosting
         }
 
         var edge = http.RequestServices.GetRequiredService<EdgeAuthority>();
-        // The dev loopback proof is the person at this machine: keep the person so [PersonOnly] gates hold.
-        // Every other proof is the assistant acting for the session's person.
-        var acting = session.Proof == CallerProofKinds.Loopback ? caller : McpCaller.AsAgent(edge, caller);
+        // The dev loopback proof is the person at this machine, stood with the standing the membership decision proved (the same
+        // stand the REST door gives), so [PersonOnly] confirmation gates hold. Every other proof is the assistant acting for the
+        // session's person and never gains owner standing.
+        var acting = McpCaller.Acting(edge, http, session);
         using (edge.Enter(acting))
         {
             return await next(context).ConfigureAwait(false);

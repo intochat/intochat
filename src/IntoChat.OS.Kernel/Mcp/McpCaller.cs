@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Kernel;
+using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans;
 using Microsoft.Extensions.Options;
@@ -43,12 +44,31 @@ internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions>
             throw new UnauthorizedAccessException($"A guest session cannot use {tool}.");
         }
 
-        // The dev loopback proof is a person at this machine: [PersonOnly] gates (confirmations) need the person.
-        // Every other proof is the assistant acting for the session's person.
-        var acting = session?.Proof == CallerProofKinds.Loopback ? caller : AsAgent(edge, caller);
+        // The dev loopback proof is a person at this machine: [PersonOnly] gates (confirmations) need the person, stood with the
+        // standing the membership decision proved (the same stand the REST door gives). Every other proof is the assistant
+        // acting for the session's person and never gains owner standing.
+        var acting = session is not null
+            ? Acting(edge, context, session)
+            : AsAgent(edge, caller);
         // Entered for the rest of this tool call's execution context; the tool boundary re-stamps on the next call.
         _ = edge.Enter(acting);
         return acting;
+    }
+
+    // Who runs the MCP tool weight for this request: a loopback-proved person keeps the person, stood from the membership the
+    // edge decided for its brain; every other proof is the assistant acting for the session's person.
+    internal static Caller Acting(EdgeAuthority edge, HttpContext http, EdgeSession session)
+    {
+        ArgumentNullException.ThrowIfNull(edge);
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.Proof != CallerProofKinds.Loopback)
+        {
+            return AsAgent(edge, session.Caller);
+        }
+
+        // The membership the edge decided (BrainRouteGroups.Decide) is held on the context; Stood recomputes the standing from it.
+        return BrainRouteGroups.Stood(http, session.Caller, session.Caller.Brain.Value) ?? session.Caller;
     }
 
     // MCP is the assistant acting for the session's person, in the brain the edge decided, in the "mcp" conversation.

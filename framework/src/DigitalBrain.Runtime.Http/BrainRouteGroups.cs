@@ -42,10 +42,20 @@ public static class BrainRouteGroups
     /// <see cref="GuestClosed.Instance"/> to close a brain-scoped group to guest sessions.
     /// When admitted, the checked member is available via <see cref="MemberOf"/> and the endpoint runs under the caller with the
     /// standing it proves (<see cref="Stood(HttpContext, string, bool)"/>).
+    /// <paramref name="beforeAdmission"/> runs before the membership decision and the on-first-access initializer, so an edge
+    /// that must not admit unknown brains can refuse a request before admission (return an <see cref="IResult"/> to refuse, or
+    /// null to continue).
     /// </summary>
-    public static RouteGroupBuilder Brain(IEndpointRouteBuilder endpoints, string suffix = "")
+    public static RouteGroupBuilder Brain(IEndpointRouteBuilder endpoints, string suffix = "", Func<HttpContext, ValueTask<IResult?>>? beforeAdmission = null)
     {
         var group = Session(endpoints, suffix);
+        if (beforeAdmission is not null)
+        {
+            group.AddEndpointFilter(async (context, next) =>
+                await beforeAdmission(context.HttpContext).ConfigureAwait(false) is { } refused
+                    ? refused
+                    : await next(context).ConfigureAwait(false));
+        }
         group.AddEndpointFilter(RequireMembership);
         group.WithMetadata(GuestBrainDoor.Instance);
         return group;

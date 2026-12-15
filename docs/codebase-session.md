@@ -24,6 +24,16 @@ drawn only with the existing controls and `View` nodes: `ITreeControl` (`tree`),
 (`tasks`), `ISearchBoxControl` (`search`). No Dart widget or business logic is added. Selection, expanded folders and tasks
 flow through the session; a destructive trash requests a person confirmation and never deletes without it.
 
+## Trashing a file
+
+`ICodebaseSession.RequestTrash` raises a person-only confirmation plan for the relative path and returns at once with the
+plan id and reason `pending` (`CodebaseTrashResult`). A second request for the same path while the plan waits returns the
+same plan id. The pending plans are kept in the session's persisted `PendingTrash` list (`CodebasePendingTrash`), so the
+question survives a grain restart. `CodebaseSessionNeuron` follows `ConfirmationResolved` from the confirmations neuron:
+an approved plan removes the file and refreshes the tree, selection and tasks (`LastAction` `trash`); a denied or expired
+plan leaves the file and drops the pending entry. A plan the policy skips (for example `ConfirmationPolicy.Never`) removes
+the file in the same `RequestTrash` call. Nothing is removed without an approved answer.
+
 ## Verify-candidate loop
 
 The AppHost registers an isolated candidate only when asked (`IntoChatOS:Candidate:Enabled=true`):
@@ -45,4 +55,17 @@ The AppHost registers an isolated candidate only when asked (`IntoChatOS:Candida
 2. Candidate: set `IntoChatOS:Candidate:Enabled=true`, start `kernel-candidate` from the dashboard, then
    `dotnet tool run aspire -- do verify-candidate --apphost src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj --non-interactive`.
 3. Codebase MCP tools: `codebase_view`, `codebase_open`, `codebase_select`, `codebase_search`, `codebase_tasks`,
-   `codebase_trash`.
+   `codebase_trash`. A `codebase_trash` call returns the pending plan id promptly; the person answers it through
+   `POST /brains/{id}/confirmations/{planId}` (presence header or signed-in shell) or, with `IntoChatOS:Edge:TrustLoopbackAgents=true`
+   on a local loopback run, through the owner-person MCP tools `confirmations_list` and `confirmations_decide`. Only a
+   loopback-proved owner gets that standing; a remote-relayed request stays 401 and an unknown brain id on `/brains/{id}/mcp`
+   is refused rather than created.
+
+## Open posture on the edge
+
+In `Auth:Posture=Open` the synthetic owner (`AccountSession.DefaultLogin`) is the single local tenant: `OpenOwnerBrainAccess`
+admits it to the brains it reaches, and on non-MCP routes a first touch provisions the brain's state through
+`OsBrainRouteInitializer`. The MCP brain route is stricter: `McpHosting.RequireExistingBrainAsync` checks that the brain
+neuron (`IBrain`) was already created before `BrainRouteGroups.Brain` admits the request, and answers 404 otherwise, so a
+named unknown id is never auto-admitted or auto-created over MCP. The root `/mcp` route acts in the owner's default brain.
+Remote-relayed requests (`X-Forwarded-For`/`Forwarded` from a non-loopback hop) fail the loopback proof and stay 401.
