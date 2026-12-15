@@ -1,3 +1,4 @@
+using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -20,5 +21,25 @@ public static class NeuronProxyHosting
         services.TryAddSingleton<INeuronProxies, OrleansNeuronProxies>();
         OrleansRuntimeAot.Register(services);
         return services;
+    }
+
+    /// <summary>
+    /// A typed proxy from outside a neuron turn, for code that already holds the kernel-stamped <paramref name="caller"/>
+    /// (an HTTP endpoint or a background worker) rather than an ambient turn.
+    /// </summary>
+    public static T CallAs<T>(IServiceProvider services, NeuronId id, Caller caller) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(caller);
+        return NeuronHosting.ForCaller<T>(services, id, caller);
+    }
+
+    /// <summary>
+    /// A typed proxy from outside a neuron turn, using the caller stamped into the request/edge scope of <paramref name="services"/>.
+    /// </summary>
+    public static T CallAmbient<T>(IServiceProvider services, NeuronId id) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return NeuronHosting.ForCaller<T>(services, id);
     }
 }

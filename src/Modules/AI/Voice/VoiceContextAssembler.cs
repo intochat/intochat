@@ -96,57 +96,32 @@ internal static class VoiceContextAssembler
 
         try
         {
+            var activeScope = MemoryContextProjector.PrimaryScope("owner");
             var pack = await neurons
-                .Get<IMemory>(new NeuronId(hostBrain, "ai.memory", IMemory.DefaultKey))
-                .RecallPack("voice call rules preferences", activeScope: "owner", limit: 8)
+                .Get<IMemory>(new NeuronId(hostBrain, "ai.memory", activeScope))
+                .RecallPack("voice call rules preferences", activeScope: activeScope, limit: 8)
                 .WaitAsync(ct)
                 .ConfigureAwait(false);
-            if (pack.OwnerRules.Length > 0)
+            PersonalTurnContext? personal = null;
+            try
             {
-                sb.AppendLine().AppendLine("Owner standing rules:");
-                foreach (var rule in pack.OwnerRules.Take(8))
-                {
-                    if (!string.IsNullOrWhiteSpace(rule.Body))
-                    {
-                        sb.Append("- ").AppendLine(rule.Body.Trim());
-                    }
-                }
+                personal = await neurons
+                    .Get<IPersonalMemory>(new NeuronId(hostBrain, "ai.personal-memory", IPersonalMemory.DefaultKey))
+                    .BuildTurnContext("today recent calls conversations preferences", limit: 6, ct)
+                    .WaitAsync(ct)
+                    .ConfigureAwait(false);
             }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Personal memory context skipped for voice session instructions.");
+            }
+
+            var projected = MemoryContextProjector.Project(pack, personal, userSlice: null, limit: 6);
+            MemoryContextProjector.AppendBlock(sb, projected.FormattedInstructionsBlock);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogDebug(ex, "Owner rules recall skipped for voice session instructions.");
-        }
-
-        try
-        {
-            var personal = await neurons
-                .Get<IPersonalMemory>(new NeuronId(hostBrain, "ai.personal-memory", IPersonalMemory.DefaultKey))
-                .BuildTurnContext("today recent calls conversations preferences", limit: 6, ct)
-                .WaitAsync(ct)
-                .ConfigureAwait(false);
-            if (personal.LearnedPreferences.Length > 0)
-            {
-                sb.AppendLine().AppendLine("Learned owner profile & preferences:");
-                foreach (var pref in personal.LearnedPreferences.Take(8))
-                {
-                    sb.Append("- ").AppendLine(pref);
-                }
-            }
-
-            if (personal.EpisodicHits.Length > 0)
-            {
-                sb.AppendLine().AppendLine("Relevant personal memory (conversations, calls, meetings):");
-                foreach (var hit in personal.EpisodicHits.Take(5))
-                {
-                    var datePrefix = hit.OccurredAt is { } dt ? $"[{dt:yyyy-MM-dd}] " : string.Empty;
-                    sb.Append("- ").Append(datePrefix).Append(hit.Title).Append(": ").AppendLine(hit.Snippet);
-                }
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Personal memory context skipped for voice session instructions.");
         }
 
         return sb.ToString();

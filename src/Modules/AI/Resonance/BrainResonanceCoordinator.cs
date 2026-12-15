@@ -47,7 +47,20 @@ public sealed class BrainResonanceCoordinator
 
     public ProcrustesCompassAligner Aligner => _aligner;
 
+    internal IBrainVectorStore? VectorStore => _repository.VectorStore;
+    internal IBrainGraphStore? GraphStore => _repository.GraphStore;
+    internal TimeProvider Clock => _clock;
+
     public SandboxedRuleExpressionEvaluator RuleEvaluator => _ruleEvaluator;
+
+    /// <summary>
+    /// When the process hosts a silo, resolves the single-writer <see cref="Application.IBrainMindHost"/> for a brain
+    /// instead of this facade's in-process aggregate. Detached facts and explicit direct callers keep the local facade.
+    /// </summary>
+    internal Func<BrainId, Application.IBrainMindHost?>? HostResolver { get; set; }
+
+    public Application.IBrainMindHost HostFor(BrainId brain)
+        => HostResolver?.Invoke(brain) ?? new Application.BrainResonanceCoordinatorMindHost(this);
 
     internal BrainMindAggregate MindFor(BrainId brain)
     {
@@ -95,7 +108,7 @@ public sealed class BrainResonanceCoordinator
         Func<int, Task>? onProgress = null,
         CancellationToken ct = default)
         => IntoChat.OS.Modules.AI.Resonance.Application.KnotSourceIngestionPipeline.IngestDirectoryAsync(
-            this,
+            new IntoChat.OS.Modules.AI.Resonance.Application.BrainResonanceCoordinatorMindHost(this),
             brain,
             rootPath,
             focusTopic,

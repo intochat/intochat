@@ -251,11 +251,11 @@ internal sealed class AgentTurnEngineNeuron(
                 && (!string.Equals(c, "context/memory.recall", StringComparison.Ordinal) || seatedCtxCount <= 2));
             if (hasResonanceField)
             {
-                ownerRulesBlock = await LoadMemoryBlockAsync(recallQuery, explicitRecallCtx, ct).ConfigureAwait(true);
+                ownerRulesBlock = await LoadMemoryBlockAsync(recallQuery, explicitRecallCtx, seated?.MemoryScopeKey, ct).ConfigureAwait(true);
             }
             else
             {
-                var memoryTask = LoadMemoryBlockAsync(recallQuery, explicitRecallCtx, ct);
+                var memoryTask = LoadMemoryBlockAsync(recallQuery, explicitRecallCtx, seated?.MemoryScopeKey, ct);
                 var fastPathTask = TryResolveSystemOneHintAsync(recallQuery);
                 await Task.WhenAll(memoryTask, fastPathTask).ConfigureAwait(true);
                 ownerRulesBlock = await memoryTask.ConfigureAwait(true);
@@ -723,17 +723,18 @@ internal sealed class AgentTurnEngineNeuron(
         return null;
     }
 
-    private async Task<string> LoadMemoryBlockAsync(string userMessage, string? explicitRecallContextKey, CancellationToken ct)
+    private async Task<string> LoadMemoryBlockAsync(string userMessage, string? explicitRecallContextKey, string? memoryScopeKey, CancellationToken ct)
     {
         using var recallSpan = MemoryTelemetry.Source.StartActivity("memory.turn.preload");
         recallSpan?.SetTag("brain.id", Id.Brain.Value);
+        var activeScope = MemoryContextProjector.PrimaryScope(memoryScopeKey);
 
         if (Context.ClassOf(IBrainMemory.NeuronType) is not null)
         {
             try
             {
                 var unified = await Brain.Get<IBrainMemory>(IBrainMemory.DefaultKey)
-                    .AssembleTurnPack(userMessage, activeScope: "owner", limit: 8, ct: ct)
+                    .AssembleTurnPack(userMessage, activeScope: activeScope, limit: 8, ct: ct)
                     .WaitAsync(ct)
                     .ConfigureAwait(true);
                 recallSpan?.SetTag("memory.recall_lines", unified.RecalledLines.Length);
@@ -762,124 +763,72 @@ internal sealed class AgentTurnEngineNeuron(
             }
         }
 
-        var packTask = TryRecallPackAsync(userMessage, ct);
+        var packTask = TryRecallPackAsync(userMessage, activeScope, ct);
         var personalTask = TryBuildPersonalTurnContextAsync(userMessage, ct);
-        var sliceTask = TryReadUserSliceAsync(ct);
+        var sliceTask = TryReadUserSliceAsync(activeScope, ct);
         await Task.WhenAll(packTask, personalTask, sliceTask).ConfigureAwait(true);
 
         var pack = await packTask.ConfigureAwait(true);
         var personalCtx = await personalTask.ConfigureAwait(true);
         var userSliceText = await sliceTask.ConfigureAwait(true);
 
-        var recallLines = new List<string>();
-        if (pack?.RecalledItems is { Length: > 0 } legacyItems)
+        var projected = MemoryContextProjector.Project(pack, personalCtx, userSliceText, limit: 8);
+
+        if (explicitRecallContextKey is not null
+            && projected.RecalledLines.Length > 0
+            && Context.ClassOf("agent-context") is not null)
         {
-            foreach (var hit in legacyItems)
+            try
             {
-                if (!string.IsNullOrWhiteSpace(hit.Text))
-                {
-                    recallLines.Add("- " + hit.Text.Trim());
-                }
+                var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, explicitRecallContextKey));
+                await ctx.Set(new ContextEntry("recall", string.Join('\n', projected.RecalledLines), [], [])).WaitAsync(ct).ConfigureAwait(true);
             }
-        }
-        if (personalCtx?.GraphContextLines is { Length: > 0 } graphLines)
-        {
-            foreach (var line in graphLines)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                if (!string.IsNullOrWhiteSpace(line))
-                {
-                    recallLines.Add("- [Graph] " + line.Trim());
-                }
-            }
-        }
-        if (personalCtx?.EpisodicHits is { Length: > 0 } epHits)
-        {
-            foreach (var hit in epHits)
-            {
-                var datePrefix = hit.OccurredAt is { } ts ? $"[{ts:yyyy-MM-dd HH:mm}] " : string.Empty;
-                var idTag = !string.IsNullOrWhiteSpace(hit.MemoryId) ? $" (memoryId={hit.MemoryId})" : string.Empty;
-                var line = $"- {datePrefix}[{hit.Kind}{idTag}] {hit.Title}: {hit.Snippet}".Trim();
-                if (!recallLines.Contains(line, StringComparer.Ordinal))
-                {
-                    recallLines.Add(line);
-                }
+                _logger.LogDebug(ex, "Writing seated memory recall context failed.");
             }
         }
 
-        var sb = new StringBuilder();
-        if (pack?.OwnerRules is { Length: > 0 } ownerRules)
-        {
-            sb.AppendLine("Standing owner rules (always follow):");
-            foreach (var rule in ownerRules)
-            {
-                if (!string.IsNullOrWhiteSpace(rule.Body))
-                {
-                    sb.Append("- ").AppendLine(rule.Body.Trim());
-                }
-            }
-        }
-
-        var combinedPrefs = new List<string>();
-        if (!string.IsNullOrWhiteSpace(userSliceText))
-        {
-            combinedPrefs.AddRange(userSliceText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        }
-        if (personalCtx?.LearnedPreferences is { Length: > 0 } graphPrefs)
-        {
-            foreach (var p in graphPrefs)
-            {
-                if (!combinedPrefs.Any(existing => existing.Contains(p, StringComparison.OrdinalIgnoreCase)))
-                {
-                    combinedPrefs.Add("- " + p);
-                }
-            }
-        }
-        if (combinedPrefs.Count > 0)
-        {
-            if (sb.Length > 0) { sb.AppendLine(); }
-            sb.AppendLine("Learned owner profile & preferences:");
-            foreach (var pref in combinedPrefs.Take(12))
-            {
-                sb.AppendLine(pref.StartsWith('-') ? pref : "- " + pref);
-            }
-        }
-
-        if (recallLines.Count > 0)
-        {
-            if (explicitRecallContextKey is not null && Context.ClassOf("agent-context") is not null)
-            {
-                try
-                {
-                    var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, explicitRecallContextKey));
-                    await ctx.Set(new ContextEntry("recall", string.Join('\n', recallLines), [], [])).WaitAsync(ct).ConfigureAwait(true);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _logger.LogDebug(ex, "Writing seated memory recall context failed.");
-                }
-            }
-
-            if (sb.Length > 0) { sb.AppendLine(); }
-            sb.AppendLine("Relevant personal memory (conversations, calls, meetings):");
-            foreach (var line in recallLines.Take(8))
-            {
-                sb.AppendLine(line);
-            }
-        }
-
-        recallSpan?.SetTag("memory.recall_lines", recallLines.Count);
-        recallSpan?.SetTag("memory.owner_rules", pack?.OwnerRules.Length ?? 0);
-        return sb.ToString().Trim();
+        recallSpan?.SetTag("memory.recall_lines", projected.RecalledLines.Length);
+        recallSpan?.SetTag("memory.owner_rules", projected.StandingRules.Length);
+        return projected.FormattedInstructionsBlock;
     }
 
-    private async Task<MemoryRecallPack?> TryRecallPackAsync(string userMessage, CancellationToken ct)
+    private async Task<MemoryRecallPack?> TryRecallPackAsync(string userMessage, string activeScope, CancellationToken ct)
     {
         try
         {
-            return await Brain.Get<IMemory>(IMemory.DefaultKey)
-                .RecallPack(userMessage, activeScope: "owner", limit: 8)
-                .WaitAsync(ct)
-                .ConfigureAwait(true);
+            var scopes = MemoryContextProjector.ReadScopes(activeScope);
+            if (scopes.Length <= 1)
+            {
+                return await Brain.Get<IMemory>(activeScope)
+                    .RecallPack(userMessage, activeScope: activeScope, limit: 8)
+                    .WaitAsync(ct)
+                    .ConfigureAwait(true);
+            }
+
+            var tasks = scopes.Select(scope => Brain.Get<IMemory>(scope).RecallPack(userMessage, activeScope: activeScope, limit: 8).WaitAsync(ct)).ToArray();
+            await Task.WhenAll(tasks).ConfigureAwait(true);
+            var rules = new List<MemoryNote>();
+            var items = new List<MemoryRecallHit>();
+            var seenRules = new HashSet<string>(StringComparer.Ordinal);
+            var seenItems = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var task in tasks)
+            {
+                var part = await task.ConfigureAwait(true);
+                foreach (var rule in part.OwnerRules)
+                {
+                    if (seenRules.Add($"{rule.Scope}#{rule.Id}")) { rules.Add(rule); }
+                }
+                foreach (var hit in part.RecalledItems)
+                {
+                    if (seenItems.Add(hit.Id)) { items.Add(hit); }
+                }
+            }
+
+            return new MemoryRecallPack(
+                [.. rules.OrderByDescending(static r => r.Importance).Take(8)],
+                [.. items.OrderByDescending(static i => i.Score).Take(8)]);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -905,12 +854,12 @@ internal sealed class AgentTurnEngineNeuron(
         }
     }
 
-    private async Task<string?> TryReadUserSliceAsync(CancellationToken ct)
+    private async Task<string?> TryReadUserSliceAsync(string activeScope, CancellationToken ct)
     {
         if (Context.ClassOf(IWorkingMemory.NeuronType) is null) { return null; }
         try
         {
-            var slice = await Brain.Get<IWorkingMemory>(IWorkingMemory.DefaultKey)
+            var slice = await Brain.Get<IWorkingMemory>(MemoryScopes.CompanionKey(activeScope, IWorkingMemory.DefaultKey))
                 .GetSlice(WorkingMemorySliceKind.User)
                 .WaitAsync(ct)
                 .ConfigureAwait(true);

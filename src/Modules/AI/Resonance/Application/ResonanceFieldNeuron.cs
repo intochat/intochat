@@ -37,14 +37,61 @@ namespace IntoChat.OS.Modules.AI.Resonance.Application;
 [Reacts(typeof(IWork), typeof(WorkEvent.CodeChanged))]
 [Reacts(typeof(IConversation), typeof(TurnSettled))]
 internal sealed class ResonanceFieldNeuron(
-    BrainResonanceCoordinator coordinator,
+    BrainResonanceCoordinator? coordinator = null,
     EdgeAuthority? edge = null,
     IServiceProvider? services = null,
     TimeProvider? clock = null,
-    ILogger<ResonanceFieldNeuron>? logger = null) : Neuron, IResonanceField
+    ILogger<ResonanceFieldNeuron>? logger = null,
+    IBrainMindHost? host = null) : Neuron, IResonanceField
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ResonanceFieldNeuron>.Instance;
+    private readonly BrainResonanceCoordinator? _coordinator = coordinator;
+    private readonly IBrainMindHost? _explicitHost = host;
+    private IBrainMindHost? _resolvedHost;
+
+    /// <summary>
+    /// The single-writer mind for this brain: the <see cref="IBrainMind"/> grain when attached (resolved through the
+    /// host's neuron proxies), or the in-process coordinator facade when the neuron runs detached (unit facts that
+    /// construct the coordinator/facade directly). Never a process-global per-brain cache.
+    /// </summary>
+    private IBrainMindHost MindHost()
+    {
+        if (_resolvedHost is not null)
+        {
+            return _resolvedHost;
+        }
+
+        if (_explicitHost is not null)
+        {
+            return _resolvedHost = _explicitHost;
+        }
+
+        if (IsAttached)
+        {
+            var brain = Id.Brain;
+            if (services?.GetService(typeof(global::Orleans.IGrainFactory)) is not null)
+            {
+                var target = new DigitalBrain.NeuronId(brain, BrainMindNeuron.NeuronType, BrainMindNeuron.DefaultKey);
+                var authority = edge ?? services.GetService<EdgeAuthority>();
+                var caller = authority?.Module("ai.resonance", brain)
+                    ?? throw new InvalidOperationException("ResonanceFieldNeuron requires an EdgeAuthority to delegate to its single-writer mind grain.");
+                var wire = DigitalBrain.Runtime.Orleans.Hosting.NeuronProxyHosting.CallAs<IBrainMindWire>(services, target, caller);
+                return _resolvedHost = new BrainMindWireHost(wire, brain);
+            }
+
+            if (_coordinator is not null)
+            {
+                return _resolvedHost = _coordinator.HostFor(brain);
+            }
+
+            var proxyTarget = new DigitalBrain.NeuronId(brain, BrainMindNeuron.NeuronType, BrainMindNeuron.DefaultKey);
+            return _resolvedHost = new BrainMindWireHost(Context.Get<IBrainMindWire>(proxyTarget), brain);
+        }
+
+        var detached = _coordinator ?? throw new InvalidOperationException("A detached ResonanceFieldNeuron requires a BrainResonanceCoordinator.");
+        return _resolvedHost = new BrainResonanceCoordinatorMindHost(detached);
+    }
 
     [On]
     public async Task On(AttachmentStored attachment)
@@ -72,7 +119,7 @@ internal sealed class ResonanceFieldNeuron(
                 .Select(static t => $"knot:{t}")
                 .ToArray();
 
-            _ = await coordinator.ObserveKnotAsync(
+            _ = await MindHost().ObserveKnotAsync(
                 Id.Brain,
                 new KnotObservation(
                     PrimaryKnotId: primaryId,
@@ -103,7 +150,7 @@ internal sealed class ResonanceFieldNeuron(
         {
             var skillKey = IScriptCursor.Name(evolved.SkillId.Trim());
             var snapshot = await Brain.Get<ISkill>(skillKey).Read().ConfigureAwait(true);
-            _ = await coordinator.IngestReactiveSkillAsync(Id.Brain, snapshot).ConfigureAwait(true);
+            _ = await MindHost().IngestReactiveSkillAsync(Id.Brain, snapshot).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -133,7 +180,7 @@ internal sealed class ResonanceFieldNeuron(
                 var failTarget = string.Equals(mutated.Operation, "exec", StringComparison.OrdinalIgnoreCase)
                     ? $"cmd:{SanitizeKnotToken(target)}"
                     : $"ref:{target}";
-                _ = await coordinator.InhibitKnotAsync(
+                _ = await MindHost().InhibitKnotAsync(
                     Id.Brain,
                     new KnotInhibition(
                         TriggerKnotId: $"ctx:devbox_fail:{_clock.GetUtcNow().ToUnixTimeMilliseconds()}",
@@ -150,7 +197,7 @@ internal sealed class ResonanceFieldNeuron(
             var modality = string.Equals(mutated.Operation, "exec", StringComparison.OrdinalIgnoreCase)
                 ? KnotModality.StablePattern
                 : KnotModality.StructuralRef;
-            _ = await coordinator.ObserveKnotAsync(
+            _ = await MindHost().ObserveKnotAsync(
                 Id.Brain,
                 new KnotObservation(
                     PrimaryKnotId: primaryKnot,
@@ -188,7 +235,7 @@ internal sealed class ResonanceFieldNeuron(
                 .Select(static t => $"knot:{t}")
                 .Append($"cas:{shortSha}")
                 .ToArray();
-            _ = await coordinator.ObserveKnotAsync(
+            _ = await MindHost().ObserveKnotAsync(
                 Id.Brain,
                 new KnotObservation(
                     PrimaryKnotId: $"zettel:git-{SanitizeKnotToken(branch)}-{shortSha}",
@@ -233,7 +280,7 @@ internal sealed class ResonanceFieldNeuron(
             var shortSha = !string.IsNullOrWhiteSpace(codeChanged.CommitSha)
                 ? codeChanged.CommitSha.Trim()[..Math.Min(12, codeChanged.CommitSha.Trim().Length)]
                 : codeChanged.WorkId[..Math.Min(12, codeChanged.WorkId.Length)];
-            _ = await coordinator.ObserveKnotAsync(
+            _ = await MindHost().ObserveKnotAsync(
                 Id.Brain,
                 new KnotObservation(
                     PrimaryKnotId: $"zettel:commit-{shortSha}",
@@ -264,9 +311,9 @@ internal sealed class ResonanceFieldNeuron(
 
         try
         {
-            await coordinator.EnsureHydratedAsync(Id.Brain, CancellationToken.None).ConfigureAwait(true);
+            await MindHost().EnsureHydratedAsync(Id.Brain, CancellationToken.None).ConfigureAwait(true);
 
-            // Single-tool precedent reinforcement directly in Graph B (folding IVennSystemOne tool centroids into ResonanceArena)
+            // Single-tool precedent reinforcement in Graph B (folding IVennSystemOne tool centroids into ResonanceArena)
             if (!string.IsNullOrWhiteSpace(settled.SingleTool))
             {
                 var toolName = settled.SingleTool.Trim();
@@ -275,21 +322,23 @@ internal sealed class ResonanceFieldNeuron(
                     .Take(10)
                     .Select(static t => $"knot:{t}")
                     .ToArray();
-                var arena = coordinator.ArenaFor(Id.Brain);
-                var nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
-                _ = arena.EnsureKnot(toolKnot, KnotKind.Rule, hierarchyLevel: 1, timestampUnixMs: nowMs, modality: "tool_precedent", anchor: toolName);
-                foreach (var tok in intentTokens)
-                {
-                    arena.UpsertSynapse(tok, toolKnot, 0.86f, bidirectional: true);
-                }
-
-                var ctxRay = new ContextKnot($"ctx:settled:{settled.RunId}:{nowMs}", nowMs, "chat", $"conversations/{settled.ConversationId}");
-                _ = arena.BindContextRay(ctxRay, intentTokens.Append(toolKnot), rayWeight: 0.74f);
+                _ = await MindHost().ObserveKnotAsync(
+                    Id.Brain,
+                    new KnotObservation(
+                        PrimaryKnotId: toolKnot,
+                        Modality: KnotModality.ToolBinding,
+                        ContentCasSha256: null,
+                        EnvironmentAnchor: toolName,
+                        TiedKnotIds: intentTokens,
+                        OutcomeScore: 1.0f,
+                        Summary: $"Single tool precedent: {toolName}"),
+                    CancellationToken.None).ConfigureAwait(true);
             }
 
-            if (coordinator.ArenaFor(Id.Brain).PendingDeltaEdgeCount >= 24)
+            var arena = await MindHost().ArenaFor(Id.Brain).ConfigureAwait(true);
+            if (arena.PendingDeltaEdgeCount >= 24)
             {
-                _ = await coordinator.RunSleepConsolidationAsync(Id.Brain, ct: CancellationToken.None).ConfigureAwait(true);
+                _ = await MindHost().RunSleepConsolidationAsync(Id.Brain, ct: CancellationToken.None).ConfigureAwait(true);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -325,7 +374,7 @@ internal sealed class ResonanceFieldNeuron(
         var ctxRay = new ContextKnot($"ctx:field:{nowMs}", nowMs, modality, anchor);
         float[][] vecs = [HybridMemoryEmbedder.LocalDeterministicEmbed(utterance)];
 
-        var decision = await coordinator.TryResolveSystemOneTurnAsync(Id.Brain, utterance, vecs, ctxRay, ct: ct).ConfigureAwait(true);
+        var decision = await MindHost().TryResolveSystemOneTurnAsync(Id.Brain, utterance, vecs, ctxRay, ct: ct).ConfigureAwait(true);
         return new ResonanceFieldGateOutcome(
             decision.HitFastPath,
             decision.WinningRuleId,
@@ -350,29 +399,23 @@ internal sealed class ResonanceFieldNeuron(
             return new ExpertiseTurnPack();
         }
 
-        await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
+        await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
         var nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
         var ctxRay = new ContextKnot($"ctx:prep:{nowMs}", nowMs, modality, conversationKey);
         var seedTuples = extraCasSeeds is { Length: > 0 }
             ? extraCasSeeds.Where(static s => !string.IsNullOrWhiteSpace(s)).Select(static s => (s.Trim(), 0.95f)).ToList()
             : null;
 
-        float[][] localCompasses = [HybridMemoryEmbedder.LocalDeterministicEmbed(utterance)];
-        var decision = await coordinator.TryResolveSystemOneTurnAsync(Id.Brain, utterance, localCompasses, ctxRay, seedTuples, ct).ConfigureAwait(true);
-
-        var memoryEmbedder = services?.GetService<IMemoryEmbedder>();
-        if (!decision.HitFastPath
-            && memoryEmbedder is not null
-            && ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(decision, coordinator.ArenaFor(Id.Brain)))
-        {
-            var remoteCompasses = (await memoryEmbedder.EmbedParallelCompassesAsync(utterance, ct).ConfigureAwait(true))
-                .Select(static c => c.Vector)
-                .ToArray();
-            if (remoteCompasses.Length > 0)
-            {
-                decision = await coordinator.TryResolveSystemOneTurnAsync(Id.Brain, utterance, remoteCompasses, ctxRay, seedTuples, ct).ConfigureAwait(true);
-            }
-        }
+        var resolved = await ResonanceTurnPipeline.ResolveSystemOneAsync(
+            MindHost(),
+            Id.Brain,
+            utterance,
+            ctxRay,
+            seedTuples,
+            services?.GetService<IMemoryEmbedder>(),
+            services?.GetService<IBrainVectorStore>(),
+            ct).ConfigureAwait(true);
+        var decision = resolved.Decision;
 
         if (decision.HitFastPath)
         {
@@ -382,38 +425,17 @@ internal sealed class ResonanceFieldNeuron(
                 GroundedReplyText: decision.GroundedReplyText,
                 PlannedCalls: [.. decision.PlannedCalls.Select(static c => new ResonancePlannedTool(c.ToolOrContractName, c.ArgumentsJson))],
                 ExpertiseInstructionsBlock: null,
-                PreferredTools: decision.PreferredToolHints ?? [],
+                PreferredTools: resolved.PreferredTools,
                 ElapsedMilliseconds: decision.ElapsedMilliseconds);
         }
-
-        var sc = coordinator.GetReadinessScorecard(Id.Brain);
-        var meterLine = $"[GI Meter: Knots={sc.KnotCount} Edges={sc.EdgeCount} Rules={sc.PromotedRuleCount} Offload={sc.System1OffloadPercent:F1}% Gate={decision.ElapsedMilliseconds:F1}ms. Use woken topology directly.]";
-        var refPreviews = await ResonanceTurnPipeline.HydrateWokenRefPreviewsCoreAsync(
-            Id.Brain,
-            utterance,
-            decision.Wave,
-            services?.GetService<IBrainVectorStore>(),
-            ct).ConfigureAwait(true);
-
-        var combinedContext = string.IsNullOrWhiteSpace(decision.ResonantTopologyBlock)
-            ? meterLine
-            : meterLine + "\n" + decision.ResonantTopologyBlock;
-        if (!string.IsNullOrWhiteSpace(refPreviews))
-        {
-            combinedContext += "\n" + refPreviews;
-        }
-
-        var preferredTools = decision.PreferredToolHints
-            ?? ResonanceTurnPipeline.ExtractResonantToolHints(decision.ResonantTopologyBlock)
-            ?? [];
 
         return new ExpertiseTurnPack(
             HitSystemOne: false,
             WinningRuleId: decision.WinningRuleId,
             GroundedReplyText: null,
             PlannedCalls: [],
-            ExpertiseInstructionsBlock: combinedContext,
-            PreferredTools: preferredTools,
+            ExpertiseInstructionsBlock: resolved.InstructionsBlock,
+            PreferredTools: resolved.PreferredTools,
             ElapsedMilliseconds: decision.ElapsedMilliseconds);
     }
 
@@ -441,7 +463,7 @@ internal sealed class ResonanceFieldNeuron(
             .Select(static t => (t.ToolName, t.ArgumentsJson, t.ResultJson))
             .ToArray();
 
-        await coordinator.RecordSystemTwoEpisodeAsync(
+        await MindHost().RecordSystemTwoEpisodeAsync(
             Id.Brain,
             runId,
             utterance,
@@ -480,23 +502,14 @@ internal sealed class ResonanceFieldNeuron(
             workId = snap.WorkId;
         }
 
-        var outcome = await ProjectXRayPipeline.ExecuteSkeletonPassAsync(
-            coordinator,
-            Id.Brain,
-            rootPath,
-            projectGoal,
-            workId,
-            services?.GetService<IBrainVectorStore>(),
-            services?.GetService<IBrainGraphStore>(),
-            _clock,
-            ct).ConfigureAwait(true);
+        var outcome = await MindHost().StartProjectXRayAsync(Id.Brain, rootPath, projectGoal, workId).ConfigureAwait(true);
 
         if (queueTeacherDistillation)
         {
             var teacher = await ResolveTeacherClientAsync(ct).ConfigureAwait(true);
             var home = services?.GetService<SovereignHome>();
             ProjectXRayPipeline.LaunchBackgroundDeepDistillation(
-                coordinator,
+                MindHost(),
                 Id.Brain,
                 rootPath,
                 projectGoal,
@@ -524,8 +537,8 @@ internal sealed class ResonanceFieldNeuron(
         CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
-        await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
-        return ProjectXRayPipeline.ExportSanitizedExpertise(coordinator, Id.Brain, domainPrefix, minQualityScore, _clock);
+        await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
+        return await ProjectXRayPipeline.ExportSanitizedExpertiseAsync(MindHost(), Id.Brain, domainPrefix, minQualityScore, _clock).ConfigureAwait(true);
     }
 
     public async Task<int> ImportExperienceExpertise(
@@ -535,7 +548,7 @@ internal sealed class ResonanceFieldNeuron(
     {
         RequireTrustedBrainCaller();
         ArgumentNullException.ThrowIfNull(pack);
-        await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
+        await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
 
         var imported = 0;
         var anchorOverride = string.IsNullOrWhiteSpace(experienceAnchor) ? null : experienceAnchor.Trim();
@@ -547,7 +560,7 @@ internal sealed class ResonanceFieldNeuron(
                 continue;
             }
 
-            _ = await coordinator.ObserveKnotAsync(
+            _ = await MindHost().ObserveKnotAsync(
                 Id.Brain,
                 new KnotObservation(
                     PrimaryKnotId: z.KnotId,
@@ -576,7 +589,7 @@ internal sealed class ResonanceFieldNeuron(
                     r.KnotAnchors ?? []))
                 .ToArray();
             var bundle = new PromotedSkillMeshBundle(pack.SourceTag, pack.ExportedAtUnixMs, portableRules);
-            imported += await coordinator.ImportPromotedSkillBundleAsync(Id.Brain, bundle, ct).ConfigureAwait(true);
+            imported += await MindHost().ImportPromotedSkillBundleAsync(Id.Brain, bundle, ct).ConfigureAwait(true);
         }
 
         return imported;
@@ -609,7 +622,7 @@ internal sealed class ResonanceFieldNeuron(
         {
             var teacher = useTeacherModel ? await ResolveTeacherClientAsync(ct).ConfigureAwait(true) : null;
             var home = services?.GetService<SovereignHome>();
-            var outcome = await coordinator.IngestSourceAsync(
+            var outcome = await MindHost().IngestSourceAsync(
                 Id.Brain,
                 rootPath,
                 focusTopic,
@@ -642,24 +655,24 @@ internal sealed class ResonanceFieldNeuron(
     public async Task<GiReadinessSnapshot> Consolidate(int minClusterEpisodes = 2, CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
-        await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
+        await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
         _ = await SyncMountedSkillsCoreAsync(ct).ConfigureAwait(true);
-        _ = await coordinator.RunSleepConsolidationAsync(Id.Brain, Math.Max(2, minClusterEpisodes), ct: ct).ConfigureAwait(true);
-        return BuildSnapshot();
+        _ = await MindHost().RunSleepConsolidationAsync(Id.Brain, Math.Max(2, minClusterEpisodes), ct: ct).ConfigureAwait(true);
+        return await BuildSnapshotAsync().ConfigureAwait(true);
     }
 
     [ReadOnlyCall]
     public async Task<GiReadinessSnapshot> Snapshot(CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
-        await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
-        return BuildSnapshot();
+        await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
+        return await BuildSnapshotAsync().ConfigureAwait(true);
     }
 
     public async Task<int> SyncMountedSkills(CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
-        await coordinator.EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
+        await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
         return await SyncMountedSkillsCoreAsync(ct).ConfigureAwait(true);
     }
 
@@ -743,7 +756,7 @@ internal sealed class ResonanceFieldNeuron(
                         LastVerification = pending.Verification,
                     };
                 }
-                var zettel = await coordinator.IngestReactiveSkillAsync(Id.Brain, snap, ct).ConfigureAwait(true);
+                var zettel = await MindHost().IngestReactiveSkillAsync(Id.Brain, snap, ct).ConfigureAwait(true);
                 return new ResonanceSkillSynthesisOutcome(
                     normalizedId,
                     Synthesized: true,
@@ -779,14 +792,14 @@ internal sealed class ResonanceFieldNeuron(
     {
         RequireTrustedBrainCaller();
         ArgumentNullException.ThrowIfNull(observation);
-        return await coordinator.ObserveKnotAsync(Id.Brain, observation, ct).ConfigureAwait(true);
+        return await MindHost().ObserveKnotAsync(Id.Brain, observation, ct).ConfigureAwait(true);
     }
 
     public async Task<int> Inhibit(KnotInhibition inhibition, CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
         ArgumentNullException.ThrowIfNull(inhibition);
-        return await coordinator.InhibitKnotAsync(Id.Brain, inhibition, ct).ConfigureAwait(true);
+        return await MindHost().InhibitKnotAsync(Id.Brain, inhibition, ct).ConfigureAwait(true);
     }
 
     private async Task<IChatClient?> ResolveTeacherClientAsync(CancellationToken ct)
@@ -937,18 +950,19 @@ internal sealed class ResonanceFieldNeuron(
                 snapshot = ReactiveSkillGraphBridge.ProjectManifestFallback(manifest);
             }
 
-            _ = await coordinator.IngestReactiveSkillAsync(Id.Brain, snapshot, ct).ConfigureAwait(true);
+            _ = await MindHost().IngestReactiveSkillAsync(Id.Brain, snapshot, ct).ConfigureAwait(true);
             synced++;
         }
 
         return synced;
     }
 
-    private GiReadinessSnapshot BuildSnapshot()
+    private async Task<GiReadinessSnapshot> BuildSnapshotAsync()
     {
-        var sc = coordinator.GetReadinessScorecard(Id.Brain);
-        var zettels = coordinator.GetRegisteredZettels(Id.Brain);
-        var ruleIds = coordinator.ArenaFor(Id.Brain).Rules.Keys.OrderBy(static k => k, StringComparer.Ordinal).ToArray();
+        var sc = await MindHost().GetReadinessScorecard(Id.Brain).ConfigureAwait(true);
+        var zettels = await MindHost().GetRegisteredZettels(Id.Brain).ConfigureAwait(true);
+        var arena = await MindHost().ArenaFor(Id.Brain).ConfigureAwait(true);
+        var ruleIds = arena.Rules.Keys.OrderBy(static k => k, StringComparer.Ordinal).ToArray();
         return new GiReadinessSnapshot(
             sc.BrainId,
             sc.KnotCount,

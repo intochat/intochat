@@ -178,7 +178,34 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IntoChat.OS.Modules.Flutter.Conversations.IConversationTurnRouter, Conversations.DirectConversationTurnRouter>();
         services.TryAddSingleton<Resonance.SandboxedRuleExpressionEvaluator>();
         services.TryAddSingleton<DigitalBrain.Hosting.IRuleExpressionEvaluator>(static sp => sp.GetRequiredService<Resonance.SandboxedRuleExpressionEvaluator>());
-        services.TryAddSingleton<Resonance.BrainResonanceCoordinator>();
+        services.TryAddSingleton<Resonance.BrainResonanceCoordinator>(static sp =>
+        {
+            var coordinator = new Resonance.BrainResonanceCoordinator(
+                sp.GetService<DigitalBrain.State.IBrainVectorStore>(),
+                sp.GetService<DigitalBrain.State.IBrainGraphStore>(),
+                sp.GetService<TimeProvider>(),
+                sp.GetService<IntoChat.OS.Host.Storage.SovereignGraphBCsrStore>(),
+                sp.GetService<DigitalBrain.State.IBrainCasStore>(),
+                sp.GetService<Resonance.SandboxedRuleExpressionEvaluator>(),
+                sp.GetService<DigitalBrain.Graph.ProcrustesCompassAligner>())
+            {
+                HostResolver = brain =>
+                {
+                    if (sp.GetService<global::Orleans.IGrainFactory>() is null
+                        || sp.GetService<DigitalBrain.Access.EdgeAuthority>() is not { } authority)
+                    {
+                        return null;
+                    }
+
+                    var wire = DigitalBrain.Runtime.Orleans.Hosting.NeuronProxyHosting.CallAs<Resonance.Application.IBrainMindWire>(
+                        sp,
+                        new DigitalBrain.NeuronId(brain, Resonance.Application.BrainMindNeuron.NeuronType, Resonance.Application.BrainMindNeuron.DefaultKey),
+                        authority.Module("ai.resonance", brain));
+                    return new Resonance.Application.BrainMindWireHost(wire, brain);
+                },
+            };
+            return coordinator;
+        });
     }
 
     // The calling brain's model list for the shell's model picker; never endpoints or secrets. The
@@ -200,8 +227,9 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            await coordinator.EnsureHydratedAsync(caller.Brain, ct).ConfigureAwait(false);
-            return Results.Json(coordinator.GetReadinessScorecard(caller.Brain), AiModuleWebJsonContext.Default.JarvisReadinessScorecard);
+            var mind = coordinator.HostFor(caller.Brain);
+            await mind.EnsureHydratedAsync(caller.Brain, ct).ConfigureAwait(false);
+            return Results.Json(await mind.GetReadinessScorecard(caller.Brain).ConfigureAwait(false), AiModuleWebJsonContext.Default.JarvisReadinessScorecard);
         });
         endpoints.MapPost("/ai/gi/sleep", async (HttpContext http, Resonance.BrainResonanceCoordinator coordinator, CancellationToken ct) =>
         {
@@ -215,7 +243,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            var report = await coordinator.RunSleepConsolidationAsync(caller.Brain, ct: ct).ConfigureAwait(false);
+            var report = await coordinator.HostFor(caller.Brain).RunSleepConsolidationAsync(caller.Brain, ct: ct).ConfigureAwait(false);
             return Results.Json(report, AiModuleWebJsonContext.Default.SleepConsolidationReport);
         });
         endpoints.MapGet("/ai/gi/skills/export", async (HttpContext http, Resonance.BrainResonanceCoordinator coordinator, CancellationToken ct) =>
@@ -230,8 +258,9 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            await coordinator.EnsureHydratedAsync(caller.Brain, ct).ConfigureAwait(false);
-            return Results.Json(coordinator.ExportPromotedSkillBundle(caller.Brain), AiModuleWebJsonContext.Default.PromotedSkillMeshBundle);
+            var mind = coordinator.HostFor(caller.Brain);
+            await mind.EnsureHydratedAsync(caller.Brain, ct).ConfigureAwait(false);
+            return Results.Json(await mind.ExportPromotedSkillBundle(caller.Brain).ConfigureAwait(false), AiModuleWebJsonContext.Default.PromotedSkillMeshBundle);
         });
         endpoints.MapPost("/ai/gi/skills/import", async (HttpContext http, Resonance.BrainResonanceCoordinator coordinator, CancellationToken ct) =>
         {
@@ -251,7 +280,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 return Results.BadRequest();
             }
 
-            var imported = await coordinator.ImportPromotedSkillBundleAsync(caller.Brain, bundle, ct).ConfigureAwait(false);
+            var imported = await coordinator.HostFor(caller.Brain).ImportPromotedSkillBundleAsync(caller.Brain, bundle, ct).ConfigureAwait(false);
             return Results.Ok(imported);
         });
         endpoints.MapCallsEndpoints();
