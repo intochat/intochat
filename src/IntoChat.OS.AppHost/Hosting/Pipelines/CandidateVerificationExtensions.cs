@@ -6,6 +6,7 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Release;
 using IntoChat.OS.Release.Distribution;
 using Microsoft.Extensions.Configuration;
@@ -30,6 +31,11 @@ public static class CandidateVerificationExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
+        // The verify-candidate step probes the local candidate and baseline kernels over loopback through the declared
+        // candidate-verification egress client (the pipeline runs in the AppHost process, which composes no kernel egress host).
+        builder.Services.AddOsEgressHost(builder.Configuration);
+        _ = builder.Services.AddEgressClient(CandidateEgressClient, EgressPolicy.LoopbackAllowed);
+
         builder.Pipeline.AddStep(VerifyCandidateStepName, async context =>
         {
             await using var task = await context.ReportingStep.CreateTaskAsync(
@@ -45,18 +51,18 @@ public static class CandidateVerificationExtensions
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                await context.ReportingStep.FailAsync(error.Message, context.CancellationToken);
+                await task.FailAsync(error.Message, context.CancellationToken);
                 throw;
             }
 
             var reportPath = CandidateReport.Write(RepoRoot(builder), report);
             if (!report.Passed)
             {
-                await context.ReportingStep.FailAsync(report.Summary, context.CancellationToken);
+                await task.FailAsync(report.Summary, context.CancellationToken);
                 throw new InvalidOperationException($"Candidate verification failed: {report.Summary} (report: {reportPath})");
             }
 
-            await context.ReportingStep.SucceedAsync(report.Summary + $" Report: {reportPath}", context.CancellationToken);
+            await task.SucceedAsync(report.Summary + $" Report: {reportPath}", context.CancellationToken);
         }, requiredBy: WellKnownPipelineSteps.Publish);
 
         return builder;
@@ -292,8 +298,14 @@ public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRe
     private static async Task<(bool Ok, string Detail)> PostRpcAsync(HttpClient http, string baseUrl, string method, JsonObject parameters, CancellationToken ct)
     {
         var body = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = method, ["params"] = parameters };
-        using var content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
-        using var response = await http.PostAsync(baseUrl + "/mcp", content, ct).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/mcp")
+        {
+            Content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
+        };
+        // The MCP Streamable HTTP transport refuses a request that does not accept both response encodings (406).
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
         var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         return response.IsSuccessStatusCode ? (true, text) : (false, $"{(int)response.StatusCode} {text}");
     }
