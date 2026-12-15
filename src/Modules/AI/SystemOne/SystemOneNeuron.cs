@@ -202,7 +202,13 @@ internal sealed class SystemOneNeuron(
         }
 
         var coord = resonance ?? services?.GetService(typeof(Resonance.BrainResonanceCoordinator)) as Resonance.BrainResonanceCoordinator;
-        if (coord is null || coord.ArenaFor(Id.Brain).NodeCount == 0)
+        if (coord is null)
+        {
+            return rawState;
+        }
+
+        var mind = coord.HostFor(Id.Brain);
+        if ((await mind.ArenaFor(Id.Brain).ConfigureAwait(true)).NodeCount == 0)
         {
             return rawState;
         }
@@ -213,7 +219,7 @@ internal sealed class SystemOneNeuron(
             var vec = emb is not null
                 ? await emb.EmbedAsync(rawState, ct).ConfigureAwait(true)
                 : Memory.HybridMemoryEmbedder.LocalDeterministicEmbed(rawState);
-            var wave = await coord.ResonateFromSensoryInputAsync(
+            var wave = await mind.ResonateFromSensoryInputAsync(
                 Id.Brain,
                 [vec],
                 lexicalQuery: rawState,

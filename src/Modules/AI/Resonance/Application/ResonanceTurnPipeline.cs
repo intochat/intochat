@@ -39,6 +39,64 @@ internal sealed class ResonanceContextProvider(string? resonantPlaybookInstructi
 /// </summary>
 internal static class ResonanceTurnPipeline
 {
+    public sealed record SystemOneResolution(
+        SystemOneGateDecision Decision,
+        string InstructionsBlock,
+        string[] PreferredTools);
+
+    /// <summary>
+    /// The one pre-turn System-1 evaluation: local compasses, the remote-compass fallback when the wave is weak,
+    /// the GI meter line, woken [Ref Previews], and preferred tool hints. Used by
+    /// <see cref="ResonanceFieldNeuron.PrepareTurn"/> and the coordinator facade path in this pipeline.
+    /// </summary>
+    public static async Task<SystemOneResolution> ResolveSystemOneAsync(
+        IBrainMindHost mind,
+        BrainId brain,
+        string utterance,
+        ContextKnot contextRay,
+        IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds,
+        IMemoryEmbedder? memoryEmbedder,
+        IBrainVectorStore? vectorStore,
+        CancellationToken ct)
+    {
+        float[][] localCompasses = [HybridMemoryEmbedder.LocalDeterministicEmbed(utterance)];
+        var decision = await mind.TryResolveSystemOneTurnAsync(brain, utterance, localCompasses, contextRay, extraSeeds, ct).ConfigureAwait(false);
+
+        var arena = await mind.ArenaFor(brain).ConfigureAwait(false);
+        if (!decision.HitFastPath
+            && memoryEmbedder is not null
+            && ShouldFallbackToRemoteCompasses(decision, arena))
+        {
+            var remoteCompasses = (await memoryEmbedder.EmbedParallelCompassesAsync(utterance, ct).ConfigureAwait(false))
+                .Select(static c => c.Vector)
+                .ToArray();
+            if (remoteCompasses.Length > 0)
+            {
+                decision = await mind.TryResolveSystemOneTurnAsync(brain, utterance, remoteCompasses, contextRay, extraSeeds, ct).ConfigureAwait(false);
+            }
+        }
+
+        if (decision.HitFastPath)
+        {
+            return new SystemOneResolution(decision, string.Empty, decision.PreferredToolHints ?? []);
+        }
+
+        var sc = await mind.GetReadinessScorecard(brain).ConfigureAwait(false);
+        var meterLine = $"[GI Meter: Knots={sc.KnotCount} Edges={sc.EdgeCount} Rules={sc.PromotedRuleCount} Offload={sc.System1OffloadPercent:F1}% Gate={decision.ElapsedMilliseconds:F1}ms. Use woken topology directly.]";
+        var refPreviews = await HydrateWokenRefPreviewsCoreAsync(brain, utterance, decision.Wave, vectorStore, ct).ConfigureAwait(false);
+        var combinedContext = string.IsNullOrWhiteSpace(decision.ResonantTopologyBlock)
+            ? meterLine
+            : meterLine + "\n" + decision.ResonantTopologyBlock;
+        if (!string.IsNullOrWhiteSpace(refPreviews))
+        {
+            combinedContext += "\n" + refPreviews;
+        }
+
+        var preferredTools = decision.PreferredToolHints
+            ?? ExtractResonantToolHints(decision.ResonantTopologyBlock)
+            ?? [];
+        return new SystemOneResolution(decision, combinedContext, preferredTools);
+    }
     public sealed record PreTurnOutcome(
         bool HandledBySystemOne,
         string? FastPathModelId,
@@ -121,7 +179,7 @@ internal static class ResonanceTurnPipeline
         }
 
         var coordinator = scopedServices?.GetService<BrainResonanceCoordinator>();
-        if (coordinator is null)
+        if (coordinator?.HostFor(brain) is not { } mind)
         {
             return new PreTurnOutcome(false, null, null, null, null);
         }
@@ -130,23 +188,16 @@ internal static class ResonanceTurnPipeline
         var nowUnixMs = (scopedServices?.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow().ToUnixTimeMilliseconds();
         var ctxRay = new ContextKnot($"ctx:{replyId}", nowUnixMs, modality, conversationKey);
 
-        // Zero-network local deterministic compass first (< 2 ms). Skip the remote embedding round-trip on System-1 misses
-        // when the local wave already woke strong topology (high-activation ref:/zettel:/skill: Knots) and no rule candidates need paraphrase disambiguation.
-        float[][] localCompasses = [HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery)];
-        var decision = await coordinator.TryResolveSystemOneTurnAsync(brain, recallQuery, localCompasses, ctxRay, extraAttachmentSeeds, ct).ConfigureAwait(false);
-
-        if (!decision.HitFastPath
-            && memoryEmbedder is not null
-            && ShouldFallbackToRemoteCompasses(decision, coordinator.ArenaFor(brain)))
-        {
-            var remoteCompasses = (await memoryEmbedder.EmbedParallelCompassesAsync(recallQuery, ct).ConfigureAwait(false))
-                .Select(static c => c.Vector)
-                .ToArray();
-            if (remoteCompasses.Length > 0)
-            {
-                decision = await coordinator.TryResolveSystemOneTurnAsync(brain, recallQuery, remoteCompasses, ctxRay, extraAttachmentSeeds, ct).ConfigureAwait(false);
-            }
-        }
+        var resolved = await ResolveSystemOneAsync(
+            mind,
+            brain,
+            recallQuery,
+            ctxRay,
+            extraAttachmentSeeds,
+            memoryEmbedder,
+            scopedServices?.GetService<IBrainVectorStore>(),
+            ct).ConfigureAwait(false);
+        var decision = resolved.Decision;
 
         if (decision.HitFastPath)
         {
@@ -174,25 +225,15 @@ internal static class ResonanceTurnPipeline
             }
         }
 
-        var hint = decision.PreferredToolHints is { Length: > 0 } pbTools
+        var hint = resolved.PreferredTools is { Length: > 0 } pbTools
             ? new SystemOneHint(pbTools[0], 0.94)
             : null;
-        var sc = coordinator.GetReadinessScorecard(brain);
-        var meterLine = $"[GI Meter: Knots={sc.KnotCount} Edges={sc.EdgeCount} Rules={sc.PromotedRuleCount} Offload={sc.System1OffloadPercent:F1}% Gate={decision.ElapsedMilliseconds:F1}ms. Use woken topology directly.]";
-        var refPreviews = await HydrateWokenRefPreviewsCoreAsync(brain, recallQuery, decision.Wave, scopedServices?.GetService<IBrainVectorStore>(), ct).ConfigureAwait(false);
-        var combinedContext = string.IsNullOrWhiteSpace(decision.ResonantTopologyBlock)
-            ? meterLine
-            : meterLine + "\n" + decision.ResonantTopologyBlock;
-        if (!string.IsNullOrWhiteSpace(refPreviews))
-        {
-            combinedContext += "\n" + refPreviews;
-        }
 
         return new PreTurnOutcome(
             HandledBySystemOne: false,
             FastPathModelId: null,
             SingleToolName: null,
-            ResonantPlaybookInstructions: combinedContext,
+            ResonantPlaybookInstructions: resolved.InstructionsBlock,
             PreferredToolHint: hint);
     }
 
@@ -329,7 +370,7 @@ internal static class ResonanceTurnPipeline
         }
 
         var coordinator = scopedServices?.GetService<BrainResonanceCoordinator>();
-        if (coordinator is null)
+        if (coordinator?.HostFor(brain) is not { } mind)
         {
             return;
         }
@@ -339,7 +380,7 @@ internal static class ResonanceTurnPipeline
             ? await memoryEmbedder.EmbedAsync(recallQuery, ct).ConfigureAwait(false)
             : HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery);
 
-        await coordinator.RecordSystemTwoEpisodeAsync(
+        await mind.RecordSystemTwoEpisodeAsync(
             brain,
             replyId,
             recallQuery,

@@ -59,6 +59,18 @@ internal static class NeuronHosting
             activityTap: services.GetService<DigitalBrain.Kernel.IBrainActivityTap>(),
             time: services.GetService<TimeProvider>()));
 
+    /// <summary>A typed proxy for calls from outside any neuron turn, under the ambient caller or an explicit <paramref name="caller"/>.</summary>
+    internal static T ForCaller<T>(IServiceProvider services, NeuronId id, DigitalBrain.Access.Caller? caller = null) where T : class
+        => NeuronProxy.Create<T>(id, new OrleansInvocationSink(
+            services.GetRequiredService<IGrainFactory>(),
+            services.GetService<NeuronTypeRegistry>(),
+            services.GetService<HostedCaller>()?.Id,
+            Access.OrleansCallerAmbient.Instance,
+            asKernel: false,
+            activityTap: services.GetService<DigitalBrain.Kernel.IBrainActivityTap>(),
+            time: services.GetService<TimeProvider>(),
+            explicitCaller: caller));
+
     internal sealed record HostedAssembly(Assembly Assembly);
 
     internal sealed record HostedCaller(NeuronId Id);

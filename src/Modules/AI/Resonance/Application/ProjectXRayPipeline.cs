@@ -26,7 +26,7 @@ internal static class ProjectXRayPipeline
     };
 
     public static async Task<GiProjectXRayOutcome> ExecuteSkeletonPassAsync(
-        BrainResonanceCoordinator coordinator,
+        IBrainMindHost mind,
         BrainId brain,
         string rootPath,
         string? projectGoal,
@@ -43,7 +43,7 @@ internal static class ProjectXRayPipeline
             throw new DirectoryNotFoundException($"Project root '{resolvedRoot}' does not exist.");
         }
 
-        await coordinator.EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
+        await mind.EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
         var nowMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
         var slug = SanitizeSlug(Path.GetFileName(resolvedRoot.TrimEnd('\\', '/')));
         var projectKnotId = $"project:{slug}";
@@ -73,7 +73,7 @@ internal static class ProjectXRayPipeline
         }
 
         var skeletonCandidates = CollectSkeletonFiles(resolvedRoot, stacks, maxCandidates: 48);
-        var arena = coordinator.ArenaFor(brain);
+        var arena = await mind.ArenaFor(brain).ConfigureAwait(false);
         _ = arena.EnsureKnot(projectKnotId, KnotKind.Abstraction, hierarchyLevel: 2, timestampUnixMs: nowMs, modality: "project_hub", anchor: slug);
 
         var vectorBatch = new List<VectorCompassEntry>(skeletonCandidates.Count);
@@ -155,7 +155,7 @@ internal static class ProjectXRayPipeline
             .Take(12)
             .Select(static t => $"knot:{t}");
 
-        _ = await coordinator.ObserveKnotAsync(
+        _ = await mind.ObserveKnotAsync(
             brain,
             new KnotObservation(
                 PrimaryKnotId: $"zettel:project-{slug}-skeleton",
@@ -178,7 +178,7 @@ internal static class ProjectXRayPipeline
     }
 
     public static void LaunchBackgroundDeepDistillation(
-        BrainResonanceCoordinator coordinator,
+        IBrainMindHost mind,
         BrainId brain,
         string rootPath,
         string? projectGoal,
@@ -193,7 +193,7 @@ internal static class ProjectXRayPipeline
         {
             try
             {
-                var outcome = await coordinator.IngestSourceAsync(
+                var outcome = await mind.IngestSourceAsync(
                     brain,
                     rootPath,
                     focusTopic: null,
@@ -223,14 +223,14 @@ internal static class ProjectXRayPipeline
         });
     }
 
-    public static GiExportedExpertisePack ExportSanitizedExpertise(
-        BrainResonanceCoordinator coordinator,
+    public static async Task<GiExportedExpertisePack> ExportSanitizedExpertiseAsync(
+        IBrainMindHost mind,
         BrainId brain,
         string? domainPrefix,
         float minQualityScore,
         TimeProvider clock)
     {
-        var zettels = coordinator.GetRegisteredZettels(brain)
+        var zettels = (await mind.GetRegisteredZettels(brain).ConfigureAwait(false))
             .Where(z => z.QualityScore >= minQualityScore)
             .Where(z => string.IsNullOrWhiteSpace(domainPrefix)
                 || z.KnotId.Contains(domainPrefix, StringComparison.OrdinalIgnoreCase)
@@ -262,7 +262,7 @@ internal static class ProjectXRayPipeline
             : (domainPrefix.StartsWith("zettel:", StringComparison.OrdinalIgnoreCase)
                 ? domainPrefix["zettel:".Length..].Trim()
                 : domainPrefix.Trim());
-        var skillBundle = coordinator.ExportPromotedSkillBundle(brain);
+        var skillBundle = await mind.ExportPromotedSkillBundle(brain).ConfigureAwait(false);
         var rules = skillBundle.Rules
             .Where(static r => r.Rule.VerificationScore >= BrainResonanceCoordinator.DefaultGateMinVerificationScore)
             .Where(static r => !ContainsPrivatePathOrConversationLeak(r.Rule.CSharpExpressionSource))
@@ -490,3 +490,4 @@ internal static class ProjectXRayPipeline
         return anchor;
     }
 }
+

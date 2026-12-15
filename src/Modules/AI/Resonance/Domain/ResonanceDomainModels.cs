@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain.Graph;
+using IntoChat.OS.Modules.AI.Resonance.Application;
+using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Sandbox.Wire;
 
 namespace IntoChat.OS.Modules.AI.Resonance;
@@ -133,4 +135,24 @@ internal sealed record PersistedOverrideTriggerWire(
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
+[JsonSerializable(typeof(ResonanceVizDelta))]
+[JsonSerializable(typeof(JarvisReadinessScorecard))]
+[JsonSerializable(typeof(SystemOneGateDecision))]
+[JsonSerializable(typeof(SleepConsolidationReport))]
+[JsonSerializable(typeof(PromotedSkillMeshBundle))]
+[JsonSerializable(typeof(PlannedRuleCapabilityWire))]
+[JsonSerializable(typeof(KnotObservation))]
+[JsonSerializable(typeof(KnotInhibition))]
+[JsonSerializable(typeof(SkillSnapshot))]
+[JsonSerializable(typeof(GiSourceIngestionOutcome))]
+[JsonSerializable(typeof(BrainMindVizDeltaWire))]
+[JsonSerializable(typeof(BrainMindGateOutcomeWire))]
+[JsonSerializable(typeof(BrainMindResonanceRequest))]
+[JsonSerializable(typeof(BrainMindGateRequest))]
+[JsonSerializable(typeof(BrainMindIngestRequest))]
+[JsonSerializable(typeof(BrainMindXRayRequest))]
+[JsonSerializable(typeof(GiProjectXRayOutcome))]
+[JsonSerializable(typeof(BrainMindEpisodeWire))]
+[JsonSerializable(typeof(ResonanceWaveResult))]
 internal sealed partial class ResonanceCheckpointJsonContext : JsonSerializerContext;
+

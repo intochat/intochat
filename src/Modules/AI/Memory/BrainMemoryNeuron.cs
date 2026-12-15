@@ -245,9 +245,11 @@ internal sealed class BrainMemoryNeuron(
     {
         RequireSameBrain();
         var bounded = Math.Clamp(limit, 1, 20);
+        var scope = MemoryContextProjector.PrimaryScope(activeScope);
+        var readScopes = MemoryContextProjector.ReadScopes(scope);
 
         var packTask = Context.ClassOf("ai.memory") is not null
-            ? TrySafeAsync(() => Brain.Get<IMemory>(IMemory.DefaultKey).RecallPack(query ?? string.Empty, activeScope, bounded).WaitAsync(ct))
+            ? TrySafeAsync(() => RecallLatticeAsync(query ?? string.Empty, scope, readScopes, bounded, ct))
             : Task.FromResult<MemoryRecallPack?>(null);
 
         var personalTask = Context.ClassOf("ai.personal-memory") is not null
@@ -255,7 +257,7 @@ internal sealed class BrainMemoryNeuron(
             : Task.FromResult<PersonalTurnContext?>(null);
 
         var userSliceTask = Context.ClassOf(IWorkingMemory.NeuronType) is not null
-            ? TrySafeAsync(() => Brain.Get<IWorkingMemory>(IWorkingMemory.DefaultKey).GetSlice(WorkingMemorySliceKind.User).WaitAsync(ct))
+            ? TrySafeAsync(() => Brain.Get<IWorkingMemory>(MemoryScopes.CompanionKey(scope, IWorkingMemory.DefaultKey)).GetSlice(WorkingMemorySliceKind.User).WaitAsync(ct))
             : Task.FromResult<WorkingMemorySlice?>(null);
 
         await Task.WhenAll(packTask, personalTask, userSliceTask).ConfigureAwait(true);
@@ -264,101 +266,44 @@ internal sealed class BrainMemoryNeuron(
         var personal = await personalTask.ConfigureAwait(true);
         var userSlice = (await userSliceTask.ConfigureAwait(true))?.Content;
 
-        var standingRules = (pack?.OwnerRules ?? [])
-            .Where(static r => !string.IsNullOrWhiteSpace(r.Body))
-            .Select(static r => r.Body.Trim())
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+        return MemoryContextProjector.Project(pack, personal, userSlice, bounded);
+    }
 
-        var learnedPrefs = new List<string>();
-        if (!string.IsNullOrWhiteSpace(userSlice))
+    private async Task<MemoryRecallPack> RecallLatticeAsync(
+        string query,
+        string scope,
+        string[] readScopes,
+        int bounded,
+        CancellationToken ct)
+    {
+        if (readScopes.Length <= 1)
         {
-            foreach (var line in userSlice.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                learnedPrefs.Add(line.TrimStart('-', ' '));
-            }
-        }
-        if (personal?.LearnedPreferences is { Length: > 0 } graphPrefs)
-        {
-            foreach (var pref in graphPrefs)
-            {
-                if (!string.IsNullOrWhiteSpace(pref) && !learnedPrefs.Any(existing => existing.Contains(pref, StringComparison.OrdinalIgnoreCase)))
-                {
-                    learnedPrefs.Add(pref.Trim());
-                }
-            }
+            return await Brain.Get<IMemory>(scope).RecallPack(query, scope, bounded).WaitAsync(ct).ConfigureAwait(true);
         }
 
-        var recallLines = new List<string>();
-        if (pack?.RecalledItems is { Length: > 0 } items)
+        var tasks = readScopes.Select(readScope => Brain.Get<IMemory>(readScope).RecallPack(query, scope, bounded).WaitAsync(ct)).ToArray();
+        await Task.WhenAll(tasks).ConfigureAwait(true);
+
+        var rules = new List<MemoryNote>();
+        var items = new List<MemoryRecallHit>();
+        var seenRules = new HashSet<string>(StringComparer.Ordinal);
+        var seenItems = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var task in tasks)
         {
-            foreach (var hit in items)
+            var pack = await task.ConfigureAwait(true);
+            foreach (var rule in pack.OwnerRules)
             {
-                if (!string.IsNullOrWhiteSpace(hit.Text))
-                {
-                    recallLines.Add("- " + hit.Text.Trim());
-                }
+                if (seenRules.Add($"{rule.Scope}#{rule.Id}")) { rules.Add(rule); }
             }
-        }
-        if (personal?.GraphContextLines is { Length: > 0 } graphLines)
-        {
-            foreach (var line in graphLines)
+            foreach (var item in pack.RecalledItems)
             {
-                if (!string.IsNullOrWhiteSpace(line))
-                {
-                    recallLines.Add("- [Graph] " + line.Trim());
-                }
-            }
-        }
-        if (personal?.EpisodicHits is { Length: > 0 } epHits)
-        {
-            foreach (var hit in epHits)
-            {
-                var datePrefix = hit.OccurredAt is { } ts ? $"[{ts:yyyy-MM-dd HH:mm}] " : string.Empty;
-                var idTag = !string.IsNullOrWhiteSpace(hit.MemoryId) ? $" (memoryId={hit.MemoryId})" : string.Empty;
-                var line = $"- {datePrefix}[{hit.Kind}{idTag}] {hit.Title}: {hit.Snippet}".Trim();
-                if (!recallLines.Contains(line, StringComparer.Ordinal))
-                {
-                    recallLines.Add(line);
-                }
+                if (seenItems.Add(item.Id)) { items.Add(item); }
             }
         }
 
-        var sb = new StringBuilder();
-        if (standingRules.Length > 0)
-        {
-            sb.AppendLine("Standing owner rules (always follow):");
-            foreach (var rule in standingRules)
-            {
-                sb.Append("- ").AppendLine(rule);
-            }
-        }
-
-        if (learnedPrefs.Count > 0)
-        {
-            if (sb.Length > 0) { sb.AppendLine(); }
-            sb.AppendLine("Learned owner profile & preferences:");
-            foreach (var pref in learnedPrefs.Take(12))
-            {
-                sb.Append("- ").AppendLine(pref);
-            }
-        }
-
-        if (recallLines.Count > 0)
-        {
-            if (sb.Length > 0) { sb.AppendLine(); }
-            sb.AppendLine("Relevant personal memory (conversations, calls, meetings):");
-            foreach (var line in recallLines.Take(bounded))
-            {
-                sb.AppendLine(line);
-            }
-        }
-
-        return new BrainMemoryTurnPack(
-            StandingRules: standingRules,
-            LearnedPreferences: [.. learnedPrefs.Take(12)],
-            RecalledLines: [.. recallLines.Take(bounded)],
-            FormattedInstructionsBlock: sb.ToString().Trim());
+        return new MemoryRecallPack(
+            [.. rules.OrderByDescending(static r => r.Importance).Take(bounded)],
+            [.. items.OrderByDescending(static i => i.Score).Take(bounded)]);
     }
 
     public async Task RecordSettledTurn(

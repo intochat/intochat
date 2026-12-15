@@ -27,7 +27,8 @@ internal sealed class OrleansInvocationSink(
     Type? callerClass = null,
     IBrainTransport? transport = null,
     IBrainActivityTap? activityTap = null,
-    TimeProvider? time = null) : IInvocationSink
+    TimeProvider? time = null,
+    Caller? explicitCaller = null) : IInvocationSink
 {
     private static readonly AsyncLocal<bool> ObservingHop = new();
 
@@ -35,6 +36,7 @@ internal sealed class OrleansInvocationSink(
     private readonly OrleansNeuronDispatcher _dispatcher = new(grains, types);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly string _behavior = caller?.ToString() ?? string.Empty;
+    private readonly Caller? _explicitCaller = explicitCaller;
 
     internal static bool IsObservingHop => ObservingHop.Value;
 
@@ -149,6 +151,13 @@ internal sealed class OrleansInvocationSink(
 
     private void Hop(NeuronId target)
     {
+        if (_explicitCaller is { } explicitCaller)
+        {
+            var scope = asKernel ? Caller.OfKernel(target.Brain) : explicitCaller;
+            _ = _callers.Enter(scope.Hop(via: caller ?? scope.Via, inside: scope.Inside || caller is not null, component: null, from: caller, fromClass: callerClass));
+            return;
+        }
+
         var current = asKernel ? Caller.OfKernel(target.Brain) : _callers.Current;
         var inside = caller is not null || (current?.Inside ?? false) || (current?.Actor is Actor.Kernel or Actor.Scheduler or Actor.Module);
         var resolvedClass = callerClass ?? (caller is { } id && types is not null && types.TryGet(id.Type, out var c) ? c : null);

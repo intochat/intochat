@@ -32,7 +32,7 @@ internal static class KnotSourceIngestionPipeline
     };
 
     public static async Task<GiSourceIngestionOutcome> IngestDirectoryAsync(
-        BrainResonanceCoordinator coordinator,
+        IBrainMindHost mind,
         BrainId brain,
         string rootPath,
         string? focusTopic,
@@ -46,19 +46,19 @@ internal static class KnotSourceIngestionPipeline
         Func<int, Task>? onProgress = null,
         CancellationToken ct = default)
     {
-        await coordinator.EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
+        await mind.EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
         var resolvedRoot = string.IsNullOrWhiteSpace(rootPath)
             ? Directory.GetCurrentDirectory()
             : Path.GetFullPath(rootPath);
 
         if (!Directory.Exists(resolvedRoot))
         {
-            return new GiSourceIngestionOutcome(null, 0, 0, 0, coordinator.ArenaFor(brain).LastMerkleCommitCid, $"Directory not found: {resolvedRoot}");
+            return new GiSourceIngestionOutcome(null, 0, 0, 0, (await mind.ArenaFor(brain).ConfigureAwait(false)).LastMerkleCommitCid, $"Directory not found: {resolvedRoot}");
         }
 
         var watermarks = LoadWatermarks(sovereignHome, brain);
         var nowMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
-        var arena = coordinator.ArenaFor(brain);
+        var arena = await mind.ArenaFor(brain).ConfigureAwait(false);
         var vectorBatch = new List<VectorCompassEntry>(64);
         var graphNodes = new List<GraphNodeRecord>(64);
         var graphEdges = new List<GraphEdgeRecord>(128);
@@ -175,7 +175,7 @@ internal static class KnotSourceIngestionPipeline
 
         if (retired.Count > 0)
         {
-            _ = await coordinator.InhibitKnotAsync(
+            _ = await mind.InhibitKnotAsync(
                 brain,
                 new KnotInhibition("ctx:ingest_deleted", [.. retired], -1.0f, "deleted_from_disk"),
                 ct).ConfigureAwait(false);
@@ -189,10 +189,10 @@ internal static class KnotSourceIngestionPipeline
                 .ThenBy(static s => s.RelPath, StringComparer.Ordinal)
                 .Select(static s => (s.RelPath, s.Preview))
                 .ToArray();
-            distilledZettels = await DistillAtomicZettelsWithTeacherAsync(coordinator, brain, teacherClient, orderedSamples, focusTopic, logger, ct).ConfigureAwait(false);
+            distilledZettels = await DistillAtomicZettelsWithTeacherAsync(mind, brain, teacherClient, orderedSamples, focusTopic, logger, ct).ConfigureAwait(false);
         }
 
-        var report = await coordinator.RunSleepConsolidationAsync(brain, minClusterEpisodes: 2, ct: ct).ConfigureAwait(false);
+        var report = await mind.RunSleepConsolidationAsync(brain, 2, ct: ct).ConfigureAwait(false);
         SaveWatermarks(sovereignHome, brain, watermarks);
 
         var summary = $"Ingested {indexedFiles} files from '{resolvedRoot}', distilled {distilledZettels} STE-100 Zettel-Knots, promoted {report.PromotedExecutableRules} rules.";
@@ -200,7 +200,7 @@ internal static class KnotSourceIngestionPipeline
     }
 
     private static async Task<int> DistillAtomicZettelsWithTeacherAsync(
-        BrainResonanceCoordinator coordinator,
+        IBrainMindHost mind,
         BrainId brain,
         IChatClient teacher,
         IReadOnlyList<(string RelPath, string Preview)> samples,
@@ -269,7 +269,7 @@ internal static class KnotSourceIngestionPipeline
                     }
                 }
 
-                _ = await coordinator.ObserveKnotAsync(
+                _ = await mind.ObserveKnotAsync(
                     brain,
                     new KnotObservation(
                         PrimaryKnotId: knotId.Trim(),
@@ -476,3 +476,5 @@ internal static class KnotSourceIngestionPipeline
     private static string GetWatermarkPath(SovereignHome home, BrainId brain)
         => Path.Combine(home.RootPath, "brains", string.IsNullOrWhiteSpace(brain.Value) ? "owner" : brain.Value, "gi-ingest-watermarks.json");
 }
+
+

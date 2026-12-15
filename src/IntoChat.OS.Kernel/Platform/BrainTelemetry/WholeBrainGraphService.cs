@@ -200,23 +200,24 @@ public sealed class WholeBrainGraphService(
         {
             await AddTier2MemoryAsync(brain, graph, contractByAlias, ct).ConfigureAwait(false);
             await AddTier2RelateDbAsync(brain, graph, ct).ConfigureAwait(false);
-            AddTier2ResonanceConstellation(brain, graph);
+            await AddTier2ResonanceConstellationAsync(brain, graph).ConfigureAwait(false);
         }
 
         graph.PropagateLobeActivity();
         return graph.BuildSnapshot(nowMs, maxTier: includeTier2Constellations ? 2 : 1);
     }
 
-    private void AddTier2ResonanceConstellation(BrainId brain, BrainTopologyGraph graph)
+    private async Task AddTier2ResonanceConstellationAsync(BrainId brain, BrainTopologyGraph graph)
     {
         if (_services.GetService<IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator>() is not { } coordinator)
         {
             return;
         }
 
-        var scorecard = coordinator.GetReadinessScorecard(brain);
-        var delta = coordinator.GetLatestVizDelta(brain);
-        var arena = coordinator.ArenaFor(brain);
+        var mind = coordinator.HostFor(brain);
+        var scorecard = await mind.GetReadinessScorecard(brain).ConfigureAwait(false);
+        var delta = await mind.GetLatestVizDelta(brain).ConfigureAwait(false);
+        var arena = await mind.ArenaFor(brain).ConfigureAwait(false);
 
         // Expose live GI Readiness Scorecard sentinel node under lobe:memory so WholeBrainScene HUD & click-inspection surface System-1 Offload % and D_B.
         if (scorecard.KnotCount > 0 || scorecard.PromotedRuleCount > 0 || delta is not null)
@@ -423,7 +424,7 @@ public sealed class WholeBrainGraphService(
         }
         else if (elementId.StartsWith("res:", StringComparison.Ordinal))
         {
-            (title, resolvedKind, stateJson, csharpSource) = InspectResonanceElement(brain, elementId, kind);
+            (title, resolvedKind, stateJson, csharpSource) = await InspectResonanceElementAsync(brain, elementId, kind).ConfigureAwait(false);
         }
         else if (elementId.StartsWith("lobe:", StringComparison.Ordinal))
         {
@@ -577,6 +578,17 @@ public sealed class WholeBrainGraphService(
         }
     }
 
+    private static async Task<long> LatestResonanceTickAsync(IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator? coordinator, BrainId brain)
+    {
+        if (coordinator is null)
+        {
+            return -1L;
+        }
+
+        var delta = await coordinator.HostFor(brain).GetLatestVizDelta(brain).ConfigureAwait(false);
+        return delta?.Tick ?? -1L;
+    }
+
     private async Task RunTopologyDeltaLoopAsync(
         string brainId,
         bool includeTier2Constellations,
@@ -588,7 +600,7 @@ public sealed class WholeBrainGraphService(
         var coordinator = _services.GetService<IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator>();
         var targetBrain = new BrainId(brainId);
         var lastVersion = _hub?.GetTopologyVersion(brainId) ?? 0;
-        var lastResonanceTick = coordinator?.GetLatestVizDelta(targetBrain)?.Tick ?? -1L;
+        var lastResonanceTick = await LatestResonanceTickAsync(coordinator, targetBrain).ConfigureAwait(false);
         var lastRefresh = _time.GetUtcNow();
 
         while (!ct.IsCancellationRequested)
@@ -596,7 +608,7 @@ public sealed class WholeBrainGraphService(
             await Task.Delay(TopologyCheckTick, ct).ConfigureAwait(false);
             var now = _time.GetUtcNow();
             var version = _hub?.GetTopologyVersion(brainId) ?? 0;
-            var resTick = coordinator?.GetLatestVizDelta(targetBrain)?.Tick ?? -1L;
+            var resTick = await LatestResonanceTickAsync(coordinator, targetBrain).ConfigureAwait(false);
             if (version == lastVersion && resTick == lastResonanceTick && now - lastRefresh < TopologyRefreshInterval)
             {
                 continue;
@@ -1193,7 +1205,7 @@ public sealed class WholeBrainGraphService(
         return (title, json);
     }
 
-    private (string Title, string ResolvedKind, string StateJson, string CSharpSource) InspectResonanceElement(
+    private async Task<(string Title, string ResolvedKind, string StateJson, string CSharpSource)> InspectResonanceElementAsync(
         BrainId brain,
         string elementId,
         string requestedKind)
@@ -1203,7 +1215,8 @@ public sealed class WholeBrainGraphService(
             return (elementId, string.IsNullOrWhiteSpace(requestedKind) ? "resonance_concept" : requestedKind, "{}", string.Empty);
         }
 
-        var scorecard = coordinator.GetReadinessScorecard(brain);
+        var mind = coordinator.HostFor(brain);
+        var scorecard = await mind.GetReadinessScorecard(brain).ConfigureAwait(false);
         var rawNodeId = elementId["res:".Length..];
         if (string.Equals(rawNodeId, "gi:scorecard", StringComparison.Ordinal))
         {
@@ -1223,7 +1236,7 @@ public sealed class WholeBrainGraphService(
             return ($"GI Readiness ({scorecard.System1OffloadPercent:F1}% S1 Offload)", "resonance_abstraction", scoreJson, string.Empty);
         }
 
-        var arena = coordinator.ArenaFor(brain);
+        var arena = await mind.ArenaFor(brain).ConfigureAwait(false);
         lock (arena)
         {
             _ = arena.TryGetNodeSlot(rawNodeId, out var slot);
