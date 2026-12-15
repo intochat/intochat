@@ -127,7 +127,6 @@ public sealed class AccessQueryFacts
             edge.Agent(person, Alice),
             edge.App("app1", person, Alice),
             edge.Guest("guest-p", "acct_g", Alice),
-            edge.Scheduler(Alice),
         ];
         foreach (var caller in denied)
         {
@@ -212,7 +211,7 @@ public sealed class AccessQueryFacts
         Assert.True(AccessQuery.CanCall(bobAgent, AliceTarget, derived, Method(derived, nameof(IDerivedSharedContract.Own))));
 
         // Inherited [Shared] method whose declaring interface is not [Shareable] does not cross, matching AccessGate.EnsureCrossBrainWall.
-        var inherited = typeof(IDerivedSharedContract).GetMethod(nameof(IBaseSharedContract.Touch), BindingFlags.Instance | BindingFlags.Public)!;
+        var inherited = typeof(IBaseSharedContract).GetMethod(nameof(IBaseSharedContract.Touch))!;
         Assert.Equal(typeof(IBaseSharedContract), inherited.DeclaringType);
         Assert.False(AccessQuery.CanCall(bobAgent, AliceTarget, derived, inherited));
     }

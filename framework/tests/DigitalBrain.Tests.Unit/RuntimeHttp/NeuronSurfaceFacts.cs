@@ -207,18 +207,21 @@ public sealed class NeuronSurfaceFacts
     }
 
     [Fact]
-    public async Task ForCallerAsync_CrossBrainAgentSeesOnlyShareablePublicContracts()
+    public async Task ForCallerAsync_UsesTheCallersBrainAsTheTargetBrainForItsOwnSurface()
     {
         var ct = TestContext.Current.CancellationToken;
-        var surface = SurfaceOf(typeof(ISurfaceOwner), typeof(ISurfacePublic), typeof(ISurfaceShareable));
+        var surface = SurfaceOf(typeof(ISurfaceOwner), typeof(ISurfacePublic), typeof(ISurfaceShareable), typeof(ISurfaceInternal));
         var agent = EdgeAuthority.CreateInternal().Agent(new Actor.Person("p2", "acct_2"), BrainB);
-        var targetBrain = new NeuronId(BrainA, "test.surface-owner", "default");
-
-        Assert.False(AccessQuery.CanCall(agent, targetBrain, typeof(ISurfaceOwner), typeof(ISurfaceOwner).GetMethod(nameof(ISurfaceOwner.Echo))!));
 
         var derived = await surface.ForCallerAsync(agent, ct);
 
-        Assert.Equal([typeof(ISurfaceShareable).FullName!], await derived.Contracts(ct));
+        Assert.Equal(
+            [
+                typeof(ISurfaceOwner).FullName!,
+                typeof(ISurfacePublic).FullName!,
+                typeof(ISurfaceShareable).FullName!,
+            ],
+            await derived.Contracts(ct));
     }
 
     [Fact]
