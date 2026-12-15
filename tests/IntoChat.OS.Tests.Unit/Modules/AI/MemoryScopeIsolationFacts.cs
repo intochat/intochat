@@ -8,6 +8,7 @@ using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.DependencyInjection;
+using MemoryScope = IntoChat.OS.Modules.AI.Memory.MemoryScope;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI;
 
@@ -177,7 +178,7 @@ public sealed class MemoryScopeIsolationFacts
             Operations: [],
             Settings: [],
             Slots: [],
-            Agent: new AppAgent("Review.", MemoryScope: MemoryScope.IsolatedBotScope));
+            Agent: new AppAgent("Review.", MemoryScope: IntoChat.OS.Modules.Apps.MemoryScope.IsolatedBotScope));
         var universal = AgentAppPolicy.Definition(manifest, null, "reviewer", "owner");
         Assert.True(universal.IncludeComponentOperations);
         Assert.NotNull(universal.MemoryScopeKey);

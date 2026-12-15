@@ -7,10 +7,11 @@ namespace IntoChat.OS.Tests.Unit.Modules.Workspace;
 
 public sealed class InstallationLedgerFacts
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static CapabilityRequirements Requirements(string[]? contracts = null) =>
         new([], [], [], [], contracts ?? [], []);
 
-    private static CapabilityArtifact Artifact(IReadOnlyDictionary<string, byte[]> blobs, string publisher, string slug, CapabilityKind kind, string version = "1.0.0", string[]? contracts = null)
+    private static CapabilityArtifact Artifact(Dictionary<string, byte[]> blobs, string publisher, string slug, CapabilityKind kind, string version = "1.0.0", string[]? contracts = null)
     {
         var payload = System.Text.Encoding.UTF8.GetBytes($"{publisher}/{slug}@{version}");
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(payload));
@@ -96,20 +97,20 @@ public sealed class InstallationLedgerFacts
         var ledger = new FakeLedger();
         var service = new InstallationService(ledger, new FakeCatalog(artifact), cas, DigestConsentPolicy.Instance, new NoOpCapabilityCompiler(), new NoCapabilityCheck());
 
-        var needsConsent = await service.InstallAsync("brain-a", new InstallationRequest(artifact.Id, artifact.Kind));
+        var needsConsent = await service.InstallAsync("brain-a", new InstallationRequest(artifact.Id, artifact.Kind), ct: Ct);
         Assert.Equal(InstallationOutcomeKind.NeedsConsent, needsConsent.Kind);
-        Assert.Empty(await service.ListAsync());
+        Assert.Empty(await service.ListAsync(Ct));
 
-        var installed = await service.InstallAsync("brain-a", new InstallationRequest(artifact.Id, artifact.Kind, Consent: artifact.Requirements.Digest()));
+        var installed = await service.InstallAsync("brain-a", new InstallationRequest(artifact.Id, artifact.Kind, Consent: artifact.Requirements.Digest()), ct: Ct);
         Assert.True(installed.Ok);
         Assert.NotNull(installed.Installation);
         Assert.True(installed.Installation!.Enabled);
 
-        var updated = await service.UpdateAsync("brain-a", new InstallationRequest(artifact.Id, artifact.Kind, Consent: artifact.Requirements.Digest()));
+        var updated = await service.UpdateAsync("brain-a", new InstallationRequest(artifact.Id, artifact.Kind, Consent: artifact.Requirements.Digest()), ct: Ct);
         Assert.True(updated.Ok);
 
-        Assert.True(await service.UninstallAsync("brain-a", artifact.Id));
-        Assert.Empty(await service.ListAsync());
+        Assert.True(await service.UninstallAsync("brain-a", artifact.Id, Ct));
+        Assert.Empty(await service.ListAsync(Ct));
     }
 
     [Fact]
@@ -126,7 +127,7 @@ public sealed class InstallationLedgerFacts
             new NoOpCapabilityCompiler(),
             new NoCapabilityCheck());
 
-        var outcome = await service.InstallAsync("brain-a", new InstallationRequest(tampered.Id, tampered.Kind, Consent: tampered.Requirements.Digest()));
+        var outcome = await service.InstallAsync("brain-a", new InstallationRequest(tampered.Id, tampered.Kind, Consent: tampered.Requirements.Digest()), ct: Ct);
         Assert.Equal(InstallationOutcomeKind.Refused, outcome.Kind);
         Assert.Contains("hash", outcome.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -144,10 +145,10 @@ public sealed class InstallationLedgerFacts
             new NoOpCapabilityCompiler(),
             new NoCapabilityCheck());
 
-        var refused = await service.InstallAsync("brain-a", new InstallationRequest(artifact.Id, artifact.Kind, Consent: "wrong"));
+        var refused = await service.InstallAsync("brain-a", new InstallationRequest(artifact.Id, artifact.Kind, Consent: "wrong"), ct: Ct);
         Assert.Equal(InstallationOutcomeKind.NeedsConsent, refused.Kind);
 
-        var accepted = await service.InstallAsync("brain-a", new InstallationRequest(artifact.Id, artifact.Kind, Consent: artifact.Requirements.Digest()));
+        var accepted = await service.InstallAsync("brain-a", new InstallationRequest(artifact.Id, artifact.Kind, Consent: artifact.Requirements.Digest()), ct: Ct);
         Assert.True(accepted.Ok);
     }
 
@@ -160,8 +161,8 @@ public sealed class InstallationLedgerFacts
             [],
             [],
             []);
-        var hash = await store.PutJsonAsync(bundle);
-        var read = await store.GetJsonAsync<ExperienceBundle>(hash);
+        var hash = await store.PutJsonAsync(bundle, MarketplaceContractsJson.Default.ExperienceBundle, Ct);
+        var read = await store.GetJsonAsync(hash, MarketplaceContractsJson.Default.ExperienceBundle, Ct);
         Assert.NotNull(read);
         Assert.Equal("acct-alice/exp", read!.Manifest.ExperienceId);
     }
@@ -200,14 +201,14 @@ public sealed class InstallationLedgerFacts
             Name: artifact.Id.Slug,
             Title: artifact.Title);
 
-        var written = await ledger.Write(record);
+        var written = await ledger.Write(record, Ct);
         Assert.Equal(record.Id, written.Id);
-        var read = await ledger.Read(record.Id);
+        var read = await ledger.Read(record.Id, Ct);
         Assert.NotNull(read);
         Assert.Equal(record.CasHash, read!.CasHash);
-        Assert.Single(await ledger.List());
+        Assert.Single(await ledger.List(Ct));
 
-        Assert.True(await ledger.Remove(record.Id));
-        Assert.Empty(await ledger.List());
+        Assert.True(await ledger.Remove(record.Id, Ct));
+        Assert.Empty(await ledger.List(Ct));
     }
 }

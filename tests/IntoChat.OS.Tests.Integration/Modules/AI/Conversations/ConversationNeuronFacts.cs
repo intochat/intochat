@@ -290,7 +290,6 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
         await conversation.Seat("ino", new AgentDefinition
         {
             Instructions = "use tools",
-            Contracts = [typeof(IAgentContext).FullName!],
         });
         await conversation.Say("read context");
         var view = await WaitUntilIdle(conversation, minRuns: 1, ct);

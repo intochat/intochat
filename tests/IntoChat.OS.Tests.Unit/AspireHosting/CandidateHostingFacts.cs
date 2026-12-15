@@ -12,7 +12,7 @@ namespace IntoChat.OS.Aspire.Hosting.Tests.Unit;
 /// </summary>
 public sealed class CandidateHostingFacts
 {
-    private static IDistributedApplicationBuilder CandidateBuilder(out IntoChatOSBuilder os)
+    private static IDistributedApplicationBuilder CandidateBuilder(out IResourceBuilder<IntoChatOSResource> os)
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
         {
@@ -20,7 +20,7 @@ public sealed class CandidateHostingFacts
             DisableDashboard = true,
         });
         os = builder.AddIntoChatOS("Modules");
-        _ = builder.AddIntoChatKernelCandidate(os.Resource, DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
+        _ = builder.AddIntoChatKernelCandidate(os, DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
         return builder;
     }
 

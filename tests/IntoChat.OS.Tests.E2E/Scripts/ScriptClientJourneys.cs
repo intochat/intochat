@@ -37,6 +37,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.E2E.Scripts;
 

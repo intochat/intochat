@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
+using IntoChat.OS.Boot.Contracts;
 using Microsoft.Extensions.Configuration;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -137,7 +138,7 @@ public sealed class DesktopBootstrapFacts
 
             var manifestPrefix = "--manifest=";
             var manifestArg = Assert.Single(kernelStart.ArgumentList, a => a.StartsWith(manifestPrefix, StringComparison.Ordinal));
-            var manifest = IntoChat.OS.Contracts.KernelBootManifest.Read(manifestArg[manifestPrefix.Length..]);
+            var manifest = IntoChat.OS.Boot.Contracts.KernelBootManifest.Read(manifestArg[manifestPrefix.Length..]);
             Assert.Equal(layout.HomeDirectory, manifest.HomeDirectory);
             Assert.Equal("Open", manifest.AuthPosture);
             Assert.Equal(masterKey, manifest.MasterKey);

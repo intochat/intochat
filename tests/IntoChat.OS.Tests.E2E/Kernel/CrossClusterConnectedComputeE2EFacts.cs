@@ -42,6 +42,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Xunit;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Kernel.Tests.E2E;
 

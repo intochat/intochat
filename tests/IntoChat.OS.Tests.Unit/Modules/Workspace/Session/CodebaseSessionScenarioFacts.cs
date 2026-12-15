@@ -113,7 +113,7 @@ public sealed class CodebaseSessionScenarioFacts : IDisposable
         }
 
         Assert.True(verdict.Passed, $"{scenario.Name} failed at step {verdict.FailedStep}: {verdict.Reason}");
-        var state = await os.Get<ICodebaseSession>(ICodebaseSession.Key(Brain)).State();
+        var state = await os.Get<ICodebaseSession>(ICodebaseSession.Key(Brain)).State(ct);
         Assert.Equal(CodebaseSelectionKind.File, state.Selection.Kind);
         Assert.Equal("src/A.cs", state.Selection.Path);
     }
@@ -124,8 +124,8 @@ public sealed class CodebaseSessionScenarioFacts : IDisposable
         var ct = TestContext.Current.CancellationToken;
         await using var os = NewOs();
         await os.Install<CodebaseSessionScreen>();
-        var work = os.Get<IWork>(IWork.DefaultKey);
-        await work.Begin("agent", "job-1", "Fix the bug", 2, "conversations/main");
+        var work = os.Get<IWork>(new NeuronId(Brain, "ai.work", IWork.DefaultKey));
+        await work.Begin("agent", "job-1", "Fix the bug", 2, "conversations/main", ct);
         var screen = os.Get<IScreen>(new NeuronId(Brain, "app.codebase", "default"));
         var driver = new CodebaseDriver(os, screen, Brain);
         var scenario = CodebaseScenarios.TaskPanelProjection();
@@ -138,7 +138,7 @@ public sealed class CodebaseSessionScenarioFacts : IDisposable
         }
 
         Assert.True(verdict.Passed, $"{scenario.Name} failed at step {verdict.FailedStep}: {verdict.Reason}");
-        var state = await os.Get<ICodebaseSession>(ICodebaseSession.Key(Brain)).State();
+        var state = await os.Get<ICodebaseSession>(ICodebaseSession.Key(Brain)).State(ct);
         Assert.Contains(state.Tasks, t => t.Title == "Fix the bug");
     }
 

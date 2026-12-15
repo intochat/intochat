@@ -18,7 +18,7 @@ internal static class AgentSurfaceProbe
     internal static BrainType[] HostedTypes => new CompiledTypes(new ModuleInventory(OperatingSystemModules.Modules), []).Entries;
 
     internal static Caller OwnerAgent(BrainId brain)
-        => EdgeAuthority.CreateInternal().Agent(new Actor.Person("owner", "owner"), brain);
+        => TestEdge.Authority.Agent(new Actor.Person("owner", "owner"), brain);
 
     internal static NeuronSurface Surface() => new(observer: new StaticObserver(HostedTypes));
 
@@ -26,11 +26,14 @@ internal static class AgentSurfaceProbe
     {
         var derived = await Surface().ForCallerAsync(OwnerAgent(brain ?? new BrainId("owner")), ct).ConfigureAwait(false);
         var names = await derived.Contracts(ct).ConfigureAwait(false);
-        return [.. names.Select(name => LoadedContracts.Find(name)).Distinct()];
+        return [.. names.Select(LoadedContracts.Find).Distinct()];
     }
 
-    internal static ToolSchema[] OwnerAgentToolSchemas()
-        => [.. OwnerAgentContractsAsync().GetAwaiter().GetResult().SelectMany(ToolSchemas.Of)];
+    internal static async Task<ToolSchema[]> OwnerAgentToolSchemasAsync(CancellationToken ct = default)
+    {
+        var contracts = await OwnerAgentContractsAsync(ct: ct).ConfigureAwait(false);
+        return [.. contracts.SelectMany(ToolSchemas.Of)];
+    }
 
     private sealed class StaticObserver(BrainType[] types) : IBrainObserver
     {

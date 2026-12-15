@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Unit.Sandbox;
 

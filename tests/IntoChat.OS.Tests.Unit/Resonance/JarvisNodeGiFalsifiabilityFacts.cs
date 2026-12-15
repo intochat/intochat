@@ -390,7 +390,6 @@ public sealed class JarvisNodeGiFalsifiabilityFacts
             {
                 DisplayName = "Ino",
                 Model = new ModelSelection("gpt-5.4"),
-                Contracts = [typeof(ITasks).FullName!, typeof(IConversation).FullName!],
                 Instructions = "Jarvis System-2 Teacher.",
             });
 

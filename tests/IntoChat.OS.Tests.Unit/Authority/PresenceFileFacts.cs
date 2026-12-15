@@ -4,6 +4,7 @@ using System.Text;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Unit.Authority;
 

@@ -86,7 +86,7 @@ public sealed class RelateGraphReadFacts
         Assert.Null(typeof(IntoChat.OS.Modules.AI.Agents.AgentDefinition).GetProperty("Contracts"));
 
         // The caller-derived live surface for an owner-trusted agent includes the RelateDB read contract.
-        var agentContracts = (await AgentSurfaceProbe.OwnerAgentContractsAsync()).Select(static type => type.FullName!).ToArray();
+        var agentContracts = (await AgentSurfaceProbe.OwnerAgentContractsAsync(ct: Ct)).Select(static type => type.FullName!).ToArray();
         Assert.Contains(typeof(IRelateGraphRead).FullName!, agentContracts);
 
         // PersonaTemplate documents unified autobiographical archive, executable expertise field, and RelateDB layers.

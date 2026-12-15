@@ -5,6 +5,7 @@ using System.Text;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Support;
 

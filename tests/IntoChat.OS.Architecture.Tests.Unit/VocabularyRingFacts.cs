@@ -16,7 +16,7 @@ public sealed class VocabularyRingFacts
 
     // The neuron-abstraction ring below IntoChat.OS: the DigitalBrain core packages (CORE-02). Script-visible
     // contracts may depend on IntoChat.OS and these only.
-    private static readonly string[] CoreAbstractions = ["DigitalBrain", "DigitalBrain.UI", "IntoChat.OS.Bootstrap"];
+    private static readonly string[] CoreAbstractions = ["DigitalBrain", "DigitalBrain.UI", "IntoChat.OS.Boot.Contracts"];
 
     // IBrainObserver is the ratified script-visible kernel slice (kernel design Q8). ILogic<> is what a rule
     // implements (spec 2026-10-10 section 6): like Synapse, a shape scripts build on, not one a contract carries.

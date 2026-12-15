@@ -15,6 +15,7 @@ using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Tests.Support;
 using ProtoCallRequest = IntoChat.OS.Kernel.Platform.Proto.CallRequest;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Kernel.Tests.E2E.Sovereign;
 

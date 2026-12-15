@@ -70,7 +70,7 @@ public sealed class AgentToolsFacts(InoSiloFixture fixture)
         });
 
         var conversation = SiloNeurons.Get<IConversation>(fixture.Services, $"{brain}/{IConversation.KeyOf(ConversationId.New())}");
-        await conversation.Seat("ino", new AgentDefinition { Contracts = ["IntoChat.OS.Modules.Apps.IInoFiles"] });
+        await conversation.Seat("ino", new AgentDefinition());
 
         await conversation.Say("save a note");
         await AsyncWait.ForValueAsync(

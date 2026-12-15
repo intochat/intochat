@@ -104,7 +104,6 @@ public sealed class JarvisEngineeringDojoAndMultiStepFacts
             {
                 DisplayName = "Ino",
                 Model = new ModelSelection("deepseek/deepseek-v4.1-flash"),
-                Contracts = [typeof(IInoWorkbench).FullName!, typeof(IConversation).FullName!],
                 Instructions = "Jarvis CI Teacher.",
             });
 

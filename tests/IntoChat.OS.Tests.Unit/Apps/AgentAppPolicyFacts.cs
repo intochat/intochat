@@ -3,6 +3,7 @@ using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using MemoryScope = IntoChat.OS.Modules.AI.Memory.MemoryScope;
 
 namespace IntoChat.OS.Tests.Unit.Apps;
 
@@ -196,7 +197,7 @@ public sealed class AgentAppPolicyFacts
                 Instructions: "Analyze SQL.",
                 Handle: "@sql-analyst",
                 ToolSources: ["b1/connection/mcp/sql"],
-                MemoryScope: MemoryScope.IsolatedBotScope)).Validated();
+                MemoryScope: IntoChat.OS.Modules.Apps.MemoryScope.IsolatedBotScope)).Validated();
 
         var def = AgentAppPolicy.Definition(manifest, null, "sql-analyst", brainId: "b1");
 
@@ -273,6 +274,6 @@ public sealed class AgentAppPolicyFacts
         Assert.Equal("@data-analyst", result.Handle);
         Assert.NotNull(result.Manifest?.Agent);
         Assert.Equal(["b1/connection/mcp/sql"], result.Manifest!.Agent!.ToolSources ?? []);
-        Assert.Equal(MemoryScope.IsolatedBotScope, result.Manifest.Agent.MemoryScope);
+        Assert.Equal(IntoChat.OS.Modules.Apps.MemoryScope.IsolatedBotScope, result.Manifest.Agent.MemoryScope);
     }
 }

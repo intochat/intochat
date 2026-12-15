@@ -192,7 +192,6 @@ public sealed class AgentTurnEngineFacts
         {
             DisplayName = "Ino",
             Instructions = "Confined test agent.",
-            Contracts = ["IntoChat.OS.Modules.Apps.IFiles", typeof(IConversation).FullName!],
             Contexts = ["context/user.profile"],
             IncludeComponentOperations = true,
             MemoryScopeKey = "memory/bots/private",

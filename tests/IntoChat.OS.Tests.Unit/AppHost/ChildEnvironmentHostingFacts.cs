@@ -9,6 +9,7 @@ using IntoChat.Aspire;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.AppHost.Tests.Unit;
 

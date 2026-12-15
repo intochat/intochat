@@ -23,6 +23,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MeaiDelegatingChatClient = Microsoft.Extensions.AI.DelegatingChatClient;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration.Voice;
 

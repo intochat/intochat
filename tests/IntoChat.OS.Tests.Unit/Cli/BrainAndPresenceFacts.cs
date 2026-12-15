@@ -10,6 +10,7 @@ using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Linear;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using Microsoft.Extensions.Configuration;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Unit.Cli;
 

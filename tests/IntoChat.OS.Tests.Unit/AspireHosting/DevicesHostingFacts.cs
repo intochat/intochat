@@ -10,6 +10,7 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Aspire.Hosting;
 using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Aspire.Hosting.Tests.Unit;
 

@@ -59,7 +59,7 @@ public sealed class PersistedCollectionFacts
         Assert.Equal("You are the analyst.", restored.Instructions);
         Assert.Equal("gpt-5.4", restored.Model?.Model);
         Assert.Equal(["context/user.profile"], restored.Contexts);
-        Assert.Equal(["owner/connection/mcp/sql"], restored.ToolSources);
+        Assert.Equal(["owner/connection/mcp/sql"], restored.ToolSources!);
         Assert.Equal("memory/bots/analyst", restored.MemoryScopeKey);
         Assert.Equal("@analyst", restored.Handle);
         Assert.True(restored.IncludeComponentOperations);

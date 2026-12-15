@@ -492,7 +492,7 @@ public sealed class SandboxEndToEndIntegrationFacts
 
                 kernelClient = new HttpClient { BaseAddress = new Uri(kernelUrl, UriKind.Absolute) };
                 var presence = kernelApp.Services.GetRequiredService<IPresenceProof>();
-                kernelClient.DefaultRequestHeaders.Add(IntoChat.OS.Modules.Identity.Contracts.Accounts.PresenceProof.HeaderName, presence.Token);
+                kernelClient.DefaultRequestHeaders.Add(IntoChat.OS.Boot.Contracts.PresenceProof.HeaderName, presence.Token);
                 var scope = DigitalBrain.Brains.BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
 
                 await AsyncWait.EventuallyAsync(

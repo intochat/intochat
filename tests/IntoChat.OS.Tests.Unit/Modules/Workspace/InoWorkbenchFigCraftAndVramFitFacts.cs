@@ -210,7 +210,7 @@ public sealed class InoWorkbenchFigCraftAndVramFitFacts
         var inoDef = ChatAssistantDefinition.For(settings: null);
         Assert.NotNull(inoDef);
         Assert.Null(typeof(IntoChat.OS.Modules.AI.Agents.AgentDefinition).GetProperty("Contracts"));
-        var agentContracts = (await AgentSurfaceProbe.OwnerAgentContractsAsync()).Select(static type => type.FullName!).ToArray();
+        var agentContracts = (await AgentSurfaceProbe.OwnerAgentContractsAsync(ct: Ct)).Select(static type => type.FullName!).ToArray();
         Assert.Contains(typeof(IInoWorkbench).FullName!, agentContracts);
         Assert.Contains(typeof(IResonanceField).FullName!, agentContracts);
     }

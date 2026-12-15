@@ -78,10 +78,10 @@ public sealed class MemoryRecallLadderFacts
     public void RankingFavoursOwnerAuthorityAndRecentItemsWithAFloor()
     {
         var now = DateTimeOffset.Parse("2026-11-28T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
-        Assert.Equal(1.0, MemoryNeuron.Ranked(1.0, owner: false, now, now), 6);
-        Assert.Equal(1.2, MemoryNeuron.Ranked(1.0, owner: true, now, now), 6);
-        Assert.Equal(0.675, MemoryNeuron.Ranked(1.0, owner: false, now - MemoryNeuron.RecencyHalfLife, now), 6);
-        Assert.InRange(MemoryNeuron.Ranked(1.0, owner: false, now.AddYears(-5), now), 0.35, 0.351);
+        Assert.Equal(1.0, MemoryRecall.Ranked(1.0, owner: false, now, now), 6);
+        Assert.Equal(1.2, MemoryRecall.Ranked(1.0, owner: true, now, now), 6);
+        Assert.Equal(0.675, MemoryRecall.Ranked(1.0, owner: false, now - MemoryRecall.RecencyHalfLife, now), 6);
+        Assert.InRange(MemoryRecall.Ranked(1.0, owner: false, now.AddYears(-5), now), 0.35, 0.351);
     }
 
     [Fact]
@@ -127,8 +127,8 @@ public sealed class MemoryRecallLadderFacts
     {
         await using var os = Os();
         var room = new NeuronId(Brain, IConversation.Type, "conversations/squad-ladder");
-        var manifest = new AppManifest("Alpha", "Alpha bot", [], [], [], Agent: new AppAgent("ALPHA_BOT", Handle: "@alpha", MemoryScope: MemoryScope.IsolatedBotScope));
-        var alpha = AgentAppPolicy.Definition(manifest, null, "alpha", Brain.Value) with { Contracts = [], ToolSources = null };
+        var manifest = new AppManifest("Alpha", "Alpha bot", [], [], [], Agent: new AppAgent("ALPHA_BOT", Handle: "@alpha", MemoryScope: IntoChat.OS.Modules.Apps.MemoryScope.IsolatedBotScope));
+        var alpha = AgentAppPolicy.Definition(manifest, null, "alpha", Brain.Value) with { ToolSources = null };
 
         string runId;
         using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))

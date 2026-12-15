@@ -47,7 +47,7 @@ public sealed class AgentDefinitionRulesFacts
         Assert.True(AgentDefinitionRules.AreEqual(original, normalized));
 
         toolSources[0] = "mutated";
-        Assert.Equal(["tool.a"], normalized.ToolSources);
+        Assert.Equal(["tool.a"], normalized.ToolSources!);
         Assert.False(AgentDefinitionRules.AreEqual(original, normalized));
     }
 }

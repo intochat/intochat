@@ -19,7 +19,6 @@ namespace IntoChat.OS.Tests.Unit.Modules.AI;
 public sealed class SelfHostingExpertiseAndScreenAccessFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static readonly IContractAssemblySource ContractAssemblies = new ModuleInventory(OperatingSystemModules.Modules);
 
     [Fact]
     public async Task FreshBrainWakesConstitutionalSelfModelKnotsAndUiToolsOnTurnZero()
