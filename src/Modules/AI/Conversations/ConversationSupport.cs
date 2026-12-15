@@ -3,7 +3,6 @@ using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Components;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
@@ -21,7 +20,7 @@ using ContractState = IntoChat.OS.Modules.Flutter.Conversations.ConversationStat
 
 namespace IntoChat.OS.Modules.AI.Conversations;
 
-internal sealed class ConversationSupport(
+internal sealed partial class ConversationSupport(
     IServiceProvider? services,
     INeuronContext context,
     DigitalBrain.IBrain brain,
@@ -133,7 +132,7 @@ internal sealed class ConversationSupport(
             {
                 if (await context.Offers.RoleOf(id, m.Account, ct) is null) { await context.Offers.Offer(id, m.Account, m.Role, ct); }
             }
-            catch (UnauthorizedAccessException error) { logger.LogSwallowed(error, "conversation member offer refused"); }
+            catch (UnauthorizedAccessException error) { Warn_conversation_member_offer_refused(logger, error); }
         }
     }
 
@@ -157,7 +156,7 @@ internal sealed class ConversationSupport(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogSwallowed(ex, "reading host profile display name for DM invite");
+                Warn_reading_host_profile_display_name_fo(logger, ex);
             }
         }
 
@@ -213,7 +212,7 @@ internal sealed class ConversationSupport(
                 using var own = OwnModuleIfForeign();
                 await DirectoryOf(id.Brain).Changed(id, state.Revision, preview);
             }
-            catch (UnauthorizedAccessException refused) { logger.LogSwallowed(refused, "the host's thread directory refused the notice of a change"); }
+            catch (UnauthorizedAccessException refused) { Warn_the_host_s_thread_directory_refused_(logger, refused); }
         }
         if (state.Members.Length == 0) { return; }
         using (EnterHostRelayScope(await ResolveHostRelayCallerAsync()))
@@ -221,7 +220,7 @@ internal sealed class ConversationSupport(
             foreach (var member in state.Members)
             {
                 try { await DirectoryOf(member.Brain).Changed(id, state.Revision, preview); }
-                catch (UnauthorizedAccessException refused) { logger.LogSwallowed(refused, "a participant's thread directory refused the notice of a change"); }
+                catch (UnauthorizedAccessException refused) { Warn_a_participant_s_thread_directory_ref(logger, refused); }
             }
         }
     }
@@ -237,7 +236,7 @@ internal sealed class ConversationSupport(
             }
             catch (Exception refused) when (refused is not OperationCanceledException)
             {
-                logger.LogSwallowed(refused, "the host's thread directory refused the call activity notice");
+                Warn_the_host_s_thread_directory_refused__1(logger, refused);
             }
         }
 
@@ -253,7 +252,7 @@ internal sealed class ConversationSupport(
                 }
                 catch (Exception refused) when (refused is not OperationCanceledException)
                 {
-                    logger.LogSwallowed(refused, "a participant's thread directory refused the call activity notice");
+                    Warn_a_participant_s_thread_directory_ref_1(logger, refused);
                 }
             }
         }
@@ -628,7 +627,7 @@ internal sealed class ConversationSupport(
         return isOwner ? view : view with { Active = null, Runs = [], Blocked = false, Contexts = [] };
     }
 
-    public sealed class ReplyBuffer(string agentHandle, EntryId entryId)
+    public sealed partial class ReplyBuffer(string agentHandle, EntryId entryId)
     {
         public string AgentHandle { get; } = agentHandle;
         public EntryId EntryId { get; } = entryId;
@@ -701,10 +700,23 @@ internal sealed class ConversationSupport(
         }
     }
 
-    private sealed class NoOpRedactor : ISecretRedactor
+    private sealed partial class NoOpRedactor : ISecretRedactor
     {
         public static NoOpRedactor Instance { get; } = new();
         public ValueTask<string?> Redact(string? text, CancellationToken cancellationToken) => ValueTask.FromResult(text);
         public ValueTask<int> TailLength(CancellationToken cancellationToken) => ValueTask.FromResult(0);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "conversation member offer refused")]
+    private static partial void Warn_conversation_member_offer_refused(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading host profile display name for DM invite")]
+    private static partial void Warn_reading_host_profile_display_name_fo(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "the host's thread directory refused the notice of a change")]
+    private static partial void Warn_the_host_s_thread_directory_refused_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "a participant's thread directory refused the notice of a change")]
+    private static partial void Warn_a_participant_s_thread_directory_ref(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "the host's thread directory refused the call activity notice")]
+    private static partial void Warn_the_host_s_thread_directory_refused__1(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "a participant's thread directory refused the call activity notice")]
+    private static partial void Warn_a_participant_s_thread_directory_ref_1(ILogger logger, Exception exception);
 }

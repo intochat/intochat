@@ -1,7 +1,6 @@
 using System.Threading.Channels;
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -14,9 +13,9 @@ namespace IntoChat.OS.Modules.Devices;
 internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogger<DeviceInstaller>? logger = null) : IHostedService, IDisposable
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DeviceInstaller>.Instance;
-    private sealed record Target(NeuronId DeviceId, IDeviceInstallReports Reports);
+    private sealed partial record Target(NeuronId DeviceId, IDeviceInstallReports Reports);
 
-    private sealed class OrderedProgress(Func<InstallProgress, Task> handler) : IProgress<InstallProgress>
+    private sealed partial class OrderedProgress(Func<InstallProgress, Task> handler) : IProgress<InstallProgress>
     {
         private readonly Lock _sync = new();
         private Task _tail = Task.CompletedTask;
@@ -44,7 +43,7 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
         }
     }
 
-    private sealed class Job(ModelId model, ILocalRuntime runtime, Target initialTarget, CancellationToken shutdownToken)
+    private sealed partial class Job(ModelId model, ILocalRuntime runtime, Target initialTarget, CancellationToken shutdownToken)
     {
         public ModelId Model { get; } = model;
         public ILocalRuntime Runtime { get; } = runtime;
@@ -270,7 +269,7 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, "device installer worker loop terminated unexpectedly");
+            Warn_device_installer_worker_loop_termina(_logger, error);
         }
     }
 
@@ -415,4 +414,7 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure reporting install progress for '{ModelId}' to '{DeviceId}'")]
     private static partial void LogProgressReportFailed(ILogger logger, Exception exception, string modelId, NeuronId deviceId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "device installer worker loop terminated unexpectedly")]
+    private static partial void Warn_device_installer_worker_loop_termina(ILogger logger, Exception exception);
 }

@@ -1,14 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http.Headers;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Muncly.Screens;
 
 // Whether a site lets another origin frame it: X-Frame-Options DENY or SAMEORIGIN refuses, and so does a CSP frame-ancestors
 // list that names neither "*" nor any scheme-wide source. IntoChat's origin is not the site's, so 'self' alone refuses too.
-internal static class EmbedPolicy
+internal static partial class EmbedPolicy
 {
     public const string HttpClientName = "muncly-embed";
 
@@ -87,7 +86,7 @@ internal static class EmbedPolicy
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            log.LogSwallowed(error, $"Checking whether {url} allows framing; trying the frame.");
+            Warn_Checking_whether_allows_framing_tryi(log, error, url);
             return false;
         }
     }
@@ -113,4 +112,7 @@ internal static class EmbedPolicy
 
         return false;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Checking whether {url} allows framing; trying the frame.")]
+    private static partial void Warn_Checking_whether_allows_framing_tryi(ILogger logger, Exception exception, string url);
 }

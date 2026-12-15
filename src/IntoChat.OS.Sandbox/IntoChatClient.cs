@@ -10,7 +10,6 @@ using System.Threading.Channels;
 using DigitalBrain;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
-using DigitalBrain.Log;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.Logging;
 
@@ -21,7 +20,7 @@ namespace IntoChat.OS.Sandbox;
 /// and a single <see cref="IInvocationSink"/> mediating sandbox capability calls and signal streams
 /// through the kernel edge gateway.
 /// </summary>
-public sealed class IntoChatClient : IBrain
+public sealed partial class IntoChatClient : IBrain
 {
     internal const string DefaultSlotKey = "slot.default";
     internal static readonly JsonSerializerOptions JsonOptions = JsonSerializerOptions.Web;
@@ -506,13 +505,13 @@ public sealed class IntoChatClient : IBrain
             var effectiveLogger = logger is not null && logger.IsEnabled(LogLevel.Warning)
                 ? logger
                 : SandboxConsoleLog.For<IntoChatClient>();
-            effectiveLogger.LogSwallowed(error, "Parsing sandbox invoke error payload.");
+            Warn_Parsing_sandbox_invoke_error_payload(effectiveLogger, error);
         }
 
         return body;
     }
 
-    internal sealed class SandboxInvocationSink(IntoChatClient client) : IInvocationSink
+    internal sealed partial class SandboxInvocationSink(IntoChatClient client) : IInvocationSink
     {
         public async Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
         {
@@ -645,7 +644,7 @@ public sealed class IntoChatClient : IBrain
         }
     }
 
-    private sealed record QueuedSignalEvent(
+    private sealed partial record QueuedSignalEvent(
         string Alias,
         string PayloadJson,
         long Sequence,
@@ -653,7 +652,7 @@ public sealed class IntoChatClient : IBrain
         DateTimeOffset Timestamp,
         TaskCompletionSource Completion);
 
-    private sealed class SignalSubscription(
+    private sealed partial class SignalSubscription(
         Dictionary<string, Type> aliases,
         string? from,
         ChannelWriter<QueuedSignalEvent> writer)
@@ -663,4 +662,7 @@ public sealed class IntoChatClient : IBrain
         public bool Matches(string alias, NeuronId publisher)
             => aliases.ContainsKey(alias) && BrainSourceFilter.Matches(publisher, from);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Parsing sandbox invoke error payload.")]
+    private static partial void Warn_Parsing_sandbox_invoke_error_payload(ILogger logger, Exception exception);
 }

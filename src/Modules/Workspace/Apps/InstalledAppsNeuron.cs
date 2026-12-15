@@ -1,6 +1,5 @@
 using DigitalBrain.Components;
 using DigitalBrain.Kernel;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.UI;
@@ -17,7 +16,7 @@ namespace IntoChat.OS.Modules.Apps;
 /// <see cref="AppVisibilityPolicy"/> hides from this caller.
 /// </summary>
 [Neuron("apps.installed")]
-internal sealed class InstalledAppsNeuron(
+internal sealed partial class InstalledAppsNeuron(
     ILogger<InstalledAppsNeuron> logger,
     FeatureCatalog? catalog = null,
     INeuronProxies? proxies = null,
@@ -147,7 +146,7 @@ internal sealed class InstalledAppsNeuron(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                logger.LogSwallowed(error, "Runtime IApp enumeration is optional when running standalone.");
+                Warn_Runtime_IApp_enumeration_is_optional(logger, error);
             }
         }
 
@@ -170,4 +169,7 @@ internal sealed class InstalledAppsNeuron(
         if (parts.Length == 0) { return id; }
         return string.Join(' ', parts.Select(static p => char.ToUpperInvariant(p[0]) + p[1..]));
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Runtime IApp enumeration is optional when running standalone.")]
+    private static partial void Warn_Runtime_IApp_enumeration_is_optional(ILogger logger, Exception exception);
 }

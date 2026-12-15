@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
 using DigitalBrain.State;
@@ -15,7 +14,7 @@ namespace IntoChat.OS.Modules.Flutter.Conversations;
 
 [GenerateSerializer, Alias("ui.chat-index-state")]
 [ExportableState]
-internal sealed record ThreadDirectoryState
+internal sealed partial record ThreadDirectoryState
 {
     [Id(0)] public long Revision { get; init; }
     [Id(1)] public ThreadEntry[] Entries { get; init; } = [];
@@ -26,7 +25,7 @@ internal sealed record ThreadDirectoryState
 // Unified directory of all threads a person owns or sits in (DirectAssistant, Squad, DirectPerson, SharedRoom),
 // replacing SessionListNeuron + RoomsNeuron + InoConversationsNeuron.
 [Neuron(Threads.Type)]
-internal sealed class ThreadDirectoryNeuron(
+internal sealed partial class ThreadDirectoryNeuron(
     ILogger<ThreadDirectoryNeuron> logger,
     IServiceProvider? services = null)
     : UiNeuron<ThreadDirectoryState>, IThreadDirectory
@@ -651,7 +650,7 @@ internal sealed class ThreadDirectoryNeuron(
         }
         catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
         {
-            _logger.LogSwallowed(publishError, $"publishing {operation} fault");
+            Warn_publishing_fault(_logger, publishError, operation);
         }
     }
 
@@ -705,4 +704,7 @@ internal sealed class ThreadDirectoryNeuron(
             throw FriendRelay.Refused();
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {operation} fault")]
+    private static partial void Warn_publishing_fault(ILogger logger, Exception exception, string operation);
 }

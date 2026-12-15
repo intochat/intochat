@@ -3,7 +3,6 @@ using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Units;
@@ -24,7 +23,7 @@ namespace IntoChat.OS.Modules.Apps;
 // The one way an app crosses brains: a listed bundle goes into the caller's brain through the
 // feature loader. A person's bundle is read through ExportPublished, which is public; a feature
 // comes from the shipped catalog. An app that reads data installs only for the brain's owner.
-public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketplace, FeatureCatalog catalog, FeatureLoader loader,
+public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView marketplace, FeatureCatalog catalog, FeatureLoader loader,
     ICapabilitySatisfaction capabilities, ICapabilityBroker? directory = null, ILogger<AppInstaller>? logger = null)
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AppInstaller>.Instance;
@@ -454,7 +453,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
                 }
                 catch (Exception skillError) when (skillError is not OperationCanceledException)
                 {
-                    _logger.LogSwallowed(skillError, "Skill registry neuron is optional in minimal test hosts.");
+                    Warn_Skill_registry_neuron_is_optional_in(_logger, skillError);
                 }
             }
 
@@ -512,7 +511,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
                 }
                 catch (Exception cleanupError) when (cleanupError is not OperationCanceledException)
                 {
-                    _logger.LogSwallowed(cleanupError, "Failed to unmount script during Experience install rollback.");
+                    Warn_Failed_to_unmount_script_during_Expe(_logger, cleanupError);
                 }
             }
 
@@ -585,7 +584,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "Memory neuron is optional in minimal test hosts.");
+            Warn_Memory_neuron_is_optional_in_minimal(_logger, error);
         }
 
         foreach (var screenKey in record?.ActivatedScreens ?? [])
@@ -709,7 +708,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "Resonance field neuron is optional in minimal test hosts during Experience install.");
+            Warn_Resonance_field_neuron_is_optional_i(_logger, error);
         }
     }
 
@@ -751,7 +750,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "Resonance field neuron is optional in minimal test hosts during Experience uninstall.");
+            Warn_Resonance_field_neuron_is_optional_i_1(_logger, error);
         }
     }
 
@@ -832,4 +831,15 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         var origin = new AppOrigin(bundle.Manifest.Publisher, new AppSource.Brain(bundle.Manifest.Publisher, scope), screenKey, bundle.Manifest.Version);
         await AppIn(scope, screenKey).Import(screenBundle, origin).WaitAsync(ct).ConfigureAwait(true);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Skill registry neuron is optional in minimal test hosts.")]
+    private static partial void Warn_Skill_registry_neuron_is_optional_in(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to unmount script during Experience install rollback.")]
+    private static partial void Warn_Failed_to_unmount_script_during_Expe(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Memory neuron is optional in minimal test hosts.")]
+    private static partial void Warn_Memory_neuron_is_optional_in_minimal(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Resonance field neuron is optional in minimal test hosts during Experience install.")]
+    private static partial void Warn_Resonance_field_neuron_is_optional_i(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Resonance field neuron is optional in minimal test hosts during Experience uninstall.")]
+    private static partial void Warn_Resonance_field_neuron_is_optional_i_1(ILogger logger, Exception exception);
 }

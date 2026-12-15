@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Modules.LocalDisk;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +12,7 @@ namespace IntoChat.OS.Modules.Apps;
 
 // Seeds each brain's default local folder when the brain activates. The Files screen itself is a compiled screen (app.files) the
 // catalog installs and the shell reads like any other; this host keeps only the folder its first open should find.
-internal sealed class FilesHost(IServiceProvider services, DigitalBrain.Kernel.IClusterListeners listeners, ILogger<FilesHost> logger) : IStartupTask
+internal sealed partial class FilesHost(IServiceProvider services, DigitalBrain.Kernel.IClusterListeners listeners, ILogger<FilesHost> logger) : IStartupTask
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
 
@@ -54,20 +53,25 @@ internal sealed class FilesHost(IServiceProvider services, DigitalBrain.Kernel.I
                 try { await disk.AllowRoot(workspaceRoot); }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    log.LogSwallowed(error, "Failed to allow default workspace root on local disk.");
+                    Warn_Failed_to_allow_default_workspace_ro(log, error);
                 }
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            log.LogSwallowed(error, "Failed to resolve local-disk neuron for default local roots.");
+            Warn_Failed_to_resolve_local_disk_neuron_(log, error);
         }
     }
 }
 
-internal sealed class FilesLifecycle(IServiceProvider services) : ILifecycleParticipant<ISiloLifecycle>
+internal sealed partial class FilesLifecycle(IServiceProvider services) : ILifecycleParticipant<ISiloLifecycle>
 {
     public void Participate(ISiloLifecycle lifecycle) =>
         lifecycle.Subscribe(nameof(FilesHost), ServiceLifecycleStage.Active,
             ct => ActivatorUtilities.CreateInstance<FilesHost>(services).Execute(ct), _ => Task.CompletedTask);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to allow default workspace root on local disk.")]
+    private static partial void Warn_Failed_to_allow_default_workspace_ro(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to resolve local-disk neuron for default local roots.")]
+    private static partial void Warn_Failed_to_resolve_local_disk_neuron_(ILogger logger, Exception exception);
 }

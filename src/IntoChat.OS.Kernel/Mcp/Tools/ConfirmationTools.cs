@@ -3,7 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

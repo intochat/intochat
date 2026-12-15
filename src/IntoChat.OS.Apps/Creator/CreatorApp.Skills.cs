@@ -1,7 +1,6 @@
 using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -154,7 +153,7 @@ public sealed partial class CreatorApp
         if (Approvals is { } approvals)
         {
             try { nextApprovals = [.. await approvals.Pending()]; }
-            catch (Exception error) when (error is not OperationCanceledException) { LogSwallowed(error, "Approvals are optional."); }
+ Warn_Approvals_are_optional(_logger, error);
         }
 
         var nextSynapses = State.ProjectedSynapses;
@@ -187,7 +186,7 @@ public sealed partial class CreatorApp
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                LogSwallowed(error, "Behavior host list is optional.");
+                Warn_Behavior_host_list_is_optional(_logger, error);
             }
         }
 
@@ -195,7 +194,7 @@ public sealed partial class CreatorApp
         if (DebuggerReads is { } reads)
         {
             try { nextTopology = await reads.Topology(); }
-            catch (Exception error) when (error is not OperationCanceledException) { LogSwallowed(error, "Topology read is optional."); }
+ Warn_Topology_read_is_optional(_logger, error);
         }
 
         var projected = State with
@@ -338,8 +337,15 @@ public sealed partial class CreatorApp
         catch (InvalidOperationException) { return null; }
     }
 
-    private void LogSwallowed(Exception error, string message)
-        => _logger.LogSwallowed(error, message);
-
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "message")]
+    private static partial void Warn_message(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Approvals are optional.")]
+    private static partial void Warn_Approvals_are_optional(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Behavior host list is optional.")]
+    private static partial void Warn_Behavior_host_list_is_optional(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Topology read is optional.")]
+    private static partial void Warn_Topology_read_is_optional(ILogger logger, Exception exception);
 }

@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 using IntoChat.OS.Modules.AI.Models;
@@ -20,7 +19,7 @@ namespace IntoChat.OS.Modules.AI.Calls.Application;
 /// - Offline / standalone fallback (when LiveKit is not configured): 1:1 audio calls with the assistant fall back to
 ///   <c>/ai/talk</c> WebSocket voice mode.
 /// </summary>
-internal sealed class StartCallHandler(
+internal sealed partial class StartCallHandler(
     IVoiceClients voiceClients,
     TalkTicketStore tickets,
     IConfiguration configuration,
@@ -137,7 +136,7 @@ internal sealed class StartCallHandler(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, "checking voice provider credential readiness");
+            Warn_checking_voice_provider_credential_r(_logger, ex);
             return false;
         }
     }
@@ -230,4 +229,7 @@ internal sealed class StartCallHandler(
         var (wsTicket, _) = tickets.Issue(caller, parsedConv);
         return CallLaunchPlan.ForWebSocketTalk($"/ai/talk?conversation={Uri.EscapeDataString(conversationId)}&ticket={Uri.EscapeDataString(wsTicket)}");
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "checking voice provider credential readiness")]
+    private static partial void Warn_checking_voice_provider_credential_r(ILogger logger, Exception exception);
 }

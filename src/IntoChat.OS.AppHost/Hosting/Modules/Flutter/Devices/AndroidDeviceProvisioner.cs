@@ -1,10 +1,9 @@
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 
-internal sealed class AndroidDeviceProvisioner(ILogger<AndroidDeviceProvisioner> logger)
+internal sealed partial class AndroidDeviceProvisioner(ILogger<AndroidDeviceProvisioner> logger)
 {
     public static string? ResolveAdbPath()
     {
@@ -196,7 +195,7 @@ internal sealed class AndroidDeviceProvisioner(ILogger<AndroidDeviceProvisioner>
         }
         catch (Exception ex)
         {
-            logger.LogSwallowed(ex, $"running adb '{adbPath}'");
+            Warn_running_adb(logger, ex, adbPath);
             return (-1, string.Empty, ex.Message);
         }
     }
@@ -246,4 +245,7 @@ internal sealed class AndroidDeviceProvisioner(ILogger<AndroidDeviceProvisioner>
     public static bool IsWirelessSerial(string serial)
         => serial.Contains(':', StringComparison.Ordinal)
             || serial.Contains("_adb-tls-connect._tcp", StringComparison.OrdinalIgnoreCase);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "running adb '{adbPath}'")]
+    private static partial void Warn_running_adb(ILogger logger, Exception exception, string adbPath);
 }

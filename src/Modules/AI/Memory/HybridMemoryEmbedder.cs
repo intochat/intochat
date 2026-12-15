@@ -1,6 +1,5 @@
 using System.IO.Hashing;
 using System.Text;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;
@@ -30,7 +29,7 @@ internal interface IMemoryEmbedder
     }
 }
 
-internal sealed class HybridMemoryEmbedder(
+internal sealed partial class HybridMemoryEmbedder(
     IEnumerable<ILocalRuntime>? runtimes = null,
     IServiceProvider? services = null,
     ILogger<HybridMemoryEmbedder>? logger = null) : IMemoryEmbedder
@@ -125,7 +124,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "probing local Ollama runtime for batch embedding");
+            Warn_probing_local_Ollama_runtime_for_bat(_logger, error);
             return null;
         }
     }
@@ -153,7 +152,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "batch-embedding memory texts through local Ollama runtime");
+            Warn_batch_embedding_memory_texts_through(_logger, error);
             return null;
         }
     }
@@ -166,7 +165,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "creating ModelRole.Embed generator for batch embedding");
+            Warn_creating_ModelRole_Embed_generator_f(_logger, error);
             return null;
         }
     }
@@ -314,7 +313,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "probing local runtime for multi-compass embedding");
+            Warn_probing_local_runtime_for_multi_comp(_logger, error);
         }
 
         return ($"{runtime.Id}:none", null, 0f);
@@ -339,7 +338,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "calibrating Procrustes anchor basis for embedding compass");
+            Warn_calibrating_Procrustes_anchor_basis_(_logger, error);
         }
     }
 
@@ -377,7 +376,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "embedding memory text through configured ModelRole.Embed provider");
+            Warn_embedding_memory_text_through_config(_logger, error);
             return null;
         }
     }
@@ -432,7 +431,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "embedding memory text through local Ollama runtime");
+            Warn_embedding_memory_text_through_local_(_logger, error);
             return null;
         }
     }
@@ -506,9 +505,25 @@ internal sealed class HybridMemoryEmbedder(
             vector[i] *= inv;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "probing local Ollama runtime for batch embedding")]
+    private static partial void Warn_probing_local_Ollama_runtime_for_bat(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "batch-embedding memory texts through local Ollama runtime")]
+    private static partial void Warn_batch_embedding_memory_texts_through(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "creating ModelRole.Embed generator for batch embedding")]
+    private static partial void Warn_creating_ModelRole_Embed_generator_f(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "probing local runtime for multi-compass embedding")]
+    private static partial void Warn_probing_local_runtime_for_multi_comp(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "calibrating Procrustes anchor basis for embedding compass")]
+    private static partial void Warn_calibrating_Procrustes_anchor_basis_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "embedding memory text through configured ModelRole.Embed provider")]
+    private static partial void Warn_embedding_memory_text_through_config(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "embedding memory text through local Ollama runtime")]
+    private static partial void Warn_embedding_memory_text_through_local_(ILogger logger, Exception exception);
+
 }
 
-internal static class HybridMemoryScorer
+internal static partial class HybridMemoryScorer
 {
     public static string[] Tokenize(string text)
         => text.Split([' ', '\t', '\r', '\n', ',', '.', ';', ':', '!', '?', '"', '\'', '(', ')', '[', ']', '{', '}', '/', '\\'],

@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Runtimes.Ollama;
 using Microsoft.Extensions.AI;
@@ -13,13 +12,13 @@ using OllamaSharp.Models.Exceptions;
 
 namespace IntoChat.OS.Modules.Devices;
 
-public sealed class OllamaRuntime : ILocalRuntime
+public sealed partial class OllamaRuntime : ILocalRuntime
 {
     private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(10);
     internal static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(5);
 
-    private sealed record CachedProbe(Uri Endpoint, RuntimeStatus Status, long CapturedAt);
-    private sealed record CachedInstalled(Uri Endpoint, ModelCard[] Cards, long CapturedAt);
+    private sealed partial record CachedProbe(Uri Endpoint, RuntimeStatus Status, long CapturedAt);
+    private sealed partial record CachedInstalled(Uri Endpoint, ModelCard[] Cards, long CapturedAt);
 
     private readonly HttpClient _http;
     private readonly IOptionsMonitor<DevicesOptions> _options;
@@ -117,7 +116,7 @@ public sealed class OllamaRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
         {
-            _logger.LogSwallowed(error, $"probing Ollama at {endpoint}");
+            Warn_probing_Ollama_at(_logger, error, endpoint);
             return new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: endpoint);
         }
         finally
@@ -208,7 +207,7 @@ public sealed class OllamaRuntime : ILocalRuntime
             }
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
             {
-                _logger.LogSwallowed(error, $"listing Ollama models from {endpoint}");
+                Warn_listing_Ollama_models_from(_logger, error, endpoint);
                 return [];
             }
 
@@ -271,7 +270,7 @@ public sealed class OllamaRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
         {
-            _logger.LogSwallowed(error, $"reading loaded Ollama models from {endpoint}");
+            Warn_reading_loaded_Ollama_models_from(_logger, error, endpoint);
             return [];
         }
         finally
@@ -501,8 +500,17 @@ public sealed class OllamaRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
         {
-            _logger.LogSwallowed(error, $"reading Ollama model details for '{modelName}'");
+            Warn_reading_Ollama_model_details_for(_logger, error, modelName);
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "probing Ollama at {endpoint}")]
+    private static partial void Warn_probing_Ollama_at(ILogger logger, Exception exception, Uri endpoint);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "listing Ollama models from {endpoint}")]
+    private static partial void Warn_listing_Ollama_models_from(ILogger logger, Exception exception, Uri endpoint);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading loaded Ollama models from {endpoint}")]
+    private static partial void Warn_reading_loaded_Ollama_models_from(ILogger logger, Exception exception, Uri endpoint);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading Ollama model details for '{modelName}'")]
+    private static partial void Warn_reading_Ollama_model_details_for(ILogger logger, Exception exception, string modelName);
 }

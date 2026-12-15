@@ -1,12 +1,11 @@
 using System.Globalization;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Devices;
 
-public sealed record NvidiaGpu(string Name, long MemoryBytes)
+public sealed partial record NvidiaGpu(string Name, long MemoryBytes)
 {
     public override string ToString()
         => MemoryBytes > 0 ? $"{Name}, {MemoryBytes / NvidiaSmi.MiB} MiB" : Name;
@@ -16,7 +15,7 @@ public sealed record NvidiaGpu(string Name, long MemoryBytes)
 /// The one reading of <c>nvidia-smi</c>: which NVIDIA GPUs this machine has and how much memory each one carries.
 /// The hardware probe, the AppHost's Ollama container and the preflight GPU check all ask it.
 /// </summary>
-public static class NvidiaSmi
+public static partial class NvidiaSmi
 {
     public const string FileName = "nvidia-smi";
     internal const long MiB = 1024L * 1024L;
@@ -40,7 +39,7 @@ public static class NvidiaSmi
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or TimeoutException)
         {
-            log.LogSwallowed(error, "querying nvidia-smi for NVIDIA GPUs");
+            Warn_querying_nvidia_smi_for_NVIDIA_GPUs(log, error);
             return [];
         }
     }
@@ -80,4 +79,7 @@ public static class NvidiaSmi
         }
         return [.. gpus];
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "querying nvidia-smi for NVIDIA GPUs")]
+    private static partial void Warn_querying_nvidia_smi_for_NVIDIA_GPUs(ILogger logger, Exception exception);
 }

@@ -1,4 +1,3 @@
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.Logging;
@@ -30,7 +29,7 @@ internal interface IMemoryGraphPort
 
     static readonly IMemoryGraphPort NoOp = new NullMemoryGraphPort();
 
-    private sealed class NullMemoryGraphPort : IMemoryGraphPort
+    private sealed partial class NullMemoryGraphPort : IMemoryGraphPort
     {
         public Task ProjectRecordsAsync(
             IReadOnlyList<MemoryEntryRecord> records,
@@ -54,7 +53,7 @@ internal interface IMemoryGraphPort
 /// <summary>
 /// RelateDB adapter implementing <see cref="IMemoryGraphPort"/> when <see cref="IRelateGraph"/> is hosted in the brain.
 /// </summary>
-internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logger) : IMemoryGraphPort
+internal sealed partial class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logger) : IMemoryGraphPort
 {
     public async Task ProjectRecordsAsync(
         IReadOnlyList<MemoryEntryRecord> records,
@@ -93,7 +92,7 @@ internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logge
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            logger.LogSwallowed(ex, "RelateDB batch projection in PersonalMemoryNeuron skipped.");
+            Warn_RelateDB_batch_projection_in_Persona(logger, ex);
         }
     }
 
@@ -124,7 +123,7 @@ internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logge
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            logger.LogSwallowed(ex, "RelateDB inhibitory forgetting edge write on ForgetEntry skipped.");
+            Warn_RelateDB_inhibitory_forgetting_edge_(logger, ex);
         }
     }
 
@@ -161,7 +160,7 @@ internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logge
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            logger.LogSwallowed(ex, "RelateDB PersonBrief lookup skipped.");
+            Warn_RelateDB_PersonBrief_lookup_skipped(logger, ex);
         }
 
         return (null, null, null, []);
@@ -199,7 +198,7 @@ internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logge
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            logger.LogSwallowed(ex, "RelateDB ReadRecording lookup skipped.");
+            Warn_RelateDB_ReadRecording_lookup_skippe(logger, ex);
         }
 
         return (null, null, [], []);
@@ -229,4 +228,13 @@ internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logge
 
         return [];
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "RelateDB batch projection in PersonalMemoryNeuron skipped.")]
+    private static partial void Warn_RelateDB_batch_projection_in_Persona(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "RelateDB inhibitory forgetting edge write on ForgetEntry skipped.")]
+    private static partial void Warn_RelateDB_inhibitory_forgetting_edge_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "RelateDB PersonBrief lookup skipped.")]
+    private static partial void Warn_RelateDB_PersonBrief_lookup_skipped(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "RelateDB ReadRecording lookup skipped.")]
+    private static partial void Warn_RelateDB_ReadRecording_lookup_skippe(ILogger logger, Exception exception);
 }

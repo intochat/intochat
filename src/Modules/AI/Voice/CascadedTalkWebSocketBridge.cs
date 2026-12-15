@@ -1,7 +1,6 @@
 using System.Net.WebSockets;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Modules.AI.Calls;
 using IntoChat.OS.Modules.AI.Calls.Application;
@@ -19,7 +18,7 @@ namespace IntoChat.OS.Modules.AI.Voice;
 /// for <c>/ai/talk</c> when no native S2S <see cref="IRealtimeClient"/> is bound.
 /// Replaces <c>LocalTalk</c> + <c>LocalTalkSession</c> without wrapping STT/LLM/TTS inside a fake <c>IRealtimeClient</c>.
 /// </summary>
-internal sealed class CascadedTalkWebSocketBridge(
+internal sealed partial class CascadedTalkWebSocketBridge(
     TalkWebSocketTransport transport,
     ISpeechToTextClient hear,
     ITextToSpeechClient speak,
@@ -133,11 +132,11 @@ internal sealed class CascadedTalkWebSocketBridge(
         catch (OperationCanceledException) { }
         catch (WebSocketException ex)
         {
-            logger.LogSwallowed(ex, "reading client WebSocket frame in CascadedTalkWebSocketBridge");
+            Warn_reading_client_WebSocket_frame_in_Ca(logger, ex);
         }
         catch (InvalidDataException ex)
         {
-            logger.LogSwallowed(ex, "rejecting oversized client frame in CascadedTalkWebSocketBridge");
+            Warn_rejecting_oversized_client_frame_in_(logger, ex);
         }
         finally
         {
@@ -171,7 +170,7 @@ internal sealed class CascadedTalkWebSocketBridge(
         }
         catch (Exception ex)
         {
-            logger.LogSwallowed(ex, "transcribing audio segment in CascadedTalkWebSocketBridge");
+            Warn_transcribing_audio_segment_in_Cascad(logger, ex);
             await transport.SendEventAsync(new TalkError(ex.Message), ct).ConfigureAwait(false);
             return;
         }
@@ -239,11 +238,11 @@ internal sealed class CascadedTalkWebSocketBridge(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogSwallowed(ex, "finalizing cascaded voice session");
+            Warn_finalizing_cascaded_voice_session(logger, ex);
         }
     }
 
-    private sealed class WebSocketAudioOutput(TalkWebSocketTransport transport) : ICallAudioOutput
+    private sealed partial class WebSocketAudioOutput(TalkWebSocketTransport transport) : ICallAudioOutput
     {
         public Task PublishPcmAsync(byte[] pcm16, CancellationToken ct)
             => pcm16.Length > 0 ? transport.SendBinaryAsync(pcm16, ct) : Task.CompletedTask;
@@ -251,7 +250,7 @@ internal sealed class CascadedTalkWebSocketBridge(
         public void ClearQueue() { }
     }
 
-    private sealed class WebSocketEventSink(TalkWebSocketTransport transport) : ICallEventSink
+    private sealed partial class WebSocketEventSink(TalkWebSocketTransport transport) : ICallEventSink
     {
         public Task PublishStateAsync(string state, CancellationToken ct)
             => transport.SendEventAsync(new TalkState(state), ct);
@@ -266,7 +265,7 @@ internal sealed class CascadedTalkWebSocketBridge(
             => Task.CompletedTask;
     }
 
-    private sealed class WebSocketTranscriptWriter(
+    private sealed partial class WebSocketTranscriptWriter(
         TalkWebSocketTransport transport,
         List<IntoChat.OS.Modules.AI.Calls.CallTranscriptLine> ledger,
         Lock ledgerGate) : ICallTranscriptWriter
@@ -306,4 +305,13 @@ internal sealed class CascadedTalkWebSocketBridge(
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading client WebSocket frame in CascadedTalkWebSocketBridge")]
+    private static partial void Warn_reading_client_WebSocket_frame_in_Ca(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "rejecting oversized client frame in CascadedTalkWebSocketBridge")]
+    private static partial void Warn_rejecting_oversized_client_frame_in_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "transcribing audio segment in CascadedTalkWebSocketBridge")]
+    private static partial void Warn_transcribing_audio_segment_in_Cascad(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "finalizing cascaded voice session")]
+    private static partial void Warn_finalizing_cascaded_voice_session(ILogger logger, Exception exception);
 }

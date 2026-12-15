@@ -2,14 +2,13 @@ using System.ComponentModel;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.LocalSetup;
 
-public sealed class SystemProbeEnvironment(ILogger<SystemProbeEnvironment>? logger = null) : IProbeEnvironment
+public sealed partial class SystemProbeEnvironment(ILogger<SystemProbeEnvironment>? logger = null) : IProbeEnvironment
 {
     private static readonly TimeSpan ProcessTimeout = TimeSpan.FromSeconds(20);
     private readonly SocketsHttpHandler _http = new() { ConnectTimeout = TimeSpan.FromSeconds(3) };
@@ -50,7 +49,7 @@ public sealed class SystemProbeEnvironment(ILogger<SystemProbeEnvironment>? logg
         }
         catch (Exception exception) when (exception is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            _logger.LogSwallowed(exception, "probing drive free bytes");
+            Warn_probing_drive_free_bytes(_logger, exception);
             return null;
         }
     }
@@ -77,8 +76,13 @@ public sealed class SystemProbeEnvironment(ILogger<SystemProbeEnvironment>? logg
         try { return File.ReadAllText(path); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            _logger.LogSwallowed(exception, "reading optional probe file");
+            Warn_reading_optional_probe_file(_logger, exception);
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "probing drive free bytes")]
+    private static partial void Warn_probing_drive_free_bytes(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading optional probe file")]
+    private static partial void Warn_reading_optional_probe_file(ILogger logger, Exception exception);
 }

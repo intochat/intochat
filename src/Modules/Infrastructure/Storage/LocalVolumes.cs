@@ -1,12 +1,11 @@
 using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 
 /// <summary>One volume row. Tests supply fakes; the host reads <see cref="DriveInfo"/>.</summary>
-internal sealed record VolumeRow(string Name, string DriveFormat, bool IsReady, DriveType DriveType, long AvailableFreeSpace, long TotalSize);
+internal sealed partial record VolumeRow(string Name, string DriveFormat, bool IsReady, DriveType DriveType, long AvailableFreeSpace, long TotalSize);
 
 internal interface IVolumeSource
 {
@@ -15,7 +14,7 @@ internal interface IVolumeSource
     VolumeRow? ForPath(string path);
 }
 
-internal static class LocalVolumes
+internal static partial class LocalVolumes
 {
     public static readonly IReadOnlyList<string> ExcludedFormats =
     [
@@ -80,7 +79,7 @@ internal static class LocalVolumes
     }
 }
 
-internal sealed class DriveVolumeSource(ILogger? logger = null) : IVolumeSource
+internal sealed partial class DriveVolumeSource(ILogger? logger = null) : IVolumeSource
 {
     private readonly ILogger _logger = logger ?? NullLogger.Instance;
 
@@ -118,7 +117,7 @@ internal sealed class DriveVolumeSource(ILogger? logger = null) : IVolumeSource
         try { full = Path.GetFullPath(path); }
         catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            _logger.LogSwallowed(error, "resolving local volume path");
+            Warn_resolving_local_volume_path(_logger, error);
             return null;
         }
         VolumeRow? best = null;
@@ -130,4 +129,7 @@ internal sealed class DriveVolumeSource(ILogger? logger = null) : IVolumeSource
         }
         return best;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "resolving local volume path")]
+    private static partial void Warn_resolving_local_volume_path(ILogger logger, Exception exception);
 }

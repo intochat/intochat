@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,7 +15,7 @@ namespace IntoChat.OS.Modules.Mcp;
 // A person names the MCP server, so the kernel's own request must not reach its network: every session sends through the
 // loopback-allowed egress client (McpModule), which follows no redirect, uses no proxy and vets every connection at connect
 // time. Loopback only when the kernel runs on the person's own machine; a session built without the container gets a public one.
-internal sealed class McpClientSession(IEgress? egress = null, ILogger? logger = null) : IAsyncDisposable
+internal sealed partial class McpClientSession(IEgress? egress = null, ILogger? logger = null) : IAsyncDisposable
 {
     private readonly ILogger _logger = logger ?? NullLogger<McpClientSession>.Instance;
     internal const string HttpClientName = "IntoChat.OS.Modules.Mcp";
@@ -243,7 +242,7 @@ internal sealed class McpClientSession(IEgress? egress = null, ILogger? logger =
         }
         catch (Exception error) when (reused && error is not OperationCanceledException && error is not McpException)
         {
-            _logger.LogSwallowed(error, "retrying reused MCP client session");
+            Warn_retrying_reused_MCP_client_session(_logger, error);
             await DropAsync().ConfigureAwait(false);
             return await operation(await GetOrCreateClientAsync(endpoint, createClient, budget.Token).ConfigureAwait(false), budget.Token).ConfigureAwait(false);
         }
@@ -343,4 +342,7 @@ internal sealed class McpClientSession(IEgress? egress = null, ILogger? logger =
 
     private static string? Text(JsonElement element, string property)
         => element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "retrying reused MCP client session")]
+    private static partial void Warn_retrying_reused_MCP_client_session(ILogger logger, Exception exception);
 }

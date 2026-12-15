@@ -3,14 +3,13 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigitalBrain.Operations;
 
-internal static class OperationPlanRegistry
+internal static partial class OperationPlanRegistry
 {
     private static readonly ConcurrentDictionary<string, OperationPlan> Plans = new();
 
@@ -32,7 +31,7 @@ internal static class OperationPlanRegistry
 }
 
 /// <summary>Operation handle for in-process tracking of progress, cancel, and completion.</summary>
-public sealed class OperationHandle : IOperation, IDisposable
+public sealed partial class OperationHandle : IOperation, IDisposable
 {
     private readonly CancellationTokenSource _cancellation = new();
     private readonly TaskCompletionSource<OperationResult> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -81,7 +80,7 @@ public sealed class OperationHandle : IOperation, IDisposable
 #pragma warning disable CA1031
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            _logger.LogSwallowed(error, "Monitoring operation neuron state failed.");
+            Warn_Monitoring_operation_neuron_state_fa(_logger, error);
         }
 #pragma warning restore CA1031
     }
@@ -181,10 +180,14 @@ public sealed class OperationHandle : IOperation, IDisposable
         _cancellation.Dispose();
         _gate.Dispose();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Monitoring operation neuron state failed.")]
+    private static partial void Warn_Monitoring_operation_neuron_state_fa(ILogger logger, Exception exception);
+
 }
 
 /// <summary>Registry of active local operations on this node.</summary>
-public sealed class OperationRegistry
+public sealed partial class OperationRegistry
 {
     private readonly ConcurrentDictionary<OperationId, OperationHandle> _running = new();
 
@@ -199,7 +202,7 @@ public sealed class OperationRegistry
 }
 
 /// <summary>Operations query implementation reading from operation neurons.</summary>
-public sealed class NeuronOperationsQuery(IServiceProvider services, BrainId brain) : IOperationsQuery
+public sealed partial class NeuronOperationsQuery(IServiceProvider services, BrainId brain) : IOperationsQuery
 {
     /// <inheritdoc />
     public async Task<OperationView?> Read(OperationId id, CancellationToken ct)
@@ -221,7 +224,7 @@ public sealed class NeuronOperationsQuery(IServiceProvider services, BrainId bra
 }
 
 /// <summary>Neuron-backed operations service implementing IOperations and IOperationsQuery.</summary>
-public sealed class NeuronOperations(IServiceProvider services, BrainId brain, string origin, ILogger<NeuronOperations>? logger = null) : IOperations, IOperationsQuery, IOperationReconciliation
+public sealed partial class NeuronOperations(IServiceProvider services, BrainId brain, string origin, ILogger<NeuronOperations>? logger = null) : IOperations, IOperationsQuery, IOperationReconciliation
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<NeuronOperations>.Instance;
 

@@ -1,5 +1,4 @@
 using DigitalBrain.Access;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.RelateDb;
@@ -13,7 +12,7 @@ namespace IntoChat.OS.Modules.AI;
 /// projection shaping to <see cref="MemoryProjectionBuilder"/>, and optional RelateDB calls to <see cref="IMemoryGraphPort"/>.
 /// </summary>
 [Neuron("ai.personal-memory", State = "personal-memory-catalog")]
-internal sealed class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>, IPersonalMemory
+internal sealed partial class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>, IPersonalMemory
 {
     private const int BatchConcurrency = 32;
     private readonly IVectorMemoryIndex _index;
@@ -539,7 +538,7 @@ internal sealed class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>,
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            _logger.LogSwallowed(ex, "WorkingMemory preference sync skipped.");
+            Warn_WorkingMemory_preference_sync_skippe(_logger, ex);
         }
     }
 
@@ -552,4 +551,7 @@ internal sealed class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>,
 
         return Brain.Get<IRelateGraph>();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "WorkingMemory preference sync skipped.")]
+    private static partial void Warn_WorkingMemory_preference_sync_skippe(ILogger logger, Exception exception);
 }

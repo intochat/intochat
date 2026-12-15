@@ -1,5 +1,4 @@
 using DigitalBrain.Capabilities;
-using DigitalBrain.Log;
 using DigitalBrain.Operations;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,7 +8,7 @@ namespace IntoChat.OS.Modules.Apps;
 
 // Admission is the grant filter's: a studio reaches this neuron through its shipped Run grant on apps.artcraft-engine/{brain}/*.
 [DigitalBrain.Neurons.Neuron("apps.artcraft-engine")]
-internal sealed class ArtCraftEngineNeuron(ILogger<ArtCraftEngineNeuron> logger, IServiceProvider? services = null) : DigitalBrain.Neurons.Neuron, IArtCraftEngine
+internal sealed partial class ArtCraftEngineNeuron(ILogger<ArtCraftEngineNeuron> logger, IServiceProvider? services = null) : DigitalBrain.Neurons.Neuron, IArtCraftEngine
 {
     // The brain's workspace, reached through the broker under the caller the runtime stamped on this call.
     private BrainWorkspaceFiles? Workspace => services?.GetService<ICapabilityBroker>() is { } broker ? new BrainWorkspaceFiles(broker, Id.Brain) : null;
@@ -53,7 +52,10 @@ internal sealed class ArtCraftEngineNeuron(ILogger<ArtCraftEngineNeuron> logger,
         }
         catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
         {
-            logger.LogSwallowed(publishError, $"publishing {operation} fault");
+            Warn_publishing_fault(logger, publishError, operation);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {operation} fault")]
+    private static partial void Warn_publishing_fault(ILogger logger, Exception exception, string operation);
 }

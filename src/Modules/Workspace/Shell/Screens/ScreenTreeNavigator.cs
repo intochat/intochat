@@ -2,7 +2,6 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Contracts;
-using DigitalBrain.Log;
 using DigitalBrain.State;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
@@ -12,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Flutter.Screens;
 
-internal sealed class ScreenTreeNavigator(
+internal sealed partial class ScreenTreeNavigator(
     Func<NeuronId, IScreen> resolveScreen,
     Func<string, IApprovals> resolveApprovals,
     Func<string, IConfirmationInbox> resolveInbox,
@@ -66,7 +65,7 @@ internal sealed class ScreenTreeNavigator(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                log.LogSwallowed(ex, "Child read failed.");
+                Warn_Child_read_failed(log, ex);
             }
             return;
         }
@@ -112,7 +111,7 @@ internal sealed class ScreenTreeNavigator(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                log.LogSwallowed(ex, $"Could not read screen '{id}' to act on it.");
+                Warn_Could_not_read_screen_to_act_on_it(log, ex, id);
             }
         }
         return null;
@@ -263,7 +262,7 @@ internal sealed class ScreenTreeNavigator(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            log.LogSwallowed(ex, "IApprovals could not be read for approval extraction.");
+            Warn_IApprovals_could_not_be_read_for_app(log, ex);
             try
             {
                 var inbox = await resolveInbox(brain).Read();
@@ -277,7 +276,7 @@ internal sealed class ScreenTreeNavigator(
             }
             catch (Exception inboxEx) when (inboxEx is not OperationCanceledException)
             {
-                log.LogSwallowed(inboxEx, "IConfirmationInbox could not be read for approval extraction.");
+                Warn_IConfirmationInbox_could_not_be_read(log, inboxEx);
             }
         }
 
@@ -324,4 +323,13 @@ internal sealed class ScreenTreeNavigator(
         if (string.IsNullOrWhiteSpace(appId)) { return ""; }
         return char.ToUpperInvariant(appId[0]) + appId[1..];
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Child read failed.")]
+    private static partial void Warn_Child_read_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read screen '{id}' to act on it.")]
+    private static partial void Warn_Could_not_read_screen_to_act_on_it(ILogger logger, Exception exception, string id);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IApprovals could not be read for approval extraction.")]
+    private static partial void Warn_IApprovals_could_not_be_read_for_app(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IConfirmationInbox could not be read for approval extraction.")]
+    private static partial void Warn_IConfirmationInbox_could_not_be_read(ILogger logger, Exception exception);
 }

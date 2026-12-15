@@ -4,7 +4,6 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Kernel;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Units;
@@ -26,7 +25,7 @@ namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;
 /// mounted C# scripts, built-in @Ino behaviors, signal wires, and dynamic Brain.Get&lt;T&gt; call edges,
 /// and Tier 2 Memory/RelateDB constellations) and handles element inspection with vault secret redaction.
 /// </summary>
-public sealed class WholeBrainGraphService(
+public sealed partial class WholeBrainGraphService(
     IBrainObserver observer,
     IServiceProvider services,
     BrainActivityHub? activityHub = null,
@@ -368,7 +367,7 @@ public sealed class WholeBrainGraphService(
             }
             catch (Exception ex)
             {
-                _logger.LogSwallowed(ex, "WholeBrainGraphService stream pump ended with an error.");
+                Warn_WholeBrainGraphService_stream_pump_e(_logger, ex);
             }
         }
     }
@@ -666,7 +665,7 @@ public sealed class WholeBrainGraphService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, "WholeBrainGraphService failed to enumerate live neuron instances.");
+            Warn_WholeBrainGraphService_failed_to_enu(_logger, ex);
         }
     }
 
@@ -1320,7 +1319,7 @@ public sealed class WholeBrainGraphService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, message);
+            Warn_message(_logger, ex);
             return fallback;
         }
     }
@@ -1335,7 +1334,7 @@ public sealed class WholeBrainGraphService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, $"Could not create INeuronProxies proxy for {id}.");
+                Warn_Could_not_create_INeuronProxies_prox(_logger, ex, id);
                 return null;
             }
         }
@@ -1346,7 +1345,7 @@ public sealed class WholeBrainGraphService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, $"Could not create SiloNeurons proxy for {id}.");
+            Warn_Could_not_create_SiloNeurons_proxy_f(_logger, ex, id);
             return null;
         }
     }
@@ -1611,4 +1610,15 @@ public sealed class WholeBrainGraphService(
             && string.Equals(a.TargetId, b.TargetId, StringComparison.Ordinal)
             && string.Equals(a.Kind, b.Kind, StringComparison.Ordinal)
             && string.Equals(a.Label, b.Label, StringComparison.Ordinal);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "WholeBrainGraphService stream pump ended with an error.")]
+    private static partial void Warn_WholeBrainGraphService_stream_pump_e(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "WholeBrainGraphService failed to enumerate live neuron instances.")]
+    private static partial void Warn_WholeBrainGraphService_failed_to_enu(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "message")]
+    private static partial void Warn_message(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not create INeuronProxies proxy for {id}.")]
+    private static partial void Warn_Could_not_create_INeuronProxies_prox(ILogger logger, Exception exception, string id);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not create SiloNeurons proxy for {id}.")]
+    private static partial void Warn_Could_not_create_SiloNeurons_proxy_f(ILogger logger, Exception exception, string id);
 }

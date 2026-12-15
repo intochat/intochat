@@ -5,7 +5,6 @@ using DigitalBrain.Brains;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Components;
 using DigitalBrain.Kernel;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
@@ -29,14 +28,14 @@ namespace IntoChat.OS.Modules.Apps;
 
 // The whole apps surface, one screenful: create and author are synchronous (one model call);
 // implement answers 202 and finishes in the background; sharing is export/import.
-internal static class AppsEndpoints
+internal static partial class AppsEndpoints
 {
-    internal sealed record TextRequest(string? Text);
-    internal sealed record SettingsRequest(Dictionary<string, string>? Settings, Dictionary<string, string>? Connections);
-    internal sealed record RollbackRequest(string Version);
-    internal sealed record RequestBody(string? Operation, string? Input);
-    internal sealed record UpdateBody(string? Consent);
-    internal sealed record SignalDispatchRequest(string Signal, string? PayloadJson);
+    internal sealed partial record TextRequest(string? Text);
+    internal sealed partial record SettingsRequest(Dictionary<string, string>? Settings, Dictionary<string, string>? Connections);
+    internal sealed partial record RollbackRequest(string Version);
+    internal sealed partial record RequestBody(string? Operation, string? Input);
+    internal sealed partial record UpdateBody(string? Consent);
+    internal sealed partial record SignalDispatchRequest(string Signal, string? PayloadJson);
 
     public static void Map(IEndpointRouteBuilder endpoints)
     {
@@ -321,7 +320,7 @@ internal static class AppsEndpoints
         }
         catch (JsonException error)
         {
-            log.LogSwallowed(error, "Screen request input is not JSON; forwarding raw scalar.");
+            Warn_Screen_request_input_is_not_JSON_for(log, error);
         }
 
         var op = operation.Contains('.', StringComparison.Ordinal)
@@ -389,7 +388,7 @@ internal static class AppsEndpoints
             }
             catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException)
             {
-                log.LogSwallowed(error, "IView lookup was not available for live view lookup.");
+                Warn_IView_lookup_was_not_available_for_l(log, error);
             }
         }
 
@@ -414,7 +413,7 @@ internal static class AppsEndpoints
             }
             catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException)
             {
-                log.LogSwallowed(error, "IView lookup was not available for live view lookup.");
+                Warn_IView_lookup_was_not_available_for_l(log, error);
             }
         }
 
@@ -451,7 +450,7 @@ internal static class AppsEndpoints
                 // Reading the screen activated it, which is all a parameterless open asks of a screen that declares no open.
                 try { await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false); }
                 catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException or JsonException)
-                { log.LogSwallowed(error, "A screen without an open operation was opened by reading it."); }
+                { Warn_A_screen_without_an_open_operation_w(log, error); }
                 return true;
             }
             await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false);
@@ -459,7 +458,7 @@ internal static class AppsEndpoints
         }
         catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException or JsonException)
         {
-            log.LogSwallowed(error, "Screen request forwarding failed.");
+            Warn_Screen_request_forwarding_failed(log, error);
             return false;
         }
     }
@@ -483,7 +482,7 @@ internal static class AppsEndpoints
 
     // A publisher's file served from the API origin: an SVG can carry script, so the answer runs
     // nothing and is never sniffed into something that would.
-    private sealed class InertFile(IResult inner) : IResult
+    private sealed partial class InertFile(IResult inner) : IResult
     {
         public Task ExecuteAsync(HttpContext http)
         {
@@ -493,7 +492,7 @@ internal static class AppsEndpoints
         }
     }
 
-    private sealed class AcceptedJsonResult<T>(string location, T value, JsonTypeInfo<T> typeInfo)
+    private sealed partial class AcceptedJsonResult<T>(string location, T value, JsonTypeInfo<T> typeInfo)
         : IResult, IStatusCodeHttpResult, IValueHttpResult
     {
         public int? StatusCode => StatusCodes.Status202Accepted;
@@ -546,4 +545,13 @@ internal static class AppsEndpoints
         catch (Exception error) when (error is ArgumentException or InvalidDataException)
         { return ErrorJson(StatusCodes.Status422UnprocessableEntity, error.Message); }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Screen request input is not JSON; forwarding raw scalar.")]
+    private static partial void Warn_Screen_request_input_is_not_JSON_for(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IView lookup was not available for live view lookup.")]
+    private static partial void Warn_IView_lookup_was_not_available_for_l(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A screen without an open operation was opened by reading it.")]
+    private static partial void Warn_A_screen_without_an_open_operation_w(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Screen request forwarding failed.")]
+    private static partial void Warn_Screen_request_forwarding_failed(ILogger logger, Exception exception);
 }

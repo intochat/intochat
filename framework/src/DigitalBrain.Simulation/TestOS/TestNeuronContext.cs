@@ -4,15 +4,15 @@ using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Components;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Kernel;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
+using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Testing;
 
 // What TestOS gives one activation: state and signals through the brain's TestJournal, timers and reminders on the TestOS clock,
 // synapses through the registry, and typed proxies that carry this neuron as the caller.
-internal sealed class TestNeuronContext : INeuronContext, INeuronSeat
+internal sealed partial class TestNeuronContext : INeuronContext, INeuronSeat
 {
     private readonly TestNeuronHost _host;
     private readonly KernelState _state;
@@ -138,7 +138,7 @@ internal sealed class TestNeuronContext : INeuronContext, INeuronSeat
                 var logger = (_host.OS.Services?.GetService(typeof(Microsoft.Extensions.Logging.ILoggerFactory)) as Microsoft.Extensions.Logging.ILoggerFactory)
                     ?.CreateLogger(typeof(TestNeuronContext).FullName!)
                     ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
-                logger.LogSwallowed(error, "Detached neuron work failed.");
+                Warn_Detached_neuron_work_failed(logger, error);
             }
         }));
     }
@@ -206,7 +206,7 @@ internal sealed class TestNeuronContext : INeuronContext, INeuronSeat
 
     public Task Clear() => _state.Clear();
 
-    private sealed class HostTimers(TestNeuronHost host) : ITimers
+    private sealed partial class HostTimers(TestNeuronHost host) : ITimers
     {
         public void Start(string name, TimeSpan due, TimeSpan? period) => host.StartTimer(name, due, period, keepAlive: false);
 
@@ -215,7 +215,7 @@ internal sealed class TestNeuronContext : INeuronContext, INeuronSeat
         public void Stop(string name) => host.StopTimer(name);
     }
 
-    private sealed class HostReminders(TestNeuronHost host) : IReminders
+    private sealed partial class HostReminders(TestNeuronHost host) : IReminders
     {
         public Task Start(string name, TimeSpan due, TimeSpan period)
         {
@@ -231,4 +231,7 @@ internal sealed class TestNeuronContext : INeuronContext, INeuronSeat
 
         public Task<IReadOnlyList<string>> Names() => Task.FromResult(host.ReminderNames());
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Detached neuron work failed.")]
+    private static partial void Warn_Detached_neuron_work_failed(ILogger logger, Exception exception);
 }

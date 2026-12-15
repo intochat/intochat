@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Invocation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.State;
@@ -19,7 +18,7 @@ namespace IntoChat.OS.Modules.AI.Agents.Context;
 // and dropped by the next save.
 [GenerateSerializer, Alias("ui.introspector.state")]
 [ExportableState]
-internal sealed record UiIntrospectorState
+internal sealed partial record UiIntrospectorState
 {
     [Id(0)] public long Revision { get; init; }
     [Id(2)] public UiStateGraphSnapshot[] StateGraphs { get; init; } = [];
@@ -28,7 +27,7 @@ internal sealed record UiIntrospectorState
 // Reads screens only through the brain's screen directory, which draws each child in place under its child key path; a brain without
 // one shows no screens.
 [Neuron(IUiIntrospector.NeuronType, State = "ui-introspector")]
-internal sealed class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger = null)
+internal sealed partial class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger = null)
     : Neuron<UiIntrospectorState>, IUiIntrospector
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<UiIntrospectorNeuron>.Instance;
@@ -53,7 +52,7 @@ internal sealed class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "reading a screen through the screen directory");
+            Warn_reading_a_screen_through_the_screen_(_logger, error);
             return null;
         }
     }
@@ -72,7 +71,7 @@ internal sealed class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "listing screens through the screen directory");
+            Warn_listing_screens_through_the_screen_d(_logger, error);
             return [];
         }
 
@@ -375,4 +374,9 @@ internal sealed class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger
         var full = sb.ToString().TrimEnd();
         return full.Length <= MaxContextSummaryChars ? full : full[..(MaxContextSummaryChars - 3)] + "...";
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading a screen through the screen directory")]
+    private static partial void Warn_reading_a_screen_through_the_screen_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "listing screens through the screen directory")]
+    private static partial void Warn_listing_screens_through_the_screen_d(ILogger logger, Exception exception);
 }

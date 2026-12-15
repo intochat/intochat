@@ -1,16 +1,15 @@
 using System.Text;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Http;
 
-public sealed record HttpProbeOutcome(bool Passed, int? StatusCode, string Detail, string? Body = null);
+public sealed partial record HttpProbeOutcome(bool Passed, int? StatusCode, string Detail, string? Body = null);
 
 // Probes the kernel's own candidate host and operator-configured live endpoints, which are inward by design (loopback or the
 // cluster), so the address is not vetted as public. The candidate runs model-written code, though, so the probe never follows a
 // redirect: a 3xx is the answer (a GET passes on it), never a hop somewhere else.
-public sealed class LiveHttpProber(
+public sealed partial class LiveHttpProber(
     IHttpClientFactory? httpClientFactory,
     HttpClient? fallbackClient,
     ILogger? logger = null)
@@ -70,8 +69,11 @@ public sealed class LiveHttpProber(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, $"Live HTTP probe '{label}' failed against '{url}'.");
+            Warn_Live_HTTP_probe_failed_against(_logger, ex, label, url);
             return new HttpProbeOutcome(false, 503, $"Probe '{label}' failed for '{url}': {ex.Message}");
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Live HTTP probe '{label}' failed against '{url}'.")]
+    private static partial void Warn_Live_HTTP_probe_failed_against(ILogger logger, Exception exception, string label, string url);
 }

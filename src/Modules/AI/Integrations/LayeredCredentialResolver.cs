@@ -2,7 +2,6 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.Logging;
@@ -14,7 +13,7 @@ namespace IntoChat.OS.Modules.AI;
 /// Resolves cloud AI provider credentials by checking the brain's Vault first (<see cref="IBrainProviderKeys"/>)
 /// and falling back to deployment integration handles (<see cref="IModuleIntegrations{TModule}"/>).
 /// </summary>
-internal sealed class LayeredCredentialResolver(
+internal sealed partial class LayeredCredentialResolver(
     IModuleIntegrations<AIModule>? integrations = null,
     IBrainProviderKeys? brainKeys = null,
     EdgeAuthority? edge = null,
@@ -75,7 +74,7 @@ internal sealed class LayeredCredentialResolver(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _logger.LogSwallowed(error, "resolving deployment AI integration credentials");
+                Warn_resolving_deployment_AI_integration_(_logger, error);
             }
         }
 
@@ -83,4 +82,7 @@ internal sealed class LayeredCredentialResolver(
             string.IsNullOrWhiteSpace(apiKey) ? null : apiKey,
             string.IsNullOrWhiteSpace(endpoint) ? null : endpoint);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "resolving deployment AI integration credentials")]
+    private static partial void Warn_resolving_deployment_AI_integration_(ILogger logger, Exception exception);
 }

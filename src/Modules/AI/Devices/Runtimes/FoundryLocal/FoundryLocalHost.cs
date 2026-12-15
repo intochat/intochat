@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.AI.Foundry.Local;
 using Microsoft.Extensions.Logging;
@@ -8,7 +7,7 @@ using FoundryRequest = Microsoft.AI.Foundry.Local.Request;
 
 namespace IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
 
-internal sealed record FoundryCatalogModel(
+internal sealed partial record FoundryCatalogModel(
     string Id,
     string? Alias,
     string? Task,
@@ -32,7 +31,7 @@ internal interface IFoundryLocalApi
 }
 
 // Owns the single FoundryLocalManager lifecycle and web service startup per process.
-internal sealed class FoundryLocalHost(IFoundryLocalApi api, IOptionsMonitor<DevicesOptions> options) : IDisposable
+internal sealed partial class FoundryLocalHost(IFoundryLocalApi api, IOptionsMonitor<DevicesOptions> options) : IDisposable
 {
     private readonly SemaphoreSlim _initGate = new(1, 1);
     private readonly SemaphoreSlim _webGate = new(1, 1);
@@ -148,10 +147,12 @@ internal sealed class FoundryLocalHost(IFoundryLocalApi api, IOptionsMonitor<Dev
         _initGate.Dispose();
         _webGate.Dispose();
     }
+
+
 }
 
 // In-process Microsoft.AI.Foundry.Local 2.5.0 adapter (verified 0 IL warnings under NativeAOT).
-internal sealed class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : IFoundryLocalApi
+internal sealed partial class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : IFoundryLocalApi
 {
     private const long MiB = 1024L * 1024L;
     private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(15);
@@ -191,7 +192,7 @@ internal sealed class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : I
         }
         catch (Exception error)
         {
-            logger.LogSwallowed(error, "registering Foundry Local execution providers");
+            Warn_registering_Foundry_Local_execution_(logger, error);
         }
     }
 
@@ -242,7 +243,7 @@ internal sealed class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : I
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, $"unloading Foundry Local model '{modelId}' before cache removal");
+            Warn_unloading_Foundry_Local_model_before(logger, error, modelId);
         }
         await model.RemoveFromCacheAsync(ct).ConfigureAwait(false);
     }
@@ -285,7 +286,7 @@ internal sealed class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : I
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, $"unloading Foundry Local model '{modelId}'");
+            Warn_unloading_Foundry_Local_model(logger, error, modelId);
         }
     }
 
@@ -331,7 +332,14 @@ internal sealed class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : I
         await task.ConfigureAwait(false);
     }
 
-    private sealed class LoadedAudioModel(string modelId, ILogger logger)
+    [LoggerMessage(Level = global::Microsoft.Extensions.Logging.LogLevel.Warning, Message = "registering Foundry Local execution providers")]
+    private static partial void Warn_registering_Foundry_Local_execution_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = global::Microsoft.Extensions.Logging.LogLevel.Warning, Message = "unloading Foundry Local model '{modelId}' before cache removal")]
+    private static partial void Warn_unloading_Foundry_Local_model_before(ILogger logger, Exception exception, string modelId);
+    [LoggerMessage(Level = global::Microsoft.Extensions.Logging.LogLevel.Warning, Message = "unloading Foundry Local model '{modelId}'")]
+    private static partial void Warn_unloading_Foundry_Local_model(ILogger logger, Exception exception, string modelId);
+
+    private sealed partial class LoadedAudioModel(string modelId, ILogger logger)
     {
         private readonly SemaphoreSlim _gate = new(1, 1);
         private IModel? _model;
@@ -369,7 +377,7 @@ internal sealed class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : I
                     }
                     catch (Exception error)
                     {
-                        log.LogSwallowed(error, $"unloading Foundry Local audio model '{target.Id}'");
+                        Warn_unloading_Foundry_Local_audio_model(log, error, target.Id);
                     }
                 }
             }
@@ -423,7 +431,7 @@ internal sealed class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : I
                 }
                 catch (Exception error)
                 {
-                    logger.LogSwallowed(error, "unloading CUDA Foundry Local model before CPU fallback");
+                    Warn_unloading_CUDA_Foundry_Local_model_b(logger, error);
                 }
 
                 var cpuVariant = failedModel.Variants
@@ -463,5 +471,10 @@ internal sealed class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : I
             => error.ToString().Contains("CUDNN", StringComparison.OrdinalIgnoreCase)
                 || error.ToString().Contains("CUDA", StringComparison.OrdinalIgnoreCase)
                 || error.GetType().Name.Contains("OnnxRuntimeGenAI", StringComparison.OrdinalIgnoreCase);
+        [LoggerMessage(Level = global::Microsoft.Extensions.Logging.LogLevel.Warning, Message = "unloading Foundry Local audio model '{Value0}'")]
+        private static partial void Warn_unloading_Foundry_Local_audio_model(ILogger logger, Exception exception, object Value0);
+        [LoggerMessage(Level = global::Microsoft.Extensions.Logging.LogLevel.Warning, Message = "unloading CUDA Foundry Local model before CPU fallback")]
+        private static partial void Warn_unloading_CUDA_Foundry_Local_model_b(ILogger logger, Exception exception);
+
     }
 }

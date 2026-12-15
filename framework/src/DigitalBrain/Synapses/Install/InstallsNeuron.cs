@@ -1,7 +1,6 @@
 using DigitalBrain.Components;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Contracts;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using Microsoft.Extensions.Logging;
 
@@ -21,7 +20,7 @@ namespace DigitalBrain.Units;
 /// <param name="loggerFactory">The logger factory.</param>
 /// <param name="units">The unit resolver for dynamic units, if available.</param>
 [Neuron("synapse.installs")]
-public sealed class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks hooks, ILoggerFactory loggerFactory, UnitResolver? units = null) : Neuron<InstallsState>, IInstalls
+public sealed partial class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks hooks, ILoggerFactory loggerFactory, UnitResolver? units = null) : Neuron<InstallsState>, IInstalls
 {
     private readonly ILogger _logger = (loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory))).CreateLogger("DigitalBrain.Synapses");
     /// <inheritdoc />
@@ -191,7 +190,7 @@ public sealed class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks 
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            _logger.LogSwallowed(error, "Retiring unit synapses failed.");
+            Warn_Retiring_unit_synapses_failed(_logger, error);
         }
     }
 
@@ -241,4 +240,7 @@ public sealed class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks 
         }
         catch (Exception error) when (error is not OutOfMemoryException) { return $"hooks failed: {error.Message}"; }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Retiring unit synapses failed.")]
+    private static partial void Warn_Retiring_unit_synapses_failed(ILogger logger, Exception exception);
 }

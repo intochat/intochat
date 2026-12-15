@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Http;
@@ -23,7 +22,7 @@ namespace IntoChat.OS.Modules.AI.Voice;
 
 // Full-duplex WebSocket endpoint for voice mode (GET /ai/talk?conversation={id}).
 // Wire: client -> Kernel PCM16 LE mono 16 kHz; Kernel -> client PCM16 LE mono 24 kHz; text frames are TalkJson TalkEvent.
-internal static class TalkEndpoint
+internal static partial class TalkEndpoint
 {
     internal const int ClientInputRate = 16_000;
     internal const int ClientOutputRate = 24_000;
@@ -191,7 +190,7 @@ internal static class TalkEndpoint
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                logger.LogSwallowed(error, "opening realtime voice session");
+                Warn_opening_realtime_voice_session(logger, error);
                 await SendErrorAndCloseAsync(transport, error.Message, ct).ConfigureAwait(false);
                 return;
             }
@@ -365,4 +364,7 @@ internal static class TalkEndpoint
         var host = uri.IdnHost.ToLowerInvariant();
         return uri.IsDefaultPort ? $"{uri.Scheme.ToLowerInvariant()}://{host}" : $"{uri.Scheme.ToLowerInvariant()}://{host}:{uri.Port}";
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "opening realtime voice session")]
+    private static partial void Warn_opening_realtime_voice_session(ILogger logger, Exception exception);
 }

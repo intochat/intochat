@@ -1,6 +1,5 @@
 using System.Globalization;
 using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Voice;
 using Microsoft.AspNetCore.Builder;
@@ -18,15 +17,15 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.AI.Attachments;
 
-internal static class AttachmentEndpoints
+internal static partial class AttachmentEndpoints
 {
     internal const long MaxUploadRequestBytes = AttachmentValidator.MaxSqliteAttachmentBytes + 64 * 1024;
     internal const int ChunkSizeBytes = 8 * 1024 * 1024;   // well under Cloudflare's 100 MB per-request cap
     internal const int MaxChunkBytes = 16 * 1024 * 1024;
 
-    internal sealed record ChunkedInitRequest(string FileName, string? MediaType, long TotalBytes, string? Conversation);
-    internal sealed record ChunkedInitResponse(string UploadId, int ChunkSizeBytes);
-    internal sealed record ChunkedProgressResponse(long UploadedBytes);
+    internal sealed partial record ChunkedInitRequest(string FileName, string? MediaType, long TotalBytes, string? Conversation);
+    internal sealed partial record ChunkedInitResponse(string UploadId, int ChunkSizeBytes);
+    internal sealed partial record ChunkedProgressResponse(long UploadedBytes);
 
     /// <summary>
     /// Three-step chunked upload (init, PUT chunks at offsets, complete) so attachments up to 512 MiB stream to disk
@@ -483,7 +482,7 @@ internal static class AttachmentEndpoints
         catch (Exception error) when (error is not OperationCanceledException)
         {
             // Persist the voice clip cleanly with Transcript = null on transient STT/conversion failures.
-            log.LogSwallowed(error, "auto-transcribing uploaded voice-note clip");
+            Warn_auto_transcribing_uploaded_voice_not(log, error);
             return null;
         }
         finally
@@ -492,4 +491,7 @@ internal static class AttachmentEndpoints
             if (tempInput is not null && File.Exists(tempInput)) { File.Delete(tempInput); }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "auto-transcribing uploaded voice-note clip")]
+    private static partial void Warn_auto_transcribing_uploaded_voice_not(ILogger logger, Exception exception);
 }

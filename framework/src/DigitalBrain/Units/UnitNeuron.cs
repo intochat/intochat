@@ -3,13 +3,12 @@ using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Units;
 
-internal static class UnitLimits
+internal static partial class UnitLimits
 {
     public static readonly TimeSpan ReactionTimeout = TimeSpan.FromSeconds(5);
     public const int MaxStateBytes = 2 * 1024 * 1024;
@@ -43,7 +42,7 @@ internal static partial class UnitLog
     public static partial void ViewDeclaresBy(Microsoft.Extensions.Logging.ILogger logger, string synapse);
 }
 
-internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseReceiver, IViewReader, IScreen, IUnit, IStateReader, IStateInspectable
+internal sealed partial class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseReceiver, IViewReader, IScreen, IUnit, IStateReader, IStateInspectable
     where TState : class, new()
 {
     private readonly ISynapseCatalogSource _catalog;
@@ -62,7 +61,7 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
         _logger = loggerFactory.CreateLogger("DigitalBrain.Synapses");
         var current = catalog.Of(typeof(TState));
         _stateAlias = current.States.FirstOrDefault(s => s.Value == typeof(TState)).Key
-            ?? throw new ArgumentException($"{typeof(TState).FullName} is not a [State] record of the catalog.", nameof(catalog));
+            ?? throw new ArgumentException($"{typeof(TState).FullName} is not a [State] partial record of the catalog.", nameof(catalog));
     }
 
     private UnitMachine<TState> Machine => _machine ??= new UnitMachine<TState>(_stateAlias, Id.ToString());
@@ -126,7 +125,7 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                _logger.LogSwallowed(error, "Rendering initial synapse view failed.");
+                Warn_Rendering_initial_synapse_view_faile(_logger, error);
             }
 #pragma warning restore CA1031
         }
@@ -326,7 +325,7 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
                 try { await Publish(new SynapseFailed(Functions.Alias, function.Name, arriving, causeAddress, error.GetType().Name, message)).ConfigureAwait(true); }
                 catch (Exception publishError) when (publishError is not OutOfMemoryException)
                 {
-                    _logger.LogSwallowed(publishError, "Publishing SynapseFailed signal failed.");
+                    Warn_Publishing_SynapseFailed_signal_fail(_logger, publishError);
                 }
 #pragma warning restore CA1031
             }
@@ -335,4 +334,9 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
 
         await PublishEphemeral(new SynapseFinished(neuron, function.Name, outcome, clock.Elapsed.TotalMilliseconds)).ConfigureAwait(true);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Rendering initial synapse view failed.")]
+    private static partial void Warn_Rendering_initial_synapse_view_faile(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Publishing SynapseFailed signal failed.")]
+    private static partial void Warn_Publishing_SynapseFailed_signal_fail(ILogger logger, Exception exception);
 }

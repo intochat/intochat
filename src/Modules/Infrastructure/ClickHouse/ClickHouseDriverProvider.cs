@@ -3,7 +3,6 @@ using System.Text.Json;
 using ClickHouse.Driver;
 using ClickHouse.Driver.ADO;
 using ClickHouse.Driver.ADO.Parameters;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.ClickHouse.Query;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,7 +12,7 @@ namespace IntoChat.OS.Modules.ClickHouse;
 
 // Every statement goes through ExecuteReaderAsync with the same server-side caps: readonly=2,
 // a bounded result, a bounded scan, a memory ceiling and a 15 second execution limit.
-internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string database, ILogger<ClickHouseDriverProvider>? logger = null) : IClickHouseProvider
+internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, string database, ILogger<ClickHouseDriverProvider>? logger = null) : IClickHouseProvider
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ClickHouseDriverProvider>.Instance;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15);
@@ -108,7 +107,7 @@ internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string d
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            _logger.LogSwallowed(error, "pinging ClickHouse connection");
+            Warn_pinging_ClickHouse_connection(_logger, error);
             return new(false, database, null, ProviderName);
         }
     }
@@ -214,8 +213,11 @@ internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string d
 }
 
 // Limits on categorical columns and distinct values sampled by schema reads.
-internal static class ClickHouseSchemaSampling
+internal static partial class ClickHouseSchemaSampling
 {
     public const int MaxColumns = 24;
     public const int MaxValues = 12;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "pinging ClickHouse connection")]
+    private static partial void Warn_pinging_ClickHouse_connection(ILogger logger, Exception exception);
 }

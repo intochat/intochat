@@ -5,7 +5,6 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Tools;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -24,7 +23,7 @@ internal sealed class MunclySettingsRecord
 // connection/mcp/muncly-crm neuron, which enforces it: a tool that is off is not offered to Ino and cannot run, and
 // "Ask before changes" makes every non-read-only tool call wait for the person's approval.
 [Neuron(TypeName)]
-internal sealed class MunclySettings(ILogger<MunclySettings>? logger = null) : Neuron<MunclySettingsRecord>, IAppSettings
+internal sealed partial class MunclySettings(ILogger<MunclySettings>? logger = null) : Neuron<MunclySettingsRecord>, IAppSettings
 {
     public const string TypeName = IAppSettings.TypePrefix + "muncly";
 
@@ -133,7 +132,7 @@ internal sealed class MunclySettings(ILogger<MunclySettings>? logger = null) : N
         try { return await Brain.Get<IMcpToolConnection>(ConnectionId).ReadState(ct); }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
-            _logger.LogSwallowed(error, "Reading the Muncly CRM connection for its settings page.");
+            Warn_Reading_the_Muncly_CRM_connection_fo(_logger, error);
             return null;
         }
     }
@@ -151,4 +150,7 @@ internal sealed class MunclySettings(ILogger<MunclySettings>? logger = null) : N
             throw new UnauthorizedAccessException("Only a person of this brain changes Muncly CRM's settings.");
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading the Muncly CRM connection for its settings page.")]
+    private static partial void Warn_Reading_the_Muncly_CRM_connection_fo(ILogger logger, Exception exception);
 }

@@ -1,5 +1,4 @@
 using System.Reflection;
-using DigitalBrain.Log;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
@@ -17,7 +16,7 @@ namespace IntoChat.OS.Modules.AI.Agents.Tools;
 // One typed AIFunction per [On] operation declared on an installed app component.
 // Invoking the tool dispatches the operation's signal to the app's default screen neuron
 // under the agent caller stamp and returns the screen's status/view summary to the model.
-internal sealed class OperationTool : AIFunction
+internal sealed partial class OperationTool : AIFunction
 {
     private const int MaxSummaryLength = 2_000;
 
@@ -273,11 +272,14 @@ internal sealed class OperationTool : AIFunction
             }
             catch (JsonException error)
             {
-                log.LogSwallowed(error, "operation tool parameter schema is not JSON");
+                Warn_operation_tool_parameter_schema_is_n(log, error);
             }
         }
 
         using var fallback = JsonDocument.Parse("""{"type":"object","properties":{}}""");
         return fallback.RootElement.Clone();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "operation tool parameter schema is not JSON")]
+    private static partial void Warn_operation_tool_parameter_schema_is_n(ILogger logger, Exception exception);
 }

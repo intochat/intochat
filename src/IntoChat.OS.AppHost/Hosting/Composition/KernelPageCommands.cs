@@ -1,7 +1,6 @@
 using System.Net.Http.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.Devices.Aspire.Hosting;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +14,7 @@ namespace IntoChat.OS.Aspire.Hosting;
 // the kernel resource offers "Open DevUI" and "Open Orleans Dashboard": a click mints a single-use launch ticket (30 s, bound to
 // the page) from the kernel with this run's presence proof, and shows the sign-in link in a dashboard dialog only. The command
 // returns no data and is not offered to API clients, so no URL, argument, console line or command result carries a credential.
-internal static class KernelPageCommands
+internal static partial class KernelPageCommands
 {
     // WebViewTicketEndpoints.MintPath in the kernel; the two must stay equal.
     internal const string TicketMintPath = "/auth/webview-ticket";
@@ -85,7 +84,7 @@ internal static class KernelPageCommands
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
-            context.Logger.LogSwallowed(error, $"minting a {title} sign-in ticket");
+            Warn_minting_a_sign_in_ticket(context.Logger, error, title);
             return CommandResults.Failure("The kernel did not answer: " + error.Message);
         }
 
@@ -104,10 +103,15 @@ internal static class KernelPageCommands
         }
         catch (Exception error) when (error is InvalidOperationException or OperationCanceledException)
         {
-            logger.LogSwallowed(error, $"showing the {title} sign-in link");
+            Warn_showing_the_sign_in_link(logger, error, title);
         }
     }
 
-    private sealed record MintedTicket(string? EnterUrl);
+    private sealed partial record MintedTicket(string? EnterUrl);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "minting a {title} sign-in ticket")]
+    private static partial void Warn_minting_a_sign_in_ticket(ILogger logger, Exception exception, string title);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "showing the {title} sign-in link")]
+    private static partial void Warn_showing_the_sign_in_link(ILogger logger, Exception exception, string title);
 }
 #pragma warning restore ASPIREINTERACTION001

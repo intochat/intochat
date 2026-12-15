@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Diagnostics;
 using System.Text;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -10,7 +9,7 @@ namespace IntoChat.OS.Host.Execution;
 /// <summary>One child process to run through <see cref="HostProcess"/>.</summary>
 /// <param name="FileName">The executable, resolved on <c>PATH</c> when not rooted.</param>
 /// <param name="Arguments">Arguments passed as an argv list, each quoted for the platform.</param>
-public sealed record HostProcessRequest(string FileName, IReadOnlyList<string>? Arguments = null)
+public sealed partial record HostProcessRequest(string FileName, IReadOnlyList<string>? Arguments = null)
 {
     /// <summary>A verbatim command line used instead of <see cref="Arguments"/>, for shells such as <c>cmd.exe /c</c> that parse their own.</summary>
     public string? RawArguments { get; init; }
@@ -60,7 +59,7 @@ public sealed record HostProcessRequest(string FileName, IReadOnlyList<string>? 
 }
 
 /// <summary>What a child process exited with and wrote.</summary>
-public sealed record HostProcessResult(int ExitCode, string Output, string Error)
+public sealed partial record HostProcessResult(int ExitCode, string Output, string Error)
 {
     /// <summary>Standard error when it has text, otherwise standard output, trimmed.</summary>
     public string Detail => string.IsNullOrWhiteSpace(Error) ? Output.Trim() : Error.Trim();
@@ -319,12 +318,15 @@ public static partial class HostProcess
         catch (Exception kill) when (kill is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
         {
             // The child exited between the deadline and the kill.
-            logger.LogSwallowed(kill, "terminating an exited child process tree");
+            Warn_terminating_an_exited_child_process_(logger, kill);
         }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure draining '{FileName}' after terminating it.")]
     private static partial void LogDrainSwallowed(ILogger logger, Exception drain, string fileName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "terminating an exited child process tree")]
+    private static partial void Warn_terminating_an_exited_child_process_(ILogger logger, Exception exception);
 }
 
 /// <summary>The injectable face of <see cref="HostProcess"/>, for collaborators whose facts replace the real child.</summary>
@@ -337,7 +339,7 @@ public interface IProcessRunner
 }
 
 /// <summary>The <see cref="IProcessRunner"/> that starts real children through <see cref="HostProcess"/>.</summary>
-public sealed class SystemProcessRunner(ILogger<SystemProcessRunner>? logger = null) : IProcessRunner
+public sealed partial class SystemProcessRunner(ILogger<SystemProcessRunner>? logger = null) : IProcessRunner
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<SystemProcessRunner>.Instance;
 

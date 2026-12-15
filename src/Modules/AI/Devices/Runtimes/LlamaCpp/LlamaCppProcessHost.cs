@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Models;
@@ -10,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
 
-internal abstract class LlamaCppProcessHost : IDisposable
+internal abstract partial class LlamaCppProcessHost : IDisposable
 {
     public abstract Uri? ActiveEndpoint { get; }
 
@@ -46,7 +45,7 @@ internal abstract class LlamaCppProcessHost : IDisposable
     }
 }
 
-internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
+internal sealed partial class ManagedLlamaCppProcessHost : LlamaCppProcessHost
 {
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
@@ -237,7 +236,7 @@ internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
             }
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException)
             {
-                _logger.LogSwallowed(error, $"polling llama-server health at {healthUri}");
+                Warn_polling_llama_server_health_at(_logger, error, healthUri);
             }
 
             await Task.Delay(PollInterval, timeoutCts.Token).ConfigureAwait(false);
@@ -268,7 +267,7 @@ internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, "stopping managed llama-server HostProcess");
+            Warn_stopping_managed_llama_server_HostPr(_logger, error);
         }
         finally
         {
@@ -282,4 +281,9 @@ internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
         listener.Start();
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "polling llama-server health at {healthUri}")]
+    private static partial void Warn_polling_llama_server_health_at(ILogger logger, Exception exception, Uri healthUri);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "stopping managed llama-server HostProcess")]
+    private static partial void Warn_stopping_managed_llama_server_HostPr(ILogger logger, Exception exception);
 }

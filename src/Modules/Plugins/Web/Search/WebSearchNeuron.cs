@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
@@ -114,7 +113,7 @@ internal sealed partial class WebSearchNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "reading user settings variables for web search; falling back to module options");
+            Warn_reading_user_settings_variables_for_(_logger, error);
         }
 
         return (provider, searxngUrl);
@@ -167,4 +166,7 @@ internal sealed partial class WebSearchNeuron(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: releasing deployment key for web search integration '{IntegrationId}'")]
     private static partial void LogDeploymentKeyReleaseFailed(ILogger logger, Exception error, string integrationId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading user settings variables for web search; falling back to module options")]
+    private static partial void Warn_reading_user_settings_variables_for_(ILogger logger, Exception exception);
 }

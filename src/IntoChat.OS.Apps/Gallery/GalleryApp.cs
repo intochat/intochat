@@ -16,7 +16,6 @@ using System.Globalization;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Invocation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
@@ -206,7 +205,7 @@ public sealed partial class GalleryApp : AggregateScreen<GalleryState>
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _ = cancellationToken;
-            _logger.LogSwallowed(ex, "reading stored OS density for Gallery preview");
+            Warn_reading_stored_OS_density_for_Galler(_logger, ex);
         }
     }
 
@@ -224,7 +223,7 @@ public sealed partial class GalleryApp : AggregateScreen<GalleryState>
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "applying OS density via IAppearanceSettings");
+                Warn_applying_OS_density_via_IAppearanceS(_logger, ex);
             }
         }
 
@@ -237,7 +236,7 @@ public sealed partial class GalleryApp : AggregateScreen<GalleryState>
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "writing OS density variable to os.settings");
+                Warn_writing_OS_density_variable_to_os_se(_logger, ex);
             }
         }
     }
@@ -301,4 +300,11 @@ public sealed partial class GalleryApp : AggregateScreen<GalleryState>
     private Task SendTo<TCommand>(string slot, TCommand command) where TCommand : Signal
         => Send(new Command(slot, AliasOf(typeof(TCommand)), RuntimeProtocol.SerializeToElement(command, typeof(TCommand))));
 
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading stored OS density for Gallery preview")]
+    private static partial void Warn_reading_stored_OS_density_for_Galler(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "applying OS density via IAppearanceSettings")]
+    private static partial void Warn_applying_OS_density_via_IAppearanceS(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "writing OS density variable to os.settings")]
+    private static partial void Warn_writing_OS_density_variable_to_os_se(ILogger logger, Exception exception);
 }

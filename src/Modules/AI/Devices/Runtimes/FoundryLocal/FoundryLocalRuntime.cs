@@ -1,7 +1,6 @@
 using System.ClientModel;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
@@ -12,7 +11,7 @@ using OpenAI;
 
 namespace IntoChat.OS.Modules.Devices;
 
-internal sealed class FoundryLocalRuntime(
+internal sealed partial class FoundryLocalRuntime(
     FoundryLocalHost host,
     IHardwareProbe? hardware = null,
     ILogger<FoundryLocalRuntime>? logger = null) : ILocalRuntime
@@ -40,7 +39,7 @@ internal sealed class FoundryLocalRuntime(
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, "probing Foundry Local runtime");
+            Warn_probing_Foundry_Local_runtime(_logger, error);
             return new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: null);
         }
     }
@@ -58,7 +57,7 @@ internal sealed class FoundryLocalRuntime(
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, "listing Foundry Local catalog");
+            Warn_listing_Foundry_Local_catalog(_logger, error);
             yield break;
         }
 
@@ -87,7 +86,7 @@ internal sealed class FoundryLocalRuntime(
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, "listing cached Foundry Local models");
+            Warn_listing_cached_Foundry_Local_models(_logger, error);
             yield break;
         }
 
@@ -110,7 +109,7 @@ internal sealed class FoundryLocalRuntime(
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, "listing loaded Foundry Local models");
+            Warn_listing_loaded_Foundry_Local_models(_logger, error);
             return [];
         }
     }
@@ -134,7 +133,7 @@ internal sealed class FoundryLocalRuntime(
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, $"reading Foundry Local model size for '{id.Value}'");
+            Warn_reading_Foundry_Local_model_size_for(_logger, error, id.Value);
         }
 
         double lastPercent = 0;
@@ -165,7 +164,7 @@ internal sealed class FoundryLocalRuntime(
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, $"installing Foundry Local model '{id.Value}'");
+            Warn_installing_Foundry_Local_model(_logger, error, id.Value);
             progress?.Report(new InstallProgress(
                 id,
                 InstallState.Failed,
@@ -207,7 +206,7 @@ internal sealed class FoundryLocalRuntime(
         }
     }
 
-    private sealed class DirectChannelProgress(ChannelWriter<InstallProgress> writer) : IProgress<InstallProgress>
+    private sealed partial class DirectChannelProgress(ChannelWriter<InstallProgress> writer) : IProgress<InstallProgress>
     {
         public void Report(InstallProgress value) => writer.TryWrite(value);
     }
@@ -275,7 +274,7 @@ internal sealed class FoundryLocalRuntime(
         return head.Length > 0 ? char.ToUpperInvariant(head[0]) + head[1..] : "Foundry";
     }
 
-    private sealed class DeferredFoundryChatClient(FoundryLocalHost host, ModelId modelId) : IChatClient
+    private sealed partial class DeferredFoundryChatClient(FoundryLocalHost host, ModelId modelId) : IChatClient
     {
         private readonly SemaphoreSlim _gate = new(1, 1);
         private IChatClient? _inner;
@@ -341,7 +340,7 @@ internal sealed class FoundryLocalRuntime(
         }
     }
 
-    private sealed class FoundrySpeechToTextClient(FoundryLocalHost host, ModelId modelId) : ISpeechToTextClient, IAsyncDisposable
+    private sealed partial class FoundrySpeechToTextClient(FoundryLocalHost host, ModelId modelId) : ISpeechToTextClient, IAsyncDisposable
     {
         private readonly SpeechToTextClientMetadata _metadata = new("foundry-local", null, modelId.Value);
 
@@ -415,4 +414,17 @@ internal sealed class FoundryLocalRuntime(
                 ? path
                 : null;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "probing Foundry Local runtime")]
+    private static partial void Warn_probing_Foundry_Local_runtime(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "listing Foundry Local catalog")]
+    private static partial void Warn_listing_Foundry_Local_catalog(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "listing cached Foundry Local models")]
+    private static partial void Warn_listing_cached_Foundry_Local_models(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "listing loaded Foundry Local models")]
+    private static partial void Warn_listing_loaded_Foundry_Local_models(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading Foundry Local model size for '{Value0}'")]
+    private static partial void Warn_reading_Foundry_Local_model_size_for(ILogger logger, Exception exception, object Value0);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "installing Foundry Local model '{Value0}'")]
+    private static partial void Warn_installing_Foundry_Local_model(ILogger logger, Exception exception, object Value0);
 }

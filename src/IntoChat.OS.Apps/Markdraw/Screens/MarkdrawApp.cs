@@ -14,7 +14,6 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -32,46 +31,46 @@ using static IntoChat.OS.UI.Kit;
 namespace IntoChat.Markdraw.Screens;
 
 [Signal("markdraw.open")]
-public sealed record MarkdrawOpen(string? Document = null, string? Template = null) : Signal;
+public sealed partial record MarkdrawOpen(string? Document = null, string? Template = null) : Signal;
 
 [Signal("markdraw.read-canvas")]
-public sealed record MarkdrawReadCanvas(string? Document = null) : Signal;
+public sealed partial record MarkdrawReadCanvas(string? Document = null) : Signal;
 
 [Signal("markdraw.sync-scene")]
-public sealed record MarkdrawSyncScene(string? Content = null, string? Document = null, string? Format = null) : Signal;
+public sealed partial record MarkdrawSyncScene(string? Content = null, string? Document = null, string? Format = null) : Signal;
 
 [Signal("markdraw.patch-elements")]
-public sealed record MarkdrawPatchElements(string? Prompt = null, string? AddOrUpdateDsl = null, string? RemoveIdsCsv = null, string? Document = null) : Signal;
+public sealed partial record MarkdrawPatchElements(string? Prompt = null, string? AddOrUpdateDsl = null, string? RemoveIdsCsv = null, string? Document = null) : Signal;
 
 [Signal("markdraw.from-data")]
-public sealed record MarkdrawFromData(string? Title = null, string? ColumnsCsv = null, string? RowsSummary = null, string? SourceUri = null, string? Document = null) : Signal;
+public sealed partial record MarkdrawFromData(string? Title = null, string? ColumnsCsv = null, string? RowsSummary = null, string? SourceUri = null, string? Document = null) : Signal;
 
 [Signal("markdraw.save")]
-public sealed record MarkdrawSave(string? Document = null, string? Content = null) : Signal;
+public sealed partial record MarkdrawSave(string? Document = null, string? Content = null) : Signal;
 
 [Signal("markdraw.export")]
-public sealed record MarkdrawExport(string? Format = null, string? TargetPath = null) : Signal;
+public sealed partial record MarkdrawExport(string? Format = null, string? TargetPath = null) : Signal;
 
 [Signal("markdraw.select-tool")]
-public sealed record MarkdrawSelectTool(string? Tool = null) : Signal;
+public sealed partial record MarkdrawSelectTool(string? Tool = null) : Signal;
 
 [Signal("markdraw.set-zoom")]
-public sealed record MarkdrawSetZoom(int Percent = 100) : Signal;
+public sealed partial record MarkdrawSetZoom(int Percent = 100) : Signal;
 
 [Signal("markdraw.select-layer")]
-public sealed record MarkdrawSelectLayer(int Layer = 1) : Signal;
+public sealed partial record MarkdrawSelectLayer(int Layer = 1) : Signal;
 
 [Signal("markdraw.switch-template")]
-public sealed record MarkdrawSwitchTemplate(string? Template = null) : Signal;
+public sealed partial record MarkdrawSwitchTemplate(string? Template = null) : Signal;
 
 [Signal("markdraw.set-view-lens")]
-public sealed record MarkdrawSetViewLens(string? Lens = null, string? Id = null) : Signal;
+public sealed partial record MarkdrawSetViewLens(string? Lens = null, string? Id = null) : Signal;
 
 [Signal("markdraw.select-element")]
-public sealed record MarkdrawSelectElement(string? ElementId = null, string? Id = null) : Signal;
+public sealed partial record MarkdrawSelectElement(string? ElementId = null, string? Id = null) : Signal;
 
 [Neuron("app.markdraw"), Screen("app.markdraw", Title = "Markdraw", Icon = "pen-tool", Category = "Studio", Launch = AppLaunch.Maximized)]
-public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
+public sealed partial class MarkdrawApp : AggregateScreen<MarkdrawAppState>
 {
     public const string CanvasChildKey = "markdraw-canvas";
 
@@ -489,7 +488,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "Selecting canvas child element skipped.");
+            Warn_Selecting_canvas_child_element_skipp(_logger, error);
         }
     }
 
@@ -554,7 +553,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "Reading live control.canvas snapshot skipped.");
+            Warn_Reading_live_control_canvas_snapshot(_logger, error);
             return null;
         }
     }
@@ -617,7 +616,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         if (content.StartsWith('"') && content.EndsWith('"') && content.Length >= 2)
         {
             try { return System.Text.RegularExpressions.Regex.Unescape(content[1..^1]); }
-            catch (Exception ex) { logger.LogSwallowed(ex, "Failed to unescape incoming scene string; returning raw content."); }
+            catch (Exception ex) { Warn_Failed_to_unescape_incoming_scene_st(logger, ex); }
         }
         return content;
     }
@@ -646,7 +645,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         try { return await files.Read(path) is { } bytes ? System.Text.Encoding.UTF8.GetString(bytes) : null; }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "reading a drawing from the workspace");
+            Warn_reading_a_drawing_from_the_workspace(_logger, error);
             return null;
         }
     }
@@ -662,8 +661,19 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "writing a drawing to the workspace");
+            Warn_writing_a_drawing_to_the_workspace(_logger, error);
             return error.Message;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Selecting canvas child element skipped.")]
+    private static partial void Warn_Selecting_canvas_child_element_skipp(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading live control.canvas snapshot skipped.")]
+    private static partial void Warn_Reading_live_control_canvas_snapshot(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to unescape incoming scene string; returning raw content.")]
+    private static partial void Warn_Failed_to_unescape_incoming_scene_st(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading a drawing from the workspace")]
+    private static partial void Warn_reading_a_drawing_from_the_workspace(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "writing a drawing to the workspace")]
+    private static partial void Warn_writing_a_drawing_to_the_workspace(ILogger logger, Exception exception);
 }

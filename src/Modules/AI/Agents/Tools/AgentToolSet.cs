@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Text.Json;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Modules.Web;
@@ -21,7 +20,7 @@ namespace IntoChat.OS.Modules.AI.Agents.Tools;
 /// <item>Exposes an official MEAI <c>tools_search</c> function (using English keywords over tool names + descriptions) and widens via <c>neurons_search</c> or app-launch signals cleanly.</item>
 /// </list>
 /// </summary>
-internal sealed class AgentToolSet
+internal sealed partial class AgentToolSet
 {
     public const string ToolsSearchName = "tools_search";
     public const string ActivateArtCraftStudioName = "artcraft_activate_studio";
@@ -496,7 +495,7 @@ internal sealed class AgentToolSet
             }
             catch (JsonException error)
             {
-                log.LogSwallowed(error, "parsing neurons_search result for tool widening");
+                Warn_parsing_neurons_search_result_for_to(log, error);
             }
         }
         return contracts;
@@ -557,7 +556,7 @@ internal sealed class AgentToolSet
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            log.LogSwallowed(ex, $"listing direct native studio tools for {studioApp}");
+            Warn_listing_direct_native_studio_tools_f(log, ex, studioApp);
             return [];
         }
 
@@ -616,7 +615,7 @@ internal sealed class AgentToolSet
         return empty.RootElement.Clone();
     }
 
-    private sealed class DirectArtCraftStudioFunction(
+    private sealed partial class DirectArtCraftStudioFunction(
         NeuronSurface restrictedSurface,
         EdgeAuthority? edge,
         string conversation,
@@ -661,4 +660,9 @@ internal sealed class AgentToolSet
             }).ConfigureAwait(false);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "parsing neurons_search result for tool widening")]
+    private static partial void Warn_parsing_neurons_search_result_for_to(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "listing direct native studio tools for {studioApp}")]
+    private static partial void Warn_listing_direct_native_studio_tools_f(ILogger logger, Exception exception, string studioApp);
 }

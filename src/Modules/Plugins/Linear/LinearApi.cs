@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -47,7 +46,7 @@ internal readonly record struct LinearRevokeResult(LinearRevocation Outcome, boo
 
 internal enum LinearRevocation { Revoked, Failed, NoClient, NotGrantOwner }
 
-internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options, ILogger<LinearApi>? logger = null) : ILinearApi
+internal sealed partial class LinearApi(IEgress egress, IOptions<LinearOptions> options, ILogger<LinearApi>? logger = null) : ILinearApi
 {
     public const string Host = "api.linear.app";
     public const string HttpClientName = "IntoChat.OS.Linear";
@@ -478,7 +477,7 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options,
         }
         catch (HttpRequestException error)
         {
-            _logger.LogSwallowed(error, "deleting a Linear webhook that is already gone");
+            Warn_deleting_a_Linear_webhook_that_is_al(_logger, error);
         }
     }
 
@@ -620,4 +619,7 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options,
 
         return parsed.Data ?? throw new HttpRequestException("Linear response contained no data.");
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "deleting a Linear webhook that is already gone")]
+    private static partial void Warn_deleting_a_Linear_webhook_that_is_al(ILogger logger, Exception exception);
 }

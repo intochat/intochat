@@ -1,5 +1,4 @@
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.Units;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Agents.Context;
@@ -15,9 +14,9 @@ namespace IntoChat.OS.Apps.Creator;
 /// <summary>
 /// Stateless topology, trace, and node inspection collaborator for <see cref="CreatorApp"/>.
 /// </summary>
-internal static class CreatorInspectionDomain
+internal static partial class CreatorInspectionDomain
 {
-    internal sealed record Context(
+    internal sealed partial record Context(
         IDebuggerReads? DebuggerReads,
         ITraceReader? TraceReader,
         IUiIntrospector? UiIntrospector,
@@ -80,7 +79,7 @@ internal static class CreatorInspectionDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                LogSwallowed(ctx.Log, error, "Mounted behavior lookup is optional.");
+                Warn_Mounted_behavior_lookup_is_optional(ctx.Log, error);
             }
         }
 
@@ -102,7 +101,7 @@ internal static class CreatorInspectionDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                LogSwallowed(ctx.Log, error, "Export fallback for installed app bundle failed.");
+                Warn_Export_fallback_for_installed_app_bu(ctx.Log, error);
             }
         }
 
@@ -187,7 +186,7 @@ internal static class CreatorInspectionDomain
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    LogSwallowed(ctx.Log, error, "State read is optional.");
+                    Warn_State_read_is_optional(ctx.Log, error);
                     if (!isSynapseSelection)
                     {
                         notice = $"state unavailable: {error.Message}";
@@ -219,7 +218,7 @@ internal static class CreatorInspectionDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(ctx.Log, error, "Failure summary read is optional.");
+            Warn_Failure_summary_read_is_optional(ctx.Log, error);
         }
 
         var introspected = files.Count == 0 ? await TryExploreGraphAsync(ctx, alias) : null;
@@ -253,7 +252,7 @@ internal static class CreatorInspectionDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(ctx.Log, error, $"Optional IUiIntrospector state graph exploration skipped for {targetName}.");
+            Warn_Optional_IUiIntrospector_state_graph(ctx.Log, error, targetName);
         }
 
         return null;
@@ -351,7 +350,7 @@ internal static class CreatorInspectionDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(ctx.Log, error, "Journal read is optional.");
+            Warn_Journal_read_is_optional(ctx.Log, error);
             return new Inspection(Selection.Edge, key) { Alias = alias, Notice = $"journal unavailable: {error.Message}" };
         }
     }
@@ -377,7 +376,7 @@ internal static class CreatorInspectionDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(ctx.Log, error, "Trace reader is optional.");
+            Warn_Trace_reader_is_optional(ctx.Log, error);
             return new Inspection(Selection.Pulse, traceId) { Notice = $"trace reader unavailable: {error.Message}" };
         }
 
@@ -389,6 +388,21 @@ internal static class CreatorInspectionDomain
         };
     }
 
-    private static void LogSwallowed(ILogger log, Exception error, string message)
-        => log.LogSwallowed(error, message);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "message")]
+    private static partial void Warn_message(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Mounted behavior lookup is optional.")]
+    private static partial void Warn_Mounted_behavior_lookup_is_optional(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Export fallback for installed app bundle failed.")]
+    private static partial void Warn_Export_fallback_for_installed_app_bu(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "State read is optional.")]
+    private static partial void Warn_State_read_is_optional(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failure summary read is optional.")]
+    private static partial void Warn_Failure_summary_read_is_optional(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Optional IUiIntrospector state graph exploration skipped for {targetName}.")]
+    private static partial void Warn_Optional_IUiIntrospector_state_graph(ILogger logger, Exception exception, string targetName);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Journal read is optional.")]
+    private static partial void Warn_Journal_read_is_optional(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Trace reader is optional.")]
+    private static partial void Warn_Trace_reader_is_optional(ILogger logger, Exception exception);
 }

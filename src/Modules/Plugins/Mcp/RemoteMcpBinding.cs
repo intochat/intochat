@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Mcp;
@@ -12,7 +11,7 @@ namespace IntoChat.OS.Modules.Mcp;
 // to its token on connect and on every rotation, when the token is one the MCP server takes. A connection that leaves unbinds it
 // whatever token it holds, then hands it to another connection still connected, which binds it to its own token; so it never keeps
 // a removed connection's token. Best effort: a connection works without its MCP tools.
-internal sealed record RemoteMcpBinding(string ConnectorId, string McpKey, string Url, string Title, Func<string, bool> Accepts)
+internal sealed partial record RemoteMcpBinding(string ConnectorId, string McpKey, string Url, string Title, Func<string, bool> Accepts)
 {
     public static bool AnyToken(string token) => !string.IsNullOrWhiteSpace(token);
 
@@ -37,7 +36,7 @@ internal sealed record RemoteMcpBinding(string ConnectorId, string McpKey, strin
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, $"binding {McpKey}");
+            Warn_binding(logger, error, McpKey);
             return false;
         }
     }
@@ -53,7 +52,7 @@ internal sealed record RemoteMcpBinding(string ConnectorId, string McpKey, strin
         ILogger logger)
     {
         try { await getConnection(McpOf(brain)).Disconnect().ConfigureAwait(true); }
-        catch (Exception error) when (error is not OperationCanceledException) { logger.LogSwallowed(error, $"unbinding {McpKey}"); }
+        catch (Exception error) when (error is not OperationCanceledException) { Warn_unbinding(logger, error, McpKey); }
 
         try
         {
@@ -69,9 +68,16 @@ internal sealed record RemoteMcpBinding(string ConnectorId, string McpKey, strin
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, $"handing {McpKey} to another {ConnectorId} connection");
+            Warn_handing_to_another_connection(logger, error, McpKey, ConnectorId);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "binding {McpKey}")]
+    private static partial void Warn_binding(ILogger logger, Exception exception, string McpKey);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "unbinding {McpKey}")]
+    private static partial void Warn_unbinding(ILogger logger, Exception exception, string McpKey);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "handing {McpKey} to another {ConnectorId} connection")]
+    private static partial void Warn_handing_to_another_connection(ILogger logger, Exception exception, string McpKey, string ConnectorId);
 }
 
 internal sealed record RemoteMcpPayload(

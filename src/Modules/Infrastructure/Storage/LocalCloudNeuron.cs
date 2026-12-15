@@ -13,13 +13,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using DigitalBrain.Log;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 
 // OS module 'cloud': the brain's own workspace storage (LocalCloudNeuron).
 [Module(Id)]
-public sealed class CloudModule : Module
+public sealed partial class CloudModule : Module
 {
     public const string Id = "cloud";
 
@@ -53,7 +52,7 @@ public sealed class CloudModule : Module
 
 // Where a brain's workspace lives on this host: {home}/brains/{brain}/workspace, its RelateDB store beside it. Legacy names the temp folder the old
 // files service fell back to ({temp}/intochat-vfs/{brain}), which the workspace copies from once.
-internal sealed class BrainWorkspaceRoots(string home, string temp)
+internal sealed partial class BrainWorkspaceRoots(string home, string temp)
 {
     public string For(BrainId brain) => Path.Combine(PathConfinement.Normalize(home), "brains", Segment(brain), "workspace");
 
@@ -74,7 +73,7 @@ internal sealed class BrainWorkspaceRoots(string home, string temp)
     }
 }
 
-internal sealed class LocalCloudState
+internal sealed partial class LocalCloudState
 {
     // The folder the workspace keeps its files in, once chosen; an existing folder is never moved.
     public string? RootDirectory { get; set; }
@@ -84,12 +83,12 @@ internal sealed class LocalCloudState
 }
 
 [DigitalBrain.Signal("local-cloud.workspace")]
-internal sealed record BrainWorkspaceChanged(string Action, int Copied) : DigitalBrain.Signal;
+internal sealed partial record BrainWorkspaceChanged(string Action, int Copied) : DigitalBrain.Signal;
 
 // The brain's workspace: storage@1 on the confined disk engine with one root, a size cap counted on disk and the
 // dot-file and secret names filtered. Its state is stored; its files are on disk and survive restarts.
 [Neuron(CloudModule.WorkspaceNeuronType)]
-internal sealed class LocalCloudNeuron(
+internal sealed partial class LocalCloudNeuron(
     IOperations operations,
     BrainWorkspaceRoots? workspaces = null,
     IConfirmations? confirmations = null,
@@ -173,7 +172,7 @@ internal sealed class LocalCloudNeuron(
 }
 
 // The names the workspace never shows or accepts: dot files and folders, and files that usually hold secrets.
-internal static class WorkspaceNames
+internal static partial class WorkspaceNames
 {
     private static readonly HashSet<string> Blocked = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -197,7 +196,7 @@ internal static class WorkspaceNames
 // nothing or the whole file; a rerun copies what is still missing. The temp folder is read only and left as it is.
 // {legacy}/work goes to the workspace root; {legacy}/local and {legacy}/drive (copies the old service kept of files
 // meant for the local disk or a drive) go to "Recovered/local" and "Recovered/drive", so nothing is lost or mixed in.
-internal static class WorkspaceMigration
+internal static partial class WorkspaceMigration
 {
     public static (int Copied, int Failed) CopyIfAbsent(string legacy, string root, ILogger logger)
     {
@@ -244,7 +243,7 @@ internal static class WorkspaceMigration
                 failed++;
                 try { if (File.Exists(stage)) { File.Delete(stage); } }
                 catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
-                { logger.LogSwallowed(cleanup, "Workspace migration staging cleanup could not finish."); }
+                { Warn_Workspace_migration_staging_cleanup_(logger, cleanup); }
             }
         }
     }
@@ -254,4 +253,7 @@ internal static class WorkspaceMigration
         try { return File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return true; }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Workspace migration staging cleanup could not finish.")]
+    private static partial void Warn_Workspace_migration_staging_cleanup_(ILogger logger, Exception exception);
 }

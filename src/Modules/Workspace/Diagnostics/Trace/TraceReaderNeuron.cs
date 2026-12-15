@@ -2,7 +2,6 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Signals;
@@ -49,7 +48,7 @@ internal sealed partial class TraceReaderNeuron(ISignalHistory history, ILogger<
         try { payload = System.Text.Encoding.UTF8.GetString(DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(journaled.Signal, type)); }
         catch (Exception error) when (error is NotSupportedException or InvalidOperationException)
         {
-            log.LogSwallowed(error, "serializing trace signal payload");
+            Warn_serializing_trace_signal_payload(log, error);
             payload = type.Name;
         }
         payload = Trim(Redact(payload));
@@ -65,4 +64,7 @@ internal sealed partial class TraceReaderNeuron(ISignalHistory history, ILogger<
 
     [GeneratedRegex(@"(?i)\b(password|pwd|client_secret|access_token|refresh_token|api_key|apikey)\s*([=:])\s*([^\s;,""'\}]+)", RegexOptions.CultureInvariant)]
     private static partial Regex ConnectionSecretPattern();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "serializing trace signal payload")]
+    private static partial void Warn_serializing_trace_signal_payload(ILogger logger, Exception exception);
 }

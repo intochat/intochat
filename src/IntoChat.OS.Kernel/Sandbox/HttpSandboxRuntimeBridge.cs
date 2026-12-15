@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain;
 using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.UI;
 using IntoChat.OS.Host.Execution;
@@ -22,7 +21,7 @@ namespace IntoChat.OS.Kernel.Sandbox;
 // either the dedicated cloud sandbox Container App (SandboxOptions.Url) or the locally spawned, confined out-of-process
 // IntoChat.OS.Sandbox Kestrel worker when SandboxOptions.EnableLocalSandbox is enabled.
 // A consented Paired PC is asked first, by PairedPcWorkspaceAdapter.
-internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSandboxExecutor, IBehaviorSandboxExecutor, IRoslynSandboxBridge, IAsyncDisposable
+internal sealed partial class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSandboxExecutor, IBehaviorSandboxExecutor, IRoslynSandboxBridge, IAsyncDisposable
 {
     private readonly IOptions<SandboxOptions> _options;
     private readonly AppTokenService _tokens;
@@ -249,7 +248,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         CancellationToken cancellationToken = default)
         => UnloadAsync(brainId, $"script.{scriptId}", cancellationToken);
 
-    internal sealed record BehaviorDeploySettings(string[] Signals);
+    internal sealed partial record BehaviorDeploySettings(string[] Signals);
 
     public Task<SandboxDeploymentResult> DeployPackageAsync(
         string brainId,
@@ -390,7 +389,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _logger.LogSwallowed(error, $"Local sandbox unload failed for connected sandbox job '{request.JobId}'.");
+                Warn_Local_sandbox_unload_failed_for_conn(_logger, error, request.JobId);
             }
         }
     }
@@ -481,7 +480,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, $"Sandbox unload failed for '{brainId}/{appKey}'.");
+            Warn_Sandbox_unload_failed_for(_logger, error, brainId, appKey);
         }
     }
 
@@ -659,7 +658,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, $"Optional UI view publication skipped for '{entry.BrainId}/{entry.AppKey}'.");
+            Warn_Optional_UI_view_publication_skipped(_logger, error, entry.BrainId, entry.AppKey);
         }
     }
 
@@ -677,7 +676,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
     private static string DeploymentKey(string brainId, string appKey)
         => new NeuronId(brainId is ['@', .. var sys] ? BrainId.System(sys) : new BrainId(brainId), "app", appKey).FullKey();
 
-    private sealed class DeployedAppEntry(
+    private sealed partial class DeployedAppEntry(
         string brainId,
         string appKey,
         AppPackage package,
@@ -702,4 +701,11 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
 
         public long NextViewGeneration() => Interlocked.Increment(ref _viewGeneration);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Local sandbox unload failed for connected sandbox job '{Value0}'.")]
+    private static partial void Warn_Local_sandbox_unload_failed_for_conn(ILogger logger, Exception exception, object Value0);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sandbox unload failed for '{brainId}/{appKey}'.")]
+    private static partial void Warn_Sandbox_unload_failed_for(ILogger logger, Exception exception, string brainId, string appKey);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Optional UI view publication skipped for '{Value0}/{Value1}'.")]
+    private static partial void Warn_Optional_UI_view_publication_skipped(ILogger logger, Exception exception, object Value0, object Value1);
 }

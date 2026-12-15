@@ -5,14 +5,13 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Log;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
-internal sealed class GeminiLiveRealtimeClient : IRealtimeClient
+internal sealed partial class GeminiLiveRealtimeClient : IRealtimeClient
 {
     internal static readonly Uri DefaultEndpoint =
         new("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent");
@@ -112,7 +111,7 @@ internal sealed class GeminiLiveRealtimeClient : IRealtimeClient
     }
 }
 
-internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession, IInterruptibleRealtimeSession
+internal sealed partial class GeminiLiveRealtimeSession : IRealtimeClientSession, IInterruptibleRealtimeSession
 {
     private const int MaxServerFrameBytes = 4 * 1024 * 1024;
 
@@ -224,7 +223,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession, IInter
         }
         catch (Exception error) when (error is WebSocketException or ObjectDisposedException or OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "sending upstream interrupt frame to Gemini Live");
+            Warn_sending_upstream_interrupt_frame_to_(_logger, error);
         }
 
         _output.Writer.TryWrite(new RealtimeServerMessage { Type = VoiceRealtimeMessageTypes.Interrupted });
@@ -263,7 +262,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession, IInter
         }
         catch (Exception error) when (error is WebSocketException or OperationCanceledException or ObjectDisposedException)
         {
-            _logger.LogSwallowed(error, "closing Gemini Live WebSocket");
+            Warn_closing_Gemini_Live_WebSocket(_logger, error);
         }
 
         try
@@ -341,7 +340,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession, IInter
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, "receiving Gemini Live server frame");
+            Warn_receiving_Gemini_Live_server_frame(_logger, error);
             _output.Writer.TryWrite(new ErrorRealtimeServerMessage
             {
                 Type = RealtimeServerMessageType.Error,
@@ -687,4 +686,11 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession, IInter
 
     internal static string BuildInterruptJson()
         => """{"clientContent":{"turns":[],"turnComplete":true}}""";
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "sending upstream interrupt frame to Gemini Live")]
+    private static partial void Warn_sending_upstream_interrupt_frame_to_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "closing Gemini Live WebSocket")]
+    private static partial void Warn_closing_Gemini_Live_WebSocket(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "receiving Gemini Live server frame")]
+    private static partial void Warn_receiving_Gemini_Live_server_frame(ILogger logger, Exception exception);
 }

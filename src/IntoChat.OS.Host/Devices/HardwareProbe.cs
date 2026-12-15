@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32;
@@ -149,7 +148,7 @@ public sealed partial class HardwareProbe : IHardwareProbe
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                logger.LogSwallowed(error, "reading Linux DRM VRAM/renderD sysfs files");
+                Warn_reading_Linux_DRM_VRAM_renderD_sysfs(logger, error);
             }
         }
 
@@ -234,7 +233,7 @@ public sealed partial class HardwareProbe : IHardwareProbe
         }
         catch (Exception error) when (error is SecurityException or UnauthorizedAccessException or IOException)
         {
-            logger.LogSwallowed(error, "reading Windows display adapter class registry key");
+            Warn_reading_Windows_display_adapter_clas(logger, error);
             return 0;
         }
     }
@@ -275,11 +274,18 @@ public sealed partial class HardwareProbe : IHardwareProbe
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            logger.LogSwallowed(error, "reading Linux DRM VRAM sysfs files");
+            Warn_reading_Linux_DRM_VRAM_sysfs_files(logger, error);
         }
         return maxVram;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure reading display adapter registry key {SubKeyName}")]
     private static partial void LogAdapterRegistryKeyFailed(ILogger logger, Exception error, string subKeyName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading Linux DRM VRAM/renderD sysfs files")]
+    private static partial void Warn_reading_Linux_DRM_VRAM_renderD_sysfs(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading Windows display adapter partial class registry key")]
+    private static partial void Warn_reading_Windows_display_adapter_clas(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading Linux DRM VRAM sysfs files")]
+    private static partial void Warn_reading_Linux_DRM_VRAM_sysfs_files(ILogger logger, Exception exception);
 }

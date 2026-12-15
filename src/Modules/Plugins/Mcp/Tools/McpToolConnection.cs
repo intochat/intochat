@@ -7,7 +7,6 @@ using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Tools;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Limits;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,13 +47,22 @@ internal sealed record McpToolConnectionState : ConnectionState
     [Id(13)] public string? Command { get; set; }
     [Id(14)] public string[]? Arguments { get; set; }
     [Id(15)] public string? WorkingDirectory { get; set; }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed connecting MCP server '{Value0}'.")]
+    private static partial void Warn_Failed_connecting_MCP_server(ILogger logger, Exception exception, string Value0);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Probing MCP server '{Value0}' failed.")]
+    private static partial void Warn_Probing_MCP_server_failed(ILogger logger, Exception exception, string Value0);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Saving MCP server state without connection catalog registration.")]
+    private static partial void Warn_Saving_MCP_server_state_without_conn(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Falling back to raw MCP connection string as URL.")]
+    private static partial void Warn_Falling_back_to_raw_MCP_connection_s(ILogger logger, Exception exception);
 }
 
 // One MCP tool connection per brain, keyed {brain}/connection/mcp/{name}.
 // Plain configuration (URL, title, header name/prefix, AllowedTools, ConfirmationMode) lives in state;
 // the optional secret token stays sealed inside ConnectionNeuron's vault and never leaves UseCredentialAsync.
 [Neuron(IMcpToolConnection.TypeName, State = "mcp.tool")]
-internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionState>, IMcpToolConnection
+internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnectionState>, IMcpToolConnection
 {
     private readonly ILogger _log;
     private readonly McpClientSession _session;
@@ -390,7 +398,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _log.LogSwallowed(ex, $"Failed connecting MCP server '{normalized.Url}'.");
+            Warn_Failed_connecting_MCP_server(_log, ex, normalized.Url);
             var failed = WithoutConfirmationState(Snapshot) with
             {
                 Url = normalized.Url,
@@ -429,7 +437,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _log.LogSwallowed(ex, $"Probing MCP server '{normalized.Url}' failed.");
+            Warn_Probing_MCP_server_failed(_log, ex, normalized.Url);
             return ConnectionProbeResult.Failing($"Probe failed: {ex.Message}");
         }
     }
@@ -632,7 +640,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _log.LogSwallowed(error, "Saving MCP server state without connection catalog registration.");
+                Warn_Saving_MCP_server_state_without_conn(_log, error);
             }
         }
 
@@ -712,7 +720,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
             }
             catch (JsonException error)
             {
-                log.LogSwallowed(error, "Falling back to raw MCP connection string as URL.");
+                Warn_Falling_back_to_raw_MCP_connection_s(log, error);
             }
         }
 

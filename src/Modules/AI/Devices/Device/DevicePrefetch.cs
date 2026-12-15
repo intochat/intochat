@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Devices;
@@ -16,7 +15,7 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.OS.Modules.Devices;
 
 // Wakes this machine's owner IDevice on host startup (so any persisted queue resumes) and queues DevicesOptions.Prefetch models.
-internal sealed class DevicePrefetch(
+internal sealed partial class DevicePrefetch(
     IServiceProvider services,
     MachineId thisMachine,
     IOptions<DevicesOptions> options,
@@ -144,7 +143,7 @@ internal sealed class DevicePrefetch(
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    _logger.LogSwallowed(error, $"prefetching model '{modelId.Value}' on device '{machineId}'");
+                    Warn_prefetching_model_on_device(_logger, error, modelId.Value, machineId);
                 }
             }
         }
@@ -153,7 +152,7 @@ internal sealed class DevicePrefetch(
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, $"starting device prefetch for '{machineId ?? "<unknown>"}'");
+            Warn_starting_device_prefetch_for(_logger, error, machineId ?? "<unknown>");
         }
         finally
         {
@@ -175,12 +174,18 @@ internal sealed class DevicePrefetch(
         }
         return requested;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "prefetching model '{Value0}' on device '{machineId}'")]
+    private static partial void Warn_prefetching_model_on_device(ILogger logger, Exception exception, object Value0, string machineId);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "starting device prefetch for '{Value0}'")]
+    private static partial void Warn_starting_device_prefetch_for(ILogger logger, Exception exception, object Value0);
 }
 
-internal sealed class DevicePrefetchHealthCheck(DevicePrefetch prefetch) : IHealthCheck
+internal sealed partial class DevicePrefetchHealthCheck(DevicePrefetch prefetch) : IHealthCheck
 {
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
         => Task.FromResult(prefetch.IsCompleted
             ? HealthCheckResult.Healthy("Local device prefetch completed.")
             : HealthCheckResult.Unhealthy("Prefetching local models..."));
+
 }

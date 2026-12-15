@@ -1,5 +1,4 @@
 using DigitalBrain.Kernel;
-using DigitalBrain.Log;
 using DigitalBrain.Rules;
 using Microsoft.Extensions.Logging;
 

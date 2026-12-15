@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Components;
 using DigitalBrain.Contracts;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Units;
 using IntoChat.OS.Host.Kernel;
@@ -14,7 +13,7 @@ using HostUnitAlias = IntoChat.OS.Host.Primitives.UnitAlias;
 
 namespace IntoChat.OS.Modules.Flutter.Screens;
 
-internal sealed class ScreenTargetResolver(
+internal sealed partial class ScreenTargetResolver(
     INeuronProxies proxies,
     IEnumerable<IHostedAppTypes> hosted,
     IEnumerable<IHostedNeuronTypes>? hostedNeurons = null,
@@ -69,7 +68,7 @@ internal sealed class ScreenTargetResolver(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, $"Could not read runtime app '{appRef.Name}' while resolving screen target.");
+                Warn_Could_not_read_runtime_app_while_res(_logger, ex, appRef.Name);
             }
 
             // A sandboxed app publishes its view to a view neuron; that neuron takes the app's commands.
@@ -113,7 +112,7 @@ internal sealed class ScreenTargetResolver(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, $"Could not read the {what} while resolving screen target.");
+            Warn_Could_not_read_the_while_resolving_s(_logger, ex, what);
             return false;
         }
     }
@@ -142,4 +141,9 @@ internal sealed class ScreenTargetResolver(
 
         return ScreenViewResolver.NormalizeAppId(brainId.Value, candidate);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read runtime app '{Value0}' while resolving screen target.")]
+    private static partial void Warn_Could_not_read_runtime_app_while_res(ILogger logger, Exception exception, object Value0);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read the {what} while resolving screen target.")]
+    private static partial void Warn_Could_not_read_the_while_resolving_s(ILogger logger, Exception exception, string what);
 }

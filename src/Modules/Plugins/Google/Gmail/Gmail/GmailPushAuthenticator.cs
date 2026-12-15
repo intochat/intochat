@@ -1,6 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
 using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Log;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,7 +10,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace IntoChat.OS.Modules.Google.Gmail;
 
 internal interface IGmailPushAuthenticator { Task<bool> AuthenticateAsync(HttpRequest request, CancellationToken cancellationToken); }
-internal sealed class GmailPushAuthenticator(
+internal sealed partial class GmailPushAuthenticator(
     IModuleIntegrations<GmailModule> integrations,
     ILogger<GmailPushAuthenticator>? logger = null) : IGmailPushAuthenticator
 {
@@ -37,7 +36,7 @@ internal sealed class GmailPushAuthenticator(
         }
         catch (Exception error) when (error is SecurityTokenException or ArgumentException or InvalidOperationException or HttpRequestException)
         {
-            _logger.LogSwallowed(error, "authenticating Gmail PubSub push JWT");
+            Warn_authenticating_Gmail_PubSub_push_JWT(_logger, error);
             return false;
         }
         catch (TimeoutException) { return false; }
@@ -61,4 +60,7 @@ internal sealed class GmailPushAuthenticator(
         }, out _);
         return principal.FindFirst("email")?.Value == email && principal.FindFirst("email_verified")?.Value is "true" or "True";
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "authenticating Gmail PubSub push JWT")]
+    private static partial void Warn_authenticating_Gmail_PubSub_push_JWT(ILogger logger, Exception exception);
 }

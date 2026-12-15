@@ -1,6 +1,5 @@
 using DigitalBrain.Confirmation;
 using DigitalBrain.Contracts;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using Microsoft.Extensions.Logging;
@@ -12,7 +11,7 @@ namespace DigitalBrain.Operations;
 /// Keyed by operation id under brain/runtime.operation/id.
 /// </summary>
 [Neuron("runtime.operation")]
-public sealed class OperationNeuron(ILogger<OperationNeuron> logger, IOperationDriverLifetime? driverLifetime = null) : Neuron<OperationState>, IOperationNeuron, IDisposable
+public sealed partial class OperationNeuron(ILogger<OperationNeuron> logger, IOperationDriverLifetime? driverLifetime = null) : Neuron<OperationState>, IOperationNeuron, IDisposable
 {
     public const string NeuronType = "runtime.operation";
 
@@ -140,7 +139,7 @@ public sealed class OperationNeuron(ILogger<OperationNeuron> logger, IOperationD
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            _logger.LogSwallowed(error, "Unsubscribing settled operation from confirmation requests failed.");
+            Warn_Unsubscribing_settled_operation_from(_logger, error);
         }
 #pragma warning restore CA1031
 
@@ -299,4 +298,7 @@ public sealed class OperationNeuron(ILogger<OperationNeuron> logger, IOperationD
 
         return null;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Unsubscribing settled operation from confirmation requests failed.")]
+    private static partial void Warn_Unsubscribing_settled_operation_from(ILogger logger, Exception exception);
 }

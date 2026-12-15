@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
 using Microsoft.Extensions.Logging;
@@ -10,14 +9,14 @@ using IntoChat.OS.Modules.Identity.Contracts;
 namespace IntoChat.OS.Modules.Apps.Social;
 
 // ProfileImported: the posts the profile kept were copied into this store (once; see PostsNeuron.EnsureProfileImported).
-internal sealed record PostsState(SocialPost[] Posts, long NextSequence, bool ProfileImported = false)
+internal sealed partial record PostsState(SocialPost[] Posts, long NextSequence, bool ProfileImported = false)
 {
     public PostsState() : this([], 0) { }
 }
 
 // Who may see a post: the one rule, asked for a person of another brain who is the author's friend at that moment (the
 // neuron establishes that first). The brain's own side sees every post and is not asked here.
-internal static class PostAudience
+internal static partial class PostAudience
 {
     public static bool Admits(SocialPost post, string friend) => post.Audience switch
     {
@@ -39,7 +38,7 @@ internal sealed partial class PostsNeuron(ILogger<PostsNeuron> logger, IServiceP
     public const string PostsType = "social.posts";
 
     // Whoever reads or writes, taken from the caller the kernel stamped and from nothing a caller passes.
-    private readonly record struct Reader(string Account, bool OwnSide);
+    private readonly partial record struct Reader(string Account, bool OwnSide);
 
     // Only the roster's own fact is heard: a signal of the same name from another neuron never arrives here.
     private Task HearTheRoster() => Context.Wires.Ensure<FriendAdded>(FriendsDefaults.Id(Id.Brain.Value));
@@ -300,7 +299,7 @@ internal sealed partial class PostsNeuron(ILogger<PostsNeuron> logger, IServiceP
         }
         catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
         {
-            logger.LogSwallowed(publishError, $"publishing {operation} fault");
+            Warn_publishing_fault(logger, publishError, operation);
         }
     }
 
@@ -339,4 +338,7 @@ internal sealed partial class PostsNeuron(ILogger<PostsNeuron> logger, IServiceP
             .ToArray();
         return new AppDefinitionShare(share.AppId.Trim(), share.Title.Trim(), files);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {operation} fault")]
+    private static partial void Warn_publishing_fault(ILogger logger, Exception exception, string operation);
 }

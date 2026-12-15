@@ -1,5 +1,4 @@
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Logging;
@@ -7,7 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
-internal static class VoiceSettings
+internal static partial class VoiceSettings
 {
     internal const string VoicePersonaVariable = "ai.voice.persona";
     internal const string DefaultOpenAiRealtimeVoice = "alloy";
@@ -68,7 +67,7 @@ internal static class VoiceSettings
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            log.LogSwallowed(error, "reading ai.voice.persona from user settings");
+            Warn_reading_ai_voice_persona_from_user_s(log, error);
             return null;
         }
     }
@@ -90,4 +89,7 @@ internal static class VoiceSettings
 
         return trimmed;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading ai.voice.persona from user settings")]
+    private static partial void Warn_reading_ai_voice_persona_from_user_s(ILogger logger, Exception exception);
 }
