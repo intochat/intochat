@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Rules;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using IntoChat.OS.UI;
 
 namespace IntoChat.Muncly.Screens;
@@ -152,21 +153,7 @@ public sealed record MunclyAppState(
             "Muncly CRM navigation is currently locked.");
 
     public static bool IsValidEndpoint(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return false;
-        }
-
-        if (!Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri)
-            || !string.IsNullOrEmpty(uri.UserInfo)
-            || string.IsNullOrWhiteSpace(uri.Host))
-        {
-            return false;
-        }
-
-        return uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
-    }
+        => HttpsEndpoint.TryParseHttp(raw, out var uri) && HttpsEndpoint.IsValid(uri, requireHttps: true, allowLoopbackHttp: true);
 
     public static string NormalizeBaseUrlOrFallback(string? raw)
     {

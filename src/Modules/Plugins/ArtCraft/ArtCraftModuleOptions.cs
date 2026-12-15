@@ -1,4 +1,5 @@
 using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.ArtCraft;
 
@@ -61,14 +62,14 @@ public sealed class ArtCraftModuleOptions : IModuleOptions
 
     public void Validate()
     {
-        if (!string.IsNullOrWhiteSpace(BaseUrl) && (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var baseUri) || baseUri.Scheme is not ("http" or "https")))
+        if (!string.IsNullOrWhiteSpace(BaseUrl) && !HttpsEndpoint.TryParseHttp(BaseUrl, out _))
         {
             throw new ArgumentException($"ArtCraft BaseUrl '{BaseUrl}' must be an absolute http(s) URL.");
         }
 
         foreach (var url in McpEndpoints.Values)
         {
-            if (url is not null && (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")))
+            if (url is not null && !HttpsEndpoint.TryParseHttp(url, out _))
             {
                 throw new ArgumentException($"ArtCraft endpoint '{url}' must be an absolute http(s) URL.");
             }

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Compute;
 using IntoChat.OS.Modules.Google.Auth;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -163,8 +164,7 @@ internal sealed class GmailApi(IHttpClientFactory clients, GmailModuleOptions op
 
     private static HttpRequestMessage Request(string accessToken, GoogleCallContext context, string operation, Uri uri, HttpMethod method, HttpContent? content)
     {
-        var request = new HttpRequestMessage(method, uri) { Content = content };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        var request = ConnectorHttp.Request(method, uri, content, bearer: accessToken, accept: null);
         request.SetExternalCall(new(operation, context.Funding, context.Subject, context.InvocationId));
         return request;
     }

@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
@@ -144,13 +145,16 @@ internal sealed class GitHubInstallationTokens : IGitHubInstallationVerifier, ID
         Dictionary<string, string> permissions,
         CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(repository.ApiHost,
-            $"app/installations/{repository.InstallationId}/access_tokens"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await CreateAppJwtAsync(repository, cancellationToken).ConfigureAwait(false));
-        AddHeaders(request);
-        request.Content = JsonContent.Create(
-            new IntoChat.OS.Modules.Plugins.GitHubInstallTokenWire([repository.RepositoryId], permissions),
-            IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.GitHubInstallTokenWire);
+        var appJwt = await CreateAppJwtAsync(repository, cancellationToken).ConfigureAwait(false);
+        using var request = ConnectorHttp.Request(
+            HttpMethod.Post,
+            new Uri(repository.ApiHost, $"app/installations/{repository.InstallationId}/access_tokens"),
+            JsonContent.Create(
+                new IntoChat.OS.Modules.Plugins.GitHubInstallTokenWire([repository.RepositoryId], permissions),
+                IntoChat.OS.Modules.Plugins.PluginsPascalJsonContext.Default.GitHubInstallTokenWire),
+            bearer: appJwt,
+            accept: null,
+            headers: ApplyHeaders);
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
         // A rate limit answers 403 or 429; it is transient and must not read as a denied App.
         if (response.StatusCode == HttpStatusCode.TooManyRequests
@@ -238,12 +242,15 @@ internal sealed class GitHubInstallationTokens : IGitHubInstallationVerifier, ID
 
     public async Task VerifyAsync(GitHubRepository repository, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(repository.ApiHost, repository.RepositoryPath));
         var bearer = repository.IsDirectToken
             ? GitHubCredentialScope.RequirePersonalAccessToken(repository.Key)
             : await GetTokenAsync(repository, false, ct).ConfigureAwait(false);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-        AddHeaders(request);
+        using var request = ConnectorHttp.Request(
+            HttpMethod.Get,
+            new Uri(repository.ApiHost, repository.RepositoryPath),
+            bearer: bearer,
+            accept: null,
+            headers: ApplyHeaders);
         try
         {
             using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
@@ -272,6 +279,9 @@ internal sealed class GitHubInstallationTokens : IGitHubInstallationVerifier, ID
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
     }
+
+    private static void ApplyHeaders(System.Net.Http.Headers.HttpRequestHeaders headers)
+        => ConnectorHttp.GitHubHeaders(headers);
 
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     public void Dispose()

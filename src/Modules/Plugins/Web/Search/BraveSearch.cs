@@ -1,5 +1,4 @@
-using System.Net.Http.Headers;
-using System.Text.Json;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Web.Search;
 
@@ -17,14 +16,8 @@ internal sealed class BraveSearch(HttpClient client, Func<CancellationToken, Tas
         }
 
         var endpoint = new Uri($"https://api.search.brave.com/res/v1/web/search?q={Uri.EscapeDataString(query)}&count={count}");
-        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        request.Headers.Add("X-Subscription-Token", key.Trim());
-
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        var payload = await JsonSerializer.DeserializeAsync(stream, WebJson.Default.BraveResponse, ct).ConfigureAwait(false);
+        using var request = ConnectorHttp.Request(HttpMethod.Get, endpoint, headers: headers => headers.Add("X-Subscription-Token", key.Trim()));
+        var payload = await ConnectorHttp.SendJsonAsync(client, request, WebJson.Default.BraveResponse, ct).ConfigureAwait(false);
         if (payload?.Web?.Results is not { Length: > 0 } items)
         {
             return [];

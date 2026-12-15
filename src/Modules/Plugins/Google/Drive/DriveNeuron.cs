@@ -10,6 +10,7 @@ using DigitalBrain.Confirmation;
 using DigitalBrain.Operations;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using IntoChat.OS.Modules.Google.Auth;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Google.Drive;
@@ -111,9 +112,7 @@ internal sealed class DriveNeuron(
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         using var client = ServiceProvider.GetRequiredService<IHttpClientFactory>().CreateClient(GoogleHttp.ClientName);
-        using var request = new HttpRequestMessage(method ?? HttpMethod.Get, uri) { Content = content };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        request.Headers.Range = range;
+        using var request = ConnectorHttp.Request(method ?? HttpMethod.Get, uri, content, bearer: accessToken, accept: null, headers: headers => headers.Range = range);
         request.SetExternalCall(new(operation, Funding.OwnConnection, new(Neuron: FullKey), Guid.NewGuid().ToString("N")));
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
     }

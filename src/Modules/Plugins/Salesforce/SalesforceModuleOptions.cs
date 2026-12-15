@@ -1,4 +1,5 @@
 using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Salesforce;
 
@@ -14,15 +15,14 @@ public sealed record SalesforceModuleOptions : IModuleOptions
     {
         if (McpEndpoint is { IsAbsoluteUri: false })
         { throw new ArgumentException("Salesforce endpoints must be absolute."); }
-        if (AllowLoopbackMcp && (McpEndpoint is not { IsLoopback: true } local || local.Scheme is not ("http" or "https")))
+        if (AllowLoopbackMcp && (McpEndpoint is not { IsLoopback: true } local || !HttpsEndpoint.IsValid(local, requireHttps: false, allowLoopbackHttp: true)))
         { throw new ArgumentException("A local MCP endpoint must use loopback HTTP(S)."); }
     }
 
     internal Uri ResolveMcpEndpoint()
     {
         var uri = McpEndpoint ?? SalesforceModule.DefaultMcpEndpoint;
-        if (AllowLoopbackMcp && uri.IsAbsoluteUri && uri.IsLoopback
-            && uri.Scheme is "http" or "https" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0)
+        if (AllowLoopbackMcp && HttpsEndpoint.IsCleanBase(uri, requireHttps: false, allowLoopbackHttp: true, directory: false) && uri.IsLoopback)
         {
             return uri;
         }

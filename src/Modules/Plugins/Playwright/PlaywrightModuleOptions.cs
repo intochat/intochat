@@ -1,4 +1,5 @@
 using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
 
@@ -20,14 +21,14 @@ public sealed class PlaywrightModuleOptions : IModuleOptions
         { throw new ArgumentException("Managed browser limits are outside the supported range."); }
         foreach (var origin in AppOrigins)
         {
-            if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
+            if (!HttpsEndpoint.TryParseHttp(origin, out var uri)
                 || uri.AbsolutePath != "/" || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.UserInfo))
             { throw new ArgumentException($"App origin '{origin}' must be a bare http(s) origin."); }
         }
     }
 
     internal bool IsAppPage(string? url)
-        => Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        => HttpsEndpoint.TryParseHttp(url, out var uri)
             && AppOrigins.Any(origin => Uri.TryCreate(origin, UriKind.Absolute, out var allowed)
                 && Uri.Compare(uri, allowed, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0);
 }

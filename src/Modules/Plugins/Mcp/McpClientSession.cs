@@ -55,7 +55,8 @@ internal sealed class McpClientSession(IEgress? egress = null, ILogger? logger =
     }
 
     // The shared outbound-endpoint rule; MCP servers may still be plain http on a public host.
-    public static bool IsAllowedEndpoint(Uri endpoint) => HttpHosts.IsAllowedEndpoint(endpoint, requireHttps: false);
+    public static bool IsAllowedEndpoint(Uri endpoint)
+        => IntoChat.OS.Modules.Plugins.ConnectorKit.HttpsEndpoint.IsValid(endpoint, requireHttps: false);
 
     public static Dictionary<string, string>? BuildHeaders(string? headerName, string? headerPrefix, string? token)
     {
