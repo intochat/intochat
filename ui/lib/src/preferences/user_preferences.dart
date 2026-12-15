@@ -113,10 +113,10 @@ class UserPreferences {
     final rawVarLabel = vars['ui.composer.submit-label']?.trim();
     final resolvedSubmitLabel =
         (rawProjectedLabel != null && rawProjectedLabel.isNotEmpty)
-            ? rawProjectedLabel
-            : ((rawVarLabel != null && rawVarLabel.isNotEmpty)
-                ? rawVarLabel
-                : (parseBool('settings.toggle.xqc-mode', false)
+        ? rawProjectedLabel
+        : ((rawVarLabel != null && rawVarLabel.isNotEmpty)
+              ? rawVarLabel
+              : (parseBool('settings.toggle.xqc-mode', false)
                     ? 'Start Megacoocking'
                     : null));
 

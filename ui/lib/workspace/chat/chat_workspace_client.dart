@@ -1214,8 +1214,8 @@ abstract interface class ChatWorkspaceClient {
 final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
   BrainChatWorkspaceClient({required this.session});
 
-  static const String neuronContract = 'chat.workspace';
-  static const String neuronKey = 'default';
+  static const String neuronContract = ChatWorkspaceRpc.contract;
+  static const String neuronKey = ChatWorkspaceRpc.key;
   static const String shelfChangedSignal = 'chat.shelf.changed';
 
   static const String conversationContract = 'conversation';
@@ -1236,17 +1236,14 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
 
   final BrainSessionController session;
 
-  Future<Map<String, dynamic>?> _call(
-    String method, [
-    List<Object?> args = const [],
-  ]) => session.callNeuron(neuronContract, neuronKey, method, args);
+  late final ChatWorkspaceRpc _rpc = ChatWorkspaceRpc(session.callNeuron);
 
-  Future<void> _callVoid(String method, List<Object?> args) =>
-      _call(method, args).then((_) {});
+  Future<void> _callVoid(Future<Map<String, dynamic>?> call) =>
+      call.then((_) {});
 
   @override
   Future<ChatShelfDto> getShelf({bool includeArchived = false}) async {
-    final raw = await _call('GetShelf', [includeArchived]);
+    final raw = await _rpc.getShelf(includeArchived: includeArchived);
     return raw == null
         ? const ChatShelfDto()
         : ChatShelfDto.fromJson(unwrapJsonPayload(raw));
@@ -1258,7 +1255,7 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
     int sinceRevision = 0,
   }) async {
     final clean = threadId.trim();
-    final raw = await _call('GetThread', [clean, sinceRevision]);
+    final raw = await _rpc.getThread(clean, sinceRevision: sinceRevision);
     if (raw == null) {
       return ChatThreadPageDto(
         thread: ChatShelfThreadDto(
@@ -1286,37 +1283,37 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
     List<Map<String, dynamic>>? attachments,
     String? clientMessageId,
     String? replyToEntryId,
-  }) => _callVoid('SendMessage', [
-    threadId.trim(),
-    text,
-    model,
-    attachments,
-    clientMessageId,
-    replyToEntryId,
-  ]);
+  }) => _callVoid(
+    _rpc.sendMessage(
+      threadId.trim(),
+      text,
+      model: model,
+      attachments: attachments,
+      clientMessageId: clientMessageId,
+      replyToEntryId: replyToEntryId,
+    ),
+  );
 
   @override
   Future<void> stopRun(String threadId) =>
-      _callVoid('StopRun', [threadId.trim()]);
+      _callVoid(_rpc.stopRun(threadId.trim()));
 
   @override
   Future<void> regenerateReply(String threadId, String replyEntryId) =>
-      _callVoid('RegenerateReply', [threadId.trim(), replyEntryId.trim()]);
+      _callVoid(_rpc.regenerateReply(threadId.trim(), replyEntryId.trim()));
 
   @override
   Future<ChatShelfThreadDto> createInoSession({
     String? title,
     String? model,
   }) async => ChatShelfThreadDto.fromJson(
-    unwrapJsonPayload(await _call('CreateInoSession', [title, model])),
+    unwrapJsonPayload(await _rpc.createInoSession(title: title, model: model)),
   );
 
   @override
   Future<ChatShelfThreadDto> createDm(String peerAccountOrHandle) async =>
       ChatShelfThreadDto.fromJson(
-        unwrapJsonPayload(
-          await _call('CreateDm', [peerAccountOrHandle.trim()]),
-        ),
+        unwrapJsonPayload(await _rpc.createDm(peerAccountOrHandle.trim())),
       );
 
   @override
@@ -1326,75 +1323,84 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
     bool includeIno = true,
   }) async => ChatShelfThreadDto.fromJson(
     unwrapJsonPayload(
-      await _call('CreateRoom', [title.trim(), memberAccounts, includeIno]),
+      await _rpc.createRoom(
+        title.trim(),
+        memberAccounts,
+        includeAssistant: includeIno,
+      ),
     ),
   );
 
   @override
-  Future<void> addMembers(String threadId, List<String> accounts) =>
-      _callVoid('AddMembers', [
-        threadId.trim(),
-        [for (final account in accounts) account.trim()],
-      ]);
+  Future<void> addMembers(String threadId, List<String> accounts) => _callVoid(
+    _rpc.addMembers(threadId.trim(), [
+      for (final account in accounts) account.trim(),
+    ]),
+  );
 
   @override
   Future<void> removeMember(String threadId, String account) =>
-      _callVoid('RemoveMember', [threadId.trim(), account.trim()]);
+      _callVoid(_rpc.removeMember(threadId.trim(), account.trim()));
 
   @override
   Future<void> openThread(String threadId) =>
-      _callVoid('OpenThread', [threadId.trim()]);
+      _callVoid(_rpc.openThread(threadId.trim()));
 
   @override
   Future<void> renameThread(String threadId, String title) =>
-      _callVoid('RenameThread', [threadId.trim(), title.trim()]);
+      _callVoid(_rpc.renameThread(threadId.trim(), title.trim()));
 
   @override
   Future<void> archiveThread(String threadId) =>
-      _callVoid('ArchiveThread', [threadId.trim()]);
+      _callVoid(_rpc.archiveThread(threadId.trim()));
 
   @override
   Future<void> restoreThread(String threadId) =>
-      _callVoid('RestoreThread', [threadId.trim()]);
+      _callVoid(_rpc.restoreThread(threadId.trim()));
 
   @override
   Future<int> clearTodaySessions() async =>
-      unwrapJsonInt(await _call('ClearTodaySessions'));
+      unwrapJsonInt(await _rpc.clearTodaySessions());
 
   @override
   Future<void> setFavourite(String threadId, bool favourite) =>
-      _callVoid('SetFavourite', [threadId.trim(), favourite]);
+      _callVoid(_rpc.setFavourite(threadId.trim(), favourite));
 
   @override
   Future<void> setPinned(String threadId, bool pinned) =>
-      _callVoid('SetPinned', [threadId.trim(), pinned]);
+      _callVoid(_rpc.setPinned(threadId.trim(), pinned));
 
   @override
   Future<void> markRead(String threadId, int revision) =>
-      _callVoid('MarkRead', [threadId.trim(), revision]);
+      _callVoid(_rpc.markRead(threadId.trim(), revision));
 
   @override
   Future<void> leaveThread(String threadId) =>
-      _callVoid('LeaveThread', [threadId.trim()]);
+      _callVoid(_rpc.leaveThread(threadId.trim()));
 
   @override
   Future<void> selectModel(
     String threadId,
     String model, {
     bool makeDefault = false,
-  }) => _callVoid('SelectModel', [threadId.trim(), model.trim(), makeDefault]);
+  }) => _callVoid(
+    _rpc.selectModel(threadId.trim(), model.trim(), makeDefault: makeDefault),
+  );
 
   @override
   Future<void> setTyping(String threadId, bool isTyping) =>
-      _callVoid('SetTyping', [threadId.trim(), isTyping]);
+      _callVoid(_rpc.setTyping(threadId.trim(), isTyping));
 
   @override
   Future<void> heartbeatPresence(String threadId) =>
-      _callVoid('HeartbeatPresence', [threadId.trim()]);
+      _callVoid(_rpc.heartbeatPresence(threadId.trim()));
 
   @override
-  Stream<Map<String, dynamic>> watchShelfChanges() =>
-      session.watchSignal(neuronContract, neuronKey, shelfChangedSignal);
+  Stream<Map<String, dynamic>> watchShelfChanges() => session.watchSignal(
+    ChatWorkspaceRpc.contract,
+    ChatWorkspaceRpc.key,
+    shelfChangedSignal,
+  );
 
   @override
   Stream<Map<String, dynamic>> watchConversationChanged(String threadId) =>

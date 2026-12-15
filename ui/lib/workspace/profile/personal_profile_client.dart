@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../src/composition/brain_session_controller.dart';
+import '../../src/generated/workspace_rpc.dart';
 import '../shared/json_map_reader.dart';
 
 /// Brain-scoped personal profile (`IProfile` / `os.profile` at key `profile`).
@@ -196,29 +197,31 @@ abstract interface class PersonalProfileClient {
 final class BrainPersonalProfileClient implements PersonalProfileClient {
   BrainPersonalProfileClient({required this.session});
 
-  static const String profileContract = 'os.profile';
-  static const String profileKey = 'profile';
-  static const String postsContract = 'social.posts';
-  static const String postsKey = 'default';
+  static const String profileContract = ProfileRpc.contract;
+  static const String profileKey = ProfileRpc.key;
+  static const String postsContract = PostsRpc.contract;
+  static const String postsKey = PostsRpc.key;
 
   final BrainSessionController session;
 
-  String _postsTargetKey(String? targetBrainId) {
+  late final ProfileRpc _profile = ProfileRpc(session.callNeuron);
+  late final PostsRpc _ownPosts = PostsRpc(session.callNeuron);
+
+  PostsRpc _postsFor(String? targetBrainId) {
     final clean = targetBrainId?.trim();
     if (clean == null || clean.isEmpty || clean == session.brainId) {
-      return postsKey;
+      return _ownPosts;
     }
-    return '$clean/$postsContract/$postsKey';
+    final key = '$clean/$postsContract/$postsKey';
+    return PostsRpc(
+      (contract, target, method, args) =>
+          session.callNeuron(contract, key, method, args),
+    );
   }
 
   @override
   Future<PersonalProfileDto> readProfile() async {
-    final raw = await session.callNeuron(
-      profileContract,
-      profileKey,
-      'Read',
-      const [],
-    );
+    final raw = await _profile.read();
     return raw == null
         ? const PersonalProfileDto()
         : PersonalProfileDto.fromJson(unwrapJsonPayload(raw));
@@ -232,17 +235,12 @@ final class BrainPersonalProfileClient implements PersonalProfileClient {
     required String avatarUrl,
     List<String> pinnedApps = const [],
   }) async {
-    final raw = await session.callNeuron(
-      profileContract,
-      profileKey,
-      'UpdateProfile',
-      [
-        handle.trim().replaceFirst(RegExp(r'^@+'), ''),
-        displayName.trim(),
-        bio.trim(),
-        pinnedApps,
-        avatarUrl.trim(),
-      ],
+    final raw = await _profile.updateProfile(
+      handle.trim().replaceFirst(RegExp(r'^@+'), ''),
+      displayName.trim(),
+      bio.trim(),
+      pinnedApps,
+      avatarUrl: avatarUrl.trim(),
     );
     if (displayName.trim().isNotEmpty) {
       try {
@@ -278,12 +276,7 @@ final class BrainPersonalProfileClient implements PersonalProfileClient {
 
   @override
   Future<List<SocialPostDto>> listOwnPosts() async {
-    final raw = await session.callNeuron(
-      postsContract,
-      postsKey,
-      'Since',
-      const [0],
-    );
+    final raw = await _ownPosts.since();
     if (raw == null) return const [];
     final unwrapped = unwrapJsonPayload(raw);
     final items = jsonMapList(unwrapped, 'posts');
@@ -302,12 +295,7 @@ final class BrainPersonalProfileClient implements PersonalProfileClient {
   }) async {
     final cleanBrain = friendBrainId.trim();
     if (cleanBrain.isEmpty) return const [];
-    final raw = await session.callNeuron(
-      postsContract,
-      _postsTargetKey(cleanBrain),
-      'Since',
-      const [0],
-    );
+    final raw = await _postsFor(cleanBrain).since();
     if (raw == null) return const [];
     final unwrapped = unwrapJsonPayload(raw);
     final items = jsonMapList(unwrapped, 'posts');
@@ -336,9 +324,7 @@ final class BrainPersonalProfileClient implements PersonalProfileClient {
       if (cleanTitle != null && cleanTitle.isNotEmpty) 'title': cleanTitle,
       'audience': visibility.toWireJson(),
     };
-    final raw = await session.callNeuron(postsContract, postsKey, 'Publish', [
-      draft,
-    ]);
+    final raw = await _ownPosts.publish(draft);
     return unwrapJsonString(raw?['value'] ?? raw) ?? '';
   }
 
@@ -348,12 +334,7 @@ final class BrainPersonalProfileClient implements PersonalProfileClient {
     required String reaction,
     String? targetBrainId,
   }) async {
-    await session.callNeuron(
-      postsContract,
-      _postsTargetKey(targetBrainId),
-      'React',
-      [postId.trim(), reaction.trim()],
-    );
+    await _postsFor(targetBrainId).react(postId.trim(), reaction.trim());
   }
 
   @override
@@ -362,12 +343,8 @@ final class BrainPersonalProfileClient implements PersonalProfileClient {
     required String text,
     String? targetBrainId,
   }) async {
-    final raw = await session.callNeuron(
-      postsContract,
-      _postsTargetKey(targetBrainId),
-      'Comment',
-      [postId.trim(), text.trim()],
-    );
+    final raw = await _postsFor(targetBrainId)
+        .comment(postId.trim(), text.trim());
     return unwrapJsonString(raw?['value'] ?? raw) ?? '';
   }
 }

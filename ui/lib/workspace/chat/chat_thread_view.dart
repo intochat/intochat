@@ -1382,8 +1382,11 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                           key: const ValueKey('chat-composer-send-btn'),
                           busy: busy,
                           enabled: _canSend,
-                          submitLabel:
-                              widget.session!.preferences.value.composerSubmitLabel,
+                          submitLabel: widget
+                              .session!
+                              .preferences
+                              .value
+                              .composerSubmitLabel,
                           onSend: _submit,
                           onStop: () => unawaited(ctrl.stopRun()),
                         ),
@@ -1428,7 +1431,8 @@ class _ComposerSubmitButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final active = busy || enabled;
-    final customLabel = (!busy && submitLabel != null && submitLabel!.isNotEmpty)
+    final customLabel =
+        (!busy && submitLabel != null && submitLabel!.isNotEmpty)
         ? submitLabel
         : null;
     return Tooltip(
