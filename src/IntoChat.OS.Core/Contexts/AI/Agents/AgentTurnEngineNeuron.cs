@@ -17,6 +17,7 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Venn;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using DigitalBrain.UI;
@@ -172,12 +173,13 @@ internal sealed class AgentTurnEngineNeuron(
             ? (seated?.Contracts ?? [])
             : seated?.Contracts is { Length: > 0 } seatedContracts
                 ? seatedContracts
-                : AppAgentContractPolicy.UniversalBaselineContracts;
+                : UniversalAgentCapabilities.Contracts;
+        var baselineContexts = UniversalAgentCapabilities.InoContexts;
         var contexts = isSharedRoom
             ? []
             : seated?.Contexts is { Length: > 0 } seatedContexts
-                ? [.. seatedContexts.Concat(AppAgentContractPolicy.UniversalBaselineContexts).Select(c => NormalizeContextKey(c, Id.Brain.Value)).Distinct(StringComparer.Ordinal)]
-                : AppAgentContractPolicy.UniversalBaselineContexts;
+                ? [.. seatedContexts.Concat(baselineContexts).Select(c => NormalizeContextKey(c, Id.Brain.Value)).Distinct(StringComparer.Ordinal)]
+                : baselineContexts;
         var resolvedModel = ResolveTurnModel(request.ModelId, seated?.Model);
         var attachmentStore = services?.GetService<FileAttachmentStore>();
         var supportsVision = DoesModelSupportVision(resolvedModel, services?.GetService<ModelCatalog>());
@@ -397,7 +399,6 @@ internal sealed class AgentTurnEngineNeuron(
                     replyHandle.ReplyId,
                     conversationKey,
                     currentSaid,
-                    contracts,
                     seated,
                     scopedServices,
                     edge,
@@ -435,7 +436,6 @@ internal sealed class AgentTurnEngineNeuron(
                     Summary: windowSummary,
                     Input: inputMessage,
                     Instructions: instructions,
-                    Contracts: isSharedRoom ? [] : contracts,
                     Contexts: contexts,
                     Model: resolvedModel,
                     Options: null,
@@ -443,9 +443,10 @@ internal sealed class AgentTurnEngineNeuron(
                     Streaming: true)
                 {
                     AgentName = handle,
+                    TrustPosture = slice.TrustPosture,
                     IncludeComponentOperations = !isSharedRoom && (seated?.IncludeComponentOperations ?? true),
+                    ToolSources = isSharedRoom ? null : seated?.ToolSources,
                     MemoryScopeKey = isSharedRoom ? null : (seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}"),
-                    PreferredContracts = isSharedRoom ? null : seated?.PreferredContracts,
                     PreferredToolNames = resonantToolHints,
                     FastPath = fastPathHint,
                     ResonantPlaybookInstructions = resonantPlaybookInstructions,
@@ -859,7 +860,8 @@ internal sealed class AgentTurnEngineNeuron(
         if (Context.ClassOf(IWorkingMemory.NeuronType) is null) { return null; }
         try
         {
-            var slice = await Brain.Get<IWorkingMemory>(MemoryScopes.CompanionKey(activeScope, IWorkingMemory.DefaultKey))
+            var companionKey = IntoChat.OS.Modules.AI.Memory.MemoryScope.TryParseKey(activeScope, out var scope) && scope.IsAgentAssignable ? activeScope : IWorkingMemory.DefaultKey;
+            var slice = await Brain.Get<IWorkingMemory>(companionKey)
                 .GetSlice(WorkingMemorySliceKind.User)
                 .WaitAsync(ct)
                 .ConfigureAwait(true);

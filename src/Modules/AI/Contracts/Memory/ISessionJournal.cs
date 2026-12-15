@@ -116,6 +116,7 @@ public sealed record SessionJournalUpdated(
     SessionBlockStatus Status) : DigitalBrain.Signal;
 
 [NeuronAlias(NeuronType), DefaultNeuronType(NeuronType), DefaultNeuronKey(DefaultKey)]
+[MemoryScoped]
 [Description("Daily YYYY-MM-DD numbered Session N journal tracking Goal, Deliverables, Decisions, OpenThreads, and optional Project brief pointers across agent and flow milestones.")]
 public interface ISessionJournal
 {

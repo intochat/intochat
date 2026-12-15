@@ -1,19 +1,25 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Reflection;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Modules.AI.Memory;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Agents.Tools;
 
 // The model's actions: meta discovery tools (neurons_search, neurons_list, neurons_context) plus one typed
-// ContractTool per method of every contract the agent composes. Each call runs as the agent for the person.
+// ContractTool per callable method of every contract the stamped caller may call. Each call runs as the agent for the person.
 internal static class AgentTools
 {
     public const string SearchName = NeuronSurfaceTools.SearchName;
+
+    private static readonly ConcurrentDictionary<string, bool> MemoryScopedContracts = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<(Type Contract, string Method), bool> CoreToolMethods = new();
 
     public static IReadOnlyList<AIFunction> Meta(EdgeAuthority? edge, NeuronSurface surface, string conversation) =>
     [
@@ -43,47 +49,75 @@ internal static class AgentTools
             NeuronSurfaceTools.ContextDescription),
     ];
 
-    internal static readonly HashSet<string> InternalOrchestrationMethods =
-    [
-        nameof(IntoChat.OS.Modules.AI.Memory.IBrainMemory.AssembleTurnPack),
-        nameof(IntoChat.OS.Modules.AI.Memory.IBrainMemory.RecordSettledTurn),
-    ];
+    // The caller a tool acts as: the stamped caller's person acting as the agent for this conversation. It is never the raw
+    // edge person, so person-only and internal contract operations never enter the agent's tool surface.
+    internal static Caller? AgentCaller(EdgeAuthority? edge, string conversation)
+    {
+        var stamped = edge?.Current;
+        return stamped?.For is { } person ? edge!.Agent(person, stamped.Brain, conversation) : null;
+    }
 
     // An agent with its own memory scope reads and writes memory there: its memory tools are keyed to that scope, never chosen by the model.
+    // Methods the caller may not call (for example [Internal] orchestration methods) are not offered as tools.
     public static IReadOnlyList<ContractTool> For(EdgeAuthority? edge, NeuronSurface surface, IReadOnlyList<Type> contracts, string conversation, string? memoryScopeKey = null)
     {
+        var caller = AgentCaller(edge, conversation);
         var tools = new List<ContractTool>();
         foreach (var contract in contracts)
         {
-            var isBrainMemory = contract == typeof(IntoChat.OS.Modules.AI.Memory.IBrainMemory);
             foreach (var schema in ToolSchemas.Of(contract))
             {
-                if (isBrainMemory && InternalOrchestrationMethods.Contains(schema.Method))
+                if (!IsCallable(caller, contract, schema.Method))
                 {
                     continue;
                 }
-                tools.Add(new ContractTool(Scoped(schema, memoryScopeKey), edge, surface, conversation));
+
+                tools.Add(new ContractTool(Scoped(schema, memoryScopeKey), edge, surface, conversation, IsCoreTool(contract, schema.Method)));
             }
         }
         return tools;
     }
 
-    // Memory, its session journal, working memory and unified brain memory all follow the agent's scope.
-    private static readonly HashSet<string> ScopedContracts =
-    [
-        typeof(IntoChat.OS.Modules.AI.Memory.IBrainMemory).FullName!,
-        typeof(IntoChat.OS.Modules.AI.Memory.IMemory).FullName!,
-        typeof(IntoChat.OS.Modules.AI.Memory.ISessionJournal).FullName!,
-        typeof(IntoChat.OS.Modules.AI.Memory.IWorkingMemory).FullName!,
-    ];
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces and methods are preserved at compile time by AotPreservationGenerator.")]
+    private static bool IsCoreTool(Type contract, string methodName)
+        => CoreToolMethods.GetOrAdd((contract, methodName), static key => key.Contract
+            .GetMethods(BindingFlags.Instance | BindingFlags.Public)
+            .Any(method => !method.IsSpecialName
+                && string.Equals(method.Name, key.Method, StringComparison.Ordinal)
+                && method.IsDefined(typeof(CoreToolAttribute), inherit: false)));
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces and methods are preserved at compile time by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron contract aliases are preserved at compile time by AotPreservationGenerator.")]
+    private static bool IsCallable(Caller? caller, Type contract, string methodName)
+    {
+        if (caller is null)
+        {
+            return false;
+        }
+
+        var alias = contract.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias
+            ?? contract.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type;
+        var type = string.IsNullOrWhiteSpace(alias) || alias.Contains('/', StringComparison.Ordinal) ? contract.Name : alias;
+        var target = new NeuronId(caller.Brain, type, "tool");
+        var overloads = contract.GetMethods(BindingFlags.Instance | BindingFlags.Public)
+            .Where(method => !method.IsSpecialName && string.Equals(method.Name, methodName, StringComparison.Ordinal))
+            .ToArray();
+        return overloads.Length > 0 && overloads.All(method => AccessQuery.CanCall(caller, target, contract, method));
+    }
 
     internal static ToolSchema Scoped(ToolSchema schema, string? memoryScopeKey)
         => memoryScopeKey is not null
             && schema.DefaultKey is not null
-            && ScopedContracts.Contains(schema.Contract)
-            && IntoChat.OS.Modules.AI.Memory.MemoryScopes.IsAgentAssignable(memoryScopeKey)
+            && MemoryScope.TryParseKey(memoryScopeKey, out var scope)
+            && scope.IsAgentAssignable
+            && IsMemoryScoped(schema.Contract)
                 ? schema with { DefaultKey = memoryScopeKey }
                 : schema;
+
+    // The contracts whose operation keys follow the agent's assigned memory scope are marked [MemoryScoped] on the interface.
+    private static bool IsMemoryScoped(string contractFullName)
+        => MemoryScopedContracts.GetOrAdd(contractFullName, static name
+            => LoadedContracts.TryFind(name) is { } contract && contract.IsDefined(typeof(MemoryScopedAttribute), inherit: false));
 
     public static IReadOnlyList<OperationTool> AllInstalledOperations(
         EdgeAuthority? edge,

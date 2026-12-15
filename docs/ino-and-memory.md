@@ -52,11 +52,11 @@ An entry tagged as an interrupt stops the turn before it starts, but only when t
 
 ## Specialists and squads
 
-Ino, a custom specialist and a squad member are the same kind of agent. `UniversalAgentCapabilities` gives every owner-trusted agent the baseline in `AppAgentContractPolicy` (memory, working memory, the session journal, files, tasks, web, repositories, the code graph and MCP connections) and installed components' operations. Agents differ only by persona, memory scope and preferred contracts. Only Ino also acts on your settings and your paired PC.
+Ino, a custom specialist and a squad member are the same kind of agent. `UniversalAgentCapabilities` gives every owner-trusted agent the one universal baseline (memory, working memory, the session journal, files, tasks, web, repositories, the code graph and MCP connections) and installed components' operations. Agents differ only by persona, handle and memory scope. Only Ino also acts on your settings and your paired PC.
 
-A specialist's `AllowedContracts` are preferences inside the baseline: they keep their tools in the turn when `AgentToolSet` narrows the set, and a contract outside the baseline is refused. A specialist gets its own copies of the per-turn contexts under `context/bots/{appId}/context/{name}`.
+The universal baseline is not manifest state: a specialist no longer declares contract preferences, and tools rank without manifest hints. A specialist's tool sources come from every declared and bound slot on its app plus any explicit `AppAgent.ToolSources` keys, validated same-brain fail-closed. A specialist gets its own copies of the per-turn contexts under `context/bots/{appId}/context/{name}`.
 
-In a cross-brain shared thread, `SharedRoomAgentPolicy.Confine` strips any seated agent to room-safe contracts with no contexts, memory scope or preferences, whatever its baseline.
+In a cross-brain shared thread, `SharedRoomAgentPolicy.Confine` strips any seated agent to room-safe contracts with no contexts or memory scope, whatever its baseline.
 
 ## Autobiographical Memory vs. Executable Expertise
 
@@ -65,27 +65,25 @@ IntoChat cleanly separates **Autobiographical Archive** (`IBrainMemory`) from **
 - **`IBrainMemory` (`BrainMemoryNeuron`, `ai.brain-memory/main`)** stores *who & what happened*: owner preferences, biographical facts, and daily conversation episodes (`daily-{conversationId}-{yyyy-MM-dd}`). Raw sub-stores (`IMemory`, `IPersonalMemory`, `IWorkingMemory`) stay encapsulated behind `IBrainMemory` on universal agent tool surfaces.
 - **`IResonanceField` (`ResonanceFieldNeuron`, `ai.resonance/main`)** stores *how to think & act*: constitutional architecture (`IntoChatSelfModelConstitution`), STE-100 Zettel-Knots (`Observe` / `Inhibit` `-1.0f`), `< 5s` two-speed project X-Ray (`StartProjectXRay` + `IWork` deep background distillation), single-tool precedents, verified `< 1 ms` System-1 `RuleExpression` reflexes, and portable `ExperienceBundle` expertise (`ExportExperienceExpertise` / `ImportExperienceExpertise`).
 
-`MemoryScopes` names four scopes (`MemoryScopeKind`) inside `IBrainMemory`:
+`MemoryScope` is a closed union value object — `Brain`, `Agent(appId)`, `Squad(conversationId)` or `App(appId)` — stored as data on each memory entry, never as a grain key. One `MemoryNeuron` (`ai.memory/memory`) holds every scope of a brain in its `MemoryAggregate`; a caller that still addresses an old per-scope key (`memory/bots/{appId}`, `memory/squads/{conversationId}`, `memory/apps/{appId}`) resolves the same class at that key, which holds no state and forwards through `IMemoryScoped` to the baseline neuron.
 
 | Scope | Key | Reads |
 | --- | --- | --- |
-| Brain system | `memory` | itself |
+| Brain | `memory` | itself |
 | Agent overlay | `memory/bots/{appId}` | itself and `memory` |
 | Squad shared | `memory/squads/{conversationId}` | itself and `memory` |
 | App memory | `memory/apps/{appId}` | itself |
 
-No scope reads a sibling, and `memory` never reads down. Each scope has its own knowledge store under the same key, and the brain-system scope uses the baseline store keyed `memory`. A grant on a scope's `ai.memory` neuron also admits that scope's own store (`GrantRules`), but only for the store calls the memory makes on the caller's behalf: the reads and additive writes that arrive from inside the cluster with the memory itself as the hop, so a caller granted the memory recalls its graph. A direct call to the store, a call relayed by any other neuron or scope, and deleting from the store still need a grant on the store itself. An agent with a memory scope has its `IMemory` tools keyed to that scope, so the model never picks the key.
+No scope reads a sibling, and `memory` never reads down. An agent with a memory scope has its `IMemory` tools keyed to that scope, so the model never picks the key. `MemoryNeuron` owns no mirror writes: the Personal Archive (`IPersonalMemory`) and the RelateDB graph are separate bounded contexts, and `BrainMemoryNeuron` merges their recall results explicitly on the read side and issues each write once to the owning context.
 
 A scope keeps four kinds of things, with no external database:
 
-- **Episodes**: short summaries of something that happened, in the scope's own state.
-- **Notes**: preferences, conventions and corrections, each with a scope such as `owner`, `global` or `repo:<name>`, in the scope's own state with their trust.
-- **Facts**: durable facts about you or the brain, as nodes of the scope's knowledge store (`KnowledgeStoreNeuron`).
-- **Edges**: links between entities, as relations between entity nodes of the same store.
+- **Episodes**: short summaries of something that happened, tagged with the scope's owner.
+- **Notes**: preferences, conventions and corrections, each with a method scope such as `owner`, `global` or `repo:<name>`, with their trust.
+- **Facts**: durable facts about you or the brain, content-addressed by SHA-256, so the same item written twice is one item.
+- **Edges**: links between entities, as relations between entity nodes of the same scope.
 
-The knowledge store is the one home of facts and entity links: `MemoryNeuron` writes them there and nowhere else, and `Read` returns them from there. Facts and episodes are content-addressed by SHA-256, so the same item written twice is one item.
-
-A scope stored before the store owned its facts and links kept them in its own state as well. When it activates, those are copied into its store once, adding only what the store does not hold yet (`IKnowledgeStore.AddMissingAsync`), and are left in place; nothing is dropped.
+Per-scope state stored before the scopes became data (a `MemoryState` record under an old per-scope key) is dual-read into the aggregate on first use of that scope and left in place as the rollback copy; nothing is dropped.
 
 **Writing.** Ino records facts, preferences, and rules through `IBrainMemory.RememberFactOrRule` (`IMemory.RememberPreference` / `IMemory.RememberFact`). A note written through a model's tool call has `Agent` trust. A note you write directly has `Owner` trust, and `PromoteNote` raises a note to `Owner` trust.
 

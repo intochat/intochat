@@ -1,6 +1,8 @@
+using System.Reflection;
 using System.Text;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Modules.AI.Agents.Tools;
@@ -119,12 +121,17 @@ internal sealed partial class AgentAskNeuron(
         return new AgentAskResult(answer, actualModel, toolsCalled);
     }
 
-    private static string[] ValidateRequestedContracts(string[]? requested)
+    private async Task<string[]> ValidateRequestedContractsAsync(string[]? requested, CancellationToken ct)
     {
         if (requested is not { Length: > 0 })
         {
             return [];
         }
+
+        var surface = services?.GetService<NeuronSurface>();
+        var edge = services?.GetService<EdgeAuthority>();
+        var stamp = Context.Caller;
+        var agentCaller = edge is not null && stamp?.For is { } person ? edge.Agent(person, stamp.Brain, Id.FullKey()) : null;
 
         var list = new List<string>(requested.Length);
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -136,10 +143,10 @@ internal sealed partial class AgentAskNeuron(
             }
 
             var contract = raw.Trim();
-            if (!AppAgentContractPolicy.IsAllowedContract(contract))
+            if (!await IsCallableContractAsync(surface, agentCaller, contract, ct).ConfigureAwait(true))
             {
                 throw new UnauthorizedAccessException(
-                    $"Contract '{contract}' is not permitted for IAgentAsk skill delegation (fail-closed least-privilege policy).");
+                    $"Contract '{contract}' is not permitted for IAgentAsk skill delegation (the stamped caller may not call it).");
             }
 
             if (seen.Add(contract))
@@ -149,6 +156,25 @@ internal sealed partial class AgentAskNeuron(
         }
 
         return [.. list];
+    }
+
+    // A requested contract is permitted only when the agent caller of this brain could call one of its operations through the
+    // kernel access oracle: secrets, identity, internal and person-only contracts fail closed here and are also denied at call time.
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces and methods are preserved at compile time by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron contract aliases are preserved at compile time by AotPreservationGenerator.")]
+    private async Task<bool> IsCallableContractAsync(NeuronSurface? surface, Caller? caller, string contractName, CancellationToken ct)
+    {
+        if (surface is null || caller is null || await surface.TryResolveContract(contractName, ct).ConfigureAwait(true) is not { IsInterface: true } contract)
+        {
+            return false;
+        }
+
+        var alias = contract.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias
+            ?? contract.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type;
+        var type = string.IsNullOrWhiteSpace(alias) || alias.Contains('/', StringComparison.Ordinal) ? contract.Name : alias;
+        var target = new DigitalBrain.NeuronId(caller.Brain, type, "ai.ask");
+        return contract.GetMethods(BindingFlags.Instance | BindingFlags.Public)
+            .Any(method => !method.IsSpecialName && AccessQuery.CanCall(caller, target, contract, method));
     }
 
     private async Task<(string Instructions, string? Model, string? MemoryScope)> BuildEffectiveContextAsync(
@@ -171,7 +197,7 @@ internal sealed partial class AgentAskNeuron(
 
         if (!string.IsNullOrWhiteSpace(memoryScope))
         {
-            if (!MemoryScopes.IsValid(memoryScope))
+            if (!IntoChat.OS.Modules.AI.Memory.MemoryScope.TryParseKey(memoryScope, out _))
             {
                 throw new ArgumentException($"Invalid memory scope '{memoryScope}'.", nameof(request));
             }
@@ -294,7 +320,6 @@ internal sealed partial class AgentAskNeuron(
             Summary: null,
             Input: new AiMessage("user", [new AiText(question)]),
             Instructions: instructions,
-            Contracts: contracts,
             Contexts: [],
             Model: string.IsNullOrWhiteSpace(model) ? null : new ModelSelection(model),
             Options: null,
@@ -302,6 +327,7 @@ internal sealed partial class AgentAskNeuron(
             Streaming: false)
         {
             AgentName = "ai.ask",
+            RequestedContracts = contracts.Length > 0 ? contracts : null,
             ToolSources = contracts.Length > 0 && toolSources is { Length: > 0 } ? toolSources : null,
             OnlyTools = contracts.Length == 0 && onlyTools.Count > 0 ? onlyTools : null,
             MemoryScopeKey = memoryScope,

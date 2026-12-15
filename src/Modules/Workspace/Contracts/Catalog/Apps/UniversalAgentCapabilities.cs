@@ -1,11 +1,12 @@
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Modules.Apps.Agents;
 
 /// <summary>
-/// What every owner-trusted agent is given: the universal contract baseline (<see cref="AppAgentContractPolicy.UniversalBaselineContracts"/>),
-/// installed components' operations, and its turn contexts. Agents differ only by persona, memory scope and preferred contracts;
-/// a cross-brain shared thread confines any of them with <c>SharedRoomAgentPolicy.Confine</c> when it is seated.
+/// What every owner-trusted agent shares beyond its persona: its turn contexts and the shared tool guide. The callable
+/// contract surface is not a stored capability table: it is derived per turn from the live brain catalog through the kernel
+/// access oracle for the stamped caller, and a cross-brain shared thread confines it with <c>SharedRoomAgentPolicy</c>.
 /// </summary>
 public static class UniversalAgentCapabilities
 {
@@ -15,8 +16,6 @@ public static class UniversalAgentCapabilities
     /// <summary>Contexts the turn writes before it plans; an agent with its own identity gets its own copy of each.</summary>
     public static readonly string[] OwnContextNames =
         ["working.memory", "session.journal", "conversation.summary", "conversation.inference", "ui.state", "memory.recall"];
-
-    public static string[] Contracts => AppAgentContractPolicy.UniversalBaselineContracts;
 
     /// <summary>Ino's contexts: the brain-wide <c>context/{name}</c> keys.</summary>
     public static string[] InoContexts =>
@@ -29,7 +28,7 @@ public static class UniversalAgentCapabilities
     /// </summary>
     public static string[] SpecialistContexts(string appId)
     {
-        var normalized = BotMemoryScope.NormalizeAppId(appId);
+        var normalized = IntoChat.OS.Modules.AI.Memory.MemoryScope.Agent(appId).Owner;
         return
         [
             .. SharedContextNames.Select(static name => "context/" + name),

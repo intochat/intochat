@@ -105,6 +105,13 @@ internal sealed partial class TestNeuronContext : INeuronContext, INeuronSeat
 
     ISignalHistory? INeuronContext.SignalHistory => _host.OS.Journal(Id.Brain);
 
+    public async Task<DigitalBrain.Neurons.StoredState?> ReadStoredStateAsync(NeuronId owner, string stateName, CancellationToken ct = default)
+    {
+        if (owner.Brain != Id.Brain) { throw new ArgumentException($"Neuron {owner} belongs to another brain than {Id}.", nameof(owner)); }
+        var record = await _host.ReadStoredAsync(owner, stateName, ct).ConfigureAwait(true);
+        return record is null ? null : new DigitalBrain.Neurons.StoredState(record.Bytes, record.Version);
+    }
+
     public T Get<T>(NeuronId id) where T : class
     {
         if (id.Brain != Id.Brain) { throw new ArgumentException($"Neuron {id} belongs to another brain than {Id}.", nameof(id)); }

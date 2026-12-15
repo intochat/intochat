@@ -17,25 +17,16 @@ internal static class AgentDefinitionRules
             throw new ArgumentException("Invalid agent execution limits.", nameof(definition));
         }
 
-        if (definition.Instructions.Length > 32_000 || definition.Contracts.Length > 128 || definition.Contracts.Any(string.IsNullOrWhiteSpace)
-            || definition.Contracts.Distinct(StringComparer.Ordinal).Count() != definition.Contracts.Length
+        if (definition.Instructions.Length > 32_000
             || definition.Contexts.Length > 32 || definition.Contexts.Any(key => string.IsNullOrWhiteSpace(key) || key.Length > 512)
-            || (definition.OperationApps is { } operationApps
-                && (operationApps.Length > 64
-                    || operationApps.Any(app => string.IsNullOrWhiteSpace(app) || app.Length > 128)
-                    || operationApps.Distinct(StringComparer.OrdinalIgnoreCase).Count() != operationApps.Length))
             || (definition.ToolSources is { } toolSources
                 && (toolSources.Length > 64
                     || toolSources.Any(key => string.IsNullOrWhiteSpace(key) || key.Length > 512)
                     || toolSources.Distinct(StringComparer.Ordinal).Count() != toolSources.Length))
-            || (definition.PreferredContracts is { } preferred
-                && (preferred.Length > 32
-                    || preferred.Any(string.IsNullOrWhiteSpace)
-                    || preferred.Any(contract => !definition.Contracts.Contains(contract, StringComparer.Ordinal))))
             || (definition.MemoryScopeKey is not null
-                && !IntoChat.OS.Modules.AI.Memory.MemoryScopes.IsAgentAssignable(definition.MemoryScopeKey)))
+                && !(IntoChat.OS.Modules.AI.Memory.MemoryScope.TryParseKey(definition.MemoryScopeKey, out var definitionScope) && definitionScope.IsAgentAssignable)))
         {
-            throw new ArgumentException("Instructions, contracts, preferred contracts, operation apps, tool sources, memory scope or contexts are invalid.", nameof(definition));
+            throw new ArgumentException("Instructions, tool sources, memory scope or contexts are invalid.", nameof(definition));
         }
         if (definition.Responder is { } responder && !ActingApp.IsEdgeApp(responder.Trim()))
         {
@@ -45,13 +36,8 @@ internal static class AgentDefinitionRules
 
     public static AgentDefinition Normalize(AgentDefinition definition) => definition with
     {
-        Contracts = [.. definition.Contracts],
-        Capabilities = [.. definition.Capabilities],
-        RoutingExamples = [.. definition.RoutingExamples],
         Contexts = [.. definition.Contexts],
-        OperationApps = definition.OperationApps is null ? null : [.. definition.OperationApps],
         ToolSources = definition.ToolSources is null ? null : [.. definition.ToolSources],
-        PreferredContracts = definition.PreferredContracts is null ? null : [.. definition.PreferredContracts],
         MemoryScopeKey = definition.MemoryScopeKey?.Trim(),
         Handle = string.IsNullOrWhiteSpace(definition.Handle) ? null : definition.Handle.Trim(),
         Responder = string.IsNullOrWhiteSpace(definition.Responder) ? null : definition.Responder.Trim(),
@@ -72,13 +58,8 @@ internal static class AgentDefinitionRules
             && a.CompactionRecentWindow == b.CompactionRecentWindow
             && a.UseModelSummarizer == b.UseModelSummarizer
             && a.IncludeComponentOperations == b.IncludeComponentOperations
-            && a.Contracts.SequenceEqual(b.Contracts, StringComparer.Ordinal)
-            && a.Capabilities.SequenceEqual(b.Capabilities, StringComparer.Ordinal)
-            && a.RoutingExamples.SequenceEqual(b.RoutingExamples, StringComparer.Ordinal)
             && a.Contexts.SequenceEqual(b.Contexts, StringComparer.Ordinal)
-            && SameOptionalSequence(a.OperationApps, b.OperationApps)
             && SameOptionalSequence(a.ToolSources, b.ToolSources)
-            && SameOptionalSequence(a.PreferredContracts, b.PreferredContracts)
             && string.Equals(a.MemoryScopeKey, b.MemoryScopeKey, StringComparison.Ordinal);
 
     private static bool SameOptionalSequence(string[]? left, string[]? right)

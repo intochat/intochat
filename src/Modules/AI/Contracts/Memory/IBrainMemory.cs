@@ -45,6 +45,7 @@ public sealed record BrainMemoryDetail(
 /// plus single-hop turn preload and rolling daily episode consolidation without multi-silo write amplification.
 /// </summary>
 [NeuronAlias(NeuronType), DefaultNeuronType(NeuronType), DefaultNeuronKey(DefaultKey)]
+[MemoryScoped]
 [Description("Unified brain memory: search episodes/calls/meetings/facts, open memory details, save facts or standing rules, manage working notes, and fetch collaborator briefs.")]
 public interface IBrainMemory
 {
@@ -52,7 +53,7 @@ public interface IBrainMemory
     const string DefaultKey = "main";
 
     [Description("Search memories (conversations, calls, meetings, recordings, facts, and preferences) by query and optional person or ISO date window.")]
-    [ReadOnlyCall, Interleaves]
+    [CoreTool, ReadOnlyCall, Interleaves]
     Task<BrainMemoryHit[]> SearchMemory(
         string query,
         string? person = null,
@@ -63,9 +64,11 @@ public interface IBrainMemory
 
     [Description("Open full details, transcript excerpts, decisions, and action items for a memory hit id or ref.")]
     [ReadOnlyCall, Interleaves]
+    [CoreTool]
     Task<BrainMemoryDetail?> ReadMemoryDetail(string memoryIdOrRef, CancellationToken ct = default);
 
     [Description("Save a durable fact, user preference, or standing rule ('fact', 'preference', or 'rule').")]
+    [CoreTool]
     Task<string> RememberFactOrRule(
         string subject,
         string text,
@@ -82,6 +85,7 @@ public interface IBrainMemory
 
     [Description("Fetch a collaborator brief (organization, shared meetings, and open commitments) by name or email.")]
     [ReadOnlyCall, Interleaves]
+    [CoreTool]
     Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default);
 
     /// <summary>Single-hop pre-turn memory assembly for <c>AgentTurnEngineNeuron</c>, <c>AgentAskNeuron</c>, and <c>VoiceContextAssembler</c>.</summary>

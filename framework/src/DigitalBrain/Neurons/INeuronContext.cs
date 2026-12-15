@@ -43,6 +43,13 @@ public interface INeuronContext
     /// <summary>The signal history of this neuron's brain when exposed by the host runtime, or null.</summary>
     ISignalHistory? SignalHistory => null;
 
+    /// <summary>
+    /// Reads the persisted state record of another neuron of this brain by its id and state name, for an idempotent legacy
+    /// state migration. Null when the record is absent or the host exposes no record reader.
+    /// </summary>
+    Task<StoredState?> ReadStoredStateAsync(NeuronId owner, string stateName, CancellationToken ct = default)
+        => Task.FromResult<StoredState?>(null);
+
     /// <summary>The standing <see cref="IOffers"/> registry of this neuron's brain.</summary>
     IOffers Offers => Get<IOffers>(new NeuronId(Id.Brain, "component.offers", IOffers.DefaultKey));
 

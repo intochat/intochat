@@ -87,6 +87,12 @@ internal sealed class TestNeuronHost : IDisposable
         }
     }
 
+    internal async Task<DigitalBrain.Kernel.JournalRecord?> ReadStoredAsync(NeuronId owner, string stateName, CancellationToken ct)
+    {
+        var record = await ((DigitalBrain.Kernel.IBrainJournal)_os.Journal(owner.Brain)).ReadRecord(owner, stateName, ct).ConfigureAwait(true);
+        return record;
+    }
+
     public Task Activate() => Turn(interleave: false, _ => Task.FromResult(0));
 
     public Task Deactivate(DeactivationCause cause) => _turns.Run(interleave: false, async () =>

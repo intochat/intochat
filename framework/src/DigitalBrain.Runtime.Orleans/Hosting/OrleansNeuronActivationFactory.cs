@@ -277,7 +277,8 @@ internal sealed class OrleansNeuronActivationFactory(
             delivery,
             admission,
             detached,
-            defer);
+            defer,
+            (owner, stateName, ct) => journal.ReadRecord(owner, stateName, ct));
     }
 
     // ActivatorUtilities caches constructors per type in a process-wide map, which would pin the load context of a generated

@@ -39,7 +39,8 @@ internal sealed class HostNeuronContext(
     Delivery delivery,
     IAdmission admission,
     DetachedWorkRunner detached,
-    Action<Func<Task>> defer) : INeuronContext, INeuronSeat, IHostNeuronContext
+    Action<Func<Task>> defer,
+    Func<NeuronId, string, CancellationToken, Task<JournalRecord?>> journalReader) : INeuronContext, INeuronSeat, IHostNeuronContext
 {
     internal const string CallerKey = "db.caller";
 
@@ -68,6 +69,13 @@ internal sealed class HostNeuronContext(
     public string Silo => silo;
 
     ISignalHistory? INeuronContext.SignalHistory => signalHistory;
+
+    public async Task<DigitalBrain.Neurons.StoredState?> ReadStoredStateAsync(NeuronId owner, string stateName, CancellationToken ct = default)
+    {
+        if (owner.Brain != Id.Brain) { throw new ArgumentException($"Neuron {owner} belongs to another brain than {Id}.", nameof(owner)); }
+        var record = await journalReader(owner, stateName, ct).ConfigureAwait(true);
+        return record is null ? null : new DigitalBrain.Neurons.StoredState(record.Bytes, record.Version);
+    }
 
     public Task Publish(Signal signal) => store.Publish(signal);
 

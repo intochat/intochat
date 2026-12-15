@@ -11,13 +11,13 @@ namespace IntoChat.OS.Modules.AI.Memory;
 internal static class MemoryContextProjector
 {
     /// <summary>
-    /// The memory scopes a turn reads for <paramref name="activeScope"/>: the existing <see cref="MemoryScopes.ReadLattice"/>
-    /// lattice, falling back to the owner baseline when the requested scope is not a canonical scope key.
+    /// The memory scopes a turn reads for <paramref name="activeScope"/>: its <see cref="MemoryScope.ReadLattice"/> keys,
+    /// falling back to the owner baseline when the requested scope is not a canonical scope key.
     /// </summary>
     public static string[] ReadScopes(string? activeScope)
     {
-        var lattice = MemoryScopes.ReadLattice(activeScope);
-        return lattice.Length > 0 ? lattice : [IMemory.DefaultKey];
+        var lattice = MemoryScope.FromMethodScope(activeScope).ReadLattice();
+        return [.. lattice.Select(static scope => scope.ToString())];
     }
 
     /// <summary>The primary scope a scoped read starts from (<c>owner</c> maps to the brain baseline).</summary>
@@ -28,8 +28,7 @@ internal static class MemoryContextProjector
             return IMemory.DefaultKey;
         }
 
-        var trimmed = activeScope.Trim();
-        return MemoryScopes.IsValid(trimmed) ? trimmed : IMemory.DefaultKey;
+        return MemoryScope.TryParseKey(activeScope.Trim(), out var scope) ? scope.ToString() : IMemory.DefaultKey;
     }
 
     public static BrainMemoryTurnPack Project(

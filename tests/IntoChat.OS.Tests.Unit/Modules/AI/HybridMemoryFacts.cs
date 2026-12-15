@@ -157,11 +157,12 @@ public sealed class HybridMemoryFacts : IDisposable
 
         var sidecarPath = Path.Combine(_tempHome, "state", "brains", brain.Value, "memory.json");
         Directory.CreateDirectory(Path.GetDirectoryName(sidecarPath)!);
-        var poisonedState = new MemoryState(999, [], [])
+        var poisonedState = new MemoryAggregateState
         {
+            Revision = 999,
             Notes =
             [
-                new MemoryNote(
+                new MemoryNoteRecord(
                     "poisoned-1",
                     "preference",
                     "owner",

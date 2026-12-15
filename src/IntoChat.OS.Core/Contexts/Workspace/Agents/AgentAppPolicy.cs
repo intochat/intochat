@@ -6,16 +6,12 @@ namespace IntoChat.OS.Modules.Apps.Agents;
 
 /// <summary>
 /// Pure policy for pure-data custom specialist bots: dedicated <c>agent-{appId}</c> conversation/agent identity,
-/// normalized <c>@handle</c> validation and uniqueness, fail-closed <see cref="AppAgent.AllowedContracts"/> preferences inside the
-/// universal baseline, <see cref="MemoryScope.IsolatedBotScope"/> confinement, the universal <see cref="AgentDefinition"/>
-/// projection (<see cref="UniversalAgentCapabilities"/>), and seating equivalence.
+/// normalized <c>@handle</c> validation and uniqueness, <see cref="MemoryScope.IsolatedBotScope"/> confinement,
+/// the universal <see cref="AgentDefinition"/> projection, and seating equivalence.
 /// </summary>
 public static class AgentAppPolicy
 {
     public const string ConversationPrefix = "agent-";
-
-    /// <summary>The contracts a specialist may name as preferences: the universal baseline (fail-closed for anything else).</summary>
-    public static string[] CuratedAllowedContracts => AppAgentContractPolicy.CuratedAllowedContracts;
 
     /// <summary>Returns the dedicated conversation ID for an agent app, disjoint from Ino's session IDs.</summary>
     public static ConversationId ConversationOf(string appId)
@@ -65,54 +61,11 @@ public static class AgentAppPolicy
     public static bool TryNormalizeHandle(string? rawHandle, out string normalized, out string? error)
         => AppAgentHandle.TryNormalize(rawHandle, out normalized, out error);
 
-    /// <summary>Returns <see langword="true"/> only when <paramref name="contractFullName"/> is on the curated least-privilege allowlist.</summary>
-    public static bool IsAllowedContract(string? contractFullName)
-        => AppAgentContractPolicy.IsAllowedContract(contractFullName);
-
     /// <summary>
-    /// Validates requested specialist contracts fail-closed.
-    /// Rejects any identity, secrets, custody, settings, host, or non-curated contract with <see cref="UnauthorizedAccessException"/>;
-    /// never silently widens or strips permissions.
-    /// </summary>
-    public static string[] ValidateAllowedContracts(string[]? requestedContracts)
-    {
-        if (requestedContracts is null || requestedContracts.Length == 0)
-        {
-            return [];
-        }
-
-        var validated = new string[requestedContracts.Length];
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < requestedContracts.Length; i++)
-        {
-            var raw = requestedContracts[i];
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                throw new UnauthorizedAccessException("Specialist AllowedContracts cannot contain blank entries.");
-            }
-
-            var contract = raw.Trim();
-            if (!seen.Add(contract))
-            {
-                throw new InvalidDataException($"Specialist AllowedContracts lists '{contract}' more than once.");
-            }
-
-            if (!AppAgentContractPolicy.IsAllowedContract(contract))
-            {
-                throw new UnauthorizedAccessException(
-                    $"Contract '{contract}' is denied by AgentAppPolicy (fail-closed least-privilege allowlist).");
-            }
-
-            validated[i] = contract;
-        }
-
-        return validated;
-    }
-
-    /// <summary>
-    /// Projects an agent app's manifest and bound connection slots into a universal <see cref="AgentDefinition"/>: the full baseline
-    /// with component operations, its own contexts and memory scope, its persona plus the shared tool guide, and its declared
-    /// contracts as preferences that rank tools without removing any.
+    /// Projects an agent app's manifest and bound connection slots into a universal <see cref="AgentDefinition"/>: component
+    /// operations, its own contexts and memory scope, its persona plus the shared tool guide, and tool sources from every
+    /// declared and bound slot plus the explicit <see cref="AppAgent.ToolSources"/> keys. The callable contract surface is
+    /// derived per turn from the live brain catalog for the stamped caller, never stored on the definition.
     /// </summary>
     public static AgentDefinition Definition(AppManifest app, IReadOnlyDictionary<string, string>? boundSlots, string? appId = null, string? brainId = null)
     {
@@ -130,25 +83,19 @@ public static class AgentAppPolicy
             normalizedHandle = AppAgentHandle.Normalize(agent.Handle);
         }
 
-        var allowedContracts = ValidateAllowedContracts(agent.AllowedContracts);
-
-        var declaredSlots = new HashSet<string>(
-            (app.Slots ?? []).Where(static s => s is not null && !string.IsNullOrWhiteSpace(s.Name)).Select(static s => s.Name),
-            StringComparer.Ordinal);
-
         var hasBrain = !string.IsNullOrWhiteSpace(brainId);
         var sources = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        if (agent.Tools is { Length: > 0 } toolSlots && boundSlots is { Count: > 0 })
+        if (boundSlots is { Count: > 0 })
         {
-            foreach (var slotName in toolSlots)
+            foreach (var slot in app.Slots ?? [])
             {
-                if (string.IsNullOrWhiteSpace(slotName) || !declaredSlots.Contains(slotName))
+                if (slot is null || string.IsNullOrWhiteSpace(slot.Name))
                 {
                     continue;
                 }
 
-                if (boundSlots.TryGetValue(slotName, out var canonicalKey)
+                if (boundSlots.TryGetValue(slot.Name, out var canonicalKey)
                     && !string.IsNullOrWhiteSpace(canonicalKey))
                 {
                     var validated = hasBrain
@@ -184,7 +131,7 @@ public static class AgentAppPolicy
                 throw new InvalidOperationException("IsolatedBotScope requires a specialist appId to root memory at memory/bots/{appId}.");
             }
 
-            memoryScopeKey = BotMemoryScope.RootFor(appId);
+            memoryScopeKey = IntoChat.OS.Modules.AI.Memory.MemoryScope.Agent(appId).ToString();
         }
 
         string[] contexts = string.IsNullOrWhiteSpace(appId)
@@ -200,8 +147,6 @@ public static class AgentAppPolicy
             Description = app.Description ?? string.Empty,
             Instructions = instructions,
             Model = agent.Model,
-            Contracts = UniversalAgentCapabilities.Contracts,
-            PreferredContracts = allowedContracts.Length == 0 ? null : allowedContracts,
             Contexts = contexts,
             IncludeComponentOperations = true,
             ToolSources = sources.Count == 0 ? null : [.. sources],
@@ -225,8 +170,6 @@ public static class AgentAppPolicy
             && string.Equals(seated.Handle, wanted.Handle, StringComparison.Ordinal)
             && Equals(seated.Model, wanted.Model)
             && seated.IncludeComponentOperations == wanted.IncludeComponentOperations
-            && (seated.PreferredContracts ?? []).SequenceEqual(wanted.PreferredContracts ?? [], StringComparer.Ordinal)
-            && (seated.Contracts ?? []).SequenceEqual(wanted.Contracts ?? [], StringComparer.Ordinal)
             && (seated.Contexts ?? []).SequenceEqual(wanted.Contexts ?? [], StringComparer.Ordinal)
             && SameToolSources(seated.ToolSources, wanted.ToolSources)
             && string.Equals(seated.MemoryScopeKey, wanted.MemoryScopeKey, StringComparison.Ordinal);
