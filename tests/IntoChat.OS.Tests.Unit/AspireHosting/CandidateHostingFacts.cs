@@ -38,9 +38,10 @@ public sealed class CandidateHostingFacts
     [Fact]
     public async Task Candidate_has_its_own_home_cluster_service_and_port_and_explicit_start()
     {
-        var builder = CandidateBuilder(out var os);
+        var builder = CandidateBuilder(out _);
         var candidate = Assert.Single(builder.Resources, r => r.Name == CandidateHosting.CandidateKernelName);
-        var stable = Assert.Single(builder.Resources, r => r.Name == "intochat");
+        var stable = Assert.Single(
+            builder.Resources.Where(r => r.Name != CandidateHosting.CandidateKernelName && r.Annotations.Any(a => a.GetType().Name == "BrainSiloAnnotation") && r.Annotations.OfType<EndpointAnnotation>().Any(e => e.Name == "http")).Distinct());
 
         var candidateEnv = await EnvironmentAsync(builder, candidate);
         var stableEnv = await EnvironmentAsync(builder, stable);
