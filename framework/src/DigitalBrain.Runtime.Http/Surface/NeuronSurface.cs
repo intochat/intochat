@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
@@ -192,31 +191,8 @@ public sealed class NeuronSurface
         key = NormalizeBrainPlaceholder(key);
         var (entry, type) = await ResolveEntryAndContract(contract, ct).ConfigureAwait(false);
         var call = Arrange(type, method, arguments);
-        var values = NeuronBinder.DeserializeArguments(call, ct);
-
-        object? returned;
-        try
-        {
-            returned = call.Method.Invoke(Neuron(entry, type, key), values);
-        }
-        catch (TargetInvocationException error) when (error.InnerException is not null)
-        {
-            ExceptionDispatchInfo.Capture(error.InnerException).Throw();
-            throw;
-        }
-
-        if (returned is not Task task)
-        {
-            throw new NotSupportedException($"{type.Name}.{call.Method.Name} does not return a Task.");
-        }
-
-        var result = await TaskBoxing.ReturnResultAsync(task, call.Method.ReturnType).ConfigureAwait(false);
-        if (!call.Method.ReturnType.IsGenericType)
-        {
-            return null;
-        }
-
-        return RuntimeProtocol.SerializeToElement(result, call.Method.ReturnType.GetGenericArguments()[0]);
+        var descriptor = CallCatalog.GetOrCreate(type).Descriptors.Single(candidate => candidate.Method == call.Method);
+        return await descriptor.InvokeAsync(Neuron(entry, type, key), call.Arguments, ct).ConfigureAwait(false);
     }
 
     /// <summary>Resolves the typed neuron proxy reference for <paramref name="contract"/> and <paramref name="key"/>.</summary>

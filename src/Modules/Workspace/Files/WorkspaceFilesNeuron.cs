@@ -1,5 +1,6 @@
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Storage;
+using DigitalBrain.Invocation;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -35,6 +36,10 @@ internal sealed class WorkspaceFilesNeuron(ICapabilityBroker? broker = null, ISe
     public Task<WorkspaceFile> Write(string path, byte[] content)
     {
         ArgumentNullException.ThrowIfNull(content);
+        if (content.Length > WorkspaceFilesDefaults.MaxWriteBytes)
+        {
+            throw new BindingException($"A workspace write is at most {WorkspaceFilesDefaults.MaxWriteBytes} bytes; got {content.Length}.");
+        }
         return Run(async files =>
         {
             var relative = BrainWorkspaceFiles.Normalize(path);

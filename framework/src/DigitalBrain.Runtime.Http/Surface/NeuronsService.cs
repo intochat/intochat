@@ -16,6 +16,9 @@ public static class NeuronsService
 {
     public sealed record NeuronCallRequest(string Contract, string Key, string Method, JsonElement[]? Arguments);
 
+    /// <summary>The largest neuron call body the HTTP edge accepts, in bytes. Transport limits belong to the ingress, not to the binder.</summary>
+    public const int MaximumCallBodyBytes = 1024 * 1024;
+
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -25,7 +28,7 @@ public static class NeuronsService
 
     private static async Task<IResult> Call(HttpContext http, string brainId, NeuronSurface surface, ILogger<NeuronSurface> logger)
     {
-        var (request, failure) = await HttpProblems.ReadAsync(http.Request, ProblemJson.Default.NeuronCallRequest, maxBodyBytes: 1024 * 1024).ConfigureAwait(false);
+        var (request, failure) = await HttpProblems.ReadAsync(http.Request, ProblemJson.Default.NeuronCallRequest, maxBodyBytes: MaximumCallBodyBytes).ConfigureAwait(false);
         if (failure is not null) { return failure; }
         ArgumentNullException.ThrowIfNull(request);
         try

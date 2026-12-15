@@ -14,7 +14,8 @@ namespace DigitalBrain.Kernel;
 
 /// <summary>
 /// Pre-compiled immutable registry of contract call descriptors built at contract registration or deployment.
-/// Compiles delegates using expression trees for O(1) invocation.
+/// It resolves a method by name, arity and argument shape through the one <see cref="NeuronBinder"/> resolver,
+/// and compiles delegates using expression trees for O(1) invocation.
 /// </summary>
 internal sealed class CallCatalog
 {
@@ -119,34 +120,6 @@ internal sealed class CallCatalog
         return TryResolve(methodName, arity, out descriptor);
     }
 
-    /// <summary>Tries to resolve a descriptor by method name and JSON arguments (disambiguating overloads).</summary>
-    public bool TryResolve(string methodName, JsonElement[] arguments, [NotNullWhen(true)] out CallDescriptor? descriptor)
-    {
-        ArgumentNullException.ThrowIfNull(methodName);
-        ArgumentNullException.ThrowIfNull(arguments);
-        if (!_byMethodAndArity.TryGetValue((methodName, arguments.Length), out var candidates) || candidates.Length == 0)
-        {
-            descriptor = null;
-            return false;
-        }
-
-        if (candidates.Length == 1)
-        {
-            descriptor = candidates[0];
-            return true;
-        }
-
-        var matching = candidates.Where(c => Accepts(c, arguments)).ToArray();
-        if (matching.Length == 1)
-        {
-            descriptor = matching[0];
-            return true;
-        }
-
-        descriptor = null;
-        return false;
-    }
-
     /// <summary>Resolves a descriptor by method name and arity, throwing <see cref="BindingException"/> if not found.</summary>
     public CallDescriptor Resolve(string methodName, int arity)
     {
@@ -159,42 +132,16 @@ internal sealed class CallCatalog
     {
         ArgumentNullException.ThrowIfNull(methodName);
         ArgumentNullException.ThrowIfNull(arguments);
-        if (!_byMethodAndArity.TryGetValue((methodName, arguments.Length), out var candidates) || candidates.Length == 0)
-        {
-            throw new BindingException($"{TargetType.Name} has no method {methodName} taking {arguments.Length} arguments.");
-        }
-
-        if (candidates.Length == 1) { return candidates[0]; }
-
-        var matching = candidates.Where(c => Accepts(c, arguments)).ToArray();
-        return matching.Length switch
-        {
-            1 => matching[0],
-            0 => throw new BindingException($"{TargetType.Name}.{methodName}: the arguments match no overload."),
-            _ => throw new BindingException($"{TargetType.Name}.{methodName}: the arguments match more than one overload."),
-        };
+        return Describe(NeuronBinder.Arrange(TargetType, methodName, RuntimeProtocol.Shape(arguments)).Method);
     }
 
-    /// <summary>Returns all candidate descriptors for the method name and arity.</summary>
-    public IReadOnlyList<CallDescriptor> GetCandidates(string methodName, int arity)
-    {
-        ArgumentNullException.ThrowIfNull(methodName);
-        return _byMethodAndArity.TryGetValue((methodName, arity), out var candidates) ? candidates : [];
-    }
+    private CallDescriptor Describe(System.Reflection.MethodInfo method)
+        => _descriptors.FirstOrDefault(descriptor => descriptor.Method == method)
+            ?? throw new BindingException($"{TargetType.Name} has no callable method {method.Name}.");
 
-    private static bool Accepts(CallDescriptor candidate, JsonElement[] arguments)
-    {
-        var argument = 0;
-        foreach (var type in candidate.ParameterTypes)
-        {
-            if (type == typeof(CancellationToken)) { continue; }
-            if (argument >= arguments.Length) { return false; }
-            try { _ = RuntimeProtocol.Deserialize(arguments[argument++], type); }
-            catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException) { return false; }
-        }
-
-        return true;
-    }
+    /// <summary>Returns the candidate descriptors for a method name, any arity.</summary>
+    public IReadOnlyList<CallDescriptor> Candidates(string methodName)
+        => [.. _descriptors.Where(d => string.Equals(d.MethodName, methodName, StringComparison.Ordinal))];
 
     private static List<CallDescriptor> DescribeMethods(Type contract, Type hostClass)
     {
@@ -226,7 +173,7 @@ internal sealed class CallCatalog
             var timeout = CallPolicy.TimeoutOf(method, implementation);
             var isOneWay = CallPolicy.IsOneWay(method, implementation);
 
-            var (kind, resultType, taskResultType, isTask, streamer) = AnalyzeReturnShape(method.ReturnType);
+            var (kind, resultType, isTask, streamer) = AnalyzeReturnShape(method.ReturnType);
             var invoker = CompileInvoker(method);
 
             var descriptor = new CallDescriptor(method.Name, arity, method.ReturnType, invoker)
@@ -240,7 +187,6 @@ internal sealed class CallCatalog
                 ParameterTypes = parameterTypes,
                 Kind = kind,
                 ResultType = resultType,
-                TaskResultType = taskResultType,
                 IsTask = isTask,
                 Timeout = timeout,
                 IsOneWay = isOneWay,
@@ -255,11 +201,10 @@ internal sealed class CallCatalog
 
     [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses ReflectItemsAsync.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses ReflectItemsAsync.")]
-    private static (InvocationResultKind Kind, Type? ResultType, Type? TaskResultType, bool IsTask, Func<object, CancellationToken, IAsyncEnumerable<object?>>? Streamer) AnalyzeReturnShape(Type returnType)
+    private static (InvocationResultKind Kind, Type? ResultType, bool IsTask, Func<object, CancellationToken, IAsyncEnumerable<object?>>? Streamer) AnalyzeReturnShape(Type returnType)
     {
         var definition = returnType.IsGenericType ? returnType.GetGenericTypeDefinition() : null;
         Type? resultType = null;
-        Type? taskResultType = null;
         var isTask = false;
         var kind = InvocationResultKind.None;
         Func<object, CancellationToken, IAsyncEnumerable<object?>>? streamer = null;
@@ -272,7 +217,7 @@ internal sealed class CallCatalog
         {
             isTask = true;
             kind = InvocationResultKind.Value;
-            resultType = taskResultType = returnType.GetGenericArguments()[0];
+            resultType = returnType.GetGenericArguments()[0];
         }
         else if (definition == typeof(IAsyncEnumerable<>))
         {
@@ -288,7 +233,7 @@ internal sealed class CallCatalog
             resultType = returnType;
         }
 
-        return (kind, resultType, taskResultType, isTask, streamer);
+        return (kind, resultType, isTask, streamer);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses CreateReflectionInvoker.")]
@@ -397,39 +342,7 @@ internal sealed class CallCatalog
                 throw;
             }
 
-            if (ret is Task task)
-            {
-                await task.ConfigureAwait(false);
-                var taskType = task.GetType();
-                if (taskType.IsGenericType)
-                {
-                    var prop = taskType.GetProperty("Result");
-                    return prop?.GetValue(task);
-                }
-
-                return null;
-            }
-
-            if (ret is ValueTask vt)
-            {
-                await vt.ConfigureAwait(false);
-                return null;
-            }
-
-            if (ret is not null)
-            {
-                var retType = ret.GetType();
-                if (retType.IsGenericType && retType.GetGenericTypeDefinition() == typeof(ValueTask<>))
-                {
-                    if (retType.GetMethod("AsTask", Type.EmptyTypes)?.Invoke(ret, null) is Task asTask)
-                    {
-                        await asTask.ConfigureAwait(false);
-                        return asTask.GetType().GetProperty("Result")?.GetValue(asTask);
-                    }
-                }
-            }
-
-            return ret;
+            return await TaskBoxing.UnwrapAsync(ret, method.ReturnType, CancellationToken.None).ConfigureAwait(false);
         };
     }
 

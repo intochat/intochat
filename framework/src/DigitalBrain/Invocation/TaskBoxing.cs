@@ -28,14 +28,6 @@ public static class TaskBoxing
         return await box(task).ConfigureAwait(true);
     }
 
-    /// <summary>Awaits <paramref name="task"/> given the reflection <paramref name="returnType"/> of the invoked method (<c>Task</c> or <c>Task&lt;T&gt;</c>).</summary>
-    public static Task<object?> ReturnResultAsync(Task task, Type returnType)
-    {
-        ArgumentNullException.ThrowIfNull(task);
-        ArgumentNullException.ThrowIfNull(returnType);
-        return ResultAsync(task, returnType.IsGenericType ? returnType.GetGenericArguments()[0] : null);
-    }
-
     /// <summary>
     /// Awaits a dynamic invocation result (<c>Task</c>, <c>Task&lt;T&gt;</c>, <c>ValueTask</c>, <c>ValueTask&lt;T&gt;</c>, or a synchronous value)
     /// and returns the boxed value, or <see langword="null"/> for void/non-generic async methods.
