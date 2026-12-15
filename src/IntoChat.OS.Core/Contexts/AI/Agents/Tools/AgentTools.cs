@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Reflection;
+using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.Contracts;
@@ -19,7 +20,10 @@ internal static class AgentTools
     public const string SearchName = NeuronSurfaceTools.SearchName;
 
     private static readonly ConcurrentDictionary<string, bool> MemoryScopedContracts = new(StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<(Type Contract, string Method), bool> CoreToolMethods = new();
+
+    private readonly record struct CoreToolKey(string Contract, string Method);
+
+    private static readonly ConcurrentDictionary<CoreToolKey, bool> CoreToolMethods = new();
 
     public static IReadOnlyList<AIFunction> Meta(EdgeAuthority? edge, NeuronSurface surface, string conversation) =>
     [
@@ -87,7 +91,7 @@ internal static class AgentTools
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces and methods are preserved at compile time by AotPreservationGenerator.")]
     private static bool IsCoreTool(Type contract, string methodName)
-        => CoreToolMethods.GetOrAdd((contract, methodName), static key => key.Contract
+        => CoreToolMethods.GetOrAdd(new CoreToolKey(contract.FullName ?? contract.Name, methodName), key => contract
             .GetMethods(BindingFlags.Instance | BindingFlags.Public)
             .Any(method => !method.IsSpecialName
                 && string.Equals(method.Name, key.Method, StringComparison.Ordinal)
@@ -115,7 +119,7 @@ internal static class AgentTools
     internal static ToolSchema Scoped(ToolSchema schema, string? memoryScopeKey)
         => memoryScopeKey is not null
             && schema.DefaultKey is not null
-            && MemoryScope.TryParseKey(memoryScopeKey, out var scope)
+            && IntoChat.OS.Modules.AI.Memory.MemoryScope.TryParseKey(memoryScopeKey, out var scope)
             && scope.IsAgentAssignable
             && IsMemoryScoped(schema.Contract)
                 ? schema with { DefaultKey = memoryScopeKey }

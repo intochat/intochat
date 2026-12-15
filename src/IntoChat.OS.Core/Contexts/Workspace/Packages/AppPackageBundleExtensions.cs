@@ -19,6 +19,9 @@ internal static partial class AppPackageExtensions
         WriteIndented = true,
     };
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Malformed package manifest JSON; synthesizing AppPackage from source files.")]
+    private static partial void Warn_Malformed_package_manifest_JSON_synt(ILogger logger, Exception exception);
+
     public static AppBundle ToAppBundle(this AppPackage package)
     {
         ArgumentNullException.ThrowIfNull(package);
@@ -156,7 +159,4 @@ internal sealed partial class NullSandboxRuntimeBridge : ISandboxRuntimeBridge
 
     public Task UnloadAsync(string brainId, string appKey, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Malformed package manifest JSON; synthesizing AppPackage from source files.")]
-    private static partial void Warn_Malformed_package_manifest_JSON_synt(ILogger logger, Exception exception);
 }

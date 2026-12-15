@@ -142,7 +142,7 @@ internal sealed class MarketplaceGrain(
             return null;
         }
 
-        var payload = await Blobs.GetJsonAsync<ExperienceBundle>(entry.CasHash).ConfigureAwait(true);
+        var payload = await Blobs.GetJsonAsync(entry.CasHash, MarketplaceContractsJson.Default.ExperienceBundle).ConfigureAwait(true);
         return payload is not null
             ? payload with { Manifest = entry.Manifest }
             : null;
@@ -162,7 +162,7 @@ internal sealed class MarketplaceGrain(
         var publishedAt = computed.Manifest.PublishedAt ?? (time ?? TimeProvider.System).GetUtcNow();
         var normalizedBundle = computed with { Manifest = computed.Manifest with { PublishedAt = publishedAt } };
         // The payload goes to the content store first; the grain keeps only the metadata index and its pointer.
-        var casHash = await Blobs.PutJsonAsync(normalizedBundle).ConfigureAwait(true);
+        var casHash = await Blobs.PutJsonAsync(normalizedBundle, MarketplaceContractsJson.Default.ExperienceBundle).ConfigureAwait(true);
         var entry = new ExperienceIndexEntry(normalizedBundle.Manifest, casHash, normalizedBundle.ComputeSha256());
 
         var remaining = (State.Experiences ?? [])
@@ -224,7 +224,7 @@ internal sealed class MarketplaceGrain(
             var listingDigest = listed.Package?.Digest ?? AppPublicationDigest.Of(new AppBundle(listed.Name, listed.Version, new AppManifest(listed.Title, listed.Description, [], [], [], Requires: listed.Requires), string.Empty, new()));
             if (digest is null || string.Equals(listingDigest, digest, StringComparison.OrdinalIgnoreCase))
             {
-                var casHash = await Blobs.PutJsonAsync(listed).ConfigureAwait(true);
+                var casHash = await Blobs.PutJsonAsync(listed, MarketplaceContractsJson.Default.MarketplaceListing, ct).ConfigureAwait(true);
                 return new CapabilityArtifact(
                     id,
                     CapabilityKind.App,
@@ -273,7 +273,7 @@ internal sealed class MarketplaceGrain(
         var casHash = artifact.CasHash;
         if (string.IsNullOrWhiteSpace(casHash) && artifact.AppManifest is not null)
         {
-            casHash = await Blobs.PutJsonAsync(artifact.AppManifest).ConfigureAwait(true);
+            casHash = await Blobs.PutJsonAsync(artifact.AppManifest, MarketplaceContractsJson.Default.AppManifest, ct).ConfigureAwait(true);
         }
 
         if (artifact.Kind == CapabilityKind.Experience && artifact.ExperienceManifest is not null)

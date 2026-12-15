@@ -17,6 +17,7 @@ using Microsoft.Extensions.Options;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 

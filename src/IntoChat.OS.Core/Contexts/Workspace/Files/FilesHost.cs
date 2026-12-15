@@ -16,6 +16,12 @@ internal sealed partial class FilesHost(IServiceProvider services, DigitalBrain.
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to allow default workspace root on local disk.")]
+    private static partial void Warn_Failed_to_allow_default_workspace_ro(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to resolve local-disk neuron for default local roots.")]
+    private static partial void Warn_Failed_to_resolve_local_disk_neuron_(ILogger logger, Exception exception);
+
     public async Task Execute(CancellationToken cancellationToken)
     {
         _ = await listeners.Listen<Activated>(nameof(FilesHost), (publisher, _, _) =>
@@ -69,9 +75,4 @@ internal sealed partial class FilesLifecycle(IServiceProvider services) : ILifec
     public void Participate(ISiloLifecycle lifecycle) =>
         lifecycle.Subscribe(nameof(FilesHost), ServiceLifecycleStage.Active,
             ct => ActivatorUtilities.CreateInstance<FilesHost>(services).Execute(ct), _ => Task.CompletedTask);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to allow default workspace root on local disk.")]
-    private static partial void Warn_Failed_to_allow_default_workspace_ro(ILogger logger, Exception exception);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to resolve local-disk neuron for default local roots.")]
-    private static partial void Warn_Failed_to_resolve_local_disk_neuron_(ILogger logger, Exception exception);
 }

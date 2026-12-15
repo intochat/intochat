@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 internal static class DesktopKernelStatus

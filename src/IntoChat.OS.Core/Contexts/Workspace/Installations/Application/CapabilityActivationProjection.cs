@@ -30,7 +30,7 @@ internal sealed partial class CapabilityActivationProjection(
     FeatureCatalog catalog,
     ILogger logger)
 {
-    public async Task ApplyAsync(string scope, CapabilityKind kind, CapabilityRef id, string? casHash, bool active, CancellationToken ct)
+    public async Task ApplyAsync(string scope, CapabilityKind kind, CapabilityRef id, bool active, CancellationToken ct)
     {
         switch (kind)
         {
@@ -74,7 +74,7 @@ internal sealed partial class CapabilityActivationProjection(
         ArgumentNullException.ThrowIfNull(bundle.Manifest);
         var experienceId = bundle.Manifest.ExperienceId;
         ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
-        var existing = await ReadInstalledAsync(scope, experienceId, ct).ConfigureAwait(true);
+        var existing = await ReadInstalledAsync(experienceId, ct).ConfigureAwait(true);
 
         var mountedScripts = new List<string>();
         var activatedScreens = new List<string>();
@@ -332,7 +332,7 @@ internal sealed partial class CapabilityActivationProjection(
 
         try
         {
-            await kernel.LoadFeature(scope, new Feature(id.Slug, "0.0.0", id.Publisher), []).WaitAsync(ct).ConfigureAwait(true);
+            await kernel.LoadFeature(scope, new Feature(id.Slug, "0.0.0", id.Publisher), [], ct).WaitAsync(ct).ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -340,7 +340,7 @@ internal sealed partial class CapabilityActivationProjection(
         }
     }
 
-    private async Task<Installation?> ReadInstalledAsync(string scope, string experienceId, CancellationToken ct)
+    private async Task<Installation?> ReadInstalledAsync(string experienceId, CancellationToken ct)
     {
         if (services.GetService<IInstallationStore>() is not { } ledger)
         {

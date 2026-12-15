@@ -11,7 +11,8 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);IntoChat.OS.Desktop.Tests.Unit\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\IntoChat.OS.Bootstrap\IntoChat.OS.Bootstrap.csproj" />
+    <ProjectReference Include="..\IntoChat.OS.Boot.Contracts\IntoChat.OS.Boot.Contracts.csproj" />
+    <ProjectReference Include="..\Modules\Identity\Contracts\IntoChat.OS.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="..\..\framework\src\DigitalBrain.Identity.Local\DigitalBrain.Identity.Local.csproj" />
   </ItemGroup>
   <ItemGroup>

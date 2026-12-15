@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.State;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -16,7 +17,6 @@ internal sealed class MarketplaceBlobStore(IBrainCasStore? cas = null)
 {
     private const string SystemScope = "system";
     private static readonly ConcurrentDictionary<string, byte[]> Memory = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly JsonSerializerOptions Json = new(MarketplaceContractsJson.Default.Options);
 
     public async ValueTask<string> PutAsync(ReadOnlyMemory<byte> content, CancellationToken ct = default)
     {
@@ -49,13 +49,13 @@ internal sealed class MarketplaceBlobStore(IBrainCasStore? cas = null)
         return Memory.TryGetValue(casHash, out var bytes) ? bytes : null;
     }
 
-    public async ValueTask<string> PutJsonAsync<T>(T value, CancellationToken ct = default)
+    public async ValueTask<string> PutJsonAsync<T>(T value, JsonTypeInfo<T> typeInfo, CancellationToken ct = default)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(value, typeInfo);
         return await PutAsync(bytes, ct).ConfigureAwait(false);
     }
 
-    public async ValueTask<T?> GetJsonAsync<T>(string? casHash, CancellationToken ct = default)
+    public async ValueTask<T?> GetJsonAsync<T>(string? casHash, JsonTypeInfo<T> typeInfo, CancellationToken ct = default)
     {
         var bytes = await GetAsync(casHash ?? string.Empty, ct).ConfigureAwait(false);
         if (bytes is null || bytes.Length == 0)
@@ -65,7 +65,7 @@ internal sealed class MarketplaceBlobStore(IBrainCasStore? cas = null)
 
         try
         {
-            return JsonSerializer.Deserialize<T>(bytes, Json);
+            return JsonSerializer.Deserialize(bytes, typeInfo);
         }
         catch (JsonException)
         {

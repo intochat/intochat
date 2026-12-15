@@ -27,6 +27,7 @@
     <ProjectReference Include="../../framework/src/DigitalBrain.Simulation/DigitalBrain.Simulation.csproj" />
     <ProjectReference Include="..\IntoChat.OS\IntoChat.OS.csproj" />
     <ProjectReference Include="..\IntoChat.OS.UI\IntoChat.OS.UI.csproj" />
+    <ProjectReference Include="../IntoChat.OS.Core/IntoChat.OS.Core.csproj" />
     <ProjectReference Include="..\IntoChat.OS.Host\IntoChat.OS.Host.csproj" />
     <!-- The contracts sandboxed code may reach through the brain client: interfaces and records only; AppLoadContext blocks Host/Identity/Sandbox/Roslyn implementations. -->
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
@@ -35,9 +36,7 @@
     <ProjectReference Include="../Modules/AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
     <ProjectReference Include="../Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
     <ProjectReference Include="../Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
-    <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../Modules/Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
-    <ProjectReference Include="../Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />
   </ItemGroup>

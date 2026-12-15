@@ -2,6 +2,7 @@ using System.Globalization;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using IntoChat.Aspire.Hosting;
+using IntoChat.OS.Host.Cluster;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Microsoft.Orleans;
 using Microsoft.Extensions.Configuration;

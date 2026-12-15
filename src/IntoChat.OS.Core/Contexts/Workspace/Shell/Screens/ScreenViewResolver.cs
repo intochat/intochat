@@ -193,7 +193,7 @@ internal static partial class ScreenViewResolver
         }
         catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException)
         {
-            Warn_logMessage(log, error);
+            Warn_Screen_read_failed(log, error, logMessage);
             return null;
         }
     }
@@ -215,7 +215,7 @@ internal static partial class ScreenViewResolver
         }
         catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException)
         {
-            Warn_logMessage(log, error);
+            Warn_Unit_view_read_failed(log, error, logMessage);
             return null;
         }
     }
@@ -334,6 +334,8 @@ internal static partial class ScreenViewResolver
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Screen view for unit could not be read.")]
     private static partial void Warn_Screen_view_for_unit_could_not_be_re(ILogger logger, Exception exception);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "logMessage")]
-    private static partial void Warn_logMessage(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{logMessage}")]
+    private static partial void Warn_Screen_read_failed(ILogger logger, Exception exception, string logMessage);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{logMessage}")]
+    private static partial void Warn_Unit_view_read_failed(ILogger logger, Exception exception, string logMessage);
 }

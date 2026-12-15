@@ -257,7 +257,7 @@ public static class VerifyOsIsoGate
             Directory.CreateDirectory(Path.GetDirectoryName(receiptTarget)!);
             await File.WriteAllTextAsync(
                 receiptTarget,
-                JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }),
+                JsonSerializer.Serialize(report, IntoChat.OS.Release.Distribution.SovereignOsArtifactsJson.Default.SovereignBootAssertionReport),
                 Encoding.UTF8,
                 ct).ConfigureAwait(false);
 

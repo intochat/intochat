@@ -2,7 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.OS.Modules.Identity.Contracts.Accounts;
+namespace IntoChat.OS.Boot.Contracts;
 
 // The presence-proof protocol other hosts speak: where the token travels, how it is configured, and the hash a
 // launcher hands the kernel instead of the token. Verifying a token is the identity module's (PresenceProofValidator).

@@ -526,7 +526,7 @@ internal sealed class SkillRegistryNeuron(
         var id = CapabilityOf(skillId);
         var cas = services?.GetService(typeof(ICapabilityCas)) as ICapabilityCas
             ?? new BrainCasStoreAdapter(services?.GetService(typeof(DigitalBrain.State.IBrainCasStore)) as DigitalBrain.State.IBrainCasStore);
-        var payload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { source, featureText });
+        var payload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new SkillInstallPayload(source, featureText), SkillInstallPayloadJsonContext.Default.SkillInstallPayload);
         var casHash = await cas.PutAsync(Id.Brain.Value, payload, ct).ConfigureAwait(true);
         var requirements = CapabilityRequirements.Of(manifest: null, state.ConsentedContracts ?? []);
         var installation = new Installation(

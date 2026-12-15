@@ -7,6 +7,7 @@ using IntoChat.OS.Release.Distribution;
 using IntoChat.OS.Release.Virtualization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Aspire.Hosting;
 

@@ -273,48 +273,39 @@ public static class SovereignOsImagePackager
 
             File.WriteAllText(
                 manifestPath,
-                JsonSerializer.Serialize(signedManifest, new JsonSerializerOptions { WriteIndented = true }),
+                JsonSerializer.Serialize(signedManifest, SovereignOsArtifactsJson.Default.SignedOsReleaseManifest),
                 Encoding.UTF8);
 
             // CycloneDX 1.5 SBOM (#963)
-            var sbomJson = JsonSerializer.Serialize(new
-            {
-                bomFormat = "CycloneDX",
-                specVersion = "1.5",
-                version = 1,
-                metadata = new
-                {
-                    component = new { type = "operating-system", name = "intochat-sovereign-os", version },
-                },
-                components = new object[]
-                {
-                    new { type = "operating-system", name = "linux-kernel-lts", version = "6.12.23" },
-                    new { type = "library", name = "nvidia-open-gpu-kernel-modules", version = "570.133.07" },
-                    new { type = "application", name = "IntoChat.OS.Kernel", version, description = "Native AOT PID 1" },
-                    new { type = "application", name = "intochat_drm_shell", version, description = "C++20 DRM/GBM/EGL Flutter Embedder" },
-                },
-            }, new JsonSerializerOptions { WriteIndented = true });
+            var sbomJson = JsonSerializer.Serialize(
+                new SovereignOsCycloneDxDocument(
+                    BomFormat: "CycloneDX",
+                    SpecVersion: "1.5",
+                    Version: 1,
+                    Metadata: new SovereignOsCycloneDxMetadata(
+                        new SovereignOsCycloneDxComponent("operating-system", "intochat-sovereign-os", version)),
+                    Components:
+                    [
+                        new SovereignOsCycloneDxComponent("operating-system", "linux-kernel-lts", "6.12.23"),
+                        new SovereignOsCycloneDxComponent("library", "nvidia-open-gpu-kernel-modules", "570.133.07"),
+                        new SovereignOsCycloneDxComponent("application", "IntoChat.OS.Kernel", version, "Native AOT PID 1"),
+                        new SovereignOsCycloneDxComponent("application", "intochat_drm_shell", version, "C++20 DRM/GBM/EGL Flutter Embedder"),
+                    ]),
+                SovereignOsArtifactsJson.Default.SovereignOsCycloneDxDocument);
             File.WriteAllText(sbomPath, sbomJson, Encoding.UTF8);
 
             // SLSA v1.0 Provenance (#963)
             var imgSha256 = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(imgZstPath)));
-            var slsaJson = JsonSerializer.Serialize(new
-            {
-                _type = "https://in-toto.io/Statement/v1",
-                subject = new[]
-                {
-                    new { name = Path.GetFileName(imgZstPath), digest = new { sha256 = imgSha256, dmVerityRoot = staged.DmVerityRootHash } },
-                },
-                predicateType = "https://slsa.dev/provenance/v1",
-                predicate = new
-                {
-                    buildDefinition = new
-                    {
-                        buildType = "https://intochat.com/attestations/sovereign-os/v1",
-                        externalParameters = new { architecture, version, sourceDateEpoch },
-                    },
-                },
-            });
+            var slsaJson = JsonSerializer.Serialize(
+                new SovereignOsSlsaStatement(
+                    Type: "https://in-toto.io/Statement/v1",
+                    Subject: [new SovereignOsSlsaSubject(Path.GetFileName(imgZstPath), new SovereignOsSlsaDigest(imgSha256, staged.DmVerityRootHash))],
+                    PredicateType: "https://slsa.dev/provenance/v1",
+                    Predicate: new SovereignOsSlsaPredicate(
+                        new SovereignOsSlsaBuildDefinition(
+                            "https://intochat.com/attestations/sovereign-os/v1",
+                            new SovereignOsSlsaExternalParameters(architecture, version, sourceDateEpoch)))),
+                SovereignOsArtifactsJson.Default.SovereignOsSlsaStatement);
             File.WriteAllText(slsaPath, slsaJson + "\n", Encoding.UTF8);
 
             return new PackagedSovereignOsArtifacts(

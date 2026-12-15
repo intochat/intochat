@@ -93,7 +93,7 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
         ArgumentException.ThrowIfNullOrWhiteSpace(manifest.ExperienceId);
         // Written through the grain's own UpsertExperience so its authorization and digest rules apply; the payload stays in
         // the content store under casHash, never in the grain's state.
-        var payload = await Store.GetJsonAsync<ExperienceBundle>(casHash, ct).ConfigureAwait(true);
+        var payload = await Store.GetJsonAsync(casHash, MarketplaceContractsJson.Default.ExperienceBundle, ct).ConfigureAwait(true);
         var bundle = payload ?? new ExperienceBundle(manifest with { Sha256 = digest }, [], [], []);
         await WriteAsync(mp => mp.UpsertExperience(bundle with { Manifest = manifest with { Sha256 = digest } }), ct);
         return casHash;

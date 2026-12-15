@@ -1319,7 +1319,7 @@ public sealed partial class WholeBrainGraphService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Warn_message(_logger, ex);
+            Warn_message(_logger, ex, message);
             return fallback;
         }
     }
@@ -1334,7 +1334,7 @@ public sealed partial class WholeBrainGraphService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Warn_Could_not_create_INeuronProxies_prox(_logger, ex, id);
+                Warn_Could_not_create_INeuronProxies_prox(_logger, ex, FormatNeuronLabel(id));
                 return null;
             }
         }
@@ -1345,7 +1345,7 @@ public sealed partial class WholeBrainGraphService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Warn_Could_not_create_SiloNeurons_proxy_f(_logger, ex, id);
+            Warn_Could_not_create_SiloNeurons_proxy_f(_logger, ex, FormatNeuronLabel(id));
             return null;
         }
     }
@@ -1615,8 +1615,8 @@ public sealed partial class WholeBrainGraphService(
     private static partial void Warn_WholeBrainGraphService_stream_pump_e(ILogger logger, Exception exception);
     [LoggerMessage(Level = LogLevel.Warning, Message = "WholeBrainGraphService failed to enumerate live neuron instances.")]
     private static partial void Warn_WholeBrainGraphService_failed_to_enu(ILogger logger, Exception exception);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "message")]
-    private static partial void Warn_message(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{message}")]
+    private static partial void Warn_message(ILogger logger, Exception exception, string message);
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not create INeuronProxies proxy for {id}.")]
     private static partial void Warn_Could_not_create_INeuronProxies_prox(ILogger logger, Exception exception, string id);
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not create SiloNeurons proxy for {id}.")]

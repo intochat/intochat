@@ -15,6 +15,9 @@ internal sealed class ContractTool : AIFunction
 
     private readonly Func<string, string, string, string, CancellationToken, Task<object?>> _invoke;
     private readonly JsonElement _jsonSchema;
+    private static readonly IReadOnlyDictionary<string, object?> NoAdditionalProperties = new Dictionary<string, object?>();
+    private static readonly IReadOnlyDictionary<string, object?> CoreToolAdditionalProperties = new AdditionalPropertiesDictionary { [AgentToolSet.CoreToolProperty] = true };
+    private readonly IReadOnlyDictionary<string, object?> _additionalProperties;
 
     public ContractTool(ToolSchema schema, Func<string, string, string, string, CancellationToken, Task<JsonElement?>> call)
     {
@@ -22,6 +25,7 @@ internal sealed class ContractTool : AIFunction
         ArgumentNullException.ThrowIfNull(call);
         Schema = schema;
         _jsonSchema = ParseSchema(schema.ParametersJson);
+        _additionalProperties = NoAdditionalProperties;
         _invoke = async (contract, key, method, arguments, ct) =>
             (object?)await call(contract, key, method, arguments, ct).ConfigureAwait(false) ?? new { ok = true };
     }
@@ -32,10 +36,7 @@ internal sealed class ContractTool : AIFunction
         ArgumentNullException.ThrowIfNull(surface);
         Schema = schema;
         _jsonSchema = ParseSchema(schema.ParametersJson);
-        if (coreTool)
-        {
-            AdditionalProperties = new AdditionalPropertiesDictionary { [AgentToolSet.CoreToolProperty] = true };
-        }
+        _additionalProperties = coreTool ? CoreToolAdditionalProperties : NoAdditionalProperties;
         _invoke = async (contract, key, method, arguments, ct) =>
             await AgentTools.Marked(
                 edge,
@@ -44,6 +45,8 @@ internal sealed class ContractTool : AIFunction
     }
 
     public ToolSchema Schema { get; }
+
+    public override IReadOnlyDictionary<string, object?> AdditionalProperties => _additionalProperties;
 
     public override string Name => Schema.Name;
 

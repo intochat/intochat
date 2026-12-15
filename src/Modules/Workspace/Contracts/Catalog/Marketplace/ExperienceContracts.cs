@@ -401,4 +401,9 @@ public interface IExperienceStore
 [JsonSerializable(typeof(GiExportedRuleBinding))]
 [JsonSerializable(typeof(GiExportedRule))]
 [JsonSerializable(typeof(GiExportedExpertisePack))]
+[JsonSerializable(typeof(MarketplaceListing))]
+[JsonSerializable(typeof(MarketplaceListing[]))]
+[JsonSerializable(typeof(AppManifest))]
+[JsonSerializable(typeof(AppPackage))]
+[JsonSerializable(typeof(AppBundle))]
 public sealed partial class MarketplaceContractsJson : JsonSerializerContext;

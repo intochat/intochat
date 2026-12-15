@@ -121,8 +121,8 @@ internal sealed partial class AgentToolSet
 
     private static bool IsCoreTool(AIFunction tool)
         => tool.AdditionalProperties is { } properties
-            && properties.TryGetValue(CoreToolProperty, out bool core)
-            && core;
+            && properties.TryGetValue(CoreToolProperty, out var core)
+            && core is true;
 
     public static AIFunction CreateToolsSearchFunction(
         List<AIFunction> routableTools,

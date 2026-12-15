@@ -15,6 +15,7 @@ using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using static IntoChat.OS.UI.Kit;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Apps.Settings.Sections;
 

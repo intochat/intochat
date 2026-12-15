@@ -20,6 +20,9 @@ internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, 
     private const long MaxRowsToRead = 50_000_000;
     private const long MaxMemoryBytes = 2_000_000_000;
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "pinging ClickHouse connection")]
+    private static partial void Warn_pinging_ClickHouse_connection(ILogger logger, Exception exception);
+
     public string ProviderName => ClickHouseModule.DriverProviderName;
 
     public async Task<ClickHouseQueryResult> QueryAsync(string sql, int maxRows, CancellationToken cancellationToken)
@@ -217,7 +220,4 @@ internal static partial class ClickHouseSchemaSampling
 {
     public const int MaxColumns = 24;
     public const int MaxValues = 12;
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "pinging ClickHouse connection")]
-    private static partial void Warn_pinging_ClickHouse_connection(ILogger logger, Exception exception);
 }

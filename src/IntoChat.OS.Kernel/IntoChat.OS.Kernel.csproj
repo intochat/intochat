@@ -61,19 +61,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" />
+    <ProjectReference Include="../IntoChat.OS.Core/IntoChat.OS.Core.csproj" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
-    <ProjectReference Include="../Modules/Identity/IntoChat.OS.Modules.Identity.csproj" />
-    <ProjectReference Include="../IntoChat.OS.Apps/IntoChat.OS.Apps.csproj" />
-    <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" />
-    <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
-    <ProjectReference Include="../Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
-    <ProjectReference Include="../Components/Aspire/IntoChat.Aspire.csproj" />
-    <ProjectReference Include="../Components/ComputeFabric/IntoChat.ComputeFabric.csproj" />
-    <ProjectReference Include="../Components/Mesh/IntoChat.Mesh.csproj" />
-    <ProjectReference Include="../Components/SystemLifecycle/IntoChat.SystemLifecycle.csproj" />
-    <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
-    <ProjectReference Include="../Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>

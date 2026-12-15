@@ -15,15 +15,6 @@ internal sealed partial class LinearSettingsRecord
 {
     public bool InoOff { get; set; }
     public string[]? RememberedAllowedTools { get; set; }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading the Linear connection for its settings page.")]
-    private static partial void Warn_Reading_the_Linear_connection_for_it(ILogger logger, Exception exception);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading the Linear MCP connection for its settings page.")]
-    private static partial void Warn_Reading_the_Linear_MCP_connection_fo(ILogger logger, Exception exception);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading the Linear notice policy.")]
-    private static partial void Warn_Reading_the_Linear_notice_policy(ILogger logger, Exception exception);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Writing the Linear notice policy.")]
-    private static partial void Warn_Writing_the_Linear_notice_policy(ILogger logger, Exception exception);
 }
 
 // Linear's page under Settings > Apps: the workspace connection (status, sync, re-probe, disconnect, a link to Connections), the
@@ -42,6 +33,18 @@ internal sealed partial class LinearSettings(ILogger<LinearSettings>? logger = n
     public const string ConnectionsLink = "os://window/settings?section=connections";
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearSettings>.Instance;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading the Linear connection for its settings page.")]
+    private static partial void Warn_Reading_the_Linear_connection_for_it(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading the Linear MCP connection for its settings page.")]
+    private static partial void Warn_Reading_the_Linear_MCP_connection_fo(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading the Linear notice policy.")]
+    private static partial void Warn_Reading_the_Linear_notice_policy(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Writing the Linear notice policy.")]
+    private static partial void Warn_Writing_the_Linear_notice_policy(ILogger logger, Exception exception);
 
     private NeuronId McpId => IMcpToolConnection.NeuronIdOf(Id.Brain, LinearModule.ManifestName);
 

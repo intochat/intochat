@@ -11,7 +11,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Identity.Local.Custody;
-using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 internal static class DesktopBootstrap
@@ -710,12 +710,12 @@ internal static class DesktopBootstrap
         var envAllowLan = readEnv("INTOCHATOS_ALLOW_LAN");
         var allowLan = envAllowLan is { Length: > 0 }
             ? string.Equals(envAllowLan, "true", StringComparison.OrdinalIgnoreCase)
-            : IntoChat.OS.Contracts.DesktopNetworkSettings.ReadOrDefault(layout.RunDirectory).AllowLanMobile;
+            : IntoChat.OS.Boot.Contracts.DesktopNetworkSettings.ReadOrDefault(layout.RunDirectory).AllowLanMobile;
         var manifestPath = Path.Combine(layout.RunDirectory, "kernel.manifest.json");
         Directory.CreateDirectory(layout.RunDirectory);
         RestrictDirectoryToCurrentUser(layout.RunDirectory);
         var effectivePortablePassphrase = portablePassphrase ?? readEnv(DesktopMasterKey.PortablePassphraseEnvVar);
-        var manifest = new IntoChat.OS.Contracts.KernelBootManifest(
+        var manifest = new IntoChat.OS.Boot.Contracts.KernelBootManifest(
             HomeDirectory: layout.HomeDirectory,
             MasterKey: masterKey,
             PresenceTokenFile: layout.PresenceFilePath,
@@ -723,7 +723,7 @@ internal static class DesktopBootstrap
             Port: kernelUrl.Port,
             AllowLanMobile: allowLan,
             PortablePassphrase: string.IsNullOrWhiteSpace(effectivePortablePassphrase) ? null : effectivePortablePassphrase);
-        IntoChat.OS.Contracts.KernelBootManifest.Write(manifestPath, manifest);
+        IntoChat.OS.Boot.Contracts.KernelBootManifest.Write(manifestPath, manifest);
         RestrictFileToCurrentUser(manifestPath);
         start.ArgumentList.Add($"--manifest={manifestPath}");
 

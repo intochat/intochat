@@ -2,10 +2,10 @@ using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Runtime.Orleans.Capabilities;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
+using global::Microsoft.AspNetCore.Builder;
+using global::Microsoft.AspNetCore.Http;
+using global::Microsoft.AspNetCore.Mvc;
+using global::Microsoft.AspNetCore.Routing;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Connections;
@@ -29,12 +29,12 @@ internal static class IntegrationCatalogEndpoints
             HttpCaller.Current(context.HttpContext) is not null ? await next(context) : Results.Unauthorized());
 
         group.MapGet("", async (HttpContext http, [FromServices] IReadOnlyList<IntegrationSchema> definitions, [FromServices] AuthorityNeurons neurons,
-            [FromServices] Microsoft.Extensions.Options.IOptions<IntoChat.OS.Modules.Identity.Accounts.AuthOptions> auth, CancellationToken cancellationToken) =>
+            [FromServices] global::Microsoft.Extensions.Options.IOptions<IntoChat.OS.Modules.Identity.Accounts.AuthOptions> auth, CancellationToken cancellationToken) =>
             IntegrationOperatorGate.Allows(HttpCaller.Current(http), auth.Value)
                 ? Results.Ok(await IntegrationCatalog.ListAsync(definitions, neurons, cancellationToken))
                 : Results.StatusCode(StatusCodes.Status403Forbidden));
 
-        group.MapPost("/{id}/registration", async (string id, ConfigureRegistrationInput body, HttpContext http, [FromServices] Microsoft.Extensions.Options.IOptions<IntoChat.OS.Modules.Identity.Accounts.AuthOptions> auth,
+        group.MapPost("/{id}/registration", async (string id, ConfigureRegistrationInput body, HttpContext http, [FromServices] global::Microsoft.Extensions.Options.IOptions<IntoChat.OS.Modules.Identity.Accounts.AuthOptions> auth,
             [FromServices] IReadOnlyList<IntegrationSchema> definitions, [FromServices] AuthorityNeurons neurons) =>
         {
             if (!IntegrationOperatorGate.Allows(HttpCaller.Current(http), auth.Value)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
@@ -50,7 +50,7 @@ internal static class IntegrationCatalogEndpoints
             }
         });
 
-        group.MapDelete("/{id}/registration/{field}", async (string id, string field, HttpContext http, [FromServices] Microsoft.Extensions.Options.IOptions<IntoChat.OS.Modules.Identity.Accounts.AuthOptions> auth,
+        group.MapDelete("/{id}/registration/{field}", async (string id, string field, HttpContext http, [FromServices] global::Microsoft.Extensions.Options.IOptions<IntoChat.OS.Modules.Identity.Accounts.AuthOptions> auth,
             [FromServices] IReadOnlyList<IntegrationSchema> definitions, [FromServices] AuthorityNeurons neurons) =>
         {
             if (!IntegrationOperatorGate.Allows(HttpCaller.Current(http), auth.Value)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }

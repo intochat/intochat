@@ -4,8 +4,9 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using DigitalBrain.Runtime.Orleans;
+using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using static IntoChat.OS.Modules.Identity.Contracts.Accounts.PresenceProof;
+using static IntoChat.OS.Boot.Contracts.PresenceProof;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 

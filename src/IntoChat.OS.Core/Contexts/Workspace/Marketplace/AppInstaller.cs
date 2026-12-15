@@ -113,7 +113,7 @@ public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView
             throw;
         }
 
-        await RecordInstallationAsync(scope, name, bundle, origin, requires, resolvedBindings, ct);
+        await RecordInstallationAsync(scope, name, bundle, origin, resolvedBindings, ct);
         return AppInstallOutcome.Installed(name);
     }
 
@@ -133,7 +133,7 @@ public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView
         if (requires.SemanticTypes is { Length: > 0 } && !await IsOwner(scope, Caller)) { return AppInstallOutcome.Refused(OwnerOnly); }
         await Precompile(bundle, ct);
         await AppIn(scope, bundle.Name).Import(bundle).WaitAsync(ct);
-        await RecordInstallationAsync(scope, bundle.Name, bundle, new AppOrigin(Caller?.For?.Account ?? scope, new AppSource.Brain(Caller?.For?.Account ?? scope, scope), bundle.Name, bundle.Version), requires, [], ct);
+        await RecordInstallationAsync(scope, bundle.Name, bundle, new AppOrigin(Caller?.For?.Account ?? scope, new AppSource.Brain(Caller?.For?.Account ?? scope, scope), bundle.Name, bundle.Version), [], ct);
         return AppInstallOutcome.Installed(bundle.Name);
     }
 
@@ -142,12 +142,10 @@ public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView
         string name,
         AppBundle bundle,
         AppOrigin origin,
-        AppRequirements requires,
         Dictionary<string, string>? bindings,
         CancellationToken ct)
     {
-        var ledger = plain.GetService(typeof(IInstallationStore)) as IInstallationStore;
-        if (ledger is null)
+        if (plain.GetService(typeof(IInstallationStore)) is not IInstallationStore ledger)
         {
             return;
         }
@@ -348,7 +346,7 @@ public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView
         {
             // Asking for no more: consent follows the release, so a release that asks for less narrows it.
             await loader.Load(scope, name, bundle, next with { Consented = origin.Consented is null ? null : Recorded(requires) }, ct);
-            await RecordInstallationAsync(scope, name, bundle, next, requires, current.Connections, ct);
+            await RecordInstallationAsync(scope, name, bundle, next, current.Connections, ct);
             return AppInstallOutcome.Installed(name);
         }
         if (request.Consent != AppConsent.Of(requires)) { return AppInstallOutcome.NeedsConsent(added, requires); }
@@ -356,7 +354,7 @@ public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView
         if (added.SemanticTypes is { Length: > 0 } && !await IsOwner(scope, caller)) { return AppInstallOutcome.Refused(OwnerOnly); }
         await loader.Load(scope, name, bundle, next with { Consented = Recorded(requires) }, ct);
         await Grant(key, added.SemanticTypes, caller, ct);
-        await RecordInstallationAsync(scope, name, bundle, next, requires, current.Connections, ct);
+        await RecordInstallationAsync(scope, name, bundle, next, current.Connections, ct);
         return AppInstallOutcome.Installed(name);
     }
 
@@ -402,10 +400,7 @@ public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView
         ExperienceBundle bundle,
         string approvedSha256,
         CancellationToken ct = default,
-        IBehaviorHost? explicitBehaviorHost = null,
-        DigitalBrain.Access.Caller? explicitCaller = null,
-        Func<string, ISkill?>? explicitSkillResolver = null,
-        IResonanceField? explicitResonanceField = null)
+        DigitalBrain.Access.Caller? explicitCaller = null)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         ArgumentNullException.ThrowIfNull(bundle.Manifest);
@@ -438,8 +433,7 @@ public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView
             return ExperienceInstallOutcome.Refused(experienceId, OwnerOnly);
         }
 
-        var ledger = plain.GetService(typeof(IInstallationStore)) as IInstallationStore;
-        if (ledger is null)
+        if (plain.GetService(typeof(IInstallationStore)) is not IInstallationStore ledger)
         {
             return ExperienceInstallOutcome.Refused(experienceId, "The installation ledger is unavailable in this host.");
         }
@@ -484,15 +478,13 @@ public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView
         string experienceId,
         InstalledExperienceRecord? record = null,
         CancellationToken ct = default,
-        IBehaviorHost? explicitBehaviorHost = null,
-        DigitalBrain.Access.Caller? explicitCaller = null,
-        IResonanceField? explicitResonanceField = null)
+        DigitalBrain.Access.Caller? explicitCaller = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
         var normalizedId = experienceId.Trim();
         _ = RequirePerson("Only you can uninstall Experiences.", explicitCaller ?? Caller);
-        var ledger = plain.GetService(typeof(IInstallationStore)) as IInstallationStore;
-        var removed = ledger is not null && await ledger.Remove(CapabilityRef.Parse(normalizedId), ct).ConfigureAwait(true);
+        var removed = plain.GetService(typeof(IInstallationStore)) is IInstallationStore ledger
+            && await ledger.Remove(CapabilityRef.Parse(normalizedId), ct).ConfigureAwait(true);
         return removed || record is not null;
     }
 }

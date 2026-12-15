@@ -4,13 +4,14 @@ using System.Text;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Identity;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
+using global::Microsoft.AspNetCore.Builder;
+using global::Microsoft.AspNetCore.Http;
+using global::Microsoft.Extensions.DependencyInjection;
+using global::Microsoft.Extensions.Options;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Edge;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
@@ -49,7 +50,7 @@ public static class AccountSession
             }
 
             var currentEndpoint = context.GetEndpoint();
-            if (currentEndpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is not null)
+            if (currentEndpoint?.Metadata.GetMetadata<global::Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is not null)
             {
                 if (currentEndpoint.Metadata.GetMetadata<IntoChat.OS.Host.Http.OptionalSessionMetadata>() is not null
                     && ResolveCaller(context, options) is { } optionalPrincipal

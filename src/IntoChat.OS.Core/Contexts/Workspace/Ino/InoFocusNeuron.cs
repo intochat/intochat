@@ -71,6 +71,9 @@ internal sealed partial class InoFocusNeuron(ILogger<InoFocusNeuron> logger) : D
             Warn_publishing_fault(logger, publishError, operation);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {operation} fault")]
+    private static partial void Warn_publishing_fault(ILogger logger, Exception exception, string operation);
 }
 
 internal sealed partial record FocusActionJson(string Kind, string Argument);
@@ -91,7 +94,4 @@ internal static partial class PresenceText
         var action = parsed.Action is { Kind: { Length: > 0 } kind } a ? new FocusAction(kind, a.Argument ?? "") : null;
         return new Focus(parsed.Target, tone, parsed.Reason, action);
     }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {operation} fault")]
-    private static partial void Warn_publishing_fault(ILogger logger, Exception exception, string operation);
 }

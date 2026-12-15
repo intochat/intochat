@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Contracts;
+namespace IntoChat.OS.Boot.Contracts;
 
 /// <summary>
 /// Typed, AOT-safe boot contract written by <c>IntoChat.OS.Desktop</c> and read by <c>IntoChat.OS.Kernel</c>,

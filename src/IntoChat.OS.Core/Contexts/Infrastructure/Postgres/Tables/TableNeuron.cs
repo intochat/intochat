@@ -195,6 +195,9 @@ internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements
         var table = State.Accepted ?? throw new PostgresQueryException("This table has not finished being defined.");
         return new(scope.AppId, FullKey, State.Placement ?? TablePlacement.Shared, table);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "dropping a table on an unreachable connection while uninstalling")]
+    private static partial void Warn_dropping_a_table_on_an_unreachable_c(ILogger logger, Exception exception);
 }
 
 // A Connection placement's store: every operation runs inside the connection's neuron.
@@ -206,7 +209,4 @@ internal sealed partial class HostedTables(IPostgresTableHost host) : ITableStor
     public Task<bool> DeleteAsync(TablePlacement placement, string table, TableDefinition definition, TableValue[] key, CancellationToken ct) => host.Delete(table, definition, key);
     public Task<TableValue[]?> ReadAsync(TablePlacement placement, string table, TableDefinition definition, TableValue[] key, CancellationToken ct) => host.Read(table, definition, key);
     public Task<TableValue[][]> PageAsync(TablePlacement placement, string table, TableDefinition definition, int offset, int limit, CancellationToken ct) => host.Page(table, definition, offset, limit);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "dropping a table on an unreachable connection while uninstalling")]
-    private static partial void Warn_dropping_a_table_on_an_unreachable_c(ILogger logger, Exception exception);
 }

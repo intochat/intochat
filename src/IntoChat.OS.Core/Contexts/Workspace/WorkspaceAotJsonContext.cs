@@ -50,3 +50,15 @@ internal sealed partial class WorkspaceFocusJsonContext : JsonSerializerContext;
     WriteIndented = true)]
 [JsonSerializable(typeof(PortableBrainSnapshot))]
 internal sealed partial class PortableBrainJsonContext : JsonSerializerContext;
+
+[JsonSourceGenerationOptions]
+[JsonSerializable(typeof(ExperienceStoreState))]
+internal sealed partial class ExperienceStoreStateJsonContext : JsonSerializerContext;
+
+internal sealed record SkillInstallPayload(
+    [property: System.Text.Json.Serialization.JsonPropertyName("source")] string Source,
+    [property: System.Text.Json.Serialization.JsonPropertyName("featureText")] string FeatureText);
+
+[JsonSourceGenerationOptions]
+[JsonSerializable(typeof(SkillInstallPayload))]
+internal sealed partial class SkillInstallPayloadJsonContext : JsonSerializerContext;

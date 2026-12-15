@@ -85,9 +85,8 @@ internal sealed class ExperienceStoreNeuron(
         var scopedHost = Context.ClassOf("behavior.host") is not null ? Brain.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey) : null;
         var scopedResonance = Context.ClassOf("ai.resonance") is not null ? Brain.Get<IntoChat.OS.Modules.AI.Resonance.IResonanceField>(IntoChat.OS.Modules.AI.Resonance.IResonanceField.DefaultKey) : null;
         var uninstalled = existing is not null
-            && (ledger is not null
-                ? await ledger.Remove(CapabilityRef.Parse(normalized), CancellationToken.None).ConfigureAwait(true)
-                : false);
+            && ledger is not null
+            && await ledger.Remove(CapabilityRef.Parse(normalized), CancellationToken.None).ConfigureAwait(true);
         if (uninstalled && (scopedHost is not null || scopedResonance is not null || services is not null))
         {
             // The projection unmounts the scripts, rules and resonance for the removed record; a host with the ports can do it now.

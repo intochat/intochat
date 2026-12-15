@@ -100,10 +100,10 @@ internal sealed partial class ScreenTreeNavigator(
                 : null;
 
     // The screen that takes the app's commands and its current view: resolved via ScreenViewResolver.
-    public async Task<(NeuronId Id, PublishedView View)?> TopScreenAsync(string brainId, string appId, string normalizedApp, string kind)
+    public async Task<(NeuronId Id, PublishedView View)?> TopScreenAsync(string brainId, string appId, string normalizedApp, string kind, CancellationToken ct = default)
     {
         if (!DigitalBrain.BrainId.IsValid(brainId)) { return null; }
-        foreach (var id in await ScreenViewResolver.ScreenCandidatesAsync(new BrainId(brainId), appId, normalizedApp, kind, targetResolver))
+        foreach (var id in await ScreenViewResolver.ScreenCandidatesAsync(new BrainId(brainId), appId, normalizedApp, kind, targetResolver, ct))
         {
             try
             {
@@ -327,7 +327,7 @@ internal sealed partial class ScreenTreeNavigator(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Child read failed.")]
     private static partial void Warn_Child_read_failed(ILogger logger, Exception exception);
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read screen '{id}' to act on it.")]
-    private static partial void Warn_Could_not_read_screen_to_act_on_it(ILogger logger, Exception exception, string id);
+    private static partial void Warn_Could_not_read_screen_to_act_on_it(ILogger logger, Exception exception, NeuronId id);
     [LoggerMessage(Level = LogLevel.Warning, Message = "IApprovals could not be read for approval extraction.")]
     private static partial void Warn_IApprovals_could_not_be_read_for_app(ILogger logger, Exception exception);
     [LoggerMessage(Level = LogLevel.Warning, Message = "IConfirmationInbox could not be read for approval extraction.")]

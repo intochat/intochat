@@ -20,16 +20,10 @@
   <ItemGroup>
     <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Deployment.Pulumi/DigitalBrain.Deployment.Pulumi.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../IntoChat.OS.Core/IntoChat.OS.Core.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../Components/Aspire/IntoChat.Aspire.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../Components/Mesh/IntoChat.Mesh.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../Components/SystemLifecycle/IntoChat.SystemLifecycle.csproj" IsAspireProjectResource="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- Ensure every src/Components/<Name>/Hosting/**/*.cs compiles exclusively into IntoChat.OS.AppHost. -->

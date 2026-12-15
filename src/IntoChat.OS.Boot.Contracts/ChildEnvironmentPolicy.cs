@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace IntoChat.OS.Host.Execution;
+namespace IntoChat.OS.Boot.Contracts;
 
 /// <summary>
 /// Centralized child-process environment scrubbing policy shared across desktop, kernel,

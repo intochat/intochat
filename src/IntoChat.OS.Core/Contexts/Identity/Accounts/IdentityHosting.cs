@@ -1,11 +1,11 @@
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Http.Surface;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
+using global::Microsoft.AspNetCore.Authentication.Cookies;
+using global::Microsoft.AspNetCore.Builder;
+using global::Microsoft.AspNetCore.Http;
+using global::Microsoft.Extensions.DependencyInjection;
+using global::Microsoft.Extensions.DependencyInjection.Extensions;
+using global::Microsoft.Extensions.Options;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.Identity.Directory;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -53,7 +53,7 @@ public static class IdentityHosting
         // Beyond loopback, in every topology: no start without a sign-in module, the bootstrap credential or the opt-in, and no
         // built-in registration (NetworkSignIn). The exit is replaceable so a test host does not end the test process.
         services.TryAddSingleton<IntoChat.OS.Host.ServiceDefaults.OpenPostureLoopback.OpenPostureExit>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Hosting.IHostedService, NetworkSignInGuard>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<global::Microsoft.Extensions.Hosting.IHostedService, NetworkSignInGuard>());
         services.AddCookieProtection();
         services.AddAuthentication(options =>
             {
@@ -62,7 +62,7 @@ public static class IdentityHosting
                 options.DefaultSignOutScheme = CookieAuthenticationDefaults.AuthenticationScheme;
             })
             .AddCookie()
-            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, LocalEdgeAuthHandler>(
+            .AddScheme<global::Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, LocalEdgeAuthHandler>(
                 IntoChatAuthSchemes.LocalEdge, _ => { });
         services.AddAuthorizationBuilder()
             .AddPolicy(IntoChatAuthSchemes.Policy, policy =>
@@ -95,10 +95,10 @@ public static class IdentityHosting
         services.TryAddSingleton<DigitalBrain.Runtime.Http.ISessionIssuer, AccountSessionIssuer>();
         services.TryAddSingleton<IPresenceProof>(provider =>
             provider.GetRequiredService<IOptions<AuthOptions>>().Value.Posture == IdentityPosture.Open
-                ? new PresenceProofValidator(provider.GetService<Microsoft.Extensions.Configuration.IConfiguration>())
+                ? new PresenceProofValidator(provider.GetService<global::Microsoft.Extensions.Configuration.IConfiguration>())
                 : DisabledPresenceProof.Instance);
         services.AddOptions<EphemeralBrainOptions>().BindConfiguration(EphemeralBrainOptions.SectionName)
-            .PostConfigure<Microsoft.Extensions.Configuration.IConfiguration>((opts, config) =>
+            .PostConfigure<global::Microsoft.Extensions.Configuration.IConfiguration>((opts, config) =>
             {
                 if (IntoChat.OS.Host.Configuration.IntoChatOSNames.IsSovereignTopology(config[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey])
                     && IntoChat.OS.Host.Boot.KernelCmdlineParser.TryParseMode(config[IntoChat.OS.Host.Configuration.IntoChatOSNames.BootModeKey], out var mode)
@@ -120,7 +120,7 @@ public static class IdentityHosting
             return new Day0EphemeralBootstrap.MintThrottle(
                 new DigitalBrain.Runtime.Http.Surface.SlidingWindowThrottle(limit, TimeSpan.FromMinutes(1), provider.GetRequiredService<TimeProvider>()));
         });
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Hosting.IHostedService, EphemeralBrainSweeper>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<global::Microsoft.Extensions.Hosting.IHostedService, EphemeralBrainSweeper>());
         services.AddProblemDetails();
         services.AddKernelCors();
         services.TryAddSingleton(LocalBrainAccess);

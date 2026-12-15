@@ -58,7 +58,7 @@ internal sealed partial class InstallationActivationProjection(
 
             try
             {
-                await Projection.ApplyAsync(Id.Brain.Value, record.Kind, record.Id, record.CasHash, active: true, cancellationToken).ConfigureAwait(true);
+                await Projection.ApplyAsync(Id.Brain.Value, record.Kind, record.Id, active: true, cancellationToken).ConfigureAwait(true);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -76,17 +76,17 @@ internal sealed partial class InstallationActivationProjection(
         {
             if (!changed.Installed)
             {
-                await Projection.ApplyAsync(Id.Brain.Value, changed.Kind, changed.Id, changed.CasHash, active: false, CancellationToken.None).ConfigureAwait(true);
+                await Projection.ApplyAsync(Id.Brain.Value, changed.Kind, changed.Id, active: false, CancellationToken.None).ConfigureAwait(true);
                 return;
             }
 
             if (!changed.Enabled)
             {
-                await Projection.ApplyAsync(Id.Brain.Value, changed.Kind, changed.Id, changed.CasHash, active: false, CancellationToken.None).ConfigureAwait(true);
+                await Projection.ApplyAsync(Id.Brain.Value, changed.Kind, changed.Id, active: false, CancellationToken.None).ConfigureAwait(true);
                 return;
             }
 
-            await Projection.ApplyAsync(Id.Brain.Value, changed.Kind, changed.Id, changed.CasHash, active: true, CancellationToken.None).ConfigureAwait(true);
+            await Projection.ApplyAsync(Id.Brain.Value, changed.Kind, changed.Id, active: true, CancellationToken.None).ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -122,7 +122,7 @@ internal sealed partial class InstallationActivationProjection(
         ExperienceStoreState? state;
         try
         {
-            state = System.Text.Json.JsonSerializer.Deserialize<ExperienceStoreState>(legacy.Bytes.Span);
+            state = System.Text.Json.JsonSerializer.Deserialize(legacy.Bytes.Span, ExperienceStoreStateJsonContext.Default.ExperienceStoreState);
         }
         catch (System.Text.Json.JsonException)
         {

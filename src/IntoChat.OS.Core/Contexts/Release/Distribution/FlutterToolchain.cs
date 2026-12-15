@@ -1,5 +1,4 @@
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.Flutter;
 
 namespace IntoChat.OS.Release.Distribution;
 
@@ -9,6 +8,9 @@ namespace IntoChat.OS.Release.Distribution;
 /// </summary>
 public sealed class FlutterToolchain(string uiDirectory, string? flutterExecutable = null)
 {
+    // Mirrors the AppHost's ShellNames.UIBaseEnvironmentVariable; the AppHost is above Core and cannot be referenced here.
+    private const string UiBaseEnvironmentVariable = "INTOCHATOS_UI_BASE";
+
     private readonly string _flutter = string.IsNullOrWhiteSpace(flutterExecutable) ? "flutter" : flutterExecutable;
 
     public async Task<string> BuildWindowsDesktopAsync(bool release, CancellationToken cancellationToken)
@@ -74,7 +76,7 @@ public sealed class FlutterToolchain(string uiDirectory, string? flutterExecutab
     {
         if (!string.IsNullOrWhiteSpace(uiBase))
         {
-            args.Add($"--dart-define={ShellNames.UIBaseEnvironmentVariable}={uiBase}");
+            args.Add($"--dart-define={UiBaseEnvironmentVariable}={uiBase}");
         }
     }
 

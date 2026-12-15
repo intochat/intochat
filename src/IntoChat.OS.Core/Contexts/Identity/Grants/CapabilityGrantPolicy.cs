@@ -4,6 +4,7 @@ using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Identity;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Identity.Contracts.Grants;
+using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Modules.Identity.Grants;
 
@@ -153,7 +154,7 @@ internal static class CapabilityGrantPolicy
 
     private static bool IsOwnAppTarget(BrainId brain, string appKey, string target)
     {
-        var hasAppRef = AppRef.TryParse(appKey, out var parsed) || AppRef.TryOf(brain, appKey, out parsed);
+        var hasAppRef = HostAppRef.TryParse(appKey, out var parsed) || HostAppRef.TryOf(brain, appKey, out parsed);
         var normalizedKey = hasAppRef ? parsed.Key : appKey;
         var shortName = hasAppRef ? parsed.Name : appKey;
         return MatchesSegmentPrefix(target, normalizedKey)

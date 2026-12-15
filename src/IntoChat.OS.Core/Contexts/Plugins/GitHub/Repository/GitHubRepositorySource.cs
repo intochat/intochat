@@ -762,7 +762,7 @@ internal sealed partial class GitHubRepositorySource : IGitHubRepositorySource
         }
         catch (Exception error) when (error is GitHubUnavailableException or GitHubAccessDeniedException or JsonException)
         {
-            Warn_operation(_logger, error);
+            Warn_operation(_logger, error, operation);
             return [];
         }
     }
@@ -1047,6 +1047,6 @@ internal sealed partial class GitHubRepositorySource : IGitHubRepositorySource
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "reading GitHub pull request merge commit checks")]
     private static partial void Warn_reading_GitHub_pull_request_merge_co(ILogger logger, Exception exception);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "operation")]
-    private static partial void Warn_operation(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{operation}")]
+    private static partial void Warn_operation(ILogger logger, Exception exception, string operation);
 }

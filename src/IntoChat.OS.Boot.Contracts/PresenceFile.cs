@@ -2,7 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.OS.Modules.Identity.Contracts.Accounts;
+namespace IntoChat.OS.Boot.Contracts;
 
 // The local presence file (<home>/run/presence): where every reader finds it and the one token it holds. The kernel writes
 // raw secret bytes and the Desktop writes Base64Url text; both read back as the token a presence header carries.

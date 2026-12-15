@@ -9,10 +9,10 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace DigitalBrain.Analyzers.Contracts;
 
 /// <summary>
-/// DB0053: enforces the five-context dependency DAG inside the one OS Core implementation assembly.
+/// DB0053: enforces the bounded-context dependency DAG inside the one OS Core implementation assembly.
 /// A file under <c>Contexts/&lt;A&gt;/</c> may name an implementation type declared under <c>Contexts/&lt;B&gt;/</c>
-/// only when B appears on A's allowed list (Identity, Roslyn, Mesh, ComputeFabric lowest; AI to Identity;
-/// Plugins to AI and Identity; Workspace to AI, Plugins, Roslyn, Identity, Mesh). Types from other assemblies
+/// only when B appears on A's allowed list (Infrastructure, Identity, Roslyn, Mesh, ComputeFabric lowest; AI to
+/// Identity; Plugins to AI and Identity; Workspace to AI, Plugins, Roslyn, Identity, Mesh). Types from other assemblies
 /// (the script-facing <c>*/Contracts</c> SDKs) and <c>[Signal]</c> records (the cross-context event vocabulary)
 /// are always allowed; a missing context segment in a path opts the file out.
 /// </summary>
@@ -21,15 +21,21 @@ public sealed class ContextBoundaryAnalyzer : DiagnosticAnalyzer
 {
     private const string ContextsSegment = "/Contexts/";
 
+    // Infrastructure is the platform layer every context stands on (process execution, storage, devices, datastores);
+    // it is lowest in the DAG and names no other context.
+    private static readonly ImmutableHashSet<string> Infrastructure = ImmutableHashSet.Create<string>(StringComparer.Ordinal, "Infrastructure");
+    private static readonly ImmutableHashSet<string> Lowest = ImmutableHashSet.Create<string>(StringComparer.Ordinal, "Infrastructure", "Identity", "Roslyn", "Mesh", "ComputeFabric");
+
     private static readonly ImmutableDictionary<string, ImmutableHashSet<string>> Allowed = ImmutableDictionary.CreateRange(StringComparer.Ordinal, new[]
     {
-        new KeyValuePair<string, ImmutableHashSet<string>>("Identity", ImmutableHashSet.Create<string>(StringComparer.Ordinal)),
-        new KeyValuePair<string, ImmutableHashSet<string>>("Roslyn", ImmutableHashSet.Create<string>(StringComparer.Ordinal)),
-        new KeyValuePair<string, ImmutableHashSet<string>>("Mesh", ImmutableHashSet.Create<string>(StringComparer.Ordinal)),
-        new KeyValuePair<string, ImmutableHashSet<string>>("ComputeFabric", ImmutableHashSet.Create<string>(StringComparer.Ordinal)),
-        new KeyValuePair<string, ImmutableHashSet<string>>("AI", ImmutableHashSet.Create(StringComparer.Ordinal, "Identity")),
-        new KeyValuePair<string, ImmutableHashSet<string>>("Plugins", ImmutableHashSet.Create(StringComparer.Ordinal, "AI", "Identity")),
-        new KeyValuePair<string, ImmutableHashSet<string>>("Workspace", ImmutableHashSet.Create(StringComparer.Ordinal, "AI", "Plugins", "Roslyn", "Identity", "Mesh")),
+        new KeyValuePair<string, ImmutableHashSet<string>>("Infrastructure", ImmutableHashSet.Create<string>(StringComparer.Ordinal)),
+        new KeyValuePair<string, ImmutableHashSet<string>>("Identity", Infrastructure),
+        new KeyValuePair<string, ImmutableHashSet<string>>("Roslyn", Lowest),
+        new KeyValuePair<string, ImmutableHashSet<string>>("Mesh", Lowest),
+        new KeyValuePair<string, ImmutableHashSet<string>>("ComputeFabric", Lowest),
+        new KeyValuePair<string, ImmutableHashSet<string>>("AI", Lowest.Add("Identity")),
+        new KeyValuePair<string, ImmutableHashSet<string>>("Plugins", Lowest.Add("AI")),
+        new KeyValuePair<string, ImmutableHashSet<string>>("Workspace", Lowest.Add("AI").Add("Plugins")),
     });
 
     /// <inheritdoc />

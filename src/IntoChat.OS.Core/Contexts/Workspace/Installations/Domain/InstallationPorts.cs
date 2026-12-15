@@ -220,14 +220,15 @@ public sealed class InstallationService(
         return await ApplyAsync(brain, request, artifact, updating: current, ct).ConfigureAwait(true);
     }
 
-    public async Task<bool> UninstallAsync(string brain, CapabilityRef id, CancellationToken ct = default)
+    public Task<bool> UninstallAsync(string brain, CapabilityRef id, CancellationToken ct = default)
     {
-        var removed = await store.Remove(id, ct).ConfigureAwait(true);
-        return removed;
+        _ = brain;
+        return store.Remove(id, ct);
     }
 
     public async Task<InstallationOutcome> SetEnabledAsync(string brain, CapabilityRef id, bool enabled, CancellationToken ct = default)
     {
+        _ = brain;
         var current = await store.Read(id, ct).ConfigureAwait(true);
         if (current is null)
         {

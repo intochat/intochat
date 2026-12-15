@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 

@@ -129,7 +129,7 @@ public static class CandidateReport
         ArgumentNullException.ThrowIfNull(repoRoot);
         ArgumentNullException.ThrowIfNull(report);
         var dir = Directory(repoRoot);
-        Directory.CreateDirectory(dir);
+        System.IO.Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "report.json");
         var payload = JsonSerializer.Serialize(report, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
         File.WriteAllText(path, payload + Environment.NewLine);
@@ -256,9 +256,9 @@ public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRe
     {
         try
         {
-            using var init = await PostRpcAsync(http, baseUrl, "initialize", new JsonObject { ["protocolVersion"] = "2025-03-26", ["clientInfo"] = new JsonObject { ["name"] = "verify-candidate", ["version"] = "1.0" }, ["capabilities"] = new JsonObject() }, ct).ConfigureAwait(false);
+            var init = await PostRpcAsync(http, baseUrl, "initialize", new JsonObject { ["protocolVersion"] = "2025-03-26", ["clientInfo"] = new JsonObject { ["name"] = "verify-candidate", ["version"] = "1.0" }, ["capabilities"] = new JsonObject() }, ct).ConfigureAwait(false);
             if (!init.Ok) { return (false, init.Detail); }
-            using var tools = await PostRpcAsync(http, baseUrl, "tools/list", new JsonObject(), ct).ConfigureAwait(false);
+            var tools = await PostRpcAsync(http, baseUrl, "tools/list", new JsonObject(), ct).ConfigureAwait(false);
             if (!tools.Ok) { return (false, tools.Detail); }
             return (true, "initialized");
         }

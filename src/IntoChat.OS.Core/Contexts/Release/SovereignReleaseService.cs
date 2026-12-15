@@ -125,7 +125,8 @@ public sealed class SovereignReleaseService : ISovereignRelease
             "-r", "win-x64",
             "-p:IntoChatOSAot=true",
             "-o", osDir,
-        ]) { WorkingDirectory = repositoryRoot, InheritConsole = true, CreateNoWindow = false };
+        ])
+        { WorkingDirectory = repositoryRoot, InheritConsole = true, CreateNoWindow = false };
         var result = await HostProcess.RunAsync(request, cancellationToken).ConfigureAwait(false);
         return result.ExitCode;
     }

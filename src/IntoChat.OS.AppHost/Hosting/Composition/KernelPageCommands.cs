@@ -5,6 +5,7 @@ using IntoChat.OS.Modules.Devices.Aspire.Hosting;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
