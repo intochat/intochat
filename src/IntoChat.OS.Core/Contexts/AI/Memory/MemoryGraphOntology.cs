@@ -19,6 +19,9 @@ public static class MemoryTelemetry
 /// </summary>
 internal static class MemoryGraphOntology
 {
+    private const string SupersedesRelation = "SUPERSEDES";
+    private const string AboutRelation = "ABOUT";
+
     /// <summary>
     /// Groups <see cref="MemoryEntity"/> and <see cref="MemoryLink"/> arrays by label/relationship type and executes
     /// batched parameterized Cypher 25 <c>UNWIND</c> statements instead of N serial FFI round-trips.
@@ -38,8 +41,8 @@ internal static class MemoryGraphOntology
 
         foreach (var group in entities.GroupBy(static e => (e.Kind, e.KeyProperty)))
         {
-            ValidateCypherIdentifier(group.Key.Kind);
-            ValidateCypherIdentifier(group.Key.KeyProperty);
+            CypherIdentifierValidator.ValidateIdentifier(group.Key.Kind, nameof(group));
+            CypherIdentifierValidator.ValidateIdentifier(group.Key.KeyProperty, nameof(group));
 
             var rows = new List<Dictionary<string, object?>>(group.Count());
             foreach (var entity in group)
@@ -71,11 +74,11 @@ internal static class MemoryGraphOntology
 
         foreach (var group in links.GroupBy(static l => (l.FromKind, l.FromKeyProperty, l.RelationType, l.ToKind, l.ToKeyProperty)))
         {
-            ValidateCypherIdentifier(group.Key.FromKind);
-            ValidateCypherIdentifier(group.Key.FromKeyProperty);
-            ValidateCypherIdentifier(group.Key.RelationType);
-            ValidateCypherIdentifier(group.Key.ToKind);
-            ValidateCypherIdentifier(group.Key.ToKeyProperty);
+            CypherIdentifierValidator.ValidateIdentifier(group.Key.FromKind, nameof(group));
+            CypherIdentifierValidator.ValidateIdentifier(group.Key.FromKeyProperty, nameof(group));
+            CypherIdentifierValidator.ValidateIdentifier(group.Key.RelationType, nameof(group));
+            CypherIdentifierValidator.ValidateIdentifier(group.Key.ToKind, nameof(group));
+            CypherIdentifierValidator.ValidateIdentifier(group.Key.ToKeyProperty, nameof(group));
 
             var rows = group.Select(static l => new Dictionary<string, object?>(StringComparer.Ordinal)
             {
@@ -113,13 +116,14 @@ internal static class MemoryGraphOntology
         DateTimeOffset recordedAt,
         CancellationToken ct = default)
     {
-        ValidateCypherIdentifier(label);
+        CypherIdentifierValidator.ValidateIdentifier(label, nameof(label));
+        CypherIdentifierValidator.ValidateLineageTag(SupersedesRelation, nameof(SupersedesRelation));
         var cleanSubject = subject.Trim();
         var cypher = $$"""
             MERGE (t:Topic {name: $subject})
             WITH t
             OPTIONAL MATCH (prev:{{label}} {scope: $scope, subjectLower: $subjectLower})
-            WHERE prev.id <> $id AND NOT ()-[:SUPERSEDES]->(prev)
+            WHERE prev.id <> $id AND NOT ()-[:{{SupersedesRelation}}]->(prev)
             MERGE (curr:{{label}} {id: $id})
             SET curr.scope = $scope,
                 curr.subject = $subject,
@@ -129,9 +133,9 @@ internal static class MemoryGraphOntology
                 curr.importance = $importance,
                 curr.recordedAt = $recordedAt,
                 curr.recordedAtMs = $recordedAtMs
-            MERGE (curr)-[:ABOUT]->(t)
+            MERGE (curr)-[:{{AboutRelation}}]->(t)
             FOREACH (old IN CASE WHEN prev IS NULL THEN [] ELSE [prev] END |
-                MERGE (curr)-[:SUPERSEDES]->(old))
+                MERGE (curr)-[:{{SupersedesRelation}}]->(old))
             """;
 
         await graph.Mutate(cypher, new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -162,19 +166,4 @@ internal static class MemoryGraphOntology
         }
     }
 
-    private static void ValidateCypherIdentifier(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value) || (!char.IsAsciiLetter(value[0]) && value[0] != '_'))
-        {
-            throw new ArgumentException($"Invalid Cypher identifier '{value}'.", nameof(value));
-        }
-        for (var i = 1; i < value.Length; i++)
-        {
-            var ch = value[i];
-            if (!char.IsAsciiLetterOrDigit(ch) && ch != '_')
-            {
-                throw new ArgumentException($"Invalid Cypher identifier '{value}'.", nameof(value));
-            }
-        }
-    }
 }

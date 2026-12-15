@@ -9,9 +9,11 @@ namespace IntoChat.OS.Modules.AI.Memory;
 /// </summary>
 internal static class MemoryBatchWriter
 {
-    internal const int MaxItemsPerCall = 64;
-    internal const int MaxBatchBytes = 750_000;
+    internal const int MaxItemsPerCall = MemoryBatchChunkPolicy.DefaultMaxItemsPerChunk;
+    internal const int MaxBatchBytes = MemoryBatchChunkPolicy.DefaultMaxChunkBytes;
     private const int MaxSingleItemBytes = 700_000;
+
+    private static readonly MemoryBatchChunkPolicy ChunkPolicy = MemoryBatchChunkPolicy.Default;
 
     public static async Task WritePageAsync(
         IPersonalMemory memory,
@@ -35,7 +37,7 @@ internal static class MemoryBatchWriter
         {
             var (item, itemBytes) = BoundItemSize(rawItem);
 
-            if (chunk.Count > 0 && (chunk.Count >= MaxItemsPerCall || chunkBytes + itemBytes > MaxBatchBytes))
+            if (ChunkPolicy.ShouldFlush(chunk.Count, chunkBytes, itemBytes))
             {
                 graphSent = await FlushChunkAsync(
                     memory,
@@ -83,7 +85,7 @@ internal static class MemoryBatchWriter
         }
 
         var graphBytes = EstimateGraphBytes(entities, links);
-        if (chunkBytes + graphBytes <= MaxBatchBytes)
+        if (ChunkPolicy.FitsSingleArgumentBudget(chunkBytes, graphBytes))
         {
             await memory.SaveBatch([.. chunk], entities, links, ct).ConfigureAwait(false);
             return true;

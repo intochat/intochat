@@ -71,54 +71,20 @@ internal sealed record PersistedVectorRecord(
 /// </summary>
 internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 {
-    internal const double DenseWeight = 0.65;
-    internal const double LexicalWeight = 0.35;
-    internal const double MinHybridScore = 0.05;
-    internal const int RrfK = 60;
+    // Authoritative hybrid weights live in the pure VectorRankFusion policy. They are forwarded here so
+    // existing internal references stay valid while keeping a single source of truth (no duplicated magic numbers).
+    internal const double DenseWeight = VectorRankFusion.DenseWeight;
+    internal const double LexicalWeight = VectorRankFusion.LexicalWeight;
+    internal const double MinHybridScore = VectorRankFusion.MinHybridScore;
+    internal const int RrfK = VectorRankFusion.RrfK;
 
+    /// <summary>
+    /// Delegates Reciprocal Rank Fusion of dense + lexical ranked candidates to the pure, stateless
+    /// <see cref="VectorRankFusion"/> policy (deterministic, reorder-stable tie-breaks).
+    /// </summary>
     internal static IReadOnlyList<(T Item, double Score)> FuseByReciprocalRank<T>(
         IReadOnlyList<(T Item, double Dense, double Lexical)> candidates)
-    {
-        if (candidates.Count == 0)
-        {
-            return [];
-        }
-
-        var denseOrder = candidates
-            .Select((c, idx) => (Idx: idx, c.Dense))
-            .Where(static x => x.Dense > 0.02)
-            .OrderByDescending(static x => x.Dense)
-            .ToArray();
-        var lexOrder = candidates
-            .Select((c, idx) => (Idx: idx, c.Lexical))
-            .Where(static x => x.Lexical > 0.0)
-            .OrderByDescending(static x => x.Lexical)
-            .ToArray();
-
-        var rrf = new double[candidates.Count];
-        for (var rank = 0; rank < denseOrder.Length; rank++)
-        {
-            rrf[denseOrder[rank].Idx] += DenseWeight * (1.0 / (RrfK + rank + 1));
-        }
-
-        for (var rank = 0; rank < lexOrder.Length; rank++)
-        {
-            rrf[lexOrder[rank].Idx] += LexicalWeight * (1.0 / (RrfK + rank + 1));
-        }
-
-        var maxPossible = (DenseWeight + LexicalWeight) * (1.0 / (RrfK + 1));
-        var results = new List<(T Item, double Score)>(candidates.Count);
-        for (var i = 0; i < candidates.Count; i++)
-        {
-            if (rrf[i] <= 0) { continue; }
-            var normalized = Math.Clamp(rrf[i] / maxPossible, 0.0, 1.0);
-            var rawBlend = (DenseWeight * candidates[i].Dense) + (LexicalWeight * candidates[i].Lexical);
-            if (rawBlend <= MinHybridScore && candidates[i].Lexical <= 0) { continue; }
-            results.Add((candidates[i].Item, Math.Max(normalized * rawBlend * 1.35, rawBlend)));
-        }
-
-        return results;
-    }
+        => VectorRankFusion.Fuse(candidates);
 
     private readonly string? _legacyRootDirectory;
     private readonly IBrainVectorStore _vectorStore;
