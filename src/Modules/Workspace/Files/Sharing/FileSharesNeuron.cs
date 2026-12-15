@@ -3,6 +3,7 @@ using DigitalBrain.Log;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Components;
+using DigitalBrain.Operations;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Identity.Contracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -61,9 +62,23 @@ internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSh
             }
             catch (UnauthorizedAccessException error)
             {
-                // Persisted share belongs to an ex-friend; leave without an offer.
-                logger.LogSwallowed(error, "file share offer refused");
+                // Persisted share belongs to an ex-friend; leave without an offer, and report the refusal as a fault.
+                await Faulted("file-shares.offer", error).ConfigureAwait(true);
             }
+        }
+    }
+
+    // A refused or failed share operation is reported as an observable fault; the caller keeps its own outcome.
+    private async Task Faulted(string operation, Exception error)
+    {
+        var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
+        try
+        {
+            await Publish(new OperationFaulted(operation, "file-shares.refused", Retryable: false, detail)).ConfigureAwait(true);
+        }
+        catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
+        {
+            logger.LogSwallowed(publishError, $"publishing {operation} fault");
         }
     }
 

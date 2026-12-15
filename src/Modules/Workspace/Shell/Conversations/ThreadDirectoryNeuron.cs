@@ -3,6 +3,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
+using DigitalBrain.Operations;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts;
@@ -472,7 +473,7 @@ internal sealed class ThreadDirectoryNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "messenger notification inbox unavailable");
+            await Faulted("threads.notify", error).ConfigureAwait(true);
         }
     }
 
@@ -635,8 +636,22 @@ internal sealed class ThreadDirectoryNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "resolving peer account from friend roster");
+            await Faulted("threads.peer-account", error).ConfigureAwait(true);
             return null;
+        }
+    }
+
+    // A contained read failure is reported as an observable fault; the caller keeps its fallback (null, no notification).
+    private async Task Faulted(string operation, Exception error)
+    {
+        var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
+        try
+        {
+            await Publish(new OperationFaulted(operation, "threads.read", Retryable: true, detail)).ConfigureAwait(true);
+        }
+        catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
+        {
+            _logger.LogSwallowed(publishError, $"publishing {operation} fault");
         }
     }
 

@@ -15,23 +15,6 @@ public static partial class Swallow
         WriteSwallowed(logger, exception, what);
     }
 
-    public static async Task TryAsync(Func<Task> work, ILogger logger, string what)
-    {
-        ArgumentNullException.ThrowIfNull(work);
-        ArgumentNullException.ThrowIfNull(logger);
-        ArgumentNullException.ThrowIfNull(what);
-#pragma warning disable CA1031
-        try
-        {
-            await work().ConfigureAwait(false);
-        }
-        catch (Exception exception)
-        {
-            WriteSwallowed(logger, exception, what);
-        }
-#pragma warning restore CA1031
-    }
-
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: {What}")]
     private static partial void WriteSwallowed(ILogger logger, Exception exception, string what);
 }

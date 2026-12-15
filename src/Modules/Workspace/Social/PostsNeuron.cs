@@ -3,6 +3,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
+using DigitalBrain.Operations;
 using Microsoft.Extensions.Logging;
 using IntoChat.OS.Modules.Identity.Contracts;
 
@@ -56,7 +57,7 @@ internal sealed partial class PostsNeuron(ILogger<PostsNeuron> logger, IServiceP
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, "the post store could not subscribe to its roster on activation");
+            await Faulted("posts.roster-subscribe", error).ConfigureAwait(true);
         }
     }
 
@@ -214,7 +215,7 @@ internal sealed partial class PostsNeuron(ILogger<PostsNeuron> logger, IServiceP
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                logger.LogSwallowed(error, "the profile's posts could not be copied into the post store; the copy is made on a later call");
+                await Faulted("posts.profile-import", error).ConfigureAwait(true);
                 return;
             }
 
@@ -285,7 +286,21 @@ internal sealed partial class PostsNeuron(ILogger<PostsNeuron> logger, IServiceP
         try { await Context.Offers.Offer(Id, account, Role.Editor, ct).ConfigureAwait(true); }
         catch (UnauthorizedAccessException refused)
         {
-            logger.LogSwallowed(refused, "the offers registry refused an offer on the post store");
+            await Faulted("posts.offer", refused).ConfigureAwait(true);
+        }
+    }
+
+    // A contained roster/offer failure is reported as an observable fault; the store keeps its own state.
+    private async Task Faulted(string operation, Exception error)
+    {
+        var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
+        try
+        {
+            await Publish(new OperationFaulted(operation, "posts.roster", Retryable: true, detail)).ConfigureAwait(true);
+        }
+        catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
+        {
+            logger.LogSwallowed(publishError, $"publishing {operation} fault");
         }
     }
 

@@ -51,8 +51,6 @@ public sealed class NullLoggerAnalyzerFacts
             public static class Swallow
             {
                 public static void LogSwallowed(this Microsoft.Extensions.Logging.ILogger logger, System.Exception exception, string what) { }
-                public static System.Threading.Tasks.Task TryAsync(System.Func<System.Threading.Tasks.Task> work, Microsoft.Extensions.Logging.ILogger logger, string what)
-                    => System.Threading.Tasks.Task.CompletedTask;
             }
         }
         """;
@@ -96,7 +94,6 @@ public sealed class NullLoggerAnalyzerFacts
                 {|DB0030:NullLogger.Instance|}.LogSwallowed(ex, "op");
                 {|DB0030:NullLogger<ProductionService>.Instance|}.LogWarning(ex, "warn");
                 Swallow.LogSwallowed({|DB0030:NullLogger<ProductionService>.Instance|}, ex, "static call");
-                await Swallow.TryAsync(() => Task.CompletedTask, {|DB0030:NullLogger.Instance|}, "try");
                 {|DB0030:NullLoggerFactory.Instance.CreateLogger("cat")|}.LogInformation("dropped");
                 var local = {|DB0030:NullLogger.Instance|};
                 local.LogSwallowed(ex, "via local");
