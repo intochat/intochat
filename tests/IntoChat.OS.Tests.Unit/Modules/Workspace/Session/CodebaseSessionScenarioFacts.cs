@@ -1,11 +1,9 @@
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.Testing.Scenarios;
 using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
 using IntoChat.OS.Apps.Codebase;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Modules.AI.Memory;

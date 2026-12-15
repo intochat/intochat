@@ -1,6 +1,5 @@
 #pragma warning disable ASPIREPIPELINES001
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Hosting;
