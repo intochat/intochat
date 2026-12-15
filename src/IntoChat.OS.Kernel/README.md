@@ -19,6 +19,6 @@ Secrets (names only; values are sealed per brain, never configuration):
 
 None.
 
-Contracts: assembly `IntoChat.OS.Host` (`IAuthenticatedTimeProbe`, `IBootstrapStrategy`, `IClusterMembershipFeed`, `ICluster`, `IConfinedProcessRunner`, `ICustodyStrategy`, `IDaemonProcessHandle`, `IDaemonProcessLauncher`, `IFido2HmacSecretProvider`, `IHardwareProbe`, `IHostedAppTypes`, `IIsolationStrategy`, `IKernel`, `ILedgerAnchorStrategy`, `ILicenseCheck`, `IModuleTypeSource`, `IMountSyscall`, `INftablesLoader`, `IOsModule`, `IPid1SystemCalls`, `IProcessRunner`, `IStrongBoxKeymintTransport`, `ISyncMeshStrategy`, `ISystemClockSetter`, `ITpm2Transport`, `IUnixPeerIdentityFeature`, `IVoiceTransportStrategy`, `IWatchdogDevice`, `IWireGuardBackend`).
+Contracts: assembly `IntoChat.OS.Host` (`IAuthenticatedTimeProbe`, `IBootstrapStrategy`, `IClusterMembershipFeed`, `ICluster`, `ICustodyStrategy`, `IDaemonProcessHandle`, `IDaemonProcessLauncher`, `IHostedAppTypes`, `IIsolationStrategy`, `IKernel`, `ILedgerAnchorStrategy`, `ILicenseCheck`, `IModuleTypeSource`, `IMountSyscall`, `INftablesLoader`, `IOsModule`, `IPid1SystemCalls`, `ISyncMeshStrategy`, `ISystemClockSetter`, `IUnixPeerIdentityFeature`, `IVoiceTransportStrategy`, `IWatchdogDevice`, `IWireGuardBackend`).
 Hosting: runs in process.
 <!-- END GENERATED -->
