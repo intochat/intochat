@@ -330,7 +330,7 @@ static async Task<int> RunGiScorecardAsync(string[] giArgs)
     await coordinator.EnsureHydratedAsync(new DigitalBrain.BrainId(brainId));
     var score = coordinator.GetReadinessScorecard(new DigitalBrain.BrainId(brainId));
 
-    Console.WriteLine($"  Nodes / Edges         : {score.NodeCount:N0} nodes / {score.EdgeCount:N0} synapses");
+    Console.WriteLine($"  Nodes / Edges         : {score.KnotCount:N0} nodes / {score.EdgeCount:N0} synapses");
     Console.WriteLine($"  Consolidated Patterns : {score.ConsolidatedPatternCount:N0}");
     Console.WriteLine($"  Promoted C# Rules     : {score.PromotedRuleCount:N0} (rejected foils: {score.RejectedPoisonedRuleCount:N0})");
     Console.WriteLine($"  Fractal Dimension D_B : {score.FractalDimension:F3} (healthy band [1.20, 1.80])");
