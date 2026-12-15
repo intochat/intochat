@@ -1,6 +1,8 @@
 using DigitalBrain.Access;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.State;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.Apps.Installations;
 using Orleans;
 using Orleans.Runtime;
 
@@ -10,13 +12,15 @@ namespace IntoChat.OS.Modules.Apps;
 internal sealed record MarketplaceState
 {
     [Id(0)] public MarketplaceListing[] Listings { get; init; } = [];
-    [Id(1)] public ExperienceBundle[]? Experiences { get; init; }
+    // Metadata index: manifests only. Experience payloads live in the content store, far from one cluster grain.
+    [Id(1)] public ExperienceIndexEntry[]? Experiences { get; init; }
     [Id(2)] public PublicProfileMetadata[]? PublicProfiles { get; init; }
 }
 
 /// <summary>
-/// Durable cluster-wide Marketplace directory storing community-published listings, portable <see cref="AppPackage"/> definitions,
-/// SHA-256-locked <see cref="ExperienceBundle"/> entries, and explicitly published <see cref="PublicProfileMetadata"/>.
+/// Durable cluster-wide Marketplace directory: listing metadata, experience metadata index (payloads in CAS), and
+/// explicitly published <see cref="PublicProfileMetadata"/>. This is the <see cref="ICapabilityCatalog"/>'s metadata
+/// store: the catalog lists, resolves and publishes metadata after the payload was put in the content store.
 /// </summary>
 [GrainType("apps.marketplace")]
 internal sealed class MarketplaceGrain(
@@ -24,9 +28,11 @@ internal sealed class MarketplaceGrain(
     FeatureCatalog? catalog = null,
     IEnumerable<ShippedExperienceRegistration>? shippedExperiences = null,
     ICallerAmbient? callerAmbient = null,
-    TimeProvider? time = null)
-    : Grain, IMarketplace
+    TimeProvider? time = null,
+    IBrainCasStore? cas = null)
+    : Grain, IMarketplace, ICapabilityCatalog
 {
+    private MarketplaceBlobStore Blobs => new(cas);
     private MarketplaceState State => store.State;
     private Caller? CurrentCaller => callerAmbient?.Current;
 
@@ -80,16 +86,20 @@ internal sealed class MarketplaceGrain(
         await SaveState(State with { Listings = nextListings });
     }
 
-    private IReadOnlyList<ExperienceBundle> AllExperiences()
+    private IReadOnlyList<ExperienceIndexEntry> AllExperienceEntries()
     {
-        var byId = new Dictionary<string, ExperienceBundle>(StringComparer.OrdinalIgnoreCase);
+        var byId = new Dictionary<string, ExperienceIndexEntry>(StringComparer.OrdinalIgnoreCase);
         if (shippedExperiences is not null)
         {
             foreach (var reg in shippedExperiences)
             {
                 if (reg?.Bundle?.Manifest?.ExperienceId is { Length: > 0 } shippedId)
                 {
-                    byId[shippedId] = reg.Bundle;
+                    var bundle = reg.Bundle;
+                    byId[shippedId] = new ExperienceIndexEntry(
+                        bundle.Manifest,
+                        MarketplaceBlobStore.HashOf(System.Text.Json.JsonSerializer.Serialize(bundle, MarketplaceContractsJson.Default.ExperienceBundle)),
+                        bundle.ComputeSha256());
                 }
             }
         }
@@ -102,23 +112,40 @@ internal sealed class MarketplaceGrain(
             }
         }
 
-        return [.. byId.Values.OrderBy(static b => b.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase)];
+        return [.. byId.Values.OrderBy(static e => e.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase)];
     }
 
     public Task<ExperienceManifest[]> ListExperiences()
-        => Task.FromResult(AllExperiences().Select(static b => b.Manifest).ToArray());
+        => Task.FromResult(AllExperienceEntries().Select(static e => e.Manifest).ToArray());
 
-    public Task<ExperienceBundle?> ReadExperience(string experienceId)
+    public async Task<ExperienceBundle?> ReadExperience(string experienceId)
     {
         if (string.IsNullOrWhiteSpace(experienceId))
         {
-            return Task.FromResult<ExperienceBundle?>(null);
+            return null;
         }
 
         var normalized = experienceId.Trim();
-        var match = AllExperiences().FirstOrDefault(b =>
-            string.Equals(b.Manifest.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase));
-        return Task.FromResult(match);
+        // Shipped registrations are the bundle itself; a stored entry is metadata plus the CAS pointer to its payload.
+        var shipped = shippedExperiences?
+            .Select(static reg => reg?.Bundle)
+            .FirstOrDefault(b => b?.Manifest is not null && string.Equals(b.Manifest.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase));
+        if (shipped is not null)
+        {
+            return shipped;
+        }
+
+        var entry = (State.Experiences ?? []).FirstOrDefault(item =>
+            string.Equals(item.Manifest.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase));
+        if (entry is null)
+        {
+            return null;
+        }
+
+        var payload = await Blobs.GetJsonAsync<ExperienceBundle>(entry.CasHash).ConfigureAwait(true);
+        return payload is not null
+            ? payload with { Manifest = entry.Manifest }
+            : null;
     }
 
     public async Task UpsertExperience(ExperienceBundle bundle)
@@ -134,12 +161,15 @@ internal sealed class MarketplaceGrain(
         var computed = bundle.WithComputedDigest();
         var publishedAt = computed.Manifest.PublishedAt ?? (time ?? TimeProvider.System).GetUtcNow();
         var normalizedBundle = computed with { Manifest = computed.Manifest with { PublishedAt = publishedAt } };
+        // The payload goes to the content store first; the grain keeps only the metadata index and its pointer.
+        var casHash = await Blobs.PutJsonAsync(normalizedBundle).ConfigureAwait(true);
+        var entry = new ExperienceIndexEntry(normalizedBundle.Manifest, casHash, normalizedBundle.ComputeSha256());
 
         var remaining = (State.Experiences ?? [])
-            .Where(item => !string.Equals(item.Manifest.ExperienceId, normalizedBundle.Manifest.ExperienceId, StringComparison.OrdinalIgnoreCase))
+            .Where(item => !string.Equals(item.Manifest.ExperienceId, entry.Manifest.ExperienceId, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        remaining.Add(normalizedBundle);
-        ExperienceBundle[] nextExperiences = [.. remaining.OrderBy(item => item.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase)];
+        remaining.Add(entry);
+        ExperienceIndexEntry[] nextExperiences = [.. remaining.OrderBy(item => item.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase)];
 
         await SaveState(State with { Experiences = nextExperiences });
     }
@@ -179,6 +209,97 @@ internal sealed class MarketplaceGrain(
             .Where(item => !string.Equals(item.Manifest.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         await SaveState(State with { Experiences = nextExperiences });
+    }
+
+    // ICapabilityCatalog: the same metadata index and CAS blobs, addressed by capability identity. Publish stores the
+    // payload (when provided) or keeps the CAS pointer the artifact already carries, then records the metadata entry.
+    public async Task<CapabilityArtifact?> Resolve(string publisher, string slug, string? version, string? digest, CancellationToken ct = default)
+    {
+        var id = new CapabilityRef(publisher, slug);
+        var listed = (State.Listings ?? []).FirstOrDefault(item =>
+            string.Equals(item.Publisher, id.Publisher, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.Name, id.Slug, StringComparison.OrdinalIgnoreCase));
+        if (listed is not null && (version is null || string.Equals(listed.Version, version, StringComparison.Ordinal)))
+        {
+            var listingDigest = listed.Package?.Digest ?? AppPublicationDigest.Of(new AppBundle(listed.Name, listed.Version, new AppManifest(listed.Title, listed.Description, [], [], [], Requires: listed.Requires), string.Empty, new()));
+            if (digest is null || string.Equals(listingDigest, digest, StringComparison.OrdinalIgnoreCase))
+            {
+                var casHash = await Blobs.PutJsonAsync(listed).ConfigureAwait(true);
+                return new CapabilityArtifact(
+                    id,
+                    CapabilityKind.App,
+                    listed.Version,
+                    listingDigest,
+                    casHash,
+                    listed.Title,
+                    listed.Description ?? string.Empty,
+                    listed.Icon,
+                    string.Empty,
+                    CapabilityRequirements.Of(listed.Requires),
+                    listed.Source,
+                    Package: listed.Package);
+            }
+        }
+
+        var experience = AllExperienceEntries().FirstOrDefault(item =>
+            string.Equals(item.Manifest.ExperienceId, $"{id.Publisher}/{id.Slug}", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(CapabilityRef.Parse(item.Manifest.ExperienceId).Key, id.Key, StringComparison.OrdinalIgnoreCase));
+        if (experience is not null
+            && (version is null || string.Equals(experience.Manifest.Version, version, StringComparison.Ordinal))
+            && (digest is null || string.Equals(experience.Digest, digest, StringComparison.OrdinalIgnoreCase)))
+        {
+            return CapabilityArtifact.OfExperience(
+                new ExperienceBundle(experience.Manifest, [], [], []),
+                experience.CasHash,
+                experience.Digest);
+        }
+
+        return null;
+    }
+
+    public Task<bool> IsPublished(string publisher, string slug, CancellationToken ct = default)
+    {
+        var exists = (State.Listings ?? []).Any(item =>
+                string.Equals(item.Publisher, publisher, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(item.Name, slug, StringComparison.OrdinalIgnoreCase))
+            || (State.Experiences ?? []).Any(item =>
+                string.Equals(item.Manifest.ExperienceId, $"{publisher}/{slug}", StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult(exists);
+    }
+
+    public async Task<CapabilityArtifact> Publish(CapabilityArtifact artifact, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+        var casHash = artifact.CasHash;
+        if (string.IsNullOrWhiteSpace(casHash) && artifact.AppManifest is not null)
+        {
+            casHash = await Blobs.PutJsonAsync(artifact.AppManifest).ConfigureAwait(true);
+        }
+
+        if (artifact.Kind == CapabilityKind.Experience && artifact.ExperienceManifest is not null)
+        {
+            var manifest = artifact.ExperienceManifest;
+            var entry = new ExperienceIndexEntry(manifest, string.IsNullOrWhiteSpace(casHash) ? artifact.Digest : casHash, artifact.Digest);
+            var remaining = (State.Experiences ?? [])
+                .Where(item => !string.Equals(item.Manifest.ExperienceId, manifest.ExperienceId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            remaining.Add(entry);
+            await SaveState(State with { Experiences = [.. remaining.OrderBy(item => item.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase)] });
+            return artifact with { CasHash = entry.CasHash };
+        }
+
+        var listing = new MarketplaceListing(
+            artifact.Id.Publisher,
+            artifact.Source ?? new AppSource.Shipped(),
+            artifact.Id.Slug,
+            artifact.Title,
+            artifact.Description,
+            artifact.Version,
+            artifact.Icon,
+            artifact.Requirements.ToAppRequirements(),
+            artifact.Package);
+        await Upsert(listing);
+        return artifact with { CasHash = casHash ?? string.Empty };
     }
 
     private Caller EnsureAuthenticatedCaller(string action)
@@ -276,8 +397,8 @@ internal sealed class MarketplaceGrain(
         var profile = (State.PublicProfiles ?? []).FirstOrDefault(p =>
             string.Equals(p.Handle, normalized, StringComparison.OrdinalIgnoreCase));
 
-        var publishedExperiences = (State.Experiences ?? [])
-            .Select(static b => b.Manifest)
+        var publishedExperiences = AllExperienceEntries()
+            .Select(static e => e.Manifest)
             .Where(m => m.IsPublic && string.Equals(m.Publisher, normalized, StringComparison.OrdinalIgnoreCase))
             .OrderBy(static m => m.Title, StringComparer.OrdinalIgnoreCase)
             .ToArray();

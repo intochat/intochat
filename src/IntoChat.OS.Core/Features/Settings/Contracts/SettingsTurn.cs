@@ -1,3 +1,4 @@
+using IBrain = DigitalBrain.IBrain;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Components;

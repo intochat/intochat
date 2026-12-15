@@ -1,3 +1,4 @@
+using IBrain = DigitalBrain.IBrain;
 using DigitalBrain;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.Flutter.Conversations;

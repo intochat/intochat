@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace IntoChat.OS.Modules.Linear;
 
 // What Settings > Apps > Linear remembers beyond the connections: the MCP tool selection to restore when Ino is let back in.
-internal sealed class LinearSettingsRecord
+internal sealed partial class LinearSettingsRecord
 {
     public bool InoOff { get; set; }
     public string[]? RememberedAllowedTools { get; set; }

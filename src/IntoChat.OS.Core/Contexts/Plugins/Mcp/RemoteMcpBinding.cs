@@ -36,7 +36,7 @@ internal sealed partial record RemoteMcpBinding(string ConnectorId, string McpKe
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Warn_binding(logger, error, McpKey);
+            Log.Warn_binding(logger, error, McpKey);
             return false;
         }
     }
@@ -52,7 +52,7 @@ internal sealed partial record RemoteMcpBinding(string ConnectorId, string McpKe
         ILogger logger)
     {
         try { await getConnection(McpOf(brain)).Disconnect().ConfigureAwait(true); }
-        catch (Exception error) when (error is not OperationCanceledException) { Warn_unbinding(logger, error, McpKey); }
+        catch (Exception error) when (error is not OperationCanceledException) { Log.Warn_unbinding(logger, error, McpKey); }
 
         try
         {
@@ -68,16 +68,21 @@ internal sealed partial record RemoteMcpBinding(string ConnectorId, string McpKe
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Warn_handing_to_another_connection(logger, error, McpKey, ConnectorId);
+            Log.Warn_handing_to_another_connection(logger, error, McpKey, ConnectorId);
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "binding {McpKey}")]
-    private static partial void Warn_binding(ILogger logger, Exception exception, string McpKey);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "unbinding {McpKey}")]
-    private static partial void Warn_unbinding(ILogger logger, Exception exception, string McpKey);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "handing {McpKey} to another {ConnectorId} connection")]
-    private static partial void Warn_handing_to_another_connection(ILogger logger, Exception exception, string McpKey, string ConnectorId);
+    // LoggerMessage partials live in a class below the enclosing record: the framework's LoggerMessage generator only
+    // handles methods whose parent is a class declaration, and RemoteMcpBinding is a record.
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "binding {McpKey}")]
+        internal static partial void Warn_binding(ILogger logger, Exception exception, string McpKey);
+        [LoggerMessage(Level = LogLevel.Warning, Message = "unbinding {McpKey}")]
+        internal static partial void Warn_unbinding(ILogger logger, Exception exception, string McpKey);
+        [LoggerMessage(Level = LogLevel.Warning, Message = "handing {McpKey} to another {ConnectorId} connection")]
+        internal static partial void Warn_handing_to_another_connection(ILogger logger, Exception exception, string McpKey, string ConnectorId);
+    }
 }
 
 internal sealed record RemoteMcpPayload(

@@ -1,7 +1,9 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
 
@@ -106,17 +108,19 @@ internal sealed record SkillRegistryState(
 }
 
 /// <summary>
-/// Per-skill registry neuron (<c>workspace.skill</c>) storing the C# reactive behavior script,
-/// its Gherkin <c>.feature</c> BDD specification, consented contracts, and latest verification report,
-/// while delegating live execution to <see cref="IBehaviorHost"/>.
+/// Per-skill registry neuron (<c>workspace.skill</c>) backing the frozen <see cref="ISkill"/> contract: the compiled
+/// C# reactive behavior script, its Gherkin <c>.feature</c> spec, consented contracts and verification report, while
+/// delegating live execution to <see cref="IBehaviorHost"/>. The skill is also projected as one
+/// <see cref="Installation"/> (kind <see cref="CapabilityKind.Skill"/>) in the brain's installation ledger; its source is
+/// kept in the brain's CAS alongside the registry state.
 /// </summary>
 [Neuron("workspace.skill")]
 internal sealed class SkillRegistryNeuron(
     IServiceProvider? services = null,
     IBehaviorScriptCompiler? compiler = null,
     ISkillVerifier? verifier = null,
-    EdgeAuthority? edge = null)
-    : Neuron<SkillRegistryState>, ISkill
+    EdgeAuthority? edge = null,
+    IInstallationStore? ledger = null) : Neuron<SkillRegistryState>, ISkill
 {
     private IBehaviorScriptCompiler ResolveCompiler()
         => compiler
@@ -125,6 +129,15 @@ internal sealed class SkillRegistryNeuron(
             ?? throw new InvalidOperationException($"{nameof(IBehaviorScriptCompiler)} is not registered.");
 
     private string SkillId => IScriptCursor.Name(Id.Key.Trim());
+
+    private CapabilityRef CapabilityOf(string skillId)
+    {
+        var trimmed = skillId.Trim().TrimStart('@');
+        var slash = trimmed.IndexOf('/');
+        return slash > 0
+            ? new CapabilityRef(trimmed[..slash], trimmed[(slash + 1)..])
+            : new CapabilityRef(Id.Brain.Value, trimmed);
+    }
 
     public async Task<SkillSnapshot> Read(CancellationToken ct = default)
     {
@@ -336,6 +349,7 @@ internal sealed class SkillRegistryNeuron(
             UpdatedAt: Context.Time.GetUtcNow());
 
         await Save(nextState, new SkillEvolved(skillId, nextVersion, caps.Sha256, Mounted: true)).ConfigureAwait(true);
+        await RecordInstallationAsync(skillId, nextState, source, featureText, ct).ConfigureAwait(true);
 
         return new SkillEvolutionOutcome(
             Compiled: true,
@@ -415,6 +429,7 @@ internal sealed class SkillRegistryNeuron(
             UpdatedAt: Context.Time.GetUtcNow());
 
         await Save(nextState, new SkillEvolved(skillId, nextVersion, pending.Sha256, Mounted: true)).ConfigureAwait(true);
+        await RecordInstallationAsync(skillId, nextState, pending.CSharpSource, pending.FeatureText, ct).ConfigureAwait(true);
 
         return new SkillEvolutionOutcome(
             Compiled: true,
@@ -497,7 +512,37 @@ internal sealed class SkillRegistryNeuron(
             UpdatedAt: Context.Time.GetUtcNow());
 
         await Save(nextState, new SkillEvolved(skillId, nextVersion, sha, Mounted: true)).ConfigureAwait(true);
+        await RecordInstallationAsync(skillId, nextState, source, featureText, ct).ConfigureAwait(true);
         return await Read(ct).ConfigureAwait(true);
+    }
+
+    private async Task RecordInstallationAsync(string skillId, SkillRegistryState state, string source, string featureText, CancellationToken ct)
+    {
+        if (ledger is null)
+        {
+            return;
+        }
+
+        var id = CapabilityOf(skillId);
+        var cas = services?.GetService(typeof(ICapabilityCas)) as ICapabilityCas
+            ?? new BrainCasStoreAdapter(services?.GetService(typeof(DigitalBrain.State.IBrainCasStore)) as DigitalBrain.State.IBrainCasStore);
+        var payload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { source, featureText });
+        var casHash = await cas.PutAsync(Id.Brain.Value, payload, ct).ConfigureAwait(true);
+        var requirements = CapabilityRequirements.Of(manifest: null, state.ConsentedContracts ?? []);
+        var installation = new Installation(
+            id,
+            CapabilityKind.Skill,
+            state.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            state.Sha256,
+            casHash,
+            requirements,
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            Enabled: true,
+            Context.Time.GetUtcNow(),
+            Name: skillId,
+            Title: state.Title,
+            Consent: state.Sha256);
+        _ = await ledger.Write(installation, ct).ConfigureAwait(true);
     }
 
     private async Task<BehaviorMountResult> MountOnHostAsync(string skillId, string source, string sha256, CancellationToken ct)

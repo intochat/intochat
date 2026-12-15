@@ -12,6 +12,7 @@ using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS;
 using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.Apps.Routing;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
@@ -74,6 +75,20 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IntoChat.OS.Modules.Identity.Contracts.Handles.IHandleLandingRenderer, MarketplaceHandleLandingRenderer>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();
         services.TryAddSingleton<AppInstaller>();
+        services.TryAddSingleton<ICapabilityCas>(sp => new BrainCasStoreAdapter(sp.GetService<DigitalBrain.State.IBrainCasStore>()));
+        services.TryAddSingleton<ICapabilityCatalog>(sp => new MarketplaceCatalog(sp.GetRequiredService<MarketplaceView>(), sp.GetRequiredService<FeatureCatalog>()));
+        services.TryAddSingleton<ICapabilityConsentPolicy>(_ => DigestConsentPolicy.Instance);
+        services.TryAddSingleton<ICapabilityCompiler, NoOpCapabilityCompiler>();
+        services.TryAddSingleton<ICapabilityCheck, NoCapabilityCheck>();
+        services.TryAddSingleton<InstallationService>(sp => new InstallationService(
+            sp.GetRequiredService<IInstallationStore>(),
+            sp.GetRequiredService<ICapabilityCatalog>(),
+            sp.GetRequiredService<ICapabilityCas>(),
+            sp.GetRequiredService<ICapabilityConsentPolicy>(),
+            sp.GetRequiredService<ICapabilityCompiler>(),
+            sp.GetRequiredService<ICapabilityCheck>(),
+            sp.GetService<TimeProvider>()));
+        services.TryAddSingleton<IInstallationStore, InstallationStoreProvider>();
         services.TryAddSingleton<IBrainOwners, IdentityBrainOwners>();
         services.TryAddSingleton<FriendsFriendCheck>();
         services.TryAddSingleton<IFriendCheck>(static sp => sp.GetRequiredService<FriendsFriendCheck>());

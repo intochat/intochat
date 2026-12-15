@@ -1,3 +1,4 @@
+using IBrain = DigitalBrain.IBrain;
 using DigitalBrain;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;

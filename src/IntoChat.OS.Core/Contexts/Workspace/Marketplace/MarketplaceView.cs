@@ -7,7 +7,7 @@ using Orleans;
 namespace IntoChat.OS.Modules.Apps;
 
 // The Marketplace as a person browses it: the shipped catalog, then what people published.
-// The IMarketplace grain holds only the people's listings and Experiences.
+// The IMarketplace grain holds only the people's listing metadata and experience manifest index (payloads in CAS).
 public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog catalog)
 {
     public async Task<IReadOnlyList<MarketplaceListing>> List(CancellationToken ct)
@@ -58,6 +58,69 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
         return services.GetServices<ShippedExperienceRegistration>()
             .Select(static r => r.Bundle)
             .FirstOrDefault(b => string.Equals(b.Manifest.ExperienceId, experienceId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public async Task<bool> IsPublished(string publisher, string slug, CancellationToken ct)
+        => await Read(publisher, slug, ct) is not null || await ReadExperience($"{publisher}/{slug}", ct) is not null;
+
+    public async Task<AppBundle?> ReadBundle(MarketplaceListing listing, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(listing);
+        if (listing.Source is AppSource.Shipped)
+        {
+            return await catalog.Find(listing.Publisher, listing.Name).WaitAsync(ct);
+        }
+
+        if (listing.Source is AppSource.Brain published && published.Scope() is { } scope
+            && services.GetService<INeuronProxies>() is { } proxies)
+        {
+            var app = IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(scope), listing.Name);
+            return await proxies.Get<IApp>(app.Neuron).ExportPublished().WaitAsync(ct);
+        }
+
+        return null;
+    }
+
+    public async Task UpsertListing(MarketplaceListing listing, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(listing);
+        await WriteAsync(mp => mp.Upsert(listing), ct);
+    }
+
+    public async Task<string> UpsertExperienceMetadata(ExperienceManifest manifest, string casHash, string digest, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        ArgumentException.ThrowIfNullOrWhiteSpace(manifest.ExperienceId);
+        // Written through the grain's own UpsertExperience so its authorization and digest rules apply; the payload stays in
+        // the content store under casHash, never in the grain's state.
+        var payload = await Store.GetJsonAsync<ExperienceBundle>(casHash, ct).ConfigureAwait(true);
+        var bundle = payload ?? new ExperienceBundle(manifest with { Sha256 = digest }, [], [], []);
+        await WriteAsync(mp => mp.UpsertExperience(bundle with { Manifest = manifest with { Sha256 = digest } }), ct);
+        return casHash;
+    }
+
+    private MarketplaceBlobStore Store => new(services.GetService<DigitalBrain.State.IBrainCasStore>());
+
+    private async Task WriteAsync(Func<IMarketplace, Task> write, CancellationToken ct)
+    {
+        if (services.GetService<IGrainFactory>() is { } grains)
+        {
+            await write(grains.GetGrain<IMarketplace>(IMarketplace.Key)).WaitAsync(ct);
+            return;
+        }
+
+        if (services.GetService<INeuronProxies>() is not { } proxies)
+        {
+            return;
+        }
+
+        var mp = proxies.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
+        var ambient = services.GetService<ICallerAmbient>();
+        var edge = services.GetService<EdgeAuthority>();
+        using var scope = ambient?.Current is null && edge is not null
+            ? edge.Enter(edge.Module("apps", new BrainId("system")))
+            : null;
+        await write(mp).WaitAsync(ct);
     }
 
     private async Task<T> ReadAsync<T>(Func<IMarketplace, Task<T>> query, T fallback, CancellationToken ct)

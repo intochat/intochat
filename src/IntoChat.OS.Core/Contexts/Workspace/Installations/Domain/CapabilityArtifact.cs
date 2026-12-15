@@ -1,0 +1,100 @@
+using System.Text.Json.Serialization;
+
+namespace IntoChat.OS.Modules.Apps.Installations;
+
+/// <summary>
+/// Metadata for one installable capability. Immutable payloads (AppBundle files, ExperienceBundle scripts/rules/features,
+/// skill source, package sources) live in the content-addressed store under <see cref="CasHash"/>; the artifact carries
+/// only what a catalog listing or an install decision needs to see.
+/// </summary>
+public sealed record CapabilityArtifact(
+    CapabilityRef Id,
+    CapabilityKind Kind,
+    string Version,
+    string Digest,
+    string CasHash,
+    string Title,
+    string Description,
+    string? Icon,
+    string Category,
+    CapabilityRequirements Requirements,
+    AppSource? Source = null,
+    AppManifest? AppManifest = null,
+    ExperienceManifest? ExperienceManifest = null,
+    AppPackage? Package = null)
+{
+    public static CapabilityArtifact OfExperience(ExperienceBundle bundle, string casHash, string digest)
+    {
+        ArgumentNullException.ThrowIfNull(bundle);
+        ArgumentNullException.ThrowIfNull(bundle.Manifest);
+        var id = CapabilityRef.Parse(bundle.Manifest.ExperienceId);
+        var requirements = CapabilityRequirements.Of(
+            manifest: null,
+            requiredContracts: bundle.Manifest.RequiredContracts,
+            screenAppKeys: bundle.Manifest.ScreenAppKeys);
+        return new CapabilityArtifact(
+            id,
+            CapabilityKind.Experience,
+            bundle.Manifest.Version,
+            digest,
+            casHash,
+            bundle.Manifest.Title,
+            bundle.Manifest.Summary,
+            bundle.Manifest.Icon,
+            bundle.Manifest.Category ?? string.Empty,
+            requirements,
+            AppManifest: null,
+            ExperienceManifest: bundle.Manifest);
+    }
+
+    public static CapabilityArtifact OfApp(CapabilityRef id, AppBundle bundle, string casHash, string digest, AppSource? source = null)
+    {
+        ArgumentNullException.ThrowIfNull(bundle);
+        return new CapabilityArtifact(
+            id,
+            CapabilityKind.App,
+            bundle.Version,
+            digest,
+            casHash,
+            bundle.Manifest.Title,
+            bundle.Manifest.Description,
+            bundle.Manifest.Icon,
+            bundle.Manifest.Category ?? string.Empty,
+            CapabilityRequirements.Of(bundle.Manifest),
+            source,
+            bundle.Manifest);
+    }
+}
+
+/// <summary>
+/// One installed capability in a brain: the single durable record that replaces the parallel app origin, experience
+/// record and skill registry pieces. <see cref="Consent"/> is the digest of the requirements the person accepted;
+/// <see cref="Bindings"/> maps manifest slots to canonical connection keys; <see cref="Enabled"/> gates runtime activation.
+/// </summary>
+public sealed record Installation(
+    CapabilityRef Id,
+    CapabilityKind Kind,
+    string Version,
+    string Digest,
+    string CasHash,
+    CapabilityRequirements Requirements,
+    Dictionary<string, string> Bindings,
+    bool Enabled,
+    DateTimeOffset InstalledAt,
+    string? Name = null,
+    string? Title = null,
+    string? Consent = null,
+    AppSource? Source = null)
+{
+    public Installation WithEnabled(bool enabled) => this with { Enabled = enabled };
+
+    public Installation WithCas(string casHash, string version, string digest, CapabilityRequirements requirements)
+        => this with
+        {
+            CasHash = casHash,
+            Version = version,
+            Digest = digest,
+            Requirements = requirements,
+            Consent = requirements.Digest(),
+        };
+}
