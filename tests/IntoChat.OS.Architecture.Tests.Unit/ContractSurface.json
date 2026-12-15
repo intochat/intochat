@@ -1997,6 +1997,7 @@
   const MaxTextCharacters = 600
   const MaxUtteranceCharacters = 1600
   const MaxVariableBytes = 4096
+  const MaxWriteBytes = 1048576
   const McpServer = 2
   const MeetingEventRef = "meetingEventRef"
   const MemoryScope = "experience:software-engineering"
