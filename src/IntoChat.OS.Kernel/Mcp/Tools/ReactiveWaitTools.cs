@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Threading.Channels;
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Signals.Watch;
 using IntoChat.OS.Modules.AI.Agents;
@@ -17,7 +16,7 @@ using ModelContextProtocol.Server;
 
 namespace IntoChat.OS.Kernel.Mcp.Tools;
 
-public sealed record McpWorkAwaitResult(
+public sealed partial record McpWorkAwaitResult(
     string WorkId,
     string Phase,
     bool Settled,
@@ -30,7 +29,7 @@ public sealed record McpWorkAwaitResult(
     long ElapsedMs,
     WorkSnapshot? Snapshot);
 
-public sealed record McpChatTurnAwaitResult(
+public sealed partial record McpChatTurnAwaitResult(
     string ThreadId,
     string? RunId,
     string Status,
@@ -49,7 +48,7 @@ public sealed record McpChatTurnAwaitResult(
 /// with zero sleep/polling loops.
 /// </summary>
 [McpServerToolType]
-internal sealed class ReactiveWaitTools(
+internal sealed partial class ReactiveWaitTools(
     INeuronProxies brain,
     ISignalWatch watch,
     McpCaller caller,
@@ -200,7 +199,7 @@ internal sealed class ReactiveWaitTools(
             }
             catch (Exception ex)
             {
-                logger.LogSwallowed(ex, "watching WorkChanged signals in work_await");
+                Warn_watching_WorkChanged_signals_in_work(logger, ex);
                 subscribed.TrySetException(ex);
                 events.Writer.TryComplete(ex);
             }
@@ -296,7 +295,7 @@ internal sealed class ReactiveWaitTools(
             }
             catch (Exception ex)
             {
-                logger.LogSwallowed(ex, "watching ConversationChanged signals in chat_wait_turn");
+                Warn_watching_ConversationChanged_signals(logger, ex);
                 subscribed.TrySetException(ex);
                 events.Writer.TryComplete(ex);
             }
@@ -458,4 +457,9 @@ internal sealed class ReactiveWaitTools(
             : (ThreadRef.TryParse(cleanThreadId, out var parsed) ? parsed.ToNeuronId() : ThreadRef.Local(ownBrain, cleanThreadId).ToNeuronId());
         return brain.Get<IConversation>(convId);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "watching WorkChanged signals in work_await")]
+    private static partial void Warn_watching_WorkChanged_signals_in_work(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "watching ConversationChanged signals in chat_wait_turn")]
+    private static partial void Warn_watching_ConversationChanged_signals(ILogger logger, Exception exception);
 }

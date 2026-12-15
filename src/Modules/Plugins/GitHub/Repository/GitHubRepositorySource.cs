@@ -7,7 +7,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;
@@ -16,7 +15,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-internal sealed class GitHubRepositorySource : IGitHubRepositorySource
+internal sealed partial class GitHubRepositorySource : IGitHubRepositorySource
 {
     public const string HttpClientName = "IntoChat.OS.GitHub.Api";
     internal const int EvidenceBudgetBytes = 131072;
@@ -245,7 +244,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource
             }
             catch (Exception error) when (error is GitHubUnavailableException or GitHubAccessDeniedException)
             {
-                _logger.LogSwallowed(error, "reading GitHub pull request merge commit checks");
+                Warn_reading_GitHub_pull_request_merge_co(_logger, error);
                 complete = false;
             }
         }
@@ -763,7 +762,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource
         }
         catch (Exception error) when (error is GitHubUnavailableException or GitHubAccessDeniedException or JsonException)
         {
-            _logger.LogSwallowed(error, operation);
+            Warn_operation(_logger, error);
             return [];
         }
     }
@@ -1045,4 +1044,9 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource
     private sealed record ApiPage<T>(T Body, bool HasNext);
     private sealed record PageItems<T>(List<T> Items, bool Complete);
     private sealed record CheckEvidence(GitHubCheck[] Checks, bool Complete, string SourceRevision);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading GitHub pull request merge commit checks")]
+    private static partial void Warn_reading_GitHub_pull_request_merge_co(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "operation")]
+    private static partial void Warn_operation(ILogger logger, Exception exception);
 }

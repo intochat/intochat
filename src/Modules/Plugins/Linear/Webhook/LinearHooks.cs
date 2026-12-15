@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Webhooks;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Hooks;
@@ -12,7 +11,7 @@ namespace IntoChat.OS.Modules.Linear.Webhook;
 
 // POST /hooks/linear/{hook}: the opaque hook names one workspace connection, which checks Linear-Signature against its own
 // secret. Linear deliveries always come straight from Linear; nothing forwards them.
-internal sealed class LinearHookReceiver(IServiceProvider plain, ILogger<LinearHookReceiver>? logger = null) : IWebhookReceiver
+internal sealed partial class LinearHookReceiver(IServiceProvider plain, ILogger<LinearHookReceiver>? logger = null) : IWebhookReceiver
 {
     internal static readonly ActivitySource Source = new("IntoChat.OS.Modules.Linear");
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearHookReceiver>.Instance;
@@ -40,11 +39,14 @@ internal sealed class LinearHookReceiver(IServiceProvider plain, ILogger<LinearH
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "delivering a Linear webhook to its connection");
+            Warn_delivering_a_Linear_webhook_to_its_c(_logger, error);
             activity?.SetStatus(ActivityStatusCode.Error);
             return WebhookOutcome.Unavailable;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "delivering a Linear webhook to its connection")]
+    private static partial void Warn_delivering_a_Linear_webhook_to_its_c(ILogger logger, Exception exception);
 }
 
 internal static class LinearHooks

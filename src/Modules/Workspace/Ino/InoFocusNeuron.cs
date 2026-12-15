@@ -1,5 +1,4 @@
 using System.Text.Json;
-using DigitalBrain.Log;
 using DigitalBrain.Operations;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using IntoChat.OS.Modules.AI.Agents.Context;
@@ -8,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.Apps;
 
 [DigitalBrain.Neurons.Neuron("ino.focus"), DigitalBrain.Neurons.StatelessNeuron]
-internal sealed class InoFocusNeuron(ILogger<InoFocusNeuron> logger) : DigitalBrain.Neurons.Neuron, IFocus
+internal sealed partial class InoFocusNeuron(ILogger<InoFocusNeuron> logger) : DigitalBrain.Neurons.Neuron, IFocus
 {
     private IAgentContext Focus => Get<IAgentContext>(new DigitalBrain.NeuronId(Id.Brain, "agent-context", IFocus.ContextKey));
 
@@ -69,16 +68,16 @@ internal sealed class InoFocusNeuron(ILogger<InoFocusNeuron> logger) : DigitalBr
         }
         catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
         {
-            logger.LogSwallowed(publishError, $"publishing {operation} fault");
+            Warn_publishing_fault(logger, publishError, operation);
         }
     }
 }
 
-internal sealed record FocusActionJson(string Kind, string Argument);
+internal sealed partial record FocusActionJson(string Kind, string Argument);
 
-internal sealed record FocusJson(string Target, string Tone, string Reason, FocusActionJson? Action);
+internal sealed partial record FocusJson(string Target, string Tone, string Reason, FocusActionJson? Action);
 
-internal static class PresenceText
+internal static partial class PresenceText
 {
     // The focus a ui.focus entry names, or null when its text is not a focus. A model may not raise a Critical focus.
     public static Focus? FocusOf(ContextEntry entry)
@@ -92,4 +91,7 @@ internal static class PresenceText
         var action = parsed.Action is { Kind: { Length: > 0 } kind } a ? new FocusAction(kind, a.Argument ?? "") : null;
         return new Focus(parsed.Target, tone, parsed.Reason, action);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {operation} fault")]
+    private static partial void Warn_publishing_fault(ILogger logger, Exception exception, string operation);
 }

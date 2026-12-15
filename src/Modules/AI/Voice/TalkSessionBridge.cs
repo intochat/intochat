@@ -1,7 +1,6 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
@@ -13,7 +12,7 @@ namespace IntoChat.OS.Modules.AI.Voice;
 
 // Full-duplex realtime audio/event bridge between a TalkWebSocketTransport and an IRealtimeClientSession,
 // backed by ConversationFloor so barge-in epochs, tool cancellation, and played-audio truncation stay consistent.
-internal sealed class TalkSessionBridge(
+internal sealed partial class TalkSessionBridge(
     TalkWebSocketTransport transport,
     IRealtimeClientSession session,
     IConversation conversation,
@@ -107,7 +106,7 @@ internal sealed class TalkSessionBridge(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, "posting the voice call summary into the conversation");
+            Warn_posting_the_voice_call_summary_into_(logger, error);
         }
     }
 
@@ -178,12 +177,12 @@ internal sealed class TalkSessionBridge(
         catch (OperationCanceledException) { await pumpCts.CancelAsync().ConfigureAwait(false); }
         catch (WebSocketException error)
         {
-            logger.LogSwallowed(error, "reading client WebSocket frame in TalkSessionBridge");
+            Warn_reading_client_WebSocket_frame_in_Ta(logger, error);
             await pumpCts.CancelAsync().ConfigureAwait(false);
         }
         catch (InvalidDataException error)
         {
-            logger.LogSwallowed(error, "rejecting oversized client frame in TalkSessionBridge");
+            Warn_rejecting_oversized_client_frame_in_(logger, error);
             await pumpCts.CancelAsync().ConfigureAwait(false);
         }
     }
@@ -271,7 +270,7 @@ internal sealed class TalkSessionBridge(
         catch (OperationCanceledException) { }
         catch (Exception error)
         {
-            logger.LogSwallowed(error, "pumping realtime session messages to WebSocket client");
+            Warn_pumping_realtime_session_messages_to(logger, error);
             await transport.SendEventAsync(new TalkError(error.Message), CancellationToken.None).ConfigureAwait(false);
         }
         finally
@@ -321,7 +320,7 @@ internal sealed class TalkSessionBridge(
             try { pcm = Convert.FromBase64String(output.Audio); }
             catch (FormatException error)
             {
-                logger.LogSwallowed(error, "decoding output audio delta in TalkSessionBridge");
+                Warn_decoding_output_audio_delta_in_TalkS(logger, error);
                 return;
             }
 
@@ -425,7 +424,7 @@ internal sealed class TalkSessionBridge(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                logger.LogSwallowed(error, "recording cloud voice exchange into conversation");
+                Warn_recording_cloud_voice_exchange_into_(logger, error);
                 await transport.SendEventAsync(new TalkError("Could not save the spoken exchange."), ct).ConfigureAwait(false);
             }
         }
@@ -433,7 +432,7 @@ internal sealed class TalkSessionBridge(
         await transport.SendEventAsync(new TalkState("listening"), ct).ConfigureAwait(false);
     }
 
-    private sealed class TurnAccumulator
+    private sealed partial class TurnAccumulator
     {
         private readonly Lock _gate = new();
         private readonly StringBuilder _textReply = new();
@@ -523,4 +522,17 @@ internal sealed class TalkSessionBridge(
             _delegatedToBrain = false;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "posting the voice call summary into the conversation")]
+    private static partial void Warn_posting_the_voice_call_summary_into_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading client WebSocket frame in TalkSessionBridge")]
+    private static partial void Warn_reading_client_WebSocket_frame_in_Ta(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "rejecting oversized client frame in TalkSessionBridge")]
+    private static partial void Warn_rejecting_oversized_client_frame_in_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "pumping realtime session messages to WebSocket client")]
+    private static partial void Warn_pumping_realtime_session_messages_to(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "decoding output audio delta in TalkSessionBridge")]
+    private static partial void Warn_decoding_output_audio_delta_in_TalkS(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "recording cloud voice exchange into conversation")]
+    private static partial void Warn_recording_cloud_voice_exchange_into_(ILogger logger, Exception exception);
 }

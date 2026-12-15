@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using DigitalBrain.Brains;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http;
 using IntoChat.OS.Host.Brains;
 using Microsoft.Extensions.Logging;
@@ -12,7 +11,7 @@ namespace IntoChat.OS.Host.Client;
 // provisions the OS defaults into it. Every request to the brain waits for the same creation,
 // so none sees a half-provisioned brain. Once per brain per host; the call is idempotent, so a
 // retry after a failure is harmless.
-internal sealed class OsBrainRouteInitializer(
+internal sealed partial class OsBrainRouteInitializer(
     IIntoChatOSBrains brains,
     IBrainResidencyRegistry? residencyRegistry = null,
     ILogger<OsBrainRouteInitializer>? logger = null) : IBrainRouteInitializer
@@ -34,8 +33,11 @@ internal sealed class OsBrainRouteInitializer(
         try { await creating.Value.WaitAsync(cancellationToken).ConfigureAwait(false); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "best-effort brain EnsureCreated");
+            Warn_best_effort_brain_EnsureCreated(_logger, error);
             _created.TryRemove(new KeyValuePair<string, Lazy<Task>>(scope, creating));
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "best-effort brain EnsureCreated")]
+    private static partial void Warn_best_effort_brain_EnsureCreated(ILogger logger, Exception exception);
 }

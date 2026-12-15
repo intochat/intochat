@@ -1,4 +1,3 @@
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Webhooks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -12,7 +11,7 @@ internal sealed record HookWalk<TInbound>(string Key, Func<TInbound, Task> Act, 
 // its URL changed, then catches up once on what it missed) and again whenever the URL changes (a quick tunnel restarted). Each
 // walk reads one list as the module in the system brain and asks every connection on it, as the module in that connection's
 // brain; a failed list or connection never stops the rest. Nothing here polls.
-internal class ConnectorHooks<TInbound>(
+internal partial class ConnectorHooks<TInbound>(
     IServiceProvider plain,
     IPublicIngress ingress,
     IHostApplicationLifetime lifetime,
@@ -65,7 +64,7 @@ internal class ConnectorHooks<TInbound>(
             try { keys = await owners.ReadAsync(plain, walk.Key).ConfigureAwait(false); }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                logger.LogSwallowed(error, $"reading the {owners.Module} list {walk.Key}");
+                Warn_reading_the_list(logger, error, owners.Module, walk.Key);
                 continue;
             }
 
@@ -87,7 +86,7 @@ internal class ConnectorHooks<TInbound>(
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    logger.LogSwallowed(error, walk.What);
+                    Warn_walk_What(logger, error);
                 }
             }
         }
@@ -99,4 +98,9 @@ internal class ConnectorHooks<TInbound>(
         base.Dispose();
         GC.SuppressFinalize(this);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading the {Value0} list {Value1}")]
+    private static partial void Warn_reading_the_list(ILogger logger, Exception exception, string Value0, string Value1);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "walk.What")]
+    private static partial void Warn_walk_What(ILogger logger, Exception exception);
 }

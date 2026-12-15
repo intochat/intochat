@@ -1,10 +1,9 @@
 using System.Collections.Concurrent;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
-internal sealed class SandboxVolumeHost(WorkTreeOptions options, ILogger logger)
+internal sealed partial class SandboxVolumeHost(WorkTreeOptions options, ILogger logger)
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _repoGates = new(
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -95,7 +94,7 @@ internal sealed class SandboxVolumeHost(WorkTreeOptions options, ILogger logger)
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogSwallowed(ex, "Best-effort delete of empty container volume lease directory.");
+            Warn_Best_effort_delete_of_empty_containe(logger, ex);
         }
     }
 
@@ -130,4 +129,7 @@ internal sealed class SandboxVolumeHost(WorkTreeOptions options, ILogger logger)
 
         return (fetchRes.StdOut.Trim(), pushUrls);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Best-effort delete of empty container volume lease directory.")]
+    private static partial void Warn_Best_effort_delete_of_empty_containe(ILogger logger, Exception exception);
 }

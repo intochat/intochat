@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using DigitalBrain;
 using DigitalBrain.Brains;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;

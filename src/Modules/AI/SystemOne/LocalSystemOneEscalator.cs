@@ -1,6 +1,5 @@
 using System.Globalization;
 using DigitalBrain;
-using DigitalBrain.Log;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -15,7 +14,7 @@ namespace IntoChat.OS.Modules.AI.SystemOne;
 // Local System-2 fallback for SystemOneNeuron when VENN abstains and no hosted TypeSafe
 // endpoint is configured. Uses the brain's already-loaded chat model (e.g. gemma4:12b)
 // through IModelRoleClients (MEAI IChatClient) with a compact JSON-only decision prompt so System One works out-of-the-box on Day 1.
-internal static class LocalSystemOneEscalator
+internal static partial class LocalSystemOneEscalator
 {
     private const string SystemPrompt =
         "You are a fast, deterministic decision classifier. "
@@ -83,7 +82,7 @@ internal static class LocalSystemOneEscalator
             }
             catch (InvalidDataException error)
             {
-                log.LogSwallowed(error, "malformed System One escalation output");
+                Warn_malformed_System_One_escalation_outp(log, error);
                 reply = new Dictionary<string, JsonElement>();
             }
 
@@ -223,6 +222,9 @@ internal static class LocalSystemOneEscalator
         }
         return null;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "malformed System One escalation output")]
+    private static partial void Warn_malformed_System_One_escalation_outp(ILogger logger, Exception exception);
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]

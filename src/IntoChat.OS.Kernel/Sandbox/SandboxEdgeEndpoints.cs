@@ -5,7 +5,6 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans;
@@ -30,20 +29,20 @@ namespace IntoChat.OS.Kernel.Sandbox;
 // The approved code block's run, acting for the owner who approved its needs (owner decision (a), 30 Nov 2026): a declared delegate
 // with the narrowest act list, none. No caller since IClientGrants was removed (OS-63); orch- runs act as themselves under Identity grants.
 [DigitalBrain.Access.OwnerDelegate(Name, Acts = [])]
-internal sealed class CodeBlockDelegate
+internal sealed partial class CodeBlockDelegate
 {
     public const string Name = "flow.code-orchestration.block";
 }
 
-internal static class SandboxEdgeEndpoints
+internal static partial class SandboxEdgeEndpoints
 {
-    internal sealed record EdgeSignalAck(bool Forwarded, string Signal);
+    internal sealed partial record EdgeSignalAck(bool Forwarded, string Signal);
 
-    internal sealed record EdgeLogAck(bool Logged);
+    internal sealed partial record EdgeLogAck(bool Logged);
 
-    internal sealed record EdgeStreamError(string Error);
+    internal sealed partial record EdgeStreamError(string Error);
 
-    internal sealed record EdgeInvokeOutcome(int StatusCode, SandboxInvokeResponse Response);
+    internal sealed partial record EdgeInvokeOutcome(int StatusCode, SandboxInvokeResponse Response);
 
     public static void Map(IEndpointRouteBuilder endpoints)
     {
@@ -502,7 +501,7 @@ internal static class SandboxEdgeEndpoints
         }
         catch (Exception error) when (headersSent && error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, "Sandbox NDJSON stream faulted after response headers were sent.");
+            Warn_Sandbox_NDJSON_stream_faulted_after_(logger, error);
             var errJson = JsonSerializer.Serialize(new EdgeStreamError(error.Message), SandboxEdgeJsonContext.Default.EdgeStreamError);
             await httpContext.Response.WriteAsync(errJson + "\n", ct).ConfigureAwait(false);
             await httpContext.Response.Body.FlushAsync(ct).ConfigureAwait(false);
@@ -555,4 +554,7 @@ internal static class SandboxEdgeEndpoints
 
         return "default";
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sandbox NDJSON stream faulted after response headers were sent.")]
+    private static partial void Warn_Sandbox_NDJSON_stream_faulted_after_(ILogger logger, Exception exception);
 }

@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Log;
 using DigitalBrain.Errors;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS;

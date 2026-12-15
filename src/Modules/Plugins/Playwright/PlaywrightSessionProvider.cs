@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MicrosoftSdk = Microsoft;
@@ -10,7 +9,7 @@ using PlaywrightSdk = Microsoft.Playwright;
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
 
 // Connects to a page owned by the desktop. It never creates or closes native pages.
-internal sealed class PlaywrightSessionProvider(
+internal sealed partial class PlaywrightSessionProvider(
     MicrosoftSdk.Extensions.Options.IOptions<PlaywrightModuleOptions> options,
     TimeProvider? clock = null,
     ILogger<PlaywrightSessionProvider>? logger = null) : IBrowserSessionProvider, IAsyncDisposable
@@ -126,7 +125,7 @@ internal sealed class PlaywrightSessionProvider(
         if (startup.IsCompletedSuccessfully) { startup.Result.Dispose(); }
     }
 
-    internal sealed class PageSession(PlaywrightSdk.IPlaywright driver, PlaywrightSdk.IBrowser browser, PlaywrightSdk.IPage page, PlaywrightModuleOptions apps, Func<Task>? release = null, ILogger? logger = null) : IBrowserPageSession
+    internal sealed partial class PageSession(PlaywrightSdk.IPlaywright driver, PlaywrightSdk.IBrowser browser, PlaywrightSdk.IPage page, PlaywrightModuleOptions apps, Func<Task>? release = null, ILogger? logger = null) : IBrowserPageSession
     {
         private readonly ILogger _logger = logger ?? NullLogger<PlaywrightSessionProvider>.Instance;
         private const int MaxRedirects = 8;
@@ -347,7 +346,7 @@ internal sealed class PlaywrightSessionProvider(
             catch (Exception error) when (error is HttpRequestException or IOException or System.Net.Sockets.SocketException or ArgumentException
                 or InvalidOperationException or OperationCanceledException or PlaywrightSdk.PlaywrightException)
             {
-                _logger.LogSwallowed(error, "aborting routed Playwright browser request");
+                Warn_aborting_routed_Playwright_browser_r(_logger, error);
                 await Task.WhenAny(route.AbortAsync("blockedbyclient")).ConfigureAwait(false);
             }
         }
@@ -374,4 +373,7 @@ internal sealed class PlaywrightSessionProvider(
             if (closing is not null) { await closing.ConfigureAwait(false); }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "aborting routed Playwright browser request")]
+    private static partial void Warn_aborting_routed_Playwright_browser_r(ILogger logger, Exception exception);
 }

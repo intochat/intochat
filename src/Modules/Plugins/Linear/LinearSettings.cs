@@ -2,7 +2,6 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
@@ -16,13 +15,22 @@ internal sealed class LinearSettingsRecord
 {
     public bool InoOff { get; set; }
     public string[]? RememberedAllowedTools { get; set; }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading the Linear connection for its settings page.")]
+    private static partial void Warn_Reading_the_Linear_connection_for_it(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading the Linear MCP connection for its settings page.")]
+    private static partial void Warn_Reading_the_Linear_MCP_connection_fo(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading the Linear notice policy.")]
+    private static partial void Warn_Reading_the_Linear_notice_policy(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Writing the Linear notice policy.")]
+    private static partial void Warn_Writing_the_Linear_notice_policy(ILogger logger, Exception exception);
 }
 
 // Linear's page under Settings > Apps: the workspace connection (status, sync, re-probe, disconnect, a link to Connections), the
 // Linear MCP tools on connection/mcp/linear with a switch each, Ino's access, and what Ino tells the person about Linear
 // (the ino.notices.linear variable Ino's notice follower reads).
 [Neuron(TypeName)]
-internal sealed class LinearSettings(ILogger<LinearSettings>? logger = null) : Neuron<LinearSettingsRecord>, IAppSettings
+internal sealed partial class LinearSettings(ILogger<LinearSettings>? logger = null) : Neuron<LinearSettingsRecord>, IAppSettings
 {
     public const string TypeName = IAppSettings.TypePrefix + LinearModule.ManifestName;
     public const string NoticePolicyVariable = "ino.notices.linear";
@@ -170,7 +178,7 @@ internal sealed class LinearSettings(ILogger<LinearSettings>? logger = null) : N
         }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
-            _logger.LogSwallowed(error, "Reading the Linear connection for its settings page.");
+            Warn_Reading_the_Linear_connection_for_it(_logger, error);
             return null;
         }
     }
@@ -205,7 +213,7 @@ internal sealed class LinearSettings(ILogger<LinearSettings>? logger = null) : N
         try { return await Brain.Get<IMcpToolConnection>(McpId).ReadState(ct); }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
-            _logger.LogSwallowed(error, "Reading the Linear MCP connection for its settings page.");
+            Warn_Reading_the_Linear_MCP_connection_fo(_logger, error);
             return null;
         }
     }
@@ -220,7 +228,7 @@ internal sealed class LinearSettings(ILogger<LinearSettings>? logger = null) : N
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "Reading the Linear notice policy.");
+            Warn_Reading_the_Linear_notice_policy(_logger, error);
             return "important";
         }
     }
@@ -233,7 +241,7 @@ internal sealed class LinearSettings(ILogger<LinearSettings>? logger = null) : N
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "Writing the Linear notice policy.");
+            Warn_Writing_the_Linear_notice_policy(_logger, error);
         }
     }
 

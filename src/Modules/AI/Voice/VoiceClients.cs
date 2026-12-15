@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
 using DigitalBrain.Brains;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Configuration;

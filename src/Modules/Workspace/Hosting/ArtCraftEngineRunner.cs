@@ -1,4 +1,3 @@
-using DigitalBrain.Log;
 using DigitalBrain.Operations;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.Extensions.Logging;
@@ -10,7 +9,7 @@ namespace IntoChat.OS.Modules.Apps;
 /// Thin, catalog-driven execution helper delegating every studio command directly to <see cref="IArtCraftStudio.EditDocument"/>
 /// with zero per-app regex duplication.
 /// </summary>
-public static class ArtCraftEngineRunner
+public static partial class ArtCraftEngineRunner
 {
     public const string McpMode = "mcp";
     public const string WasmUiMode = "wasm-ui";
@@ -145,7 +144,7 @@ public static class ArtCraftEngineRunner
     {
         if (brain is null)
         {
-            log.LogSwallowed(error, operation);
+            Warn_operation(log, error);
             return;
         }
 
@@ -156,7 +155,7 @@ public static class ArtCraftEngineRunner
         }
         catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
         {
-            log.LogSwallowed(publishError, $"publishing {operation} fault");
+            Warn_publishing_fault(log, publishError, operation);
         }
     }
 
@@ -171,4 +170,9 @@ public static class ArtCraftEngineRunner
         string summary)
         => new(descriptor.Id, mode, commandId, title, paramsJson, inputDoc, outputDoc,
             summary, string.Empty, descriptor.DefaultLayersOrTracks, IsValidCommand: false, OutputNeuronUri: null);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "operation")]
+    private static partial void Warn_operation(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {operation} fault")]
+    private static partial void Warn_publishing_fault(ILogger logger, Exception exception, string operation);
 }

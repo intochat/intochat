@@ -2,7 +2,6 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Log;
 using DigitalBrain.Rules;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
@@ -13,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-internal sealed class AppInstallationCollaborator(
+internal sealed partial class AppInstallationCollaborator(
     IServiceProvider? services,
     IHostedAppTypes? hostedAppTypes,
     ILogger<AppNeuron> logger,
@@ -192,7 +191,7 @@ internal sealed class AppInstallationCollaborator(
             }
             catch (Exception recording)
             {
-                logger.LogError(recording, "Could not record the restore failure of app {App}.", fullKey());
+                logger.LogError(recording, "Could not partial record the restore failure of app {App}.", fullKey());
             }
         }
     }
@@ -348,7 +347,7 @@ internal sealed class AppInstallationCollaborator(
         }
         catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException)
         {
-            logger.LogSwallowed(error, "ensuring optional app principal");
+            Warn_ensuring_optional_app_principal(logger, error);
         }
     }
 
@@ -371,7 +370,12 @@ internal sealed class AppInstallationCollaborator(
         }
         catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException)
         {
-            logger.LogSwallowed(error, "removing optional app principal");
+            Warn_removing_optional_app_principal(logger, error);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ensuring optional app principal")]
+    private static partial void Warn_ensuring_optional_app_principal(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "removing optional app principal")]
+    private static partial void Warn_removing_optional_app_principal(ILogger logger, Exception exception);
 }

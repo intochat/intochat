@@ -1,13 +1,12 @@
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.Json;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 
-internal sealed class IosDeviceProvisioner(ILogger<IosDeviceProvisioner> logger)
+internal sealed partial class IosDeviceProvisioner(ILogger<IosDeviceProvisioner> logger)
 {
     public async Task<FlutterClientTargets.IosDeviceCandidate?> ResolveTargetDeviceAsync(
         IosDebugTransport transport,
@@ -106,7 +105,7 @@ internal sealed class IosDeviceProvisioner(ILogger<IosDeviceProvisioner> logger)
         }
         catch (Exception ex)
         {
-            logger.LogSwallowed(ex, $"running '{command}'");
+            Warn_running(logger, ex, command);
             return (-1, string.Empty, ex.Message);
         }
     }
@@ -294,4 +293,7 @@ internal sealed class IosDeviceProvisioner(ILogger<IosDeviceProvisioner> logger)
 
         return null;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "running '{command}'")]
+    private static partial void Warn_running(ILogger logger, Exception exception, string command);
 }

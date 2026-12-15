@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS;
@@ -15,7 +14,7 @@ namespace IntoChat.OS.Modules.Flutter.WebBrowser;
 // Reentrancy is safe because all state updates and driver operations are sequenced using monotonic generation counters (_generation)
 // and idempotent connection status transitions, preventing race conditions or corruptions during concurrent turn interleaving.
 [Neuron(UIVocabulary.WebBrowserType), Reentrant]
-internal sealed class WebBrowserNeuron(
+internal sealed partial class WebBrowserNeuron(
     ILogger<WebBrowserNeuron> logger)
     : UiNeuron<WebBrowserState>, IWebBrowser, IWebBrowserConnector
 {
@@ -162,7 +161,7 @@ internal sealed class WebBrowserNeuron(
             catch (Exception error)
             {
                 // Cleanup is best effort: the driver or silo may already be stopping.
-                logger.LogSwallowed(error, "detaching the driver session while deactivating");
+                Warn_detaching_the_driver_session_while_d(logger, error);
             }
         }
     }
@@ -203,4 +202,7 @@ internal sealed class WebBrowserNeuron(
         Error = _error,
         ActualUrl = _actualUrl,
     });
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "detaching the driver session while deactivating")]
+    private static partial void Warn_detaching_the_driver_session_while_d(ILogger logger, Exception exception);
 }

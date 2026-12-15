@@ -10,7 +10,6 @@ Reads through the scope-checked compute neuron when available and falls back to 
 using System.Globalization;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -25,15 +24,15 @@ using static IntoChat.OS.UI.Kit;
 namespace IntoChat.OS.Apps.Usage;
 
 [Signal("usage.open")]
-public sealed record UsageOpen : Signal;
+public sealed partial record UsageOpen : Signal;
 
 [Signal("usage.refresh")]
-public sealed record UsageRefresh : Signal;
+public sealed partial record UsageRefresh : Signal;
 
 [Signal("usage.set-budget")]
-public sealed record UsageSetBudget(long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros) : Signal;
+public sealed partial record UsageSetBudget(long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros) : Signal;
 
-public sealed record UsageAppState(
+public sealed partial record UsageAppState(
     long SpentMicros,
     string FormattedUsd,
     string Status,
@@ -80,7 +79,7 @@ public sealed record UsageAppState(
 }
 
 [Neuron("app.usage"), Screen("app.usage", Title = "Usage", Icon = "wallet", Category = "System")]
-public sealed class UsageApp : AggregateScreen<UsageAppState>
+public sealed partial class UsageApp : AggregateScreen<UsageAppState>
 {
     private readonly ILogger _logger;
 
@@ -152,7 +151,7 @@ public sealed class UsageApp : AggregateScreen<UsageAppState>
         }
         catch (Exception ex)
         {
-            _logger.LogSwallowed(ex, "Failed to set compute budget; falling back to local state.");
+            Warn_Failed_to_set_compute_budget_falling(_logger, ex);
             await ApplyDecisionAsync(State.ApplyBudgetCap(cap));
         }
     }
@@ -174,7 +173,7 @@ public sealed class UsageApp : AggregateScreen<UsageAppState>
         }
         catch (Exception ex)
         {
-            _logger.LogSwallowed(ex, "Failed to read compute state; falling back to local state.");
+            Warn_Failed_to_read_compute_state_falling(_logger, ex);
             var usd = FormatUsd(State.SpentMicros);
             await Show(State with { FormattedUsd = usd, Status = $"{statusPrefix} Total: {usd}." });
         }
@@ -217,4 +216,9 @@ public sealed class UsageApp : AggregateScreen<UsageAppState>
                 rows.Select(r => (IReadOnlyList<string>)[r.Key, r.Count.ToString(CultureInfo.InvariantCulture), r.Micros.ToString("N0", CultureInfo.InvariantCulture), FormatUsd(r.Micros)]).ToArray())
         ];
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to set compute budget; falling back to local state.")]
+    private static partial void Warn_Failed_to_set_compute_budget_falling(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to read compute state; falling back to local state.")]
+    private static partial void Warn_Failed_to_read_compute_state_falling(ILogger logger, Exception exception);
 }

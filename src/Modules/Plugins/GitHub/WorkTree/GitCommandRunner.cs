@@ -1,12 +1,11 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
-internal sealed record ProcessOutput(int ExitCode, string StdOut, string StdErr);
+internal sealed partial record ProcessOutput(int ExitCode, string StdOut, string StdErr);
 
 /// <summary>
 /// Unified hardened subprocess runner for <c>git</c>, <c>gh</c>, and <c>dotnet format whitespace</c>.
@@ -151,7 +150,7 @@ internal sealed partial class GitCommandRunner
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "Best-effort cleanup of empty gh working directory.");
+                Warn_Best_effort_cleanup_of_empty_gh_work(_logger, ex);
             }
         }
     }
@@ -406,4 +405,7 @@ internal sealed partial class GitCommandRunner
 
     [GeneratedRegex(@"^[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?\z", RegexOptions.CultureInvariant)]
     private static partial Regex CommitShaPattern();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Best-effort cleanup of empty gh working directory.")]
+    private static partial void Warn_Best_effort_cleanup_of_empty_gh_work(ILogger logger, Exception exception);
 }

@@ -2,12 +2,11 @@ using System.Globalization;
 using System.Security;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
-internal sealed class WorkTreeGitInspector(GitCommandRunner git, ILogger logger)
+internal sealed partial class WorkTreeGitInspector(GitCommandRunner git, ILogger logger)
 {
     public async Task<(BranchName BaseBranch, string StartRef)> ResolveRemoteBaseBranchAsync(
         string sourcePath,
@@ -162,7 +161,7 @@ internal sealed class WorkTreeGitInspector(GitCommandRunner git, ILogger logger)
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogSwallowed(ex, "Best-effort directory delete during worktree cleanup.");
+                Warn_Best_effort_directory_delete_during_(logger, ex);
             }
         }
     }
@@ -182,11 +181,11 @@ internal sealed class WorkTreeGitInspector(GitCommandRunner git, ILogger logger)
             }
             catch (IOException ex)
             {
-                logger.LogSwallowed(ex, "Best-effort clear ReadOnly attribute (IO).");
+                Warn_Best_effort_clear_ReadOnly_attribute(logger, ex);
             }
             catch (UnauthorizedAccessException ex)
             {
-                logger.LogSwallowed(ex, "Best-effort clear ReadOnly attribute (ACL).");
+                Warn_Best_effort_clear_ReadOnly_attribute_1(logger, ex);
             }
         }
     }
@@ -368,4 +367,11 @@ internal sealed class WorkTreeGitInspector(GitCommandRunner git, ILogger logger)
             Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Best-effort directory delete during worktree cleanup.")]
+    private static partial void Warn_Best_effort_directory_delete_during_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Best-effort clear ReadOnly attribute (IO).")]
+    private static partial void Warn_Best_effort_clear_ReadOnly_attribute(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Best-effort clear ReadOnly attribute (ACL).")]
+    private static partial void Warn_Best_effort_clear_ReadOnly_attribute_1(ILogger logger, Exception exception);
 }

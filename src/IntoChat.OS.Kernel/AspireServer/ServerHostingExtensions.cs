@@ -2,7 +2,6 @@ using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Requests;
 using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Kernel.Composition;

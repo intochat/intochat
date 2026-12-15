@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Logging;
@@ -17,7 +16,7 @@ namespace IntoChat.OS.Modules.Devices.Link;
 /// locally on this Windows PC, strictly enforcing <see cref="PathConfinement.Resolve"/> against user-consented roots
 /// and fail-closed consent &amp; approval proof checks.
 /// </summary>
-internal sealed class LocalPcResourceExecutor(
+internal sealed partial class LocalPcResourceExecutor(
     MachineId thisMachine,
     IClientResourceConsent consent,
     IConsentedFolderRootProvider? rootProvider = null,
@@ -463,7 +462,7 @@ internal sealed class LocalPcResourceExecutor(
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                log.LogSwallowed(ex, "skipping malformed consented root path");
+                Warn_skipping_malformed_consented_root_pa(log, ex);
                 continue;
             }
 
@@ -587,4 +586,7 @@ internal sealed class LocalPcResourceExecutor(
         => new(Ok: false, Error: reason, ExecutedByMachineId: thisMachine.Value);
 
     private static string Clip(string text) => text.Length <= MaxOutputChars ? text : text[..MaxOutputChars];
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "skipping malformed consented root path")]
+    private static partial void Warn_skipping_malformed_consented_root_pa(ILogger logger, Exception exception);
 }

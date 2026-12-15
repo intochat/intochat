@@ -4,7 +4,6 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -16,7 +15,7 @@ namespace IntoChat.OS.Modules.Devices.Link;
 // with the machine credential its device link holds, for the models its brain's other online devices offer, and streams a chat
 // through one of them. The relay names the credential's brain; a route for any other brain answers nothing, so one brain never
 // sees another's devices. This machine is never offered to itself.
-public sealed class RelayDeviceChatRoute(
+public sealed partial class RelayDeviceChatRoute(
     ICloudBrainRelayClient relay,
     MachineId thisMachine,
     TimeProvider clock,
@@ -77,16 +76,19 @@ public sealed class RelayDeviceChatRoute(
             || (error is OperationCanceledException && !ct.IsCancellationRequested))
         {
             // Revoked, refused (another brain), unreachable, malformed or too slow: no device is offered.
-            _logger.LogSwallowed(error, $"listing the relay's devices for brain '{owner.Value}'");
+            Warn_listing_the_relay_s_devices_for_brai(_logger, error, owner.Value);
             devices = [];
         }
         _cache[owner.Value] = (now, devices);
         return devices;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "listing the relay's devices for brain '{Value0}'")]
+    private static partial void Warn_listing_the_relay_s_devices_for_brai(ILogger logger, Exception exception, object Value0);
 }
 
 // Text-only IChatClient over the relay's chat stream.
-internal sealed class RelayChatClient(
+internal sealed partial class RelayChatClient(
     ICloudBrainRelayClient relay,
     BrainId owner,
     DeviceModelRef model) : IChatClient
@@ -157,4 +159,5 @@ internal sealed class RelayChatClient(
         }
         return [.. list];
     }
+
 }

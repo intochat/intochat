@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing.Bdd;
 using IntoChat.OS.Modules.Apps;
@@ -25,7 +24,7 @@ namespace IntoChat.OS.Apps.Creator;
 /// (<see cref="ISkill.Evolve"/>) and CreatorApp share the same in-memory <c>InMemoryFeatureRunner</c> + <c>TestOS</c>
 /// verification pipeline across AI, GitHub, Roslyn, Work, and Gmail twins.
 /// </summary>
-public sealed class CreatorSkillVerifier : ISkillVerifier
+public sealed partial class CreatorSkillVerifier : ISkillVerifier
 {
     private readonly ILogger _logger;
     private readonly IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? _roslynBridge;
@@ -91,13 +90,13 @@ public sealed class CreatorSkillVerifier : ISkillVerifier
     }
 }
 
-internal static class CreatorTwinScenarioBindings
+internal static partial class CreatorTwinScenarioBindings
 {
     private const string ScenarioTwinStateKey = "creator-scenario-twin-state";
 
-    private sealed record ScenarioTriggerPrOpened(string PrKey, string EventId) : Signal;
+    private sealed partial record ScenarioTriggerPrOpened(string PrKey, string EventId) : Signal;
 
-    private sealed record ScenarioTriggerGmailWakeup(string Mailbox, string HistoryId) : Signal;
+    private sealed partial record ScenarioTriggerGmailWakeup(string Mailbox, string HistoryId) : Signal;
 
     internal static void ConfigureTwinServices(IServiceCollection services, IConfiguration config)
     {
@@ -341,7 +340,7 @@ internal static class CreatorTwinScenarioBindings
         return sb.ToString();
     }
 
-    private sealed class ScenarioIsolatedServiceProvider(IServiceProvider? inner) : IServiceProvider
+    private sealed partial class ScenarioIsolatedServiceProvider(IServiceProvider? inner) : IServiceProvider
     {
         private readonly ScenarioTwinState _state = new();
 
@@ -351,7 +350,7 @@ internal static class CreatorTwinScenarioBindings
                 : inner?.GetService(serviceType);
     }
 
-    private sealed class TempDirectoryCleaner(string path, ILogger logger) : IDisposable
+    private sealed partial class TempDirectoryCleaner(string path, ILogger logger) : IDisposable
     {
         public void Dispose()
         {
@@ -364,16 +363,16 @@ internal static class CreatorTwinScenarioBindings
             }
             catch (IOException error)
             {
-                logger.LogSwallowed(error, "cleaning temporary Roslyn verification directory");
+                Warn_cleaning_temporary_Roslyn_verificati(logger, error);
             }
             catch (UnauthorizedAccessException error)
             {
-                logger.LogSwallowed(error, "cleaning temporary Roslyn verification directory");
+                Warn_cleaning_temporary_Roslyn_verificati(logger, error);
             }
         }
     }
 
-    private sealed class ScenarioTwinState
+    private sealed partial class ScenarioTwinState
     {
         public ConcurrentDictionary<string, GitHubPrState> PullRequests { get; } = new(StringComparer.OrdinalIgnoreCase);
         public ConcurrentDictionary<string, string> Diffs { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -389,7 +388,7 @@ internal static class CreatorTwinScenarioBindings
         public int GetDraftCount(string mailbox) => _draftCounts.GetValueOrDefault(mailbox, 0);
     }
 
-    private sealed class ScenarioGitHubRepoTwinNeuron : Neuron, IGitHubRepo
+    private sealed partial class ScenarioGitHubRepoTwinNeuron : Neuron, IGitHubRepo
     {
         public Task<GitHubRepoState> State(CancellationToken ct = default)
         {
@@ -422,7 +421,7 @@ internal static class CreatorTwinScenarioBindings
             => Task.CompletedTask;
     }
 
-    private sealed class ScenarioGitHubPrTwinNeuron(ScenarioTwinState state) : Neuron, IGitHubPullRequest
+    private sealed partial class ScenarioGitHubPrTwinNeuron(ScenarioTwinState state) : Neuron, IGitHubPullRequest
     {
         protected override Task OnActivate(CancellationToken cancellationToken)
             => Context.Wires.EnsureBrainWide(typeof(ScenarioTriggerPrOpened));
@@ -499,7 +498,7 @@ internal static class CreatorTwinScenarioBindings
         public Task Close(CancellationToken ct = default) => Task.CompletedTask;
     }
 
-    private sealed class ScenarioGmailTwinNeuron(ScenarioTwinState state) : Neuron, IGmail
+    private sealed partial class ScenarioGmailTwinNeuron(ScenarioTwinState state) : Neuron, IGmail
     {
         protected override Task OnActivate(CancellationToken cancellationToken)
             => Context.Wires.EnsureBrainWide(typeof(ScenarioTriggerGmailWakeup));
@@ -559,4 +558,7 @@ internal static class CreatorTwinScenarioBindings
         public Task<GmailDraftOperationResult> GetDraftOperation(GmailDraftOperationRequest request, CancellationToken ct = default)
             => throw new NotSupportedException();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "cleaning temporary Roslyn verification directory")]
+    private static partial void Warn_cleaning_temporary_Roslyn_verificati(ILogger logger, Exception exception);
 }

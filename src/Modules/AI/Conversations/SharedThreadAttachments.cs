@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Invocation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.Apps;
@@ -13,7 +12,7 @@ namespace IntoChat.OS.Modules.AI.Conversations;
 
 // The conversation's attachments: stored ones checked against this brain, a host's sealed end to end for a shared thread's
 // members, and a friend's relay blobs verified against the sender brain's pinned keys. Owned by the conversation; it holds no state.
-internal sealed class SharedThreadAttachments(
+internal sealed partial class SharedThreadAttachments(
     IServiceProvider services,
     INeuronContext context,
     NeuronId thread,
@@ -184,8 +183,11 @@ internal sealed class SharedThreadAttachments(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, "resolving peer public keys from friend roster");
+            Warn_resolving_peer_public_keys_from_frie(logger, error);
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "resolving peer public keys from friend roster")]
+    private static partial void Warn_resolving_peer_public_keys_from_frie(ILogger logger, Exception exception);
 }

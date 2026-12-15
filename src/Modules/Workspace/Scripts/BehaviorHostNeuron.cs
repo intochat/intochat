@@ -7,7 +7,6 @@ using DigitalBrain.Capabilities;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Scripting;
 using IntoChat.OS.Host.Surface;

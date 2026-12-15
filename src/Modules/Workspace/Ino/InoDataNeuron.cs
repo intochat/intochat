@@ -1,5 +1,4 @@
 using DigitalBrain.Capabilities;
-using DigitalBrain.Log;
 using DigitalBrain.Operations;
 using Microsoft.Extensions.Logging;
 
@@ -9,7 +8,7 @@ namespace IntoChat.OS.Modules.Apps;
 // files through the broker, under the caller of each call. Datasets are workspace files only; a stored ConnectedDatabase
 // from the retired connect-db is never read.
 [DigitalBrain.Neurons.Neuron("ino.data")]
-internal sealed class InoDataNeuron(ILogger<InoDataNeuron> logger, ICapabilityBroker? broker = null) : DigitalBrain.Neurons.Neuron<InoDataState>, IData
+internal sealed partial class InoDataNeuron(ILogger<InoDataNeuron> logger, ICapabilityBroker? broker = null) : DigitalBrain.Neurons.Neuron<InoDataState>, IData
 {
     private const string Database = "workspace-files";
 
@@ -82,7 +81,10 @@ internal sealed class InoDataNeuron(ILogger<InoDataNeuron> logger, ICapabilityBr
         }
         catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
         {
-            logger.LogSwallowed(publishError, $"publishing {operation} fault");
+            Warn_publishing_fault(logger, publishError, operation);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {operation} fault")]
+    private static partial void Warn_publishing_fault(ILogger logger, Exception exception, string operation);
 }

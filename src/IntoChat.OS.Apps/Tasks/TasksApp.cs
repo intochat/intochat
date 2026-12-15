@@ -10,7 +10,6 @@ and `control.*` children (`IKanbanControl`, `IStepperControl`, `ITabStripControl
 using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -32,63 +31,63 @@ using SelectionChanged = DigitalBrain.UI.Commands.SelectionChanged;
 namespace IntoChat.OS.Apps.Tasks;
 
 [Signal("tasks.open")]
-public sealed record TasksOpen(string? Input = null, string? FlowId = null, string? View = null) : Signal;
+public sealed partial record TasksOpen(string? Input = null, string? FlowId = null, string? View = null) : Signal;
 
 [Signal("tasks.view")]
-public sealed record TasksView(string? View = null) : Signal;
+public sealed partial record TasksView(string? View = null) : Signal;
 
 [Signal("tasks.filter")]
-public sealed record TasksFilter(string? Owner = null, string? Status = null, string? Type = null) : Signal;
+public sealed partial record TasksFilter(string? Owner = null, string? Status = null, string? Type = null) : Signal;
 
 [Signal("tasks.select")]
-public sealed record TasksSelect(string? FlowId = null) : Signal;
+public sealed partial record TasksSelect(string? FlowId = null) : Signal;
 
 [Signal("tasks.new")]
-public sealed record TasksNew(string? Title = null, string? Description = null, string? Stage = null) : Signal;
+public sealed partial record TasksNew(string? Title = null, string? Description = null, string? Stage = null) : Signal;
 
 [Signal("tasks.cancel")]
-public sealed record TasksCancel(string? FlowId = null, string? Reason = null) : Signal;
+public sealed partial record TasksCancel(string? FlowId = null, string? Reason = null) : Signal;
 
 [Signal("tasks.relate-kind")]
-public sealed record TasksRelateKind(string? Kind = null) : Signal;
+public sealed partial record TasksRelateKind(string? Kind = null) : Signal;
 
 [Signal("tasks.relate")]
-public sealed record TasksRelate(string? FlowId = null, string? Kind = null, string? Target = null, string? Lag = null) : Signal;
+public sealed partial record TasksRelate(string? FlowId = null, string? Kind = null, string? Target = null, string? Lag = null) : Signal;
 
 [Signal("tasks.show-source")]
-public sealed record TasksShowSource(string? FlowId = null) : Signal;
+public sealed partial record TasksShowSource(string? FlowId = null) : Signal;
 
 [Signal("tasks.ask-ino")]
-public sealed record TasksAskIno(string? FlowId = null) : Signal;
+public sealed partial record TasksAskIno(string? FlowId = null) : Signal;
 
 [Signal("tasks.move")]
-public sealed record TasksMove(string? TaskId = null, string? Stage = null) : Signal;
+public sealed partial record TasksMove(string? TaskId = null, string? Stage = null) : Signal;
 
 [Signal("tasks.advance")]
-public sealed record TasksAdvance : Signal;
+public sealed partial record TasksAdvance : Signal;
 
 [Signal("tasks.complete")]
-public sealed record TasksComplete : Signal;
+public sealed partial record TasksComplete : Signal;
 
 [Signal("tasks.clear-done")]
-public sealed record TasksClearDone : Signal;
+public sealed partial record TasksClearDone : Signal;
 
 [Signal("tasks.add-task")]
-public sealed record TasksAddTask : Signal;
+public sealed partial record TasksAddTask : Signal;
 
 [Signal("tasks.toggle-status-filter")]
-public sealed record TasksToggleStatusFilter(string? Status = null) : Signal;
+public sealed partial record TasksToggleStatusFilter(string? Status = null) : Signal;
 
 [Signal("tasks.toggle-owner-filter")]
-public sealed record TasksToggleOwnerFilter(string? Owner = null) : Signal;
+public sealed partial record TasksToggleOwnerFilter(string? Owner = null) : Signal;
 
 /// <summary>Keeps what a person types into one of the quick-task fields ("title", "description", "lag"); the text is the value.</summary>
 [Signal("tasks.edit-draft")]
-public sealed record TasksEditDraft(string? Field = null, string? Value = null) : Signal;
+public sealed partial record TasksEditDraft(string? Field = null, string? Value = null) : Signal;
 
 [Neuron("app.tasks")]
 [Screen("app.tasks", Title = "Tasks", Icon = "tasks", Category = "Workspace")]
-public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedTo<TasksNavArgs>, INavigatedFrom
+public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedTo<TasksNavArgs>, INavigatedFrom
 {
     public const string AppName = "tasks";
     public const string AppOwner = "app.tasks";
@@ -288,7 +287,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(error, "The cancel was refused; the status line reports why.");
+            Warn_The_cancel_was_refused_the_status_li(_logger, error);
             await Show(State.WithStatus($"Could not cancel: {error.Message}"));
         }
 
@@ -398,7 +397,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(error, "The task ledger refused Clear Done; the status line reports why.");
+            Warn_The_task_ledger_refused_Clear_Done_t(_logger, error);
             await Show(State.WithStatus($"Could not clear Done tasks: {error.Message}"));
         }
     }
@@ -511,7 +510,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(error, "The task ledger refused the new task; the status line reports why.");
+            Warn_The_task_ledger_refused_the_new_task(_logger, error);
             await Show(State.WithStatus($"Could not add the task: {error.Message}"));
         }
     }
@@ -546,7 +545,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(error, "The task ledger refused the move; the card stays where the ledger has it.");
+            Warn_The_task_ledger_refused_the_move_the(_logger, error);
             await Show(selected.WithStatus($"Could not move '{card.Title}': {error.Message}"));
         }
     }
@@ -575,7 +574,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(error, "Importing the legacy Tasks list into the task ledger failed; the next refresh tries again.");
+            Warn_Importing_the_legacy_Tasks_list_into(_logger, error);
         }
     }
 
@@ -607,7 +606,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                LogSwallowed(error, "The task ledger could not be read; the board keeps the tasks it last read.");
+                Warn_The_task_ledger_could_not_be_read_th(_logger, error);
             }
         }
 
@@ -620,7 +619,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                LogSwallowed(error, "Approvals are optional when the inbox is not reachable.");
+                Warn_Approvals_are_optional_when_the_inbo(_logger, error);
             }
         }
 
@@ -674,13 +673,10 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(error, "The behavior host is optional.");
+            Warn_The_behavior_host_is_optional(_logger, error);
             return null;
         }
     }
-
-    private void LogSwallowed(Exception error, string message)
-        => _logger.LogSwallowed(error, message);
 
     private static Task<string> SourceOfAsync(BehaviorScriptManifest manifest)
     {
@@ -700,4 +696,24 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
     private static string FlowKey(string flowId) => flowId[(flowId.LastIndexOf('/') + 1)..];
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "message")]
+    private static partial void Warn_message(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The cancel was refused; the status line reports why.")]
+    private static partial void Warn_The_cancel_was_refused_the_status_li(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The task ledger refused Clear Done; the status line reports why.")]
+    private static partial void Warn_The_task_ledger_refused_Clear_Done_t(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The task ledger refused the new task; the status line reports why.")]
+    private static partial void Warn_The_task_ledger_refused_the_new_task(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The task ledger refused the move; the card stays where the ledger has it.")]
+    private static partial void Warn_The_task_ledger_refused_the_move_the(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Importing the legacy Tasks list into the task ledger failed; the next refresh tries again.")]
+    private static partial void Warn_Importing_the_legacy_Tasks_list_into(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The task ledger could not be read; the board keeps the tasks it last read.")]
+    private static partial void Warn_The_task_ledger_could_not_be_read_th(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Approvals are optional when the inbox is not reachable.")]
+    private static partial void Warn_Approvals_are_optional_when_the_inbo(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The behavior host is optional.")]
+    private static partial void Warn_The_behavior_host_is_optional(ILogger logger, Exception exception);
 }

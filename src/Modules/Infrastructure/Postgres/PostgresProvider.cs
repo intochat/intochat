@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using DigitalBrain.Log;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -9,7 +8,7 @@ using Npgsql;
 
 namespace IntoChat.OS.Modules.Postgres;
 
-internal sealed class PostgresProvider(
+internal sealed partial class PostgresProvider(
     [FromKeyedServices(PostgresHosting.DataSourceKey)] NpgsqlDataSource source,
     ILogger<PostgresProvider>? logger = null) : IPostgresProvider
 {
@@ -73,7 +72,7 @@ internal sealed class PostgresProvider(
             (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             // With no live connection, report only the explicitly configured database.
-            _logger.LogSwallowed(error, "pinging Postgres connection");
+            Warn_pinging_Postgres_connection(_logger, error);
             var database = new NpgsqlConnectionStringBuilder(source.ConnectionString).Database ?? string.Empty;
             return new(false, database, null, PostgresModule.ProviderName);
         }
@@ -121,4 +120,7 @@ internal sealed class PostgresProvider(
             throw PostgresExceptionClassifier.Classify(error);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "pinging Postgres connection")]
+    private static partial void Warn_pinging_Postgres_connection(ILogger logger, Exception exception);
 }

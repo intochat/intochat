@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Log;
 using DigitalBrain.Operations;
 using IntoChat.OS.Host.Primitives;
 using Microsoft.Extensions.Logging;
@@ -11,14 +10,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 
-internal sealed record LocalRoot(string Id, string Path)
+internal sealed partial record LocalRoot(string Id, string Path)
 {
     internal static LocalRoot FromPath(string path) => new(path, path);
 }
 
 // What one confined-disk storage differs in: label/kind, item id wire codec (ld: vs w:), trash folder name,
 // optional disk-usage cap and hidden-name filter (brain workspace), ETag emission, and search traversal bounds.
-internal sealed record ConfinedDiskShape(
+internal sealed partial record ConfinedDiskShape(
     string Label,
     string Kind,
     IItemIdCodec? Codec = null,
@@ -46,7 +45,7 @@ internal sealed record ConfinedDiskShape(
 
 // Canonical confined-disk storage@1 engine shared by local-disk, local-cloud (brain workspace), and windows PC storage.
 // Access recording belongs to the runtime broker, not this type.
-internal sealed class ConfinedDiskStorage : IStorage
+internal sealed partial class ConfinedDiskStorage : IStorage
 {
     internal const string DefaultTrashName = ".localdisk-trash";
     internal const string PartialSuffix = ".intochat-partial";
@@ -382,7 +381,7 @@ internal sealed class ConfinedDiskStorage : IStorage
         return new Held(taken);
     }
 
-    private sealed class Held(List<SemaphoreSlim> gates) : IDisposable
+    private sealed partial class Held(List<SemaphoreSlim> gates) : IDisposable
     {
         public void Dispose()
         {
@@ -678,11 +677,11 @@ internal sealed class ConfinedDiskStorage : IStorage
     private void Cleanup(string stage)
     {
         try { if (File.Exists(stage)) { File.Delete(stage); } }
-        catch (IOException error) { _logger.LogSwallowed(error, "Storage staging cleanup could not finish."); }
-        catch (UnauthorizedAccessException error) { _logger.LogSwallowed(error, "Storage staging cleanup could not finish."); }
+        catch (IOException error) { Warn_Storage_staging_cleanup_could_not_fi(_logger, error); }
+        catch (UnauthorizedAccessException error) { Warn_Storage_staging_cleanup_could_not_fi(_logger, error); }
     }
 
-    private sealed class WriteHandle(ConfinedDiskStorage owner, WritePlan plan, string stage, Stream stream) : StorageWriteStream(stream)
+    private sealed partial class WriteHandle(ConfinedDiskStorage owner, WritePlan plan, string stage, Stream stream) : StorageWriteStream(stream)
     {
         protected override async Task<ItemId> CommitCore(CancellationToken ct)
         {
@@ -702,9 +701,9 @@ internal sealed class ConfinedDiskStorage : IStorage
         }
     }
 
-    private sealed record ConfinedDiskOperation(WritePlan Plan, long? Bytes, string? Sha256) : OperationPlan(Plan.DryRun);
+    private sealed partial record ConfinedDiskOperation(WritePlan Plan, long? Bytes, string? Sha256) : OperationPlan(Plan.DryRun);
 
-    private sealed class BoundedWriteStream(Stream inner, long maxBytes, ItemId? targetFolder) : Stream
+    private sealed partial class BoundedWriteStream(Stream inner, long maxBytes, ItemId? targetFolder) : Stream
     {
         private long _written;
 
@@ -734,7 +733,7 @@ internal sealed class ConfinedDiskStorage : IStorage
         public override ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 
-    private sealed class BoundedStream(Stream inner, long length) : Stream
+    private sealed partial class BoundedStream(Stream inner, long length) : Stream
     {
         private readonly long _length = length;
         private long _left = length;
@@ -765,4 +764,7 @@ internal sealed class ConfinedDiskStorage : IStorage
         protected override void Dispose(bool disposing) { if (disposing) { inner.Dispose(); } }
         public override ValueTask DisposeAsync() => inner.DisposeAsync();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Storage staging cleanup could not finish.")]
+    private static partial void Warn_Storage_staging_cleanup_could_not_fi(ILogger logger, Exception exception);
 }

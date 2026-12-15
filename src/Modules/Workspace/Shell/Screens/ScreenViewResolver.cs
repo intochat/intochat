@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Components;
 using DigitalBrain.Contracts;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
@@ -26,7 +25,7 @@ internal enum ScreenResolutionKind
 /// <summary>
 /// Discriminated result of resolving a brain-scoped screen, view, unit, or confirmation address.
 /// </summary>
-internal sealed record ResolvedScreen(
+internal sealed partial record ResolvedScreen(
     ScreenResolutionKind Kind,
     NeuronId? ScreenId = null,
     bool IsAgentApp = false);
@@ -35,7 +34,7 @@ internal sealed record ResolvedScreen(
 /// Single server-side screen/view resolution collaborator shared by <see cref="AppUiEndpoints"/>
 /// and <see cref="ScreenDirectoryNeuron"/>, built on <see cref="IScreenTargetResolver"/>.
 /// </summary>
-internal static class ScreenViewResolver
+internal static partial class ScreenViewResolver
 {
     /// <summary>
     /// Resolves a brain-scoped address (app ref, screen alias, unit address, or bare app name)
@@ -168,7 +167,7 @@ internal static class ScreenViewResolver
         }
         catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException)
         {
-            log.LogSwallowed(error, "Screen view for unit could not be read.");
+            Warn_Screen_view_for_unit_could_not_be_re(log, error);
             return null;
         }
     }
@@ -194,7 +193,7 @@ internal static class ScreenViewResolver
         }
         catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException)
         {
-            log.LogSwallowed(error, logMessage);
+            Warn_logMessage(log, error);
             return null;
         }
     }
@@ -216,7 +215,7 @@ internal static class ScreenViewResolver
         }
         catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException)
         {
-            log.LogSwallowed(error, logMessage);
+            Warn_logMessage(log, error);
             return null;
         }
     }
@@ -332,4 +331,9 @@ internal static class ScreenViewResolver
         }
         return app;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Screen view for unit could not be read.")]
+    private static partial void Warn_Screen_view_for_unit_could_not_be_re(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "logMessage")]
+    private static partial void Warn_logMessage(ILogger logger, Exception exception);
 }

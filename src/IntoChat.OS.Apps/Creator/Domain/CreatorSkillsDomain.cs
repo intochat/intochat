@@ -2,7 +2,6 @@ using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Social;
@@ -15,11 +14,11 @@ namespace IntoChat.OS.Apps.Creator;
 /// Stateless domain collaborator coordinating <see cref="ISkill"/>, <see cref="IBehaviorHost"/>,
 /// <see cref="CreatorBehaviorVerifier"/>, and <see cref="IMarketplace"/> packaging for <see cref="CreatorApp"/>.
 /// </summary>
-internal static class CreatorSkillsDomain
+internal static partial class CreatorSkillsDomain
 {
     public const string MountConsentKind = "behavior.hot-mount";
 
-    internal sealed record Context(
+    internal sealed partial record Context(
         IBehaviorHost? BehaviorHost,
         Func<string, ISkill?> Skill,
         IConfirmationRequests? ConfirmationRequests,
@@ -224,7 +223,7 @@ internal static class CreatorSkillsDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                LogSwallowed(ctx.Log, error, $"ISkill.ApprovePending failed for {scriptId}; falling back to HotMountBehavior.");
+                Warn_ISkill_ApprovePending_failed_for_fal(ctx.Log, error, scriptId);
             }
         }
 
@@ -309,7 +308,7 @@ internal static class CreatorSkillsDomain
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    LogSwallowed(ctx.Log, error, $"Optional confirmation request skipped for {entry.ScriptId}.");
+                    Warn_Optional_confirmation_request_skippe(ctx.Log, error, entry.ScriptId);
                 }
             }
 
@@ -348,7 +347,7 @@ internal static class CreatorSkillsDomain
                 }
                 catch (Exception skillError) when (skillError is not OperationCanceledException)
                 {
-                    LogSwallowed(ctx.Log, skillError, $"Optional ISkill.Evolve sync skipped during HotMountBehavior for {entry.ScriptId}.");
+                    Warn_Optional_ISkill_Evolve_sync_skipped_(ctx.Log, skillError, entry.ScriptId);
                 }
             }
 
@@ -384,7 +383,7 @@ internal static class CreatorSkillsDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(ctx.Log, error, $"Hot-mount failed for {entry.ScriptId}.");
+            Warn_Hot_mount_failed_for(ctx.Log, error, entry.ScriptId);
             return state.UpsertBehavior(inspectedEntry with { LastError = error.Message }) with
             {
                 Status = $"Hot-mount failed for {entry.ScriptId}: {error.Message}",
@@ -431,7 +430,7 @@ internal static class CreatorSkillsDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(ctx.Log, error, $"Could not unmount {scriptId}.");
+            Warn_Could_not_unmount(ctx.Log, error, scriptId);
             return state with { Status = $"Could not unmount {scriptId}: {error.Message}" };
         }
     }
@@ -633,7 +632,7 @@ internal static class CreatorSkillsDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                LogSwallowed(ctx.Log, error, $"Marketplace experience upsert failed for {handle}.");
+                Warn_Marketplace_experience_upsert_failed(ctx.Log, error, handle);
                 return state with
                 {
                     ShareSheet = sheet with { IsOpen = true, Step = 3, Error = error.Message },
@@ -659,7 +658,7 @@ internal static class CreatorSkillsDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                LogSwallowed(ctx.Log, error, $"Post publish failed while packaging experience {handle}.");
+                Warn_Post_publish_failed_while_packaging_(ctx.Log, error, handle);
                 return state with
                 {
                     ShareSheet = sheet with { IsOpen = true, Step = 3, Error = error.Message },
@@ -704,7 +703,7 @@ internal static class CreatorSkillsDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                LogSwallowed(ctx.Log, error, "Optional IBehaviorHost.ListMounted skipped.");
+                Warn_Optional_IBehaviorHost_ListMounted_s(ctx.Log, error);
             }
         }
 
@@ -775,7 +774,7 @@ internal static class CreatorSkillsDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(ctx.Log, error, $"Optional ISkill.Read skipped for {entry.ScriptId}.");
+            Warn_Optional_ISkill_Read_skipped_for(ctx.Log, error, entry.ScriptId);
             return entry;
         }
     }
@@ -814,7 +813,7 @@ internal static class CreatorSkillsDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                LogSwallowed(ctx.Log, error, $"IBehaviorHost.InspectCapabilities failed for {scriptId}; using structural fallback.");
+                Warn_IBehaviorHost_InspectCapabilities_fa(ctx.Log, error, scriptId);
             }
         }
 
@@ -845,6 +844,27 @@ internal static class CreatorSkillsDomain
     private static string ShortSha(string sha)
         => string.IsNullOrEmpty(sha) ? "none" : (sha.Length <= 8 ? sha : sha[..8]);
 
-    private static void LogSwallowed(ILogger log, Exception error, string message)
-        => log.LogSwallowed(error, message);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "message")]
+    private static partial void Warn_message(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ISkill.ApprovePending failed for {scriptId}; falling back to HotMountBehavior.")]
+    private static partial void Warn_ISkill_ApprovePending_failed_for_fal(ILogger logger, Exception exception, string scriptId);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Optional confirmation request skipped for {Value0}.")]
+    private static partial void Warn_Optional_confirmation_request_skippe(ILogger logger, Exception exception, string Value0);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Optional ISkill.Evolve sync skipped during HotMountBehavior for {Value0}.")]
+    private static partial void Warn_Optional_ISkill_Evolve_sync_skipped_(ILogger logger, Exception exception, string Value0);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Hot-mount failed for {Value0}.")]
+    private static partial void Warn_Hot_mount_failed_for(ILogger logger, Exception exception, string Value0);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not unmount {scriptId}.")]
+    private static partial void Warn_Could_not_unmount(ILogger logger, Exception exception, string scriptId);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Marketplace experience upsert failed for {handle}.")]
+    private static partial void Warn_Marketplace_experience_upsert_failed(ILogger logger, Exception exception, string handle);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Post publish failed while packaging experience {handle}.")]
+    private static partial void Warn_Post_publish_failed_while_packaging_(ILogger logger, Exception exception, string handle);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Optional IBehaviorHost.ListMounted skipped.")]
+    private static partial void Warn_Optional_IBehaviorHost_ListMounted_s(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Optional ISkill.Read skipped for {Value0}.")]
+    private static partial void Warn_Optional_ISkill_Read_skipped_for(ILogger logger, Exception exception, string Value0);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IBehaviorHost.InspectCapabilities failed for {scriptId}; using structural fallback.")]
+    private static partial void Warn_IBehaviorHost_InspectCapabilities_fa(ILogger logger, Exception exception, string scriptId);
 }

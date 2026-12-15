@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Log;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,7 +11,7 @@ namespace IntoChat.OS.Modules.AI.Metering;
 // pipeline layer so it measures a call exactly once; streaming usage is accumulated from the
 // updates just as ChatResponseExtensions.ToChatResponse(IEnumerable{ChatResponseUpdate})
 // aggregates it, so a turn is never counted twice.
-internal sealed class MeteringChatClient(
+internal sealed partial class MeteringChatClient(
     IChatClient innerClient, ICostMeter meter, Funding funding, string model, ILogger? logger = null)
     : DelegatingChatClient(innerClient)
 {
@@ -76,10 +75,13 @@ internal sealed class MeteringChatClient(
         catch (Exception exception)
         {
             // Metering is an observer: a ledger fault must never fail the model call.
-            _logger.LogSwallowed(exception, "model call metering failed");
+            Warn_model_call_metering_failed(_logger, exception);
         }
     }
 
     private Task RecordAsync(string item, long tokens, string costId, CancellationToken cancellationToken)
         => meter.RecordAsync(CostKind.Model, item, tokens / 1_000_000m, "mtok", funding, costId, cancellationToken).AsTask();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "model call metering failed")]
+    private static partial void Warn_model_call_metering_failed(ILogger logger, Exception exception);
 }

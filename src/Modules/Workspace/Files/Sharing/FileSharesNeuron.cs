@@ -1,5 +1,4 @@
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Components;
@@ -12,21 +11,21 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.Apps;
 
 [ExportableState]
-internal sealed class FileSharesRecord
+internal sealed partial class FileSharesRecord
 {
     public WorkspaceShare[] Shares { get; set; } = [];
     // The last save made through a share, per canonical path: who and when.
     public FileShareSave[] Saves { get; set; } = [];
 }
 
-internal sealed record FileShareSave(string Path, string Account, DateTimeOffset At);
+internal sealed partial record FileShareSave(string Path, string Account, DateTimeOffset At);
 
 // The door of a brain's shared files, at "{brain}/files/shares". Its own list is the only authority: a removed share is
 // refused on the next call. A visitor is served only while the roster lists them as a friend: the door asks on every
 // visitor call, and drops a person's shares when the roster states that they were removed. It reads and writes the
 // workspace by exact path, as the brain's files module.
 [Neuron(FileSharesDefaults.TypeName)]
-internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSharesNeuron> logger) : Neuron<FileSharesRecord>, IFileShares
+internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogger<FileSharesNeuron> logger) : Neuron<FileSharesRecord>, IFileShares
 {
     private const int KeptSaves = 500;
 
@@ -78,7 +77,7 @@ internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSh
         }
         catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
         {
-            logger.LogSwallowed(publishError, $"publishing {operation} fault");
+            Warn_publishing_fault(logger, publishError, operation);
         }
     }
 
@@ -245,4 +244,7 @@ internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSh
         var last = State.Saves.LastOrDefault(save => save.Path == path);
         return new SharedEntry(relative, item.Name, item.Kind == ItemKind.Folder, item.Size, last?.At ?? item.Modified, last?.Account ?? string.Empty);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {operation} fault")]
+    private static partial void Warn_publishing_fault(ILogger logger, Exception exception, string operation);
 }

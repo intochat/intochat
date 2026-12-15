@@ -1,4 +1,3 @@
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Webhooks;
 using IntoChat.OS.Modules.Hooks;
 using Microsoft.Extensions.Hosting;
@@ -10,7 +9,7 @@ namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 // Keeps every hooked GitHub connection pointed at this kernel's public URL through the shared hooks kit. With ManageAppWebhook
 // it also points a BYO App's webhook at /hooks/github/app on each pass, and on the first asks GitHub to redeliver what the App
 // missed. Nothing here polls.
-internal sealed class GitHubHooks(
+internal sealed partial class GitHubHooks(
     IServiceProvider plain,
     IPublicIngress ingress,
     IHostApplicationLifetime lifetime,
@@ -52,7 +51,10 @@ internal sealed class GitHubHooks(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Logger.LogSwallowed(error, "pointing the GitHub App's webhook at this kernel");
+            Warn_pointing_the_GitHub_App_s_webhook_at(Logger, error);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "pointing the GitHub App's webhook at this kernel")]
+    private static partial void Warn_pointing_the_GitHub_App_s_webhook_at(ILogger logger, Exception exception);
 }

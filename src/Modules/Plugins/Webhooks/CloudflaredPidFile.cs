@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -10,7 +9,7 @@ namespace IntoChat.OS.Host.Webhooks;
 // no kill-with-parent job holds the child) can leave cloudflared tunnelling to a loopback port something else may take next;
 // the next start reads this record and kills that survivor before it opens a tunnel of its own. Id and start time together name
 // one process, so a reused id is never mistaken for it.
-public static class CloudflaredPidFile
+public static partial class CloudflaredPidFile
 {
     public const string FileName = "cloudflared.pid";
 
@@ -33,7 +32,7 @@ public static class CloudflaredPidFile
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            log.LogSwallowed(error, "removing the cloudflared pid record");
+            Warn_removing_the_cloudflared_pid_record(log, error);
             return false;
         }
     }
@@ -76,4 +75,7 @@ public static class CloudflaredPidFile
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "could not remove the cloudflared pid record")]
+    private static partial void Warn_removing_the_cloudflared_pid_record(ILogger logger, Exception exception);
 }

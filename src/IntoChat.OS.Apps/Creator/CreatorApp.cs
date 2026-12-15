@@ -12,7 +12,6 @@ Right: 5-tab inspector on a `control.tabStrip` child (`State`, `Source`, `Signal
 using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -414,7 +413,7 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(error, "A scenario run that fails says why in its transcript.");
+            Warn_A_scenario_run_that_fails_says_why_i(_logger, error);
             transcript = $"The scenarios did not run: {error.Message}";
         }
         finally
@@ -484,7 +483,7 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(error, "Sharing to profile is optional when the profile neuron is not registered.");
+            Warn_Sharing_to_profile_is_optional_when_(_logger, error);
             await Show(State with { Status = $"Could not share {alias}: {error.Message}" });
         }
     }
@@ -535,7 +534,7 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(error, "Approval resolution failed.");
+            Warn_Approval_resolution_failed(_logger, error);
             await Show(State with { Status = $"Could not approve {approvalId}: {error.Message}" });
         }
 
@@ -568,7 +567,7 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(error, "Reject resolution failed.");
+            Warn_Reject_resolution_failed(_logger, error);
             await Show(State with { Status = $"Could not reject {approvalId}: {error.Message}" });
         }
 
@@ -628,11 +627,22 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            LogSwallowed(error, $"Revoking grants for script '{name}' failed.");
+            Warn_Revoking_grants_for_script_failed(_logger, error, name);
             await Show(State with { Status = $"Could not revoke {name}: {error.Message}" });
         }
 
         await RefreshAsync();
     }
 
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A scenario run that fails says why in its transcript.")]
+    private static partial void Warn_A_scenario_run_that_fails_says_why_i(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sharing to profile is optional when the profile neuron is not registered.")]
+    private static partial void Warn_Sharing_to_profile_is_optional_when_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Approval resolution failed.")]
+    private static partial void Warn_Approval_resolution_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reject resolution failed.")]
+    private static partial void Warn_Reject_resolution_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Revoking grants for script '{name}' failed.")]
+    private static partial void Warn_Revoking_grants_for_script_failed(ILogger logger, Exception exception, string name);
 }

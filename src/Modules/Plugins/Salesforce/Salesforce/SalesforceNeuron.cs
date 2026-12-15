@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Limits;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.Salesforce.Signals;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -10,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace IntoChat.OS.Modules.Salesforce;
 
 [DigitalBrain.Neurons.Neuron("salesforce", State = "salesforce")]
-internal sealed class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISalesforce
+internal sealed partial class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISalesforce
 {
     private const int MaxWriteArgumentsBytes = 24 * 1024;
     private readonly ILogger _logger;
@@ -226,7 +225,7 @@ internal sealed class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISal
         }
         catch (Exception error) when (error is SalesforceNotConnectedException or SalesforceUnavailableException)
         {
-            _logger.LogSwallowed(error, "submitting Salesforce write preview");
+            Warn_submitting_Salesforce_write_preview(_logger, error);
             await PublishAsync(new SalesforceWriteUncertain(preview.PreviewId));
             return (null, SalesforceWriteOutcome.Uncertain);
         }
@@ -307,4 +306,7 @@ internal sealed class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISal
         using var document = JsonDocument.Parse("{}");
         return document.RootElement.Clone();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "submitting Salesforce write preview")]
+    private static partial void Warn_submitting_Salesforce_write_preview(ILogger logger, Exception exception);
 }

@@ -4,7 +4,6 @@ using DigitalBrain.Brains;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Contracts;
 using DigitalBrain.Errors;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
 using DigitalBrain.Runtime.Orleans.Capabilities;
@@ -66,7 +65,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         }
         catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
         {
-            _logger.LogSwallowed(publishError, $"publishing {operation} fault");
+            Warn_publishing_fault(_logger, publishError, operation);
         }
     }
 
@@ -84,7 +83,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, "Workspace could not be read for screen directory.");
+            Warn_Workspace_could_not_be_read_for_scre(_logger, ex);
             await Faulted("screen.directory.workspace", ex).ConfigureAwait(true);
         }
 
@@ -102,7 +101,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, "IApprovals could not be read for screen directory.");
+            Warn_IApprovals_could_not_be_read_for_scr(_logger, ex);
             await Faulted("screen.directory.approvals", ex).ConfigureAwait(true);
             try
             {
@@ -114,7 +113,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             }
             catch (Exception inboxEx) when (inboxEx is not OperationCanceledException)
             {
-                _logger.LogSwallowed(inboxEx, "IConfirmationInbox could not be read for screen directory.");
+                Warn_IConfirmationInbox_could_not_be_read(_logger, inboxEx);
                 await Faulted("screen.directory.confirmation-inbox", inboxEx).ConfigureAwait(true);
             }
         }
@@ -151,7 +150,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, "IAppStore could not be read for screen directory.");
+            Warn_IAppStore_could_not_be_read_for_scre(_logger, ex);
             await Faulted("screen.directory.app-store", ex).ConfigureAwait(true);
         }
 
@@ -222,7 +221,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "ConfirmationView render failed.");
+                Warn_ConfirmationView_render_failed(_logger, ex);
                 await Faulted("screen.directory.confirmations", ex).ConfigureAwait(true);
             }
         }
@@ -253,7 +252,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "IScreen read failed.");
+                Warn_IScreen_read_failed(_logger, ex);
                 await Faulted("screen.directory.screen", ex).ConfigureAwait(true);
             }
         }
@@ -273,7 +272,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "IView read failed.");
+                Warn_IView_read_failed(_logger, ex);
                 await Faulted("screen.directory.view", ex).ConfigureAwait(true);
             }
         }
@@ -297,7 +296,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "IViewReader read failed.");
+                Warn_IViewReader_read_failed(_logger, ex);
                 await Faulted("screen.directory.view-reader", ex).ConfigureAwait(true);
             }
         }
@@ -325,7 +324,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "IInstalls check for runtime unit failed.");
+                Warn_IInstalls_check_for_runtime_unit_fai(_logger, ex);
                 await Faulted("screen.directory.installs", ex).ConfigureAwait(true);
             }
         }
@@ -339,7 +338,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "View serialization failed.");
+                Warn_View_serialization_failed(_logger, ex);
                 await Faulted("screen.directory.view-serialize", ex).ConfigureAwait(true);
             }
         }
@@ -367,7 +366,7 @@ internal sealed partial class ScreenDirectoryNeuron(
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        _logger.LogSwallowed(ex, "IApp auto-open failed.");
+                        Warn_IApp_auto_open_failed(_logger, ex);
                         await Faulted("screen.directory.app-open", ex).ConfigureAwait(true);
                     }
 
@@ -387,7 +386,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "IApp read failed.");
+                Warn_IApp_read_failed(_logger, ex);
                 await Faulted("screen.directory.app", ex).ConfigureAwait(true);
             }
             if (viewJson is null)
@@ -404,7 +403,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "View deserialization failed.");
+                Warn_View_deserialization_failed(_logger, ex);
                 await Faulted("screen.directory.view-deserialize", ex).ConfigureAwait(true);
             }
         }
@@ -475,15 +474,46 @@ internal sealed partial class ScreenDirectoryNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, $"Acting on '{key}' of '{appId}' failed.");
+            Warn_Acting_on_of_failed(_logger, ex, key, appId);
             await Faulted("screen.directory.act", ex).ConfigureAwait(true);
             return new ScreenActionResult(false, ex.Message);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {operation} fault")]
+    private static partial void Warn_publishing_fault(ILogger logger, Exception exception, string operation);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Workspace could not be read for screen directory.")]
+    private static partial void Warn_Workspace_could_not_be_read_for_scre(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IApprovals could not be read for screen directory.")]
+    private static partial void Warn_IApprovals_could_not_be_read_for_scr(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IConfirmationInbox could not be read for screen directory.")]
+    private static partial void Warn_IConfirmationInbox_could_not_be_read(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IAppStore could not be read for screen directory.")]
+    private static partial void Warn_IAppStore_could_not_be_read_for_scre(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ConfirmationView render failed.")]
+    private static partial void Warn_ConfirmationView_render_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IScreen read failed.")]
+    private static partial void Warn_IScreen_read_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IView read failed.")]
+    private static partial void Warn_IView_read_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IViewReader read failed.")]
+    private static partial void Warn_IViewReader_read_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IInstalls check for runtime unit failed.")]
+    private static partial void Warn_IInstalls_check_for_runtime_unit_fai(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "View serialization failed.")]
+    private static partial void Warn_View_serialization_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IApp auto-open failed.")]
+    private static partial void Warn_IApp_auto_open_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IApp read failed.")]
+    private static partial void Warn_IApp_read_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "View deserialization failed.")]
+    private static partial void Warn_View_deserialization_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Acting on '{key}' of '{appId}' failed.")]
+    private static partial void Warn_Acting_on_of_failed(ILogger logger, Exception exception, string key, string appId);
 }
 
 [GenerateSerializer, Alias("ui.screen-directory-state")]
 [ExportableState]
 // Holds nothing now. Id(0) was ResolvedApprovals, the ids the deleted screen approve route had answered; stored state that still
 // carries it reads with the field skipped (the inbox is the one record of an answer). Do not reuse Id(0).
-internal sealed record ScreenDirectoryState;
+internal sealed partial record ScreenDirectoryState;

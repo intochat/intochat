@@ -3,7 +3,6 @@ using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Contracts;
 using DigitalBrain.Kernel;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Modules.Google.Gmail;
@@ -17,7 +16,7 @@ namespace IntoChat.OS.Modules.Tools;
 // A brain's tools as capabilities: every existing instance of a kernel neuron type that is a tool
 // source, asked for its live tools, each one bound to its source's key and called as Run(tool, arguments).
 // Lists are clipped so one misbehaving source cannot flood search.
-public sealed class ToolCapabilitySource(
+public sealed partial class ToolCapabilitySource(
     IBrainObserver kernel,
     IServiceProvider? plain = null,
     ILogger<ToolCapabilitySource>? logger = null) : IRuntimeCapabilitySource
@@ -57,7 +56,7 @@ public sealed class ToolCapabilitySource(
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    _log.LogSwallowed(error, "Skipping failing tool capability source.");
+                    Warn_Skipping_failing_tool_capability_sou(_log, error);
                     continue;
                 }
                 capabilities.AddRange(set.Tools.Take(MaxTools).Select(tool => Capability(instance.Key, source.Name, set.Title, tool)));
@@ -78,4 +77,7 @@ public sealed class ToolCapabilitySource(
             [$"Task<ToolResult> Run(\"{tool.Name}\", arguments) — call this source's Tools() for the full input schema before supplying arguments."],
             contract, key, tool.Name);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Skipping failing tool capability source.")]
+    private static partial void Warn_Skipping_failing_tool_capability_sou(ILogger logger, Exception exception);
 }

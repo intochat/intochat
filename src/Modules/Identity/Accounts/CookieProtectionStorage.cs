@@ -6,7 +6,6 @@ using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Blobs.Specialized;
 using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Log;
 using IntoChat.OS;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
@@ -22,7 +21,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
-public static class CookieProtectionStorage
+public static partial class CookieProtectionStorage
 {
     public const string KeysBlobName = "keys.xml";
     private const string SealAccount = "kernel";
@@ -52,7 +51,7 @@ public static class CookieProtectionStorage
         return services;
     }
 
-    internal sealed class EphemeralInMemoryXmlRepository : IXmlRepository
+    internal sealed partial class EphemeralInMemoryXmlRepository : IXmlRepository
     {
         private readonly Lock _gate = new();
         private readonly List<XElement> _elements = [];
@@ -75,7 +74,7 @@ public static class CookieProtectionStorage
         }
     }
 
-    internal sealed class ProtectionContainer(IServiceProvider provider, IOptions<IdentityHostOptions> host)
+    internal sealed partial class ProtectionContainer(IServiceProvider provider, IOptions<IdentityHostOptions> host)
     {
         public BlobContainerClient? Container { get; } = provider.GetKeyedService<BlobServiceClient>(IntoChatOSNames.GrainState)
             ?.GetBlobContainerClient(host.Value.ProtectionContainerName);
@@ -84,7 +83,7 @@ public static class CookieProtectionStorage
     // One XML document of <repository> children, written with an ETag condition so concurrent silos append
     // rather than overwrite. When IMasterKeyCustody is available, every key XML element is AEAD-sealed at rest
     // while transparently dual-reading legacy unsealed <key> elements during migration.
-    internal sealed class BlobKeyRepository(
+    internal sealed partial class BlobKeyRepository(
         BlobClient blob,
         IMasterKeyCustody? custody = null,
         ILogger<BlobKeyRepository>? logger = null) : IXmlRepository
@@ -111,7 +110,7 @@ public static class CookieProtectionStorage
                     }
                     catch (Exception ex) when (ex is CryptographicException or FormatException)
                     {
-                        _logger.LogSwallowed(ex, "skipping DataProtection key wrapped under rotated master key");
+                        Warn_skipping_DataProtection_key_wrapped_(_logger, ex);
                     }
                 }
                 else
@@ -168,10 +167,13 @@ public static class CookieProtectionStorage
     }
 
     // A cloud deployment substitutes storage endpoints but does not run Aspire's container provisioning.
-    private sealed class ContainerStartup(ProtectionContainer store) : IHostedService
+    private sealed partial class ContainerStartup(ProtectionContainer store) : IHostedService
     {
         public Task StartAsync(CancellationToken cancellationToken)
             => store.Container is { } container ? container.CreateIfNotExistsAsync(cancellationToken: cancellationToken) : Task.CompletedTask;
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "skipping DataProtection key wrapped under rotated master key")]
+    private static partial void Warn_skipping_DataProtection_key_wrapped_(ILogger logger, Exception exception);
 }

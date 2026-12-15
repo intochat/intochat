@@ -4,7 +4,6 @@ using DigitalBrain;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Units;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Trace;
@@ -18,7 +17,7 @@ namespace IntoChat.OS.Modules.Apps.Debugger;
 // and reads back a window of it; Topology merges the synapse catalog (static + dynamic), compiled/installed apps, live neuron
 // instances & wires (IBrainObserver), mounted C# behaviors (IBehaviorHost), held script cursors, memory, and RelateDB.
 [Neuron("creator.reads"), StatelessNeuron]
-internal sealed class DebuggerReadsNeuron(
+internal sealed partial class DebuggerReadsNeuron(
     ISignalHistory history,
     ILogger<DebuggerReadsNeuron> logger,
     ISynapseCatalogSource? catalogSource = null,
@@ -163,7 +162,7 @@ internal sealed class DebuggerReadsNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
-                _logger.LogSwallowed(ex, "Failed to resolve dynamic unit catalogs for Topology.");
+                Warn_Failed_to_resolve_dynamic_unit_catal(_logger, ex);
             }
         }
 
@@ -212,7 +211,7 @@ internal sealed class DebuggerReadsNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
-                _logger.LogSwallowed(ex, "Failed to read IInstalledApps for Topology.");
+                Warn_Failed_to_read_IInstalledApps_for_To(_logger, ex);
             }
         }
 
@@ -232,7 +231,7 @@ internal sealed class DebuggerReadsNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
-                _logger.LogSwallowed(ex, "Failed to enumerate live instances from IBrainObserver for Topology.");
+                Warn_Failed_to_enumerate_live_instances_f(_logger, ex);
             }
 
             try
@@ -253,7 +252,7 @@ internal sealed class DebuggerReadsNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
-                _logger.LogSwallowed(ex, "Failed to enumerate wires from IBrainObserver for Topology.");
+                Warn_Failed_to_enumerate_wires_from_IBrai(_logger, ex);
             }
 
             try
@@ -273,7 +272,7 @@ internal sealed class DebuggerReadsNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
-                _logger.LogSwallowed(ex, "Failed to enumerate built-in Ino neuron types for Topology.");
+                Warn_Failed_to_enumerate_built_in_Ino_neu(_logger, ex);
             }
         }
 
@@ -303,7 +302,7 @@ internal sealed class DebuggerReadsNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
-                _logger.LogSwallowed(ex, "Failed to list mounted behavior scripts for Topology.");
+                Warn_Failed_to_list_mounted_behavior_scri(_logger, ex);
             }
         }
 
@@ -351,7 +350,7 @@ internal sealed class DebuggerReadsNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
-                _logger.LogSwallowed(ex, "Failed to read IMemory snapshot for Topology.");
+                Warn_Failed_to_read_IMemory_snapshot_for_(_logger, ex);
             }
         }
 
@@ -416,7 +415,7 @@ internal sealed class DebuggerReadsNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
-                _logger.LogSwallowed(ex, "Failed to inspect unit resolver catalogs for alias.");
+                Warn_Failed_to_inspect_unit_resolver_cata(_logger, ex);
             }
         }
 
@@ -430,7 +429,7 @@ internal sealed class DebuggerReadsNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
-            _logger.LogSwallowed(ex, "Failed to describe install for alias.");
+            Warn_Failed_to_describe_install_for_alias(_logger, ex);
         }
 
         return false;
@@ -464,7 +463,7 @@ internal sealed class DebuggerReadsNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
-                _logger.LogSwallowed(ex, "Failed to inspect resolver catalogs for consumed signal.");
+                Warn_Failed_to_inspect_resolver_catalogs_(_logger, ex);
             }
         }
 
@@ -481,7 +480,7 @@ internal sealed class DebuggerReadsNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
-                _logger.LogSwallowed(ex, "Failed to list schedules for consumed time.tick signal.");
+                Warn_Failed_to_list_schedules_for_consume(_logger, ex);
             }
         }
 
@@ -497,4 +496,27 @@ internal sealed class DebuggerReadsNeuron(
     }
 
     private NeuronId StateNeuron(string alias) => new(Id.Brain, alias, BrainTopologyNode.UnitStateKey);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to resolve dynamic unit catalogs for Topology.")]
+    private static partial void Warn_Failed_to_resolve_dynamic_unit_catal(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to read IInstalledApps for Topology.")]
+    private static partial void Warn_Failed_to_read_IInstalledApps_for_To(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to enumerate live instances from IBrainObserver for Topology.")]
+    private static partial void Warn_Failed_to_enumerate_live_instances_f(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to enumerate wires from IBrainObserver for Topology.")]
+    private static partial void Warn_Failed_to_enumerate_wires_from_IBrai(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to enumerate built-in Ino neuron types for Topology.")]
+    private static partial void Warn_Failed_to_enumerate_built_in_Ino_neu(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to list mounted behavior scripts for Topology.")]
+    private static partial void Warn_Failed_to_list_mounted_behavior_scri(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to read IMemory snapshot for Topology.")]
+    private static partial void Warn_Failed_to_read_IMemory_snapshot_for_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to inspect unit resolver catalogs for alias.")]
+    private static partial void Warn_Failed_to_inspect_unit_resolver_cata(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to describe install for alias.")]
+    private static partial void Warn_Failed_to_describe_install_for_alias(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to inspect resolver catalogs for consumed signal.")]
+    private static partial void Warn_Failed_to_inspect_resolver_catalogs_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to list schedules for consumed time.tick signal.")]
+    private static partial void Warn_Failed_to_list_schedules_for_consume(ILogger logger, Exception exception);
 }

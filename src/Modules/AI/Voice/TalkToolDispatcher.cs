@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Brains;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime;
 using IntoChat.OS.Host.Brains;
@@ -273,7 +272,7 @@ internal sealed partial class TalkToolDispatcher(
                 catch (OperationCanceledException) { }
                 catch (Exception error)
                 {
-                    _logger.LogSwallowed(error, "running background voice tool execution");
+                    Warn_running_background_voice_tool_execut(_logger, error);
                 }
                 finally
                 {
@@ -404,7 +403,7 @@ internal sealed partial class TalkToolDispatcher(
         catch (OperationCanceledException) { throw; }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, "executing run_brain_turn from realtime voice session");
+            Warn_executing_run_brain_turn_from_realti(_logger, error);
             return "I could not complete that action right now.";
         }
     }
@@ -438,10 +437,17 @@ internal sealed partial class TalkToolDispatcher(
         try { cts.Cancel(); }
         catch (ObjectDisposedException error)
         {
-            _logger.LogSwallowed(error, "cancelling already-disposed voice tool token");
+            Warn_cancelling_already_disposed_voice_to(_logger, error);
         }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: executing curated voice tool '{ToolName}'")]
     private static partial void LogCuratedVoiceToolFailed(ILogger logger, Exception error, string toolName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "running background voice tool execution")]
+    private static partial void Warn_running_background_voice_tool_execut(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "executing run_brain_turn from realtime voice session")]
+    private static partial void Warn_executing_run_brain_turn_from_realti(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "cancelling already-disposed voice tool token")]
+    private static partial void Warn_cancelling_already_disposed_voice_to(ILogger logger, Exception exception);
 }

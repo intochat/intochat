@@ -7,7 +7,6 @@ using System.Text.Json;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Contracts;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Host.Surface;
 using Microsoft.Extensions.AI;

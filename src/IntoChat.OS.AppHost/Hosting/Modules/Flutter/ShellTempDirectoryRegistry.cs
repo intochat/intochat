@@ -1,13 +1,12 @@
 using System.Collections.Concurrent;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 
-internal sealed class ShellTempDirectoryRegistry(
+internal sealed partial class ShellTempDirectoryRegistry(
     ILogger<ShellTempDirectoryRegistry> logger,
     IHostApplicationLifetime lifetime) : IDistributedApplicationEventingSubscriber
 {
@@ -44,8 +43,11 @@ internal sealed class ShellTempDirectoryRegistry(
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                logger.LogSwallowed(error, "cleaning up a temporary shell directory");
+                Warn_cleaning_up_a_temporary_shell_direct(logger, error);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "cleaning up a temporary shell directory")]
+    private static partial void Warn_cleaning_up_a_temporary_shell_direct(ILogger logger, Exception exception);
 }

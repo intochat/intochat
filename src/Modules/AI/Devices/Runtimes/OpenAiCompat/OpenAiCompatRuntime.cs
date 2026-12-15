@@ -1,7 +1,6 @@
 using System.ClientModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Runtimes.OpenAiCompat;
 using Microsoft.Extensions.AI;
@@ -11,12 +10,12 @@ using OpenAI;
 
 namespace IntoChat.OS.Modules.Devices;
 
-internal sealed class OpenAiCompatRuntime : ILocalRuntime
+internal sealed partial class OpenAiCompatRuntime : ILocalRuntime
 {
     internal static readonly TimeSpan RequestTimeout = TimeSpan.FromMilliseconds(1200);
     internal static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(5);
 
-    private sealed record CachedSnapshot(RuntimeStatus Status, ModelCard[] Models, long CapturedAt);
+    private sealed partial record CachedSnapshot(RuntimeStatus Status, ModelCard[] Models, long CapturedAt);
 
     private readonly string _name;
     private readonly Uri _baseUrl;
@@ -156,7 +155,7 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            _logger.LogSwallowed(error, $"probing OpenAI-compatible runtime '{_name}' at {_modelsUri}");
+            Warn_probing_OpenAI_compatible_runtime_at(_logger, error, _name, _modelsUri);
             return new CachedSnapshot(
                 new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: _baseUrl),
                 [],
@@ -178,7 +177,7 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
         }
         catch (JsonException error)
         {
-            _logger.LogSwallowed(error, $"listing models from OpenAI-compatible runtime '{_name}' at {_modelsUri}");
+            Warn_listing_models_from_OpenAI_compatibl(_logger, error, _name, _modelsUri);
             return [];
         }
 
@@ -239,4 +238,9 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
     }
 
     private string NoDownloadsMessage => $"{_name} has no downloads; load the model in {_name}.";
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "probing OpenAI-compatible runtime '{name}' at {modelsUri}")]
+    private static partial void Warn_probing_OpenAI_compatible_runtime_at(ILogger logger, Exception exception, string name, Uri modelsUri);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "listing models from OpenAI-compatible runtime '{name}' at {modelsUri}")]
+    private static partial void Warn_listing_models_from_OpenAI_compatibl(ILogger logger, Exception exception, string name, Uri modelsUri);
 }

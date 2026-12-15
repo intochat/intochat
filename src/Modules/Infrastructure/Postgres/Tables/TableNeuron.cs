@@ -3,7 +3,6 @@ using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Errors;
-using DigitalBrain.Log;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Postgres.Tables.Signals;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +13,7 @@ namespace IntoChat.OS.Modules.Postgres.Tables;
 
 [GenerateSerializer, Alias("postgres.table-state")]
 [ExportableState]
-internal sealed record TableState
+internal sealed partial record TableState
 {
     [Id(0)] public string? Owner { get; init; }
     [Id(1)] public AcceptedTable? Accepted { get; init; }
@@ -26,17 +25,17 @@ internal sealed record TableState
 // A table's own state changes that carry no row signal (D-02: a plain neuron saves with the signal that says what changed):
 // the placement pinned before the physical table exists, and the table retired with its app's storage.
 [DigitalBrain.Signal("postgres.table.pending")]
-internal sealed record TablePending(string Table) : DigitalBrain.Signal;
+internal sealed partial record TablePending(string Table) : DigitalBrain.Signal;
 
 [DigitalBrain.Signal("postgres.table.retired")]
-internal sealed record TableRetired(string Table) : DigitalBrain.Signal;
+internal sealed partial record TableRetired(string Table) : DigitalBrain.Signal;
 
 // A guest table defined in RAM is pinned to a placement once its brain is claimed (GuestTables).
 [DigitalBrain.Signal("postgres.table.placed")]
-internal sealed record TablePlaced(string Table) : DigitalBrain.Signal;
+internal sealed partial record TablePlaced(string Table) : DigitalBrain.Signal;
 
 [DigitalBrain.Neurons.Neuron(GrainType)]
-internal sealed class TableNeuron(ITableStore provider, ITablePlacements placements, ILogger<TableNeuron>? logger = null, DigitalBrain.Access.EdgeAuthority? edge = null, GuestTables? guests = null)
+internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements placements, ILogger<TableNeuron>? logger = null, DigitalBrain.Access.EdgeAuthority? edge = null, GuestTables? guests = null)
     : DigitalBrain.Neurons.Neuron<TableState>, ITable, ITableLifetime, ITableDescriptor
 {
     public const string GrainType = "postgres.table";
@@ -120,7 +119,7 @@ internal sealed class TableNeuron(ITableStore provider, ITablePlacements placeme
         // A revoked or deleted connection holds the user's own database: nothing here can reach it,
         // and an uninstall must still retire the app's other tables.
         catch (Exception error) when (Pinned.Kind == TablePlacementKind.Connection && error is ServiceUnavailableException or UnauthorizedAccessException)
-        { _logger.LogSwallowed(error, "dropping a table on an unreachable connection while uninstalling"); }
+        { Warn_dropping_a_table_on_an_unreachable_c(_logger, error); }
         await Save(new(), new TableRetired(table));
     }
 
@@ -199,7 +198,7 @@ internal sealed class TableNeuron(ITableStore provider, ITablePlacements placeme
 }
 
 // A Connection placement's store: every operation runs inside the connection's neuron.
-internal sealed class HostedTables(IPostgresTableHost host) : ITableStore
+internal sealed partial class HostedTables(IPostgresTableHost host) : ITableStore
 {
     public Task DefineAsync(TablePlacement placement, string table, TableDefinition definition, CancellationToken ct) => host.Define(table, definition);
     public Task DropAsync(TablePlacement placement, string table, CancellationToken ct) => host.Drop(table);
@@ -207,4 +206,7 @@ internal sealed class HostedTables(IPostgresTableHost host) : ITableStore
     public Task<bool> DeleteAsync(TablePlacement placement, string table, TableDefinition definition, TableValue[] key, CancellationToken ct) => host.Delete(table, definition, key);
     public Task<TableValue[]?> ReadAsync(TablePlacement placement, string table, TableDefinition definition, TableValue[] key, CancellationToken ct) => host.Read(table, definition, key);
     public Task<TableValue[][]> PageAsync(TablePlacement placement, string table, TableDefinition definition, int offset, int limit, CancellationToken ct) => host.Page(table, definition, offset, limit);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "dropping a table on an unreachable connection while uninstalling")]
+    private static partial void Warn_dropping_a_table_on_an_unreachable_c(ILogger logger, Exception exception);
 }

@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Text.Json;
-using DigitalBrain.Log;
 using IntoChat.Sdk;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,7 +10,7 @@ namespace IntoChat.OS.Modules.Apps;
 /// Helpers converting between portable <see cref="AppPackage"/> definitions, <see cref="AppBundle"/> files,
 /// and <see cref="MarketplaceListing"/> metadata, plus an in-process <see cref="ISandboxRuntimeBridge"/> fallback.
 /// </summary>
-internal static class AppPackageExtensions
+internal static partial class AppPackageExtensions
 {
     public const string PackageManifestFile = "package.json";
 
@@ -81,7 +80,7 @@ internal static class AppPackageExtensions
             catch (JsonException error)
             {
                 var log = logger ?? NullLogger.Instance;
-                log.LogSwallowed(error, "Malformed package manifest JSON; synthesizing AppPackage from source files.");
+                Warn_Malformed_package_manifest_JSON_synt(log, error);
             }
         }
 
@@ -115,7 +114,7 @@ internal static class AppPackageExtensions
 /// Default fallback <see cref="ISandboxRuntimeBridge"/> used in unit tests and headless silos when no external
 /// container URL is configured. Reports a synthetic view without executing untrusted dynamic assemblies on host.
 /// </summary>
-internal sealed class NullSandboxRuntimeBridge : ISandboxRuntimeBridge
+internal sealed partial class NullSandboxRuntimeBridge : ISandboxRuntimeBridge
 {
     public Task<SandboxDeploymentResult> DeployPackageAsync(
         string brainId,
@@ -157,4 +156,7 @@ internal sealed class NullSandboxRuntimeBridge : ISandboxRuntimeBridge
 
     public Task UnloadAsync(string brainId, string appKey, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Malformed package manifest JSON; synthesizing AppPackage from source files.")]
+    private static partial void Warn_Malformed_package_manifest_JSON_synt(ILogger logger, Exception exception);
 }

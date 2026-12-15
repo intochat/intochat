@@ -11,7 +11,6 @@ diagrams are written through IWorkspaceFiles, and synchronized with Ino chat and
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Contracts;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -26,30 +25,30 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace IntoChat.OS.Apps.Data;
 
 [Signal("data.open")]
-public sealed record DataStudioOpen(string? Source = null) : Signal;
+public sealed partial record DataStudioOpen(string? Source = null) : Signal;
 
 [Signal("data.query")]
-public sealed record DataStudioQuery(string? Query = null) : Signal;
+public sealed partial record DataStudioQuery(string? Query = null) : Signal;
 
 [Signal("data.edit-query")]
-public sealed record DataStudioEditQuery(string? Value = null) : Signal;
+public sealed partial record DataStudioEditQuery(string? Value = null) : Signal;
 
 [Signal("data.execute-query")]
-public sealed record DataStudioExecuteQuery(string? Query = null) : Signal;
+public sealed partial record DataStudioExecuteQuery(string? Query = null) : Signal;
 
 [Signal("data.group-by")]
-public sealed record DataStudioGroupBy(string? Column = null, string? Function = null) : Signal;
+public sealed partial record DataStudioGroupBy(string? Column = null, string? Function = null) : Signal;
 
 [Signal("data.switch-chart")]
-public sealed record DataStudioSwitchChart(string? Kind = null) : Signal;
+public sealed partial record DataStudioSwitchChart(string? Kind = null) : Signal;
 
 [Signal("data.export-csv")]
-public sealed record DataStudioExportCsv(string? TargetPath = null) : Signal;
+public sealed partial record DataStudioExportCsv(string? TargetPath = null) : Signal;
 
 [Signal("data.to-markdraw")]
-public sealed record DataStudioToMarkdraw(string? Document = null) : Signal;
+public sealed partial record DataStudioToMarkdraw(string? Document = null) : Signal;
 
-public sealed record DataStudioAppState(
+public sealed partial record DataStudioAppState(
     string ActiveSource,
     string ActiveQuery,
     string ChartTitle,
@@ -99,7 +98,7 @@ public sealed record DataStudioAppState(
 }
 
 [Neuron("app.data"), Screen("app.data", Title = "Data Studio", Icon = "bar-chart-2", Category = "Studio")]
-public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
+public sealed partial class DataStudioApp : AggregateScreen<DataStudioAppState>
 {
     public const string DatasetComboKey = "dataset-selector";
     public const string ResultsTableKey = "results-table";
@@ -287,7 +286,7 @@ public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "querying the data door");
+            Warn_querying_the_data_door(_logger, error);
             return new InoToolResult($"The data door refused the query: {error.Message}", Ok: false);
         }
     }
@@ -303,7 +302,7 @@ public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "writing a file to the workspace");
+            Warn_writing_a_file_to_the_workspace(_logger, error);
             return error.Message;
         }
     }
@@ -320,9 +319,16 @@ public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _logger.LogSwallowed(error, "listing the workspace's datasets");
+                Warn_listing_the_workspace_s_datasets(_logger, error);
             }
         }
         return [.. list.Distinct(StringComparer.OrdinalIgnoreCase)];
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "querying the data door")]
+    private static partial void Warn_querying_the_data_door(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "writing a file to the workspace")]
+    private static partial void Warn_writing_a_file_to_the_workspace(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "listing the workspace's datasets")]
+    private static partial void Warn_listing_the_workspace_s_datasets(ILogger logger, Exception exception);
 }

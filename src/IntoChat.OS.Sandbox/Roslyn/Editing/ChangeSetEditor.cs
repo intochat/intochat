@@ -1,5 +1,4 @@
 using System.Text;
-using DigitalBrain.Log;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
@@ -13,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn;
 
-internal sealed class ChangeSetEditor(CodeFixCatalog codeFixes, ILogger<ChangeSetEditor> logger)
+internal sealed partial class ChangeSetEditor(CodeFixCatalog codeFixes, ILogger<ChangeSetEditor> logger)
 {
     private const int DiagnosticLimit = 200;
 
@@ -180,7 +179,7 @@ internal sealed class ChangeSetEditor(CodeFixCatalog codeFixes, ILogger<ChangeSe
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                logger.LogSwallowed(error, "CodeFixProvider failed outside its MEF host.");
+                Warn_CodeFixProvider_failed_outside_its_M(logger, error);
                 continue;
             }
 #pragma warning restore CA1031
@@ -333,4 +332,7 @@ internal sealed class ChangeSetEditor(CodeFixCatalog codeFixes, ILogger<ChangeSe
 
         return diff.ToString();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "CodeFixProvider failed outside its MEF host.")]
+    private static partial void Warn_CodeFixProvider_failed_outside_its_M(ILogger logger, Exception exception);
 }

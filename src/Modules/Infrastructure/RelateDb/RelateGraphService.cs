@@ -5,7 +5,6 @@ using Ambystech.Relate;
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -15,7 +14,7 @@ namespace IntoChat.OS.Modules.RelateDb;
 /// In-process RelateDB service backed by <see cref="RelateDatabase"/> (librelate_ffi).
 /// Guards gracefully if a runtime lacks native FFI support so unit tests stay portable.
 /// </summary>
-internal sealed class RelateGraphService : IRelateGraphStore
+internal sealed partial class RelateGraphService : IRelateGraphStore
 {
     private const int MaxStatementTagLength = 2048;
 
@@ -377,7 +376,7 @@ internal sealed class RelateGraphService : IRelateGraphStore
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             sw.Stop();
-            _logger.LogSwallowed(ex, "RelateDB snapshot query failed.");
+            Warn_RelateDB_snapshot_query_failed(_logger, ex);
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             activity?.SetTag("db.relatedb.elapsed_ms", sw.Elapsed.TotalMilliseconds);
             return new RelateGraphSnapshot([], [], new Dictionary<string, int>(StringComparer.Ordinal), false, ex.Message);
@@ -455,7 +454,7 @@ internal sealed class RelateGraphService : IRelateGraphStore
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             sw.Stop();
-            _logger.LogSwallowed(ex, "RelateDB Cypher query failed.");
+            Warn_RelateDB_Cypher_query_failed(_logger, ex);
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             activity?.SetTag("db.relatedb.elapsed_ms", sw.Elapsed.TotalMilliseconds);
             return RelateQueryResult.Failed(ex.Message, sw.Elapsed.TotalMilliseconds);
@@ -612,7 +611,7 @@ internal sealed class RelateGraphService : IRelateGraphStore
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, "RelateDB Blob checkpoint hydration skipped.");
+            Warn_RelateDB_Blob_checkpoint_hydration_s(_logger, ex);
         }
     }
 
@@ -668,18 +667,18 @@ internal sealed class RelateGraphService : IRelateGraphStore
             }
             catch (Exception inner) when (inner is not OperationCanceledException)
             {
-                _logger.LogSwallowed(inner, "Refreshing RelateDB checkpoint ETag failed.");
+                Warn_Refreshing_RelateDB_checkpoint_ETag_(_logger, inner);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _dirty = true;
-            _logger.LogSwallowed(ex, "RelateDB Blob checkpoint upload failed.");
+            Warn_RelateDB_Blob_checkpoint_upload_fail(_logger, ex);
         }
         finally
         {
             try { if (File.Exists(snapshotTemp)) { File.Delete(snapshotTemp); } }
-            catch (Exception cleanupEx) { _logger.LogSwallowed(cleanupEx, "Cleaning RelateDB checkpoint temp file."); }
+            catch (Exception cleanupEx) { Warn_Cleaning_RelateDB_checkpoint_temp_fi(_logger, cleanupEx); }
         }
     }
 
@@ -699,4 +698,17 @@ internal sealed class RelateGraphService : IRelateGraphStore
             _database?.Dispose();
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "RelateDB snapshot query failed.")]
+    private static partial void Warn_RelateDB_snapshot_query_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "RelateDB Cypher query failed.")]
+    private static partial void Warn_RelateDB_Cypher_query_failed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "RelateDB Blob checkpoint hydration skipped.")]
+    private static partial void Warn_RelateDB_Blob_checkpoint_hydration_s(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Refreshing RelateDB checkpoint ETag failed.")]
+    private static partial void Warn_Refreshing_RelateDB_checkpoint_ETag_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "RelateDB Blob checkpoint upload failed.")]
+    private static partial void Warn_RelateDB_Blob_checkpoint_upload_fail(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Cleaning RelateDB checkpoint temp file.")]
+    private static partial void Warn_Cleaning_RelateDB_checkpoint_temp_fi(ILogger logger, Exception exception);
 }

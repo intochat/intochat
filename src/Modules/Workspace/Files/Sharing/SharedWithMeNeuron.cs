@@ -1,4 +1,3 @@
-using DigitalBrain.Log;
 using DigitalBrain.Operations;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.State;
@@ -8,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.Apps;
 
 [ExportableState]
-internal sealed class SharedWithMeRecord
+internal sealed partial class SharedWithMeRecord
 {
     public SharedPointer[] Pointers { get; set; } = [];
 }
@@ -17,7 +16,7 @@ internal sealed class SharedWithMeRecord
 // to their own brain, so their requests go through here to the owner's door. A pointer is a convenience: when the door
 // refuses, the pointer goes.
 [Neuron(SharedWithMeDefaults.TypeName)]
-internal sealed class SharedWithMeNeuron(IServiceProvider services, ILogger<SharedWithMeNeuron> logger) : Neuron<SharedWithMeRecord>, ISharedWithMe
+internal sealed partial class SharedWithMeNeuron(IServiceProvider services, ILogger<SharedWithMeNeuron> logger) : Neuron<SharedWithMeRecord>, ISharedWithMe
 {
     private IBrainOwners Owners => services.GetRequiredService<IBrainOwners>();
 
@@ -65,7 +64,7 @@ internal sealed class SharedWithMeNeuron(IServiceProvider services, ILogger<Shar
         }
         catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
         {
-            logger.LogSwallowed(publishError, $"publishing {operation} fault");
+            Warn_publishing_fault(logger, publishError, operation);
         }
     }
 
@@ -123,4 +122,7 @@ internal sealed class SharedWithMeNeuron(IServiceProvider services, ILogger<Shar
         var kept = Others(ownerBrain, shareId).ToArray();
         if (kept.Length != State.Pointers.Length) { await Store(new SharedWithMeRecord { Pointers = kept }); }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {operation} fault")]
+    private static partial void Warn_publishing_fault(ILogger logger, Exception exception, string operation);
 }

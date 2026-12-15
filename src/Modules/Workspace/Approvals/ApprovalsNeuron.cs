@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Units;
 

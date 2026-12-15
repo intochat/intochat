@@ -5,7 +5,6 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Threading.Channels;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.AI;
@@ -15,7 +14,7 @@ using OpenAI;
 
 namespace IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
 
-internal sealed class LlamaCppRuntime : ILocalRuntime, IDisposable
+internal sealed partial class LlamaCppRuntime : ILocalRuntime, IDisposable
 {
     public const string DownloadHttpClientName = "devices.llama-cpp.download";
     public const string ProbeHttpClientName = "devices.llama-cpp.probe";
@@ -644,11 +643,11 @@ internal sealed class LlamaCppRuntime : ILocalRuntime, IDisposable
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            logger?.LogSwallowed(error, $"deleting mismatched llama.cpp file '{path}'");
+            if (logger is not null) { Warn_deleting_mismatched_llama_cpp_file(logger, error, path); }
         }
     }
 
-    private sealed class LazyLlamaCppChatClient(string modelId, Func<CancellationToken, Task<Uri>> ensureEndpoint) : IChatClient
+    private sealed partial class LazyLlamaCppChatClient(string modelId, Func<CancellationToken, Task<Uri>> ensureEndpoint) : IChatClient
     {
         private static readonly TimeSpan InferenceNetworkTimeout = TimeSpan.FromMinutes(15);
         private readonly ChatClientMetadata _metadata = new("llama-cpp", defaultModelId: modelId);
@@ -705,4 +704,7 @@ internal sealed class LlamaCppRuntime : ILocalRuntime, IDisposable
                 .AsIChatClient();
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "deleting mismatched llama.cpp file '{path}'")]
+    private static partial void Warn_deleting_mismatched_llama_cpp_file(ILogger logger, Exception exception, string path);
 }

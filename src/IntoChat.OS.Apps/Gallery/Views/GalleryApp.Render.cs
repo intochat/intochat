@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Invocation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;

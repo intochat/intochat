@@ -6,7 +6,6 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
@@ -20,7 +19,7 @@ using OpenAI;
 namespace IntoChat.OS.Modules.AI.Connections;
 
 [GenerateSerializer, Alias("ai.inference-connection-state")]
-internal sealed record InferenceConnectionState : ConnectionState
+internal sealed partial record InferenceConnectionState : ConnectionState
 {
     [Id(0)] public string Title { get; set; } = "";
     [Id(1)] public string Endpoint { get; set; } = "";
@@ -34,7 +33,7 @@ internal sealed record InferenceConnectionState : ConnectionState
 // and OpenAI-compatible local/LAN servers. Uses DigitalBrain's built-in ConnectionNeuron vault sealing so raw Bearer tokens
 // never leave UseCredentialAsync.
 [Neuron(IInferenceConnection.ConnectorId, State = "ai.inference-node")]
-internal sealed class InferenceConnectionNeuron : ConnectionNeuron<InferenceConnectionState>, IInferenceConnection
+internal sealed partial class InferenceConnectionNeuron : ConnectionNeuron<InferenceConnectionState>, IInferenceConnection
 {
     internal const string HttpClientName = "IntoChat.OS.Modules.AI.InferenceNode";
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(8);
@@ -357,7 +356,7 @@ internal sealed class InferenceConnectionNeuron : ConnectionNeuron<InferenceConn
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            _logger.LogSwallowed(ex, $"probing inference node '{Key.Connection}' at {endpoint}");
+            Warn_probing_inference_node_at(_logger, ex, Key.Connection, endpoint);
             return (ConnectionProbeOutcome.Failing, [], baseCapabilities, ex.Message);
         }
     }
@@ -614,10 +613,13 @@ internal sealed class InferenceConnectionNeuron : ConnectionNeuron<InferenceConn
         return new SchemaDeclarationFunction(spec.Name, spec.Description, schema);
     }
 
-    private sealed class SchemaDeclarationFunction(string name, string description, JsonElement schema) : AIFunctionDeclaration
+    private sealed partial class SchemaDeclarationFunction(string name, string description, JsonElement schema) : AIFunctionDeclaration
     {
         public override string Name => name;
         public override string Description => description;
         public override JsonElement JsonSchema => schema;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "probing inference node '{Value0}' at {endpoint}")]
+    private static partial void Warn_probing_inference_node_at(ILogger logger, Exception exception, object Value0, string endpoint);
 }

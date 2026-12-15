@@ -1,4 +1,3 @@
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -8,7 +7,7 @@ namespace DigitalBrain.Confirmation;
 /// Adapter implementing <see cref="IConfirmations"/> over <see cref="IConfirmationRequests"/> and <see cref="IConfirmationInbox"/>
 /// for callers expecting a blocking asynchronous task.
 /// </summary>
-public sealed class AwaitedConfirmations(
+public sealed partial class AwaitedConfirmations(
     IConfirmationRequests requests,
     IConfirmationInbox inbox,
     ConfirmationPolicy policy,
@@ -61,7 +60,7 @@ public sealed class AwaitedConfirmations(
             try { await requests.Withdraw(plan.Id).ConfigureAwait(false); }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                _logger.LogSwallowed(error, "Withdrawing canceled confirmation request failed.");
+                Warn_Withdrawing_canceled_confirmation_re(_logger, error);
             }
 #pragma warning restore CA1031
             throw;
@@ -81,4 +80,7 @@ public sealed class AwaitedConfirmations(
         ct.ThrowIfCancellationRequested();
         return inbox.ResolveOption(planId, optionIndex);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Withdrawing canceled confirmation request failed.")]
+    private static partial void Warn_Withdrawing_canceled_confirmation_re(ILogger logger, Exception exception);
 }

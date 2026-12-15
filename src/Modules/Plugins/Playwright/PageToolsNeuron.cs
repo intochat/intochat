@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.Logging;
@@ -72,7 +71,7 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
         try { json = await Brain.Get<IPlaywright>(state.Driver[(BrainId.Length + 1)..]).Evaluate(expression, ct); }
         catch (Exception error) when (error.Message.Contains("page not rendering", StringComparison.Ordinal))
         {
-            _logger.LogSwallowed(error, "running Playwright page tool while page is hidden");
+            Warn_running_Playwright_page_tool_while_p(_logger, error);
             return new ToolResult(true, "page not rendering: open the app's window", []);
         }
         if (tool == "commands" && input.TryGetProperty("filter", out var filter) && filter.GetString() is { Length: > 0 } text)
@@ -116,4 +115,7 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$")]
     private static partial Regex ApiName();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "running Playwright page tool while page is hidden")]
+    private static partial void Warn_running_Playwright_page_tool_while_p(ILogger logger, Exception exception);
 }

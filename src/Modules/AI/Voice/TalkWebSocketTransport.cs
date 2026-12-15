@@ -1,7 +1,6 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -10,7 +9,7 @@ namespace IntoChat.OS.Modules.AI.Voice;
 // Bounded WebSocket frame I/O, serialized TalkJson event/binary sends, and safe close handling.
 // SendLockedAsync binds ws.SendAsync exclusively to sessionCt so per-tool/per-turn cancellation
 // (e.g. mid-tool barge-in) can never abort the underlying WebSocket connection.
-internal sealed class TalkWebSocketTransport(WebSocket ws, CancellationToken sessionCt = default, ILogger? logger = null) : IDisposable
+internal sealed partial class TalkWebSocketTransport(WebSocket ws, CancellationToken sessionCt = default, ILogger? logger = null) : IDisposable
 {
     internal const int MaxBinaryFrameBytes = 1024 * 1024;
     internal const int MaxTextFrameBytes = 64 * 1024;
@@ -61,7 +60,7 @@ internal sealed class TalkWebSocketTransport(WebSocket ws, CancellationToken ses
         }
         catch (Exception error) when (error is WebSocketException or OperationCanceledException or ObjectDisposedException)
         {
-            _logger.LogSwallowed(error, "closing talk WebSocket");
+            Warn_closing_talk_WebSocket(_logger, error);
         }
     }
 
@@ -99,4 +98,7 @@ internal sealed class TalkWebSocketTransport(WebSocket ws, CancellationToken ses
         if (length > 0 && (bytes[length - 1] & 0b1000_0000) != 0) { length--; }
         return Encoding.UTF8.GetString(bytes, 0, length);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "closing talk WebSocket")]
+    private static partial void Warn_closing_talk_WebSocket(ILogger logger, Exception exception);
 }

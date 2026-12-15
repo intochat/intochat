@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Webhooks;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Hooks;
@@ -19,7 +18,7 @@ namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 // this brain, the hook URL's origin and this exact body; a forward reaches every connection of the brain on the payload's
 // repository. The reserved hook "app" is a registered App's own webhook, signed with the App's secret and routed by
 // installation and repository, as before.
-internal sealed class GitHubHookReceiver(
+internal sealed partial class GitHubHookReceiver(
     GitHubAppRegistration registration,
     IServiceProvider plain,
     ILogger<GitHubHookReceiver>? logger = null) : IWebhookReceiver
@@ -43,7 +42,7 @@ internal sealed class GitHubHookReceiver(
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
         {
-            _logger.LogSwallowed(error, "parsing a GitHub webhook payload");
+            Warn_parsing_a_GitHub_webhook_payload(_logger, error);
             return WebhookOutcome.BadRequest;
         }
     }
@@ -118,7 +117,7 @@ internal sealed class GitHubHookReceiver(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _logger.LogSwallowed(error, "delivering a GitHub webhook to its connection");
+                Warn_delivering_a_GitHub_webhook_to_its_c(_logger, error);
                 GitHubTelemetry.Failed(activity, error);
                 results.Add(WebhookOutcome.Unavailable);
             }
@@ -186,7 +185,7 @@ internal sealed class GitHubHookReceiver(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _logger.LogSwallowed(error, "delivering a GitHub App webhook event");
+                Warn_delivering_a_GitHub_App_webhook_even(_logger, error);
                 GitHubTelemetry.Failed(activity, error);
                 results.Add(WebhookOutcome.Unavailable);
             }
@@ -239,4 +238,11 @@ internal sealed class GitHubHookReceiver(
 
     private IGitHubInbound Inbound(NeuronId connection)
         => HookOwners.Neuron<IGitHubInbound>(plain, connection) ?? throw new InvalidOperationException("This host reaches no neurons.");
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "parsing a GitHub webhook payload")]
+    private static partial void Warn_parsing_a_GitHub_webhook_payload(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "delivering a GitHub webhook to its connection")]
+    private static partial void Warn_delivering_a_GitHub_webhook_to_its_c(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "delivering a GitHub App webhook event")]
+    private static partial void Warn_delivering_a_GitHub_App_webhook_even(ILogger logger, Exception exception);
 }

@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.Signals.Watch;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Voice;
@@ -15,7 +14,7 @@ namespace IntoChat.OS.Modules.AI.Conversations;
 // The one IChatClient over a conversation (voice and DevUI): a turn is IConversation.Say, and the client follows exactly the run
 // Say returns. It streams that run's TextDelta, heals gaps with Read, reports its tool calls as reasoning updates, and ends when
 // the run closes. Cancelling the stream stops the run.
-public sealed class ConversationChatClient : IChatClient
+public sealed partial class ConversationChatClient : IChatClient
 {
     // Marks "read and check the run now", queued once right after Say so a run that already closed (a messageId repeat) still ends.
     private static readonly object Check = new();
@@ -236,7 +235,7 @@ public sealed class ConversationChatClient : IChatClient
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, "watching conversation signals for a conversation turn");
+            Warn_watching_conversation_signals_for_a_(_logger, error);
             ready.TrySetException(error);
             writer.TryComplete(error);
         }
@@ -250,7 +249,7 @@ public sealed class ConversationChatClient : IChatClient
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "stopping conversation run after the turn was cancelled");
+            Warn_stopping_conversation_run_after_the_(_logger, error);
         }
     }
 
@@ -265,7 +264,7 @@ public sealed class ConversationChatClient : IChatClient
         }
         catch (Exception error)
         {
-            _logger.LogSwallowed(error, "shutting down conversation signal watch pump");
+            Warn_shutting_down_conversation_signal_wa(_logger, error);
         }
     }
 
@@ -321,4 +320,11 @@ public sealed class ConversationChatClient : IChatClient
     }
 
     public void Dispose() { }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "watching conversation signals for a conversation turn")]
+    private static partial void Warn_watching_conversation_signals_for_a_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "stopping conversation run after the turn was cancelled")]
+    private static partial void Warn_stopping_conversation_run_after_the_(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "shutting down conversation signal watch pump")]
+    private static partial void Warn_shutting_down_conversation_signal_wa(ILogger logger, Exception exception);
 }

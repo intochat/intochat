@@ -1,7 +1,6 @@
 using System.Text;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Modules.AI.Agents.Tools;
@@ -18,7 +17,7 @@ using Orleans;
 namespace IntoChat.OS.Modules.AI.Agents;
 
 [GenerateSerializer, Alias("ai.ask-state")]
-internal sealed record AgentAskState(
+internal sealed partial record AgentAskState(
     [property: Id(0)] string? Answer,
     [property: Id(1)] string? ModelId = null,
     [property: Id(2)] string[]? ToolsCalled = null)
@@ -29,7 +28,7 @@ internal sealed record AgentAskState(
 // The key is the caller's idempotency key: the answer is stored before it is returned, so a repeated ask (after a crash or a
 // retry) returns the same text/structured outcome and the model is called once.
 [Neuron("ai.ask")]
-internal sealed class AgentAskNeuron(
+internal sealed partial class AgentAskNeuron(
     IModelInference? inference = null,
     IServiceProvider? services = null,
     ILogger<AgentAskNeuron>? logger = null,
@@ -236,7 +235,7 @@ internal sealed class AgentAskNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "resolving tool sources for ai.ask; falling back to plain model answer");
+            Warn_resolving_tool_sources_for_ai_ask_fa(_logger, error);
             return [];
         }
     }
@@ -463,4 +462,7 @@ internal sealed class AgentAskNeuron(
             return repaired;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "resolving tool sources for ai.ask; falling back to plain model answer")]
+    private static partial void Warn_resolving_tool_sources_for_ai_ask_fa(ILogger logger, Exception exception);
 }
