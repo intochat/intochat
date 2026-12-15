@@ -60,6 +60,10 @@ public static class NeuronContractDiscovery
                 return IsAuthorityOrInternal(resolved);
             }
 
+            // "DigitalBrain" is the framework vocabulary root (Brain, Signal, Neuron, NeuronAlias and the contracts helpers):
+            // scripts import it (`using DigitalBrain;`). Its authority contracts live in the DigitalBrain.* sub-namespaces
+            // (Confirmation, Capabilities.Identity/Secrets/Connections.Sealing), which match exactly below.
+            var frameworkRoot = string.Equals(name, "DigitalBrain", StringComparison.OrdinalIgnoreCase);
             foreach (var type in LoadedTypes())
             {
                 if (type.Namespace is not { Length: > 0 } ns || !IsAuthorityOrInternal(type))
@@ -68,7 +72,7 @@ public static class NeuronContractDiscovery
                 }
 
                 if (string.Equals(ns, name, StringComparison.OrdinalIgnoreCase)
-                    || ns.StartsWith(name + ".", StringComparison.OrdinalIgnoreCase)
+                    || (!frameworkRoot && ns.StartsWith(name + ".", StringComparison.OrdinalIgnoreCase))
                     || string.Equals(type.Name, name, StringComparison.OrdinalIgnoreCase))
                 {
                     return true;

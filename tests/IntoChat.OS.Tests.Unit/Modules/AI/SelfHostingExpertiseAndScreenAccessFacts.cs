@@ -192,7 +192,7 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
             Operations: [],
             Settings: [],
             Slots: [],
-            Agent: new AppAgent("You are legacy."));
+            Agent: new AppAgent("You are legacy.", MemoryScope: IntoChat.OS.Modules.Apps.MemoryScope.IsolatedBotScope));
         var legacyDef = IntoChat.OS.Modules.Apps.Agents.AgentAppPolicy.Definition(legacyManifest, null, "legacy", "owner");
         Assert.Equal("memory/bots/legacy", legacyDef.MemoryScopeKey);
         Assert.Null(typeof(IntoChat.OS.Modules.AI.Agents.AgentDefinition).GetProperty("Contracts"));

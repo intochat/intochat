@@ -89,6 +89,7 @@ public interface IBrainMemory
     Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default);
 
     /// <summary>Single-hop pre-turn memory assembly for <c>AgentTurnEngineNeuron</c>, <c>AgentAskNeuron</c>, and <c>VoiceContextAssembler</c>.</summary>
+    [Internal]
     [ReadOnlyCall, Interleaves]
     Task<BrainMemoryTurnPack> AssembleTurnPack(
         string query,
@@ -97,6 +98,7 @@ public interface IBrainMemory
         CancellationToken ct = default);
 
     /// <summary>Single-pass post-turn consolidation appending to a rolling daily conversation episode without duplicate per-turn grains.</summary>
+    [Internal]
     Task RecordSettledTurn(
         string conversationId,
         string runId,

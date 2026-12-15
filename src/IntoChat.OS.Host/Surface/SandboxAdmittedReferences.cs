@@ -21,6 +21,7 @@ public static class SandboxAdmittedReferences
         "IntoChat.OS.Boot.Contracts",
         "IntoChat.OS.Host",
         "IntoChat.OS.Core",
+        "IntoChat.OS.Modules.Identity",
         "IntoChat.OS.AppHost",
         "IntoChat.OS.Sandbox",
         "DigitalBrain.Runtime.Orleans",

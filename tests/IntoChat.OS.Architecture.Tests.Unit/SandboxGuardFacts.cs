@@ -18,7 +18,13 @@ public sealed partial class SandboxGuardFacts
             .Where(name => name.StartsWith("IntoChat.", StringComparison.Ordinal)).ToArray();
 
         Assert.Contains("IntoChat.OS.Core", names);
-        Assert.All(names, name => Assert.True(Repository.Projects.ContainsKey(name), $"'{name}' is refused by the sandbox but no project builds it."));
+        // A refused name is real when it names a project, or (the identity contract refusal "IntoChat.OS.Modules.Identity")
+        // is the prefix of a real project's assembly name: the identity implementation moved into Core, but its contracts
+        // stay refused by that prefix, so the prefix must keep covering a project that is actually built.
+        Assert.All(names, name => Assert.True(
+            Repository.Projects.ContainsKey(name)
+            || Repository.Projects.Keys.Any(project => project.StartsWith(name + ".", StringComparison.Ordinal)),
+            $"'{name}' is refused by the sandbox but no project builds it."));
     }
 
     // A module reaches sandboxed code through its Contracts assembly, never its implementation: the old blanket

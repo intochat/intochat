@@ -22,6 +22,7 @@ internal sealed class AppLoadContext(string name, string? contractsDirectory = n
         "IntoChat.OS.Boot.Contracts",
         "IntoChat.OS.Host",
         "IntoChat.OS.Core",
+        "IntoChat.OS.Modules.Identity",
         "IntoChat.OS.AppHost",
         "IntoChat.OS.Sandbox",
         "DigitalBrain.Runtime.Orleans",
