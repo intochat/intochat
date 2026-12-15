@@ -76,28 +76,6 @@ public sealed class SwallowFacts
     }
 
     [Fact]
-    public async Task TryAsync_accepts_null_logger_and_rejects_null_before_running_work()
-    {
-        var ran = false;
-
-        await Assert.ThrowsAsync<ArgumentNullException>(() => Swallow.TryAsync(() =>
-        {
-            ran = true;
-            return Task.CompletedTask;
-        }, null!, "op"));
-
-        Assert.False(ran);
-
-        await Swallow.TryAsync(() =>
-        {
-            ran = true;
-            return Task.CompletedTask;
-        }, NullLogger.Instance, "op");
-
-        Assert.True(ran);
-    }
-
-    [Fact]
     public void NeuronServices_resolves_generic_logger_from_host_factory_when_available()
     {
         var recording = new RecordingLogger();

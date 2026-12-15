@@ -106,10 +106,8 @@ public sealed class VocabularyRingFacts
         // The Orleans-bound half stays legacy in IntoChat.OS.Runtime; the pure half comes from the DigitalBrain package (03-03 name map).
         Assert.Equal(
             [
-                "IntoChat.OS.Runtime.INeuronStateStore", "IntoChat.OS.Runtime.INeuronState`1",
-                "IntoChat.OS.Runtime.IRuntimeBuilder",
                 "IntoChat.OS.Runtime.NeuronProxies",
-                "IntoChat.OS.Runtime.StoredRecord", "IntoChat.OS.Runtime.WriteResult"],
+            ],
             PublicTypes().Where(IsRuntimeSpi).Select(t => t.FullName!).Order(StringComparer.Ordinal));
         Assert.Equal(
             ["DigitalBrain.BrainId", "DigitalBrain.Neurons.DeactivationCause", "DigitalBrain.State.IStateCodec"],
