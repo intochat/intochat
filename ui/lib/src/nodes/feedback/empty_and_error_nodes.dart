@@ -99,6 +99,7 @@ class ErrorLineView extends StatelessWidget {
                             action.command,
                             ctx,
                             context,
+                            intent: action.intent,
                           )
                     : null,
               ),

@@ -140,11 +140,6 @@ internal sealed class ScreenTargetResolver(
             candidate = candidate[..^5];
         }
 
-        if (HostAppRef.TryParse(brainId, candidate, out var parsed))
-        {
-            candidate = parsed.Name;
-        }
-
-        return AppAliases.Normalize(candidate);
+        return ScreenViewResolver.NormalizeAppId(brainId.Value, candidate);
     }
 }

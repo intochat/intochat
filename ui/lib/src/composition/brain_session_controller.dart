@@ -132,6 +132,7 @@ class BrainSessionController extends ChangeNotifier {
   Future<void> patchPreferences(Map<String, dynamic> patch) async {
     await callNeuron(_settingsContract, 'settings', 'Patch', [patch]);
   }
+
   static const _profileContract = 'os.profile';
   static const _presenceContract = 'IntoChat.OS.Modules.Apps.IPresence';
   static const _approvalsContract =
