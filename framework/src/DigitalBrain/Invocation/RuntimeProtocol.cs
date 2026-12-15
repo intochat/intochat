@@ -27,6 +27,22 @@ public static class RuntimeProtocol
     public static JsonElement SerializeToElement(object? value, Type type)
         => PooledJson.Encode(value, type);
 
+    /// <summary>Wraps positional arguments into the JSON array shape the binders accept (an empty array stays empty).</summary>
+    public static JsonElement Shape(JsonElement[] arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        if (arguments.Length == 0) { return default; }
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>(256);
+        using (var writer = new System.Text.Json.Utf8JsonWriter(buffer, new System.Text.Json.JsonWriterOptions { Encoder = Json.Encoder, Indented = false, MaxDepth = Json.MaxDepth }))
+        {
+            writer.WriteStartArray();
+            foreach (var argument in arguments) { argument.WriteTo(writer); }
+            writer.WriteEndArray();
+        }
+
+        return JsonElement.Parse(buffer.WrittenSpan, new JsonDocumentOptions { MaxDepth = Json.MaxDepth });
+    }
+
     /// <summary>Encodes <paramref name="value"/> to UTF-8 JSON bytes using AOT-safe reflection when dynamic code is unavailable.</summary>
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.SerializeAotBytes.")]
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.SerializeAotBytes.")]

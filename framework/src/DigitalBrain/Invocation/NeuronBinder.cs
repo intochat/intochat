@@ -7,16 +7,17 @@ using DigitalBrain.Kernel;
 namespace DigitalBrain.Invocation;
 
 /// <summary>
-/// Binds a <see cref="RuntimeInvocation"/> to the contract method it names, through the contract's <see cref="CallCatalog"/>: by name,
-/// argument count and, for overloads, argument shape. It adds the one rule the catalog does not hold, the bound on argument size.
+/// The one invocation binder: resolves a contract method by name, arity and, for overloads, argument shape, and turns named
+/// or positional JSON arguments into the method's full positional arguments (defaults materialized, CancellationToken omitted).
+/// The runtime host, TestOS, the HTTP/MCP surface and the sandbox all resolve and decode through this class.
 /// </summary>
-public sealed class NeuronBinder(int maximumArgumentBytes = NeuronBinder.DefaultMaximumArgumentBytes)
+/// <param name="maximumArgumentBytes">An explicit argument size bound for a caller that wants one; the runtime itself holds no bound, ingress owns transport limits.</param>
+public sealed class NeuronBinder(int? maximumArgumentBytes = null)
 {
-    public const int DefaultMaximumArgumentBytes = 1024 * 1024;
-
-    public int MaximumArgumentBytes { get; } = maximumArgumentBytes > 0
-        ? maximumArgumentBytes
-        : throw new ArgumentOutOfRangeException(nameof(maximumArgumentBytes));
+    /// <summary>The optional argument size bound, in bytes, or null when unbounded.</summary>
+    public int? MaximumArgumentBytes { get; } = maximumArgumentBytes is { } bound
+        ? bound > 0 ? bound : throw new ArgumentOutOfRangeException(nameof(maximumArgumentBytes))
+        : null;
 
     /// <summary>
     /// Arranges a JSON object of named arguments or a JSON array of positional arguments into the contract method's full positional
@@ -31,23 +32,29 @@ public sealed class NeuronBinder(int maximumArgumentBytes = NeuronBinder.Default
             throw new BindingException($"{contract.Name}: a method name is required.");
         }
 
-        var descriptors = CallCatalog.GetOrCreate(contract).Descriptors
-            .Where(d => string.Equals(d.MethodName, method, StringComparison.Ordinal))
-            .ToArray();
-        if (descriptors.Length == 0)
+        var descriptors = CallCatalog.GetOrCreate(contract).Candidates(method);
+        if (descriptors.Count == 0)
         {
             throw new BindingException($"{contract.Name} has no method {method}.");
         }
 
-        var nullability = new NullabilityInfoContext();
-        var candidates = descriptors.Select(d => Candidate.Create(d, nullability)).ToArray();
+        return Resolve(descriptors, contract, method, arguments);
+    }
 
+    /// <summary>Arranges <paramref name="arguments"/> against one concrete method of a descriptor.</summary>
+    /// <exception cref="BindingException">Wrong JSON kind, missing or unknown argument.</exception>
+    public static ArrangedCall Resolve(MethodInfo method, JsonElement arguments)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        var contract = method.DeclaringType ?? method.ReflectedType ?? typeof(object);
+        var nullability = new NullabilityInfoContext();
+        var candidate = Candidate.Create(method, nullability);
         return arguments.ValueKind switch
         {
-            JsonValueKind.Undefined or JsonValueKind.Null => ArrangePositional(contract, method, candidates, []),
-            JsonValueKind.Array => ArrangePositional(contract, method, candidates, [.. arguments.EnumerateArray().Select(static e => e.Clone())]),
-            JsonValueKind.Object => ArrangeNamed(contract, method, candidates, arguments),
-            _ => throw new BindingException($"{contract.Name}.{method}: arguments must be a JSON object or array, got {arguments.ValueKind}. Expected {FormatOverloads(candidates)}."),
+            JsonValueKind.Undefined or JsonValueKind.Null => candidate.MaterializePositional([]),
+            JsonValueKind.Array => ArrangePositional(contract, method.Name, [candidate], [.. arguments.EnumerateArray().Select(static e => e.Clone())]),
+            JsonValueKind.Object => ArrangeNamed(contract, method.Name, [candidate], arguments),
+            _ => throw new BindingException($"{contract.Name}.{method.Name}: arguments must be a JSON object or array, got {arguments.ValueKind}. Expected {candidate.FormatSignature()}."),
         };
     }
 
@@ -75,7 +82,12 @@ public sealed class NeuronBinder(int maximumArgumentBytes = NeuronBinder.Default
             }
             catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException)
             {
-                throw new ArgumentException($"Argument {argument - 1} of {call.Method.Name}: {error.Message}", nameof(call), error);
+                throw new BindingException($"Argument {argument - 1} of {call.Method.Name}: {error.Message}", error);
+            }
+
+            if (values[index] is null && parameter.ParameterType.IsValueType && Nullable.GetUnderlyingType(parameter.ParameterType) is null)
+            {
+                throw new BindingException($"{call.Method.DeclaringType?.Name}.{call.Method.Name}: argument {argument - 1} cannot be null.");
             }
         }
 
@@ -87,46 +99,56 @@ public sealed class NeuronBinder(int maximumArgumentBytes = NeuronBinder.Default
     {
         ArgumentNullException.ThrowIfNull(contract);
         if (call is null || call.Method is null || call.Arguments is null) { throw new BindingException($"{contract.Name}: an invocation needs a method and arguments."); }
-        long bytes = 0;
-        foreach (var argument in call.Arguments)
+        var arguments = call.Arguments;
+        if (MaximumArgumentBytes is { } bound)
         {
-            if (argument.ValueKind == JsonValueKind.Undefined) { throw new BindingException($"{contract.Name}.{call.Method}: an argument is missing."); }
-            bytes += JsonMarshal.GetRawUtf8Value(argument).Length;
+            long bytes = 0;
+            foreach (var argument in arguments)
+            {
+                bytes += JsonMarshal.GetRawUtf8Value(argument).Length;
+            }
+            if (bytes > bound) { throw new BindingException($"{contract.Name}.{call.Method}: arguments of {bytes} bytes exceed the bound of {bound}."); }
         }
-        if (bytes > MaximumArgumentBytes) { throw new BindingException($"{contract.Name}.{call.Method}: arguments of {bytes} bytes exceed the bound of {MaximumArgumentBytes}."); }
 
-        var candidates = CallCatalog.GetOrCreate(contract).GetCandidates(call.Method, call.Arguments.Length);
-        if (candidates.Count == 0) { throw new BindingException($"{contract.Name} has no method {call.Method} taking {call.Arguments.Length} arguments."); }
-        if (candidates.Count == 1) { return candidates[0]; }
-
-        var matching = candidates.Where(candidate => Accepts(candidate, call.Arguments)).ToArray();
-        if (matching.Length > 1)
+        var documents = new JsonElement[arguments.Length];
+        for (var index = 0; index < arguments.Length; index++)
         {
-            matching = SelectMostSpecific(matching);
+            if (arguments[index].ValueKind == JsonValueKind.Undefined) { throw new BindingException($"{contract.Name}.{call.Method}: an argument is missing."); }
+            documents[index] = arguments[index];
         }
-        return matching.Length switch
+
+        var arranged = Arrange(contract, call.Method, ToShape(documents));
+        var method = arranged.Method;
+        var descriptors = CallCatalog.GetOrCreate(contract).Descriptors;
+        return descriptors.First(descriptor => descriptor.Method == method);
+    }
+
+    private static JsonElement ToShape(JsonElement[] arguments)
+    {
+        if (arguments.Length == 0) { return default; }
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer))
         {
-            1 => matching[0],
-            0 => throw new BindingException($"{contract.Name}.{call.Method}: the arguments match no overload."),
-            _ => throw new BindingException($"{contract.Name}.{call.Method}: the arguments match more than one overload."),
+            writer.WriteStartArray();
+            foreach (var argument in arguments) { argument.WriteTo(writer); }
+            writer.WriteEndArray();
+        }
+
+        return JsonElement.Parse(buffer.WrittenSpan);
+    }
+
+    private static ArrangedCall Resolve(IReadOnlyList<CallDescriptor> descriptors, Type contract, string method, JsonElement arguments)
+    {
+        var nullability = new NullabilityInfoContext();
+        var candidates = descriptors.Select(d => Candidate.Create(d, nullability)).ToArray();
+
+        return arguments.ValueKind switch
+        {
+            JsonValueKind.Undefined or JsonValueKind.Null => ArrangePositional(contract, method, candidates, []),
+            JsonValueKind.Array => ArrangePositional(contract, method, candidates, [.. arguments.EnumerateArray().Select(static e => e.Clone())]),
+            JsonValueKind.Object => ArrangeNamed(contract, method, candidates, arguments),
+            _ => throw new BindingException($"{contract.Name}.{method}: arguments must be a JSON object or array, got {arguments.ValueKind}. Expected {FormatOverloads(candidates)}."),
         };
-    }
-
-    private static CallDescriptor[] SelectMostSpecific(CallDescriptor[] matching)
-    {
-        var bestScore = matching.Max(Specificity);
-        return matching.Where(candidate => Specificity(candidate) == bestScore).ToArray();
-    }
-
-    private static int Specificity(CallDescriptor candidate)
-    {
-        var score = 0;
-        foreach (var type in candidate.ParameterTypes)
-        {
-            if (type == typeof(CancellationToken)) { continue; }
-            if (type != typeof(JsonElement) && type != typeof(object)) { score++; }
-        }
-        return score;
     }
 
     private static ArrangedCall ArrangePositional(Type contract, string method, Candidate[] candidates, JsonElement[] provided)
@@ -200,6 +222,11 @@ public sealed class NeuronBinder(int maximumArgumentBytes = NeuronBinder.Default
 
         var arranged = qualifying.Select(e => (Eval: e, Call: e.Materialize())).ToArray();
         var matching = arranged.Where(item => Accepts(item.Eval.Candidate.Descriptor, item.Call.Arguments)).ToArray();
+        if (matching.Length > 1)
+        {
+            var bestScore = matching.Max(item => Specificity(item.Eval.Candidate.Descriptor));
+            matching = matching.Where(item => Specificity(item.Eval.Candidate.Descriptor) == bestScore).ToArray();
+        }
         return matching.Length switch
         {
             1 => matching[0].Call,
@@ -269,6 +296,23 @@ public sealed class NeuronBinder(int maximumArgumentBytes = NeuronBinder.Default
         return true;
     }
 
+    private static CallDescriptor[] SelectMostSpecific(CallDescriptor[] matching)
+    {
+        var bestScore = matching.Max(Specificity);
+        return matching.Where(candidate => Specificity(candidate) == bestScore).ToArray();
+    }
+
+    private static int Specificity(CallDescriptor candidate)
+    {
+        var score = 0;
+        foreach (var type in candidate.ParameterTypes)
+        {
+            if (type == typeof(CancellationToken)) { continue; }
+            if (type != typeof(JsonElement) && type != typeof(object)) { score++; }
+        }
+        return score;
+    }
+
     private static string NormalizeName(string name)
     {
         var builder = new StringBuilder(name.Length);
@@ -330,8 +374,22 @@ public sealed class NeuronBinder(int maximumArgumentBytes = NeuronBinder.Default
         public ParameterSlot[] Parameters { get; } = parameters;
 
         public static Candidate Create(CallDescriptor descriptor, NullabilityInfoContext nullability)
+            => Create(descriptor, descriptor.Method, nullability);
+
+        public static Candidate Create(MethodInfo method, NullabilityInfoContext nullability)
+            => new(new CallDescriptor(method.Name, method.GetParameters().Count(static p => p.ParameterType != typeof(CancellationToken)), method.ReturnType, Invoker: null!)
+            {
+                Contract = method.DeclaringType ?? method.ReflectedType ?? typeof(object),
+                Method = method,
+                ParameterTypes = [.. method.GetParameters().Select(static p => p.ParameterType)],
+            }, Slots(method, nullability));
+
+        private static Candidate Create(CallDescriptor descriptor, MethodInfo method, NullabilityInfoContext nullability)
+            => new(descriptor, Slots(method, nullability));
+
+        private static ParameterSlot[] Slots(MethodInfo method, NullabilityInfoContext nullability)
         {
-            var rawParameters = descriptor.Method.GetParameters();
+            var rawParameters = method.GetParameters();
             var slots = new List<ParameterSlot>(rawParameters.Length);
             foreach (var p in rawParameters)
             {
@@ -342,7 +400,7 @@ public sealed class NeuronBinder(int maximumArgumentBytes = NeuronBinder.Default
                 var isOptional = p.HasDefaultValue || nullable;
                 slots.Add(new ParameterSlot(p, name, NormalizeName(name), isOptional));
             }
-            return new Candidate(descriptor, [.. slots]);
+            return [.. slots];
         }
 
         public bool AcceptsPositionalCount(int count)
