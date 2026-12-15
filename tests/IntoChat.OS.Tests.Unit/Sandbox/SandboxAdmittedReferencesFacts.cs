@@ -24,12 +24,12 @@ public sealed class SandboxAdmittedReferencesFacts
     [InlineData("mscorlib", true)]
     [InlineData("IntoChat.OS.Kernel", false)]
     [InlineData("IntoChat.OS.Host", false)]
-    [InlineData("IntoChat.OS.Bootstrap", false)]
+    [InlineData("IntoChat.OS.Boot.Contracts", false)]
+    [InlineData("IntoChat.OS.Core", false)]
     [InlineData("IntoChat.OS.AppHost", false)]
     [InlineData("IntoChat.OS.Sandbox", false)]
     [InlineData("IntoChat.OS.Modules.AI", false)]
     [InlineData("IntoChat.OS.Modules.Workspace", false)]
-    [InlineData("IntoChat.OS.Modules.Identity", false)]
     [InlineData("IntoChat.OS.Modules.Identity.Contracts", false)]
     [InlineData("IntoChat.OS.Modules.Infrastructure", false)]
     [InlineData("IntoChat.OS.Modules.Infrastructure.Contracts.Extra", false)]
@@ -54,7 +54,7 @@ public sealed class SandboxAdmittedReferencesFacts
     {
         Assert.Contains("System.Diagnostics.Process", SandboxAdmittedReferences.ForbiddenPrefixes);
         Assert.Contains("System.Net.Http", SandboxAdmittedReferences.ForbiddenPrefixes);
-        Assert.Contains("IntoChat.OS.Modules.Identity", SandboxAdmittedReferences.ForbiddenPrefixes);
+        Assert.Contains("IntoChat.OS.Core", SandboxAdmittedReferences.ForbiddenPrefixes);
         Assert.Contains("IntoChat.OS.Host", SandboxAdmittedReferences.ForbiddenPrefixes);
         Assert.Contains("IntoChat.OS.Kernel", SandboxAdmittedReferences.ForbiddenPrefixes);
         Assert.All(SandboxAdmittedReferences.ForbiddenPrefixes, prefix => Assert.True(SandboxAdmittedReferences.IsForbidden(prefix)));

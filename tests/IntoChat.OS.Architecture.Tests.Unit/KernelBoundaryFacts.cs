@@ -56,18 +56,29 @@ public sealed class KernelBoundaryFacts
     // The call filter applies access policy to INeuron contracts, and PlainNeuronCallFilter to plain neuron contracts
     // ([DefaultNeuronType], 06-04), so an access attribute anywhere else is dead and reads as a guarantee it is not.
     // IMarketplace is a cluster-wide Orleans grain also hosted cross-brain in TestOS where AccessGate reads [Shareable, Public].
+    // T3: the kernel access oracle also reads the framework capability contracts (DigitalBrain.Capabilities/Confirmation)
+    // and the identity authority contracts, which carry [Internal]/[PerAccount]/[PersonOnly] for that oracle.
     [Fact]
     public void AccessAttributesAppearOnlyOnNeuronContracts()
     {
         var offenders = ProductionArchitecture.Types
             .Where(type => type.IsInterface
                 && !DigitalBrain.Contracts.PlainNeuronContracts.Is(type)
-                && type != typeof(IntoChat.OS.Modules.Apps.IMarketplace))
+                && type != typeof(IntoChat.OS.Modules.Apps.IMarketplace)
+                && !IsAuthorityOracleContract(type))
             .SelectMany(contract => contract.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Where(method => method.GetCustomAttributes<AccessAttribute>().Any())
                 .Select(method => contract.FullName + "." + method.Name)
                 .Concat(contract.GetCustomAttributes<AccessAttribute>().Any() ? [contract.FullName!] : []))
             .Order().ToArray();
         Assert.True(offenders.Length == 0, "Access attributes off neuron contracts:\n" + string.Join("\n", offenders));
+    }
+
+    private static bool IsAuthorityOracleContract(Type type)
+    {
+        var ns = type.Namespace ?? "";
+        return ns.StartsWith("DigitalBrain.Capabilities", StringComparison.Ordinal)
+            || ns.StartsWith("DigitalBrain.Confirmation", StringComparison.Ordinal)
+            || ns.StartsWith("IntoChat.OS.Modules.Identity.Contracts", StringComparison.Ordinal);
     }
 }

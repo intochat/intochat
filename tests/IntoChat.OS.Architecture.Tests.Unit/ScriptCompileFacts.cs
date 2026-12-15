@@ -52,7 +52,7 @@ public sealed class ScriptCompileFacts
         var scrum = ProjectDirectives(ScriptPath("scrum-master.cs"));
         Assert.Contains("../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj", scrum);
         Assert.Contains("../../src/Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj", scrum);
-        Assert.Contains("../../src/Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj", scrum);
+        Assert.Contains("../../src/Modules/Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj", scrum);
     }
 
     [Fact]

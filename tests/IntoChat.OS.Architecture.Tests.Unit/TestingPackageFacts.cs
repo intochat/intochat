@@ -33,7 +33,7 @@ public sealed class TestingPackageFacts
         var sandboxRefs = Repository.References(Repository.ProjectNamed("IntoChat.OS.Sandbox").Path).ToArray();
         Assert.Contains("DigitalBrain.Simulation", sandboxRefs);
 
-        var workspaceRefs = Repository.References(Repository.ProjectNamed("IntoChat.OS.Modules.Workspace").Path).ToArray();
+        var workspaceRefs = Repository.References(Repository.ProjectNamed("IntoChat.OS.Core").Path).ToArray();
         Assert.DoesNotContain("DigitalBrain.Simulation", workspaceRefs);
 
         var kernelRefs = Repository.References(Repository.ProjectNamed("IntoChat.OS.Kernel").Path).ToArray();

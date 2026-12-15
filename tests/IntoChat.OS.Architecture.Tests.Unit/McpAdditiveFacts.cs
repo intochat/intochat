@@ -12,7 +12,7 @@ public sealed class McpAdditiveFacts
 {
     private const string McpModuleId = "mcp";
 
-    private static readonly Assembly Plugins = Assembly.Load("IntoChat.OS.Modules.Plugins");
+    private static readonly Assembly Plugins = Assembly.Load("IntoChat.OS.Core");
 
     [Fact]
     public void TheMcpModuleIsComposedFromThePluginsModuleNotAContractProject()

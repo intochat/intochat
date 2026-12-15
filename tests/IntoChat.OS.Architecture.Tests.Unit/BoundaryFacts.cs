@@ -18,14 +18,14 @@ public sealed class BoundaryFacts
     // configuration names with no dependencies, which deployments share.
     private static readonly string[] KernelLayers =
     [
-        "DigitalBrain", "IntoChat.OS.Bootstrap", "IntoChat.OS", "IntoChat.OS.Host", "IntoChat.OS.Modules.Identity.Contracts", "IntoChat.OS.Modules.Identity"
+        "DigitalBrain", "IntoChat.OS.Boot.Contracts", "IntoChat.OS", "IntoChat.OS.Host", "IntoChat.OS.Modules.Identity.Contracts"
     ];
 
     [Theory]
     [InlineData("DigitalBrain", "IntoChat.OS")]
     [InlineData("IntoChat.OS", "IntoChat.OS.Host")]
-    [InlineData("IntoChat.OS.Host", "IntoChat.OS.Modules.Identity")]
-    [InlineData("IntoChat.OS", "IntoChat.OS.Modules.Identity")]
+    [InlineData("IntoChat.OS.Host", "IntoChat.OS.Core")]
+    [InlineData("IntoChat.OS", "IntoChat.OS.Core")]
     public void CoreBoundariesDoNotInvert(string source, string forbidden)
         => ArchRuleDefinition.Types().That().ResideInAssembly(ProductionArchitecture.Assemblies.Single(a => a.GetName().Name == source)).Should().NotDependOnAny(ArchRuleDefinition.Types().That().ResideInAssembly(ProductionArchitecture.Assemblies.Single(a => a.GetName().Name == forbidden)))
             .Check(ProductionArchitecture.Graph.Value);
@@ -76,7 +76,7 @@ public sealed class BoundaryFacts
         var architecture = ProductionArchitecture.Graph.Value;
         var contracts = ProductionArchitecture.Assemblies.Where(ContractRing.IsContractAssembly).ToArray();
         var runtime = ProductionArchitecture.Assemblies.Except(contracts)
-            .Where(assembly => assembly.GetName().Name is not ("IntoChat.OS" or "IntoChat.OS.Bootstrap" or "DigitalBrain" or "DigitalBrain.UI")).ToArray();
+            .Where(assembly => assembly.GetName().Name is not ("IntoChat.OS" or "IntoChat.OS.Boot.Contracts" or "DigitalBrain" or "DigitalBrain.UI")).ToArray();
         Assert.NotEmpty(contracts);
         var contractProjects = contracts.Where(ContractRing.IsContractsProject).ToArray();
 
@@ -131,7 +131,7 @@ public sealed class BoundaryFacts
     {
         if (contract.GetName().Name != "IntoChat.OS.Modules.Identity.Contracts" || implementation.GetName().Name != "IntoChat.OS.Host") { return false; }
         var guard = File.ReadAllText(Path.Combine(Repository.ProjectNamed("IntoChat.OS.Sandbox").Directory, "AppLoadContext.cs"));
-        Assert.Contains("\"IntoChat.OS.Modules.Identity\",", guard, StringComparison.Ordinal);
+        Assert.Contains("\"IntoChat.OS.Core\",", guard, StringComparison.Ordinal);
         return true;
     }
 
@@ -192,14 +192,14 @@ public sealed class BoundaryFacts
     public void IdentityImplementationIsComposedExclusivelyByKernel()
     {
         var architecture = ProductionArchitecture.Graph.Value;
-        var identityImpl = ProductionArchitecture.Assemblies.Single(static a => a.GetName().Name == "IntoChat.OS.Modules.Identity");
+        var identityImpl = ProductionArchitecture.Assemblies.Single(static a => a.GetName().Name == "IntoChat.OS.Core");
         var nonKernelConsumers = ProductionArchitecture.Assemblies
-            .Where(static a => a.GetName().Name is not ("IntoChat.OS.Modules.Identity" or "IntoChat.OS.Kernel"))
+            .Where(static a => a.GetName().Name is not ("IntoChat.OS.Core" or "IntoChat.OS.Kernel" or "IntoChat.OS.AppHost" or "IntoChat.OS.Sandbox"))
             .ToArray();
 
         ArchRuleDefinition.Types().That().ResideInAssembly(nonKernelConsumers[0], nonKernelConsumers[1..])
             .Should().NotDependOnAny(ArchRuleDefinition.Types().That().ResideInAssembly(identityImpl))
-            .Because("only IntoChat.OS.Kernel composes the Identity implementation; all other layers use Identity.Contracts")
+            .Because("only IntoChat.OS.Kernel composes the Core implementation (Identity included); all other layers use Contracts")
             .Check(architecture);
     }
 

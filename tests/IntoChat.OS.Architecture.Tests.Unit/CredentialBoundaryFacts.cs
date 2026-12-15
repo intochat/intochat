@@ -83,25 +83,25 @@ public sealed class CredentialBoundaryFacts
     public void OnlyTheAiModuleAndTheIdentityModuleTouchBrainProviderKeys()
     {
         var keys = typeof(IBrainProviderKeys);
-        HashSet<string> allowed = new(StringComparer.Ordinal)
+        // With T5 all module implementations live in IntoChat.OS.Core, so the allowed owners are judged by their
+        // bounded-context namespace: AI (the consumer), Identity (the implementation), and Web (a graph-key consumer).
+        static bool Allowed(Type t)
         {
-            "IntoChat.OS.Modules.Identity",
-            "IntoChat.OS.Modules.Identity.Contracts",
-            "IntoChat.OS.Modules.AI",
-        };
+            if (t.Assembly.GetName().Name == "IntoChat.OS.Modules.Identity.Contracts") { return true; }
+            if (t.Assembly.GetName().Name != "IntoChat.OS.Core") { return false; }
+            var ns = t.Namespace ?? "";
+            return ns.StartsWith("IntoChat.OS.Modules.AI", StringComparison.Ordinal)
+                || ns.StartsWith("IntoChat.OS.Modules.Identity", StringComparison.Ordinal)
+                || ns.StartsWith("IntoChat.OS.Modules.Web", StringComparison.Ordinal)
+                || ns.StartsWith("IntoChat.OS.Modules.Microsoft.Web", StringComparison.Ordinal);
+        }
         var offenders = new HashSet<string>(StringComparer.Ordinal);
         foreach (var assembly in ProductionArchitecture.Assemblies)
         {
-            var assemblyName = assembly.GetName().Name!;
-            if (allowed.Contains(assemblyName)) { continue; }
             foreach (var t in assembly.GetTypes())
             {
                 if (t.Namespace?.StartsWith("OrleansCodeGen", StringComparison.Ordinal) == true) { continue; }
-                if (assemblyName == "IntoChat.OS.Modules.Plugins"
-                    && (t.Namespace == "IntoChat.OS.Modules.Web" || t.Namespace?.StartsWith("IntoChat.OS.Modules.Web.", StringComparison.Ordinal) == true))
-                {
-                    continue;
-                }
+                if (Allowed(t)) { continue; }
                 var typeHasKeyField = t.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
                     .Any(f => f.FieldType == keys);
                 foreach (var m in t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)

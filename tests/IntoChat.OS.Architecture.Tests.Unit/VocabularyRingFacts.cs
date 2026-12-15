@@ -54,6 +54,7 @@ public sealed class VocabularyRingFacts
         [typeof(IntoChat.OS.Host.Primitives.UnitAlias)] = "Canonical unit alias primitive moved from IntoChat.OS.Host into IntoChat.OS.",
         [typeof(IntoChat.OS.Host.Visuals.VisualCatalog)] = "Shared visual catalog helper moved from IntoChat.OS.Host into IntoChat.OS.",
         [typeof(IntoChat.OS.Host.Visuals.VisualDescriptor)] = "Shared visual descriptor primitive moved from IntoChat.OS.Host into IntoChat.OS.",
+        [typeof(IntoChat.Sdk.FolderAccess)] = "The folder slot permission enum carried by AppPackage, which T7 left only on the Orleans Marketplace listing and the Workspace sandbox script record, neither a plain neuron contract; it stays vocabulary.",
     };
 
     // IntoChat.OS.Runtime is the runtime SPI (clean-core 2.3): what a runtime implements and a neuron is handed.

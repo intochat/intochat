@@ -43,7 +43,7 @@ There are **zero Azure Container Apps Session Pools (`Microsoft.App/sessionPools
 
 ### Credential vaults
 
-A brain keeps its own sealed vault; an operator may add a self-hosted external vault, which the kernel binds from configuration (`src/Modules/Infrastructure/Secrets/Contracts/SecretsBackendHosting.cs`):
+A brain keeps its own sealed vault; an operator may add a self-hosted external vault, which the kernel binds from configuration (`src/IntoChat.OS.Core/Contexts/Infrastructure/Secrets/Contracts/SecretsBackendHosting.cs`):
 
 | Provider | Kernel keys | Reference scheme |
 |---|---|---|

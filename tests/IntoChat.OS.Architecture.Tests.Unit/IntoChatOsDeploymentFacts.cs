@@ -22,7 +22,7 @@ public sealed class IntoChatOsDeploymentFacts
         var kernelInstallDir = Path.Combine(Repository.ProjectNamed("IntoChat.OS.Kernel").Directory, "Install");
         Assert.False(Directory.Exists(kernelInstallDir), "Legacy IntoChat.OS.Kernel Install directory must remain deleted.");
 
-        var infraDir = Repository.ProjectNamed("IntoChat.OS.Modules.Infrastructure").Directory;
+        var infraDir = Path.Combine(Repository.ProjectNamed("IntoChat.OS.Core").Directory, "Contexts", "Infrastructure");
         Assert.False(File.Exists(Path.Combine(infraDir, "Azure", "PulumiNeuron.cs")), "PulumiNeuron.cs must remain deleted.");
         Assert.False(File.Exists(Path.Combine(infraDir, "Azure", "Contracts", "IPulumi.cs")), "IPulumi.cs must remain deleted.");
     }

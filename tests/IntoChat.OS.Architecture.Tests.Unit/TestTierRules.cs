@@ -64,8 +64,7 @@ public sealed partial class TestTierRules
     {
         string[] owners =
         [
-            "IntoChat.OS.Modules.Plugins",
-            "IntoChat.OS.Modules.AI",
+            "IntoChat.OS.Core",
         ];
         var found = new List<string>();
         foreach (var project in Repository.Projects.Values)

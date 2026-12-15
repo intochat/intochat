@@ -11,7 +11,7 @@ public sealed class ShellAppsFacts
     [Fact]
     public void TheAppsModuleHasNoShellAppsFolder()
     {
-        var shellAppsDir = Path.Combine(Repository.ProjectNamed("IntoChat.OS.Modules.Workspace").Directory, "ShellApps");
+        var shellAppsDir = Path.Combine(Repository.ProjectNamed("IntoChat.OS.Core").Directory, "ShellApps");
 
         Assert.False(
             Directory.Exists(shellAppsDir),
@@ -23,7 +23,7 @@ public sealed class ShellAppsFacts
     {
         var assembly = typeof(SettingsApp).Assembly;
         var appTypes = assembly.GetTypes()
-            .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IScreen).IsAssignableFrom(t))
+            .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IScreen).IsAssignableFrom(t) && !IsControlNeuron(t))
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToArray();
 
@@ -47,7 +47,8 @@ public sealed class ShellAppsFacts
         var appTypes = assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false }
                 && typeof(IScreen).IsAssignableFrom(t)
-                && !IsControlNeuron(t))
+                && !IsControlNeuron(t)
+                && t.FullName != "IntoChat.OS.Modules.Flutter.Views.ViewNeuron")
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToArray();
 

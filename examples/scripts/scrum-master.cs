@@ -1,6 +1,6 @@
 #:project ../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj
 #:project ../../src/Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj
-#:project ../../src/Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj
+#:project ../../src/Modules/Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj
 #:property PublishAot=false
 using System.Text;
 using IntoChat.OS.Client;

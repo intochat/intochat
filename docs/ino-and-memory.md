@@ -1,6 +1,6 @@
 # Ino and memory
 
-Ino is the agent that does work for you. It is the headless Chat workspace, `ChatWorkspaceNeuron` (`chat.workspace/default`) in `src/Modules/Workspace/Chat`. The agent itself, its contexts and its memory come from the AI module in `src/Modules/AI`.
+Ino is the agent that does work for you. It is the headless Chat workspace, `ChatWorkspaceNeuron` (`chat.workspace/default`) in `src/IntoChat.OS.Core/Contexts/Workspace/Chat`. The agent itself, its contexts and its memory come from the AI module in `src/Modules/AI`.
 
 ## The app and the conversation
 

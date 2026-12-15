@@ -17,7 +17,7 @@ public sealed partial class SandboxGuardFacts
         var names = Quoted().Matches(list.Groups["body"].Value).Select(match => match.Groups["name"].Value)
             .Where(name => name.StartsWith("IntoChat.", StringComparison.Ordinal)).ToArray();
 
-        Assert.Contains("IntoChat.OS.Modules.Identity", names);
+        Assert.Contains("IntoChat.OS.Core", names);
         Assert.All(names, name => Assert.True(Repository.Projects.ContainsKey(name), $"'{name}' is refused by the sandbox but no project builds it."));
     }
 

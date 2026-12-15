@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
+using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Release;
 using IntoChat.OS.Release.Distribution;
 using Microsoft.Extensions.Configuration;
@@ -22,6 +23,7 @@ namespace IntoChat.OS.Aspire.Hosting;
 public static class CandidateVerificationExtensions
 {
     public const string VerifyCandidateStepName = "verify-candidate";
+    public const string CandidateEgressClient = "candidate-verification";
     public const string CandidateProjectRelativePath = "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj";
 
     public static IDistributedApplicationBuilder AddCandidateVerificationPipeline(this IDistributedApplicationBuilder builder)
@@ -38,7 +40,7 @@ public static class CandidateVerificationExtensions
             try
             {
                 var verifier = context.Services.GetService<CandidateVerifier>()
-                    ?? new CandidateVerifier(builder.Configuration, context.Services.GetService<ISovereignRelease>(), context.Logger);
+                    ?? new CandidateVerifier(builder.Configuration, context.Services.GetService<ISovereignRelease>(), context.Services.GetService<IEgress>(), context.Logger);
                 report = await verifier.VerifyAsync(RepoRoot(builder), context.CancellationToken).ConfigureAwait(false);
             }
             catch (Exception error) when (error is not OperationCanceledException)
@@ -74,7 +76,7 @@ public static class CandidateVerificationExtensions
             async context =>
             {
                 var verifier = context.Services.GetService<CandidateVerifier>()
-                    ?? new CandidateVerifier(new ConfigurationBuilder().Build(), context.Services.GetService<ISovereignRelease>(), context.Logger);
+                    ?? new CandidateVerifier(new ConfigurationBuilder().Build(), context.Services.GetService<ISovereignRelease>(), context.Services.GetService<IEgress>(), context.Logger);
                 var report = await verifier.VerifyAsync(RepoRootFromOutput(), context.CancellationToken).ConfigureAwait(false);
                 return report.Passed
                     ? CommandResults.Success(report.Summary)
@@ -141,7 +143,7 @@ public static class CandidateReport
 /// Runs the isolated candidate verification: builds the candidate kernel from the current worktree, runs the candidate resource
 /// if it is up, exercises the deterministic MCP/GI simulation against it, and compares the scorecard/knots with the stable baseline.
 /// </summary>
-public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRelease? release, ILogger? logger = null)
+public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRelease? release, IEgress? egress = null, ILogger? logger = null)
 {
     private readonly ILogger _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
@@ -164,7 +166,9 @@ public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRe
         if (buildExit != 0) { passed = false; }
 
         // 2. Exercise the deterministic MCP/GI simulation against the candidate (and the stable baseline for comparison).
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        var egressClient = egress ?? throw new InvalidOperationException("Candidate verification needs the declared candidate-verification egress client.");
+        using var http = egressClient.Client(CandidateVerificationExtensions.CandidateEgressClient);
+        http.Timeout = TimeSpan.FromSeconds(20);
         var candidateHealth = await ProbeAsync(http, candidateUrl, cancellationToken).ConfigureAwait(false);
         var baselineHealth = await ProbeAsync(http, baselineUrl, cancellationToken).ConfigureAwait(false);
         steps.Add($"candidate-health:{(candidateHealth ? "up" : "down")}");

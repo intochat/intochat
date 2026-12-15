@@ -93,10 +93,10 @@ public sealed class ContractAbiFingerprintFacts
 
     private static string ContractAssembly(string source)
     {
-        var path = Path.Combine(Path.GetTempPath(), $"IntoChat.Test.Contracts.{Guid.NewGuid():N}.dll");
+        var path = Path.Combine(Path.GetTempPath(), $"Contoso.Test.Contracts.{Guid.NewGuid():N}.dll");
         var compilation = CSharpCompilation.Create(
-            "IntoChat.Test.Contracts",
-            [CSharpSyntaxTree.ParseText("namespace IntoChat.Test.Contracts;\n\n" + source)],
+            "Contoso.Test.Contracts",
+            [CSharpSyntaxTree.ParseText("namespace Contoso.Test.Contracts;\n\n" + source)],
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, deterministic: true));
         var emitted = compilation.Emit(path);

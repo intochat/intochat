@@ -105,6 +105,12 @@ internal static class OrleansAotResponses
         AddNullableValue<IntoChat.OS.Modules.Flutter.Conversations.EntryId>(services);
         AddValue<IntoChat.OS.Host.Primitives.SafeRelativePath>(services);
         AddNullableValue<IntoChat.OS.Host.Primitives.SafeRelativePath>(services);
+        AddEnum<IntoChat.OS.Modules.Apps.Installations.CapabilityKind>(services);
+        AddValue<IntoChat.OS.Modules.Apps.Installations.CapabilityRef>(services);
+        AddEnum<IntoChat.OS.Modules.Apps.Session.CodebaseSelectionKind>(services);
+        AddNullableValue<IntoChat.OS.Modules.Apps.Installations.CapabilityKind>(services);
+        AddNullableValue<IntoChat.OS.Modules.Apps.Installations.CapabilityRef>(services);
+        AddNullableValue<IntoChat.OS.Modules.Apps.Session.CodebaseSelectionKind>(services);
 
         Add<NeuronInstance[]>(services);
         Add<NeuronTypeHit[]>(services);

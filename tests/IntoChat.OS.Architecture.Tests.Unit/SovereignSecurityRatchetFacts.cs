@@ -32,17 +32,22 @@ public sealed class SovereignSecurityRatchetFacts
     [Fact]
     public void MeshRuntimeAssemblyNeverReferencesAspireHostingOrContainerSidecars()
     {
-        var mesh = ProductionArchitecture.Assemblies.Single(static a => a.GetName().Name == "IntoChat.Mesh");
+        // The Mesh implementation is compiled into IntoChat.OS.Core; its runtime assembly (and the Core assembly that
+        // carries it) must not reference Aspire hosting or the AppHost.
+        var mesh = ProductionArchitecture.Assemblies.Single(static a => a.GetName().Name == "IntoChat.OS.Core");
         var referenced = mesh.GetReferencedAssemblies().Select(static r => r.Name!).ToArray();
 
         Assert.DoesNotContain(referenced, static r => r.StartsWith("Aspire.Hosting", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(referenced, static r => r.Equals("IntoChat.OS.AppHost", StringComparison.OrdinalIgnoreCase));
 
-        // Verify Hosting/ stays excluded from IntoChat.Mesh runtime assembly and zero third-party SaaS coordinator URLs exist in production source.
+        // Verify Hosting/ stays excluded from the mesh runtime types and zero third-party SaaS coordinator URLs exist in production source.
         var bannedA = "Head" + "scale";
         var bannedB = "Tail" + "scale";
         var bannedUrl = "controlplane." + "tail" + "scale.com";
-        var meshTypes = mesh.GetTypes().Select(static t => t.FullName ?? t.Name).ToArray();
+        var meshTypes = mesh.GetTypes()
+            .Where(static t => t.Namespace?.StartsWith("IntoChat.Mesh", StringComparison.Ordinal) == true
+                || t.Namespace?.StartsWith("IntoChat.OS.Modules.Mesh", StringComparison.Ordinal) == true)
+            .Select(static t => t.FullName ?? t.Name).ToArray();
         Assert.DoesNotContain(meshTypes, name => name.Contains(bannedA, StringComparison.OrdinalIgnoreCase)
             || name.Contains(bannedB, StringComparison.OrdinalIgnoreCase));
 

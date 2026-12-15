@@ -226,7 +226,8 @@ public sealed partial class FrameworkBoundaryFacts
     public void ConsumersReferenceFrameworkByProject()
     {
         var files = FilesUnder(Repository.Root, IsBuildFile).Where(file => !InFramework(file)).ToArray();
-        Assert.True(files.Length >= 35, "the scan found " + files.Length + " build files");
+        // The module projects consolidated into IntoChat.OS.Core, so the build-file count dropped from the old 35 floor.
+        Assert.True(files.Length >= 30, "the scan found " + files.Length + " build files");
 
         static bool IsDigitalBrainId(string? id)
             => id is not null && (id == "DigitalBrain" || id.StartsWith("DigitalBrain.", StringComparison.Ordinal));

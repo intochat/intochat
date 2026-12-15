@@ -14,7 +14,6 @@ namespace DigitalBrain.Runtime.Synapses;
 /// </summary>
 internal static class ContractAbi
 {
-    private const string ContractPrefix = "IntoChat.";
     private const string ContractsSuffix = ".Contracts";
 
     /// <summary>The SHA-256 hex fingerprint of the contract assemblies among <paramref name="paths"/>, or an empty hash when there are none.</summary>
@@ -43,11 +42,10 @@ internal static class ContractAbi
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines))));
     }
 
-    // An assembly compiled against by synapses that keeps a frozen public ABI: an OS contract assembly.
+    // An assembly compiled against by synapses that keeps a frozen public ABI: an OS contract assembly, named by the
+    // shared "*.<Contracts>" SDK-suffix convention (module contracts, component contracts and the OS contracts facade alike).
     private static bool IsContractAssembly(string assemblyName) =>
-        assemblyName.StartsWith(ContractPrefix, StringComparison.Ordinal)
-        && (assemblyName.EndsWith(ContractsSuffix, StringComparison.Ordinal)
-            || string.Equals(assemblyName, "IntoChat.OS.Contracts", StringComparison.Ordinal));
+        assemblyName.EndsWith(ContractsSuffix, StringComparison.Ordinal);
 
     private static void AppendSurface(MetadataReader metadata, List<string> lines)
     {
