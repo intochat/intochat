@@ -63,33 +63,14 @@ public sealed class ScriptCompileFacts
         foreach (var script in Scripts)
         {
             var errors = Compile(script, references);
-            if (errors.Length == 0)
+            if (errors.Length != 0)
             {
-                continue;
+                failures.Add($"examples/scripts/{script} does not compile:\n" + string.Join('\n', errors));
             }
-
-            if (KnownBroken.TryGetValue(script, out var known))
-            {
-                // A known drift is pinned by name: the script compiles again only after this entry is removed, and
-                // any new error still fails because the set must match exactly.
-                var actual = errors.Select(static error => error.Split("): error ", StringSplitOptions.None)[^1].Split(':', 2)[0]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-                Assert.Equal(known, actual);
-                continue;
-            }
-
-            failures.Add($"examples/scripts/{script} does not compile:\n" + string.Join('\n', errors));
         }
 
         Assert.True(failures.Count == 0, string.Join("\n\n", failures));
     }
-
-    // The baseline commit (45852990c) deleted LinearIssueChanged from LinearSignals and replaced IRelateGraph.QueryAsync
-    // with QueryRead/Mutate without updating scrum-master.cs. The drift is pinned so it is fixed explicitly; new scripts
-    // and new scripts must compile clean.
-    private static readonly Dictionary<string, string[]> KnownBroken = new(StringComparer.Ordinal)
-    {
-        ["scrum-master.cs"] = ["CS0246", "CS1061"],
-    };
 
     private static string[] Compile(string script, MetadataReference[] references)
     {
