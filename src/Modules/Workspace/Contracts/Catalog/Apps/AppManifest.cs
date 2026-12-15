@@ -247,7 +247,7 @@ public sealed record AppManifest(
         var mergedRequires = MergeSlotRequirements(Requires, requiredCapabilities, requiredConnectors);
         mergedRequires?.Validated();
 
-        var agent = ValidateAgent(Agent, operations, slotNames);
+        var agent = ValidateAgent(Agent, operations);
 
         return ReferenceEquals(title, Title)
             && ReferenceEquals(description, Description)
@@ -300,7 +300,7 @@ public sealed record AppManifest(
             : existing with { Connectors = mergedConnectors, Capabilities = mergedCapabilities };
     }
 
-    private static AppAgent? ValidateAgent(AppAgent? agent, AppOperation[] operations, HashSet<string> slotNames)
+    private static AppAgent? ValidateAgent(AppAgent? agent, AppOperation[] operations)
     {
         if (agent is null)
         {
@@ -317,35 +317,6 @@ public sealed record AppManifest(
             throw new InvalidDataException("Agent apps cannot declare operations in this version.");
         }
 
-        var starters = agent.Starters ?? [];
-        foreach (var starter in starters)
-        {
-            if (string.IsNullOrWhiteSpace(starter))
-            {
-                throw new InvalidDataException("Every agent starter must be non-empty.");
-            }
-        }
-
-        var tools = agent.Tools ?? [];
-        var seenTools = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var toolSlot in tools)
-        {
-            if (string.IsNullOrWhiteSpace(toolSlot))
-            {
-                throw new InvalidDataException("Every agent tool entry must name a declared slot.");
-            }
-
-            if (!seenTools.Add(toolSlot))
-            {
-                throw new InvalidDataException($"Agent tool slot '{toolSlot}' is listed more than once.");
-            }
-
-            if (!slotNames.Contains(toolSlot))
-            {
-                throw new InvalidDataException($"Agent tool '{toolSlot}' does not match any declared slot on this app.");
-            }
-        }
-
         if (!Enum.IsDefined(agent.MemoryScope))
         {
             throw new InvalidDataException($"Agent memory scope '{agent.MemoryScope}' is not supported.");
@@ -356,10 +327,6 @@ public sealed record AppManifest(
         {
             normalizedHandle = AppAgentHandle.Normalize(agent.Handle);
         }
-
-        var validatedContracts = agent.AllowedContracts is null
-            ? null
-            : AppAgentContractPolicy.ValidateForManifest(agent.AllowedContracts);
 
         string[]? validatedToolSources = null;
         if (agent.ToolSources is { } rawSources)
@@ -385,18 +352,12 @@ public sealed record AppManifest(
             validatedToolSources = cleanSources;
         }
 
-        return ReferenceEquals(starters, agent.Starters)
-            && ReferenceEquals(tools, agent.Tools)
-            && string.Equals(normalizedHandle, agent.Handle, StringComparison.Ordinal)
-            && ReferenceEquals(validatedContracts, agent.AllowedContracts)
+        return string.Equals(normalizedHandle, agent.Handle, StringComparison.Ordinal)
             && ReferenceEquals(validatedToolSources, agent.ToolSources)
             ? agent
             : agent with
             {
-                Starters = starters,
-                Tools = tools,
                 Handle = normalizedHandle,
-                AllowedContracts = validatedContracts,
                 ToolSources = validatedToolSources,
             };
     }

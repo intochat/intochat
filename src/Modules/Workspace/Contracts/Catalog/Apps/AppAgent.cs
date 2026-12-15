@@ -19,16 +19,14 @@ public enum MemoryScope
 
 /// <summary>
 /// Pure-data agent declaration on an <see cref="AppManifest"/> (Rung 1 agent app / custom specialist bot).
+/// Tool sources come from the app's bound slots and the explicit <see cref="ToolSources"/> keys; the
+/// contract baseline is the runtime's universal baseline, not a manifest preference.
 /// </summary>
 public sealed record AppAgent(
     string Instructions,
     ModelSelection? Model = null,
-    string[]? Starters = null,
-    string[]? Tools = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     string? Handle = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    string[]? AllowedContracts = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     string[]? ToolSources = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -37,10 +35,7 @@ public sealed record AppAgent(
     public bool Equals(AppAgent? other) => other is not null
         && string.Equals(Instructions, other.Instructions, StringComparison.Ordinal)
         && EqualityComparer<ModelSelection?>.Default.Equals(Model, other.Model)
-        && SequenceEqual(Starters, other.Starters)
-        && SequenceEqual(Tools, other.Tools)
         && string.Equals(Handle, other.Handle, StringComparison.Ordinal)
-        && SequenceEqual(AllowedContracts, other.AllowedContracts)
         && SequenceEqual(ToolSources, other.ToolSources)
         && MemoryScope == other.MemoryScope;
 
@@ -49,10 +44,7 @@ public sealed record AppAgent(
         var hash = new HashCode();
         hash.Add(Instructions, StringComparer.Ordinal);
         hash.Add(Model);
-        AddSequence(ref hash, Starters);
-        AddSequence(ref hash, Tools);
         hash.Add(Handle, StringComparer.Ordinal);
-        AddSequence(ref hash, AllowedContracts);
         AddSequence(ref hash, ToolSources);
         hash.Add(MemoryScope);
         return hash.ToHashCode();

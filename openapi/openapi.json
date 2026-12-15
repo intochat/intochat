@@ -3494,38 +3494,11 @@
               }
             ]
           },
-          "starters": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "tools": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
           "handle": {
             "type": [
               "null",
               "string"
             ]
-          },
-          "allowedContracts": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
           },
           "toolSources": {
             "type": [

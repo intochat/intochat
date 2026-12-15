@@ -9,10 +9,8 @@ public sealed record SpecialistDraft(
     string? Handle,
     string? Instructions,
     string? Description = null,
-    string[]? AllowedContracts = null,
     string[]? ToolSources = null,
     string? MemoryScope = null,
-    string[]? Starters = null,
     Dictionary<string, string>? Settings = null,
     Dictionary<string, string>? Connections = null);
 
@@ -62,12 +60,6 @@ public static class SpecialistAuthoring
 
         try
         {
-            var allowedContracts = AgentAppPolicy.ValidateAllowedContracts(draft.AllowedContracts);
-            var cleanStarters = (draft.Starters ?? [])
-                .Where(static s => !string.IsNullOrWhiteSpace(s))
-                .Select(static s => s.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
             var cleanToolSources = (draft.ToolSources ?? [])
                 .Where(static s => !string.IsNullOrWhiteSpace(s))
                 .Select(static s => s.Trim())
@@ -79,10 +71,7 @@ public static class SpecialistAuthoring
                 description: description,
                 agent: new AppAgent(
                     Instructions: draft.Instructions.Trim(),
-                    Starters: cleanStarters.Length > 0 ? cleanStarters : null,
-                    Tools: null,
                     Handle: normalizedHandle,
-                    AllowedContracts: allowedContracts.Length > 0 ? allowedContracts : null,
                     ToolSources: cleanToolSources.Length > 0 ? cleanToolSources : null,
                     MemoryScope: memoryScope));
 
@@ -105,7 +94,6 @@ public static class SpecialistAuthoring
         string? fileName,
         string? markdown,
         string? handleOverride = null,
-        string[]? allowedContractsOverride = null,
         string[]? toolSourcesOverride = null,
         string? memoryScopeOverride = null,
         bool includeTregSlot = false,
@@ -134,7 +122,6 @@ public static class SpecialistAuthoring
             var manifest = SkillImport.ToApp(
                 file,
                 handle: handleOverride,
-                allowedContracts: allowedContractsOverride,
                 toolSources: toolSourcesOverride,
                 memoryScope: parsedScope,
                 includeTregSlot: includeTregSlot);
@@ -146,8 +133,6 @@ public static class SpecialistAuthoring
             var resolvedHandle = !string.IsNullOrWhiteSpace(manifest.Agent?.Handle)
                 ? manifest.Agent.Handle
                 : AgentAppPolicy.NormalizeHandle(appId);
-
-            _ = AgentAppPolicy.ValidateAllowedContracts(manifest.Agent?.AllowedContracts);
 
             var finalManifest = string.Equals(manifest.Agent?.Handle, resolvedHandle, StringComparison.Ordinal)
                 ? manifest

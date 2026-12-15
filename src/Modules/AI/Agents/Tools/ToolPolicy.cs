@@ -10,36 +10,50 @@ namespace IntoChat.OS.Modules.AI.Agents.Tools;
 internal static class ToolPolicy
 {
     /// <summary>
-    /// Returns the ordered, distinct canonical connection keys bound to slots declared in <see cref="AppAgent.Tools"/>.
-    /// Returns an empty array when the app is not an agent app or has no bound tool slots.
+    /// Returns the ordered, distinct canonical connection keys bound to slots the agent app declares, plus its explicit
+    /// <see cref="AppAgent.ToolSources"/> keys. Returns an empty array when the app is not an agent app or has no bound slots.
     /// </summary>
     public static string[] SourcesFor(AppManifest app, IReadOnlyDictionary<string, string>? boundSlots)
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        if (app.Agent?.Tools is not { Length: > 0 } declaredTools || boundSlots is null || boundSlots.Count == 0)
+        if (app.Agent is null)
         {
             return [];
         }
 
-        var declaredSlots = new HashSet<string>(
-            (app.Slots ?? []).Where(static s => s is not null && !string.IsNullOrWhiteSpace(s.Name)).Select(static s => s.Name),
-            StringComparer.Ordinal);
-
-        var sources = new List<string>(declaredTools.Length);
+        var sources = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var slotName in declaredTools)
+        if (boundSlots is { Count: > 0 })
         {
-            if (string.IsNullOrWhiteSpace(slotName) || !declaredSlots.Contains(slotName))
+            foreach (var slot in app.Slots ?? [])
+            {
+                if (slot is null || string.IsNullOrWhiteSpace(slot.Name)
+                    || !boundSlots.TryGetValue(slot.Name, out var canonicalKey)
+                    || string.IsNullOrWhiteSpace(canonicalKey))
+                {
+                    continue;
+                }
+
+                var key = AppAgentToolSourcePolicy.ValidateKeyFormat(canonicalKey).Key;
+                if (seen.Add(key))
+                {
+                    sources.Add(key);
+                }
+            }
+        }
+
+        foreach (var source in app.Agent.ToolSources ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(source))
             {
                 continue;
             }
 
-            if (boundSlots.TryGetValue(slotName, out var canonicalKey)
-                && !string.IsNullOrWhiteSpace(canonicalKey)
-                && seen.Add(canonicalKey.Trim()))
+            var key = AppAgentToolSourcePolicy.ValidateKeyFormat(source).Key;
+            if (seen.Add(key))
             {
-                sources.Add(canonicalKey.Trim());
+                sources.Add(key);
             }
         }
 

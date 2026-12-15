@@ -6,7 +6,7 @@ namespace IntoChat.OS.Tests.Unit.Modules.AI;
 public sealed class ToolPolicyFacts
 {
     [Fact]
-    public void SourcesForReturnsOrderedDistinctBoundKeysForDeclaredAgentToolSlotsOnly()
+    public void SourcesForReturnsOrderedDistinctBoundKeysForEveryDeclaredSlotAndExplicitToolSources()
     {
         var manifest = new AppManifest(
             Title: "Treg",
@@ -21,19 +21,24 @@ public sealed class ToolPolicyFacts
             ],
             Agent: new AppAgent(
                 Instructions: "Use treg and docs.",
-                Tools: ["treg", "docs"]));
+                ToolSources: ["brain/connection/mcp/direct"]));
 
         var bound = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["treg"] = "brain/connection/mcp/treg-1",
             ["docs"] = "brain/connection/mcp/docs-1",
-            ["unused"] = "brain/connection/mcp/secret-other",
             ["undeclared"] = "brain/connection/mcp/rogue",
         };
 
         var sources = ToolPolicy.SourcesFor(manifest, bound);
 
-        Assert.Equal(["brain/connection/mcp/treg-1", "brain/connection/mcp/docs-1"], sources);
+        Assert.Equal(
+            [
+                "brain/connection/mcp/treg-1",
+                "brain/connection/mcp/docs-1",
+                "brain/connection/mcp/direct",
+            ],
+            sources);
     }
 
     [Fact]
@@ -48,9 +53,25 @@ public sealed class ToolPolicyFacts
             [],
             [],
             [new AppSlot("treg", Connector: "mcp", Required: true)],
-            Agent: new AppAgent("Help", Tools: ["treg"]));
+            Agent: new AppAgent("Help"));
         Assert.Empty(ToolPolicy.SourcesFor(agent, null));
         Assert.Empty(ToolPolicy.SourcesFor(agent, new Dictionary<string, string>()));
+    }
+
+    [Fact]
+    public void SourcesForRejectsMalformedBoundKeysFailClosed()
+    {
+        var manifest = new AppManifest(
+            "Treg",
+            "Treg",
+            [],
+            [],
+            [new AppSlot("treg", Connector: "mcp", Required: true)],
+            Agent: new AppAgent("Help"));
+
+        Assert.Throws<InvalidDataException>(() => ToolPolicy.SourcesFor(
+            manifest,
+            new Dictionary<string, string> { ["treg"] = "not-a-canonical-key" }));
     }
 
     [Fact]

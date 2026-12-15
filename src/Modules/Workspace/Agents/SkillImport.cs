@@ -17,16 +17,14 @@ public static class SkillImport
 
     /// <summary>
     /// Parses a <see cref="SkillFile"/> into a validated Rung 1 agent <see cref="AppManifest"/>.
-    /// Untrusted <c>SKILL.md</c> frontmatter never self-grants <see cref="AppAgent.AllowedContracts"/>
-    /// or <see cref="AppAgent.ToolSources"/>; those are only granted when explicitly supplied by the owner
-    /// via <paramref name="allowedContracts"/> or <paramref name="toolSources"/>.
+    /// Untrusted <c>SKILL.md</c> frontmatter never self-grants <see cref="AppAgent.ToolSources"/>; those are only granted
+    /// when explicitly supplied by the owner via <paramref name="toolSources"/>. The contract baseline is universal and not
+    /// manifest state.
     /// </summary>
     public static AppManifest ToApp(
         SkillFile file,
-        IReadOnlyList<string>? starters = null,
         ModelSelection? model = null,
         string? handle = null,
-        string[]? allowedContracts = null,
         string[]? toolSources = null,
         MemoryScope? memoryScope = null,
         bool includeTregSlot = true)
@@ -50,11 +48,9 @@ public static class SkillImport
         }
 
         var description = ResolveDescription(parsed, title);
-        var resolvedStarters = ResolveStarters(starters, parsed.FrontmatterStarters, parsed.BodyStarters);
         var resolvedHandle = !string.IsNullOrWhiteSpace(handle) ? handle : parsed.Handle;
-        // Security: untrusted SKILL.md frontmatter must NEVER auto-grant contracts or MCP tool sources.
+        // Security: untrusted SKILL.md frontmatter must NEVER auto-grant MCP tool sources.
         // Only explicit owner-supplied overrides are adopted (validated fail-closed by AppManifest.Validated).
-        var resolvedContracts = allowedContracts is { Length: > 0 } ? allowedContracts : null;
         var resolvedToolSources = toolSources is { Length: > 0 } ? toolSources : null;
         var resolvedMemoryScope = memoryScope ?? parsed.MemoryScope;
 
@@ -70,10 +66,7 @@ public static class SkillImport
             Agent: new AppAgent(
                 Instructions: parsed.Instructions,
                 Model: model,
-                Starters: resolvedStarters,
-                Tools: includeTregSlot ? [TregPreset.SlotName] : [],
                 Handle: resolvedHandle,
-                AllowedContracts: resolvedContracts,
                 ToolSources: resolvedToolSources,
                 MemoryScope: resolvedMemoryScope));
 
@@ -107,11 +100,7 @@ public static class SkillImport
         string? Category,
         AppLaunch Launch,
         string? Handle,
-        string[] AllowedContracts,
-        string[] ToolSources,
         MemoryScope MemoryScope,
-        string[] FrontmatterStarters,
-        string[] BodyStarters,
         string? FirstHeading,
         string? FirstParagraph,
         string Instructions);
@@ -127,9 +116,6 @@ public static class SkillImport
         string? handle = null;
         var launch = AppLaunch.Windowed;
         var memoryScope = MemoryScope.None;
-        var frontmatterStarters = new List<string>();
-        var allowedContracts = new List<string>();
-        var toolSources = new List<string>();
         var body = normalized;
 
         if (normalized.StartsWith("---\n", StringComparison.Ordinal))
@@ -149,14 +135,11 @@ public static class SkillImport
                 ref category,
                 ref launch,
                 ref handle,
-                ref memoryScope,
-                frontmatterStarters,
-                allowedContracts,
-                toolSources);
+                ref memoryScope);
         }
 
         var instructions = body.Trim();
-        var (firstHeading, firstParagraph, bodyStarters) = InspectBody(instructions);
+        var (firstHeading, firstParagraph) = InspectBody(instructions);
 
         return new ParsedSkill(
             Name: name,
@@ -166,11 +149,7 @@ public static class SkillImport
             Category: category,
             Launch: launch,
             Handle: handle,
-            AllowedContracts: [.. allowedContracts],
-            ToolSources: [.. toolSources],
             MemoryScope: memoryScope,
-            FrontmatterStarters: [.. frontmatterStarters],
-            BodyStarters: bodyStarters,
             FirstHeading: firstHeading,
             FirstParagraph: firstParagraph,
             Instructions: instructions);
@@ -229,10 +208,7 @@ public static class SkillImport
         ref string? category,
         ref AppLaunch launch,
         ref string? handle,
-        ref MemoryScope memoryScope,
-        List<string> starters,
-        List<string> allowedContracts,
-        List<string> toolSources)
+        ref MemoryScope memoryScope)
     {
         var lines = frontmatter.Split('\n');
         var i = 0;
@@ -256,14 +232,10 @@ public static class SkillImport
             var key = trimmed[..colon].Trim().ToLowerInvariant();
             var rawValue = trimmed[(colon + 1)..].Trim();
 
+            // Untrusted frontmatter never grants tool sources or starters; both are ignored here.
             if (key is "starters" or "allowed_contracts" or "allowedcontracts" or "contracts" or "tool_sources" or "toolsources")
             {
-                var target = key == "starters"
-                    ? starters
-                    : key is "tool_sources" or "toolsources"
-                        ? toolSources
-                        : allowedContracts;
-                ReadListValues(lines, ref i, rawValue, target);
+                ReadListValues(lines, ref i, rawValue, target: null);
                 continue;
             }
 
@@ -322,7 +294,7 @@ public static class SkillImport
         }
     }
 
-    private static void ReadListValues(string[] lines, ref int i, string rawValue, List<string> target)
+    private static void ReadListValues(string[] lines, ref int i, string rawValue, List<string>? target)
     {
         if (rawValue.Length == 0)
         {
@@ -343,7 +315,7 @@ public static class SkillImport
                 var item = Unquote(itemTrimmed[2..].Trim());
                 if (item.Length > 0)
                 {
-                    target.Add(item);
+                    target?.Add(item);
                 }
 
                 i++;
@@ -353,7 +325,7 @@ public static class SkillImport
         {
             foreach (var item in ParseInlineArray(rawValue[1..^1]))
             {
-                target.Add(item);
+                target?.Add(item);
             }
         }
         else
@@ -361,7 +333,7 @@ public static class SkillImport
             var single = Unquote(rawValue);
             if (single.Length > 0)
             {
-                target.Add(single);
+                target?.Add(single);
             }
         }
     }
@@ -512,13 +484,11 @@ public static class SkillImport
         return items;
     }
 
-    private static (string? FirstHeading, string? FirstParagraph, string[] BodyStarters) InspectBody(string instructions)
+    private static (string? FirstHeading, string? FirstParagraph) InspectBody(string instructions)
     {
         string? firstHeading = null;
         string? firstParagraph = null;
-        var bodyStarters = new List<string>();
         var inCodeFence = false;
-        var inStartersSection = false;
 
         foreach (var rawLine in instructions.Split('\n'))
         {
@@ -542,18 +512,7 @@ public static class SkillImport
                     firstHeading = headingText;
                 }
 
-                inStartersSection = IsStartersHeading(headingText);
                 continue;
-            }
-
-            if (inStartersSection)
-            {
-                var starter = TryExtractBulletText(trimmed);
-                if (starter is not null)
-                {
-                    bodyStarters.Add(starter);
-                    continue;
-                }
             }
 
             if (firstParagraph is null
@@ -568,43 +527,7 @@ public static class SkillImport
             }
         }
 
-        return (firstHeading, firstParagraph, [.. bodyStarters]);
-    }
-
-    private static bool IsStartersHeading(string heading)
-        => heading.Equals("Starters", StringComparison.OrdinalIgnoreCase)
-            || heading.Equals("Starter Prompts", StringComparison.OrdinalIgnoreCase)
-            || heading.Equals("Example Prompts", StringComparison.OrdinalIgnoreCase)
-            || heading.Equals("Prompts", StringComparison.OrdinalIgnoreCase);
-
-    private static string? TryExtractBulletText(string trimmedLine)
-    {
-        string? raw = null;
-        if (trimmedLine.StartsWith("- ", StringComparison.Ordinal) || trimmedLine.StartsWith("* ", StringComparison.Ordinal))
-        {
-            raw = trimmedLine[2..].Trim();
-        }
-        else
-        {
-            var dot = trimmedLine.IndexOf(". ", StringComparison.Ordinal);
-            if (dot > 0 && dot <= 3 && trimmedLine[..dot].All(char.IsAsciiDigit))
-            {
-                raw = trimmedLine[(dot + 2)..].Trim();
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return null;
-        }
-
-        var unquoted = Unquote(raw);
-        if (unquoted.Length >= 2 && unquoted[0] == '`' && unquoted[^1] == '`')
-        {
-            unquoted = unquoted[1..^1].Trim();
-        }
-
-        return unquoted.Length > 0 ? unquoted : null;
+        return (firstHeading, firstParagraph);
     }
 
     private static string ResolveTitle(ParsedSkill parsed, string fallbackFileName)
@@ -639,31 +562,6 @@ public static class SkillImport
         }
 
         return fallbackTitle;
-    }
-
-    private static string[] ResolveStarters(
-        IReadOnlyList<string>? explicitStarters,
-        string[] frontmatterStarters,
-        string[] bodyStarters)
-    {
-        IEnumerable<string> source = explicitStarters is not null
-            ? explicitStarters
-            : frontmatterStarters.Length > 0
-                ? frontmatterStarters
-                : bodyStarters;
-
-        var result = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var candidate in source)
-        {
-            var cleaned = candidate?.Trim() ?? string.Empty;
-            if (cleaned.Length > 0 && seen.Add(cleaned))
-            {
-                result.Add(cleaned);
-            }
-        }
-
-        return [.. result];
     }
 
     private static string StripSkillSuffix(string rawName)
