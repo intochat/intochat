@@ -302,6 +302,23 @@ public sealed class UnitDeployment(LiveBindings? live = null) : Neuron<Deploymen
     }
 
     /// <inheritdoc />
+    public async Task<string?> MarkStale(string currentContractAbiHash, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(currentContractAbiHash);
+        if (State.MarkStale(currentContractAbiHash) is not { } stale)
+        {
+            return null;
+        }
+
+        if (ReferenceEquals(stale.State, State) is false)
+        {
+            await Save(stale.State, [new BuildRefused(SourceKey, State.Live!.Ref.Hash, stale.Reason)]).ConfigureAwait(true);
+        }
+
+        return stale.Reason;
+    }
+
+    /// <inheritdoc />
     [ReadOnlyCall]
     public Task<UnitSourceView?> Source(CancellationToken ct = default)
     {

@@ -190,7 +190,7 @@ public static class UnitScenario
     private static Task<IReadOnlyList<string>> StateAliases(SynapseBuild build)
     {
         var loader = new UnitLoader();
-        var image = new BuildImage(new BuildRef("scenario", build.Hash), build.AssemblyName, build.Assembly, build.Symbols);
+        var image = new BuildImage(new BuildRef("scenario", build.Hash), build.AssemblyName, build.Assembly, build.Symbols, build.ContractAbiHash);
         using var handle = loader.Acquire(image);
         return Task.FromResult<IReadOnlyList<string>>(handle.Catalog.States.Keys.ToList());
     }

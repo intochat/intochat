@@ -11,7 +11,8 @@ public sealed class UnitDeployer(
     SynapseCompiler compiler,
     IUnitLoader loader,
     Func<NeuronId, ISources> sources,
-    Func<NeuronId, IUnitDeployment> deployments) : ISynapseHost
+    Func<NeuronId, IUnitDeployment> deployments,
+    Func<NeuronId, IInstalls>? installs = null) : ISynapseHost, IUnitSourceRebuilder
 {
     private int _compiles;
 
@@ -43,7 +44,7 @@ public sealed class UnitDeployer(
             return new DeployOutcome(DeployStatus.Refused, build.Hash, [.. build.Diagnostics, new SynapseDiagnostic(source.SourceKey, "DB0045", 0, reason)], new Dictionary<string, InstallOutcome>(), reason);
         }
 
-        var image = new BuildImage(new BuildRef(source.SourceKey, build.Hash), build.AssemblyName, build.Assembly, build.Symbols);
+        var image = new BuildImage(new BuildRef(source.SourceKey, build.Hash), build.AssemblyName, build.Assembly, build.Symbols, build.ContractAbiHash);
         UnitHandle handle;
         try
         {
@@ -123,5 +124,56 @@ public sealed class UnitDeployer(
         ArgumentNullException.ThrowIfNull(sourceKey);
         var deployment = deployments(new NeuronId(brain, "synapse.deployment", sourceKey));
         return await deployment.Source(ct).ConfigureAwait(true);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> Rebuild(BrainId brain, string sourceKey, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(sourceKey);
+        var deployment = deployments(new NeuronId(brain, "synapse.deployment", sourceKey));
+        if (await deployment.Source(ct).ConfigureAwait(true) is not { Files.Count: > 0 } source)
+        {
+            return false;
+        }
+
+        var sourceRecord = new SynapseSource(sourceKey, source.Files, source.Icon);
+        var build = compiler.Compile(sourceRecord);
+        if (!build.Success || SynapseCompiler.Verify(build) is not null)
+        {
+            return false;
+        }
+
+        var image = new BuildImage(new BuildRef(sourceKey, build.Hash), build.AssemblyName, build.Assembly, build.Symbols, build.ContractAbiHash);
+        UnitHandle handle;
+        try
+        {
+            handle = loader.Acquire(image);
+        }
+        catch (UnitRefusedException)
+        {
+            return false;
+        }
+
+        using (handle)
+        {
+            var aliases = handle.Catalog.States.Keys.ToList();
+            var needsHashes = aliases.ToDictionary(a => a, a => handle.Catalog.NeedsOf(a).Hash(), StringComparer.Ordinal);
+            var storedBuild = new StoredBuild(image, source.Files, source.Icon, aliases, needsHashes);
+            var bindings = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+            var installsNeuron = installs?.Invoke(new NeuronId(brain, "synapse.installs", "default"));
+            if (installsNeuron is not null)
+            {
+                foreach (var alias in aliases)
+                {
+                    if (await installsNeuron.Describe(alias, ct).ConfigureAwait(true) is { Bindings.Count: > 0 } record)
+                    {
+                        bindings[alias] = record.Bindings;
+                    }
+                }
+            }
+
+            var outcome = await deployment.Propose(storedBuild, bindings, ct).ConfigureAwait(true);
+            return outcome.Status is DeployStatus.Deployed or DeployStatus.Staged;
+        }
     }
 }

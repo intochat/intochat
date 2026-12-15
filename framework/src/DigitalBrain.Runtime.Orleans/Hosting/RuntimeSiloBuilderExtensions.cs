@@ -98,19 +98,23 @@ public static class RuntimeSiloBuilderExtensions
         silo.Services.TryAddSingleton<DigitalBrain.Units.IInstallHooks, OrleansInstallHooks>();
 
         silo.Services.TryAddSingleton(_ => SynapseCompiler.Default);
+        silo.Services.TryAddSingleton(sp => new UnitDeployer(
+            sp.GetRequiredService<SynapseCompiler>(),
+            sp.GetRequiredService<IUnitLoader>(),
+            id => NeuronHosting.Get<ISources>(sp, id),
+            id => NeuronHosting.Get<IUnitDeployment>(sp, id),
+            id => NeuronHosting.Get<DigitalBrain.Units.IInstalls>(sp, id)));
         silo.Services.TryAddSingleton(sp => new UnitResolver(
             sp.GetRequiredService<IUnitLoader>(),
             sp.GetRequiredService<ISynapseCatalogSource>(),
             sp.GetRequiredService<LiveBindings>(),
             id => NeuronHosting.Get<ISources>(sp, id),
             id => NeuronHosting.Get<IUnitDeployment>(sp, id),
-            brain => KernelHop.Enter(brain)));
+            () => sp.GetRequiredService<SynapseCompiler>().ContractAbiHash,
+            brain => KernelHop.Enter(brain),
+            sp.GetRequiredService<UnitDeployer>()));
         silo.Services.TryAddSingleton<IUnitResolver>(sp => sp.GetRequiredService<UnitResolver>());
-        silo.Services.TryAddSingleton(sp => new UnitDeployer(
-            sp.GetRequiredService<SynapseCompiler>(),
-            sp.GetRequiredService<IUnitLoader>(),
-            id => NeuronHosting.Get<ISources>(sp, id),
-            id => NeuronHosting.Get<IUnitDeployment>(sp, id)));
+        silo.Services.TryAddSingleton<DigitalBrain.Units.IUnitSourceRebuilder>(sp => sp.GetRequiredService<UnitDeployer>());
         silo.Services.TryAddSingleton<DigitalBrain.Units.ISynapseHost>(sp => sp.GetRequiredService<UnitDeployer>());
         silo.Services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, LiveBindingsClusterListener>();
         silo.Services.AddJournalPayloads(modules);

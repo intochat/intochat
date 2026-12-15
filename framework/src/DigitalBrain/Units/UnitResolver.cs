@@ -10,8 +10,14 @@ public sealed class UnitResolver(
     LiveBindings live,
     Func<NeuronId, ISources> sources,
     Func<NeuronId, IUnitDeployment> deployments,
-    Func<BrainId, IDisposable>? stampPlatform = null) : IUnitResolver
+    Func<string> contractAbi,
+    Func<BrainId, IDisposable>? stampPlatform = null,
+    IUnitSourceRebuilder? rebuilder = null) : IUnitResolver
 {
+    private const int RebuildAttempts = 2;
+
+    private string ContractAbiHash => contractAbi();
+
     /// <summary>Resolves a state alias for the specified brain and view (Live or Proposed) to a refcounted unit handle.</summary>
     public async Task<UnitHandle?> Resolve(BrainId brain, string alias, UnitView view, CancellationToken ct = default)
     {
@@ -31,43 +37,78 @@ public sealed class UnitResolver(
         }
 
         var deployment = deployments(new NeuronId(brain, "synapse.deployment", sourceKey));
-        var buildRef = await deployment.Ref(view, ct).ConfigureAwait(true);
-        if (buildRef is null)
+        var abi = ContractAbiHash;
+        for (var attempt = 0; attempt < RebuildAttempts; attempt++)
         {
-            return null;
-        }
-
-        if (await deployment.Build(buildRef.Value.Hash, ct).ConfigureAwait(true) is not { RebuildReason: null } stored)
-        {
-            return null;
-        }
-
-        var handle = loader.TryAcquire(buildRef.Value);
-        if (handle is null)
-        {
-            try
+            var buildRef = await deployment.Ref(view, ct).ConfigureAwait(true);
+            if (buildRef is null)
             {
-                handle = loader.Acquire(stored.Image);
-            }
-            catch (UnitRefusedException ex)
-            {
-                await deployment.Refuse(buildRef.Value.Hash, ex.Disallowed, ct).ConfigureAwait(true);
                 return null;
             }
+
+            if (await deployment.Build(buildRef.Value.Hash, ct).ConfigureAwait(true) is not { } stored)
+            {
+                return null;
+            }
+
+            // A build compiled against another contract ABI is stale: it never loads; it is marked and rebuilt from its
+            // stored source against the current contracts, then the fresh handle is resolved once more.
+            if (stored.StaleAgainst(abi) is { } stale)
+            {
+                if (!string.Equals(stale, StoredBuild.ContractAbiChanged, StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                await deployment.MarkStale(abi, ct).ConfigureAwait(true);
+                if (rebuilder is null || !await rebuilder.Rebuild(brain, sourceKey, ct).ConfigureAwait(true))
+                {
+                    return null;
+                }
+
+                continue;
+            }
+
+            var handle = loader.TryAcquire(buildRef.Value);
+            if (handle is null)
+            {
+                try
+                {
+                    handle = loader.Acquire(stored.Image);
+                }
+                catch (UnitRefusedException ex) when (string.Equals(ex.Disallowed, StoredBuild.ContractAbiChanged, StringComparison.Ordinal))
+                {
+                    // The image itself was compiled against another ABI: mark stale and rebuild once.
+                    await deployment.MarkStale(abi, ct).ConfigureAwait(true);
+                    if (rebuilder is null || !await rebuilder.Rebuild(brain, sourceKey, ct).ConfigureAwait(true))
+                    {
+                        return null;
+                    }
+
+                    continue;
+                }
+                catch (UnitRefusedException ex)
+                {
+                    await deployment.Refuse(buildRef.Value.Hash, ex.Disallowed, ct).ConfigureAwait(true);
+                    return null;
+                }
+            }
+
+            if (!handle.Catalog.States.ContainsKey(alias))
+            {
+                handle.Dispose();
+                return null;
+            }
+
+            if (view == UnitView.Live)
+            {
+                live.Set(brain, buildRef.Value);
+            }
+
+            return handle;
         }
 
-        if (!handle.Catalog.States.ContainsKey(alias))
-        {
-            handle.Dispose();
-            return null;
-        }
-
-        if (view == UnitView.Live)
-        {
-            live.Set(brain, buildRef.Value);
-        }
-
-        return handle;
+        return null;
     }
 
     /// <summary>Returns catalogs for all live units deployed to the brain, plus the static catalog.</summary>

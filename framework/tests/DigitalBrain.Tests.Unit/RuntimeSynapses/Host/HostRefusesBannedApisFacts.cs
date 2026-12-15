@@ -345,6 +345,7 @@ public sealed class HostRefusesBannedApisFacts
         public Task<StoredBuild?> Build(string hash, CancellationToken ct = default) => Task.FromResult(LastBuild?.Ref.Hash == hash ? LastBuild : null);
         public Task<UnitSourceView?> Source(CancellationToken ct = default) =>
             Task.FromResult(LastBuild is not null ? new UnitSourceView(LastBuild.Ref.SourceKey, LastBuild.Ref.Hash, LastBuild.Files, LastBuild.Icon, LastBuild.Aliases, DateTimeOffset.UtcNow, LastBuild.RebuildReason) : null);
+        public Task<string?> MarkStale(string currentContractAbiHash, CancellationToken ct = default) => Task.FromResult<string?>(null);
         public Task Refuse(string hash, string reason, CancellationToken ct = default) => Task.CompletedTask;
         public Task Retire(CancellationToken ct = default) => Task.CompletedTask;
     }

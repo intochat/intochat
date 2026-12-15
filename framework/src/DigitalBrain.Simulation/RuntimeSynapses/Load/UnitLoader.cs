@@ -64,6 +64,13 @@ public sealed class UnitLoader : IUnitLoader
             throw new UnitRefusedException(image.Ref, disallowed);
         }
 
+        // The image must have been compiled against the current contract ABI: a stale or pre-fingerprint image is refused,
+        // so the resolver rebuilds it from source instead of loading code bound to a contract shape that no longer exists.
+        if (!string.Equals(image.ContractAbiHash, SynapseCompiler.Default.ContractAbiHash, StringComparison.Ordinal))
+        {
+            throw new UnitRefusedException(image.Ref, StoredBuild.ContractAbiChanged);
+        }
+
         var context = new SynapseLoadContext(image.AssemblyName);
         Assembly assembly;
         SynapseCatalog catalog;

@@ -27,6 +27,12 @@ public interface IUnitDeployment
     [ReadOnlyCall]
     Task<UnitSourceView?> Source(CancellationToken ct = default);
 
+    /// <summary>
+    /// Marks the live build stale when it was compiled against another contract ABI fingerprint. Returns the reason
+    /// the live build cannot be used, or null when it is fresh. A no-op when the build is already marked.
+    /// </summary>
+    Task<string?> MarkStale(string currentContractAbiHash, CancellationToken ct = default);
+
     /// <summary>Marks a build hash as refused.</summary>
     [OneWayCall]
     Task Refuse(string hash, string reason, CancellationToken ct = default);

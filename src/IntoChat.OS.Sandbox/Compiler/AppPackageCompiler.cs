@@ -129,7 +129,7 @@ internal sealed class AppPackageCompiler
             foreach (var dll in Directory.EnumerateFiles(dir, "*.dll", SearchOption.TopDirectoryOnly))
             {
                 var simpleName = Path.GetFileNameWithoutExtension(dll);
-                if (!IntoChat.OS.Contracts.SandboxAdmittedReferences.IsAssemblyAllowed(simpleName)
+                if (!IntoChat.OS.Host.Surface.SandboxAdmittedReferences.IsAssemblyAllowed(simpleName)
                     || (!simpleName.StartsWith("IntoChat.", StringComparison.OrdinalIgnoreCase)
                         && !simpleName.StartsWith("DigitalBrain", StringComparison.OrdinalIgnoreCase)))
                 {

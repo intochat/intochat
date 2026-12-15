@@ -8,9 +8,6 @@
     <DefineConstants Condition="'$(DigitalBrainAot)' == 'true'">$(DefineConstants);DIGITALBRAIN_AOT</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.Runtime.Synapses" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />
     <!-- DigitalBrain.Analyzers packs analyzer-only (no lib/), so it is no package dependency: its dll ships in this package's lib/. -->
     <ProjectReference Include="../DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" Condition="'$(DigitalBrainAot)' != 'true'" ReferenceOutputAssembly="true" PrivateAssets="all" />

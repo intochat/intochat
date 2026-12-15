@@ -55,6 +55,9 @@ public sealed class SynapseCompiler
     /// <summary>The shared process-wide compiler over <see cref="ReferenceSet.FromDefaultContext"/>.</summary>
     public static SynapseCompiler Default => DefaultInstance.Value;
 
+    /// <summary>The contract ABI fingerprint this compiler compiles against.</summary>
+    public string ContractAbiHash => references.ContractAbiHash;
+
     /// <summary>Creates a compiler over the given references.</summary>
     /// <param name="references">The references the source compiles against.</param>
     public SynapseCompiler(ReferenceSet references)
@@ -88,7 +91,8 @@ public sealed class SynapseCompiler
     {
         ArgumentNullException.ThrowIfNull(source);
         var files = source.Files.OrderBy(file => file.Key, StringComparer.Ordinal).ToList();
-        var hash = Hash(source.SourceKey, files);
+        var contractAbiHash = references.ContractAbiHash;
+        var hash = Hash(source.SourceKey, files, contractAbiHash);
         var assemblyName = $"synapse.{source.SourceKey}.{hash[..8]}";
 
 #if DIGITALBRAIN_AOT
@@ -98,7 +102,8 @@ public sealed class SynapseCompiler
             [],
             [],
             hash,
-            assemblyName);
+            assemblyName,
+            contractAbiHash);
 #else
         if (!RuntimeFeature.IsDynamicCodeSupported)
         {
@@ -108,7 +113,8 @@ public sealed class SynapseCompiler
                 [],
                 [],
                 hash,
-                assemblyName);
+                assemblyName,
+                contractAbiHash);
         }
 
         if (cache.TryGetValue(hash, out var hit))
@@ -126,7 +132,8 @@ public sealed class SynapseCompiler
                 [],
                 [],
                 hash,
-                assemblyName);
+                assemblyName,
+                contractAbiHash);
         }
 
         var trees = files
@@ -142,7 +149,7 @@ public sealed class SynapseCompiler
         var analyzed = compilation.WithAnalyzers(analyzers).GetAllDiagnosticsAsync().GetAwaiter().GetResult();
         if (analyzed.Any(IsError))
         {
-            return new SynapseBuild(false, Map(analyzed), [], [], hash, assemblyName);
+            return new SynapseBuild(false, Map(analyzed), [], [], hash, assemblyName, contractAbiHash);
         }
 
         using var peStream = new MemoryStream();
@@ -151,7 +158,7 @@ public sealed class SynapseCompiler
         var diagnostics = analyzed.Concat(emitted.Diagnostics).Distinct().ToList();
         if (!emitted.Success || diagnostics.Any(IsError))
         {
-            return new SynapseBuild(false, Map(diagnostics), [], [], hash, assemblyName);
+            return new SynapseBuild(false, Map(diagnostics), [], [], hash, assemblyName, contractAbiHash);
         }
 
         if (peStream.Length > MaxAssemblyBytes)
@@ -162,11 +169,12 @@ public sealed class SynapseCompiler
                 [],
                 [],
                 hash,
-                assemblyName);
+                assemblyName,
+                contractAbiHash);
         }
 
         Interlocked.Increment(ref emits);
-        var build = new SynapseBuild(true, Map(diagnostics), peStream.ToArray(), pdbStream.ToArray(), hash, assemblyName);
+        var build = new SynapseBuild(true, Map(diagnostics), peStream.ToArray(), pdbStream.ToArray(), hash, assemblyName, contractAbiHash);
         if (cache.Count >= Capacity)
         {
             cache.Clear();
@@ -200,10 +208,10 @@ public sealed class SynapseCompiler
             : null;
     }
 
-    private string Hash(string sourceKey, List<KeyValuePair<string, string>> files)
+    private string Hash(string sourceKey, List<KeyValuePair<string, string>> files, string contractAbiHash)
     {
-        // The key names the assembly, so it is part of the identity: same files under another key are another build.
-        var text = new StringBuilder(references.Fingerprint).Append('\0').Append(sourceKey);
+        // The key names the assembly, and the contract ABI names the shape of what it compiled against: both are identity.
+        var text = new StringBuilder(references.Fingerprint).Append('\0').Append(contractAbiHash).Append('\0').Append(sourceKey);
         foreach (var (path, content) in files)
         {
             text.Append('\0').Append(path).Append('\0').Append(content);

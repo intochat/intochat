@@ -1,10 +1,10 @@
-namespace IntoChat.OS.Contracts;
+namespace IntoChat.OS.Host.Surface;
 
 /// <summary>
-/// Canonical sandbox assembly admission policy shared by both <c>AppPackageCompiler</c>
-/// (at Roslyn compilation time) and <c>AppLoadContext</c> (at sandbox load time).
-/// Only OS contract assemblies, UI primitives, DigitalBrain, and safe BCL assemblies are admitted;
-/// module implementation DLLs and host/process/network assemblies are strictly forbidden.
+/// Canonical sandbox assembly admission policy shared by the compiler boundary (<c>AppPackageCompiler</c> and
+/// <c>AppLoadContext</c> in <c>IntoChat.OS.Sandbox</c>) and the Kernel-side PE re-verifier (<c>PeMetadataSafetyVerifier</c>
+/// in the Workspace module). Only OS contract assemblies, UI primitives, DigitalBrain, and safe BCL assemblies are
+/// admitted; module implementation DLLs and host/process/network assemblies are strictly forbidden.
 /// </summary>
 public static class SandboxAdmittedReferences
 {
@@ -19,6 +19,7 @@ public static class SandboxAdmittedReferences
         "Microsoft.Build",
         "IntoChat.OS.Kernel",
         "IntoChat.OS.Bootstrap",
+        "IntoChat.OS.Boot.Contracts",
         "IntoChat.OS.Host",
         "IntoChat.OS.Modules.Identity",
         "IntoChat.OS.AppHost",

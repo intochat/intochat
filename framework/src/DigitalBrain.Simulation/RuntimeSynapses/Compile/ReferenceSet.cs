@@ -19,6 +19,7 @@ public sealed class ReferenceSet
     internal ReferenceSet()
     {
         Fingerprint = string.Empty;
+        ContractAbiHash = string.Empty;
     }
 #else
     /// <summary>Creates a set over the given file-backed references.</summary>
@@ -27,11 +28,15 @@ public sealed class ReferenceSet
     {
         ArgumentNullException.ThrowIfNull(references);
         References = references;
-        var identities = references
-            .Select(reference => AssemblyName.GetAssemblyName(((PortableExecutableReference)reference).FilePath!))
+        var paths = references
+            .Select(reference => ((PortableExecutableReference)reference).FilePath!)
+            .ToArray();
+        var identities = paths
+            .Select(path => AssemblyName.GetAssemblyName(path))
             .Select(name => $"{name.Name}|{name.Version}")
             .Order(StringComparer.Ordinal);
         Fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', identities))));
+        ContractAbiHash = ContractAbi.Fingerprint(paths);
     }
 
     /// <summary>The metadata references.</summary>
@@ -40,6 +45,12 @@ public sealed class ReferenceSet
 
     /// <summary>SHA-256 hex over the sorted <c>name|version</c> of every reference.</summary>
     public string Fingerprint { get; }
+
+    /// <summary>
+    /// SHA-256 hex over the exported API surface of the referenced contract assemblies (simple name, exported types and
+    /// members, signal/state/neuron aliases). Changes when a contract a synapse compiles against changes shape.
+    /// </summary>
+    public string ContractAbiHash { get; }
 
     /// <summary>
     /// The default-context set: every assembly loaded in <see cref="AssemblyLoadContext.Default"/> (the framework, its

@@ -19,7 +19,7 @@ public sealed class UnitLoaderFacts
         var source = new SynapseSource(key, new Dictionary<string, string> { ["Budget.cs"] = text }, null);
         var build = CleanCompiler.Compile(source);
         Assert.True(build.Success);
-        return new BuildImage(new BuildRef(key, build.Hash), build.AssemblyName, build.Assembly, build.Symbols);
+        return new BuildImage(new BuildRef(key, build.Hash), build.AssemblyName, build.Assembly, build.Symbols, build.ContractAbiHash);
     }
 
     private static BuildImage CompileBanned(string key = "Me.Banned", string leak = "public static class Leak { public static object Client() => new System.Net.Http.HttpClient(); }")
@@ -27,7 +27,7 @@ public sealed class UnitLoaderFacts
         var source = new SynapseSource(key, new Dictionary<string, string> { ["Budget.cs"] = SynapseCompilerFacts.Budget + "\n" + leak }, null);
         var build = BypassingCompiler.Compile(source);
         Assert.True(build.Success);
-        return new BuildImage(new BuildRef(key, build.Hash), build.AssemblyName, build.Assembly, build.Symbols);
+        return new BuildImage(new BuildRef(key, build.Hash), build.AssemblyName, build.Assembly, build.Symbols, build.ContractAbiHash);
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed class UnitLoaderFacts
     public void CorruptBytesThrowAndLeaveNoState()
     {
         var loader = new UnitLoader();
-        var corruptImage = new BuildImage(new BuildRef("corrupt", "badhash"), "CorruptAsm", [0, 1, 2, 3], [0, 1, 2, 3]);
+        var corruptImage = new BuildImage(new BuildRef("corrupt", "badhash"), "CorruptAsm", [0, 1, 2, 3], [0, 1, 2, 3], CleanCompiler.ContractAbiHash);
 
         Assert.ThrowsAny<Exception>(() => loader.Acquire(corruptImage));
         Assert.Null(loader.TryAcquire(corruptImage.Ref));

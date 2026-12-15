@@ -85,6 +85,7 @@ public sealed class SourceBindingsFlipFacts
         public Task<BuildRef?> Ref(UnitView view, CancellationToken ct = default) => Task.FromResult<BuildRef?>(null);
         public Task<StoredBuild?> Build(string hash, CancellationToken ct = default) => Task.FromResult<StoredBuild?>(null);
         public Task<UnitSourceView?> Source(CancellationToken ct = default) => Task.FromResult<UnitSourceView?>(null);
+        public Task<string?> MarkStale(string currentContractAbiHash, CancellationToken ct = default) => Task.FromResult<string?>(null);
         public Task Refuse(string hash, string reason, CancellationToken ct = default) => Task.CompletedTask;
         public Task Retire(CancellationToken ct = default) => Task.CompletedTask;
     }

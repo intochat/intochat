@@ -136,17 +136,20 @@ public sealed class TestOS : IAsyncDisposable, IBrainObserver
         Loader = new DigitalBrain.Runtime.Synapses.UnitLoader();
         LiveBindings = new LiveBindings();
         Source = new SynapseCatalogSource(EmptyCatalog.Value, () => Loader);
+        Synapses = new DigitalBrain.Runtime.Synapses.UnitDeployer(
+            _compiler.Value,
+            Loader,
+            id => Get<ISources>(id),
+            id => Get<IUnitDeployment>(id),
+            id => Get<IInstalls>(id));
         Resolver = new UnitResolver(
             Loader,
             Source,
             LiveBindings,
             id => Get<ISources>(id),
-            id => Get<IUnitDeployment>(id));
-        Synapses = new DigitalBrain.Runtime.Synapses.UnitDeployer(
-            _compiler.Value,
-            Loader,
-            id => Get<ISources>(id),
-            id => Get<IUnitDeployment>(id));
+            id => Get<IUnitDeployment>(id),
+            () => _compiler.Value.ContractAbiHash,
+            rebuilder: Synapses);
         Delivery = new SynapseRegistry(this);
         Listeners = new TestClusterListeners(this);
         Transport = options.Services?.GetService(typeof(IBrainTransport)) as IBrainTransport;
@@ -244,7 +247,7 @@ public sealed class TestOS : IAsyncDisposable, IBrainObserver
     /// <summary>
     /// The synapse host of this TestOS: compiles and deploys generated sources.
     /// </summary>
-    public ISynapseHost Synapses { get; private set; }
+    public DigitalBrain.Runtime.Synapses.UnitDeployer Synapses { get; private set; }
 
     /// <summary>Host-level listeners on the signals of every brain of this TestOS (04-19); they survive <see cref="Restart"/>.</summary>
     public DigitalBrain.Kernel.IClusterListeners ClusterListeners => Listeners;
@@ -638,17 +641,20 @@ public sealed class TestOS : IAsyncDisposable, IBrainObserver
 
         Loader = new DigitalBrain.Runtime.Synapses.UnitLoader();
         LiveBindings = new LiveBindings();
+        Synapses = new DigitalBrain.Runtime.Synapses.UnitDeployer(
+            _compiler.Value,
+            Loader,
+            id => Get<ISources>(id),
+            id => Get<IUnitDeployment>(id),
+            id => Get<IInstalls>(id));
         Resolver = new UnitResolver(
             Loader,
             Source,
             LiveBindings,
             id => Get<ISources>(id),
-            id => Get<IUnitDeployment>(id));
-        Synapses = new DigitalBrain.Runtime.Synapses.UnitDeployer(
-            _compiler.Value,
-            Loader,
-            id => Get<ISources>(id),
-            id => Get<IUnitDeployment>(id));
+            id => Get<IUnitDeployment>(id),
+            () => _compiler.Value.ContractAbiHash,
+            rebuilder: Synapses);
 
         foreach (var subscriber in Delivery.Behind())
         {

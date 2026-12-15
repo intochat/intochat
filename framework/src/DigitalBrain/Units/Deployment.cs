@@ -13,11 +13,13 @@ public readonly record struct BuildRef(string SourceKey, string Hash);
 /// <param name="AssemblyName">The assembly simple name.</param>
 /// <param name="Assembly">The compiled assembly bytes.</param>
 /// <param name="Symbols">The portable PDB symbol bytes.</param>
+/// <param name="ContractAbiHash">The contract ABI fingerprint the image was compiled against; null for a build persisted before the fingerprint existed.</param>
 public sealed record BuildImage(
     BuildRef Ref,
     string AssemblyName,
     byte[] Assembly,
-    byte[] Symbols);
+    byte[] Symbols,
+    string? ContractAbiHash = null);
 
 /// <summary>A durable unit build stored in the deployment aggregate.</summary>
 /// <param name="Image">The binary image payload.</param>
@@ -34,8 +36,28 @@ public sealed record StoredBuild(
     IReadOnlyDictionary<string, string> NeedsHashes,
     string? RebuildReason = null)
 {
+    /// <summary>The rebuild reason of a build compiled against a contract ABI that is no longer current.</summary>
+    public const string ContractAbiChanged = "contract-abi-changed";
+
     /// <summary>The build reference.</summary>
     public BuildRef Ref => Image.Ref;
+
+    /// <summary>Why the build cannot be used against the current contract ABI, or null when it is fresh.</summary>
+    public string? StaleAgainst(string currentContractAbiHash)
+    {
+        ArgumentNullException.ThrowIfNull(currentContractAbiHash);
+        if (RebuildReason is not null)
+        {
+            return RebuildReason;
+        }
+
+        return string.Equals(Image.ContractAbiHash, currentContractAbiHash, StringComparison.Ordinal)
+            ? null
+            : ContractAbiChanged;
+    }
+
+    /// <summary>True when the build is healthy and was compiled against the current contract ABI.</summary>
+    public bool IsFreshFor(string currentContractAbiHash) => StaleAgainst(currentContractAbiHash) is null;
 }
 
 /// <summary>A proposed build waiting for user confirmation on one or more aliases.</summary>
@@ -151,7 +173,7 @@ public sealed record DeploymentState(
         ? new Transition<DeploymentState>(new DeploymentState(Live: staged.Build with { RebuildReason = null }, Staged: null, At: now))
         : new DeploymentRefusals.NothingStaged();
 
-    /// <summary>Marks a build as refused or drops it if staged.</summary>
+    /// <summary>Marks a build as refused, or drops it if staged.</summary>
     public DeploymentState Refuse(string hash, string reason)
     {
         ArgumentNullException.ThrowIfNull(hash);
@@ -165,6 +187,23 @@ public sealed record DeploymentState(
             state = state with { Staged = null };
         }
         return state;
+    }
+
+    /// <summary>
+    /// Marks the live build as stale when it was compiled against another contract ABI; returns the next state and the
+    /// reason, or null when the live build is fresh or already marked.
+    /// </summary>
+    public (DeploymentState State, string Reason)? MarkStale(string currentContractAbiHash)
+    {
+        ArgumentNullException.ThrowIfNull(currentContractAbiHash);
+        if (Live is not { } live || live.StaleAgainst(currentContractAbiHash) is not { } stale)
+        {
+            return null;
+        }
+
+        return live.RebuildReason is not null
+            ? (this, live.RebuildReason)
+            : (this with { Live = live with { RebuildReason = stale } }, stale);
     }
 
     /// <summary>Clears both live and staged builds.</summary>

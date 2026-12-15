@@ -93,7 +93,7 @@ public sealed class AlcCollectibleUnloadFacts
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (WeakReference<AssemblyLoadContext> WeakAlc, JsonElement? InspectedJson) RunInspectAndTriggerUnload(UnitLoader loader, SynapseBuild build)
     {
-        var image = new BuildImage(new BuildRef("Me.TestAlcClean", build.Hash), build.AssemblyName, build.Assembly, build.Symbols);
+        var image = new BuildImage(new BuildRef("Me.TestAlcClean", build.Hash), build.AssemblyName, build.Assembly, build.Symbols, build.ContractAbiHash);
         var handle = loader.Acquire(image);
         var weakAlc = GetWeak(handle);
 
@@ -133,7 +133,7 @@ public sealed class AlcCollectibleUnloadFacts
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference<AssemblyLoadContext> RunPoisonousSerializeAndTriggerUnload(UnitLoader loader, SynapseBuild build)
     {
-        var image = new BuildImage(new BuildRef("Me.TestAlcPin", build.Hash), build.AssemblyName, build.Assembly, build.Symbols);
+        var image = new BuildImage(new BuildRef("Me.TestAlcPin", build.Hash), build.AssemblyName, build.Assembly, build.Symbols, build.ContractAbiHash);
         var handle = loader.Acquire(image);
         var weakAlc = GetWeak(handle);
 

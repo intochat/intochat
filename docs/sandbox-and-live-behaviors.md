@@ -9,7 +9,7 @@ Code made at run time is C# source held in a brain, not in this repository. The 
 - Unsafe code is off. The compiled assembly has a strict `1 MiB` (`PeMetadataSafetyVerifier.MaxAssemblyBytes`) size cap.
 - Disallowed types (file, process, socket, `HttpClient`, reflection/assembly loading) are rejected by `BehaviorScriptSemanticInspector` before emission.
 - Capability inspection extracts exact `ScopedContracts` (`Brain.Get<T>`), subscribed signal aliases (`Brain.On<T>`), `[PersonOnly]` calls, and the SHA-256 digest.
-- Before the Kernel accepts, stores, or deploys any compiled assembly bytes returned by `IntoChat.OS.Sandbox`, `PeMetadataSafetyVerifier` re-verifies the `SHA-256` source hash, `1 MiB` PE size cap, absence of `PinvokeImpl` native imports or explicit overlapping field layouts, and every referenced assembly against `SandboxAdmittedReferences`.
+- Before the Kernel accepts, stores, or deploys any compiled assembly bytes returned by `IntoChat.OS.Sandbox`, `PeMetadataSafetyVerifier` re-verifies the `SHA-256` source hash, `1 MiB` PE size cap, absence of `PinvokeImpl` native imports or explicit overlapping field layouts, and every referenced assembly against `SandboxAdmittedReferences` (`IntoChat.OS.Host.Surface`).
 
 The Roslyn workspace module (`src/Modules/Roslyn`) is an AOT-compatible Kernel proxy module (`RoslynNeuron` and `CodeGraphNeuron`) that forwards solution/code-graph/worktree operations over `IRoslynSandboxBridge` (`POST /roslyn/{operation}`) to `SandboxRoslynHost` inside `IntoChat.OS.Sandbox`, keeping `Microsoft.CodeAnalysis` and `Microsoft.Build` completely out of `IntoChat.OS.Kernel`.
 

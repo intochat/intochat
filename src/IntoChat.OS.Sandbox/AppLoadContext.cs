@@ -19,7 +19,7 @@ internal sealed class AppLoadContext(string name, string? contractsDirectory = n
         "Microsoft.CodeAnalysis",
         "Microsoft.Build",
         "IntoChat.OS.Kernel",
-        "IntoChat.OS.Bootstrap",
+        "IntoChat.OS.Boot.Contracts",
         "IntoChat.OS.Host",
         "IntoChat.OS.Modules.Identity",
         "IntoChat.OS.AppHost",
@@ -55,7 +55,7 @@ internal sealed class AppLoadContext(string name, string? contractsDirectory = n
     internal static bool IsAssemblyAllowed(string? assemblyName)
         => !string.IsNullOrWhiteSpace(assemblyName)
             && !IsForbidden(assemblyName)
-            && (IsModuleContracts(assemblyName) || IntoChat.OS.Contracts.SandboxAdmittedReferences.IsAssemblyAllowed(assemblyName));
+            && (IsModuleContracts(assemblyName) || IntoChat.OS.Host.Surface.SandboxAdmittedReferences.IsAssemblyAllowed(assemblyName));
 
     protected override Assembly? Load(AssemblyName assemblyName)
     {

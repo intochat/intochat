@@ -130,13 +130,13 @@ internal static class IntoChatSelfModelConstitution
             EnvironmentAnchor: "architecture/ratchets",
             TiedKnotIds:
             [
-                "knot:slnx", "knot:forwardedtypes", "knot:contracts", "knot:architecture", "knot:ddd", "knot:layout",
+                "knot:slnx", "knot:contractabi", "knot:contracts", "knot:architecture", "knot:ddd", "knot:layout",
                 "ref:Intochat.OS.slnx",
-                "ref:src/IntoChat.OS.Contracts/ForwardedTypes.txt",
                 "ref:tests/IntoChat.OS.Architecture.Tests.Unit/BoundaryFacts.cs",
+                "ref:framework/src/DigitalBrain.Simulation/RuntimeSynapses/Compile/ContractAbi.cs",
             ],
             OutcomeScore: 1.15f,
-            Summary: "RepositoryLayoutFacts requires every project in Intochat.OS.slnx to mirror its physical directory folder. BoundedContextContractsFacts ratchets exact [TypeForwardedTo] parity between IntoChat.OS.Contracts and ForwardedTypes.txt to guarantee zero-wipe persisted state compatibility."),
+            Summary: "RepositoryLayoutFacts requires every project in Intochat.OS.slnx to mirror its physical directory folder. A synapse build carries the contract ABI fingerprint it compiled against (ContractAbi); source is the durable artifact, compiled PE is a rebuildable cache, and a stale build is marked contract-abi-changed and rebuilt from source instead of loaded."),
 
         new(
             PrimaryKnotId: "zettel:arch-neuron-turn-safety-db0050",

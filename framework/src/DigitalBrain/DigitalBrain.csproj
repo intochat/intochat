@@ -10,17 +10,6 @@
     <PackageReference Include="Microsoft.Extensions.Http" />
   </ItemGroup>
   <ItemGroup>
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.UI" />
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.Graph" />
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.Capabilities.Compute" />
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.Capabilities.Connections" />
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.Capabilities.Http" />
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.Capabilities.Identity" />
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.Capabilities.Secrets" />
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.Capabilities.Storage" />
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.Capabilities.Tools" />
-  </ItemGroup>
-  <ItemGroup>
     <InternalsVisibleTo Include="DigitalBrain.Tests.Unit" />
     <InternalsVisibleTo Include="DigitalBrain.Identity.Local" />
     <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans" />
