@@ -1,25 +1,7 @@
 using System.Globalization;
-using System.Text;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
 using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
-using IntoChat.OS.Modules.UI.Controls;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using IWorkspaceScreen = DigitalBrain.IScreen;
 
 namespace IntoChat.OS.Modules.Workspace.Session;
 

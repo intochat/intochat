@@ -1,5 +1,3 @@
-using System.Text;
-using DigitalBrain;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Confirmation;
 using IntoChat.OS.Modules.AI.Memory;
