@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Confirmation;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Codebase;
@@ -131,7 +132,10 @@ public sealed class CodebaseSessionFacts : IDisposable
         Assert.Contains("Codebase", json, StringComparison.Ordinal);
         Assert.Contains("Selected file", json, StringComparison.Ordinal);
         Assert.Contains("IWork tasks", json, StringComparison.Ordinal);
-        Assert.Contains("controls", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("control.tree", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("control.codeDiff", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("control.kanban", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("control.searchBox", json, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -155,9 +159,16 @@ public sealed class CodebaseSessionFacts : IDisposable
     public async Task Trash_requires_a_person_confirmation_and_never_deletes_without_approval()
     {
         await using var os = NewOs();
+        os.Confirmations.Policy = ConfirmationPolicy.Always;
         var session = Session(os);
         await session.Open(_repo.Path, cancellationToken: Ct);
-        var result = await session.RequestTrash("src/A.cs", Ct);
+        await os.Idle();
+
+        var pending = session.RequestTrash("src/A.cs", Ct);
+        await AsyncWait.EventuallyAsync(() => os.Confirmations.Waiting.Count == 1, ct: Ct);
+        await os.Confirmations.Deny(os.Confirmations.Waiting[0].PlanId);
+
+        var result = await pending;
         await os.Idle();
 
         Assert.False(result.Removed);

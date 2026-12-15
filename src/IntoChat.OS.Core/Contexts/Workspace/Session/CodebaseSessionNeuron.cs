@@ -281,7 +281,11 @@ internal sealed partial class CodebaseSessionNeuron(
             Subject = clean,
         };
 
-        var approved = await ports.ConfirmAsync(plan, cancellationToken).ConfigureAwait(true);
+        var (approved, pending) = await ports.ConfirmAsync(plan, cancellationToken).ConfigureAwait(true);
+        if (pending)
+        {
+            return new CodebaseTrashResult(clean, plan.Id, false, false, "pending", $"Awaiting the person's confirmation to trash '{clean}'.");
+        }
         if (!approved)
         {
             return new CodebaseTrashResult(clean, plan.Id, false, false, "denied", $"The person did not approve trashing '{clean}'.");
@@ -541,36 +545,29 @@ internal sealed partial class CodebaseSessionNeuron(
         return null;
     }
 
-    private async Task<bool> ConfirmAsync(ConfirmationPlan plan, CancellationToken ct)
+    private async Task<ConfirmationAnswer> ConfirmAsync(ConfirmationPlan plan, CancellationToken ct)
     {
         if (services?.GetService<IConfirmations>() is { } confirmations)
         {
             var result = await confirmations.Confirm(plan, ct).ConfigureAwait(true);
-            return result.Outcome == ConfirmationOutcome.Approved;
+            return result.Outcome == ConfirmationOutcome.Approved ? ConfirmationAnswer.ApprovedAnswer : ConfirmationAnswer.Denied;
         }
 
-        if (Context.ClassOf("runtime.confirmations") is null) { return false; }
+        if (Context.ClassOf("runtime.confirmations") is null) { return ConfirmationAnswer.Denied; }
         try
         {
             var requests = Brain.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain));
             var result = await requests.Request(plan).ConfigureAwait(true);
-            if (result is { Outcome: ConfirmationOutcome.Approved }) { return true; }
-            if (result is not null) { return false; }
-            // The plan is pending: wait reactively for the person's resolution so the action never proceeds without an answer.
-            var deadline = Context.Time.GetUtcNow() + plan.Expiry;
-            while (Context.Time.GetUtcNow() < deadline)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(100), ct).ConfigureAwait(true);
-                var outcome = await requests.Outcome(plan.Id).ConfigureAwait(true);
-                if (outcome is not null) { return outcome.Outcome == ConfirmationOutcome.Approved; }
-            }
-            await requests.Withdraw(plan.Id).ConfigureAwait(true);
-            return false;
+            if (result is { Outcome: ConfirmationOutcome.Approved }) { return ConfirmationAnswer.ApprovedAnswer; }
+            if (result is not null) { return ConfirmationAnswer.Denied; }
+            // The plan is pending: raise it and return; the person answers it through the confirmation inbox and the tool
+            // call never proceeds without an approved answer (a blocking poll would hang a frozen-clock host).
+            return ConfirmationAnswer.Awaiting;
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             _logger.LogDebug(error, "Requesting a person confirmation for {Plan} failed.", plan.Id);
-            return false;
+            return ConfirmationAnswer.Denied;
         }
     }
 

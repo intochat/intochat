@@ -22,6 +22,14 @@ internal static class CodebaseSnapshots
         => status is null ? "codegraph:none" : $"{CodeGraph}{status.FileCount}/{status.SymbolCount}@{status.Repository}";
 }
 
+/// <summary>A person's answer to a confirmation plan, or Pending when the plan was raised and waits for the person.</summary>
+internal readonly record struct ConfirmationAnswer(bool Approved, bool Pending)
+{
+    public static ConfirmationAnswer Denied => new(false, false);
+    public static ConfirmationAnswer ApprovedAnswer => new(true, false);
+    public static ConfirmationAnswer Awaiting => new(false, true);
+}
+
 /// <summary>A persisted codebase session read back from storage, tolerant of earlier field layouts (dual-read).</summary>
 internal static class CodebaseSessionMigration
 {
@@ -53,7 +61,7 @@ internal sealed partial class CodebaseSessionPorts(
     ILogger logger,
     Func<Type, string, object?>? getter,
     Func<DevBoxRoslynEdit[], string, CancellationToken, Task<DevBoxRoslynEditResult?>>? editApplier,
-    Func<ConfirmationPlan, CancellationToken, Task<bool>>? confirm,
+    Func<ConfirmationPlan, CancellationToken, Task<ConfirmationAnswer>>? confirm,
     Func<string, CancellationToken, Task<bool>>? worktreeFileExists,
     Func<string, CancellationToken, Task<bool>>? worktreeDelete)
 {
@@ -176,14 +184,14 @@ internal sealed partial class CodebaseSessionPorts(
         }
     }
 
-    public async Task<bool> ConfirmAsync(ConfirmationPlan plan, CancellationToken ct)
+    public async Task<ConfirmationAnswer> ConfirmAsync(ConfirmationPlan plan, CancellationToken ct)
     {
-        if (confirm is null) { return false; }
+        if (confirm is null) { return ConfirmationAnswer.Denied; }
         try { return await confirm(plan, ct).ConfigureAwait(true); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             _logger.LogDebug(error, "Confirmation unavailable for plan {Plan}.", plan.Id);
-            return false;
+            return ConfirmationAnswer.Denied;
         }
     }
 

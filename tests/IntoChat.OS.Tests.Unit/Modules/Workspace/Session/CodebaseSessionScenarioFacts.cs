@@ -71,7 +71,7 @@ public sealed class CodebaseSessionScenarioFacts : IDisposable
                     var nextInTarget = inTarget || (target != "." && string.Equals(key, target, StringComparison.Ordinal));
                     foreach (var prop in json.EnumerateObject())
                     {
-                        if (prop.Name is "key" or "kind" or "refKind" or "neuronUri" or "icon" or "tone" or "command" or "args" or "intent" or "resolve" or "onSubmit" or "props")
+                        if (prop.Name is "key" or "kind" or "refKind" or "neuronUri" or "icon" or "tone" or "args" or "intent" or "resolve" or "onSubmit")
                         {
                             continue;
                         }
@@ -161,6 +161,7 @@ public sealed class CodebaseSessionScenarioFacts : IDisposable
         os.Register<CodebaseSessionViewNeuron>();
         os.Register<WorkNeuron>();
         os.Register<RunNeuron>();
+        os.Register<TreeNeuron>().Register<DiffNeuron>().Register<KanbanNeuron>().Register<SearchBoxNeuron>();
         return os;
     }
 

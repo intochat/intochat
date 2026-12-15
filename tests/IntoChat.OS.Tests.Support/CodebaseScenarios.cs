@@ -22,7 +22,7 @@ public static class CodebaseScenarios
             new Expect(".", "Selected file"),
             new Expect(".", "src/A.cs"),
             new Act("search", "control.search", Args(new { value = "A" })),
-            new Expect(".", "codebase.search"),
+            new Expect(".", "Found"),
         ]);
 
     public static UiScenario TaskPanelProjection() => new(
