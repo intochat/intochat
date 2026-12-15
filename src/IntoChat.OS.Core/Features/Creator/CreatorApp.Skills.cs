@@ -153,7 +153,10 @@ public sealed partial class CreatorApp
         if (Approvals is { } approvals)
         {
             try { nextApprovals = [.. await approvals.Pending()]; }
- Warn_Approvals_are_optional(_logger, error);
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Warn_Approvals_are_optional(_logger, error);
+            }
         }
 
         var nextSynapses = State.ProjectedSynapses;
@@ -194,7 +197,10 @@ public sealed partial class CreatorApp
         if (DebuggerReads is { } reads)
         {
             try { nextTopology = await reads.Topology(); }
- Warn_Topology_read_is_optional(_logger, error);
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Warn_Topology_read_is_optional(_logger, error);
+            }
         }
 
         var projected = State with

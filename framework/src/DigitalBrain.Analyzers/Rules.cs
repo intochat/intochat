@@ -94,6 +94,11 @@ internal static class Rules
         "'{0}' {1}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor ContextBoundary = new(
+        "DB0053", "Context names an implementation type of a context the DAG does not allow",
+        "'{0}' names '{2}' from context '{1}'; cross a context boundary through a */Contracts assembly or a [Signal], never another Contexts/<Name> implementation",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public const string SignalType = "DigitalBrain.Signal";
     public const string NeuronType = "DigitalBrain.Neurons.Neuron";
     public const string OnAttribute = "DigitalBrain.Neurons.OnAttribute";

@@ -25,3 +25,4 @@ DB0044 | DigitalBrain | Error | [On] reaction in a synapse assembly
 DB0045 | DigitalBrain | Error | Banned API in a synapse assembly
 DB0050 | DigitalBrain | Error | ConfigureAwait(false) inside a neuron turn
 DB0052 | DigitalBrain | Error | Raw KeyFileMachineKeyProtector or unguarded temporary path in custody or secret sealer
+DB0053 | DigitalBrain | Error | Context names an implementation type of a context the DAG does not allow

@@ -31,7 +31,8 @@ public static class AnalyzerSet
         new BrainGetAnalyzer(),
         new BareInvariantAnalyzer(),
         new TurnContinuationAnalyzer(),
-        new CustodyAndStatePathAnalyzer());
+        new CustodyAndStatePathAnalyzer(),
+        new ContextBoundaryAnalyzer());
 
     /// <summary>The synapse analyzers: DB0041-DB0045, applied by the synapse compiler on top of <see cref="All"/>.</summary>
     public static ImmutableArray<DiagnosticAnalyzer> Synapses { get; } = ImmutableArray.Create<DiagnosticAnalyzer>(
