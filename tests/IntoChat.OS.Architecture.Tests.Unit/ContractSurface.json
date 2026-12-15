@@ -86,6 +86,7 @@
   alias chat.thread-page
   alias chat.thread-summary
   alias codebase.file-line
+  alias codebase.pending-trash
   alias codebase.selection
   alias codebase.session-info
   alias codebase.symbol-hit
@@ -609,6 +610,7 @@
   attrs Orleans.AliasAttribute("chat.thread-page") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(1)
   attrs Orleans.AliasAttribute("chat.thread-summary") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(2)
   attrs Orleans.AliasAttribute("codebase.file-line") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(1)
+  attrs Orleans.AliasAttribute("codebase.pending-trash") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(1)
   attrs Orleans.AliasAttribute("codebase.selection") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(2)
   attrs Orleans.AliasAttribute("codebase.session-info") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(2)
   attrs Orleans.AliasAttribute("codebase.symbol-hit") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(1)
@@ -1344,6 +1346,7 @@
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.SearchGroupDto, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.SearchResultsDto, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.Session.CodebaseFileLine, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
+  bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.Session.CodebaseSelection, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.Session.CodebaseSessionInfo, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.Session.CodebaseSymbolHit, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
@@ -2888,6 +2891,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   ctor (System.String Path, System.String Name, System.Boolean IsFolder, System.Int64? Size, System.DateTimeOffset? Modified, System.String ModifiedBy)
   ctor (System.String Path, System.String Project, System.Collections.Generic.IReadOnlyList`1[IntoChat.OS.Modules.Microsoft.Roslyn.SkeletonMember] Members)
   ctor (System.String Path, System.String Text)
+  ctor (System.String PlanId = null System.Runtime.InteropServices.OptionalAttribute(), System.String Path = null System.Runtime.InteropServices.OptionalAttribute())
   ctor (System.String PlanId, IntoChat.OS.Modules.Apps.Approvals.ApprovalKind Kind, System.String Subject, System.String Title, System.String Detail, System.DateTimeOffset Requested, System.DateTimeOffset Expires, System.String TraceId)
   ctor (System.String Prefix, IntoChat.OS.Modules.Apps.FriendHandleLookup[] Results)
   ctor (System.String PreviewId)
@@ -4062,6 +4066,8 @@ If no tool fits, call `neurons_search` with what you want to do."
   method IntoChat.OS.Modules.Apps.SearchGroupDto[] get_Groups() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method IntoChat.OS.Modules.Apps.SearchResultsDto <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method IntoChat.OS.Modules.Apps.Session.CodebaseFileLine <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash[] get_PendingTrash() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(1)
   method IntoChat.OS.Modules.Apps.Session.CodebaseSelection <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(1)
   method IntoChat.OS.Modules.Apps.Session.CodebaseSelection FileAt(System.String repository, System.String path) System.Runtime.CompilerServices.NullableContextAttribute(1)
   method IntoChat.OS.Modules.Apps.Session.CodebaseSelection SymbolAt(System.String repository, System.String path, System.String symbolId, System.String symbol = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute(), System.Int32? line = null System.Runtime.InteropServices.OptionalAttribute()) System.Runtime.CompilerServices.NullableContextAttribute(1)
@@ -5164,6 +5170,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.SearchGroupDto other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.SearchResultsDto other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.Session.CodebaseFileLine other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean Equals(IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.Session.CodebaseSelection other) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.Session.CodebaseSelectionChanged other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.Session.CodebaseSessionInfo other) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -6282,6 +6289,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.SearchGroupDto left, IntoChat.OS.Modules.Apps.SearchGroupDto right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.SearchResultsDto left, IntoChat.OS.Modules.Apps.SearchResultsDto right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.Session.CodebaseFileLine left, IntoChat.OS.Modules.Apps.Session.CodebaseFileLine right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash left, IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.Session.CodebaseSelection left, IntoChat.OS.Modules.Apps.Session.CodebaseSelection right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.Session.CodebaseSelectionChanged left, IntoChat.OS.Modules.Apps.Session.CodebaseSelectionChanged right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.Session.CodebaseSessionInfo left, IntoChat.OS.Modules.Apps.Session.CodebaseSessionInfo right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -7120,6 +7128,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.SearchGroupDto left, IntoChat.OS.Modules.Apps.SearchGroupDto right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.SearchResultsDto left, IntoChat.OS.Modules.Apps.SearchResultsDto right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.Session.CodebaseFileLine left, IntoChat.OS.Modules.Apps.Session.CodebaseFileLine right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash left, IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.Session.CodebaseSelection left, IntoChat.OS.Modules.Apps.Session.CodebaseSelection right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.Session.CodebaseSelectionChanged left, IntoChat.OS.Modules.Apps.Session.CodebaseSelectionChanged right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.Session.CodebaseSessionInfo left, IntoChat.OS.Modules.Apps.Session.CodebaseSessionInfo right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -9309,6 +9318,8 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.SearchResultsDto] get_SearchResultsDto() System.Runtime.CompilerServices.NullableContextAttribute(0)
   method System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebaseFileLine[]] get_CodebaseFileLineArray() System.Runtime.CompilerServices.NullableContextAttribute(0)
   method System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebaseFileLine] get_CodebaseFileLine() System.Runtime.CompilerServices.NullableContextAttribute(0)
+  method System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash[]] get_CodebasePendingTrashArray() System.Runtime.CompilerServices.NullableContextAttribute(0)
+  method System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash] get_CodebasePendingTrash() System.Runtime.CompilerServices.NullableContextAttribute(0)
   method System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebaseSelectionChanged] get_CodebaseSelectionChanged() System.Runtime.CompilerServices.NullableContextAttribute(0)
   method System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebaseSelectionKind] get_CodebaseSelectionKind() System.Runtime.CompilerServices.NullableContextAttribute(0)
   method System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebaseSelection] get_CodebaseSelection() System.Runtime.CompilerServices.NullableContextAttribute(0)
@@ -10977,6 +10988,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void Deconstruct(System.String& Path System.Runtime.InteropServices.OutAttribute(), System.String& Project System.Runtime.InteropServices.OutAttribute(), System.Int32& Limit System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& Path System.Runtime.InteropServices.OutAttribute(), System.String& Text System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& PlanId System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.Approvals.ApprovalKind& Kind System.Runtime.InteropServices.OutAttribute(), System.String& Subject System.Runtime.InteropServices.OutAttribute(), System.String& Title System.Runtime.InteropServices.OutAttribute(), System.String& Detail System.Runtime.InteropServices.OutAttribute(), System.DateTimeOffset& Requested System.Runtime.InteropServices.OutAttribute(), System.DateTimeOffset& Expires System.Runtime.InteropServices.OutAttribute(), System.String& TraceId System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void Deconstruct(System.String& PlanId System.Runtime.InteropServices.OutAttribute(), System.String& Path System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& Prefix System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.FriendHandleLookup[]& Results System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& PreviewId System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& PreviewId System.Runtime.InteropServices.OutAttribute(), System.String& RequestId System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -12392,6 +12404,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_PendingFriendRequestCount(System.Int32 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_PendingPlanId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Void set_PendingRevision(IntoChat.OS.Modules.Behaviors.PendingSkillRevision value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Void set_PendingTrash(IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(1)
   method System.Void set_Percent(System.Double value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Permissions(System.Collections.Generic.Dictionary`2[System.String, System.String] value System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument])) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Person(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -13748,6 +13761,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property IntoChat.OS.Modules.Apps.Scripts.BehaviorScriptManifest Manifest [Id(1)]
   property IntoChat.OS.Modules.Apps.Scripts.BehaviorSignalCursor[] Cursors [Id(5)]
   property IntoChat.OS.Modules.Apps.SearchGroupDto[] Groups [Id(1)]
+  property IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash[] PendingTrash [Id(11)]
   property IntoChat.OS.Modules.Apps.Session.CodebaseSelection None
   property IntoChat.OS.Modules.Apps.Session.CodebaseSelection Selection
   property IntoChat.OS.Modules.Apps.Session.CodebaseSelection Selection [Id(3)]
@@ -15371,6 +15385,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.String PartId [Id(0)]
   property System.String Path
   property System.String Path [Id(0)]
+  property System.String Path [Id(1)]
   property System.String Path [Id(2)]
   property System.String Path [Id(6)]
   property System.String Payload
@@ -15383,6 +15398,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.String Phase [Id(4)]
   property System.String PhaseName
   property System.String PlanId
+  property System.String PlanId [Id(0)]
   property System.String PlanId [Id(1)]
   property System.String PlaywrightKey
   property System.String PostId
@@ -16187,6 +16203,8 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.SearchResultsDto] SearchResultsDto
   property System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebaseFileLine[]] CodebaseFileLineArray
   property System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebaseFileLine] CodebaseFileLine
+  property System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash[]] CodebasePendingTrashArray
+  property System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash] CodebasePendingTrash
   property System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebaseSelectionChanged] CodebaseSelectionChanged
   property System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebaseSelectionKind] CodebaseSelectionKind
   property System.Text.Json.Serialization.Metadata.JsonTypeInfo`1[IntoChat.OS.Modules.Apps.Session.CodebaseSelection] CodebaseSelection
@@ -17342,6 +17360,7 @@ type IntoChat.OS.Modules.Apps.Scripts.IScriptCursor
 type IntoChat.OS.Modules.Apps.SearchGroupDto
 type IntoChat.OS.Modules.Apps.SearchResultsDto
 type IntoChat.OS.Modules.Apps.Session.CodebaseFileLine
+type IntoChat.OS.Modules.Apps.Session.CodebasePendingTrash
 type IntoChat.OS.Modules.Apps.Session.CodebaseSelection
 type IntoChat.OS.Modules.Apps.Session.CodebaseSelectionChanged
 type IntoChat.OS.Modules.Apps.Session.CodebaseSelectionKind

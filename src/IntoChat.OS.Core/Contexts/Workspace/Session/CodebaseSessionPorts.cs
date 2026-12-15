@@ -46,6 +46,8 @@ internal static class CodebaseSessionMigration
             ExpandedPaths = state.ExpandedPaths ?? [],
             TreeNodes = state.TreeNodes ?? [],
             Tasks = state.Tasks ?? [],
+            // Earlier records carried no pending trash; read them as none.
+            PendingTrash = state.PendingTrash ?? [],
         };
     }
 

@@ -52,6 +52,21 @@ internal sealed partial class CodebaseSessionNeuron(
     {
         await base.OnActivate(cancellationToken);
         await FollowOptionalAsync<IWork, WorkChanged>(IWork.DefaultKey, _logger).ConfigureAwait(true);
+        await FollowConfirmationResolvedAsync().ConfigureAwait(true);
+    }
+
+    // The confirmations neuron publishes ConfirmationResolved from its own neuron id; follow it for approved trash continuations.
+    private async Task FollowConfirmationResolvedAsync()
+    {
+        if (Context.ClassOf(ConfirmationsNeuron.NeuronType) is null) { return; }
+        try
+        {
+            await Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain)).ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogDebug(error, "Following runtime.confirmations for ConfirmationResolved is optional in this host.");
+        }
     }
 
     private async Task FollowOptionalAsync<TNeuron, TSignal>(string key, ILogger logger)
@@ -266,6 +281,12 @@ internal sealed partial class CodebaseSessionNeuron(
             return new CodebaseTrashResult(clean, null, false, false, "missing", $"'{clean}' does not exist in {state.Repository}.");
         }
 
+        // One trash question per path at a time: a second request while the person has not answered returns the same plan.
+        if (state.PendingTrash.FirstOrDefault(pending => string.Equals(pending.Path, clean, StringComparison.Ordinal)) is { } waiting)
+        {
+            return new CodebaseTrashResult(clean, waiting.PlanId, false, false, "pending", $"Awaiting the person's confirmation to trash '{clean}'.");
+        }
+
         var plan = new ConfirmationPlan(
             Id: "trash-" + Guid.NewGuid().ToString("N"),
             Action: ConfirmationAction.Delete,
@@ -284,6 +305,8 @@ internal sealed partial class CodebaseSessionNeuron(
         var (approved, pending) = await ports.ConfirmAsync(plan, cancellationToken).ConfigureAwait(true);
         if (pending)
         {
+            // Staged so the person's later approval (ConfirmationResolved) completes the trash and a repeat request reuses the plan.
+            await Store(state with { PendingTrash = [.. state.PendingTrash, new CodebasePendingTrash(plan.Id, clean)] }).ConfigureAwait(true);
             return new CodebaseTrashResult(clean, plan.Id, false, false, "pending", $"Awaiting the person's confirmation to trash '{clean}'.");
         }
         if (!approved)
@@ -291,7 +314,54 @@ internal sealed partial class CodebaseSessionNeuron(
             return new CodebaseTrashResult(clean, plan.Id, false, false, "denied", $"The person did not approve trashing '{clean}'.");
         }
 
-        var removed = await ports.DeleteFileAsync(clean, cancellationToken).ConfigureAwait(true);
+        return await CompleteTrashAsync(state, clean, full, plan.Id, CallerName(), cancellationToken).ConfigureAwait(true);
+    }
+
+    // The person answered a plan this session raised: an approved trash removes the file now, any other answer keeps it.
+    [On]
+    public async Task OnConfirmationResolved(ConfirmationResolved? resolved, CancellationToken ct = default)
+    {
+        if (resolved is null) { return; }
+        var state = Current;
+        if (state.PendingTrash.FirstOrDefault(pending => string.Equals(pending.PlanId, resolved.PlanId, StringComparison.Ordinal)) is not { } pending)
+        {
+            return;
+        }
+
+        var remaining = state.PendingTrash.Where(entry => !string.Equals(entry.PlanId, resolved.PlanId, StringComparison.Ordinal)).ToArray();
+        if (resolved.Outcome != ConfirmationOutcome.Approved || state.Repository is null)
+        {
+            await Store(state with { PendingTrash = remaining }).ConfigureAwait(true);
+            return;
+        }
+
+        string full;
+        try
+        {
+            full = PathConfinement.ResolveUnder(state.Repository, pending.Path, refuseLinks: true);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(error, "The approved trash path {Path} is no longer valid in this session.", pending.Path);
+            await Store(state with { PendingTrash = remaining }).ConfigureAwait(true);
+            return;
+        }
+
+        if (!File.Exists(full))
+        {
+            await Store(state with { PendingTrash = remaining }).ConfigureAwait(true);
+            return;
+        }
+
+        await CompleteTrashAsync(state with { PendingTrash = remaining }, pending.Path, full, pending.PlanId,
+            resolved.Approver?.Id ?? CallerName(), ct).ConfigureAwait(true);
+    }
+
+    // Removes an approved trash target, refreshes the projection and drops the pending intent with one journal entry.
+    private async Task<CodebaseTrashResult> CompleteTrashAsync(CodebaseSessionInfo state, string clean, string full, string planId, string by, CancellationToken ct)
+    {
+        var ports = Ports;
+        var removed = await ports.DeleteFileAsync(clean, ct).ConfigureAwait(true);
         if (!removed)
         {
             try
@@ -301,26 +371,23 @@ internal sealed partial class CodebaseSessionNeuron(
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                return new CodebaseTrashResult(clean, plan.Id, true, false, "failed", $"Could not remove '{clean}': {error.Message}");
+                return new CodebaseTrashResult(clean, planId, true, false, "failed", $"Could not remove '{clean}': {error.Message}");
             }
         }
 
-        if (approved)
+        var treeFiles = ReadTreeFiles(state.Repository!);
+        var next = state with
         {
-            var treeFiles = ReadTreeFiles(state.Repository);
-            var next = state with
-            {
-                TreeNodes = treeFiles,
-                Selection = state.Selection is { Path: { } selected } && string.Equals(selected, clean, StringComparison.Ordinal)
-                    ? CodebaseSelection.None
-                    : (state.Selection ?? CodebaseSelection.None),
-                Revision = state.Revision + 1,
-                LastAction = "trash",
-            };
-            await Save(next, [new CodebaseSelectionChanged(next.Selection ?? CodebaseSelection.None, CallerName())]).ConfigureAwait(true);
-        }
-
-        return new CodebaseTrashResult(clean, plan.Id, true, removed, removed ? "removed" : "not-removed",
+            TreeNodes = treeFiles,
+            Selection = state.Selection is { Path: { } selected } && string.Equals(selected, clean, StringComparison.Ordinal)
+                ? CodebaseSelection.None
+                : (state.Selection ?? CodebaseSelection.None),
+            Revision = state.Revision + 1,
+            LastAction = "trash",
+            PendingTrash = [.. state.PendingTrash.Where(entry => !string.Equals(entry.PlanId, planId, StringComparison.Ordinal))],
+        };
+        await Save(next, [new CodebaseSelectionChanged(next.Selection ?? CodebaseSelection.None, by)]).ConfigureAwait(true);
+        return new CodebaseTrashResult(clean, planId, true, removed, removed ? "removed" : "not-removed",
             removed ? $"Trashed '{clean}' after the person approved." : $"The person approved but '{clean}' was not removed.");
     }
 
@@ -547,28 +614,34 @@ internal sealed partial class CodebaseSessionNeuron(
 
     private async Task<ConfirmationAnswer> ConfirmAsync(ConfirmationPlan plan, CancellationToken ct)
     {
+        // Raise the plan without blocking: a destructive trash returns as pending with its plan id, and the person answers it
+        // through the confirmation inbox. A blocking IConfirmations wait (AwaitedConfirmations) would hold the tool call until
+        // the person answers or the request is cancelled, which is never what a tool call should do.
+        if (Context.ClassOf("runtime.confirmations") is not null)
+        {
+            try
+            {
+                var requests = Brain.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain));
+                var result = await requests.Request(plan).WaitAsync(ct).ConfigureAwait(true);
+                if (result is { Outcome: ConfirmationOutcome.Approved }) { return ConfirmationAnswer.ApprovedAnswer; }
+                if (result is not null) { return ConfirmationAnswer.Denied; }
+                // Pending: the plan is raised and waits for the person; nothing is deleted without an approved answer.
+                return ConfirmationAnswer.Awaiting;
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                _logger.LogDebug(error, "Requesting a person confirmation for {Plan} failed.", plan.Id);
+                return ConfirmationAnswer.Denied;
+            }
+        }
+
+        // Hosts without the confirmations neuron (a plain unit-test host) fall back to the composed gate, if any.
         if (services?.GetService<IConfirmations>() is { } confirmations)
         {
             var result = await confirmations.Confirm(plan, ct).ConfigureAwait(true);
             return result.Outcome == ConfirmationOutcome.Approved ? ConfirmationAnswer.ApprovedAnswer : ConfirmationAnswer.Denied;
         }
-
-        if (Context.ClassOf("runtime.confirmations") is null) { return ConfirmationAnswer.Denied; }
-        try
-        {
-            var requests = Brain.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain));
-            var result = await requests.Request(plan).ConfigureAwait(true);
-            if (result is { Outcome: ConfirmationOutcome.Approved }) { return ConfirmationAnswer.ApprovedAnswer; }
-            if (result is not null) { return ConfirmationAnswer.Denied; }
-            // The plan is pending: raise it and return; the person answers it through the confirmation inbox and the tool
-            // call never proceeds without an approved answer (a blocking poll would hang a frozen-clock host).
-            return ConfirmationAnswer.Awaiting;
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogDebug(error, "Requesting a person confirmation for {Plan} failed.", plan.Id);
-            return ConfirmationAnswer.Denied;
-        }
+        return ConfirmationAnswer.Denied;
     }
 
     private async Task<bool> WorktreeFileExistsAsync(string path, CancellationToken ct)

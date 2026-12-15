@@ -223,6 +223,12 @@ public interface ICodebaseSession
     Task<CodebaseTrashResult> RequestTrash(string? path = null, CancellationToken cancellationToken = default);
 }
 
+/// <summary>A trash plan the session raised for a path and is waiting for the person to answer.</summary>
+[GenerateSerializer, Alias("codebase.pending-trash")]
+public sealed record CodebasePendingTrash(
+    [property: Id(0)] string PlanId = null!,
+    [property: Id(1)] string Path = null!);
+
 /// <summary>The persisted aggregate of a brain's codebase session.</summary>
 [GenerateSerializer, Alias("codebase.session-info")]
 public sealed record CodebaseSessionInfo(
@@ -242,6 +248,9 @@ public sealed record CodebaseSessionInfo(
         : this(null, null, null, CodebaseSelection.None, [], [], null, null, [], 0, null)
     {
     }
+
+    /// <summary>Trash plans raised by the session and still waiting for the person's answer (added after the original record; absent in earlier state).</summary>
+    [property: Id(11)] public CodebasePendingTrash[] PendingTrash { get; init; } = null!;
 }
 
 /// <summary>What a <see cref="ICodebaseSession.RequestTrash"/> asked and what the person answered; nothing is removed unless approved.</summary>

@@ -156,7 +156,7 @@ public sealed class CodebaseSessionFacts : IDisposable
     }
 
     [Fact]
-    public async Task Trash_requires_a_person_confirmation_and_never_deletes_without_approval()
+    public async Task Trash_returns_pending_plan_without_blocking_and_denial_leaves_the_file()
     {
         await using var os = NewOs();
         os.Confirmations.Policy = ConfirmationPolicy.Always;
@@ -164,15 +164,49 @@ public sealed class CodebaseSessionFacts : IDisposable
         await session.Open(_repo.Path, cancellationToken: Ct);
         await os.Idle();
 
-        var pending = session.RequestTrash("src/A.cs", Ct);
-        await AsyncWait.EventuallyAsync(() => os.Confirmations.Waiting.Count == 1, ct: Ct);
-        await os.Confirmations.Deny(os.Confirmations.Waiting[0].PlanId);
-
-        var result = await pending;
-        await os.Idle();
-
+        // The tool call returns promptly with a pending plan id instead of blocking on the person's answer.
+        var result = await session.RequestTrash("src/A.cs", Ct).WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.Equal("pending", result.Reason);
+        Assert.NotNull(result.PlanId);
         Assert.False(result.Removed);
         Assert.True(_repo.Exists("src/A.cs"));
+        await os.Idle();
+
+        // A second request while the person has not answered reuses the same pending plan.
+        var again = await session.RequestTrash("src/A.cs", Ct).WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.Equal("pending", again.Reason);
+        Assert.Equal(result.PlanId, again.PlanId);
+
+        // The plan is in the confirmation inbox; denying it leaves the file intact.
+        var waiting = Assert.Single(os.Confirmations.Waiting, w => w.PlanId == result.PlanId);
+        Assert.Equal("src/A.cs", waiting.Plan.TargetLabel);
+        await os.Confirmations.Deny(waiting.PlanId);
+        await os.Idle();
+        Assert.True(_repo.Exists("src/A.cs"));
+    }
+
+    [Fact]
+    public async Task Trash_deletes_only_after_person_approval()
+    {
+        await using var os = NewOs();
+        os.Confirmations.Policy = ConfirmationPolicy.Always;
+        var session = Session(os);
+        await session.Open(_repo.Path, cancellationToken: Ct);
+        await os.Idle();
+
+        var pending = await session.RequestTrash("src/A.cs", Ct).WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.Equal("pending", pending.Reason);
+        Assert.True(_repo.Exists("src/A.cs"));
+        await os.Idle();
+
+        // The person approves in the inbox; the neuron's ConfirmationResolved reaction deletes the file right away.
+        await os.Confirmations.Approve(pending.PlanId!);
+        await os.Idle();
+
+        Assert.False(_repo.Exists("src/A.cs"));
+        var info = await session.State(Ct);
+        Assert.Equal("trash", info.LastAction);
+        Assert.Contains(os.Journal(Brain).Signals(new NeuronId(Brain, "codebase.session", "default")).Select(e => e.Signal), s => s is CodebaseSelectionChanged changed && changed.By == "person");
     }
 
     [Fact]
