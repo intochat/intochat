@@ -14,6 +14,7 @@ public static class IntoChatOSPipelinesExtensions
         builder.AddReleasePackagingPipeline();
         builder.AddLocalDevPipeline();
         builder.AddPulumiDeployment();
+        builder.AddCandidateVerificationPipeline();
         return builder;
     }
 }

@@ -27,4 +27,11 @@ if (string.Equals(builder.Configuration["IntoChatOS:Dev:PeerLab"], "true", Strin
     builder.AddExplicitPeerFriendBrain("peer-friend");
 }
 
+// Isolated candidate runtime on :5082 for the verify-candidate loop. Opt-in (IntoChatOS:Candidate:Enabled=true) and
+// WithExplicitStart() so the stable kernel on :5080 and the owner's real brain are never touched or slowed down.
+if (CandidateHosting.ShouldStartCandidate(builder))
+{
+    builder.AddIntoChatKernelCandidate(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj");
+}
+
 builder.Build().Run();

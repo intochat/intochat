@@ -47,6 +47,8 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         DigitalBrain.Invocation.RuntimeProtocol.Register(CatalogContractsJson.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Modules.Apps.Session.CodebaseSessionJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Apps.Codebase.CodebaseScreenJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(FilesBrowserJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(ChatWorkspaceJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(MarketplaceContractsJson.Default);

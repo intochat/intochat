@@ -127,7 +127,45 @@ internal static class VoiceContextAssembler
             logger.LogDebug(ex, "Owner rules recall skipped for voice session instructions.");
         }
 
+        try
+        {
+            var codebase = await BuildCodebaseBlockAsync(neurons, hostBrain, ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(codebase))
+            {
+                sb.AppendLine().AppendLine().AppendLine(codebase);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Codebase session pointer skipped for voice session instructions.");
+        }
+
         return sb.ToString();
+    }
+
+    // The same codebase pointer the chat turn reads: the word "/ai/talk" shares the one codebase session context.
+    private static async Task<string> BuildCodebaseBlockAsync(INeuronProxies neurons, BrainId hostBrain, CancellationToken ct)
+    {
+        var session = neurons.Get<IntoChat.OS.Modules.Apps.Session.ICodebaseSession>(
+            IntoChat.OS.Modules.Apps.Session.ICodebaseSession.Key(hostBrain));
+        var state = await session.State(ct).WaitAsync(ct).ConfigureAwait(false);
+        var selection = state.Selection;
+        if (selection is null || selection.Kind == IntoChat.OS.Modules.Apps.Session.CodebaseSelectionKind.None)
+        {
+            return string.Empty;
+        }
+
+        var tasks = state.Tasks ?? [];
+        var active = System.Linq.Enumerable.Take(System.Linq.Enumerable.Where(tasks, static t => t.IsActive), 6).ToArray();
+        var sb = new StringBuilder();
+        sb.AppendLine("Codebase session pointer:");
+        sb.Append("- ").AppendLine(selection.Describe());
+        if (!string.IsNullOrWhiteSpace(state.Repository)) { sb.Append("- Repository: ").AppendLine(state.Repository); }
+        if (active.Length > 0)
+        {
+            sb.Append("- Open tasks: ").AppendLine(string.Join("; ", System.Linq.Enumerable.Select(active, static t => $"{t.WorkId} [{t.Phase}] {t.Title} ({t.Done}/{t.Total})")));
+        }
+        return sb.ToString().Trim();
     }
 
     public static async Task<IReadOnlyList<AITool>> BuildVoiceToolsAsync(

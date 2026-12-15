@@ -113,6 +113,11 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(McpWorkAwaitResult))]
 [JsonSerializable(typeof(McpChatTurnAwaitResult))]
 [JsonSerializable(typeof(WorkSnapshot))]
+[JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseSessionInfo))]
+[JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseSelection))]
+[JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseTaskItem[]))]
+[JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseSymbolHit[]))]
+[JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseTrashResult))]
 [JsonSerializable(typeof(WorkPhaseState))]
 [JsonSerializable(typeof(WorkBlockReason))]
 internal sealed partial class KernelMcpJsonContext : JsonSerializerContext;

@@ -260,7 +260,7 @@ internal sealed class AgentTurnEngineNeuron(
             }
         }
 
-        var instructions = BuildInstructions(handle, seated, ownerRulesBlock);
+        var instructions = BuildInstructions(handle, seated, ownerRulesBlock, await LoadCodebaseBlockAsync(ct).ConfigureAwait(true));
         var maxTurnSteps = Math.Clamp(seated?.MaxModelCalls ?? DefaultMaxModelCalls, 1, 512);
         string? turnWorkId = null;
         if (!isSharedRoom && Context.ClassOf("ai.work") is not null)
@@ -887,7 +887,7 @@ internal sealed class AgentTurnEngineNeuron(
         return seatedModel;
     }
 
-    private static string BuildInstructions(string handle, AgentDefinition? seated, string ownerRulesBlock)
+    private static string BuildInstructions(string handle, AgentDefinition? seated, string ownerRulesBlock, string codebaseBlock)
     {
         var basePrompt = !string.IsNullOrWhiteSpace(seated?.Instructions)
             ? seated.Instructions.Trim()
@@ -911,9 +911,44 @@ internal sealed class AgentTurnEngineNeuron(
               - Express status with icons + words via `StatusChip(StatusKind.*, label)` / `StatusPill` / `StatusWord` (never color-only status dots), and `.Tabular()` for metrics/codes/timestamps (Inter only, never monospace).
               """.Replace("__HANDLE__", handle, StringComparison.Ordinal);
 
-        return string.IsNullOrWhiteSpace(ownerRulesBlock)
+        var prompt = string.IsNullOrWhiteSpace(ownerRulesBlock)
             ? basePrompt
             : basePrompt + "\n\n" + ownerRulesBlock;
+        return string.IsNullOrWhiteSpace(codebaseBlock) ? prompt : prompt + "\n\n" + codebaseBlock;
+    }
+
+    // The one owner of the codebase pointer is the codebase session; the turn reads its selection as a structured context entry.
+    private async Task<string> LoadCodebaseBlockAsync(CancellationToken ct)
+    {
+        try
+        {
+            if (Context.ClassOf("codebase.session") is null) { return string.Empty; }
+            var session = Brain.Get<IntoChat.OS.Modules.Apps.Session.ICodebaseSession>(IntoChat.OS.Modules.Apps.Session.ICodebaseSession.Key(Id.Brain));
+            var state = await session.State(ct).ConfigureAwait(true);
+            var selection = state.Selection;
+            if (selection is null || selection.Kind == IntoChat.OS.Modules.Apps.Session.CodebaseSelectionKind.None) { return string.Empty; }
+            var tasks = state.Tasks ?? [];
+            var active = tasks.Where(static t => t.IsActive).Take(6).ToArray();
+            var lines = new StringBuilder();
+            lines.Append("Codebase session pointer:");
+            lines.AppendLine();
+            lines.Append("- ").AppendLine(selection.Describe());
+            if (!string.IsNullOrWhiteSpace(state.Repository))
+            {
+                lines.Append("- Repository: ").AppendLine(state.Repository);
+            }
+            if (active.Length > 0)
+            {
+                lines.Append("- Open tasks: ");
+                lines.AppendLine(string.Join("; ", active.Select(static t => $"{t.WorkId} [{t.Phase}] {t.Title} ({t.Done}/{t.Total})")));
+            }
+            return lines.ToString().Trim();
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogDebug(error, "The codebase session selection block was skipped for this turn.");
+            return string.Empty;
+        }
     }
 
     private static bool DoesModelSupportVision(ModelSelection? selection, ModelCatalog? catalog)
