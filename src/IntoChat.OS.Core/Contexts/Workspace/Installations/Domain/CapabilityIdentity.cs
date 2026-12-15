@@ -17,8 +17,10 @@ public enum CapabilityKind
 /// The stable identity of an installable capability: the publisher that owns it and the slug under that publisher.
 /// Case-insensitive; "acct-alice/my-exp" and "@alice/My-Exp" resolve to the same capability.
 /// </summary>
+[GenerateSerializer, Alias("installations.capability-ref")]
 public readonly record struct CapabilityRef
 {
+    [JsonConstructor]
     public CapabilityRef(string publisher, string slug)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(publisher);
@@ -27,9 +29,9 @@ public readonly record struct CapabilityRef
         Slug = NormalizePart(slug, trimAt: true);
     }
 
-    public string Publisher { get; }
+    [Id(0)] public string Publisher { get; }
 
-    public string Slug { get; }
+    [Id(1)] public string Slug { get; }
 
     /// <summary>Parses "publisher/slug"; a missing slug falls back to the publisher.</summary>
     public static CapabilityRef Parse(string text)
@@ -69,13 +71,14 @@ public readonly record struct CapabilityRef
 /// Everything an install must consent to, independent of the capability's kind. Requirements are a need, never a grant:
 /// <see cref="RequiredContracts"/> stays display/consent metadata only and never becomes authority.
 /// </summary>
+[GenerateSerializer, Alias("installations.capability-requirements")]
 public sealed record CapabilityRequirements(
-    string[] Capabilities,
-    string[] SemanticTypes,
-    string[] Connectors,
-    string[] Secrets,
-    string[] RequiredContracts,
-    string[] ScreenAppKeys)
+    [property: Id(0)] string[] Capabilities,
+    [property: Id(1)] string[] SemanticTypes,
+    [property: Id(2)] string[] Connectors,
+    [property: Id(3)] string[] Secrets,
+    [property: Id(4)] string[] RequiredContracts,
+    [property: Id(5)] string[] ScreenAppKeys)
 {
     public static CapabilityRequirements Empty { get; } = new([], [], [], [], [], []);
 

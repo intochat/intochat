@@ -290,8 +290,8 @@ public sealed class InstallationService(
             CasHash: artifact.CasHash,
             Requirements: requirements,
             Bindings: request.Bindings is { Count: > 0 } bindings
-                ? new Dictionary<string, string>(bindings, StringComparer.Ordinal)
-                : updating?.Bindings ?? new Dictionary<string, string>(StringComparer.Ordinal),
+                ? StringEntry.From(bindings)
+                : updating?.Bindings ?? [],
             Enabled: true,
             InstalledAt: updating?.InstalledAt ?? _time.GetUtcNow(),
             Name: request.Name ?? updating?.Name,

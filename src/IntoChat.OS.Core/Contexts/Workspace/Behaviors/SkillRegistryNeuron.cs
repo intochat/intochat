@@ -536,7 +536,7 @@ internal sealed class SkillRegistryNeuron(
             state.Sha256,
             casHash,
             requirements,
-            new Dictionary<string, string>(StringComparer.Ordinal),
+            [],
             Enabled: true,
             Context.Time.GetUtcNow(),
             Name: skillId,

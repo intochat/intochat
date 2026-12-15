@@ -71,20 +71,21 @@ public sealed record CapabilityArtifact(
 /// record and skill registry pieces. <see cref="Consent"/> is the digest of the requirements the person accepted;
 /// <see cref="Bindings"/> maps manifest slots to canonical connection keys; <see cref="Enabled"/> gates runtime activation.
 /// </summary>
+[GenerateSerializer, Alias("installations.record")]
 public sealed record Installation(
-    CapabilityRef Id,
-    CapabilityKind Kind,
-    string Version,
-    string Digest,
-    string CasHash,
-    CapabilityRequirements Requirements,
-    Dictionary<string, string> Bindings,
-    bool Enabled,
-    DateTimeOffset InstalledAt,
-    string? Name = null,
-    string? Title = null,
-    string? Consent = null,
-    AppSource? Source = null)
+    [property: Id(0)] CapabilityRef Id,
+    [property: Id(1)] CapabilityKind Kind,
+    [property: Id(2)] string Version,
+    [property: Id(3)] string Digest,
+    [property: Id(4)] string CasHash,
+    [property: Id(5)] CapabilityRequirements Requirements,
+    [property: Id(6)] StringEntry[] Bindings,
+    [property: Id(7)] bool Enabled,
+    [property: Id(8)] DateTimeOffset InstalledAt,
+    [property: Id(9)] string? Name = null,
+    [property: Id(10)] string? Title = null,
+    [property: Id(11)] string? Consent = null,
+    [property: Id(12)] AppSource? Source = null)
 {
     public Installation WithEnabled(bool enabled) => this with { Enabled = enabled };
 

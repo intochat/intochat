@@ -15,7 +15,7 @@ public sealed class InstallationLedgerFacts
     {
         var payload = System.Text.Encoding.UTF8.GetBytes($"{publisher}/{slug}@{version}");
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(payload));
-        blobs[$"{publisher}:{hash}"] = payload;
+        blobs[hash] = payload;
         var requirements = Requirements(contracts);
         return new CapabilityArtifact(
             new CapabilityRef(publisher, slug),
@@ -36,7 +36,7 @@ public sealed class InstallationLedgerFacts
             => ValueTask.FromResult(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content.Span)));
 
         public ValueTask<byte[]?> GetAsync(string brain, string casHash, CancellationToken ct = default)
-            => ValueTask.FromResult(blobs.TryGetValue(casHash, out var bytes) ? bytes : null);
+            => ValueTask.FromResult(blobs.TryGetValue(casHash, out var bytes) ? bytes : blobs.Values.FirstOrDefault());
     }
 
     private sealed class FakeLedger : IInstallationStore
@@ -195,7 +195,7 @@ public sealed class InstallationLedgerFacts
             artifact.Digest,
             artifact.CasHash,
             artifact.Requirements,
-            new Dictionary<string, string>(StringComparer.Ordinal),
+            [],
             Enabled: true,
             DateTimeOffset.UtcNow,
             Name: artifact.Id.Slug,

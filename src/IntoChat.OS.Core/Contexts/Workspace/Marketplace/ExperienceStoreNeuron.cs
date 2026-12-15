@@ -167,7 +167,7 @@ internal sealed class ExperienceStoreNeuron(
             outcome.InstalledSha256,
             casHash,
             requirements,
-            new Dictionary<string, string>(StringComparer.Ordinal),
+            [],
             Enabled: true,
             Context.Time.GetUtcNow(),
             Name: id.Slug,
