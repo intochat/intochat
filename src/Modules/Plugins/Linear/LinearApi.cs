@@ -44,9 +44,7 @@ internal interface ILinearApi
 
 internal readonly record struct LinearRevokeResult(LinearRevocation Outcome, bool RefreshRevoked);
 
-internal enum LinearRevocation { Revoked, Failed, NoClient, NotGrantOwner
-
-}
+internal enum LinearRevocation { Revoked, Failed, NoClient, NotGrantOwner }
 
 internal sealed partial class LinearApi(IEgress egress, IOptions<LinearOptions> options, ILogger<LinearApi>? logger = null) : ILinearApi
 {
