@@ -29,7 +29,9 @@ public sealed record AIProfile
 
     public static AIProfile Local { get; } = new(new Dictionary<(Where, ModelRole), ModelCard>
     {
-        [(Where.Device, ModelRole.Chat)] = KnownModels.Gemma412B,
+        [(Where.Device, ModelRole.Chat)] = KnownModels.Qwen25Coder14BUncensored,
+        [(Where.Device, ModelRole.Think)] = KnownModels.Qwen25Coder14BUncensored,
+        [(Where.Device, ModelRole.Fast)] = KnownModels.Qwen25Coder14BUncensored,
         [(Where.Device, ModelRole.Embed)] = KnownModels.EmbeddingGemma,
         [(Where.Device, ModelRole.Hear)] = KnownModels.WhisperLargeV3Turbo,
         [(Where.Device, ModelRole.Speak)] = KnownModels.Kokoro82M,
@@ -54,10 +56,14 @@ public sealed record AIProfile
 
     /// <summary>
     /// Sovereign Jarvis profile: Local zero-latency Voice (<see cref="KnownModels.Kokoro82M"/> + <see cref="KnownModels.WhisperSmall"/>)
-    /// paired with OpenRouter <see cref="KnownModels.DeepSeekV41Flash"/> for fast coding &amp; GI Dojo training while keeping the local GPU cool.
+    /// with the pure-VRAM local <see cref="KnownModels.Qwen25Coder14BUncensored"/> coding model for Device Chat, Think and Fast,
+    /// keeping the OpenRouter <see cref="KnownModels.DeepSeekV41Flash"/> cloud roles as fallback for cloud runs.
     /// </summary>
     public static AIProfile SovereignJarvis { get; } = new(new Dictionary<(Where, ModelRole), ModelCard>
     {
+        [(Where.Device, ModelRole.Chat)] = KnownModels.Qwen25Coder14BUncensored,
+        [(Where.Device, ModelRole.Think)] = KnownModels.Qwen25Coder14BUncensored,
+        [(Where.Device, ModelRole.Fast)] = KnownModels.Qwen25Coder14BUncensored,
         [(Where.Device, ModelRole.Hear)] = KnownModels.WhisperSmall,
         [(Where.Device, ModelRole.Speak)] = KnownModels.Kokoro82M,
         [(Where.Cloud, ModelRole.Chat)] = KnownModels.DeepSeekV41Flash,
