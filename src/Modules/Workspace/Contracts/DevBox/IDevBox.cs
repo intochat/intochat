@@ -48,6 +48,9 @@ public enum DevBoxPlacementKind
 
     [JsonStringEnumMemberName("cloud-container")]
     CloudContainer = 3,
+
+    [JsonStringEnumMemberName("orchestrated-slot")]
+    OrchestratedSlot = 4,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<DevBoxLifecycleState>))]

@@ -103,6 +103,10 @@
   alias devbox.aspire.span
   alias devbox.aspire.status
   alias devbox.command-result
+  alias devbox.compartment-exec-result
+  alias devbox.compartment-pool-snapshot
+  alias devbox.compartment-slot-lease
+  alias devbox.compartment-slot-state
   alias devbox.info
   alias devbox.lifecycle-state
   alias devbox.placement
@@ -627,6 +631,10 @@
   attrs Orleans.AliasAttribute("devbox.aspire.span") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(1)
   attrs Orleans.AliasAttribute("devbox.aspire.status") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(2)
   attrs Orleans.AliasAttribute("devbox.command-result") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(1)
+  attrs Orleans.AliasAttribute("devbox.compartment-exec-result") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(1)
+  attrs Orleans.AliasAttribute("devbox.compartment-pool-snapshot") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(1)
+  attrs Orleans.AliasAttribute("devbox.compartment-slot-lease") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(1)
+  attrs Orleans.AliasAttribute("devbox.compartment-slot-state") Orleans.GenerateSerializerAttribute() System.Text.Json.Serialization.JsonConverterAttribute(System.Text.Json.Serialization.JsonStringEnumConverter`1[IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotState])
   attrs Orleans.AliasAttribute("devbox.info") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(2)
   attrs Orleans.AliasAttribute("devbox.lifecycle-state") Orleans.GenerateSerializerAttribute() System.Text.Json.Serialization.JsonConverterAttribute(System.Text.Json.Serialization.JsonStringEnumConverter`1[IntoChat.OS.Modules.Apps.DevBox.DevBoxLifecycleState])
   attrs Orleans.AliasAttribute("devbox.placement") Orleans.GenerateSerializerAttribute() System.Runtime.CompilerServices.NullableAttribute(0) System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -1262,6 +1270,9 @@
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.DataQueryResult, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.DesktopShellPatch, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.DesktopShellPreferences, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
+  bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.DevBox.CompartmentExecResult, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
+  bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.DevBox.CompartmentPoolSnapshot, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
+  bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentRequest, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine, IntoChat.OS.Modules.Workspace.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
@@ -1526,6 +1537,8 @@
   bases System.IEquatable`1[[IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantFilter, IntoChat.OS.Modules.Infrastructure.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantHit, IntoChat.OS.Modules.Infrastructure.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantPoint, IntoChat.OS.Modules.Infrastructure.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
+  bases System.IEquatable`1[[IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta, IntoChat.OS.Modules.Infrastructure.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
+  bases System.IEquatable`1[[IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultStatusSnapshot, IntoChat.OS.Modules.Infrastructure.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultItemSummary, IntoChat.OS.Modules.Infrastructure.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultSecretRef, IntoChat.OS.Modules.Infrastructure.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
   bases System.IEquatable`1[[IntoChat.OS.Modules.Integrations.BrokerError, IntoChat.OS.Modules.Plugins.Contracts, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]]
@@ -1707,6 +1720,7 @@
   const AccessToken = "access_token"
   const Action = 2
   const Active = 0
+  const Active = 1
   const ActiveThreads = 0
   const AddOrReplaceMember = 1
   const AddUsing = 0
@@ -1824,6 +1838,7 @@
   const Cream = 0
   const CreateTypeFile = 3
   const CreateTypeFile = 4
+  const Creating = 0
   const CreativeStudio = "creative-studio"
   const CreativeStudioScreen = "app.creative-studio"
   const Creator = "creator"
@@ -1913,6 +1928,7 @@
   const Error = 4
   const EveryCall = 2
   const Everyone = 0
+  const Evicting = 4
   const ExperienceId = "into-chat/software-engineering"
   const Expired = 1
   const Expired = 2
@@ -2089,6 +2105,7 @@
   const OpenAiCostId = "openai-cost"
   const OpenRouter = 6
   const Opening = 1
+  const OrchestratedSlot = 4
   const OsMaxChangedFiles = 8
   const Other = 4
   const Owner = 1
@@ -2098,6 +2115,7 @@
   const OwnerTrusted = 0
   const PairedPc = 0
   const PairedPc = 2
+  const Parked = 2
   const Participants = "participants"
   const Password = "IntoChatOS:Auth:Password"
   const Paused = 6
@@ -2106,6 +2124,7 @@
   const Pending = 0
   const PendingDecisions = 2
   const PhotoCraft = "photocraft"
+  const PinVault = 2
   const Platform = "platform"
   const PlaudId = "plaud"
   const PlaudRecording = 3
@@ -2150,9 +2169,11 @@
   const Rejected = 3
   const RelateRole = "relate"
   const Relative = "apps/store"
+  const Releasing = 3
   const RemoteCluster = 2
   const RemoteSynapseCapability = "devbox"
   const RemoveMember = 2
+  const Removed = 6
   const Rename = 4
   const Repeat = 1
   const ReplaceFileText = 0
@@ -2447,6 +2468,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   ctor (System.Boolean AspireAttached, System.Boolean DockerAvailable, System.Boolean SqliteAvailable)
   ctor (System.Boolean Compiled, System.Boolean Verified, System.Boolean Mounted, System.Boolean RequiresOwnerConsent, System.Int32 Version, System.String Sha256, System.String[] SubscribedSignals, System.String[] ScopedContracts, System.String[] UnconsentedContracts, System.String[] Diagnostics, IntoChat.OS.Modules.Behaviors.SkillVerificationReport Verification System.Runtime.CompilerServices.NullableAttribute(2))
   ctor (System.Boolean Compiled, System.String Sha256 System.Runtime.CompilerServices.NullableAttribute(2), System.String PendingPlanId System.Runtime.CompilerServices.NullableAttribute(2), System.String[] SubscribedSignals, System.String[] ScopedContracts, System.String[] Diagnostics)
+  ctor (System.Boolean Connected, System.Boolean Paused, System.Int64 PoolRamLimitBytes, System.Int64 LiveRamUsedBytes, System.Double? PoolCpuLimitCores, System.Int32 ActiveSlots, System.Int32 ParkedSlots, System.Int32 QueuedExecCount, IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease[] Slots)
   ctor (System.Boolean Connected, System.String Database, System.String SqliteVersion System.Runtime.CompilerServices.NullableAttribute(2), System.Boolean ReadOnly, System.Int64? FileSizeBytes, System.Boolean WalMode)
   ctor (System.Boolean Connected, System.String SessionId, System.String Url, System.String Title, System.Boolean Ready = False System.Runtime.InteropServices.OptionalAttribute())
   ctor (System.Boolean Handled, System.String ResultJson, System.String UpdatedStateJson, DigitalBrain.UI.View UpdatedView, System.String Error, System.String ExecutionTarget = null System.Runtime.InteropServices.OptionalAttribute(), System.String ExecutedByMachineId = null System.Runtime.InteropServices.OptionalAttribute())
@@ -2460,6 +2482,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   ctor (System.Boolean IsError, System.String Text, IntoChat.OS.Modules.Tools.ToolBlob[] Blobs)
   ctor (System.Boolean Live)
   ctor (System.Boolean Matched, System.String ImporterId System.Runtime.CompilerServices.NullableAttribute(2), System.Int32 Total, System.String[] Tables, System.String Noun = "records" System.Runtime.InteropServices.OptionalAttribute())
+  ctor (System.Boolean Ok, System.Int32 ExitCode, System.String Stdout, System.String Stderr, System.Boolean QueuedByRamScheduler = False System.Runtime.InteropServices.OptionalAttribute())
   ctor (System.Boolean Ok, System.String Error = null System.Runtime.InteropServices.OptionalAttribute(), System.String ExecutedByMachineId = null System.Runtime.InteropServices.OptionalAttribute(), System.String WorkspaceRoot = null System.Runtime.InteropServices.OptionalAttribute(), System.String ActiveBranch = null System.Runtime.InteropServices.OptionalAttribute(), System.String HeadSha = null System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.WorktreeLease[] Worktrees = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.WorktreeLease CreatedWorktree = null System.Runtime.InteropServices.OptionalAttribute(), System.String Diff = null System.Runtime.InteropServices.OptionalAttribute(), System.String CommitSha = null System.Runtime.InteropServices.OptionalAttribute(), System.String[] Files = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), System.String Content = null System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxCommandResult CommandResult = null System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxRoslynState RoslynState = null System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxSymbolHit[] Symbols = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxOutlineItem[] Outline = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxCallerHit[] Callers = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxDiagnosticHit[] Diagnostics = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxRoslynEditResult EditResult = null System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireStatus AspireStatus = null System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireResource[] AspireResources = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireSpan[] AspireSpans = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine[] AspireLogs = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute())
   ctor (System.Boolean Ok, System.String ExperienceId System.Runtime.CompilerServices.NullableAttribute(1), System.String InstalledSha256, System.String Message = null System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.AppInstallStatus Status = Ok System.Runtime.InteropServices.OptionalAttribute(), System.String[] MountedScripts = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), System.String[] ActivatedScreens = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), System.String[] SeededRuleIds = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), System.String[] RequiredContracts = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute())
   ctor (System.Boolean Ok, System.String InstalledName, System.String Message, IntoChat.OS.Modules.Apps.AppInstallStatus Status = Ok System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.AppRequirements Requires = null System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.AppRequirements Latest = null System.Runtime.InteropServices.OptionalAttribute())
@@ -2536,6 +2559,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   ctor (System.Int32 RowsAffected, System.Int64? LastInsertRowId, System.Double ElapsedMs)
   ctor (System.Int32 SelectedOptionIndex, System.String SelectedOption, System.String AnsweredBy, System.DateTimeOffset AnsweredAt)
   ctor (System.Int32 Version = 0 System.Runtime.InteropServices.OptionalAttribute(), System.Int32 CompiledVersion = 0 System.Runtime.InteropServices.OptionalAttribute(), System.Double AbstentionThreshold = 0.55 System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.AI.Venn.VennPrecedent[] Precedents = null System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.AI.Venn.VennClassPrototype[] Prototypes = null System.Runtime.InteropServices.OptionalAttribute())
+  ctor (System.Int32 Version, IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta[] Entries)
   ctor (System.Int32 maxBytes = 131072 System.Runtime.InteropServices.OptionalAttribute())
   ctor (System.Int32 maxChangedFiles = 5 System.Runtime.InteropServices.OptionalAttribute(), System.Collections.Generic.IEnumerable`1[System.String] allowedExtensions = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), System.Collections.Generic.IEnumerable`1[System.String] blockedFileNames = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute())
   ctor (System.Int32? ContextWindowTokens = null System.Runtime.InteropServices.OptionalAttribute(), System.Boolean? Think = null System.Runtime.InteropServices.OptionalAttribute())
@@ -2826,6 +2850,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   ctor (System.String Name, IntoChat.OS.Modules.Apps.AppManifest Manifest, System.String Spec, System.Collections.Generic.Dictionary`2[System.String, System.String] Files, System.Collections.Generic.Dictionary`2[System.String, System.String] Settings, System.Collections.Generic.Dictionary`2[System.String, System.String] Connections, System.String Version, IntoChat.OS.Modules.Apps.AppStatus Status, System.String[] Activity, IntoChat.OS.Modules.Apps.AppVersionSummary[] Versions, System.String PublishedVersion = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.AppOrigin Origin = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute(), System.Boolean Edited = False System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.AppInstallReceipt Installation = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute(), IntoChat.OS.Modules.Apps.AppPresentation Presentation = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute(), System.Int64 ProgramRevision = 0 System.Runtime.InteropServices.OptionalAttribute())
   ctor (System.String Name, IntoChat.OS.Modules.Mcp.McpConnectionConfig Config, System.String Token = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute())
   ctor (System.String Name, System.Boolean Unique, System.Collections.Generic.IReadOnlyList`1[System.String] Columns)
+  ctor (System.String Name, System.Boolean? ReceiverPresent, System.Boolean UnlockedInRam = False System.Runtime.InteropServices.OptionalAttribute())
   ctor (System.String Name, System.Int64 Generation)
   ctor (System.String Name, System.Int64 Revision)
   ctor (System.String Name, System.Int64 Revision, DigitalBrain.NeuronId? Thread = null System.Runtime.InteropServices.OptionalAttribute(), System.String Action = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute())
@@ -2989,6 +3014,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   ctor (System.String SkillId, System.String Title, System.String Summary, System.Int32 Version, System.String CSharpSource, System.String FeatureText, System.String Sha256, System.Boolean IsMounted, System.String[] SubscribedSignals, System.String[] ScopedContracts, System.String[] ConsentedContracts, IntoChat.OS.Modules.Behaviors.SkillVerificationReport LastVerification System.Runtime.CompilerServices.NullableAttribute(2), IntoChat.OS.Modules.Behaviors.PendingSkillRevision PendingRevision System.Runtime.CompilerServices.NullableAttribute(2), System.DateTimeOffset? UpdatedAt)
   ctor (System.String Slot, System.String AppId, System.String Title, System.String TargetNeuronUri)
   ctor (System.String Slot, System.String HostPath, IntoChat.Sdk.FolderAccess Access = Read System.Runtime.InteropServices.OptionalAttribute(), System.Boolean AutoSuggested = False System.Runtime.InteropServices.OptionalAttribute())
+  ctor (System.String SlotId, System.String ProjectKey, System.String Holder, IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotState State, System.String WorkspacePath, System.Int32? MappedLoopbackPort = null System.Runtime.InteropServices.OptionalAttribute(), System.String[] AllowedEgressHosts = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), System.DateTimeOffset AcquiredAt = null System.Runtime.InteropServices.OptionalAttribute())
   ctor (System.String SolutionOrProjectPath, System.Boolean Ready, System.Int32 ProjectCount, System.Int32 DocumentCount, System.Int32 LoadedReferencesCount, System.Int32 ErrorCount, System.Int32 WarningCount, System.String Detail)
   ctor (System.String SolutionPath)
   ctor (System.String SolutionPath, IntoChat.OS.Modules.Microsoft.Roslyn.ProjectNode[] Projects, IntoChat.OS.Modules.Microsoft.Roslyn.ProjectEdge[] References)
@@ -3134,6 +3160,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   enum Comment, RequestChanges, Approve
   enum ConnectedClient, CloudSandbox, LocalUnitHost
   enum Cream, Sand, Peat, Ink
+  enum Creating, Active, Parked, Releasing, Evicting, Failed, Removed
   enum Device, Server, Cloud
   enum DirectAssistant, Squad, DirectPerson, SharedRoom
   enum Drafted, Building, Live, Failed, Deploying
@@ -3164,7 +3191,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   enum Off, Searxng, Brave, Tavily, Native
   enum Offline, Online
   enum Ok, Refused, NeedsConsent
-  enum OnePasswordConnect, Vaultwarden
+  enum OnePasswordConnect, Vaultwarden, PinVault
   enum OpenAI, Anthropic, Google, XAI, Ollama, FoundryLocal, OpenRouter, TypeSafe, Host, OpenAICompatible, SherpaOnnx, Device, AzureFoundry, LlamaCpp
   enum OwnerDirect, SharedParticipant, ImportedHistory, OwnerRule
   enum OwnerTrusted, CrossBrainShared
@@ -3183,7 +3210,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   enum Soul, User, Project
   enum Squash, Merge, Rebase
   enum Summaries, Chunks
-  enum Unassigned, LocalDirect, PairedPc, CloudContainer
+  enum Unassigned, LocalDirect, PairedPc, CloudContainer, OrchestratedSlot
   enum Uninitialized, Ready, Hibernated, Offline, Error
   enum Unknown, NoProvider, ProviderRejectedKey, ProviderUnavailable, ToolFailed, TimedOut
   enum Unknown, Supported, Unsupported
@@ -3210,6 +3237,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   json-converter System.Text.Json.Serialization.JsonStringEnumConverter`1[IntoChat.OS.Modules.AI.Models.Where]
   json-converter System.Text.Json.Serialization.JsonStringEnumConverter`1[IntoChat.OS.Modules.Apps.AppSettingRowKind]
   json-converter System.Text.Json.Serialization.JsonStringEnumConverter`1[IntoChat.OS.Modules.Apps.Approvals.ApprovalKind]
+  json-converter System.Text.Json.Serialization.JsonStringEnumConverter`1[IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotState]
   json-converter System.Text.Json.Serialization.JsonStringEnumConverter`1[IntoChat.OS.Modules.Apps.DevBox.DevBoxLifecycleState]
   json-converter System.Text.Json.Serialization.JsonStringEnumConverter`1[IntoChat.OS.Modules.Apps.DevBox.DevBoxPlacementKind]
   json-converter System.Text.Json.Serialization.JsonStringEnumConverter`1[IntoChat.OS.Modules.Apps.DevBox.DevBoxRoslynEditKind]
@@ -3879,6 +3907,11 @@ If no tool fits, call `neurons_search` with what you want to do."
   method IntoChat.OS.Modules.Apps.DevBox.AspireHostLifecycleChanged <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(1) System.Runtime.CompilerServices.PreserveBaseOverridesAttribute()
   method IntoChat.OS.Modules.Apps.DevBox.AspireResourceStateChanged <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.PreserveBaseOverridesAttribute()
   method IntoChat.OS.Modules.Apps.DevBox.AspireSpanErrored <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.PreserveBaseOverridesAttribute()
+  method IntoChat.OS.Modules.Apps.DevBox.CompartmentExecResult <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method IntoChat.OS.Modules.Apps.DevBox.CompartmentPoolSnapshot <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease[] get_Slots() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotState get_State() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentRequest <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(1)
   method IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(1)
   method IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -4455,6 +4488,10 @@ If no tool fits, call `neurons_search` with what you want to do."
   method IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantHit <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantPoint <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.CredentialVaultProvider get_Provider()
+  method IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta[] get_Entries() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultStatusSnapshot <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultStatusSnapshot get_Empty() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultItemSummary <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method IntoChat.OS.Modules.Integrations.BrokerError <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method IntoChat.OS.Modules.Integrations.BrokerInstallationToken <Clone>$() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -5062,6 +5099,9 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.DevBox.AspireHostLifecycleChanged other) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.DevBox.AspireResourceStateChanged other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.DevBox.AspireSpanErrored other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean Equals(IntoChat.OS.Modules.Apps.DevBox.CompartmentExecResult other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean Equals(IntoChat.OS.Modules.Apps.DevBox.CompartmentPoolSnapshot other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean Equals(IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentRequest other) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse other) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean Equals(IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -5391,6 +5431,8 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean Equals(IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantFilter other) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean Equals(IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantHit other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean Equals(IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantPoint other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean Equals(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean Equals(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultStatusSnapshot other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean Equals(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultItemSummary other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean Equals(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultSecretRef other) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean Equals(IntoChat.OS.Modules.Integrations.BrokerError other) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -5663,6 +5705,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean TryParseKey(System.String key, IntoChat.OS.Modules.AI.Memory.MemoryScope& scope System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean TryParseModelId(System.String raw System.Runtime.CompilerServices.NullableAttribute(2), System.String& connectionId System.Runtime.InteropServices.OutAttribute(), System.String& modelId System.Runtime.InteropServices.OutAttribute())
   method System.Boolean TryParseOnePassword(System.String& vault System.Runtime.InteropServices.OutAttribute(), System.String& item System.Runtime.InteropServices.OutAttribute(), System.String& field System.Runtime.InteropServices.OutAttribute())
+  method System.Boolean TryParsePinVault(System.String& entryName System.Runtime.InteropServices.OutAttribute())
   method System.Boolean TryParseServer(System.String rawServer, System.Uri& server System.Runtime.InteropServices.OutAttribute(), System.String& error System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean TryRead(System.String json, DigitalBrain.UI.Node& node System.Diagnostics.CodeAnalysis.NotNullWhenAttribute(True) System.Runtime.InteropServices.OutAttribute(), System.String& refusal System.Diagnostics.CodeAnalysis.NotNullWhenAttribute(False) System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean TrySignWithServiceAssertion(System.Net.Http.HttpRequestMessage request, IntoChat.OS.Modules.Identity.Contracts.Accounts.IServiceAssertionSigner signer System.Runtime.CompilerServices.NullableAttribute(2), System.String brainId System.Runtime.CompilerServices.NullableAttribute(2), System.String purpose, System.ReadOnlySpan`1[System.Byte] bodyBytes System.Runtime.CompilerServices.NullableAttribute(0))
@@ -5825,6 +5868,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean get_OpenInWorkspace() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_Passed() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_PauseAtApprovalGate() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Boolean get_Paused() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_PausedAtApprovalGate() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_PendingAccount() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_PlaywrightPassed() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -5833,6 +5877,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean get_PrimaryKey() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_PushToAsk() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_PushedToRemote() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Boolean get_QueuedByRamScheduler() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_Reachable() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_ReadOnly() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_ReadsBrainBaseline()
@@ -5873,6 +5918,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean get_TrustLoopbackAgents() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_Unique() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_Unloaded() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Boolean get_UnlockedInRam() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_Unread() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_UpdateAvailable() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean get_UseModelSummarizer() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -6181,6 +6227,9 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.DevBox.AspireHostLifecycleChanged left, IntoChat.OS.Modules.Apps.DevBox.AspireHostLifecycleChanged right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.DevBox.AspireResourceStateChanged left, IntoChat.OS.Modules.Apps.DevBox.AspireResourceStateChanged right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.DevBox.AspireSpanErrored left, IntoChat.OS.Modules.Apps.DevBox.AspireSpanErrored right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.DevBox.CompartmentExecResult left, IntoChat.OS.Modules.Apps.DevBox.CompartmentExecResult right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.DevBox.CompartmentPoolSnapshot left, IntoChat.OS.Modules.Apps.DevBox.CompartmentPoolSnapshot right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease left, IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentRequest left, IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentRequest right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse left, IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Equality(IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine left, IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -6509,6 +6558,8 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean op_Equality(IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantFilter left, IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantFilter right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Equality(IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantHit left, IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantHit right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Equality(IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantPoint left, IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantPoint right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Equality(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta left, IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Equality(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultStatusSnapshot left, IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultStatusSnapshot right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Equality(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultItemSummary left, IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultItemSummary right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Equality(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultSecretRef left, IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultSecretRef right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Equality(IntoChat.OS.Modules.Integrations.BrokerError left, IntoChat.OS.Modules.Integrations.BrokerError right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -7020,6 +7071,9 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.DevBox.AspireHostLifecycleChanged left, IntoChat.OS.Modules.Apps.DevBox.AspireHostLifecycleChanged right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.DevBox.AspireResourceStateChanged left, IntoChat.OS.Modules.Apps.DevBox.AspireResourceStateChanged right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.DevBox.AspireSpanErrored left, IntoChat.OS.Modules.Apps.DevBox.AspireSpanErrored right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.DevBox.CompartmentExecResult left, IntoChat.OS.Modules.Apps.DevBox.CompartmentExecResult right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.DevBox.CompartmentPoolSnapshot left, IntoChat.OS.Modules.Apps.DevBox.CompartmentPoolSnapshot right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease left, IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentRequest left, IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentRequest right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse left, IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine left, IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -7348,6 +7402,8 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantFilter left, IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantFilter right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantHit left, IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantHit right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantPoint left, IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantPoint right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Inequality(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta left, IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Boolean op_Inequality(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultStatusSnapshot left, IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultStatusSnapshot right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultItemSummary left, IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultItemSummary right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultSecretRef left, IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultSecretRef right) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean op_Inequality(IntoChat.OS.Modules.Integrations.BrokerError left, IntoChat.OS.Modules.Integrations.BrokerError right) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -7564,6 +7620,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Boolean? get_Ok() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean? get_On() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean? get_ParallelToolCalls() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Boolean? get_ReceiverPresent() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean? get_ShowClock() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean? get_ShowComputeMeter() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Boolean? get_ShowNotifications() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -7669,6 +7726,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Collections.Immutable.ImmutableDictionary`2[IntoChat.OS.Modules.AI.Models.ModelRole, IntoChat.OS.Modules.AI.Models.ModelId] get_Cloud() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Collections.Immutable.ImmutableDictionary`2[IntoChat.OS.Modules.AI.Models.ModelRole, IntoChat.OS.Modules.AI.Models.ModelId] get_Device() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.DateTimeOffset get_AccessExpiresAt() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.DateTimeOffset get_AcquiredAt() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.DateTimeOffset get_AnsweredAt() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.DateTimeOffset get_At() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.DateTimeOffset get_BlockedAt() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -7755,6 +7813,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Double get_Weight() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Double? get_Max() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Double? get_Min() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Double? get_PoolCpuLimitCores() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Double? get_SideWidth() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Func`2[IntoChat.OS.Modules.Devices.ConnectedComputeNode, System.Boolean] get_IsEligible() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Func`2[System.String, System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Devices.ComputeLaneFrame`1[TResponse]]] get_Decode() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -7774,6 +7833,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Int32 GetHashCode() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_ActiveCount() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_ActivePlaybookCount() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Int32 get_ActiveSlots() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_Additions() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_At() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_BlockedCount() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -7850,6 +7910,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Int32 get_OwnerRuleCount() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_PageSize() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_ParallelInstances() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Int32 get_ParkedSlots() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_PassedScenarios() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_PassedTests() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_PendingApprovals() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -7862,6 +7923,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Int32 get_PromotedRuleCount() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_PromotedRules() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_PrototypeCount() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Int32 get_QueuedExecCount() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_Redelivered() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_RejectedPoisonedRuleCount() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32 get_RelationshipCount() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -7905,6 +7967,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Int32? get_HttpStatusCode() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32? get_InputTokens() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32? get_Line() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Int32? get_MappedLoopbackPort() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32? get_MaxOutputTokens() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32? get_OllamaContextWindowTokens() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int32? get_OutputTokens() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -7933,6 +7996,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Int64 get_LastCursor() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int64 get_LastReadRevision() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int64 get_LastRevision() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Int64 get_LiveRamUsedBytes() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int64 get_MaxAllocatedBytes() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int64 get_Micros() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int64 get_MonthlyBudgetMicros()
@@ -7940,6 +8004,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Int64 get_NextCursor() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int64 get_NodesCreated() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int64 get_NodesDeleted() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Int64 get_PoolRamLimitBytes() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int64 get_PriorRevision() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int64 get_ProcessedCount() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Int64 get_ProgramRevision() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -8457,6 +8522,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.String get_HeaderPrefix() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_HeaderPrefix() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.String get_HistoryId() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.String get_Holder() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_HookUrl() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_HostBrain() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_HostBrain() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -8663,6 +8729,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.String get_ProjectBrief() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_ProjectBrief() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.String get_ProjectId() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.String get_ProjectKey() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_ProjectKnotId() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_ProjectName() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_ProjectSlug() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -8797,6 +8864,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.String get_SlicesJson() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.String get_Slot() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_Slot() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.String get_SlotId() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_SlotName() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_Slug() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_Snippet() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -8994,6 +9062,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.String get_WorkingSubdir() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_WorkspaceId() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_WorkspacePath()
+  method System.String get_WorkspacePath() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_WorkspaceRoot() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_WorktreeId() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String get_WorktreeId() System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -9015,6 +9084,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.String[] get_Activity() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String[] get_AdvertisedCapabilities() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String[] get_AllowedContracts() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.String[] get_AllowedEgressHosts() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String[] get_AllowedRoots() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String[] get_AllowedTools() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.String[] get_Args() System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -9697,6 +9767,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Threading.Tasks.Task RecordToolResult(System.String replyId, System.String callId, System.String toolName, System.String resultJson, System.Boolean ok, System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute()) DigitalBrain.Contracts.InterleavesAttribute()
   method System.Threading.Tasks.Task RecordTurnChunk(System.String conversationId, IntoChat.OS.Modules.AI.Memory.MemorySourceKind kind, IntoChat.OS.Modules.AI.Memory.MemoryTrustLevel trust, System.String title, IntoChat.OS.Modules.AI.Memory.MemoryTurnChunkInput chunk, System.String[] participants = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
   method System.Threading.Tasks.Task Release(System.String brainId) DigitalBrain.Access.SharedAttribute()
+  method System.Threading.Tasks.Task ReleaseAsync(System.String holder, System.String slotId, System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
   method System.Threading.Tasks.Task Remove(IntoChat.OS.Modules.AI.Models.ModelId id, System.Threading.CancellationToken ct)
   method System.Threading.Tasks.Task Remove(IntoChat.OS.Modules.AI.Models.ModelId model)
   method System.Threading.Tasks.Task Remove(System.String name)
@@ -9976,6 +10047,11 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Apps.ChatThreadSummaryDto] CreateRoom(System.String title, IntoChat.OS.Modules.Identity.Contracts.AccountId[] friendAccounts, System.Boolean includeAssistant = True System.Runtime.InteropServices.OptionalAttribute(), System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
   method System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Apps.ChatThreadSummaryDto] OpenThread(System.String threadId, System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
   method System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Apps.ChatThreadSummaryDto] RemoveMember(System.String threadId, IntoChat.OS.Modules.Identity.Contracts.AccountId account, System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
+  method System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Apps.DevBox.CompartmentExecResult] ExecAsync(System.String holder, System.String slotId, System.Collections.Generic.IReadOnlyList`1[System.String] command, System.String workingDirectory = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute(), System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
+  method System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Apps.DevBox.CompartmentPoolSnapshot] GetPoolSnapshotAsync(System.String projectFilter = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute(), System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
+  method System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease] AcquireAsync(System.String holder, System.String projectSlugOrPath, System.String branchName = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute(), System.Collections.Generic.IReadOnlyList`1[System.String] extraAllowedHosts = null System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OptionalAttribute(), System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
+  method System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease] ParkAsync(System.String holder, System.String slotId, System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
+  method System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease] ResumeAsync(System.String holder, System.String slotId, System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
   method System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse] ExecuteAsync(IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentRequest request, System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
   method System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine[]] Logs(System.String resource = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute(), System.Int32 tail = 200 System.Runtime.InteropServices.OptionalAttribute(), System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute()) DigitalBrain.Contracts.ReadOnlyCallAttribute()
   method System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireResource[]] Resources(System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute()) DigitalBrain.Contracts.ReadOnlyCallAttribute()
@@ -10395,6 +10471,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Threading.Tasks.Task`1[System.String] ReadFile(System.String relativePath, System.String worktreeId = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute(), System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute()) DigitalBrain.Contracts.ReadOnlyCallAttribute() System.ComponentModel.DescriptionAttribute("Read a UTF-8 text file inside an isolated worktree (or the default local checkout when worktreeId is omitted).")
   method System.Threading.Tasks.Task`1[System.String] ReadFileTextAsync(System.String rootLabel, System.String relativePath, System.String machineId = null System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OptionalAttribute(), System.Threading.CancellationToken cancellationToken = null System.Runtime.InteropServices.OptionalAttribute()) DigitalBrain.Contracts.ReadOnlyCallAttribute() System.ComponentModel.DescriptionAttribute("Read a UTF-8 text file inside a user-consented folder on a connected PC.")
   method System.Threading.Tasks.Task`1[System.String] ReadIndexHtmlAsync(IntoChat.OS.Modules.ArtCraft.ArtCraftAppDescriptor descriptor, System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
+  method System.Threading.Tasks.Task`1[System.String] ReadReadOnlyMainFileAsync(System.String projectSlugOrPath, System.String relativePath, System.Int32? startLine = null System.Runtime.InteropServices.OptionalAttribute(), System.Int32? endLine = null System.Runtime.InteropServices.OptionalAttribute(), System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
   method System.Threading.Tasks.Task`1[System.String] Regenerate(IntoChat.OS.Modules.Flutter.Conversations.EntryId reply) DigitalBrain.Contracts.InterleavesAttribute()
   method System.Threading.Tasks.Task`1[System.String] RegenerateReply(System.String threadId, System.String replyEntryId, System.Threading.CancellationToken ct = null System.Runtime.InteropServices.OptionalAttribute())
   method System.Threading.Tasks.Task`1[System.String] Release(System.String brainId, System.String providerId, System.Threading.CancellationToken cancellationToken = null System.Runtime.InteropServices.OptionalAttribute())
@@ -10552,6 +10629,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void Deconstruct(System.Boolean& AspireAttached System.Runtime.InteropServices.OutAttribute(), System.Boolean& DockerAvailable System.Runtime.InteropServices.OutAttribute(), System.Boolean& SqliteAvailable System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Boolean& Compiled System.Runtime.InteropServices.OutAttribute(), System.Boolean& Verified System.Runtime.InteropServices.OutAttribute(), System.Boolean& Mounted System.Runtime.InteropServices.OutAttribute(), System.Boolean& RequiresOwnerConsent System.Runtime.InteropServices.OutAttribute(), System.Int32& Version System.Runtime.InteropServices.OutAttribute(), System.String& Sha256 System.Runtime.InteropServices.OutAttribute(), System.String[]& SubscribedSignals System.Runtime.InteropServices.OutAttribute(), System.String[]& ScopedContracts System.Runtime.InteropServices.OutAttribute(), System.String[]& UnconsentedContracts System.Runtime.InteropServices.OutAttribute(), System.String[]& Diagnostics System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Behaviors.SkillVerificationReport& Verification System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Boolean& Compiled System.Runtime.InteropServices.OutAttribute(), System.String& Sha256 System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute(), System.String& PendingPlanId System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute(), System.String[]& SubscribedSignals System.Runtime.InteropServices.OutAttribute(), System.String[]& ScopedContracts System.Runtime.InteropServices.OutAttribute(), System.String[]& Diagnostics System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void Deconstruct(System.Boolean& Connected System.Runtime.InteropServices.OutAttribute(), System.Boolean& Paused System.Runtime.InteropServices.OutAttribute(), System.Int64& PoolRamLimitBytes System.Runtime.InteropServices.OutAttribute(), System.Int64& LiveRamUsedBytes System.Runtime.InteropServices.OutAttribute(), System.Double?& PoolCpuLimitCores System.Runtime.InteropServices.OutAttribute(), System.Int32& ActiveSlots System.Runtime.InteropServices.OutAttribute(), System.Int32& ParkedSlots System.Runtime.InteropServices.OutAttribute(), System.Int32& QueuedExecCount System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease[]& Slots System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Boolean& Connected System.Runtime.InteropServices.OutAttribute(), System.String& Database System.Runtime.InteropServices.OutAttribute(), System.String& SqliteVersion System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute(), System.Boolean& ReadOnly System.Runtime.InteropServices.OutAttribute(), System.Int64?& FileSizeBytes System.Runtime.InteropServices.OutAttribute(), System.Boolean& WalMode System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Boolean& Connected System.Runtime.InteropServices.OutAttribute(), System.String& SessionId System.Runtime.InteropServices.OutAttribute(), System.String& Url System.Runtime.InteropServices.OutAttribute(), System.String& Title System.Runtime.InteropServices.OutAttribute(), System.Boolean& Ready System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Boolean& Handled System.Runtime.InteropServices.OutAttribute(), System.String& ResultJson System.Runtime.InteropServices.OutAttribute(), System.String& UpdatedStateJson System.Runtime.InteropServices.OutAttribute(), DigitalBrain.UI.View& UpdatedView System.Runtime.InteropServices.OutAttribute(), System.String& Error System.Runtime.InteropServices.OutAttribute(), System.String& ExecutionTarget System.Runtime.InteropServices.OutAttribute(), System.String& ExecutedByMachineId System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -10565,6 +10643,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void Deconstruct(System.Boolean& IsError System.Runtime.InteropServices.OutAttribute(), System.String& Text System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Tools.ToolBlob[]& Blobs System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Boolean& Live System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Boolean& Matched System.Runtime.InteropServices.OutAttribute(), System.String& ImporterId System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute(), System.Int32& Total System.Runtime.InteropServices.OutAttribute(), System.String[]& Tables System.Runtime.InteropServices.OutAttribute(), System.String& Noun System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void Deconstruct(System.Boolean& Ok System.Runtime.InteropServices.OutAttribute(), System.Int32& ExitCode System.Runtime.InteropServices.OutAttribute(), System.String& Stdout System.Runtime.InteropServices.OutAttribute(), System.String& Stderr System.Runtime.InteropServices.OutAttribute(), System.Boolean& QueuedByRamScheduler System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Boolean& Ok System.Runtime.InteropServices.OutAttribute(), System.String& Error System.Runtime.InteropServices.OutAttribute(), System.String& ExecutedByMachineId System.Runtime.InteropServices.OutAttribute(), System.String& WorkspaceRoot System.Runtime.InteropServices.OutAttribute(), System.String& ActiveBranch System.Runtime.InteropServices.OutAttribute(), System.String& HeadSha System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.WorktreeLease[]& Worktrees System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.WorktreeLease& CreatedWorktree System.Runtime.InteropServices.OutAttribute(), System.String& Diff System.Runtime.InteropServices.OutAttribute(), System.String& CommitSha System.Runtime.InteropServices.OutAttribute(), System.String[]& Files System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), System.String& Content System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxCommandResult& CommandResult System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxRoslynState& RoslynState System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxSymbolHit[]& Symbols System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxOutlineItem[]& Outline System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxCallerHit[]& Callers System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxDiagnosticHit[]& Diagnostics System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxRoslynEditResult& EditResult System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireStatus& AspireStatus System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireResource[]& AspireResources System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireSpan[]& AspireSpans System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine[]& AspireLogs System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Boolean& Ok System.Runtime.InteropServices.OutAttribute(), System.String& ExperienceId System.Runtime.CompilerServices.NullableAttribute(1) System.Runtime.InteropServices.OutAttribute(), System.String& InstalledSha256 System.Runtime.InteropServices.OutAttribute(), System.String& Message System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.AppInstallStatus& Status System.Runtime.InteropServices.OutAttribute(), System.String[]& MountedScripts System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), System.String[]& ActivatedScreens System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), System.String[]& SeededRuleIds System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), System.String[]& RequiredContracts System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Boolean& Ok System.Runtime.InteropServices.OutAttribute(), System.String& InstalledName System.Runtime.InteropServices.OutAttribute(), System.String& Message System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.AppInstallStatus& Status System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.AppRequirements& Requires System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.AppRequirements& Latest System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -10638,6 +10717,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void Deconstruct(System.Int32& Redelivered System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Int32& RowsAffected System.Runtime.InteropServices.OutAttribute(), System.Int64?& LastInsertRowId System.Runtime.InteropServices.OutAttribute(), System.Double& ElapsedMs System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Int32& SelectedOptionIndex System.Runtime.InteropServices.OutAttribute(), System.String& SelectedOption System.Runtime.InteropServices.OutAttribute(), System.String& AnsweredBy System.Runtime.InteropServices.OutAttribute(), System.DateTimeOffset& AnsweredAt System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void Deconstruct(System.Int32& Version System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta[]& Entries System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Int32& Version System.Runtime.InteropServices.OutAttribute(), System.Int32& CompiledVersion System.Runtime.InteropServices.OutAttribute(), System.Double& AbstentionThreshold System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.AI.Venn.VennPrecedent[]& Precedents System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.AI.Venn.VennClassPrototype[]& Prototypes System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Int32?& ContextWindowTokens System.Runtime.InteropServices.OutAttribute(), System.Boolean?& Think System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.Int64& Id System.Runtime.InteropServices.OutAttribute(), System.String& Author System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Microsoft.GitHub.GitHubReviewVerdict& Verdict System.Runtime.InteropServices.OutAttribute(), System.String& Body System.Runtime.InteropServices.OutAttribute(), System.String& FencedBody System.Runtime.InteropServices.OutAttribute(), System.String& HeadSha System.Runtime.InteropServices.OutAttribute(), System.DateTimeOffset& SubmittedAt System.Runtime.InteropServices.OutAttribute(), System.String& Url System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -10923,6 +11003,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void Deconstruct(System.String& Name System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.AppManifest& Manifest System.Runtime.InteropServices.OutAttribute(), System.String& Spec System.Runtime.InteropServices.OutAttribute(), System.Collections.Generic.Dictionary`2[System.String, System.String]& Files System.Runtime.InteropServices.OutAttribute(), System.Collections.Generic.Dictionary`2[System.String, System.String]& Settings System.Runtime.InteropServices.OutAttribute(), System.Collections.Generic.Dictionary`2[System.String, System.String]& Connections System.Runtime.InteropServices.OutAttribute(), System.String& Version System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.AppStatus& Status System.Runtime.InteropServices.OutAttribute(), System.String[]& Activity System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.AppVersionSummary[]& Versions System.Runtime.InteropServices.OutAttribute(), System.String& PublishedVersion System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.AppOrigin& Origin System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute(), System.Boolean& Edited System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.AppInstallReceipt& Installation System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.AppPresentation& Presentation System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute(), System.Int64& ProgramRevision System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& Name System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Mcp.McpConnectionConfig& Config System.Runtime.InteropServices.OutAttribute(), System.String& Token System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& Name System.Runtime.InteropServices.OutAttribute(), System.Boolean& Unique System.Runtime.InteropServices.OutAttribute(), System.Collections.Generic.IReadOnlyList`1[System.String]& Columns System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void Deconstruct(System.String& Name System.Runtime.InteropServices.OutAttribute(), System.Boolean?& ReceiverPresent System.Runtime.InteropServices.OutAttribute(), System.Boolean& UnlockedInRam System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& Name System.Runtime.InteropServices.OutAttribute(), System.Int64& Generation System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& Name System.Runtime.InteropServices.OutAttribute(), System.Int64& Revision System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& Name System.Runtime.InteropServices.OutAttribute(), System.Int64& Revision System.Runtime.InteropServices.OutAttribute(), DigitalBrain.NeuronId?& Thread System.Runtime.InteropServices.OutAttribute(), System.String& Action System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -11084,6 +11165,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void Deconstruct(System.String& SkillId System.Runtime.InteropServices.OutAttribute(), System.String& Title System.Runtime.InteropServices.OutAttribute(), System.String& Summary System.Runtime.InteropServices.OutAttribute(), System.Int32& Version System.Runtime.InteropServices.OutAttribute(), System.String& CSharpSource System.Runtime.InteropServices.OutAttribute(), System.String& FeatureText System.Runtime.InteropServices.OutAttribute(), System.String& Sha256 System.Runtime.InteropServices.OutAttribute(), System.Boolean& IsMounted System.Runtime.InteropServices.OutAttribute(), System.String[]& SubscribedSignals System.Runtime.InteropServices.OutAttribute(), System.String[]& ScopedContracts System.Runtime.InteropServices.OutAttribute(), System.String[]& ConsentedContracts System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Behaviors.SkillVerificationReport& LastVerification System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Behaviors.PendingSkillRevision& PendingRevision System.Runtime.CompilerServices.NullableAttribute(2) System.Runtime.InteropServices.OutAttribute(), System.DateTimeOffset?& UpdatedAt System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& Slot System.Runtime.InteropServices.OutAttribute(), System.String& AppId System.Runtime.InteropServices.OutAttribute(), System.String& Title System.Runtime.InteropServices.OutAttribute(), System.String& TargetNeuronUri System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& Slot System.Runtime.InteropServices.OutAttribute(), System.String& HostPath System.Runtime.InteropServices.OutAttribute(), IntoChat.Sdk.FolderAccess& Access System.Runtime.InteropServices.OutAttribute(), System.Boolean& AutoSuggested System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void Deconstruct(System.String& SlotId System.Runtime.InteropServices.OutAttribute(), System.String& ProjectKey System.Runtime.InteropServices.OutAttribute(), System.String& Holder System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotState& State System.Runtime.InteropServices.OutAttribute(), System.String& WorkspacePath System.Runtime.InteropServices.OutAttribute(), System.Int32?& MappedLoopbackPort System.Runtime.InteropServices.OutAttribute(), System.String[]& AllowedEgressHosts System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument]) System.Runtime.InteropServices.OutAttribute(), System.DateTimeOffset& AcquiredAt System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& SolutionOrProjectPath System.Runtime.InteropServices.OutAttribute(), System.Boolean& Ready System.Runtime.InteropServices.OutAttribute(), System.Int32& ProjectCount System.Runtime.InteropServices.OutAttribute(), System.Int32& DocumentCount System.Runtime.InteropServices.OutAttribute(), System.Int32& LoadedReferencesCount System.Runtime.InteropServices.OutAttribute(), System.Int32& ErrorCount System.Runtime.InteropServices.OutAttribute(), System.Int32& WarningCount System.Runtime.InteropServices.OutAttribute(), System.String& Detail System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& SolutionPath System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void Deconstruct(System.String& SolutionPath System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Microsoft.Roslyn.ProjectNode[]& Projects System.Runtime.InteropServices.OutAttribute(), IntoChat.OS.Modules.Microsoft.Roslyn.ProjectEdge[]& References System.Runtime.InteropServices.OutAttribute()) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -11237,6 +11319,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_Accounting(IntoChat.OS.Modules.Google.Gmail.GmailDraftAccounting value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Void set_Accounts(IntoChat.OS.Modules.Identity.Contracts.AccountId[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Accounts(System.String[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_AcquiredAt(System.DateTimeOffset value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Action(IntoChat.OS.Modules.Apps.FocusAction value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Void set_Action(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Action(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(1)
@@ -11260,6 +11343,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_ActiveProjectBrief(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Void set_ActiveRun(IntoChat.OS.Modules.AI.Agents.AgentRun value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Void set_ActiveRunId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Void set_ActiveSlots(System.Int32 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_ActiveStep(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_ActiveTabId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_ActiveThreadId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -11287,6 +11371,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_Allowed(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_AllowedContracts(System.Collections.Generic.IReadOnlyList`1[System.String] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_AllowedContracts(System.String[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_AllowedEgressHosts(System.String[] value System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument])) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_AllowedReasoning(System.Collections.Generic.IReadOnlyList`1[System.String] value System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument])) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_AllowedRoots(System.String[] value System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument])) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_AllowedTools(System.String[] value System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument])) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -11769,6 +11854,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_Entries(IntoChat.OS.Modules.Flutter.Conversations.ConversationEntry[] value System.Runtime.CompilerServices.NullableAttribute(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument])) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Entries(IntoChat.OS.Modules.Flutter.Conversations.ConversationEntry[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Entries(IntoChat.OS.Modules.Flutter.Conversations.ThreadEntry[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_Entries(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Entry(IntoChat.OS.Modules.AI.Memory.MemoryEntryWrite value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Entry(IntoChat.OS.Modules.Flutter.Conversations.EntryId value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_EntryId(IntoChat.OS.Modules.Flutter.Conversations.EntryId value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -11941,6 +12027,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_HistoryId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_HitFastPath(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_HitSystemOne(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_Holder(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_HookUrl(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Host(DigitalBrain.BrainId value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_HostBrain(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -12148,6 +12235,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_Links(IntoChat.OS.Modules.Apps.InoLink[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Links(IntoChat.OS.Modules.Microsoft.Playwright.BrowserLink[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Live(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_LiveRamUsedBytes(System.Int64 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_LiveScratchpad(IntoChat.OS.Modules.AI.Memory.WorkingMemoryScratchpad value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_LiveVerified(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_LoadedReferencesCount(System.Int32 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -12165,6 +12253,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_Manifest(IntoChat.OS.Modules.Apps.AppManifest value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Manifest(IntoChat.OS.Modules.Apps.ExperienceManifest value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Manifest(IntoChat.OS.Modules.Apps.Scripts.BehaviorScriptManifest value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Void set_MappedLoopbackPort(System.Int32? value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Markdown(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Matched(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Max(System.Double? value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -12377,6 +12466,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_ParentFolderId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_ParentId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Void set_ParentSpanId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Void set_ParkedSlots(System.Int32 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_PartId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Participants(IntoChat.OS.Modules.AI.Calls.CallRecordParticipantDto[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Participants(IntoChat.OS.Modules.AI.Calls.CallRoomParticipant[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -12390,6 +12480,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_Path(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Void set_Path(System.String[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_PauseAtApprovalGate(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_Paused(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_PausedAtApprovalGate(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Payload(System.Byte[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Payload(System.Collections.Generic.IReadOnlyDictionary`2[System.String, System.String] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -12426,6 +12517,8 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_PlaywrightKey(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_PlaywrightKey(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Void set_PlaywrightPassed(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_PoolCpuLimitCores(System.Double? value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_PoolRamLimitBytes(System.Int64 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Port(System.Int32 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Positive(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_PostCount(System.Int32 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -12480,6 +12573,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_ProjectBrief(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Void set_ProjectCount(System.Int32 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_ProjectId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_ProjectKey(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_ProjectKnotId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_ProjectName(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_ProjectSlug(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -12521,6 +12615,8 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_Questions(System.Collections.Generic.Dictionary`2[System.String, IntoChat.OS.Modules.AI.SystemOne.SystemOneQuestion] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Queue(IntoChat.OS.Modules.Devices.Install[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_QueuedAt(System.DateTimeOffset value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_QueuedByRamScheduler(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_QueuedExecCount(System.Int32 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Radius(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Reachable(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Reactions(IntoChat.OS.Modules.Apps.ChatReactionDto[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -12539,6 +12635,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_Receipt(IntoChat.OS.Modules.Apps.Flows.EngineerVerificationReceipt value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_ReceivedAt(System.DateTimeOffset value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_ReceivedAt(System.DateTimeOffset? value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_ReceiverPresent(System.Boolean? value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_RecentMeetings(System.String[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_RecommendedIndex(System.Int32? value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_RecordId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -12796,9 +12893,11 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_SlicesJson(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
   method System.Void set_Slot(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Slot(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Void set_SlotId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_SlotName(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Slots(IntoChat.OS.Modules.Apps.AppSlotSpec[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Slots(IntoChat.OS.Modules.Apps.AppSlot[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_Slots(IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease[] value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Slug(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Snapshot(IntoChat.OS.Modules.AI.Calls.CallRoomSnapshot value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_SnapshotVersion(System.Int64 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -12858,6 +12957,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_StartTimeUtc(System.DateTimeOffset value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_StartedAt(System.DateTimeOffset value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_State(IntoChat.OS.Modules.AI.Memory.WorkPhaseState value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
+  method System.Void set_State(IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotState value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_State(IntoChat.OS.Modules.Apps.PresenceState value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_State(IntoChat.OS.Modules.Devices.InstallState value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_State(IntoChat.OS.Modules.Devices.Link.LinkState value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -13101,6 +13201,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_Unload(IntoChat.OS.Sandbox.Wire.UnloadAppRequest value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Unload(IntoChat.OS.Sandbox.Wire.UnloadAppResponse value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Unloaded(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_UnlockedInRam(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_Unread(System.Boolean value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_UnreadCount(System.Int32 value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_UpTo(IntoChat.OS.Modules.Flutter.Conversations.EntryId value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
@@ -13181,6 +13282,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   method System.Void set_WorkingDirectory(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_WorkingSubdir(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_WorkspaceId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
+  method System.Void set_WorkspacePath(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_WorkspaceRoot(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_WorktreeId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute()
   method System.Void set_WorktreeId(System.String value) System.Runtime.CompilerServices.CompilerGeneratedAttribute() System.Runtime.CompilerServices.NullableContextAttribute(2)
@@ -13691,6 +13793,8 @@ If no tool fits, call `neurons_search` with what you want to do."
   property IntoChat.OS.Modules.Apps.DesktopShellPreferences Default
   property IntoChat.OS.Modules.Apps.DesktopTone Tone
   property IntoChat.OS.Modules.Apps.DesktopTone? Tone
+  property IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease[] Slots [Id(8)]
+  property IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotState State [Id(3)]
   property IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine[] AspireLogs [Id(22)]
   property IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireResource[] AspireResources [Id(20)]
   property IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireResource[] Resources [Id(4)]
@@ -13903,6 +14007,8 @@ If no tool fits, call `neurons_search` with what you want to do."
   property IntoChat.OS.Modules.Identity.Contracts.AccountId[] Accounts
   property IntoChat.OS.Modules.Identity.Contracts.Entries.EntryKind Kind [Id(1)]
   property IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.CredentialVaultProvider Provider
+  property IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta[] Entries
+  property IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultStatusSnapshot Empty
   property IntoChat.OS.Modules.Integrations.BrokerJson Default
   property IntoChat.OS.Modules.Linear.LinearCommentEntry[] Comments [Id(15)]
   property IntoChat.OS.Modules.Linear.LinearIssueSummary[] Issues [Id(5)]
@@ -14016,6 +14122,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Boolean Compiled [Id(2)]
   property System.Boolean Configured
   property System.Boolean Connected
+  property System.Boolean Connected [Id(0)]
   property System.Boolean Connected [Id(4)]
   property System.Boolean ConsoleRequiresPersonApproval [Id(14)]
   property System.Boolean Deleted
@@ -14149,6 +14256,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Boolean Passed
   property System.Boolean Passed [Id(2)]
   property System.Boolean PauseAtApprovalGate [Id(11)]
+  property System.Boolean Paused [Id(1)]
   property System.Boolean PausedAtApprovalGate [Id(4)]
   property System.Boolean PendingAccount
   property System.Boolean PlaywrightPassed [Id(3)]
@@ -14157,6 +14265,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Boolean PrimaryKey
   property System.Boolean PushToAsk
   property System.Boolean PushedToRemote [Id(5)]
+  property System.Boolean QueuedByRamScheduler [Id(4)]
   property System.Boolean Reachable [Id(1)]
   property System.Boolean ReadOnly
   property System.Boolean ReadsBrainBaseline
@@ -14203,6 +14312,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Boolean TrustLoopbackAgents
   property System.Boolean Unique
   property System.Boolean Unloaded
+  property System.Boolean UnlockedInRam
   property System.Boolean Unread [Id(6)]
   property System.Boolean UpdateAvailable
   property System.Boolean UpdateAvailable [Id(10)]
@@ -14218,6 +14328,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Boolean? Ok
   property System.Boolean? On [Id(1)]
   property System.Boolean? ParallelToolCalls
+  property System.Boolean? ReceiverPresent
   property System.Boolean? ShowClock
   property System.Boolean? ShowComputeMeter
   property System.Boolean? ShowNotifications
@@ -14300,6 +14411,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Collections.Immutable.ImmutableDictionary`2[IntoChat.OS.Modules.AI.Models.ModelRole, IntoChat.OS.Modules.AI.Models.ModelId] Cloud
   property System.Collections.Immutable.ImmutableDictionary`2[IntoChat.OS.Modules.AI.Models.ModelRole, IntoChat.OS.Modules.AI.Models.ModelId] Device
   property System.DateTimeOffset AccessExpiresAt
+  property System.DateTimeOffset AcquiredAt [Id(7)]
   property System.DateTimeOffset AnsweredAt [Id(3)]
   property System.DateTimeOffset At
   property System.DateTimeOffset At [Id(5)]
@@ -14427,6 +14539,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Double Weight
   property System.Double? Max
   property System.Double? Min
+  property System.Double? PoolCpuLimitCores [Id(4)]
   property System.Double? SideWidth
   property System.Func`2[IntoChat.OS.Modules.Devices.ConnectedComputeNode, System.Boolean] IsEligible
   property System.Func`2[System.String, System.Threading.Tasks.Task`1[IntoChat.OS.Modules.Devices.ComputeLaneFrame`1[TResponse]]] Decode
@@ -14441,6 +14554,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.IO.Stream Content
   property System.Int32 ActiveCount
   property System.Int32 ActivePlaybookCount [Id(6)]
+  property System.Int32 ActiveSlots [Id(5)]
   property System.Int32 Additions
   property System.Int32 Additions [Id(5)]
   property System.Int32 At
@@ -14486,6 +14600,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Int32 ErrorSpanCount [Id(6)]
   property System.Int32 ExitCode
   property System.Int32 ExitCode [Id(0)]
+  property System.Int32 ExitCode [Id(1)]
   property System.Int32 FactCount
   property System.Int32 FailedScenarios
   property System.Int32 FailedTests [Id(5)]
@@ -14538,6 +14653,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Int32 OwnerRuleCount [Id(12)]
   property System.Int32 PageSize [Id(0)]
   property System.Int32 ParallelInstances [Id(5)]
+  property System.Int32 ParkedSlots [Id(6)]
   property System.Int32 PassedScenarios
   property System.Int32 PassedTests [Id(4)]
   property System.Int32 PendingApprovals [Id(5)]
@@ -14554,6 +14670,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Int32 PromotedRuleCount [Id(4)]
   property System.Int32 PromotedRules [Id(3)]
   property System.Int32 PrototypeCount
+  property System.Int32 QueuedExecCount [Id(7)]
   property System.Int32 Redelivered
   property System.Int32 RejectedPoisonedRuleCount [Id(5)]
   property System.Int32 RelationshipCount
@@ -14615,6 +14732,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Int32? InputTokens [Id(3)]
   property System.Int32? Line [Id(3)]
   property System.Int32? Line [Id(7)]
+  property System.Int32? MappedLoopbackPort [Id(5)]
   property System.Int32? MaxOutputTokens
   property System.Int32? MaxOutputTokens [Id(3)]
   property System.Int32? MaxOutputTokens [Id(4)]
@@ -14651,12 +14769,14 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.Int64 LastCursor
   property System.Int64 LastReadRevision
   property System.Int64 LastRevision
+  property System.Int64 LiveRamUsedBytes [Id(3)]
   property System.Int64 MaxAllocatedBytes
   property System.Int64 Micros
   property System.Int64 MonthlyBudgetMicros
   property System.Int64 NextCursor
   property System.Int64 NodesCreated
   property System.Int64 NodesDeleted
+  property System.Int64 PoolRamLimitBytes [Id(2)]
   property System.Int64 PriorRevision [Id(1)]
   property System.Int64 ProcessedCount [Id(9)]
   property System.Int64 ProgramRevision
@@ -15184,6 +15304,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.String HeaderPrefix
   property System.String HistoryId
   property System.String HistoryId [Id(0)]
+  property System.String Holder [Id(2)]
   property System.String HookUrl
   property System.String HostBrain
   property System.String HostBrainId [Id(13)]
@@ -15426,6 +15547,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.String Project [Id(9)]
   property System.String ProjectBrief [Id(4)]
   property System.String ProjectId [Id(0)]
+  property System.String ProjectKey [Id(1)]
   property System.String ProjectKnotId [Id(1)]
   property System.String ProjectName
   property System.String ProjectName [Id(22)]
@@ -15597,6 +15719,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.String SlicesJson [Id(10)]
   property System.String Slot
   property System.String Slot [Id(0)]
+  property System.String SlotId [Id(0)]
   property System.String SlotName [Id(3)]
   property System.String Slug [Id(1)]
   property System.String Snippet
@@ -15836,6 +15959,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.String WorkingSubdir [Id(18)]
   property System.String WorkspaceId
   property System.String WorkspacePath
+  property System.String WorkspacePath [Id(4)]
   property System.String WorkspaceRoot
   property System.String WorkspaceRoot [Id(3)]
   property System.String WorkspaceRoot [Id(5)]
@@ -15859,6 +15983,7 @@ If no tool fits, call `neurons_search` with what you want to do."
   property System.String[] AdvertisedCapabilities [Id(10)]
   property System.String[] AllowedContracts [Id(12)]
   property System.String[] AllowedContracts [Id(14)]
+  property System.String[] AllowedEgressHosts [Id(6)]
   property System.String[] AllowedRoots
   property System.String[] AllowedTools
   property System.String[] Args [Id(17)]
@@ -17183,6 +17308,10 @@ type IntoChat.OS.Modules.Apps.DesktopTone
 type IntoChat.OS.Modules.Apps.DevBox.AspireHostLifecycleChanged
 type IntoChat.OS.Modules.Apps.DevBox.AspireResourceStateChanged
 type IntoChat.OS.Modules.Apps.DevBox.AspireSpanErrored
+type IntoChat.OS.Modules.Apps.DevBox.CompartmentExecResult
+type IntoChat.OS.Modules.Apps.DevBox.CompartmentPoolSnapshot
+type IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotLease
+type IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotState
 type IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentRequest
 type IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse
 type IntoChat.OS.Modules.Apps.DevBox.DevBoxAspireLogLine
@@ -17214,6 +17343,7 @@ type IntoChat.OS.Modules.Apps.DevBox.DevBoxTunnelProtocol
 type IntoChat.OS.Modules.Apps.DevBox.DevBoxWireJson
 type IntoChat.OS.Modules.Apps.DevBox.DevBoxWorkspaceMutated
 type IntoChat.OS.Modules.Apps.DevBox.IAspireHost
+type IntoChat.OS.Modules.Apps.DevBox.ICompartmentSlotPool
 type IntoChat.OS.Modules.Apps.DevBox.IDevBox
 type IntoChat.OS.Modules.Apps.DevBox.IInoWorkbench
 type IntoChat.OS.Modules.Apps.DevBox.ILocalDevBoxExecutor
@@ -17729,6 +17859,8 @@ type IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantHit
 type IntoChat.OS.Modules.Infrastructure.Qdrant.QdrantPoint
 type IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.CredentialVaultProvider
 type IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.ICredentialVault
+type IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta
+type IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultStatusSnapshot
 type IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultItemSummary
 type IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultSecretRef
 type IntoChat.OS.Modules.Integrations.BrokerError

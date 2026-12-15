@@ -76,18 +76,62 @@ public readonly record struct VaultSecretRef
         return true;
     }
 
+    /// <summary>
+    /// Parses a human-presence <c>pin-vault</c> secret reference of the form <c>pinvault://entry-name</c>
+    /// matching the valid <c>pin-vault</c> entry name pattern <c>[A-Za-z0-9._-]+</c>.
+    /// </summary>
+    public bool TryParsePinVault(out string entryName)
+    {
+        entryName = string.Empty;
+        if (!Uri.StartsWith("pinvault://", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var candidate = Uri["pinvault://".Length..].Trim();
+        if (candidate.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var ch in candidate)
+        {
+            var valid = (ch is >= 'A' and <= 'Z')
+                || (ch is >= 'a' and <= 'z')
+                || (ch is >= '0' and <= '9')
+                || ch is '.' or '_' or '-';
+            if (!valid)
+            {
+                return false;
+            }
+        }
+
+        entryName = candidate;
+        return true;
+    }
+
     public override string ToString() => Uri;
 }
 
 /// <summary>Metadata for an item in a credential vault. Never carries plaintext secret values.</summary>
 public sealed record VaultItemSummary(string Id, string Title, string VaultName, string Category);
 
+/// <summary>Zero-secret entry metadata emitted by <c>pin-vault status --json</c> (v1 contract).</summary>
+public sealed record PinVaultEntryMeta(string Name, bool? ReceiverPresent, bool UnlockedInRam = false);
+
+/// <summary>Zero-secret vault snapshot matching <c>pin-vault status --json</c> without prompting for a PIN or unwrapping ciphertext.</summary>
+public sealed record PinVaultStatusSnapshot(int Version, PinVaultEntryMeta[] Entries)
+{
+    public static PinVaultStatusSnapshot Empty { get; } = new(1, []);
+}
+
 /// <summary>The external credential vault a <see cref="ICredentialVault"/> speaks to. A reference's scheme is the
-/// provider's own (<c>op://</c> for 1Password Connect, <c>bw://</c> for Vaultwarden).</summary>
+/// provider's own (<c>op://</c> for 1Password Connect, <c>bw://</c> for Vaultwarden, <c>pinvault://</c> for human-presence PinVault).</summary>
 public enum CredentialVaultProvider
 {
     OnePasswordConnect = 0,
     Vaultwarden = 1,
+    PinVault = 2,
 }
 
 /// <summary>
