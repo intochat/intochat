@@ -5,11 +5,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
-/// <summary>
-/// Zero-key, free, 24h disk-cached loader for the open-source https://models.dev/api.json registry.
-/// Hydrates <see cref="ModelCard"/> capabilities and token pricing automatically so IntoChat OS
-/// doesn't have to hand-maintain model lists or price tables for cloud providers.
-/// </summary>
 public sealed class ModelsDevRegistry
 {
     public const string DefaultEndpoint = "https://models.dev/api.json";
@@ -65,10 +60,6 @@ public sealed class ModelsDevRegistry
         return false;
     }
 
-    /// <summary>
-    /// Refreshes the local disk cache from https://models.dev/api.json if older than 24 hours (or forced).
-    /// Fails gracefully when offline, preserving any previously cached snapshot.
-    /// </summary>
     public async Task<int> RefreshAsync(bool force = false, CancellationToken cancellationToken = default)
     {
         if (!force && _byModelId.Count > 0 && DateTimeOffset.UtcNow - _loadedAt < DefaultTtl)

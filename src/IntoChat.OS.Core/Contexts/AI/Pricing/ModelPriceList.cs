@@ -3,8 +3,6 @@ using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.AI.Pricing;
 
-// The AI module's own list prices: per concrete model, four token classes priced per million tokens.
-// Local models are priced at zero. Micros per million tokens = usd_per_million_tokens * 1_000_000.
 internal sealed class ModelPriceList : IPriceList
 {
     public const string ConfidentialCiphertextStorageItem = "confidential-mesh-shard-gib";
@@ -23,7 +21,7 @@ internal sealed class ModelPriceList : IPriceList
         if (string.IsNullOrWhiteSpace(item)) { return null; }
         if (kind == CostKind.Storage && string.Equals(item, ConfidentialCiphertextStorageItem, StringComparison.Ordinal))
         {
-            return ToMicros(0.08m); // $0.08 / GiB zero-knowledge encrypted shard storage
+            return ToMicros(0.08m);
         }
 
         if (kind != CostKind.Model) { return null; }
@@ -32,7 +30,6 @@ internal sealed class ModelPriceList : IPriceList
             return micros;
         }
 
-        // Fallback to live cached models.dev registry for any newly released model.
         if (_modelsDev is not null)
         {
             var sep = item.LastIndexOf(':');
@@ -65,7 +62,6 @@ internal sealed class ModelPriceList : IPriceList
             prices[$"{id}:output"] = ToMicros(price.OutputPerMTok);
         }
 
-        // Operator-Blind Confidential Cloud TEE GPU SKUs (AMD SEV-SNP / Intel TDX + NVIDIA H200/B200 CC) (#979)
         RegisterConfidentialSku(prices, "confidential-llama-3.3-70b-h200", inputUsd: 0.40m, outputUsd: 1.20m);
         RegisterConfidentialSku(prices, "confidential-qwen3-coder-b200", inputUsd: 0.60m, outputUsd: 2.00m);
         RegisterConfidentialSku(prices, "confidential-whisper-kokoro-voice", inputUsd: 0.25m, outputUsd: 0.50m);
