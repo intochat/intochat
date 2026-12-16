@@ -23,6 +23,14 @@ public interface IMarketplace : IGrainWithStringKey
     Task UpsertExperience(ExperienceBundle bundle);
     Task RemoveExperience(string experienceId);
 
+    [ReadOnly, AlwaysInterleave]
+    Task<SkillManifest[]> ListSkills() => Task.FromResult<SkillManifest[]>([]);
+
+    [ReadOnly, AlwaysInterleave]
+    Task<SkillBundle?> ReadSkill(string skillId) => Task.FromResult<SkillBundle?>(null);
+
+    Task UpsertSkill(SkillBundle bundle) => Task.CompletedTask;
+
     [ReadOnly, AlwaysInterleave] Task<PublicProfileMetadata?> ReadPublicProfile(string handle);
 
     /// <summary>Public profiles whose handle starts with <paramref name="prefix"/>, for finding people by name.</summary>
