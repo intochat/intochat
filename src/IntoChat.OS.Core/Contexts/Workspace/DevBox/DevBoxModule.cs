@@ -5,6 +5,7 @@ using IntoChat.OS.Modules.Apps.DevBox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;
 
@@ -45,6 +46,7 @@ public sealed class DevBoxModule : DigitalBrain.Modules.Module
         services.TryAddSingleton<IOrchestratorSlotOperations>(static sp => sp.GetRequiredService<DevContainerSlotPoolClient>());
         services.TryAddSingleton<OrchestratedSlotIdleTracker>();
         services.TryAddSingleton<SlotProxyAuthBridge>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, SlotProxyAuthBridgeHostedService>());
         services.TryAddSingleton<DevBoxBackendRouter>();
     }
 }

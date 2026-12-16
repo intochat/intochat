@@ -141,6 +141,50 @@ public sealed class RollingKernelUpgradeFacts
     }
 
     [Fact]
+    public void StagedKernelStore_FindDefaultBuildOutputDirectory_ResolvesArtifactsAndPublishOutputs()
+    {
+        var tempRepo = Path.Combine(Path.GetTempPath(), $"intochat-artifacts-{Guid.NewGuid():N}");
+        try
+        {
+            var releaseBin = Path.Combine(tempRepo, "artifacts", "bin", "IntoChat.OS.Kernel", "release");
+            Directory.CreateDirectory(releaseBin);
+            File.WriteAllText(Path.Combine(releaseBin, StagedKernelStore.KernelAssemblyName), "kernel-dll");
+
+            Assert.Equal(releaseBin, StagedKernelStore.FindDefaultBuildOutputDirectory(tempRepo, "Release"));
+
+            Directory.Delete(releaseBin, recursive: true);
+            var publishDir = Path.Combine(tempRepo, "artifacts", "publish", "IntoChat.OS.Kernel", "release_linux-x64");
+            Directory.CreateDirectory(publishDir);
+            File.WriteAllText(Path.Combine(publishDir, StagedKernelStore.KernelUnixExecutableName), "native-aot");
+
+            Assert.Equal(publishDir, StagedKernelStore.FindDefaultBuildOutputDirectory(tempRepo, "Release"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRepo))
+            {
+                Directory.Delete(tempRepo, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ResolveRollingClusterInstances_MatchesSovereignMultiReplicaDefaultWhenReplicasUnset()
+    {
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+        {
+            Args =
+            [
+                "--IntoChatOS:Shell:Enabled=false",
+                "--IntoChatOS:Ollama:AutoContainer=false",
+            ],
+            DisableDashboard = true,
+        });
+
+        Assert.Equal(["os-a", "os-b"], RollingKernelUpgradeExtensions.ResolveRollingClusterInstances(builder));
+    }
+
+    [Fact]
     public async Task RollingKernelUpgradeCoordinator_HappyPath_RollsOsBThenWaits8sDrainDelayAndRollsOsA()
     {
         Assert.Equal(TimeSpan.FromSeconds(8), AspireModuleHosting.DrainDelay);

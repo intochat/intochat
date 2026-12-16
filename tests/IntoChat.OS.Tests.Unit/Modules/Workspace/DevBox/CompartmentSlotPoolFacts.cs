@@ -251,6 +251,10 @@ public sealed class CompartmentSlotPoolFacts
             var cmdRes = await workbench.RunCommand("dotnet", ["build"], worktreeId: wt.WorktreeId, ct: Ct);
             Assert.Equal(0, cmdRes.ExitCode);
 
+            var commitRes = await workbench.CommitAndPushWorktree(wt.WorktreeId, "feat: slot commit", pushToRemote: false, ct: Ct);
+            Assert.True(commitRes.Succeeded, commitRes.Detail);
+            Assert.Equal("deadbeef1234", commitRes.CommitSha);
+
             Assert.True(await workbench.CleanupWorktree(wt.WorktreeId, Ct));
         }
     }
@@ -290,8 +294,20 @@ public sealed class CompartmentSlotPoolFacts
         Assert.Equal("origin", unlockResp.Key);
         Assert.Equal("ghp_super_secret_vault_token_1234", transport.LastAuthUnlockToken);
 
-        var proxyUrl = await bridge.StartProxyAsync(port: 0, ct: Ct);
+        var proxyUrl = await bridge.StartProxyAsync(port: 0, bindHost: "127.0.0.1", ct: Ct);
         using var slotHttpClient = new HttpClient();
+
+        // Unauthenticated requests without a valid issued slot token MUST be rejected.
+        using (var unauthReq = new HttpRequestMessage(HttpMethod.Post, $"{proxyUrl}/proxy/openrouter.ai/api/v1/chat/completions")
+        {
+            Content = new StringContent("""{"model":"deepseek"}""", Encoding.UTF8, "application/json"),
+        })
+        {
+            using var unauthResp = await slotHttpClient.SendAsync(unauthReq, Ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, unauthResp.StatusCode);
+        }
+
+        var slotProxyToken = bridge.IssueSlotProxyToken("slot-01");
 
         // Spoofed client Authorization header MUST be stripped and replaced with PinVault secret on outbound TLS leg.
         using (var apiReq = new HttpRequestMessage(HttpMethod.Post, $"{proxyUrl}/proxy/openrouter.ai/api/v1/chat/completions")
@@ -299,6 +315,7 @@ public sealed class CompartmentSlotPoolFacts
             Content = new StringContent("""{"model":"deepseek"}""", Encoding.UTF8, "application/json"),
         })
         {
+            apiReq.Headers.TryAddWithoutValidation(SlotProxyAuthBridge.SlotTokenHeader, slotProxyToken);
             apiReq.Headers.TryAddWithoutValidation("Authorization", "Bearer spoofed-in-slot-token");
             using var apiResp = await slotHttpClient.SendAsync(apiReq, Ct);
             Assert.Equal(HttpStatusCode.OK, apiResp.StatusCode);
@@ -307,21 +324,60 @@ public sealed class CompartmentSlotPoolFacts
         Assert.NotNull(capturedUpstreamRequest);
         Assert.Equal("https://openrouter.ai/api/v1/chat/completions", capturedUpstreamRequest!.RequestUri!.ToString());
         Assert.Equal("Bearer sk-or-secret-9988", capturedUpstreamRequest.Headers.Authorization?.ToString());
+        Assert.False(capturedUpstreamRequest.Headers.Contains(SlotProxyAuthBridge.SlotTokenHeader));
 
-        // Non-allowlisted target host is blocked with 403.
-        using var evilResp = await slotHttpClient.GetAsync($"{proxyUrl}/proxy/evil.example/steal", Ct);
-        Assert.Equal(HttpStatusCode.Forbidden, evilResp.StatusCode);
+        // Non-allowlisted target host is blocked with 403 even with a valid slot token.
+        using (var evilReq = new HttpRequestMessage(HttpMethod.Get, $"{proxyUrl}/proxy/evil.example/steal"))
+        {
+            evilReq.Headers.TryAddWithoutValidation(SlotProxyAuthBridge.SlotTokenHeader, slotProxyToken);
+            using var evilResp = await slotHttpClient.SendAsync(evilReq, Ct);
+            Assert.Equal(HttpStatusCode.Forbidden, evilResp.StatusCode);
+        }
 
-        // Slot container env sanitizer strips all credential-bearing variables.
+        // Revoking slot token immediately denies subsequent proxy requests.
+        Assert.True(bridge.RevokeSlotProxyToken("slot-01"));
+        using (var revokedReq = new HttpRequestMessage(HttpMethod.Post, $"{proxyUrl}/proxy/openrouter.ai/api/v1/chat/completions")
+        {
+            Content = new StringContent("""{"model":"deepseek"}""", Encoding.UTF8, "application/json"),
+        })
+        {
+            revokedReq.Headers.TryAddWithoutValidation(SlotProxyAuthBridge.SlotTokenHeader, slotProxyToken);
+            using var revokedResp = await slotHttpClient.SendAsync(revokedReq, Ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, revokedResp.StatusCode);
+        }
+
+        // Slot container env sanitizer strips all credential-bearing variables (including PinVault/MasterKey/Custody).
         var sanitized = SlotProxyAuthBridge.BuildSanitizedSlotEnvironment(new Dictionary<string, string>
         {
             ["GITHUB_TOKEN"] = "ghp_must_never_leak",
             ["OPENROUTER_API_KEY"] = "sk-or-must-never-leak",
             ["INTOCHAT_SECRET_KEY"] = "nope",
+            ["PIN_VAULT_WRAP"] = "secret",
+            ["INTOCHAT_MASTERKEY"] = "secret",
+            ["CUSTODY_SEAL_KEY"] = "secret",
             ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
         });
         Assert.Single(sanitized);
         Assert.Equal("1", sanitized["DOTNET_CLI_TELEMETRY_OPTOUT"]);
+    }
+
+    [Fact]
+    public void DockerExecOrchestratorTransport_NeverPassesLeaseTokenInArgvAndPipesNdjsonOverStdin()
+    {
+        var transport = new DockerExecOrchestratorTransport(
+            "devcontainer-orchestrator",
+            "/run/devcontainer-orchestrator/orchestrator.sock",
+            new NullProcessRunner());
+        var payload = JsonSerializer.SerializeToElement(
+            new OrchestratorExecRequest("slot-01", "top-secret-lease-token-123", ["dotnet", "test"], "/workspaces/intochat"),
+            OrchestratorIpcJsonContext.Default.OrchestratorExecRequest);
+
+        var argv = transport.BuildCliArguments("exec", payload, out var stdinData);
+        Assert.DoesNotContain(argv, static a => a.Contains("lease-token", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(argv, static a => a.Contains("top-secret-lease-token-123", StringComparison.Ordinal));
+        Assert.NotNull(stdinData);
+        Assert.Contains("top-secret-lease-token-123", stdinData!, StringComparison.Ordinal);
+        Assert.Contains("\"method\":\"exec\"", stdinData!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -436,9 +492,20 @@ public sealed class CompartmentSlotPoolFacts
                     return Ok("""{"slot_id":"slot-01","lease_token":"secret-lease-token-999","project_key":"intochat","project_label":"intochat","holder":"brain/coder-1","state":"active","ephemeral":false,"reused":false,"workspace_paths":{"intochat":"/workspaces/intochat"}}""");
 
                 case "exec":
-                    var stdout = payload is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty("command", out var cmd) && cmd.ToString().Contains("echo", StringComparison.Ordinal)
+                    var cmdText = payload is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty("command", out var cmd)
+                        ? cmd.ToString()
+                        : string.Empty;
+                    var stdout = cmdText.Contains("echo", StringComparison.Ordinal)
                         ? "stdout with leaked secret-lease-token-999"
-                        : "ok";
+                        : cmdText.Contains("\"status\"", StringComparison.Ordinal)
+                            ? "M src/Feature.cs"
+                            : cmdText.Contains("rev-parse", StringComparison.Ordinal)
+                                ? "deadbeef1234"
+                                : cmdText.Contains("name-only", StringComparison.Ordinal)
+                                    ? "src/Feature.cs"
+                                    : cmdText.Contains("get-url", StringComparison.Ordinal)
+                                        ? string.Empty
+                                        : "ok";
                     return Ok($$"""{"slot_id":"slot-01","exit_code":0,"stdout":"{{stdout}}","stderr":"","duration_ms":12}""");
 
                 case "fs":

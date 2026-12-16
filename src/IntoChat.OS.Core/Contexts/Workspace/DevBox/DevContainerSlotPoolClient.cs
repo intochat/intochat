@@ -108,7 +108,8 @@ internal sealed record OrchestratorExecRequest(
     [property: JsonPropertyName("lease_token")] string LeaseToken,
     [property: JsonPropertyName("command")] string[] Command,
     [property: JsonPropertyName("cwd")] string? Cwd = null,
-    [property: JsonPropertyName("timeout_sec")] long TimeoutSec = 0);
+    [property: JsonPropertyName("timeout_sec")] long TimeoutSec = 0,
+    [property: JsonPropertyName("env")] Dictionary<string, string>? Env = null);
 
 internal sealed record OrchestratorExecResponse(
     [property: JsonPropertyName("slot_id")] string SlotId,
@@ -545,11 +546,20 @@ internal sealed class DevContainerSlotPoolClient : ICompartmentSlotPool, IOrches
             AcquiredAt: DateTimeOffset.UtcNow);
     }
 
-    public async Task<CompartmentExecResult> ExecAsync(
+    public Task<CompartmentExecResult> ExecAsync(
         string holder,
         string slotId,
         IReadOnlyList<string> command,
         string? workingDirectory = null,
+        CancellationToken ct = default)
+        => ExecAsync(holder, slotId, command, workingDirectory, environment: null, ct);
+
+    public async Task<CompartmentExecResult> ExecAsync(
+        string holder,
+        string slotId,
+        IReadOnlyList<string> command,
+        string? workingDirectory,
+        IReadOnlyDictionary<string, string>? environment,
         CancellationToken ct = default)
     {
         var normalizedHolder = NormalizeBrainHolder(holder);
@@ -571,12 +581,21 @@ internal sealed class DevContainerSlotPoolClient : ICompartmentSlotPool, IOrches
             }
         }
 
+        var sanitizedEnv = environment is { Count: > 0 }
+            ? SlotProxyAuthBridge.BuildSanitizedSlotEnvironment(environment)
+            : null;
+        if (sanitizedEnv is { Count: 0 })
+        {
+            sanitizedEnv = null;
+        }
+
         var payload = SerializePayload(
             new OrchestratorExecRequest(
                 SlotId: slotId.Trim(),
                 LeaseToken: leaseToken,
                 Command: [.. command],
-                Cwd: string.IsNullOrWhiteSpace(workingDirectory) ? null : workingDirectory.Trim()),
+                Cwd: string.IsNullOrWhiteSpace(workingDirectory) ? null : workingDirectory.Trim(),
+                Env: sanitizedEnv),
             OrchestratorIpcJsonContext.Default.OrchestratorExecRequest);
 
         var resp = await CallCheckedAsync("exec", payload, ct).ConfigureAwait(false);
@@ -961,10 +980,17 @@ internal sealed class DockerExecOrchestratorTransport(
     string socketPath,
     IProcessRunner processes) : IDevContainerOrchestratorTransport
 {
+    private const string StdioUnixSocketRelayScript =
+        "if command -v socat >/dev/null 2>&1; then exec socat STDIO UNIX-CONNECT:\"$1\"; " +
+        "elif command -v nc >/dev/null 2>&1; then exec nc -U \"$1\"; " +
+        "else exec python3 -c \"import socket,sys; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.connect(sys.argv[1]); s.sendall(sys.stdin.buffer.read()); s.shutdown(socket.SHUT_WR); print(s.makefile('rb').readline().decode(), end='')\" \"$1\"; fi";
+
     public async Task<OrchestratorIpcEnvelopeResponse> CallAsync(string method, JsonElement? payload, CancellationToken ct)
     {
         var args = BuildCliArguments(method, payload, out var stdinData);
-        var dockerArgs = new List<string> { "exec", "-i", containerName, "devcontainer-orchestrator" };
+        var dockerArgs = args.Count > 0 && string.Equals(args[0], "sh", StringComparison.Ordinal)
+            ? new List<string> { "exec", "-i", containerName }
+            : new List<string> { "exec", "-i", containerName, "devcontainer-orchestrator" };
         dockerArgs.AddRange(args);
 
         if (stdinData is null)
@@ -981,6 +1007,10 @@ internal sealed class DockerExecOrchestratorTransport(
             RedirectStandardError = true,
             CreateNoWindow = true,
         };
+        foreach (var key in psi.Environment.Keys.Where(SlotProxyAuthBridge.IsSecretEnvVariable).ToArray())
+        {
+            psi.Environment.Remove(key);
+        }
         foreach (var a in dockerArgs)
         {
             psi.ArgumentList.Add(a);
@@ -1023,22 +1053,12 @@ internal sealed class DockerExecOrchestratorTransport(
                 break;
 
             case "exec":
-                args.AddRange([
-                    "exec",
-                    GetString(payload, "slot_id") ?? "",
-                    "--socket", socketPath,
-                    "--lease-token", GetString(payload, "lease_token") ?? "",
-                    "--json",
-                ]);
-                if (GetString(payload, "cwd") is { } cwd) { args.AddRange(["--cwd", cwd]); }
-                args.Add("--");
-                if (payload?.TryGetProperty("command", out var cmdArr) == true && cmdArr.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var item in cmdArr.EnumerateArray())
-                    {
-                        if (item.GetString() is { } arg) { args.Add(arg); }
-                    }
-                }
+                // Pass lease_token (and full exec payload) strictly via NDJSON over stdin to orchestrator.sock,
+                // never placing lease_token on docker exec or container CLI argv.
+                args.AddRange(["sh", "-c", StdioUnixSocketRelayScript, "sh", socketPath]);
+                stdinData = JsonSerializer.Serialize(
+                    new OrchestratorIpcEnvelopeRequest("exec", Guid.NewGuid().ToString("N"), payload),
+                    OrchestratorIpcJsonContext.Default.OrchestratorIpcEnvelopeRequest) + "\n";
                 break;
 
             case "fs":
@@ -1080,6 +1100,12 @@ internal sealed class DockerExecOrchestratorTransport(
         if (exitCode == 0 && !string.IsNullOrWhiteSpace(stdout))
         {
             using var doc = JsonDocument.Parse(stdout);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("ok", out _))
+            {
+                return JsonSerializer.Deserialize(stdout, OrchestratorIpcJsonContext.Default.OrchestratorIpcEnvelopeResponse)
+                    ?? new OrchestratorIpcEnvelopeResponse(false, null, new OrchestratorIpcError("ERR_DECODE", "Empty NDJSON response."), null);
+            }
+
             return new OrchestratorIpcEnvelopeResponse(true, null, null, doc.RootElement.Clone());
         }
 

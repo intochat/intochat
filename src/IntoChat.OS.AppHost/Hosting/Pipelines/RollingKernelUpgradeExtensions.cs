@@ -7,6 +7,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using DigitalBrain.Capabilities.Http;
 using IntoChat.Aspire.Hosting;
+using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Release;
 using Microsoft.Extensions.Configuration;
@@ -310,7 +311,9 @@ internal sealed class AspireRollingReplicaOperator(
     IEgress egress,
     ResourceCommandService? commands,
     TimeProvider? timeProvider = null,
-    ILogger? logger = null) : IRollingReplicaOperator
+    ILogger? logger = null,
+    DistributedApplicationModel? appModel = null,
+    string? gatewayBaseUrl = null) : IRollingReplicaOperator
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
@@ -340,6 +343,28 @@ internal sealed class AspireRollingReplicaOperator(
             return false;
         }
 
+        if (TryResolveDirectReplicaBaseUrl(instanceName) is { } directBaseUrl)
+        {
+            using var http = egress.Client(CandidateVerificationExtensions.CandidateEgressClient);
+            http.Timeout = TimeSpan.FromSeconds(5);
+
+            try
+            {
+                using var drainResp = await http.PostAsync(
+                    $"{directBaseUrl.TrimEnd('/')}{HealthProbes.DrainPath}",
+                    content: null,
+                    ct).ConfigureAwait(false);
+                if (drainResp.IsSuccessStatusCode && !string.IsNullOrWhiteSpace(gatewayBaseUrl))
+                {
+                    await WaitUntilRemovedFromGatewayAsync(http, gatewayBaseUrl, instanceName, ct).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            {
+                logger?.LogDebug(ex, "Pre-restart /drain skipped or timed out for '{InstanceName}'.", instanceName);
+            }
+        }
+
         var result = await commands.ExecuteCommandAsync(instanceName, KnownResourceCommands.RestartCommand, ct).ConfigureAwait(false);
         return result.Success;
     }
@@ -355,7 +380,7 @@ internal sealed class AspireRollingReplicaOperator(
 
         var deadline = _timeProvider.GetUtcNow() + timeout;
         var readyUrl = $"{gatewayBaseUrl.TrimEnd('/')}{AspireModuleHosting.InstancePath(instanceName)}";
-        var scorecardUrl = $"{gatewayBaseUrl.TrimEnd('/')}/ai/gi/scorecard";
+        var presenceToken = ResolveLoopbackPresenceToken();
 
         while (_timeProvider.GetUtcNow() <= deadline)
         {
@@ -365,7 +390,16 @@ internal sealed class AspireRollingReplicaOperator(
                 using var readyResp = await http.GetAsync(readyUrl, ct).ConfigureAwait(false);
                 if ((int)readyResp.StatusCode == 200)
                 {
-                    using var scorecardResp = await http.GetAsync(scorecardUrl, ct).ConfigureAwait(false);
+                    var scorecardBase = TryResolveDirectReplicaBaseUrl(instanceName) ?? gatewayBaseUrl;
+                    var scorecardUrl = $"{scorecardBase.TrimEnd('/')}/ai/gi/scorecard";
+                    using var scorecardReq = new HttpRequestMessage(HttpMethod.Get, scorecardUrl);
+                    if (!string.IsNullOrWhiteSpace(presenceToken))
+                    {
+                        scorecardReq.Headers.TryAddWithoutValidation(PresenceProof.HeaderName, presenceToken);
+                        scorecardReq.Headers.TryAddWithoutValidation(PresenceProof.LegacyHeaderName, presenceToken);
+                    }
+
+                    using var scorecardResp = await http.SendAsync(scorecardReq, ct).ConfigureAwait(false);
                     if (scorecardResp.IsSuccessStatusCode)
                     {
                         return true;
@@ -381,6 +415,71 @@ internal sealed class AspireRollingReplicaOperator(
         }
 
         return false;
+    }
+
+    private async Task WaitUntilRemovedFromGatewayAsync(
+        HttpClient http,
+        string gwBaseUrl,
+        string instanceName,
+        CancellationToken ct)
+    {
+        var readyUrl = $"{gwBaseUrl.TrimEnd('/')}{AspireModuleHosting.InstancePath(instanceName)}";
+        var deadline = _timeProvider.GetUtcNow() + AspireModuleHosting.DrainDelay + TimeSpan.FromSeconds(2);
+        while (_timeProvider.GetUtcNow() <= deadline)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                using var probe = await http.GetAsync(readyUrl, ct).ConfigureAwait(false);
+                if ((int)probe.StatusCode != 200)
+                {
+                    return;
+                }
+            }
+            catch (HttpRequestException)
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(200), _timeProvider, ct).ConfigureAwait(false);
+        }
+    }
+
+    private string? TryResolveDirectReplicaBaseUrl(string instanceName)
+    {
+        var resource = appModel?.Resources
+            .OfType<IResourceWithEndpoints>()
+            .FirstOrDefault(r => string.Equals(r.Name, instanceName, StringComparison.OrdinalIgnoreCase));
+        if (resource is null)
+        {
+            return null;
+        }
+
+        foreach (var endpointName in new[] { "http", "https" })
+        {
+            var annotation = resource.Annotations
+                .OfType<EndpointAnnotation>()
+                .FirstOrDefault(e => string.Equals(e.Name, endpointName, StringComparison.OrdinalIgnoreCase));
+            var uri = annotation?.AllocatedEndpoint?.UriString;
+            if (!string.IsNullOrWhiteSpace(uri))
+            {
+                return uri.TrimEnd('/');
+            }
+        }
+
+        return null;
+    }
+
+    private string? ResolveLoopbackPresenceToken()
+    {
+        var configured = configuration[PresenceProof.ConfigurationKey];
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return configured.Trim();
+        }
+
+        var (path, _) = PresenceFile.Locate(key => configuration[key]);
+        return PresenceFile.ReadToken(path);
     }
 }
 
@@ -403,7 +502,7 @@ public static class RollingKernelUpgradeExtensions
             var repoRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
             var uiPort = builder.Configuration.GetValue(DeploymentProfile.UiPortKey, DeploymentProfile.DefaultUiPort);
             var gatewayUrl = $"http://localhost:{uiPort}";
-            var instances = ResourceNames.OsInstances(builder, AspireModuleHosting.ResolveKernelInstances(builder.Configuration));
+            var instances = ResolveRollingClusterInstances(builder);
 
             await using var task = await context.ReportingStep.CreateTaskAsync(
                 $"Rolling kernel upgrade across [{string.Join(", ", instances)}]",
@@ -416,7 +515,9 @@ public static class RollingKernelUpgradeExtensions
                     context.Services.GetRequiredService<IEgress>(),
                     context.Services.GetService<ResourceCommandService>(),
                     context.Services.GetService<TimeProvider>(),
-                    context.Logger);
+                    context.Logger,
+                    context.Services.GetService<DistributedApplicationModel>(),
+                    gatewayUrl);
 
             var coordinator = new RollingKernelUpgradeCoordinator(op, context.Services.GetService<TimeProvider>(), context.Logger);
             var report = await coordinator.ExecuteAsync(repoRoot, gatewayUrl, instances, cancellationToken: context.CancellationToken)
@@ -432,6 +533,32 @@ public static class RollingKernelUpgradeExtensions
         });
 
         return builder;
+    }
+
+    internal static string[] ResolveRollingClusterInstances(IDistributedApplicationBuilder builder)
+    {
+        var explicitReplicas = !string.IsNullOrWhiteSpace(builder.Configuration[AspireModuleHosting.KernelReplicasKey])
+            || builder.Configuration.GetSection(AspireModuleHosting.KernelReplicasKey).GetChildren().Any();
+        var configuredInstances = explicitReplicas
+            ? AspireModuleHosting.ResolveKernelInstances(builder.Configuration)
+            : AspireModuleHosting.SovereignClusterInstances;
+
+        var expectedNames = ResourceNames.OsInstances(builder, configuredInstances);
+        var present = expectedNames
+            .Where(name => builder.Resources.Any(r => string.Equals(r.Name, name, StringComparison.Ordinal)))
+            .ToArray();
+        if (present.Length > 0)
+        {
+            return present;
+        }
+
+        var singleRole = ResourceNames.OsRoleFor(builder);
+        if (builder.Resources.Any(r => string.Equals(r.Name, singleRole, StringComparison.Ordinal)))
+        {
+            return [singleRole];
+        }
+
+        return expectedNames;
     }
 
     public static IResourceBuilder<T> WithRollKernelCommand<T>(
@@ -462,7 +589,9 @@ public static class RollingKernelUpgradeExtensions
                         context.Services.GetRequiredService<IEgress>(),
                         context.Services.GetService<ResourceCommandService>(),
                         context.Services.GetService<TimeProvider>(),
-                        context.Logger);
+                        context.Logger,
+                        context.Services.GetService<DistributedApplicationModel>(),
+                        gatewayUrl);
                 var coordinator = new RollingKernelUpgradeCoordinator(op, context.Services.GetService<TimeProvider>(), context.Logger);
                 var report = await coordinator.ExecuteAsync(repoRoot, gatewayUrl, targets, cancellationToken: context.CancellationToken)
                     .ConfigureAwait(false);

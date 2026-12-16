@@ -301,25 +301,49 @@ public static class OperatingSystemHosting
         string projectPath,
         string repoRoot)
     {
-        var binaryDir = Path.GetDirectoryName(kernelBinary)
-            ?? throw new InvalidOperationException($"Prebuilt kernel binary '{kernelBinary}' has no parent directory.");
-        var isDotnetAssembly = kernelBinary.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
-        // Use a stable working directory when running a staged assembly so restarts after pointer updates/rollbacks
+        var initialBinary = StagedKernelStore.ResolveInstanceBinaryOrFallback(repoRoot, name, kernelBinary);
+        var binaryDir = Path.GetDirectoryName(initialBinary)
+            ?? throw new InvalidOperationException($"Prebuilt kernel binary '{initialBinary}' has no parent directory.");
+        var isDotnetAssembly = initialBinary.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+        // Use a stable working directory when running a staged binary so restarts after pointer updates/rollbacks
         // never fail because an old revision folder is locked or pruned.
-        var workingDir = isDotnetAssembly && Directory.Exists(StagedKernelStore.StagedRoot(repoRoot))
+        var workingDir = Directory.Exists(StagedKernelStore.StagedRoot(repoRoot))
             ? StagedKernelStore.StagedRoot(repoRoot)
             : binaryDir;
         var exec = isDotnetAssembly
-            ? builder.AddExecutable(name, "dotnet", workingDir, kernelBinary)
-            : builder.AddExecutable(name, kernelBinary, binaryDir);
-        if (isDotnetAssembly)
+            ? builder.AddExecutable(name, "dotnet", workingDir)
+            : builder.AddExecutable(
+                name,
+                OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh",
+                workingDir);
+        exec.WithArgs(context =>
         {
-            exec.WithArgs(context =>
+            var trailing = context.Args.ToArray();
+            context.Args.Clear();
+            var resolved = StagedKernelStore.ResolveInstanceBinaryOrFallback(repoRoot, name, kernelBinary);
+            if (resolved.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             {
-                context.Args.Clear();
-                context.Args.Add(StagedKernelStore.ResolveInstanceBinaryOrFallback(repoRoot, name, kernelBinary));
-            });
-        }
+                context.Args.Add(resolved);
+            }
+            else if (OperatingSystem.IsWindows())
+            {
+                context.Args.Add("/d");
+                context.Args.Add("/c");
+                context.Args.Add(resolved);
+            }
+            else
+            {
+                context.Args.Add("-c");
+                context.Args.Add("exec \"$@\"");
+                context.Args.Add("sh");
+                context.Args.Add(resolved);
+            }
+
+            foreach (var arg in trailing)
+            {
+                context.Args.Add(arg);
+            }
+        });
         AspireModuleHosting.OnDynamicPorts(exec);
 
         var projectDir = Path.GetDirectoryName(Path.GetFullPath(projectPath, builder.AppHostDirectory));

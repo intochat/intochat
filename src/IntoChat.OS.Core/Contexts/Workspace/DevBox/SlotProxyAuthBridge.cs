@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Security;
+using System.Security.Cryptography;
+using System.Text;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -11,6 +14,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -35,6 +39,8 @@ internal sealed record SlotProxyApiRoute(
 internal sealed class SlotProxyAuthBridge : IAsyncDisposable
 {
     public const int DefaultProxyPort = 5390;
+    public const string DefaultBindHost = "0.0.0.0";
+    public const string SlotTokenHeader = "X-IntoChat-Slot-Token";
     public const string EgressClientName = "devbox.slot-proxy";
 
     private static readonly string[] SecretEnvSubstrings =
@@ -50,6 +56,9 @@ internal sealed class SlotProxyAuthBridge : IAsyncDisposable
         "GH_TOKEN",
         "GITHUB_TOKEN",
         "OPENROUTER",
+        "PIN_VAULT",
+        "MASTERKEY",
+        "CUSTODY",
     ];
 
     private static readonly HashSet<string> HopByHopHeaders = new(StringComparer.OrdinalIgnoreCase)
@@ -72,6 +81,7 @@ internal sealed class SlotProxyAuthBridge : IAsyncDisposable
         "X-Api-Key",
         "Proxy-Authorization",
         "X-Auth-Token",
+        SlotTokenHeader,
     };
 
     private readonly IEnumerable<ICredentialVault> _vaults;
@@ -80,7 +90,12 @@ internal sealed class SlotProxyAuthBridge : IAsyncDisposable
     private readonly IEgress? _egress;
     private readonly Func<HttpMessageInvoker>? _upstreamClientFactory;
     private readonly ILogger _logger;
+    private readonly string _defaultBindHost;
+    private readonly int _configuredProxyPort;
+    private readonly string? _gitForgeSecretRef;
     private readonly ConcurrentDictionary<string, SlotProxyApiRoute> _routes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _slotProxyTokens = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _proxyLifecycleGate = new(1, 1);
 
     private WebApplication? _proxyApp;
     private string? _listeningUrl;
@@ -100,6 +115,17 @@ internal sealed class SlotProxyAuthBridge : IAsyncDisposable
         _egress = egress;
         _upstreamClientFactory = upstreamClientFactory;
         _logger = (ILogger?)logger ?? NullLogger<SlotProxyAuthBridge>.Instance;
+
+        var configuredBind = configuration?["IntoChatOS:DevContainers:HostGatewayBindAddress"];
+        _defaultBindHost = string.IsNullOrWhiteSpace(configuredBind) ? DefaultBindHost : configuredBind.Trim();
+
+        var portRaw = configuration?["IntoChatOS:DevContainers:HostGatewayProxyPort"]
+            ?? configuration?["IntoChatOS:DevContainers:ProxyPort"];
+        _configuredProxyPort = int.TryParse(portRaw, out var parsedPort) && parsedPort > 0
+            ? parsedPort
+            : DefaultProxyPort;
+
+        _gitForgeSecretRef = configuration?["IntoChatOS:DevContainers:GitForgeSecretRef"];
 
         var openRouterRef = configuration?["IntoChatOS:DevContainers:OpenRouterSecretRef"]
             ?? "pinvault://openrouter-api-key";
@@ -157,32 +183,164 @@ internal sealed class SlotProxyAuthBridge : IAsyncDisposable
     }
 
     /// <summary>
-    /// Starts the host-gateway token-injecting reverse proxy for allowlisted non-GitHub HTTPS APIs (e.g. <c>openrouter.ai</c>).
+    /// Issues or rotates a per-slot host-gateway proxy authentication token (sent via <c>X-IntoChat-Slot-Token</c>
+    /// or <c>Proxy-Authorization</c>) without embedding any API or GitHub secret inside slot env.
     /// </summary>
-    public async Task<string> StartProxyAsync(int port = 0, string bindHost = "127.0.0.1", CancellationToken ct = default)
+    public string IssueSlotProxyToken(string slotId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(slotId);
+        var normalizedSlotId = slotId.Trim();
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+        _slotProxyTokens[normalizedSlotId] = token;
+        return token;
+    }
+
+    public bool RevokeSlotProxyToken(string slotId)
+        => !string.IsNullOrWhiteSpace(slotId) && _slotProxyTokens.TryRemove(slotId.Trim(), out _);
+
+    public async Task<string?> PrepareSlotOnAcquireAsync(string slotId, string? project, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(slotId);
+        var token = IssueSlotProxyToken(slotId);
+        await TryEnsureProxyStartedAsync(ct).ConfigureAwait(false);
+        await TryUnlockGitForgeForSlotAsync(project, ct).ConfigureAwait(false);
+        return token;
+    }
+
+    internal async Task TryUnlockGitForgeForSlotAsync(string? project, CancellationToken ct = default)
+    {
+        if (_orchestratorOps is null)
+        {
+            return;
+        }
+
+        VaultSecretRef? candidateRef = null;
+        if (!string.IsNullOrWhiteSpace(_gitForgeSecretRef))
+        {
+            candidateRef = new VaultSecretRef(_gitForgeSecretRef.Trim());
+        }
+        else
+        {
+            foreach (var vault in _vaults)
+            {
+                if (vault.Provider != CredentialVaultProvider.PinVault)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var items = await vault.ListItemsAsync(cancellationToken: ct).ConfigureAwait(false);
+                    var forgeItem = items.FirstOrDefault(static item =>
+                        item.Id.Contains("github", StringComparison.OrdinalIgnoreCase)
+                        || item.Id.Contains("forge", StringComparison.OrdinalIgnoreCase)
+                        || item.Id.Contains("git", StringComparison.OrdinalIgnoreCase));
+                    if (forgeItem is not null)
+                    {
+                        candidateRef = new VaultSecretRef($"pinvault://{forgeItem.Id}");
+                        break;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogDebug(ex, "Skipping PinVault item discovery during slot Git forge unlock.");
+                }
+            }
+
+            candidateRef ??= new VaultSecretRef("pinvault://github-pat");
+        }
+
+        try
+        {
+            var resolved = await ResolveSecretAsync(candidateRef.Value, ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(resolved))
+            {
+                await _orchestratorOps.AuthUnlockAsync(
+                    key: "origin",
+                    project: string.IsNullOrWhiteSpace(project) ? null : project.Trim(),
+                    kind: "forge",
+                    token: resolved,
+                    ct: ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Git forge auth_unlock skipped for slot project '{Project}'.", project);
+        }
+    }
+
+    public async Task<string?> TryEnsureProxyStartedAsync(CancellationToken ct = default)
     {
         if (_proxyApp is not null && !string.IsNullOrWhiteSpace(_listeningUrl))
         {
             return _listeningUrl;
         }
 
-        var builder = WebApplication.CreateSlimBuilder();
-        builder.Logging.ClearProviders();
-        builder.WebHost.UseUrls($"http://{bindHost}:{port}");
+        try
+        {
+            return await StartProxyAsync(_configuredProxyPort, _defaultBindHost, ct).ConfigureAwait(false);
+        }
+        catch (IOException ex)
+        {
+            _logger.LogWarning(ex, "Configured slot proxy port {Port} was unavailable on {BindHost}; falling back to ephemeral loopback/host-gateway port.", _configuredProxyPort, _defaultBindHost);
+            return await StartProxyAsync(0, _defaultBindHost, ct).ConfigureAwait(false);
+        }
+    }
 
-        var app = builder.Build();
-        app.Map("/{**catchAll}", HandleProxyRequestAsync);
+    /// <summary>
+    /// Starts the host-gateway token-injecting reverse proxy for allowlisted non-GitHub HTTPS APIs (e.g. <c>openrouter.ai</c>).
+    /// Binds <see cref="DefaultBindHost"/> (<c>0.0.0.0</c>) by default so container slots reach it via <c>host.docker.internal</c>.
+    /// </summary>
+    public async Task<string> StartProxyAsync(int? port = null, string? bindHost = null, CancellationToken ct = default)
+    {
+        if (_proxyApp is not null && !string.IsNullOrWhiteSpace(_listeningUrl))
+        {
+            return _listeningUrl;
+        }
 
-        await app.StartAsync(ct).ConfigureAwait(false);
-        var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>();
-        _listeningUrl = addresses?.Addresses.FirstOrDefault() ?? $"http://{bindHost}:{port}";
-        _proxyApp = app;
-        return _listeningUrl;
+        await _proxyLifecycleGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_proxyApp is not null && !string.IsNullOrWhiteSpace(_listeningUrl))
+            {
+                return _listeningUrl;
+            }
+
+            var effectivePort = port ?? _configuredProxyPort;
+            var effectiveBindHost = string.IsNullOrWhiteSpace(bindHost) ? _defaultBindHost : bindHost.Trim();
+
+            var builder = WebApplication.CreateSlimBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls($"http://{effectiveBindHost}:{effectivePort}");
+
+            var app = builder.Build();
+            app.Map("/{**catchAll}", HandleProxyRequestAsync);
+
+            await app.StartAsync(ct).ConfigureAwait(false);
+            var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>();
+            _listeningUrl = addresses?.Addresses.FirstOrDefault() ?? $"http://{effectiveBindHost}:{effectivePort}";
+            _proxyApp = app;
+            return _listeningUrl;
+        }
+        finally
+        {
+            _proxyLifecycleGate.Release();
+        }
     }
 
     internal async Task HandleProxyRequestAsync(HttpContext context)
     {
         var ct = context.RequestAborted;
+        if (!IsAuthorizedSlotRequest(context.Request))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await context.Response.WriteAsync("Valid per-slot proxy authentication token is required.", ct).ConfigureAwait(false);
+            return;
+        }
+
         if (!TryResolveTargetRoute(context.Request, out var route, out var upstreamRelativePath))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -328,6 +486,47 @@ internal sealed class SlotProxyAuthBridge : IAsyncDisposable
         return SecretEnvSubstrings.Any(sub => upper.Contains(sub, StringComparison.Ordinal));
     }
 
+    private bool IsAuthorizedSlotRequest(HttpRequest request)
+    {
+        if (_slotProxyTokens.IsEmpty)
+        {
+            return false;
+        }
+
+        string? supplied = null;
+        if (request.Headers.TryGetValue(SlotTokenHeader, out var slotHeader)
+            && !string.IsNullOrWhiteSpace(slotHeader.ToString()))
+        {
+            supplied = slotHeader.ToString().Trim();
+        }
+        else if (request.Headers.TryGetValue("Proxy-Authorization", out var proxyAuth)
+            && !string.IsNullOrWhiteSpace(proxyAuth.ToString()))
+        {
+            var raw = proxyAuth.ToString().Trim();
+            supplied = raw.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? raw["Bearer ".Length..].Trim()
+                : raw;
+        }
+
+        if (string.IsNullOrWhiteSpace(supplied))
+        {
+            return false;
+        }
+
+        var suppliedBytes = Encoding.UTF8.GetBytes(supplied);
+        foreach (var activeToken in _slotProxyTokens.Values)
+        {
+            var expectedBytes = Encoding.UTF8.GetBytes(activeToken);
+            if (suppliedBytes.Length == expectedBytes.Length
+                && CryptographicOperations.FixedTimeEquals(suppliedBytes, expectedBytes))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private bool TryResolveTargetRoute(HttpRequest request, out SlotProxyApiRoute route, out string relativePath)
     {
         route = null!;
@@ -381,6 +580,7 @@ internal sealed class SlotProxyAuthBridge : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _slotProxyTokens.Clear();
         if (_proxyApp is not null)
         {
             await _proxyApp.StopAsync(CancellationToken.None).ConfigureAwait(false);
@@ -388,5 +588,35 @@ internal sealed class SlotProxyAuthBridge : IAsyncDisposable
             _proxyApp = null;
             _listeningUrl = null;
         }
+
+        _proxyLifecycleGate.Dispose();
     }
+}
+
+internal sealed class SlotProxyAuthBridgeHostedService(
+    SlotProxyAuthBridge bridge,
+    IConfiguration? configuration = null) : IHostedService
+{
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        var explicitAutoStart = configuration?["IntoChatOS:DevContainers:AutoStartProxy"];
+        if (string.Equals(explicitAutoStart, "false", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var orchestratorConfigured = string.Equals(explicitAutoStart, "true", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(configuration?["IntoChatOS:DevContainers:DefaultPlacement"], nameof(DevBoxPlacementKind.OrchestratedSlot), StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrWhiteSpace(configuration?["IntoChatOS:DevContainers:SocketPath"])
+            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DEVCONTAINER_ORCHESTRATOR_SOCKET"));
+        if (!orchestratorConfigured)
+        {
+            return;
+        }
+
+        _ = await bridge.TryEnsureProxyStartedAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+        => bridge.DisposeAsync().AsTask();
 }

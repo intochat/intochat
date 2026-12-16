@@ -219,8 +219,9 @@ internal sealed class DevBoxBackendRouter(IServiceProvider services)
         }
 
         var slotOps = services.GetService<IOrchestratorSlotOperations>();
+        var proxyBridge = services.GetService<SlotProxyAuthBridge>();
         var idleTracker = services.GetService<OrchestratedSlotIdleTracker>()
-            ?? new OrchestratedSlotIdleTracker(pool, services.GetService<IConfiguration>());
+            ?? new OrchestratedSlotIdleTracker(pool, services.GetService<IConfiguration>(), proxyBridge: proxyBridge);
 
         var holder = FormatBrainHolder(brainId);
         var scopeKey = string.IsNullOrWhiteSpace(request.WorktreeId) ? request.DevBoxKey : request.WorktreeId.Trim();
@@ -274,6 +275,10 @@ internal sealed class DevBoxBackendRouter(IServiceProvider services)
         if (string.Equals(request.Operation, "fork-worktree", StringComparison.OrdinalIgnoreCase))
         {
             var forked = await pool.AcquireAsync(holder, project, request.Branch, extraAllowedHosts: null, ct).ConfigureAwait(false);
+            if (proxyBridge is not null)
+            {
+                _ = await proxyBridge.PrepareSlotOnAcquireAsync(forked.SlotId, project, ct).ConfigureAwait(false);
+            }
             return new DevBoxAgentResponse(
                 Ok: true,
                 ExecutedByMachineId: forked.SlotId,

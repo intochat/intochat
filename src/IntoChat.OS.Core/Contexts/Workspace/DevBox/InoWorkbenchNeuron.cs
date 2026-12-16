@@ -37,7 +37,8 @@ internal sealed partial class InoWorkbenchNeuron(
     ILogger<InoWorkbenchNeuron>? logger = null,
     ICompartmentSlotPool? slotPool = null,
     OrchestratedSlotIdleTracker? idleTracker = null,
-    IOrchestratorSlotOperations? slotOps = null) : Neuron<InoWorkbenchState>, IInoWorkbench
+    IOrchestratorSlotOperations? slotOps = null,
+    SlotProxyAuthBridge? proxyBridge = null) : Neuron<InoWorkbenchState>, IInoWorkbench
 {
     // Orleans messaging ResponseTimeout is 120s (2 minutes); like ConsoleNeuron.MaxTimeoutSeconds, every synchronous
     // grain subprocess must complete and return a structured TimedOut DevBoxCommandResult BEFORE the grain call expires.
@@ -158,6 +159,8 @@ internal sealed partial class InoWorkbenchNeuron(
             {
                 await slotPool.ReleaseAsync(holder, match.WorktreeId, ct).ConfigureAwait(true);
             }
+
+            proxyBridge?.RevokeSlotProxyToken(match.WorktreeId);
 
             var remainingSlots = State.Worktrees
                 .Where(w => !string.Equals(w.WorktreeId, match.WorktreeId, StringComparison.OrdinalIgnoreCase))
@@ -718,6 +721,11 @@ internal sealed partial class InoWorkbenchNeuron(
             throw new SecurityException($"Refusing to commit or push branch '{session.BranchName}': branch must start with 'ino/'.");
         }
 
+        if (IsSlotSession(session))
+        {
+            return await CommitAndPushSlotWorktreeAsync(session, commitMessage, pushToRemote, ct).ConfigureAwait(true);
+        }
+
         var dotGitPath = Path.Combine(session.WorktreePath, ".git");
         if (!File.Exists(dotGitPath) || (File.GetAttributes(dotGitPath) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
         {
@@ -1059,6 +1067,10 @@ internal sealed partial class InoWorkbenchNeuron(
         var holder = FormatBrainHolder();
 
         var lease = await slotPool!.AcquireAsync(holder, project, branchName, extraAllowedHosts: null, ct).ConfigureAwait(true);
+        if (proxyBridge is not null)
+        {
+            _ = await proxyBridge.PrepareSlotOnAcquireAsync(lease.SlotId, project, ct).ConfigureAwait(true);
+        }
         idleTracker?.Touch(holder, lease.SlotId);
 
         var session = new InoWorktreeSession(
@@ -1184,6 +1196,162 @@ internal sealed partial class InoWorkbenchNeuron(
             error: $"Exit code {result.ExitCode}",
             CancellationToken.None).ConfigureAwait(true);
         return result;
+    }
+
+    private async Task<InoWorktreeCommitResult> CommitAndPushSlotWorktreeAsync(
+        InoWorktreeSession session,
+        string commitMessage,
+        bool pushToRemote,
+        CancellationToken ct)
+    {
+        await EnsureSlotActiveAsync(session, ct).ConfigureAwait(true);
+        var holder = FormatBrainHolder();
+        const string slotWorkdir = DevContainerSlotPoolClient.DefaultWorkspacePath;
+
+        var gitCheck = await slotPool!.ExecAsync(holder, session.WorktreeId, ["test", "-e", ".git"], slotWorkdir, ct).ConfigureAwait(true);
+        if (!gitCheck.Ok)
+        {
+            throw new SecurityException($"Orchestrated slot '{session.WorktreeId}' does not contain a .git repository.");
+        }
+
+        var statusRes = await slotPool.ExecAsync(holder, session.WorktreeId, ["git", "status", "--porcelain=v1", "-uall"], slotWorkdir, ct).ConfigureAwait(true);
+        if (!statusRes.Ok)
+        {
+            return new InoWorktreeCommitResult(false, session.BranchName, string.Empty, [], string.Empty, false, null, statusRes.Stderr);
+        }
+
+        var headBeforeRes = await slotPool.ExecAsync(holder, session.WorktreeId, ["git", "rev-parse", "HEAD"], slotWorkdir, ct).ConfigureAwait(true);
+        var headBefore = headBeforeRes.Ok ? headBeforeRes.Stdout.Trim() : string.Empty;
+
+        if (!string.IsNullOrWhiteSpace(statusRes.Stdout))
+        {
+            var addRes = await slotPool.ExecAsync(holder, session.WorktreeId, ["git", "add", "-A"], slotWorkdir, ct).ConfigureAwait(true);
+            if (!addRes.Ok)
+            {
+                return new InoWorktreeCommitResult(false, session.BranchName, string.Empty, [], string.Empty, false, null, addRes.Stderr);
+            }
+
+            var cleanMsg = commitMessage.Replace('\r', ' ').Replace('\n', ' ').Trim();
+            var commitRes = await slotPool.ExecAsync(
+                holder,
+                session.WorktreeId,
+                [
+                    "git",
+                    "-c", "user.name=Ino",
+                    "-c", "user.email=ino@intochat.io",
+                    "-c", "commit.gpgsign=false",
+                    "commit", "--no-verify", "-m", cleanMsg,
+                ],
+                slotWorkdir,
+                ct).ConfigureAwait(true);
+            if (!commitRes.Ok)
+            {
+                return new InoWorktreeCommitResult(false, session.BranchName, string.Empty, [], string.Empty, false, null, commitRes.Stderr);
+            }
+        }
+        else if (string.IsNullOrEmpty(headBefore))
+        {
+            return new InoWorktreeCommitResult(false, session.BranchName, string.Empty, [], string.Empty, false, null, "No modified files in orchestrated slot to commit.");
+        }
+
+        var headAfterRes = await slotPool.ExecAsync(holder, session.WorktreeId, ["git", "rev-parse", "HEAD"], slotWorkdir, ct).ConfigureAwait(true);
+        var commitSha = headAfterRes.Ok ? headAfterRes.Stdout.Trim() : string.Empty;
+
+        var filesRes = await slotPool.ExecAsync(holder, session.WorktreeId, ["git", "diff", "--name-only", "HEAD~1..HEAD"], slotWorkdir, ct).ConfigureAwait(true);
+        var changedFiles = filesRes.Ok
+            ? filesRes.Stdout.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [];
+
+        var diffRes = await slotPool.ExecAsync(holder, session.WorktreeId, ["git", "diff", "--stat", "HEAD~1..HEAD"], slotWorkdir, ct).ConfigureAwait(true);
+        var diffPreview = diffRes.Ok ? diffRes.Stdout.Trim() : string.Empty;
+
+        var pushed = false;
+        string? remoteRef = null;
+        var detail = "Committed cleanly inside orchestrated slot.";
+
+        if (pushToRemote)
+        {
+            var originRes = await slotPool.ExecAsync(holder, session.WorktreeId, ["git", "remote", "get-url", "origin"], slotWorkdir, ct).ConfigureAwait(true);
+            if (!originRes.Ok || string.IsNullOrWhiteSpace(originRes.Stdout))
+            {
+                detail = "Committed in orchestrated slot; skipped remote push because slot has no 'origin' remote configured.";
+            }
+            else
+            {
+                remoteRef = $"refs/heads/{session.BranchName}";
+                var pushRes = await slotPool.ExecAsync(
+                    holder,
+                    session.WorktreeId,
+                    ["git", "push", "--porcelain", "--no-verify", "origin", $"{commitSha}:{remoteRef}"],
+                    slotWorkdir,
+                    ct).ConfigureAwait(true);
+                if (!pushRes.Ok)
+                {
+                    return new InoWorktreeCommitResult(
+                        false,
+                        session.BranchName,
+                        commitSha,
+                        changedFiles,
+                        diffPreview,
+                        false,
+                        remoteRef,
+                        $"Commit {commitSha[..Math.Min(8, commitSha.Length)]} created in slot, but git push failed: {pushRes.Stderr}");
+                }
+
+                pushed = true;
+                detail = $"Committed {commitSha[..Math.Min(8, commitSha.Length)]} in orchestrated slot and pushed '{session.BranchName}' to origin ({remoteRef}).";
+            }
+        }
+
+        idleTracker?.Touch(holder, session.WorktreeId);
+
+        var now = _clock.GetUtcNow();
+        await Publish(new DevBoxGitChanged(
+            Id.Key,
+            pushed ? "commit-and-push" : "git-commit",
+            session.BranchName,
+            commitSha,
+            session.WorktreeId,
+            now)).ConfigureAwait(true);
+
+        var commitWorkId = await TryBeginWorkAsync(
+            $"commit:{session.WorktreeId}:{commitSha[..Math.Min(12, commitSha.Length)]}",
+            $"Commit {session.BranchName}",
+            total: 1,
+            ct).ConfigureAwait(true);
+        if (commitWorkId is not null && Context.ClassOf("ai.work") is not null)
+        {
+            try
+            {
+                var work = Brain.Get<IWork>(IWork.DefaultKey);
+                await work.PublishEvent(
+                    commitWorkId,
+                    new WorkEvent.CodeChanged(
+                        commitWorkId,
+                        "ino.workbench",
+                        "system/ino-workbench",
+                        now,
+                        changedFiles,
+                        commitMessage.Trim(),
+                        commitSha),
+                    ct).ConfigureAwait(true);
+                await work.Complete(commitWorkId, ct).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Optional IWork CodeChanged publication skipped for '{WorkId}'.", commitWorkId);
+            }
+        }
+
+        return new InoWorktreeCommitResult(
+            true,
+            session.BranchName,
+            commitSha,
+            changedFiles,
+            diffPreview,
+            pushed,
+            remoteRef,
+            detail);
     }
 
     private static string ApplySingleReplacement(string original, string targetText, string replacementText, string relativePath)

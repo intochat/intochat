@@ -232,16 +232,77 @@ public static class StagedKernelStore
 
     public static string? FindDefaultBuildOutputDirectory(string repoRoot, string configuration = "Release")
     {
-        var binRoot = Path.Combine(repoRoot, "src", "IntoChat.OS.Kernel", "bin", configuration);
-        if (!Directory.Exists(binRoot))
+        ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(configuration);
+
+        var configLower = configuration.Trim().ToLowerInvariant();
+        var fallbackConfig = string.Equals(configLower, "release", StringComparison.Ordinal) ? "Debug" : "Release";
+        var fallbackLower = fallbackConfig.ToLowerInvariant();
+
+        List<string> candidateRoots =
+        [
+            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.OS.Kernel", configLower),
+            .. EnumerateMatchingPublishDirectories(repoRoot, configLower),
+            Path.Combine(repoRoot, "src", "IntoChat.OS.Kernel", "bin", configuration.Trim()),
+            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.OS.Kernel", fallbackLower),
+            .. EnumerateMatchingPublishDirectories(repoRoot, fallbackLower),
+            Path.Combine(repoRoot, "src", "IntoChat.OS.Kernel", "bin", fallbackConfig),
+            Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.OS.Kernel"),
+        ];
+
+        foreach (var root in candidateRoots.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            return null;
+            if (!Directory.Exists(root))
+            {
+                continue;
+            }
+
+            if (FindKernelEntryBinary(root) is not null)
+            {
+                return root;
+            }
+
+            var nested = EnumerateKernelEntryDirectories(root)
+                .OrderByDescending(static dir => Directory.GetLastWriteTimeUtc(dir))
+                .FirstOrDefault();
+            if (nested is not null)
+            {
+                return nested;
+            }
         }
 
-        return Directory.EnumerateFiles(binRoot, KernelAssemblyName, SearchOption.AllDirectories)
-            .Select(static p => Path.GetDirectoryName(p)!)
-            .OrderByDescending(static dir => Directory.GetLastWriteTimeUtc(dir))
-            .FirstOrDefault();
+        return null;
+    }
+
+    private static IEnumerable<string> EnumerateMatchingPublishDirectories(string repoRoot, string configLower)
+    {
+        var publishRoot = Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.OS.Kernel");
+        if (!Directory.Exists(publishRoot))
+        {
+            yield break;
+        }
+
+        foreach (var dir in Directory.EnumerateDirectories(publishRoot, $"{configLower}*", SearchOption.TopDirectoryOnly)
+            .OrderByDescending(static d => Directory.GetLastWriteTimeUtc(d)))
+        {
+            yield return dir;
+        }
+    }
+
+    private static IEnumerable<string> EnumerateKernelEntryDirectories(string root)
+    {
+        string[] entryNames = [KernelAssemblyName, KernelExecutableName, KernelUnixExecutableName];
+        foreach (var entryName in entryNames)
+        {
+            foreach (var file in Directory.EnumerateFiles(root, entryName, SearchOption.AllDirectories))
+            {
+                var dir = Path.GetDirectoryName(file);
+                if (!string.IsNullOrWhiteSpace(dir))
+                {
+                    yield return dir;
+                }
+            }
+        }
     }
 
     public static string? FindKernelEntryBinary(string directory)

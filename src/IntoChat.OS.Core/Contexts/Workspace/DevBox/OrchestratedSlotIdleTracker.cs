@@ -23,17 +23,20 @@ internal sealed class OrchestratedSlotIdleTracker
     private readonly TimeProvider _clock;
     private readonly TimeSpan _idleParkTimeout;
     private readonly ILogger _logger;
+    private readonly SlotProxyAuthBridge? _proxyBridge;
     private readonly ConcurrentDictionary<(string Holder, string ScopeKey), TrackedCompartmentSlot> _slots = new();
 
     public OrchestratedSlotIdleTracker(
         ICompartmentSlotPool slotPool,
         IConfiguration? configuration = null,
         TimeProvider? clock = null,
-        ILogger<OrchestratedSlotIdleTracker>? logger = null)
+        ILogger<OrchestratedSlotIdleTracker>? logger = null,
+        SlotProxyAuthBridge? proxyBridge = null)
     {
         _slotPool = slotPool ?? throw new ArgumentNullException(nameof(slotPool));
         _clock = clock ?? TimeProvider.System;
         _logger = (ILogger?)logger ?? NullLogger<OrchestratedSlotIdleTracker>.Instance;
+        _proxyBridge = proxyBridge;
 
         var configuredSec = configuration?["IntoChatOS:DevContainers:IdleParkSeconds"];
         _idleParkTimeout = int.TryParse(configuredSec, out var sec) && sec > 0
@@ -89,6 +92,10 @@ internal sealed class OrchestratedSlotIdleTracker
 
             // Explicit slot ID exists (for instance after kernel rolling restart): resume it.
             var resumedExplicit = await _slotPool.ResumeAsync(normalizedHolder, slotId, ct).ConfigureAwait(false);
+            if (_proxyBridge is not null)
+            {
+                _ = await _proxyBridge.PrepareSlotOnAcquireAsync(resumedExplicit.SlotId, normalizedProject, ct).ConfigureAwait(false);
+            }
             var trackedExplicit = new TrackedCompartmentSlot(
                 normalizedHolder,
                 normalizedScope,
@@ -130,6 +137,10 @@ internal sealed class OrchestratedSlotIdleTracker
             branchName,
             extraAllowedHosts: null,
             ct).ConfigureAwait(false);
+        if (_proxyBridge is not null)
+        {
+            _ = await _proxyBridge.PrepareSlotOnAcquireAsync(acquired.SlotId, normalizedProject, ct).ConfigureAwait(false);
+        }
 
         var tracked = new TrackedCompartmentSlot(
             normalizedHolder,
@@ -198,6 +209,7 @@ internal sealed class OrchestratedSlotIdleTracker
         }
 
         await _slotPool.ReleaseAsync(normalizedHolder, targetSlotId, ct).ConfigureAwait(false);
+        _proxyBridge?.RevokeSlotProxyToken(targetSlotId);
         return true;
     }
 
