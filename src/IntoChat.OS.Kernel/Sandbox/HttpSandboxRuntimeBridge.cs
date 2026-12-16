@@ -193,6 +193,34 @@ internal sealed partial class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, 
         }
     }
 
+    public async Task<VerifySkillWireResponse> VerifySkillAsync(
+        VerifySkillWireRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
+
+        var callbackUrl = _workerClient.ResolveKernelCallbackUrl();
+        var worker = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
+        try
+        {
+            return await _workerClient.VerifySkillAsync(
+                worker.WorkerUrl,
+                request,
+                ct,
+                worker.EnrollKey).ConfigureAwait(false);
+        }
+        catch (HttpRequestException) when (string.IsNullOrWhiteSpace(_options.Value.Url) && !ct.IsCancellationRequested)
+        {
+            var restarted = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
+            return await _workerClient.VerifySkillAsync(
+                restarted.WorkerUrl,
+                request,
+                ct,
+                restarted.EnrollKey).ConfigureAwait(false);
+        }
+    }
+
     public Task<SandboxDeploymentResult> DeployBehaviorAsync(
         BrainId brainId,
         string scriptId,

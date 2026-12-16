@@ -42,7 +42,6 @@
     <ProjectReference Include="../../framework/src/DigitalBrain.Identity.Local/DigitalBrain.Identity.Local.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Http/DigitalBrain.Runtime.Http.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
-    <ProjectReference Include="../../framework/src/DigitalBrain.Testing.Bdd/DigitalBrain.Testing.Bdd.csproj" />
     <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />

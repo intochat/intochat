@@ -48,19 +48,26 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     private readonly TimeProvider? _time;
     private readonly IIdentityClient? _identity;
     private readonly IGrainFactory? _grains;
+    private readonly IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? _roslynBridge;
     private readonly TimeSpan[] _scenarioBudget;
     private readonly Func<string, IReadOnlyDictionary<string, string>, string?, CancellationToken, Task<string>>[] _scenarioRunner;
     private readonly HashSet<string> _running = new(StringComparer.Ordinal);
 
-    public CreatorApp() : this(null, null, null, null) { }
+    public CreatorApp() : this(null, null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public CreatorApp(ILogger<CreatorApp>? logger = null, TimeProvider? time = null, IIdentityClient? identity = null, IGrainFactory? grains = null)
+    public CreatorApp(
+        ILogger<CreatorApp>? logger = null,
+        TimeProvider? time = null,
+        IIdentityClient? identity = null,
+        IGrainFactory? grains = null,
+        IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? roslynBridge = null)
     {
         _logger = (ILogger?)logger ?? NullLogger<CreatorApp>.Instance;
         _time = time;
         _identity = identity;
         _grains = grains;
+        _roslynBridge = roslynBridge;
         _scenarioBudget = [TimeSpan.FromSeconds(30)];
         _scenarioRunner = [NoScenarioRuns];
     }

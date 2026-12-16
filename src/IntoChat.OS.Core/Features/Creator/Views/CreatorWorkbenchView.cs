@@ -1,5 +1,4 @@
 using System.Globalization;
-using DigitalBrain.Testing.Bdd;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
@@ -24,7 +23,7 @@ public static class CreatorWorkbenchView
         }
 
         var behavior = state.ActiveBehavior ?? CreatorBehaviorCatalog.BuiltInBehaviors()[0];
-        var parsedFeature = CreatorBehaviorVerifier.ParseFeature(behavior.FeatureText);
+        var scenarioCount = CreatorBehaviorVerifier.CountScenarios(behavior.FeatureText);
         var matchingReport = state.LastScenarioRun is { } r
             && string.Equals(r.ScriptId, behavior.ScriptId, StringComparison.Ordinal)
             ? r
@@ -86,7 +85,7 @@ public static class CreatorWorkbenchView
         }
 
         var toolbarRow = HStack(Space.Sm)[
-            RenderSkillTabBar(state, behavior, parsedFeature.Scenarios.Count, controls),
+            RenderSkillTabBar(state, behavior, scenarioCount, controls),
             FlexSpacer(),
             state.SkillTab is "code" or "split"
                 ? GhostButton(

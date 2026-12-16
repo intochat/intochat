@@ -104,6 +104,40 @@ public sealed record EvaluateRuleWireResponse(
     long AllocatedBytes,
     string[] Errors);
 
+// Out-of-process Reqnroll/Gherkin skill BDD verification wire (/skills/verify inside IntoChat.OS.Sandbox).
+public sealed record VerifySkillWireRequest(
+    string ScriptId,
+    string CSharpSource,
+    string FeatureText,
+    string[]? SubscribedSignals = null);
+
+public sealed record VerifySkillStepWire(
+    string Keyword,
+    string Text,
+    int LineNumber,
+    bool Passed,
+    double ElapsedMs,
+    string? FailureMessage = null);
+
+public sealed record VerifySkillScenarioWire(
+    string ScenarioName,
+    bool Passed,
+    double ElapsedMs,
+    string? FailureMessage,
+    VerifySkillStepWire[] Steps,
+    string[] CausalTrace);
+
+public sealed record VerifySkillWireResponse(
+    string ScriptId,
+    string FeatureName,
+    bool Passed,
+    int TotalCount,
+    int PassedCount,
+    int FailedCount,
+    double ElapsedMs,
+    string Summary,
+    VerifySkillScenarioWire[] Scenarios);
+
 // NDJSON frame the host writes to the --unit-host worker's stdin (ops, and replies to its callbacks).
 public sealed record UnitHostFrameRequest(
     string Id,
@@ -152,6 +186,10 @@ public sealed record UnitHostFrameResponse(
 [JsonSerializable(typeof(PlannedRuleCapabilityWire))]
 [JsonSerializable(typeof(EvaluateRuleWireRequest))]
 [JsonSerializable(typeof(EvaluateRuleWireResponse))]
+[JsonSerializable(typeof(VerifySkillWireRequest))]
+[JsonSerializable(typeof(VerifySkillStepWire))]
+[JsonSerializable(typeof(VerifySkillScenarioWire))]
+[JsonSerializable(typeof(VerifySkillWireResponse))]
 public sealed partial class SandboxWireJsonContext : JsonSerializerContext;
 
 // --unit-host stdio wire: Web defaults, nulls omitted.

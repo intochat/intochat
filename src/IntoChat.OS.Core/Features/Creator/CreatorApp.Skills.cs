@@ -303,7 +303,8 @@ public sealed partial class CreatorApp
         TryCallerAccount,
         TryBrainIdValue,
         NowUtc,
-        _logger);
+        _logger,
+        _roslynBridge);
 
     private CreatorInspectionDomain.Context InspectionContext(CreatorWorkspaceState state) => new(
         DebuggerReads,

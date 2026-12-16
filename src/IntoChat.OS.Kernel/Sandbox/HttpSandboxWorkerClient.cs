@@ -103,6 +103,20 @@ internal sealed class HttpSandboxWorkerClient(
             enrollKeyOverride,
             cancellationToken);
 
+    public Task<VerifySkillWireResponse> VerifySkillAsync(
+        string workerBaseUrl,
+        VerifySkillWireRequest request,
+        CancellationToken cancellationToken = default,
+        string? enrollKeyOverride = null)
+        => PostAsync(
+            workerBaseUrl,
+            "/skills/verify",
+            request,
+            SandboxWireJsonContext.Default.VerifySkillWireRequest,
+            SandboxWireJsonContext.Default.VerifySkillWireResponse,
+            enrollKeyOverride,
+            cancellationToken);
+
     public Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
         string workerBaseUrl,
         string operation,

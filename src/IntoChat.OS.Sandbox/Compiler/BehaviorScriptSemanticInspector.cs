@@ -47,7 +47,8 @@ internal sealed class BehaviorScriptSemanticInspector(
                 {
                     errors.Add($"Forbidden namespace import '{nsName}' in behavior scripts.");
                 }
-                else if (NeuronContractDiscovery.IsAuthorityContract(nsName))
+                else if (NeuronContractDiscovery.IsAuthorityContract(nsName)
+                    && !HasDiscoverableContractsInNamespace(nsName))
                 {
                     errors.Add($"Authority or internal namespace '{nsName}' cannot be imported in behavior scripts.");
                 }
@@ -59,6 +60,20 @@ internal sealed class BehaviorScriptSemanticInspector(
         }
 
         base.VisitUsingDirective(node);
+    }
+
+    private static bool HasDiscoverableContractsInNamespace(string nsName)
+    {
+        foreach (var contract in NeuronContractDiscovery.Discover())
+        {
+            if (string.Equals(contract.Namespace, nsName, StringComparison.OrdinalIgnoreCase)
+                || (contract.Namespace?.StartsWith(nsName + ".", StringComparison.OrdinalIgnoreCase) == true))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public override void VisitClassDeclaration(ClassDeclarationSyntax node)

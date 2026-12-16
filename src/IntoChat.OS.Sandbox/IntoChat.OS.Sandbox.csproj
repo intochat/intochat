@@ -25,6 +25,7 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Simulation/DigitalBrain.Simulation.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Testing.Bdd/DigitalBrain.Testing.Bdd.csproj" />
     <ProjectReference Include="..\IntoChat.OS\IntoChat.OS.csproj" />
     <ProjectReference Include="..\IntoChat.OS.UI\IntoChat.OS.UI.csproj" />
     <ProjectReference Include="../IntoChat.OS.Core/IntoChat.OS.Core.csproj" />

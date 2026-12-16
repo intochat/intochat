@@ -221,6 +221,11 @@ RequireEnrollKey(rules, enrollKeyBytes);
 rules.MapPost("/evaluate", async (EvaluateRuleWireRequest request, SandboxRuleExecutor executor, CancellationToken ct) =>
     Results.Json(await executor.EvaluateAsync(request, ct).ConfigureAwait(false), SandboxWireJsonContext.Default.EvaluateRuleWireResponse));
 
+var skills = app.MapGroup("/skills");
+RequireEnrollKey(skills, enrollKeyBytes);
+skills.MapPost("/verify", async (VerifySkillWireRequest request, SandboxRoslynHost host, CancellationToken ct) =>
+    Results.Json(await host.VerifySkillAsync(request, ct).ConfigureAwait(false), SandboxWireJsonContext.Default.VerifySkillWireResponse));
+
 var roslyn = app.MapGroup("/roslyn");
 RequireEnrollKey(roslyn, enrollKeyBytes);
 roslyn.MapPost("/{operation}", (string operation, HttpContext http, SandboxRoslynHost host, CancellationToken cancellationToken) =>

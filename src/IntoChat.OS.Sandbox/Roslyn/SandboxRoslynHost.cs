@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Sandbox.Bdd;
 using IntoChat.OS.Sandbox.Compiler;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.Logging;
@@ -152,6 +153,11 @@ internal sealed class SandboxRoslynHost : IRoslynSandboxBridge, IDisposable
         EvaluateRuleWireRequest request,
         CancellationToken ct = default)
         => _ruleExecutor.EvaluateAsync(request, ct);
+
+    public Task<VerifySkillWireResponse> VerifySkillAsync(
+        VerifySkillWireRequest request,
+        CancellationToken ct = default)
+        => SandboxSkillVerifier.VerifyAsync(request, this, ct: ct);
 
     public void Dispose()
     {

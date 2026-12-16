@@ -29,7 +29,8 @@ internal static partial class CreatorSkillsDomain
         Func<string?> CallerAccount,
         Func<string> BrainIdValue,
         Func<DateTimeOffset> NowUtc,
-        ILogger Log);
+        ILogger Log,
+        IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? RoslynBridge = null);
 
     public static async Task<CreatorWorkspaceState> SelectBehaviorAsync(
         Context ctx,
@@ -152,7 +153,7 @@ internal static partial class CreatorSkillsDomain
         var csharpSource = request.CSharpSource ?? target?.CSharpSource ?? string.Empty;
 
         var capabilities = await InspectCapabilitiesSafeAsync(ctx, scriptId, csharpSource);
-        var report = await CreatorBehaviorVerifier.RunAsync(scriptId, featureText, csharpSource, capabilities, logger: ctx.Log);
+        var report = await CreatorBehaviorVerifier.RunAsync(scriptId, featureText, csharpSource, capabilities, logger: ctx.Log, roslynBridge: ctx.RoslynBridge);
 
         var nextState = state;
         if (target is not null)
