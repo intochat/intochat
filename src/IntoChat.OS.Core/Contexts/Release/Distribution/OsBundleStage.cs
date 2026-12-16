@@ -21,7 +21,6 @@ public static class OsBundleStage
 
         if (platform.IsDesktop())
         {
-            inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.OS.Desktop", "IntoChat.OS.Desktop.csproj"));
             inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.OS.Kernel", "IntoChat.OS.Kernel.csproj"));
             inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.OS.Sandbox", "IntoChat.OS.Sandbox.csproj"));
 
@@ -103,20 +102,16 @@ public static class OsBundleStage
         Directory.CreateDirectory(layout.UnitHostDir);
         Directory.CreateDirectory(layout.ShellDir);
 
-        var desktopProj = Path.Combine(options.RepoRoot, "src", "IntoChat.OS.Desktop", "IntoChat.OS.Desktop.csproj");
         var kernelProj = Path.Combine(options.RepoRoot, "src", "IntoChat.OS.Kernel", "IntoChat.OS.Kernel.csproj");
         var sandboxProj = Path.Combine(options.RepoRoot, "src", "IntoChat.OS.Sandbox", "IntoChat.OS.Sandbox.csproj");
 
         if (isWindows)
         {
-            await PublishDotnetAsync(desktopProj, options.Configuration, rid, layout.RootDir, options.RepoRoot, cancellationToken);
-            await WriteShimAsync(Path.Combine(layout.RootDir, "intochat.cmd"), "@echo off\r\n\"%~dp0IntoChat.OS.Desktop.exe\" %*\r\n", Encoding.ASCII, isWindows: true, cancellationToken);
+            await WriteShimAsync(Path.Combine(layout.RootDir, "intochat.cmd"), "@echo off\r\n\"%~dp0os\\IntoChat.OS.Kernel.exe\" %*\r\n", Encoding.ASCII, isWindows: true, cancellationToken);
         }
         else
         {
-            await PublishDotnetAsync(desktopProj, options.Configuration, rid, layout.RootDir, options.RepoRoot, cancellationToken, "--self-contained", "-p:PublishAot=false", "-p:PublishSingleFile=true");
-            SetExecutableIfPosix(Path.Combine(layout.RootDir, "IntoChat.OS.Desktop"));
-            await WriteShimAsync(Path.Combine(layout.RootDir, "intochat"), "#!/bin/sh\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nexec \"$SCRIPT_DIR/IntoChat.OS.Desktop\" \"$@\"\n", Utf8NoBom, isWindows: false, cancellationToken);
+            await WriteShimAsync(Path.Combine(layout.RootDir, "intochat"), "#!/bin/sh\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nexec \"$SCRIPT_DIR/os/IntoChat.OS.Kernel\" \"$@\"\n", Utf8NoBom, isWindows: false, cancellationToken);
         }
 
         await PublishDotnetAsync(kernelProj, options.Configuration, rid, layout.KernelDir, options.RepoRoot, cancellationToken, "--self-contained", "-p:PublishReadyToRun=true");

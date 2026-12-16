@@ -13,11 +13,10 @@ namespace IntoChat.OS.Host.Client;
 // retry after a failure is harmless.
 internal sealed partial class OsBrainRouteInitializer(
     IIntoChatOSBrains brains,
-    IBrainResidencyRegistry? residencyRegistry = null,
-    ILogger<OsBrainRouteInitializer>? logger = null) : IBrainRouteInitializer
+    IBrainResidencyRegistry residencyRegistry,
+    ILogger<OsBrainRouteInitializer> logger) : IBrainRouteInitializer
 {
     private readonly ConcurrentDictionary<string, Lazy<Task>> _created = new(StringComparer.Ordinal);
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<OsBrainRouteInitializer>.Instance;
 
     public async ValueTask InitializeAsync(string accountId, string brainId, CancellationToken cancellationToken = default)
     {
@@ -33,7 +32,7 @@ internal sealed partial class OsBrainRouteInitializer(
         try { await creating.Value.WaitAsync(cancellationToken).ConfigureAwait(false); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Warn_best_effort_brain_EnsureCreated(_logger, error);
+            Warn_best_effort_brain_EnsureCreated(logger, error);
             _created.TryRemove(new KeyValuePair<string, Lazy<Task>>(scope, creating));
         }
     }

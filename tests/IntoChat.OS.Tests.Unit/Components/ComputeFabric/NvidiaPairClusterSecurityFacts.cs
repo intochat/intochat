@@ -7,7 +7,6 @@ using IntoChat.ComputeFabric.Domain;
 using IntoChat.ComputeFabric.Domain.Backends;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Networking;
 using IntoChat.OS.Host.Primitives;
 using Microsoft.Extensions.Time.Testing;
 
@@ -38,7 +37,7 @@ public sealed class NvidiaPairClusterSecurityFacts
         Assert.Contains("--bind", spec.Arguments);
         Assert.Contains("10.254.0.2:11434", spec.Arguments);
         Assert.Contains("--interface", spec.Arguments);
-        Assert.Contains(WireGuardPeerManager.PersonalClusterInterface, spec.Arguments);
+        Assert.Contains(NvidiaPairClusterBackend.PersonalClusterInterface, spec.Arguments);
         Assert.Equal("1", spec.EnvironmentVariables["NVPAIR_DISABLE_MDNS"]);
         Assert.Equal("10.254.0.2:11434", spec.EnvironmentVariables["NVPAIR_BIND_ADDR"]);
     }

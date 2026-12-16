@@ -47,15 +47,7 @@ internal static class SmartRemoveBackgroundSkill
                 1.22f),
         ];
 
-        GiExportedRule[] rules =
-        [
-            ShippedSkillBuilder.SynthesizeVerifiedRule(
-                "rmbg-raster-edit",
-                [
-                    ("Remove backdrop on /work/studio-product.png", "workspace.entity.canvas", "{\"imagePath\":\"/work/studio-product.png\",\"operation\":\"layer.removeBackground\"}", "{\"strategy\":\"fast-white-mask\"}", "Removed backdrop on /work/studio-product.png.", ["knot:fast-white-mask", "entity:canvas.raster"]),
-                    ("Remove backdrop on /work/hero-banner.png", "workspace.entity.canvas", "{\"imagePath\":\"/work/hero-banner.png\",\"operation\":\"layer.removeBackground\"}", "{\"strategy\":\"fast-white-mask\"}", "Removed backdrop on /work/hero-banner.png.", ["knot:fast-white-mask", "entity:canvas.raster"]),
-                ]),
-        ];
+        GiExportedRule[] rules = [];
 
         ExperienceBehaviorScript[] scripts =
         [

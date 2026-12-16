@@ -127,7 +127,7 @@ public sealed class SystemUpdateCrashRecoveryFacts
 
         public int Mount(string source, string target, string filesystemType, ulong mountFlags, string? data, out int errno)
         {
-            IsCurrentlyReadOnly = (mountFlags & Pid1MountsAndSysctls.MsRdOnly) != 0;
+            IsCurrentlyReadOnly = (mountFlags & InactiveSlotBlockWriter.MsRdOnly) != 0;
             errno = 0;
             return 0;
         }

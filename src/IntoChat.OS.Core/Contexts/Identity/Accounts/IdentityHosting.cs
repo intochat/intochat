@@ -101,7 +101,7 @@ public static class IdentityHosting
             .PostConfigure<global::Microsoft.Extensions.Configuration.IConfiguration>((opts, config) =>
             {
                 if (IntoChat.OS.Host.Configuration.IntoChatOSNames.IsSovereignTopology(config[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey])
-                    && IntoChat.OS.Host.Boot.KernelCmdlineParser.TryParseMode(config[IntoChat.OS.Host.Configuration.IntoChatOSNames.BootModeKey], out var mode)
+                    && IntoChat.OS.Host.Boot.SovereignBootModes.TryParse(config[IntoChat.OS.Host.Configuration.IntoChatOSNames.BootModeKey], out var mode)
                     && mode == IntoChat.OS.Host.Boot.SovereignBootMode.Ephemeral)
                 {
                     opts.MaxTrialTurns = int.MaxValue;

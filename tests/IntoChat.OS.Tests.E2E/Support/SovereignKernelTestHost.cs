@@ -797,28 +797,6 @@ internal static class CognitiveGymVerificationSupport
         }
 
         Assert.Equal(probes, wins);
-
-        var foilArena = CounterfactualSkillInducer.Build32FoilArena();
-        Assert.True(foilArena.NodeCount >= 32);
-        var cluster = Enumerable.Range(1, 3)
-            .Select(i => new CognitiveEpisodeTrace(
-                EpisodeId: $"ddd-trace-{i}",
-                Utterance: $"Check DDD plan gate for workspace module-{i}",
-                ReplyText: "Executed architecture-plan-gate successfully.",
-                ToolCalls: [("architecture_plan_gate", "{\"module\":\"workspace\"}", "{\"status\":\"ok\"}")],
-                ActiveKnotIds: [$"knot:module-{i}"],
-                CanonicalEmbedding: HybridMemoryEmbedder.LocalDeterministicEmbed($"Check DDD plan gate for workspace module-{i}"),
-                TimestampUnixMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()))
-            .ToArray();
-        var synthesized = CounterfactualSkillInducer.SynthesizeRule(cluster, "ddd-plan-gate-skill", []);
-        Assert.NotNull(synthesized);
-        var match = GenerativeSkillPlanMatcher.EvaluateDeclarative(
-            synthesized!,
-            synthesized!.ContextBindings!,
-            "Check DDD plan gate for workspace module-9",
-            new Dictionary<string, float>(StringComparer.Ordinal),
-            foilArena);
-        Assert.True(match.Succeeded && !match.Abstained);
     }
 }
 

@@ -4,7 +4,6 @@ using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using DigitalBrain.State;
 using IntoChat.Mesh;
-using IntoChat.OS.Host.Boot;
 using IntoChat.SystemLifecycle.Domain;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -51,7 +50,6 @@ internal sealed class SystemUpdateNeuron(
     InactiveSlotBlockWriter? slotWriter = null,
     ISystemUpdatePayloadSource? payloadSource = null,
     SovereignSiliconDiagnosticRunner? siliconDiagnostics = null,
-    Pid1SignalAndShutdownSupervisor? shutdownSupervisor = null,
     ILogger<SystemUpdateNeuron>? logger = null) : Neuron<SystemUpdateState>, ISystemUpdate
 {
     private readonly Ed25519ReleaseVerifier _verifier = verifier ?? new Ed25519ReleaseVerifier();
@@ -161,7 +159,6 @@ internal sealed class SystemUpdateNeuron(
             throw new InvalidOperationException("Cannot reboot into updated slot before an OS update is verified and staged.");
         }
 
-        shutdownSupervisor?.RequestExitIntent(Pid1ExitIntent.RebootIntoUpdatedSlot);
         return Task.CompletedTask;
     }
 

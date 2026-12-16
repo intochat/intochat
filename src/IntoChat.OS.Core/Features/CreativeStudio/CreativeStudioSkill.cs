@@ -63,9 +63,9 @@ public sealed record CreativeStudioSkillDescriptor(
             rules: [],
             scripts: scripts,
             featureFiles: features,
-            heldOutPassAt1: 1.0,
-            baselinePassAt1: 0.50,
-            offloadRatio: 0.50,
+            heldOutPassAt1: 0.0,
+            baselinePassAt1: 0.0,
+            offloadRatio: 0.0,
             publisher: "intochat",
             screenAppKeys: screens,
             ownerRules: rules);

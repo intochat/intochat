@@ -132,53 +132,6 @@ internal static class ShippedSkillBuilder
             maxEpochs: 90);
     }
 
-    public static GiExportedRule SynthesizeVerifiedRule(
-        string clusterSignature,
-        IReadOnlyList<(string Utterance, string ToolName, string ArgumentsJson, string ResultJson, string ReplyText, string[] Knots)> traces)
-    {
-        var nowMs = 1_760_000_000_000L;
-        var episodes = traces.Select((t, idx) => new CognitiveEpisodeTrace(
-            EpisodeId: $"{clusterSignature}-{idx}",
-            Utterance: t.Utterance,
-            ReplyText: t.ReplyText,
-            ToolCalls: string.IsNullOrWhiteSpace(t.ToolName)
-                ? []
-                : [(t.ToolName, t.ArgumentsJson, t.ResultJson)],
-            ActiveKnotIds: t.Knots,
-            CanonicalEmbedding: HybridMemoryEmbedder.LocalDeterministicEmbed(t.Utterance),
-            TimestampUnixMs: nowMs + idx)).ToArray();
-
-        var rule = CounterfactualSkillInducer.SynthesizeRule(episodes, clusterSignature, [])
-            ?? throw new InvalidOperationException($"Failed to synthesize counterfactual rule for '{clusterSignature}'.");
-
-        var foilArena = CounterfactualSkillInducer.Build32FoilArena();
-        var evaluator = new SandboxedRuleExpressionEvaluator();
-        var verification = CounterfactualSkillInducer.VerifyCandidateCounterfactuallyAsync(
-            evaluator,
-            rule,
-            [],
-            episodes,
-            requirePositiveMatches: true,
-            CancellationToken.None,
-            foilArena).GetAwaiter().GetResult();
-
-        if (!verification.Passed)
-        {
-            throw new InvalidOperationException($"Synthesized rule '{rule.RuleId}' failed 32-foil counterfactual verification.");
-        }
-
-        return new GiExportedRule(
-            RuleId: $"rule:{clusterSignature}",
-            CSharpExpressionSource: rule.CSharpExpressionSource,
-            SupportCount: Math.Max(2, episodes.Length),
-            ContextBindings: rule.ContextBindings is null
-                ? []
-                : [.. rule.ContextBindings.Select(static kv => new GiExportedRuleBinding(kv.Key, kv.Value))],
-            VerificationScore: 1.0f,
-            HierarchyLevel: rule.HierarchyLevel,
-            KnotAnchors: [.. traces.SelectMany(static t => t.Knots).Distinct(StringComparer.Ordinal)]);
-    }
-
     public static SkillBundle FinalizeSignedBundle(
         string skillId,
         string title,
@@ -218,7 +171,10 @@ internal static class ShippedSkillBuilder
             Zettels: zettels,
             Rules: rules);
 
-        var avgEce = headRefs.Count > 0 ? headRefs.Average(static h => h.ReportEce) : 0.02;
+        var avgEce = headRefs.Count > 0 ? headRefs.Average(static h => h.ReportEce) : 0.0;
+        var effectivePassAt1 = headRefs.Count > 0 ? heldOutPassAt1 : 0.0;
+        var effectiveBaseline = headRefs.Count > 0 ? baselinePassAt1 : 0.0;
+        var effectiveOffload = headRefs.Count > 0 ? offloadRatio : 0.0;
         var bddCount = featureFiles.Sum(static f => SkillPackagerNeuron.CountGherkinScenarios(f.Content));
         var normalizedScreens = screenAppKeys is { Length: > 0 } ? screenAppKeys : null;
         var normalizedOwnerRules = ownerRules is { Length: > 0 } ? ownerRules : null;
@@ -246,9 +202,9 @@ internal static class ShippedSkillBuilder
         var cert = new EvalCertificate(
             BundleSha256: string.Empty,
             Epoch: 5,
-            HeldOutPassAt1: heldOutPassAt1,
-            BaselinePassAt1: baselinePassAt1,
-            OffloadRatio: offloadRatio,
+            HeldOutPassAt1: effectivePassAt1,
+            BaselinePassAt1: effectiveBaseline,
+            OffloadRatio: effectiveOffload,
             ExpectedCalibrationError: avgEce,
             FoilFalsePositives: 0,
             BddPassedCount: bddCount,

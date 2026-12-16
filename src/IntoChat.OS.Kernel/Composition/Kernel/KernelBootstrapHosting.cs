@@ -1,5 +1,4 @@
 using IntoChat.OS.Contracts;
-using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Strategies;
 using Microsoft.AspNetCore.Builder;
@@ -16,13 +15,7 @@ internal static class KernelBootstrapHosting
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        var pid1 = Pid1Bootstrap.TryInitializeForArgs(args);
         var manifestArg = args.FirstOrDefault(static a => a.StartsWith("--manifest=", StringComparison.OrdinalIgnoreCase));
-
-        if (pid1 is not null)
-        {
-            return new Pid1MotherboardBootstrapStrategy(pid1);
-        }
 
         if (manifestArg is not null)
         {

@@ -6,7 +6,6 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Networking;
 
 namespace IntoChat.ComputeFabric.Domain.Backends;
 
@@ -14,12 +13,13 @@ namespace IntoChat.ComputeFabric.Domain.Backends;
 /// Tier-1 Personal NVIDIA PAIR (<c>nvpair</c>) GPU cluster backend:
 /// <list type="bullet">
 /// <item>Runs <c>nvpair</c> inside offline <c>intochat-gpu-ns</c> bound strictly to <c>10.254.0.2:11434</c> with <c>--no-mdns</c> (NEVER broadcasts LAN mDNS on untrusted <c>wlan0</c>/<c>eth0</c>!).</item>
-/// <item>Bridges personal cluster traffic exclusively over encrypted <see cref="WireGuardPeerManager.PersonalClusterInterface"/> (<c>wg-personal0</c>).</item>
+/// <item>Bridges personal cluster traffic exclusively over encrypted <c>wg-personal0</c>.</item>
 /// <item>Enforces constant-time 6-digit PIN pairing with 5-minute TTL and 3-strike immediate ticket lockout.</item>
 /// </list>
 /// </summary>
 public sealed class NvidiaPairClusterBackend : IComputeBackend
 {
+    public const string PersonalClusterInterface = "wg-personal0";
     public const string EgressClientName = "computefabric.nvidia.pair";
     public static readonly TimeSpan PinTicketLifetime = TimeSpan.FromMinutes(5);
     public const int MaxPinAttempts = 3;
@@ -65,7 +65,7 @@ public sealed class NvidiaPairClusterBackend : IComputeBackend
                 "--bind",
                 $"{_topology.JailHostIp}:{_topology.NvidiaPairPort.ToString(CultureInfo.InvariantCulture)}",
                 "--interface",
-                WireGuardPeerManager.PersonalClusterInterface,
+                PersonalClusterInterface,
             ],
             WorkingDirectory: _topology.VerifiedModelsReadOnlyPath,
             EnvironmentVariables: new Dictionary<string, string>(StringComparer.Ordinal)

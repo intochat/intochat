@@ -72,7 +72,7 @@
     </AssemblyAttribute>
   </ItemGroup>
 
-  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And !$(MSBuildProjectName.Contains('.Tests')) And '$(MSBuildProjectName)' != 'IntoChat.OS.Desktop' And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.OS.Modules.AI.Generators'">
+  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And !$(MSBuildProjectName.Contains('.Tests')) And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.OS.Modules.AI.Generators'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)framework/src/DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" IsAspireProjectResource="false" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
   </ItemGroup>
 

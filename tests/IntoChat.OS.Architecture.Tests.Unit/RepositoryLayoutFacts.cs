@@ -8,7 +8,6 @@ public sealed class RepositoryLayoutFacts
 {
     private static readonly HashSet<string> NonArchitectureSolutionProjects = new(StringComparer.Ordinal)
     {
-        "IntoChat.OS.Desktop",
         "IntoChat.OS.Sandbox",
     };
 

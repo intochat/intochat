@@ -21,10 +21,6 @@ public interface ISovereignRelease
 
     Task<PackageOsResult> PackageOsAsync(string repoRoot, string outputDir, string architecture, string version, string profile = SovereignOsImagePackager.DefaultProfile, CancellationToken cancellationToken = default);
 
-    Task<SovereignBootAssertionReport> VerifyOsIsoGateAsync(string repoRoot, CancellationToken cancellationToken = default);
-
-    Task<TwoVmNatMeshVerificationReport> VerifyMeshAsync(string repoRoot, CancellationToken cancellationToken = default);
-
     Task<QemuVmSpec> PrepareBootVmAsync(string repoRoot, SovereignBootMode mode, string architecture, string? gpuPassthroughBdf, CancellationToken cancellationToken = default);
 
     IReadOnlyList<string> PreviewBootVmArguments(QemuVmSpec spec);

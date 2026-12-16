@@ -40,15 +40,7 @@ internal static class SalesIcpQualifierSkill
                 1.20f),
         ];
 
-        GiExportedRule[] rules =
-        [
-            ShippedSkillBuilder.SynthesizeVerifiedRule(
-                "sales-icp-precedent",
-                [
-                    ("Qualify enterprise B2B lead precedent for Acme Corp", "", "{}", "{}", "Evaluated B2B ICP rubric (budget, authority, security posture, deployment timeline, red flags).", ["knot:icp", "knot:meddpicc"]),
-                    ("Qualify enterprise B2B lead precedent for Northwind", "", "{}", "{}", "Evaluated B2B ICP rubric (budget, authority, security posture, deployment timeline, red flags).", ["knot:icp", "knot:meddpicc"]),
-                ]),
-        ];
+        GiExportedRule[] rules = [];
 
         ExperienceBehaviorScript[] scripts =
         [

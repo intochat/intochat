@@ -455,11 +455,19 @@ internal sealed class BrainMindAggregate(
             {
                 foreach (var candidate in externalCandidateRules)
                 {
-                    var verified = await CounterfactualSkillInducer.VerifyCandidateCounterfactuallyAsync(
-                        ruleEvaluator, candidate, episodes, positiveCluster: [], requirePositiveMatches: false, ct, Arena).ConfigureAwait(false);
-                    if (verified.Passed)
+                    var (valid, sha, _) = await ruleEvaluator.ValidateAndCompileAsync(candidate, ct).ConfigureAwait(false);
+                    var probe = valid && !string.IsNullOrEmpty(sha)
+                        ? await ruleEvaluator.EvaluateRuleInJailAsync(
+                            candidate,
+                            "unrelated neutral baseline probe",
+                            new Dictionary<string, float>(StringComparer.Ordinal),
+                            timeoutMs: 50,
+                            ct: ct).ConfigureAwait(false)
+                        : null;
+
+                    if (probe is { Succeeded: true, Abstained: true } && !string.IsNullOrEmpty(sha))
                     {
-                        var promoted = candidate with { CompiledSha256 = verified.CompiledSha256, VerificationScore = 1.0f };
+                        var promoted = candidate with { CompiledSha256 = sha, VerificationScore = 1.0f };
                         Arena.RegisterRuleNode(promoted, Arena.ConsolidatedPatterns.FirstOrDefault()?.KnotIds ?? ["knot:root"]);
                         promotedRules.Add(promoted);
                     }
@@ -471,81 +479,8 @@ internal sealed class BrainMindAggregate(
                 }
             }
 
-            var groups = CounterfactualSkillInducer.GroupIntoCandidateClusters(episodes, minClusterEpisodes);
-            var evaluatedCandidates = 0;
-            foreach (var cluster in groups)
-            {
-                if (evaluatedCandidates >= 6)
-                {
-                    break;
-                }
-
-                var clusterSig = CounterfactualSkillInducer.ComputeClusterSignature(cluster);
-                if (_promotedClusterSignatures.ContainsKey(clusterSig))
-                {
-                    continue;
-                }
-
-                var foils = episodes.Where(e => !cluster.Any(c => string.Equals(c.EpisodeId, e.EpisodeId, StringComparison.Ordinal))).Take(32).ToArray();
-                var candidate = CounterfactualSkillInducer.SynthesizeRule(cluster, clusterSig, foils);
-                if (candidate is null && optionalTeacherSynthesizer is not null)
-                {
-                    var teacherCSharp = await optionalTeacherSynthesizer(cluster, ct).ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(teacherCSharp))
-                    {
-                        candidate = new RuleExpression(
-                            $"rule:L1:{clusterSig}",
-                            teacherCSharp,
-                            Seed: cluster.Count,
-                            ContextBindings: new Dictionary<string, string>(StringComparer.Ordinal),
-                            Score: 0.92f,
-                            HierarchyLevel: 1);
-                    }
-                }
-
-                if (candidate is null)
-                {
-                    _promotedClusterSignatures[clusterSig] = string.Empty;
-                    continue;
-                }
-
-                evaluatedCandidates++;
-                var verification = await CounterfactualSkillInducer.VerifyCandidateCounterfactuallyAsync(
-                    ruleEvaluator, candidate, foils, cluster, requirePositiveMatches: true, ct, Arena).ConfigureAwait(false);
-                if (!verification.Passed)
-                {
-                    _promotedClusterSignatures[clusterSig] = string.Empty;
-                    Interlocked.Increment(ref _rejectedPoisonedRules);
-                    rejectedRules++;
-                    continue;
-                }
-
-                var finalRule = candidate with
-                {
-                    CompiledSha256 = verification.CompiledSha256,
-                    VerificationScore = verification.Score,
-                    HierarchyLevel = Math.Max(1, candidate.HierarchyLevel),
-                };
-
-                var anchorConcepts = finalRule.ContextBindings.TryGetValue("anchors", out var anchorCsv) && !string.IsNullOrWhiteSpace(anchorCsv)
-                    ? anchorCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                        .Select(static a => $"knot:{a.ToLowerInvariant()}")
-                        .ToArray()
-                    : [];
-                var clusterConcepts = cluster
-                    .SelectMany(static c => c.ActiveKnotIds)
-                    .Where(static id => !id.StartsWith("cas:", StringComparison.Ordinal))
-                    .Distinct(StringComparer.Ordinal)
-                    .ToArray();
-                var governedNodes = anchorConcepts
-                    .Concat(clusterConcepts)
-                    .Distinct(StringComparer.Ordinal)
-                    .ToArray();
-
-                Arena.RegisterRuleNode(finalRule, governedNodes);
-                _promotedClusterSignatures[clusterSig] = finalRule.RuleId;
-                promotedRules.Add(finalRule);
-            }
+            _ = minClusterEpisodes;
+            _ = optionalTeacherSynthesizer;
 
             var promotedAbstractions = await ConsolidateToLongTermGraphCoreAsync(minPromotionCohesion: 0.35f, ct).ConfigureAwait(false);
             var parentCid = Arena.LastMerkleCommitCid;

@@ -2,7 +2,7 @@
 #:project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
-// Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|gi-scorecard|stage-os|package-desktop|package-mobile|package-release|package-dry-run|package-os|boot-vm|test-mesh-vms|verify-os-iso|verify-reproducible-os|<config>.json] [-- <AppHost arguments>]` from the repository root.
+// Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|gi-scorecard|stage-os|package-desktop|package-mobile|package-release|package-dry-run|package-os|boot-vm|verify-reproducible-os|<config>.json] [-- <AppHost arguments>]` from the repository root.
 using System.Diagnostics;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.LocalSetup;
@@ -21,14 +21,8 @@ switch (args)
     case [ReleasePipelineExtensions.PackageOsStepName, .. var pkgOsArgs]:
         return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.PackageOsStepName, TranslatePackageOsFlags(pkgOsArgs));
 
-    case [ReleasePipelineExtensions.VerifyOsIsoStepName, .. var verifyArgs]:
-        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.VerifyOsIsoStepName, TranslateBootArgs(verifyArgs));
-
     case [ReleasePipelineExtensions.VerifyReproducibleOsStepName, .. var reproArgs]:
         return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.VerifyReproducibleOsStepName, TranslateBootArgs(reproArgs));
-
-    case [ReleasePipelineExtensions.TestMeshVmsStepName, .. var meshArgs]:
-        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.TestMeshVmsStepName, TranslateBootArgs(meshArgs));
 
     case [ReleasePipelineExtensions.BootVmStepName, .. var vmArgs]:
         return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.BootVmStepName, TranslateBootArgs(vmArgs));

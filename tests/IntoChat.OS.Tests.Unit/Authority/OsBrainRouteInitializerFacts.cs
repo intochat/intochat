@@ -3,6 +3,7 @@ using DigitalBrain.Brains;
 using DigitalBrain.Signals.Watch;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Client;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Tests.Unit.Authority;
 
@@ -14,7 +15,10 @@ public sealed class OsBrainRouteInitializerFacts
     public async Task Provisions_each_brain_once_and_retries_after_failure()
     {
         var brain = new FakeBrain { FailNext = true };
-        var initializer = new OsBrainRouteInitializer(new FakeBrains(brain));
+        var initializer = new OsBrainRouteInitializer(
+            new FakeBrains(brain),
+            new FakeResidencyRegistry("none", new BrainResidency.Ephemeral()),
+            NullLogger<OsBrainRouteInitializer>.Instance);
 
         // First call fails (best-effort swallowed) and evicts the cached task.
         await initializer.InitializeAsync("acct-1", "brain-1", Ct);
@@ -34,7 +38,10 @@ public sealed class OsBrainRouteInitializerFacts
     {
         var brain = new FakeBrain();
         var ephemeral = new BrainResidency.Ephemeral();
-        var initializer = new OsBrainRouteInitializer(new FakeBrains(brain), new FakeResidencyRegistry("try-1234567890ab", ephemeral));
+        var initializer = new OsBrainRouteInitializer(
+            new FakeBrains(brain),
+            new FakeResidencyRegistry("try-1234567890ab", ephemeral),
+            NullLogger<OsBrainRouteInitializer>.Instance);
 
         await initializer.InitializeAsync("try-1234567890ab", "try-1234567890ab", Ct);
 

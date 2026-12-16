@@ -12,7 +12,6 @@ using IntoChat.OS.Release.Virtualization;
 using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Custody;
 using IntoChat.OS.Host.Custody.StrongBox;
-using IntoChat.OS.Host.Networking;
 using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Modules.AI.Pricing;
 using IntoChat.OS.Modules.Devices;
@@ -27,7 +26,7 @@ namespace IntoChat.OS.Tests.Unit.Components.ComputeFabric;
 /// <item><see cref="MeteredMeshShardStore"/> &amp; <see cref="ModelPriceList"/> zero-knowledge token/GiB pricing (#979).</item>
 /// <item><see cref="StrongBoxMasterKeyCustody"/> &amp; <see cref="StrongBoxBiometricGate"/> (BFU PIN-only, AFU 48h/3-attempt/Lockdown auto-revocation) (#983, #991).</item>
 /// <item><see cref="SovereignOsImagePackager"/> <c>confidential-enclave</c> headless UKI &amp; <c>linux-arm64</c> Re-Locked AVB <c>vbmeta.img</c>/<c>avb_pkmd.bin</c> + <c>adbd</c>/<c>zygote</c> scanner rejection (#980, #984).</item>
-/// <item><see cref="MobileMemoryBudgetPolicy"/> + <see cref="FitRule"/> ARM64 3.0 GiB OOM guard &amp; <see cref="PushFreeMeshWakeup"/> Wi-Fi &lt;-&gt; 5G roaming (#988, #990).</item>
+/// <item><see cref="MobileMemoryBudgetPolicy"/> + <see cref="FitRule"/> ARM64 3.0 GiB OOM guard (#988).</item>
 /// </list>
 /// </summary>
 public sealed class DualSiliconAttestationSecurityFacts
@@ -299,23 +298,6 @@ public sealed class DualSiliconAttestationSecurityFacts
             Assert.True(budgetOk.Admitted);
             Assert.False(budgetOk.AllowWeightMlock);
             Assert.Equal(TimeSpan.FromSeconds(90), budgetOk.IdleUnloadTimeout);
-
-            // 5. PushFreeMeshWakeup Wi-Fi -> 5G wwan0 roaming handoff (< 80ms, zero FCM) (#990)
-            var wgSpy = new SpyWireGuardBackend();
-            var wg = new WireGuardPeerManager(wgSpy);
-            using var wakeup = new PushFreeMeshWakeup(wg, verifyMtls7443Ping: static _ => Task.FromResult(true));
-            var homeKey = WireGuardKeypair.Generate().PublicKey32;
-            var receipt = await wakeup.HandleLinkTransitionAsync(
-                new NetworkLinkTransition(MobileRadioLinkKind.WifiWlan0, MobileRadioLinkKind.Cellular5GWwan0, System.Net.IPAddress.Parse("100.64.12.9")),
-                WireGuardPeerManager.PersonalClusterInterface,
-                homeKey,
-                new System.Net.IPEndPoint(System.Net.IPAddress.Parse("203.0.113.10"), 51820),
-                onAcPower: false,
-                screenInteractive: false,
-                ct);
-            Assert.True(receipt.MtlsChannelVerifiedWithoutDrop);
-            Assert.Equal(PushFreeMeshWakeup.CellularBatteryStandbyKeepaliveSeconds, receipt.AppliedKeepaliveSeconds);
-            Assert.Equal(1, wgSpy.RoamCalls);
         }
         finally
         {
@@ -496,18 +478,6 @@ public sealed class DualSiliconAttestationSecurityFacts
             using var aes = new AesGcm(key, 16);
             aes.Decrypt(nonce12, cipher, tag, plain, aad);
             return plain;
-        }
-    }
-
-    private sealed class SpyWireGuardBackend : IWireGuardBackend
-    {
-        public int RoamCalls { get; private set; }
-        public Task ConfigureInterfaceAsync(string interfaceName, byte[] privateKey32, int listenUdpPort, IReadOnlyList<WireGuardPeerConfig> peers, CancellationToken ct = default) => Task.CompletedTask;
-        public Task UpdatePeerPresharedKeyAsync(string interfaceName, byte[] peerPublicKey32, byte[] presharedKey32, CancellationToken ct = default) => Task.CompletedTask;
-        public Task UpdatePeerRoamingAndKeepaliveAsync(string interfaceName, byte[] peerPublicKey32, System.Net.IPEndPoint? newEndpoint, int persistentKeepaliveSeconds, CancellationToken ct = default)
-        {
-            RoamCalls++;
-            return Task.CompletedTask;
         }
     }
 }

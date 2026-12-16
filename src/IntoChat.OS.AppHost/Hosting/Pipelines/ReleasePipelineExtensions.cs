@@ -21,9 +21,7 @@ namespace IntoChat.OS.Aspire.Hosting;
 ///   <item><c>package-release</c>: Unified dispatcher routing desktop platforms through Velopack and mobile platforms through Flutter.</item>
 ///   <item><c>package-os</c>: Deterministic Sovereign OS image packaging (3-mode GPT <c>.img.zst</c> + hybrid <c>.iso</c> + signed UKI + SBOM/SLSA).</item>
 ///   <item><c>package-dry-run</c>: Fast preflight validating packaging inputs across target platforms.</item>
-///   <item><c>verify-os-iso</c>: Headless Sovereign OS boot/UKI/custody/DRM/NetNS/dm-verity gate (<c>VerifyOsIsoGate</c>).</item>
 ///   <item><c>verify-reproducible-os</c>: Bit-for-bit EROFS/dm-verity root reproducibility check.</item>
-///   <item><c>test-mesh-vms</c>: Two-VM NAT WireGuard + <c>:7443</c> mTLS mesh verification harness.</item>
 ///   <item><c>boot-vm</c>: Sovereign OS QEMU motherboard preview (dry-run; prints the QEMU command line and exits).</item>
 /// </list>
 /// </summary>
@@ -35,9 +33,7 @@ public static class ReleasePipelineExtensions
     public const string PackageReleaseStepName = "package-release";
     public const string PackageDryRunStepName = "package-dry-run";
     public const string PackageOsStepName = SovereignOsImagePackager.PackageOsStepName;
-    public const string VerifyOsIsoStepName = "verify-os-iso";
     public const string VerifyReproducibleOsStepName = "verify-reproducible-os";
-    public const string TestMeshVmsStepName = "test-mesh-vms";
     public const string BootVmStepName = "boot-vm";
 
     public static IDistributedApplicationBuilder AddReleasePackagingPipeline(this IDistributedApplicationBuilder builder)
@@ -138,24 +134,6 @@ public static class ReleasePipelineExtensions
                 context.CancellationToken);
         });
 
-        builder.Pipeline.AddStep(VerifyOsIsoStepName, async context =>
-        {
-            var release = context.Services.GetRequiredService<ISovereignRelease>();
-            await using var task = await context.ReportingStep.CreateTaskAsync(
-                "Running Sovereign OS headless boot/UKI/custody/DRM/NetNS/dm-verity gate",
-                context.CancellationToken);
-
-            var report = await release.VerifyOsIsoGateAsync(RepoRoot(builder), context.CancellationToken).ConfigureAwait(false);
-            if (!report.AllPassed)
-            {
-                throw new InvalidOperationException(
-                    $"Sovereign OS gate failed: PID1={report.Pid1ReadyElapsed.TotalMilliseconds:0}ms AllPassed={report.AllPassed}.");
-            }
-            await task.SucceedAsync(
-                $"Sovereign OS gate passed: PID1={report.Pid1ReadyElapsed.TotalMilliseconds:0}ms Verity={report.DmVerityRootHash[..16]}…",
-                context.CancellationToken);
-        });
-
         builder.Pipeline.AddStep(VerifyReproducibleOsStepName, async context =>
         {
             await using var task = await context.ReportingStep.CreateTaskAsync(
@@ -169,23 +147,6 @@ public static class ReleasePipelineExtensions
             }
             await task.SucceedAsync(
                 $"Reproducible EROFS & dm-verity root: {repro.BuildADmVerityRootHash}",
-                context.CancellationToken);
-        });
-
-        builder.Pipeline.AddStep(TestMeshVmsStepName, async context =>
-        {
-            var release = context.Services.GetRequiredService<ISovereignRelease>();
-            await using var task = await context.ReportingStep.CreateTaskAsync(
-                "Verifying two-VM NAT WireGuard + :7443 mTLS mesh",
-                context.CancellationToken);
-            var report = await release.VerifyMeshAsync(RepoRoot(builder), context.CancellationToken).ConfigureAwait(false);
-            if (!report.AllPassed)
-            {
-                throw new InvalidOperationException(
-                    $"Two-VM NAT mesh gate failed: WAN ports=({report.OpenWanTcpPortsOnNodeA},{report.OpenWanTcpPortsOnNodeB}) WG+7443={report.MtlsPort7443VerifiedInsideTunnel}.");
-            }
-            await task.SucceedAsync(
-                $"Two-VM NAT mesh gate passed: WAN ports=({report.OpenWanTcpPortsOnNodeA},{report.OpenWanTcpPortsOnNodeB}) WG+7443={report.MtlsPort7443VerifiedInsideTunnel}",
                 context.CancellationToken);
         });
 
@@ -218,7 +179,7 @@ public static class ReleasePipelineExtensions
     {
         var mode = SovereignBootMode.Ephemeral;
         if (config["Release:BootMode"] is { Length: > 0 } rawMode
-            && KernelCmdlineParser.TryParseMode(rawMode, out var parsed))
+            && SovereignBootModes.TryParse(rawMode, out var parsed))
         {
             mode = parsed;
         }

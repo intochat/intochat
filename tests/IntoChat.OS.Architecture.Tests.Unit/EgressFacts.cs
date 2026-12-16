@@ -9,7 +9,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 public sealed partial class EgressFacts
 {
     // Raw outbound sites in src and framework/src outside the exemptions. Lower it when a site moves onto IEgress.
-    internal const int RawSitesCap = 40;
+    internal const int RawSitesCap = 34;
 
     // Where a raw site is the point, not a gap. The framework's own source root is the one owner of the
     // "framework/src" prefix these keys carry.

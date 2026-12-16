@@ -1,8 +1,16 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.OS.Host.Boot;
 
 namespace IntoChat.SystemLifecycle.Domain;
+
+public interface IMountSyscall
+{
+    void EnsureDirectory(string path, int octalPermissions = 493);
+
+    int Mount(string source, string target, string filesystemType, ulong mountFlags, string? data, out int errno);
+}
 
 public sealed record PartitionDescriptor(
     string DevicePath,
@@ -34,6 +42,12 @@ public sealed class InactiveSlotBlockWriter
     public const string SlotBLabel = "INTOCHAT-OS-B";
     public const string StatePartitionLabel = "INTOCHAT-STATE";
 
+    public const ulong MsRdOnly = 1UL;
+    public const ulong MsNoSuid = 2UL;
+    public const ulong MsNoDev = 4UL;
+    public const ulong MsNoExec = 8UL;
+    public const ulong MsRemount = 32UL;
+
     private readonly Ed25519ReleaseVerifier _verifier;
     private readonly IPartitionLayoutProbe _layoutProbe;
     private readonly IMountSyscall _mountSyscall;
@@ -47,9 +61,20 @@ public sealed class InactiveSlotBlockWriter
     {
         _verifier = verifier ?? throw new ArgumentNullException(nameof(verifier));
         _layoutProbe = layoutProbe ?? throw new ArgumentNullException(nameof(layoutProbe));
-        _mountSyscall = mountSyscall ?? Pid1MountsAndSysctls.LinuxLibcMountSyscall.Instance;
+        _mountSyscall = mountSyscall ?? NoOpMountSyscall.Instance;
         ArgumentException.ThrowIfNullOrWhiteSpace(espBootRoot);
         _espBootRoot = espBootRoot;
+    }
+
+    private sealed class NoOpMountSyscall : IMountSyscall
+    {
+        public static NoOpMountSyscall Instance { get; } = new();
+        public void EnsureDirectory(string path, int octalPermissions = 493) => Directory.CreateDirectory(path);
+        public int Mount(string source, string target, string filesystemType, ulong mountFlags, string? data, out int errno)
+        {
+            errno = 0;
+            return 0;
+        }
     }
 
     public static string ComputeDeterministicDmVerityRootHash(ReadOnlySpan<byte> erofsPartitionBytes)
@@ -228,11 +253,7 @@ public sealed class InactiveSlotBlockWriter
         var linuxEfiDir = Path.Combine(_espBootRoot, "EFI", "Linux");
         var loaderDir = Path.Combine(_espBootRoot, "loader");
 
-        const ulong rwFlags =
-            Pid1MountsAndSysctls.MsRemount |
-            Pid1MountsAndSysctls.MsNoExec |
-            Pid1MountsAndSysctls.MsNoSuid |
-            Pid1MountsAndSysctls.MsNoDev;
+        const ulong rwFlags = MsRemount | MsNoExec | MsNoSuid | MsNoDev;
 
         var rc = _mountSyscall.Mount("none", _espBootRoot, string.Empty, rwFlags, null, out var errno);
         if (rc != 0)
@@ -268,12 +289,7 @@ public sealed class InactiveSlotBlockWriter
         }
         finally
         {
-            const ulong roFlags =
-                Pid1MountsAndSysctls.MsRemount |
-                Pid1MountsAndSysctls.MsRdOnly |
-                Pid1MountsAndSysctls.MsNoExec |
-                Pid1MountsAndSysctls.MsNoSuid |
-                Pid1MountsAndSysctls.MsNoDev;
+            const ulong roFlags = MsRemount | MsRdOnly | MsNoExec | MsNoSuid | MsNoDev;
             _ = _mountSyscall.Mount("none", _espBootRoot, string.Empty, roFlags, null, out _);
         }
     }

@@ -49,5 +49,4 @@ internal sealed record SovereignOsSlsaExternalParameters(
 [JsonSerializable(typeof(SignedOsReleaseManifest))]
 [JsonSerializable(typeof(SovereignOsCycloneDxDocument))]
 [JsonSerializable(typeof(SovereignOsSlsaStatement))]
-[JsonSerializable(typeof(IntoChat.OS.Release.Virtualization.SovereignBootAssertionReport))]
 internal sealed partial class SovereignOsArtifactsJson : JsonSerializerContext;

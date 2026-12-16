@@ -98,7 +98,7 @@ The [release workflow](../.github/workflows/release.yaml) builds and publishes p
 
 ## Sovereign Bare-Metal & 3-Mode USB OS
 
-In addition to containers and Aspire hosting, IntoChat OS ships as a zero-shell, Native AOT bare-metal Linux appliance (`src/IntoChat.OS.Kernel` running directly as `PID 1` via `Pid1Bootstrap` in `src/IntoChat.OS.Host/Boot/Pid1Bootstrap.cs`, rendering the Flutter desktop over direct `DRM/KMS/GBM` in `ui/drm`).
+In addition to containers and Aspire hosting, IntoChat OS can package a zero-shell, Native AOT Linux appliance (`src/IntoChat.OS.Kernel` configured via `src/IntoChat.OS.Kernel/Composition/Kernel/KernelBootstrapHosting.cs`, rendering the Flutter desktop over direct `DRM/KMS/GBM` in `ui/drm`).
 
 A single signed USB artifact (`intochat-os-x86_64.img.zst` or hybrid `intochat-os-x86_64.iso`) exposes three UEFI boot profiles configured in `eng/os-image/systemd-boot/ukify-profiles.conf`:
 

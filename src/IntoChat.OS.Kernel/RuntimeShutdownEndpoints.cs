@@ -82,7 +82,6 @@ public static class RuntimeShutdownEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            var supervisor = http.RequestServices.GetService<Pid1SignalAndShutdownSupervisor>();
             var action = (body.Action ?? "poweroff").Trim().ToLowerInvariant();
             if (action is not ("poweroff" or "reboot" or "reboot-update"))
             {
@@ -91,17 +90,16 @@ public static class RuntimeShutdownEndpoints
 
             var intent = action switch
             {
-                "reboot" => Pid1ExitIntent.Reboot,
-                "reboot-update" => Pid1ExitIntent.RebootIntoUpdatedSlot,
-                _ => Pid1ExitIntent.PowerOff,
+                "reboot" => "Reboot",
+                "reboot-update" => "RebootIntoUpdatedSlot",
+                _ => "PowerOff",
             };
-            supervisor?.RequestExitIntent(intent);
 
             var logger = loggers.CreateLogger("IntoChat.OS.Kernel.Lifecycle");
             logger.LogInformation("Sovereign OS power transition '{Action}' ({Intent}) initiated; draining Orleans & RelateDB.", action, intent);
             lifetime.StopApplication();
 
-            return Results.Ok(new RuntimePowerActionResponse(Accepted: true, Intent: intent.ToString()));
+            return Results.Ok(new RuntimePowerActionResponse(Accepted: true, Intent: intent));
         }).AllowAnonymous();
     }
 

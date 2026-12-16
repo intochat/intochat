@@ -61,7 +61,7 @@ public sealed class RelateDbModule : DigitalBrain.Modules.Module
                 }
 
                 var resolvedHome = StateHome.Resolve(config, options);
-                var bootMode = KernelCmdlineParser.TryParseMode(config[IntoChatOSNames.BootModeKey], out var parsedMode)
+                var bootMode = SovereignBootModes.TryParse(config[IntoChatOSNames.BootModeKey], out var parsedMode)
                     ? parsedMode
                     : SovereignBootMode.Installed;
                 if (resolvedHome.IsInMemory)

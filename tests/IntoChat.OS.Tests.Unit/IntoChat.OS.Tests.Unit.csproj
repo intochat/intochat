@@ -15,14 +15,6 @@
     <AdditionalFiles Include="../../eng/BannedTimeSymbols.txt" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopKeyBackup.cs" Link="Desktop/DesktopKeyBackup.cs" />
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopMasterKey.cs" Link="Desktop/DesktopMasterKey.cs" />
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopBootstrap.cs" Link="Desktop/DesktopBootstrap.cs" />
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopKernelStatus.cs" Link="Desktop/DesktopKernelStatus.cs" />
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopEnrollment.cs" Link="Desktop/DesktopEnrollment.cs" />
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopShutdownCoordinator.cs" Link="Desktop/DesktopShutdownCoordinator.cs" />
-  </ItemGroup>
-  <ItemGroup>
     <None Include="LocalSetup/fixtures/*.json" CopyToOutputDirectory="PreserveNewest" Link="fixtures/%(Filename)%(Extension)" />
     <Content Include="../../tests/fixtures/wire/*.json" Link="wire/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Modules/Infrastructure/Windows/hostile-paths.json" Link="hostile-paths.json" CopyToOutputDirectory="PreserveNewest" />

@@ -28,7 +28,7 @@ IntoChat is built on DigitalBrain, which lives in `framework/` in this repositor
 | Kernel | The host process that runs a brain on a machine | `src/IntoChat.OS.Kernel`, `src/IntoChat.OS.Sandbox` |
 | System apps | Settings, Tasks, Creator, Gallery and the rest | `src/IntoChat.OS.Core/Features` |
 | Modules | Connectors and capabilities | `src/Modules` |
-| Shell | What the person sees | `ui` (Flutter), `src/IntoChat.OS.Desktop` (launcher) |
+| Shell | What the person sees | `ui` (Flutter), `intochat.cs` (launcher) |
 
 ## Contributing
 

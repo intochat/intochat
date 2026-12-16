@@ -125,13 +125,16 @@ public sealed class BrainAndPresenceFacts
     }
 
     [Fact]
-    public void CliProof_FromDesktopWrittenPresenceFile_IsAcceptedByTheValidator()
+    public void CliProof_FromPresenceFile_IsAcceptedByTheValidator()
     {
         var tempHome = Path.Combine(Path.GetTempPath(), "intochat-desktop-presence-" + Guid.NewGuid().ToString("N"));
         try
         {
             var presenceFile = Path.Combine(tempHome, "run", "presence");
-            var desktopToken = DesktopBootstrap.EnsurePresenceToken(presenceFile, createNew: true);
+            Directory.CreateDirectory(Path.GetDirectoryName(presenceFile)!);
+            var raw = RandomNumberGenerator.GetBytes(32);
+            File.WriteAllBytes(presenceFile, raw);
+            var expectedToken = Base64Url.EncodeToString(raw);
             var validator = new PresenceProofValidator(new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?> { [PresenceFile.HomeKey] = tempHome })
                 .Build());
@@ -141,7 +144,7 @@ public sealed class BrainAndPresenceFacts
 
             Assert.NotNull(proof);
             Assert.True(validator.MatchesHeader(proof.Value));
-            Assert.Equal(desktopToken, proof.Value);
+            Assert.Equal(expectedToken, proof.Value);
         }
         finally
         {

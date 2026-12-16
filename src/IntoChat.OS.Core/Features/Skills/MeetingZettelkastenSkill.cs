@@ -40,15 +40,7 @@ internal static class MeetingZettelkastenSkill
                 1.20f),
         ];
 
-        GiExportedRule[] rules =
-        [
-            ShippedSkillBuilder.SynthesizeVerifiedRule(
-                "meeting-zettel-promote",
-                [
-                    ("Promote verbatim timestamped meeting quote [00:14:22] into Graph B Zettel", "ai.resonance", "{\"action\":\"observe\",\"modality\":\"StablePattern\"}", "{\"ok\":true}", "Promoted verbatim timestamped meeting quote into Graph B Zettel.", ["knot:meeting", "knot:verbatim-timestamp"]),
-                    ("Promote verbatim timestamped standup quote [00:03:10] into Graph B Zettel", "ai.resonance", "{\"action\":\"observe\",\"modality\":\"StablePattern\"}", "{\"ok\":true}", "Promoted verbatim timestamped standup quote into Graph B Zettel.", ["knot:meeting", "knot:verbatim-timestamp"]),
-                ]),
-        ];
+        GiExportedRule[] rules = [];
 
         ExperienceBehaviorScript[] scripts =
         [

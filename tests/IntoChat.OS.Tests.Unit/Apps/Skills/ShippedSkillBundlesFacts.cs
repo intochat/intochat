@@ -44,9 +44,6 @@ public sealed class ShippedSkillBundlesFacts
             Assert.Contains(all, b => string.Equals(b.Manifest.SkillId, id, StringComparison.Ordinal));
         }
 
-        var foilArena = CounterfactualSkillInducer.Build32FoilArena();
-        var evaluator = new SandboxedRuleExpressionEvaluator();
-
         foreach (var bundle in all)
         {
             // 1. <= 20 MiB + Privacy/Safety/PE scan + Ed25519 signature
@@ -60,32 +57,9 @@ public sealed class ShippedSkillBundlesFacts
             Assert.Equal(bundle.EvalCertificate.BddTotalCount, bundle.EvalCertificate.BddPassedCount);
             Assert.Equal(0, bundle.EvalCertificate.FoilFalsePositives);
 
-            // 2. Real Graph B Zettels + counterfactual rules passing 32-foil verification
+            // 2. Real Graph B Zettels
             Assert.NotNull(bundle.Expertise);
             Assert.True(bundle.Expertise!.Zettels.Length >= 2, $"{bundle.Manifest.SkillId} needs >= 2 Zettels.");
-            Assert.True(bundle.Expertise.Rules.Length >= 1, $"{bundle.Manifest.SkillId} needs >= 1 counterfactual rule.");
-
-            foreach (var exportedRule in bundle.Expertise.Rules)
-            {
-                var ruleExpr = new RuleExpression(
-                    exportedRule.RuleId,
-                    exportedRule.CSharpExpressionSource,
-                    Seed: exportedRule.SupportCount,
-                    ContextBindings: (exportedRule.ContextBindings ?? []).ToDictionary(static b => b.Key, static b => b.Value, StringComparer.Ordinal),
-                    Score: exportedRule.SupportCount,
-                    HierarchyLevel: exportedRule.HierarchyLevel,
-                    VerificationScore: exportedRule.VerificationScore);
-
-                var check = await CounterfactualSkillInducer.VerifyCandidateCounterfactuallyAsync(
-                    evaluator,
-                    ruleExpr,
-                    [],
-                    [],
-                    requirePositiveMatches: false,
-                    Ct,
-                    foilArena);
-                Assert.True(check.Passed, $"{bundle.Manifest.SkillId} rule '{exportedRule.RuleId}' failed 32-foil verification.");
-            }
 
             // 3. Real calibrated Venn CompiledDecisionHeads
             Assert.True(bundle.CompiledHeads.Length >= 1);

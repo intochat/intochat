@@ -9,7 +9,7 @@ The product has four parts.
 | Kernel | The host process: it composes the modules, hosts the neurons and serves the shell. | `src/IntoChat.OS.Kernel`, `src/IntoChat.OS.Sandbox` |
 | System apps | The apps compiled into the product. | `src/IntoChat.OS.Core/Features` |
 | Modules | Capabilities and connectors the kernel composes. | `src/Modules` |
-| Shell | What you see: the Flutter client and the desktop launcher. | `ui`, `src/IntoChat.OS.Desktop` |
+| Shell | What you see: the Flutter client and the Aspire launcher. | `ui`, `intochat.cs` |
 
 `src/IntoChat.OS.Host` (`IntoChat.OS.Host`) is the OS host layer that every OS process and module stands on: service defaults, configuration names (`IntoChatOSNames`), logging, child process execution (`HostProcess` for short-lived children, which scrubs the environment through `ChildEnvironmentPolicy` and kills the tree on cancel or timeout; `IConfinedProcessRunner` for confined ones: the kernel sandbox, and the engineering coders, builds and tests through `EngineeringCommands`), cluster contracts, the Orleans client, the kernel's module and type ports (`OsModule`, `IKernel`, `CompiledTypes`) and the OS primitives (`AppRef`, `ConversationId`). It references no module and not the kernel. `src/Modules/Identity` (`IntoChat.OS.Modules.Identity`) is the identity module: accounts, sessions, grants, the vault, connections and integrations, with `GrantAccessAdmissionStage` as the one grant admission point and `SiloAccessCallFilter` as the silo's origin and caller rule. Other projects use its contracts in `src/Modules/Identity/Contracts` (`IntoChat.OS.Modules.Identity.Contracts`). The kernel's own platform pieces (`NeuronsGrpcService`, brain store custody, operator diagnostics) are in `src/IntoChat.OS.Kernel/Platform`. `src/IntoChat.OS.AppHost` (`IntoChat.OS.Aspire.Hosting`) provides .NET Aspire helpers (`AddIntoChatOSBrain` and `AddIntoChatOSContainer` in `Hosting/IntoChatOSHostingExtensions.cs`, `AddIntoChatOS` and `AddKernel` in `Hosting/Composition/OperatingSystemHosting.cs`, and the fluent deployment chain `DeploymentChain` / `AIDeployment` used by `src/IntoChat.OS.AppHost/AppHost.cs`). A component's own hosting code lives in its `Hosting` folder (`src/Components/Aspire/Hosting/AspireModuleHosting.cs`, namespace `IntoChat.Aspire.Hosting`) and is compiled only into the AppHost by a linked `Compile` item; the component's project removes `Hosting/**` from its own compile items and the AppHost includes it. `src/Modules/Workspace/Contracts/Shell` (`IntoChat.OS.Modules.Workspace.Contracts`) holds the shell wire contracts and signals separately from `src/IntoChat.OS.Core/Contexts/Workspace/Shell` (`IntoChat.OS.Modules.Workspace`).
 
@@ -93,7 +93,7 @@ Direction: modules and system apps are being merged into components one at a tim
 
 `ui` is the Flutter client. `ui/lib/desktop` holds the desktop, the empty home and the window frame, `ui/lib/workspace` the app surfaces, and `ui/lib/src/core` the transport to the kernel.
 
-`src/IntoChat.OS.Desktop` is the launcher for one machine. It starts the kernel and the Flutter shell, and keeps its files under `~/.intochat`.
+`intochat.cs` (via `src/IntoChat.OS.AppHost`) starts the kernel and the Flutter shell locally, and keeps state under `~/.intochat`.
 
 ## How a request flows
 

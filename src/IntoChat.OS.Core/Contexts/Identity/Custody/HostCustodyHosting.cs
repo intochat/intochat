@@ -40,7 +40,7 @@ public static class HostCustodyHosting
         {
             requestedKind = MasterKeyCustodyKind.EphemeralRam;
         }
-        else if (isSovereign && KernelCmdlineParser.TryParseMode(configuration[IntoChatOSNames.BootModeKey], out var bootMode))
+        else if (isSovereign && SovereignBootModes.TryParse(configuration[IntoChatOSNames.BootModeKey], out var bootMode))
         {
             requestedKind = bootMode switch
             {

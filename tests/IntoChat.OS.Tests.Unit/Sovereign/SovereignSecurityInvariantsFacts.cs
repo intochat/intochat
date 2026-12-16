@@ -1,8 +1,6 @@
 using System.Runtime.InteropServices;
-using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Custody.Tpm2;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Networking;
 using IntoChat.OS.Release.Distribution;
 using IntoChat.OS.Release.Virtualization;
 
@@ -44,20 +42,6 @@ public sealed class SovereignSecurityInvariantsFacts
     }
 
     [Fact]
-    public void Invariant3_Pid1KernelIsNativeAotWithStrictWxMemory()
-    {
-        var kconfigPath = Path.Combine(RepoRoot, "eng", "os-image", "kernel", "linux-6.12-sovereign.x86_64.config");
-        var violations = KernelConfigPolicyValidator.ValidateConfigText(File.ReadAllText(kconfigPath));
-        Assert.Empty(violations);
-
-        var mounts = Pid1MountsAndSysctls.EarlyVirtualMounts;
-        var runMount = Assert.Single(mounts, static m => m.Target == "/run");
-        var shmMount = Assert.Single(mounts, static m => m.Target == "/dev/shm");
-        Assert.NotEqual(0UL, runMount.MountFlags & Pid1MountsAndSysctls.MsNoExec);
-        Assert.NotEqual(0UL, shmMount.MountFlags & Pid1MountsAndSysctls.MsNoExec);
-    }
-
-    [Fact]
     public void Invariant4_DynamicCodeExecutesOnlyInSeccompNetlessConfinedSandbox()
     {
         var spec = new ConfinementSpec(
@@ -89,9 +73,6 @@ public sealed class SovereignSecurityInvariantsFacts
         var plan = GpuNamespaceJailManager.BuildProvisioningPlan(topology);
         Assert.DoesNotContain(plan, static step => step.Args.Contains("default", StringComparer.Ordinal));
         Assert.Contains(plan, static step => step.Binary == "nft" && step.Args.Contains("drop", StringComparer.Ordinal));
-
-        var hostNft = SovereignFirewallPolicy.RenderAtomicNftablesRuleset(new FirewallParameters(WireGuardUdpListenPort: 51820));
-        Assert.Contains("iifname \"veth-gpu0\" oifname != \"wg-personal0\" drop", hostNft, StringComparison.Ordinal);
     }
 
     [Fact]

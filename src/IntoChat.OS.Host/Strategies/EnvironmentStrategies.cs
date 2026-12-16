@@ -1,12 +1,9 @@
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.State;
-using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Configuration;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Host.Strategies;
 
@@ -177,7 +174,7 @@ public sealed record SovereignHome(
     }
 }
 
-/// <summary>Strategy 1: Process entrypoint & hardware/OS bootstrap lifecycle (PID 1 motherboard init vs. manifest daemon vs. standard host).</summary>
+/// <summary>Process entrypoint bootstrap lifecycle (manifest daemon vs. standard host).</summary>
 public interface IBootstrapStrategy : IAsyncDisposable
 {
     string Name { get; }
@@ -189,15 +186,7 @@ public interface IBootstrapStrategy : IAsyncDisposable
     void MarkIntentionalShutdown();
 }
 
-/// <summary>Strategy 2: Master key custody binding (TPM 2.0, Titan M2 StrongBox, Portable Argon2id+FIDO2, Ephemeral RAM, Vault).</summary>
-public interface ICustodyStrategy
-{
-    MasterKeyCustodyKind Kind { get; }
-
-    void Register(IServiceCollection services, IConfiguration configuration, SovereignHome home);
-}
-
-/// <summary>Strategy 3: 3-tier workload confinement (Native AOT core, C#/WASM micro-sandbox, Rootless OCI / Mesh Remote OCI).</summary>
+/// <summary>3-tier workload confinement (Native AOT core, C#/WASM micro-sandbox, Rootless OCI / Mesh Remote OCI).</summary>
 public interface IIsolationStrategy
 {
     string Name { get; }
@@ -209,23 +198,7 @@ public interface IIsolationStrategy
     void Register(IServiceCollection services, IConfiguration configuration);
 }
 
-/// <summary>Strategy 4: 3-tier voice & realtime call transport (Direct /ai/talk, :7443 wg-mesh0 P2P WebRTC, Mesh/Cloud E2EE LiveKit SFU).</summary>
-public interface IVoiceTransportStrategy
-{
-    CallTransportTier MaxSupportedTier { get; }
-
-    bool PreferDirectLocalTalkForSoloAssistant { get; }
-}
-
-/// <summary>Strategy 5: Multi-device FastCDC Merkle Commit DAG sync, MLS Shared Spaces & Blind/TEE Cloud replication.</summary>
-public interface ISyncMeshStrategy
-{
-    string Name { get; }
-
-    bool BlindZeroKnowledgeCloud { get; }
-}
-
-/// <summary>Strategy 6: Optional verifiable provenance / blockchain anchor for 32-byte signed CommitCid Merkle roots (zero PII on-chain).</summary>
+/// <summary>Optional verifiable provenance anchor for 32-byte signed CommitCid Merkle roots (zero PII on-chain).</summary>
 public interface ILedgerAnchorStrategy
 {
     string LedgerId { get; }
@@ -238,71 +211,14 @@ public interface ILedgerAnchorStrategy
         CancellationToken ct = default);
 }
 
-/// <summary>Compile-time environment profile uniting all 6 strategy ports and the 4-port DigitalBrain storage suite.</summary>
+/// <summary>Compile-time environment profile uniting host bootstrap, storage, and workload isolation.</summary>
 public sealed record EnvironmentProfile(
     string Name,
     SovereignHome Home,
     IBootstrapStrategy Bootstrap,
-    ICustodyStrategy? Custody = null,
     IBrainStorageSuite? Storage = null,
     IIsolationStrategy? Isolation = null,
-    IVoiceTransportStrategy? Voice = null,
-    ISyncMeshStrategy? Sync = null,
     ILedgerAnchorStrategy? LedgerAnchor = null);
-
-/// <summary>Linux bare-metal / Sovereign Phone PID 1 bootstrap strategy encapsulating virtual mounts, watchdog, and POSIX signals.</summary>
-public sealed class Pid1MotherboardBootstrapStrategy(Pid1Bootstrap pid1) : IBootstrapStrategy
-{
-    private bool _cleanShutdown;
-
-    public string Name => "linux-pid1";
-
-    public void ConfigureBuilder(WebApplicationBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        builder.Logging.ClearProviders();
-        builder.Logging.AddProvider(pid1.RingJournal);
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologySovereign,
-            [IntoChatOSNames.SocketPathKey] = IntoChatOSNames.DefaultSovereignSocketPath,
-            [IntoChatOSNames.BootModeKey] = pid1.Cmdline.Mode.ToToken(),
-        });
-        builder.Services.AddSingleton(pid1);
-        builder.Services.AddSingleton(pid1.SignalSupervisor);
-        builder.Services.AddSingleton(pid1.WatchdogAndCommitter);
-        builder.Services.AddHostedService(_ => new Pid1DaemonSupervisor(
-            pid1.Cmdline,
-            pid1.SignalSupervisor,
-            builder.Configuration[IntoChatOSNames.SocketPathKey] ?? IntoChatOSNames.DefaultSovereignSocketPath));
-    }
-
-    public void OnApplicationBuilt(WebApplication app)
-    {
-        ArgumentNullException.ThrowIfNull(app);
-        var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
-        pid1.SignalSupervisor.ArmPosixSignals(lifetime.StopApplication);
-        _ = pid1.WatchdogAndCommitter.UpdateHealthAndTryCommit(static h => h with
-        {
-            OrleansSiloReady = true,
-            CustodyValidated = true,
-            GpuProbeCompleted = true,
-        });
-    }
-
-    public void MarkIntentionalShutdown() => _cleanShutdown = true;
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_cleanShutdown)
-        {
-            pid1.WatchdogAndCommitter.DisarmForIntentionalShutdown();
-            await pid1.SignalSupervisor.ExecuteFinalShutdownAsync().ConfigureAwait(false);
-        }
-
-        await pid1.DisposeAsync().ConfigureAwait(false);
-    }
-}
 
 /// <summary>Standard host-process / Portable USB / Aspire Dev / Cloud bootstrap strategy.</summary>
 public sealed class StandardHostBootstrapStrategy(Action<WebApplicationBuilder>? configureManifest = null) : IBootstrapStrategy

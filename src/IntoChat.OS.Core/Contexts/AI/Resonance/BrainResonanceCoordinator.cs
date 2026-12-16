@@ -188,13 +188,78 @@ public sealed class BrainResonanceCoordinator
         => MindFor(brain).BuildReadinessScorecard();
 
     public static Dictionary<string, string> ExtractFlatJsonResultFields(string? resultJson)
-        => CounterfactualSkillInducer.ExtractFlatJsonResultFields(resultJson);
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(resultJson))
+        {
+            return map;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(resultJson);
+            FlattenJsonElement(doc.RootElement, prefix: string.Empty, map, depth: 0);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+        }
+
+        return map;
+    }
 
     public static string ResolveStepDataflowPlaceholders(
         string template,
         IReadOnlyList<Dictionary<string, string>> completedStepOutputs,
         bool escapeForJson)
-        => CounterfactualSkillInducer.ResolveStepDataflowPlaceholders(template, completedStepOutputs, escapeForJson);
+    {
+        if (string.IsNullOrEmpty(template) || !template.Contains("{STEP_", StringComparison.Ordinal))
+        {
+            return template;
+        }
+
+        var resolved = template;
+        for (var prev = 0; prev < completedStepOutputs.Count; prev++)
+        {
+            foreach (var (propName, val) in completedStepOutputs[prev])
+            {
+                var token = $"{{STEP_{prev}_$.{propName}}}";
+                if (resolved.Contains(token, StringComparison.Ordinal))
+                {
+                    var repl = escapeForJson
+                        ? val.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)
+                        : val;
+                    resolved = resolved.Replace(token, repl, StringComparison.Ordinal);
+                }
+            }
+        }
+
+        return resolved;
+    }
+
+    private static void FlattenJsonElement(System.Text.Json.JsonElement el, string prefix, Dictionary<string, string> map, int depth)
+    {
+        if (depth > 4)
+        {
+            return;
+        }
+
+        switch (el.ValueKind)
+        {
+            case System.Text.Json.JsonValueKind.Object:
+                foreach (var prop in el.EnumerateObject())
+                {
+                    var key = string.IsNullOrEmpty(prefix) ? prop.Name : $"{prefix}.{prop.Name}";
+                    FlattenJsonElement(prop.Value, key, map, depth + 1);
+                }
+                break;
+            case System.Text.Json.JsonValueKind.String:
+                if (!string.IsNullOrEmpty(prefix)) { map[prefix] = el.GetString() ?? string.Empty; }
+                break;
+            case System.Text.Json.JsonValueKind.Number or System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False:
+                if (!string.IsNullOrEmpty(prefix)) { map[prefix] = el.GetRawText(); }
+                break;
+        }
+    }
 
     private static string NormalizeBrainId(BrainId brain)
         => string.IsNullOrWhiteSpace(brain.Value) ? "owner" : brain.Value;

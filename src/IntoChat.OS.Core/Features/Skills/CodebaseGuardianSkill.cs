@@ -70,27 +70,7 @@ internal static class CodebaseGuardianSkill
                 1.22f),
         ];
 
-        GiExportedRule[] rules =
-        [
-            ShippedSkillBuilder.SynthesizeVerifiedRule(
-                "guardian-mslearn-docs",
-                [
-                    ("Inspect official Microsoft Learn docs for PublishAot", "ai.entity.docs", "{\"query\":\"PublishAot\"}", "{\"hits\":3}", "Checked official Microsoft Learn docs for PublishAot.", ["knot:mslearn", "knot:aot", "knot:orleans"]),
-                    ("Inspect official Microsoft Learn docs for TensorPrimitives", "ai.entity.docs", "{\"query\":\"TensorPrimitives\"}", "{\"hits\":3}", "Checked official Microsoft Learn docs for TensorPrimitives.", ["knot:mslearn", "knot:tensorprimitives", "knot:span"]),
-                ]),
-            ShippedSkillBuilder.SynthesizeVerifiedRule(
-                "guardian-vcs-diff-gate",
-                [
-                    ("Review pull request diff for intochat-core-101", "workspace.entity.vcs", "{\"target\":\"intochat-core-101\"}", "{\"files\":2}", "Reviewed pull request diff for intochat-core-101.", ["knot:vcs", "knot:pr-review"]),
-                    ("Review pull request diff for intochat-ai-202", "workspace.entity.vcs", "{\"target\":\"intochat-ai-202\"}", "{\"files\":3}", "Reviewed pull request diff for intochat-ai-202.", ["knot:vcs", "knot:pr-review"]),
-                ]),
-            ShippedSkillBuilder.SynthesizeVerifiedRule(
-                "guardian-zero-alloc-fact",
-                [
-                    ("Recommend .NET 11 zero-alloc vector idiom", "", "{}", "{}", "Use ReadOnlySpan<float>, ArrayPool<float>.Shared, and TensorPrimitives.CosineSimilarity without LINQ or List allocations.", ["knot:span", "knot:tensorprimitives", "knot:dotnet11"]),
-                    ("Recommend .NET 11 zero-alloc buffer idiom", "", "{}", "{}", "Use ReadOnlySpan<float>, ArrayPool<float>.Shared, and TensorPrimitives.CosineSimilarity without LINQ or List allocations.", ["knot:span", "knot:tensorprimitives", "knot:dotnet11"]),
-                ]),
-        ];
+        GiExportedRule[] rules = [];
 
         ExperienceBehaviorScript[] scripts =
         [

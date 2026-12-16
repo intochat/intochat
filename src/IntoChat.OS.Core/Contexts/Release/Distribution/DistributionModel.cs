@@ -85,7 +85,7 @@ public static class ClientPlatformTargets
     };
 
     public static string MainExecutableName(this ClientPlatform platform)
-        => platform == ClientPlatform.WinX64 ? "IntoChat.OS.Desktop.exe" : "IntoChat.OS.Desktop";
+        => platform == ClientPlatform.WinX64 ? "IntoChat.OS.Kernel.exe" : "IntoChat.OS.Kernel";
 }
 
 /// <summary>

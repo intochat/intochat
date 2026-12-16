@@ -73,12 +73,6 @@ public sealed class SovereignReleaseService : ISovereignRelease
         return Task.FromResult(new PackageOsResult(artifacts, architecture, version, profile));
     }
 
-    public Task<SovereignBootAssertionReport> VerifyOsIsoGateAsync(string repoRoot, CancellationToken cancellationToken = default)
-        => VerifyOsIsoGate.RunHeadlessGateAsync(repoRoot, ct: cancellationToken);
-
-    public Task<TwoVmNatMeshVerificationReport> VerifyMeshAsync(string repoRoot, CancellationToken cancellationToken = default)
-        => TwoVmNatMeshHarness.RunVerificationAsync(repoRoot, cancellationToken);
-
     public Task<QemuVmSpec> PrepareBootVmAsync(string repoRoot, SovereignBootMode mode, string architecture, string? gpuPassthroughBdf, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);

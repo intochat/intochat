@@ -41,7 +41,7 @@ public static class BrainStoreCustody
             }
 
             var rawMode = configuration?[IntoChatOSNames.BootModeKey];
-            var bootMode = KernelCmdlineParser.TryParseMode(rawMode, out var parsedMode)
+            var bootMode = SovereignBootModes.TryParse(rawMode, out var parsedMode)
                 ? parsedMode
                 : SovereignBootMode.Installed;
 

@@ -54,21 +54,7 @@ internal static class SeniorCSharpDddArchitectSkill
                 1.20f),
         ];
 
-        GiExportedRule[] rules =
-        [
-            ShippedSkillBuilder.SynthesizeVerifiedRule(
-                "architect-plan-refinement",
-                [
-                    ("Refine architecture plan for module-alpha", "workspace.entity.vcs", "{\"target\":\"module-alpha\"}", "{\"files\":6}", "Refined bounded-context plan for module-alpha.", ["knot:ddd", "knot:owned-paths"]),
-                    ("Refine architecture plan for module-beta", "workspace.entity.vcs", "{\"target\":\"module-beta\"}", "{\"files\":5}", "Refined bounded-context plan for module-beta.", ["knot:ddd", "knot:owned-paths"]),
-                ]),
-            ShippedSkillBuilder.SynthesizeVerifiedRule(
-                "architect-docs-preflight",
-                [
-                    ("Preflight official docs for Aspire documentation", "ai.entity.docs", "{\"query\":\"Aspire\"}", "{\"hits\":2}", "Verified Aspire official docs.", ["knot:mslearn", "knot:aspire"]),
-                    ("Preflight official docs for Orleans documentation", "ai.entity.docs", "{\"query\":\"Orleans\"}", "{\"hits\":2}", "Verified Orleans official docs.", ["knot:mslearn", "knot:orleans"]),
-                ]),
-        ];
+        GiExportedRule[] rules = [];
 
         ExperienceBehaviorScript[] scripts =
         [
