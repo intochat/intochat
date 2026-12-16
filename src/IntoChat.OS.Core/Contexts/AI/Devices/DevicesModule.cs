@@ -204,7 +204,8 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<DeviceWorker>();
         services.AddHostedService(static sp => sp.GetRequiredService<DeviceWorker>());
         services.AddHostedService<DevicePrefetch>();
-        services.AddHttpClient("devices.ollama", static client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddHttpClient("devices.ollama", static client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(static () => OllamaRuntime.CreateHttpHandler());
         services.AddHttpClient("devices.openai-compat");
         services.AddHttpClient(SherpaOnnxRuntime.HttpClientName, static client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.AddEgressClient(LlamaCppRuntime.DownloadHttpClientName, EgressPolicy.Public)

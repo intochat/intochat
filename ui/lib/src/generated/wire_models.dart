@@ -486,7 +486,7 @@ final class DesktopShellProjection {
     'barLayout': barLayout,
     'layoutMode': layoutMode,
     'isNarrow': isNarrow,
-    'pinVault': pinVault?.toJson(),
+    if (pinVault != null) 'pinVault': pinVault?.toJson(),
   };
 }
 

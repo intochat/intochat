@@ -118,10 +118,11 @@ public sealed class LocalModelReadinessProbeFacts
             var json = writer.ToString().Trim();
             var snapshot = JsonSerializer.Deserialize(json, AiContractsJson.Default.LocalModelReadinessSnapshot);
             Assert.NotNull(snapshot);
-            Assert.False(snapshot.CompassReady);
+            Assert.False(snapshot.ChatReady);
             Assert.False(snapshot.SpeakReady);
             Assert.False(snapshot.VadReady);
             Assert.NotNull(snapshot.VramFitReport);
+            Assert.NotEmpty(snapshot.VramFitReport.RecommendedChatModelId);
             Assert.NotEmpty(snapshot.MissingOrUnhealthy);
         }
         finally

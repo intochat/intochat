@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using DigitalBrain.Contracts;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
@@ -45,4 +46,4 @@ public sealed record DesktopShellProjection(
     [property: Id(6)] string BarLayout,
     [property: Id(7)] string LayoutMode = "smart-desktop",
     [property: Id(8)] bool IsNarrow = false,
-    [property: Id(9)] PinVaultStatusSnapshot? PinVault = null);
+    [property: Id(9), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] PinVaultStatusSnapshot? PinVault = null);

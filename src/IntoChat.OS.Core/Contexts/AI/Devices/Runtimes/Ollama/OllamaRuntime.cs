@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using IntoChat.OS.Modules.AI.Models;
@@ -46,6 +48,138 @@ public sealed partial class OllamaRuntime : ILocalRuntime
     private Uri Endpoint => DevicesOptions.ValidateHttpUrl(_options.CurrentValue.Ollama.Endpoint, "Ollama.Endpoint");
 
     private TimeSpan ProbeTimeout => TimeSpan.FromMilliseconds(Math.Clamp(_options.CurrentValue.Ollama.ProbeTimeoutMs, 100, 60_000));
+
+    internal static SocketsHttpHandler CreateHttpHandler()
+        => new()
+        {
+            ConnectCallback = ConnectDualStackLoopbackFastAsync,
+        };
+
+    private static async ValueTask<Stream> ConnectDualStackLoopbackFastAsync(
+        SocketsHttpConnectionContext context,
+        CancellationToken ct)
+    {
+        var host = context.DnsEndPoint.Host;
+        var port = context.DnsEndPoint.Port;
+
+        if (IPAddress.TryParse(host, out var literal))
+        {
+            var single = new Socket(literal.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await single.ConnectAsync(new IPEndPoint(literal, port), ct).ConfigureAwait(false);
+                return new NetworkStream(single, ownsSocket: true);
+            }
+            catch
+            {
+                single.Dispose();
+                throw;
+            }
+        }
+
+        var addresses = await Dns.GetHostAddressesAsync(host, ct).ConfigureAwait(false);
+        if (addresses.Length == 0)
+        {
+            throw new SocketException((int)SocketError.HostNotFound);
+        }
+
+        if (addresses.Length == 1)
+        {
+            var single = new Socket(addresses[0].AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await single.ConnectAsync(new IPEndPoint(addresses[0], port), ct).ConfigureAwait(false);
+                return new NetworkStream(single, ownsSocket: true);
+            }
+            catch
+            {
+                single.Dispose();
+                throw;
+            }
+        }
+
+        // Staggered dual-stack connect (Happy Eyeballs) so `localhost` resolving [::1, 127.0.0.1]
+        // on Windows does not stall >1.5s waiting for an unbound ::1 TCP SYN before trying 127.0.0.1.
+        using var winnerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var staggerDelay = TimeSpan.FromMilliseconds(50);
+        var attempts = new List<Task<Socket>>(addresses.Length);
+        for (var i = 0; i < addresses.Length; i++)
+        {
+            var address = addresses[i];
+            var delay = i * staggerDelay;
+            attempts.Add(TryConnectAddressAsync(address, port, delay, winnerCts.Token));
+        }
+
+        Exception? lastError = null;
+        while (attempts.Count > 0)
+        {
+            var completed = await Task.WhenAny(attempts).ConfigureAwait(false);
+            attempts.Remove(completed);
+            try
+            {
+                var connected = await completed.ConfigureAwait(false);
+                await winnerCts.CancelAsync().ConfigureAwait(false);
+                ObserveAndDisposeRemaining(attempts);
+                return new NetworkStream(connected, ownsSocket: true);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                if (!ct.IsCancellationRequested)
+                {
+                    lastError = ex;
+                }
+            }
+        }
+
+        ct.ThrowIfCancellationRequested();
+        throw lastError ?? new SocketException((int)SocketError.HostUnreachable);
+    }
+
+    private static async Task<Socket> TryConnectAddressAsync(
+        IPAddress address,
+        int port,
+        TimeSpan delay,
+        CancellationToken ct)
+    {
+        if (delay > TimeSpan.Zero)
+        {
+            await Task.Delay(delay, ct).ConfigureAwait(false);
+        }
+
+        var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try
+        {
+            await socket.ConnectAsync(new IPEndPoint(address, port), ct).ConfigureAwait(false);
+            return socket;
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+    }
+
+    private static void ObserveAndDisposeRemaining(List<Task<Socket>> remaining)
+    {
+        foreach (var task in remaining)
+        {
+            _ = task.ContinueWith(
+                static t =>
+                {
+                    if (t.IsCompletedSuccessfully)
+                    {
+                        t.Result.Dispose();
+                    }
+                    else
+                    {
+                        _ = t.Exception;
+                    }
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+    }
 
     private (OllamaApiClient Client, bool Dispose) CreateApiClient(Uri endpoint)
     {

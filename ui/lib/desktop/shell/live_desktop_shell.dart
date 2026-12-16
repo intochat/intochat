@@ -835,6 +835,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                         _popover == DesktopPopoverKind.sovereignHardware,
                     onOpenSovereignHardware: () =>
                         _togglePopover(DesktopPopoverKind.sovereignHardware),
+                    pinVaultStatus: projection.pinVault,
                   ),
                 ),
 

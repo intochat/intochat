@@ -1,6 +1,28 @@
+using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Kernel.Composition.Kernel;
+
+if (args.Length > 0 && string.Equals(args[0], PinVaultCliLauncher.CustodyWrapFlag, StringComparison.Ordinal))
+{
+    Environment.ExitCode = await PinVaultCliLauncher.RunCustodyWrapAsync(
+        args,
+        Console.OpenStandardInput(),
+        Console.OpenStandardOutput(),
+        config: null,
+        CancellationToken.None);
+    return;
+}
+
+if (args.Length > 0 && string.Equals(args[0], PinVaultCliLauncher.PinReceiverFlag, StringComparison.Ordinal))
+{
+    Environment.ExitCode = await PinVaultCliLauncher.RunPinReceiverAsync(
+        args,
+        Console.OpenStandardInput(),
+        config: null,
+        CancellationToken.None);
+    return;
+}
 
 WebApplication? app = null;
 IBootstrapStrategy? bootstrap = null;
