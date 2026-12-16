@@ -400,9 +400,25 @@ public sealed class PinVaultAndCompartmentRedTeamFacts
             poolClient.SlotFsAsync(new OrchestratorSlotFsRequest("read", "@main", Project: "intochat", Path: "escape_symlink"), Ct));
         Assert.Equal("ERR_PATH_ESCAPE", symlinkEscape.Code);
 
-        // (b) & (c) SSRF / non-allowlisted target blocking + 0 tokens in slot env + authenticated proxy success.
-        var proxyBaseUrl = await bridge.StartProxyAsync(port: 0, ct: Ct);
+        // (b) & (c) Unauthenticated proxy rejection (401) + SSRF / non-allowlisted target blocking (403) + 0 tokens in slot env + authenticated proxy success.
+        var proxyBaseUrl = await bridge.StartProxyAsync(port: 0, bindHost: "127.0.0.1", ct: Ct);
         using var http = new HttpClient();
+
+        // Unauthenticated caller (even targeting allowlisted openrouter.ai) MUST be rejected with 401 Unauthorized.
+        using (var unauthedResp = await http.GetAsync($"{proxyBaseUrl}/proxy/openrouter.ai/api/v1/models", Ct))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, unauthedResp.StatusCode);
+        }
+
+        // Issue a per-slot token; test invalid token rejection (401) and valid token SSRF blocking (403).
+        var slotProxyToken = bridge.IssueSlotProxyToken("slot-01");
+        using (var badTokenReq = new HttpRequestMessage(HttpMethod.Get, $"{proxyBaseUrl}/proxy/openrouter.ai/api/v1/models"))
+        {
+            badTokenReq.Headers.TryAddWithoutValidation(SlotProxyAuthBridge.SlotTokenHeader, "forged-slot-token");
+            using var badTokenResp = await http.SendAsync(badTokenReq, Ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, badTokenResp.StatusCode);
+        }
+
         foreach (var ssrfHost in new[]
         {
             "169.254.169.254",
@@ -414,10 +430,13 @@ public sealed class PinVaultAndCompartmentRedTeamFacts
             "evil.attacker.example",
         })
         {
-            using var ssrfResp = await http.GetAsync($"{proxyBaseUrl}/proxy/{Uri.EscapeDataString(ssrfHost)}/latest/meta-data/", Ct);
+            using var ssrfReq = new HttpRequestMessage(HttpMethod.Get, $"{proxyBaseUrl}/proxy/{Uri.EscapeDataString(ssrfHost)}/latest/meta-data/");
+            ssrfReq.Headers.TryAddWithoutValidation(SlotProxyAuthBridge.SlotTokenHeader, slotProxyToken);
+            using var ssrfResp = await http.SendAsync(ssrfReq, Ct);
             Assert.Equal(HttpStatusCode.Forbidden, ssrfResp.StatusCode);
 
             using var headerSsrfReq = new HttpRequestMessage(HttpMethod.Get, $"{proxyBaseUrl}/latest/meta-data/");
+            headerSsrfReq.Headers.TryAddWithoutValidation(SlotProxyAuthBridge.SlotTokenHeader, slotProxyToken);
             headerSsrfReq.Headers.TryAddWithoutValidation("X-IntoChat-Target-Host", ssrfHost);
             using var headerSsrfResp = await http.SendAsync(headerSsrfReq, Ct);
             Assert.Equal(HttpStatusCode.Forbidden, headerSsrfResp.StatusCode);
@@ -433,7 +452,9 @@ public sealed class PinVaultAndCompartmentRedTeamFacts
             ["GITHUB_TOKEN"] = githubSecret,
             ["GH_TOKEN"] = githubSecret,
             ["OPENROUTER_API_KEY"] = openRouterSecret,
-            ["PIN_VAULT_SECRET_KEY"] = "forbidden",
+            ["PIN_VAULT_WRAP"] = "forbidden",
+            ["INTOCHATOS__PLATFORM__STORAGE__MASTERKEY"] = "forbidden",
+            ["CUSTODY_KEY"] = "forbidden",
             ["AUTHORIZATION"] = "Bearer forbidden",
             ["DOTNET_NOLOGO"] = "true",
         });
@@ -450,6 +471,7 @@ public sealed class PinVaultAndCompartmentRedTeamFacts
             Content = new StringContent("""{"model":"qwen"}""", Encoding.UTF8, "application/json"),
         })
         {
+            authedReq.Headers.TryAddWithoutValidation(SlotProxyAuthBridge.SlotTokenHeader, slotProxyToken);
             authedReq.Headers.TryAddWithoutValidation("Authorization", "Bearer spoofed-token");
             authedReq.Headers.TryAddWithoutValidation("Cookie", "session=spoofed");
             using var authedResp = await http.SendAsync(authedReq, Ct);
@@ -459,6 +481,16 @@ public sealed class PinVaultAndCompartmentRedTeamFacts
         var outbound = Assert.Single(capturedOutbounds);
         Assert.Equal($"Bearer {openRouterSecret}", outbound.Headers.Authorization?.ToString());
         Assert.False(outbound.Headers.Contains("Cookie"));
+        Assert.False(outbound.Headers.Contains(SlotProxyAuthBridge.SlotTokenHeader));
+
+        // Revoking the slot token immediately rejects subsequent requests with 401 Unauthorized.
+        Assert.True(bridge.RevokeSlotProxyToken("slot-01"));
+        using (var revokedReq = new HttpRequestMessage(HttpMethod.Get, $"{proxyBaseUrl}/proxy/openrouter.ai/api/v1/models"))
+        {
+            revokedReq.Headers.TryAddWithoutValidation("Proxy-Authorization", $"Bearer {slotProxyToken}");
+            using var revokedResp = await http.SendAsync(revokedReq, Ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, revokedResp.StatusCode);
+        }
 
         // (d) 4 concurrent slots under POOL_RAM_LIMIT succeed (acquire -> exec -> park -> release) with isolated brain/{brainId} holders.
         var slotTasks = Enumerable.Range(1, 4).Select(async idx =>
