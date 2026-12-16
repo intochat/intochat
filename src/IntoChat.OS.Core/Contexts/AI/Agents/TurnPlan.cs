@@ -33,6 +33,10 @@ internal sealed record TurnPlan(
     public string? ResonantPlaybookInstructions { get; init; }
     public bool RequireApprovalForWrites { get; init; }
     public Func<string, CancellationToken, Task>? OnCompactionSummary { get; init; }
+    public bool ArchitecturePlanVerified { get; init; } = true;
+    public string? ArchitecturePlanGateAction { get; init; }
+    public string[]? PreflightDocUrls { get; init; }
+    public string? PerceptionRepresentation { get; init; }
 
     // Optional subset of the caller-derived contract surface an explicit scoped caller (IAgentAsk) asked for.
     public string[]? RequestedContracts { get; init; }

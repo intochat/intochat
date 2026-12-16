@@ -25,10 +25,18 @@ internal static class GenerativeSkillPlanMatcher
     public static EvaluateRuleWireResponse EvaluateDeclarative(
         RuleExpression rule,
         IReadOnlyDictionary<string, string> bindings,
-        string utterance)
+        string utterance,
+        IReadOnlyDictionary<string, float>? activeFrontier = null,
+        ResonanceArena? arena = null)
     {
         var sw = Stopwatch.StartNew();
         var sha = ComputeSourceSha256(rule.CSharpExpressionSource);
+
+        // Instant -1.0f KnotInhibition preference switching: an inhibited rule abstains immediately in 1 turn.
+        if (IsInhibited(rule.RuleId, activeFrontier, arena))
+        {
+            return new EvaluateRuleWireResponse(true, Abstained: true, sha, null, null, [], ElapsedMicros(sw), 0, []);
+        }
 
         // Scope/length guardrail: complex multi-paragraph engineering specifications, numbered multi-step plans,
         // or fenced code blocks must ALWAYS escalate to System-2 reasoning instead of matching a 1-step/2-step reflex!
@@ -178,13 +186,69 @@ internal static class GenerativeSkillPlanMatcher
     public static string ComputeSourceSha256(string source)
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
 
+    private static bool IsInhibited(
+        string ruleId,
+        IReadOnlyDictionary<string, float>? activeFrontier,
+        ResonanceArena? arena)
+    {
+        if (activeFrontier is not null)
+        {
+            if (activeFrontier.TryGetValue(ruleId, out var selfAct) && selfAct <= -0.15f)
+            {
+                return true;
+            }
+
+            if (activeFrontier.TryGetValue($"inhibit:{ruleId}", out var inhAct) && inhAct <= -0.15f)
+            {
+                return true;
+            }
+
+            if (arena is not null)
+            {
+                var pairs = activeFrontier.Select(static kv => (kv.Key, kv.Value)).ToArray();
+                if (arena.ComputeNetInhibition(ruleId, pairs) <= -0.15f)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static bool TryExtractSlotValue(
         string utterance,
         IReadOnlyDictionary<string, string> bindings,
         int slotIndex,
         out string extracted)
     {
-        if (bindings.TryGetValue($"__slot_{slotIndex}_regex", out var pattern) && !string.IsNullOrWhiteSpace(pattern))
+        // 1. Deterministic structural delimiter extraction (prefix/suffix token boundaries without regex crutches)
+        if (bindings.TryGetValue($"__slot_{slotIndex}_prefixes", out var prefixCsv) && !string.IsNullOrWhiteSpace(prefixCsv))
+        {
+            foreach (var prefix in prefixCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (TryExtractTokenAfterPrefix(utterance, prefix, out extracted))
+                {
+                    return true;
+                }
+            }
+        }
+
+        if (bindings.TryGetValue($"__slot_{slotIndex}_suffixes", out var suffixCsv) && !string.IsNullOrWhiteSpace(suffixCsv))
+        {
+            foreach (var suffix in suffixCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (TryExtractTokenBeforeSuffix(utterance, suffix, out extracted))
+                {
+                    return true;
+                }
+            }
+        }
+
+        // 2. Legacy explicit regex override if supplied (never synthetic $a crutch)
+        if (bindings.TryGetValue($"__slot_{slotIndex}_regex", out var pattern)
+            && !string.IsNullOrWhiteSpace(pattern)
+            && !string.Equals(pattern, "$a", StringComparison.Ordinal))
         {
             var m = Regex.Match(utterance, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             if (m.Success && m.Groups["val"].Success)
@@ -198,6 +262,7 @@ internal static class GenerativeSkillPlanMatcher
             }
         }
 
+        // 3. Known slot candidate fallback
         if (bindings.TryGetValue($"__slot_{slotIndex}_candidates", out var candCsv) && !string.IsNullOrWhiteSpace(candCsv))
         {
             foreach (var candidate in candCsv.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -214,6 +279,98 @@ internal static class GenerativeSkillPlanMatcher
         extracted = string.Empty;
         return false;
     }
+
+    private static bool TryExtractTokenAfterPrefix(string utterance, string prefix, out string extracted)
+    {
+        var searchStart = 0;
+        while (searchStart < utterance.Length)
+        {
+            var idx = utterance.IndexOf(prefix, searchStart, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0)
+            {
+                break;
+            }
+
+            var atWordBoundary = idx == 0 || !char.IsLetterOrDigit(utterance[idx - 1]);
+            var afterPrefix = idx + prefix.Length;
+            var endsWordBoundary = afterPrefix < utterance.Length && char.IsWhiteSpace(utterance[afterPrefix]);
+            if (atWordBoundary && endsWordBoundary)
+            {
+                var pos = afterPrefix;
+                while (pos < utterance.Length && (char.IsWhiteSpace(utterance[pos]) || utterance[pos] is '"' or '\''))
+                {
+                    pos++;
+                }
+
+                var start = pos;
+                while (pos < utterance.Length && IsSlotValueChar(utterance[pos]))
+                {
+                    pos++;
+                }
+
+                if (pos > start)
+                {
+                    extracted = utterance[start..pos].TrimEnd('.', ',', '!', '?', '"', '\'');
+                    if (!string.IsNullOrWhiteSpace(extracted))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            searchStart = idx + Math.Max(1, prefix.Length);
+        }
+
+        extracted = string.Empty;
+        return false;
+    }
+
+    private static bool TryExtractTokenBeforeSuffix(string utterance, string suffix, out string extracted)
+    {
+        var searchStart = 0;
+        while (searchStart < utterance.Length)
+        {
+            var idx = utterance.IndexOf(suffix, searchStart, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0)
+            {
+                break;
+            }
+
+            var afterSuffix = idx + suffix.Length;
+            var endsWordBoundary = afterSuffix >= utterance.Length || !char.IsLetterOrDigit(utterance[afterSuffix]);
+            if (idx > 0 && char.IsWhiteSpace(utterance[idx - 1]) && endsWordBoundary)
+            {
+                var end = idx;
+                while (end > 0 && (char.IsWhiteSpace(utterance[end - 1]) || utterance[end - 1] is '"' or '\''))
+                {
+                    end--;
+                }
+
+                var start = end;
+                while (start > 0 && IsSlotValueChar(utterance[start - 1]))
+                {
+                    start--;
+                }
+
+                if (end > start)
+                {
+                    extracted = utterance[start..end].Trim('.', ',', '!', '?', '"', '\'');
+                    if (!string.IsNullOrWhiteSpace(extracted))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            searchStart = idx + Math.Max(1, suffix.Length);
+        }
+
+        extracted = string.Empty;
+        return false;
+    }
+
+    private static bool IsSlotValueChar(char ch)
+        => char.IsLetterOrDigit(ch) || ch is '_' or '.' or '/' or ':' or '@' or '-';
 
     private static string EscapeJsonString(string value)
         => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
@@ -267,7 +424,7 @@ public sealed class DeclarativeGenerativeNode(RuleExpression descriptor) : IGene
             merged[k] = v;
         }
 
-        var outcome = GenerativeSkillPlanMatcher.EvaluateDeclarative(descriptor, merged, context.Utterance);
+        var outcome = GenerativeSkillPlanMatcher.EvaluateDeclarative(descriptor, merged, context.Utterance, context.ActiveFrontier);
         if (!outcome.Succeeded || outcome.Abstained)
         {
             return ValueTask.FromResult(GenerativeKnotResult.Abstain());

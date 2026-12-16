@@ -1,3 +1,5 @@
+using System.Numerics.Tensors;
+using DigitalBrain.Decisions;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Memory;
 
@@ -10,7 +12,13 @@ internal sealed class VennSystemOneNeuron(
     TimeProvider? clock = null) : Neuron<VennSystemOneState>, IVennSystemOne
 {
     private const int MaxPrecedents = 4096;
+    private const int CurrentReaderRevision = 1;
     private readonly DigitalBrain.Graph.ProcrustesCompassAligner _aligner = aligner ?? new DigitalBrain.Graph.ProcrustesCompassAligner();
+
+    private int _cachedPrecedentVersion = -1;
+    private SimdOutcomeSlab? _precedentSlab;
+    private int _cachedPrototypeVersion = -1;
+    private SimdOutcomeSlab? _prototypeSlab;
 
     private async Task<float[]> EmbedTextAsync(string contextText)
     {
@@ -52,6 +60,14 @@ internal sealed class VennSystemOneNeuron(
             throw new ArgumentException("Embedding vector must be non-empty.", nameof(embedding));
         }
 
+        var existing = State.Precedents ?? [];
+        if (existing.Length > 0 && existing[0].Embedding.Length != embedding.Length)
+        {
+            var expectedTag = BuildTag(existing[0].Embedding.Length);
+            var incomingTag = BuildTag(embedding.Length);
+            expectedTag.EnsureCompatible(incomingTag);
+        }
+
         var normalized = Normalize(embedding);
         var entry = new VennPrecedent(
             Id: Guid.NewGuid().ToString("N"),
@@ -62,7 +78,6 @@ internal sealed class VennSystemOneNeuron(
             OutcomeScore: Math.Clamp(outcomeScore, -1.0, 1.0),
             RecordedAt: clock?.GetUtcNow() ?? default);
 
-        var existing = State.Precedents ?? [];
         var updated = existing.Length >= MaxPrecedents
             ? [.. existing.Skip(existing.Length - MaxPrecedents + 1), entry]
             : (VennPrecedent[])[.. existing, entry];
@@ -74,6 +89,7 @@ internal sealed class VennSystemOneNeuron(
         };
 
         await Save(next, new VennPrecedentRecorded(Id.FullKey(), next.Version, entry.Domain, entry.Action, entry.OutcomeScore));
+        _cachedPrecedentVersion = -1;
         return next;
     }
 
@@ -87,33 +103,36 @@ internal sealed class VennSystemOneNeuron(
         {
             var items = group.ToList();
             var dim = items[0].Embedding.Length;
-            var sum = new double[dim];
+            var sum = new float[dim];
             var totalWeight = 0.0;
             var outcomeSum = 0.0;
 
             foreach (var item in items)
             {
-                if (item.Embedding.Length != dim) { continue; }
-                // Reward-weighted centroid: positive outcomes reinforce, negative outcomes repel.
-                var weight = Math.Max(0.1, item.OutcomeScore);
-                for (var i = 0; i < dim; i++)
+                if (item.Embedding.Length != dim)
                 {
-                    sum[i] += item.Embedding[i] * weight;
+                    continue;
                 }
+
+                // Reward-weighted SIMD centroid: positive outcomes reinforce, negative outcomes repel.
+                var weight = (float)Math.Max(0.1, item.OutcomeScore);
+                TensorPrimitives.MultiplyAdd(item.Embedding.AsSpan(), weight, sum.AsSpan(), sum.AsSpan());
                 totalWeight += weight;
                 outcomeSum += item.OutcomeScore;
             }
 
-            if (totalWeight <= 0) { continue; }
-            var centroid = new float[dim];
-            for (var i = 0; i < dim; i++)
+            if (totalWeight <= 0)
             {
-                centroid[i] = (float)(sum[i] / totalWeight);
+                continue;
             }
+
+            var invWeight = (float)(1.0 / totalWeight);
+            TensorPrimitives.Multiply(sum.AsSpan(), invWeight, sum.AsSpan());
+            SimdOutcomeSlab.NormalizeInPlace(sum);
 
             prototypes.Add(new VennClassPrototype(
                 Action: group.Key,
-                Centroid: Normalize(centroid),
+                Centroid: sum,
                 SampleCount: items.Count,
                 MeanOutcome: outcomeSum / items.Count));
         }
@@ -127,6 +146,7 @@ internal sealed class VennSystemOneNeuron(
         };
 
         await Save(next, new VennHeadCompiled(Id.FullKey(), next.CompiledVersion, prototypes.Count, precedents.Length));
+        _cachedPrototypeVersion = -1;
         return next;
     }
 
@@ -139,30 +159,36 @@ internal sealed class VennSystemOneNeuron(
             return Task.FromResult(new VennChoiceResult(null, 0.0, Abstained: true, new Dictionary<string, double>()));
         }
 
-        var sampleDim = prototypes[0].Centroid.Length;
+        var slab = EnsurePrototypeSlab(prototypes);
+        var sampleDim = slab.Dimensions;
         var query = queryEmbedding.Length == sampleDim
             ? Normalize(queryEmbedding)
             : sampleDim == _aligner.TargetDimensions
                 ? Normalize(_aligner.Project(modelId: null, queryEmbedding))
-                : Normalize(queryEmbedding);
+                : throw new InvalidOperationException($"VectorTag Dimensions mismatch: expected {sampleDim}, got {queryEmbedding.Length}.");
+
+        var hits = slab.ScoreTopK(query, slab.Count, BuildTag(sampleDim));
         var allowed = candidateActions is { Length: > 0 }
             ? candidateActions.ToHashSet(StringComparer.Ordinal)
             : null;
 
-        var scores = new Dictionary<string, double>(StringComparer.Ordinal);
+        var scores = new Dictionary<string, double>(hits.Length, StringComparer.Ordinal);
         string? bestAction = null;
         var bestScore = double.NegativeInfinity;
 
-        foreach (var proto in prototypes)
+        foreach (var hit in hits)
         {
-            if (allowed is not null && !allowed.Contains(proto.Action)) { continue; }
-            if (proto.Centroid.Length != query.Length) { continue; }
-            var sim = Cosine(query, proto.Centroid);
-            scores[proto.Action] = sim;
+            if (allowed is not null && !allowed.Contains(hit.Action))
+            {
+                continue;
+            }
+
+            var sim = (double)hit.Similarity;
+            scores[hit.Action] = sim;
             if (sim > bestScore)
             {
                 bestScore = sim;
-                bestAction = proto.Action;
+                bestAction = hit.Action;
             }
         }
 
@@ -201,33 +227,21 @@ internal sealed class VennSystemOneNeuron(
             return Task.FromResult(new VennScoreResult(0.0, 0.0, Abstained: true, 0));
         }
 
-        var sampleDim = precedents[0].Embedding.Length;
+        var slab = EnsurePrecedentSlab(precedents);
+        var sampleDim = slab.Dimensions;
         var query = queryEmbedding.Length == sampleDim
             ? Normalize(queryEmbedding)
             : sampleDim == _aligner.TargetDimensions
                 ? Normalize(_aligner.Project(modelId: null, queryEmbedding))
-                : Normalize(queryEmbedding);
-        var weightedScore = 0.0;
-        var weightSum = 0.0;
-        var maxSim = 0.0;
+                : throw new InvalidOperationException($"VectorTag Dimensions mismatch: expected {sampleDim}, got {queryEmbedding.Length}.");
 
-        foreach (var p in precedents)
-        {
-            if (p.Embedding.Length != query.Length) { continue; }
-            var sim = Math.Max(0.0, Cosine(query, p.Embedding));
-            if (sim > maxSim) { maxSim = sim; }
-            if (sim < 0.2) { continue; }
-            var w = sim * sim;
-            weightedScore += p.OutcomeScore * w;
-            weightSum += w;
-        }
-
-        if (weightSum <= 0 || maxSim < State.AbstentionThreshold)
+        var (weightedScore, maxSim, matchedCount) = slab.ScoreWeightedOutcome(query, minSimilarity: 0.2f, BuildTag(sampleDim));
+        if (matchedCount == 0 || maxSim < State.AbstentionThreshold)
         {
             return Task.FromResult(new VennScoreResult(0.0, maxSim, Abstained: true, precedents.Length));
         }
 
-        return Task.FromResult(new VennScoreResult(weightedScore / weightSum, maxSim, Abstained: false, precedents.Length));
+        return Task.FromResult(new VennScoreResult(weightedScore, maxSim, Abstained: false, precedents.Length));
     }
 
     public async Task<VennNoulResult> Noul(float[] queryEmbedding, string positiveAction)
@@ -244,21 +258,68 @@ internal sealed class VennSystemOneNeuron(
 
     public Task<VennSystemOneState> ReadStatus() => Task.FromResult(State);
 
-    private static float[] Normalize(float[] vector)
+    private SimdOutcomeSlab EnsurePrecedentSlab(VennPrecedent[] precedents)
     {
-        var sumSq = 0.0;
-        for (var i = 0; i < vector.Length; i++) { sumSq += (double)vector[i] * vector[i]; }
-        if (sumSq <= 1e-12) { return [.. vector]; }
-        var inv = 1.0 / Math.Sqrt(sumSq);
-        var result = new float[vector.Length];
-        for (var i = 0; i < vector.Length; i++) { result[i] = (float)(vector[i] * inv); }
-        return result;
+        if (_precedentSlab is not null && _cachedPrecedentVersion == State.Version)
+        {
+            return _precedentSlab;
+        }
+
+        var dim = precedents[0].Embedding.Length;
+        var tag = BuildTag(dim);
+        var slab = new SimdOutcomeSlab(tag, Math.Max(16, precedents.Length));
+        foreach (var p in precedents)
+        {
+            if (p.Embedding.Length != dim)
+            {
+                continue;
+            }
+
+            slab.Add(p.Embedding, p.Action, p.OutcomeScore, tag);
+        }
+
+        _precedentSlab = slab;
+        _cachedPrecedentVersion = State.Version;
+        return slab;
     }
 
-    private static double Cosine(float[] a, float[] b)
+    private SimdOutcomeSlab EnsurePrototypeSlab(VennClassPrototype[] prototypes)
     {
-        var dot = 0.0;
-        for (var i = 0; i < a.Length; i++) { dot += (double)a[i] * b[i]; }
-        return dot;
+        if (_prototypeSlab is not null && _cachedPrototypeVersion == State.CompiledVersion)
+        {
+            return _prototypeSlab;
+        }
+
+        var dim = prototypes[0].Centroid.Length;
+        var tag = BuildTag(dim);
+        var slab = new SimdOutcomeSlab(tag, Math.Max(8, prototypes.Length));
+        foreach (var proto in prototypes)
+        {
+            if (proto.Centroid.Length != dim)
+            {
+                continue;
+            }
+
+            slab.Add(proto.Centroid, proto.Action, proto.MeanOutcome, tag);
+        }
+
+        _prototypeSlab = slab;
+        _cachedPrototypeVersion = State.CompiledVersion;
+        return slab;
+    }
+
+    private static VectorTag BuildTag(int dimensions)
+        => new("venn-local", CurrentReaderRevision, $"aligned-{dimensions}", dimensions, ["text"]);
+
+    private static float[] Normalize(float[] vector)
+    {
+        var result = (float[])vector.Clone();
+        var norm = TensorPrimitives.Norm(result);
+        if (norm > 1e-6f)
+        {
+            TensorPrimitives.Divide(result.AsSpan(), norm, result.AsSpan());
+        }
+
+        return result;
     }
 }

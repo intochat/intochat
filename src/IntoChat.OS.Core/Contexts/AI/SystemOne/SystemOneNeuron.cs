@@ -1,6 +1,7 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
+using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.SystemOne;
 using IntoChat.OS.Modules.AI.SystemOne.Signals;
@@ -60,6 +61,38 @@ internal sealed class SystemOneNeuron(
             foreach (var agent in request.AvailableAgents)
             {
                 criteria[$"TargetAgent:{agent}"] = $"Route directly to specialist agent {agent}";
+            }
+        }
+
+        // Fast unified DecisionGate (<0.5ms Venn head -> outcome store -> Jev) when registered.
+        if (Context.ClassOf("ai.decision-gate") is not null && !string.IsNullOrWhiteSpace(text))
+        {
+            try
+            {
+                var gateResult = await Brain.Get<IDecisionGate>().EvaluateAsync(
+                    new DecisionStimulus("ino.route", text, [.. criteria.Keys]),
+                    ct).ConfigureAwait(true);
+                if (!gateResult.Abstained && !string.IsNullOrWhiteSpace(gateResult.ChosenAction))
+                {
+                    if (gateResult.ChosenAction.StartsWith("TargetAgent:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new ConversationRouteDecision(
+                            "TargetAgent",
+                            TargetAgent: gateResult.ChosenAction["TargetAgent:".Length..],
+                            Confidence: gateResult.Confidence,
+                            Model: gateResult.Source);
+                    }
+
+                    return new ConversationRouteDecision(
+                        gateResult.ChosenAction,
+                        TargetAgent: null,
+                        Confidence: gateResult.Confidence,
+                        Model: gateResult.Source);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "SystemOneNeuron DecisionGate pre-check skipped.");
             }
         }
 
@@ -143,6 +176,7 @@ internal sealed class SystemOneNeuron(
                 {
                     answers[key] = answer;
                     await LearnFromEscalationAsync(venn, key, enrichedState, answer).ConfigureAwait(true);
+                    await RecordGateOutcomeFromEscalationAsync(key, enrichedState, answer, ct).ConfigureAwait(true);
                 }
             }
         }
@@ -261,6 +295,37 @@ internal sealed class SystemOneNeuron(
                 var action = noul.Value >= 0.85 ? domain : $"not:{domain}";
                 await venn.LearnFromText(domain, state, action, noul.Value >= 0.85 ? 1.0 : 0.9, autoCompile: true).ConfigureAwait(true);
                 break;
+        }
+    }
+
+    private async Task RecordGateOutcomeFromEscalationAsync(
+        string domain,
+        string state,
+        SystemOneAnswer answer,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(state) || Context.ClassOf("ai.decision-gate") is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var gate = Brain.Get<IDecisionGate>();
+            switch (answer)
+            {
+                case SystemOneAnswer.Choice choice when choice.Confidence >= LearnConfidenceThreshold && !string.IsNullOrWhiteSpace(choice.Value):
+                    await gate.RecordOutcomeAsync(new DecisionOutcome(domain, state, choice.Value, choice.Confidence), ct).ConfigureAwait(true);
+                    break;
+                case SystemOneAnswer.Noul noul when noul.Value is >= 0.85 or <= 0.15:
+                    var action = noul.Value >= 0.85 ? domain : $"not:{domain}";
+                    await gate.RecordOutcomeAsync(new DecisionOutcome(domain, state, action, noul.Value >= 0.85 ? 1.0 : 0.9), ct).ConfigureAwait(true);
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "SystemOneNeuron DecisionGate outcome feedback skipped.");
         }
     }
 

@@ -1,0 +1,580 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Decisions;
+using DigitalBrain.Neurons;
+using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.SystemOne;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace IntoChat.OS.Modules.AI.Decisions;
+
+[GenerateSerializer, Alias("ai.decision.outcome-record")]
+internal sealed record DecisionOutcomeRecord(
+    [property: Id(0)] string Domain,
+    [property: Id(1)] string ContextText,
+    [property: Id(2)] string Action,
+    [property: Id(3)] double OutcomeScore,
+    [property: Id(4)] float[] Vector,
+    [property: Id(5)] string Representation,
+    [property: Id(6)] long RecordedAtUnixMs)
+{
+    public DecisionOutcomeRecord() : this("", "", "", 0d, [], "", 0L) { }
+}
+
+[GenerateSerializer, Alias("ai.decision.domain-counter")]
+internal sealed record DomainRecompileCounter(
+    [property: Id(0)] string Domain,
+    [property: Id(1)] int OutcomesSinceCompile)
+{
+    public DomainRecompileCounter() : this("", 0) { }
+}
+
+[Signal("ai.decision.gate-journaled")]
+internal sealed record DecisionGateJournaled(
+    string Domain,
+    int Version,
+    string Operation) : Signal;
+
+[GenerateSerializer, Alias("ai.decision.gate-state")]
+internal sealed record DecisionGateState
+{
+    [Id(0)] public int Version { get; init; }
+    [Id(1)] public CompiledDecisionHeadDto[] Heads { get; init; } = [];
+    [Id(2)] public DecisionOutcomeRecord[] Outcomes { get; init; } = [];
+    [Id(3)] public DomainRecompileCounter[] DomainCounts { get; init; } = [];
+}
+
+/// <summary>
+/// Unified System-1 Decision Gate (<c>[Neuron("ai.decision-gate")]</c>):
+/// <list type="number">
+///   <item>Sub-millisecond SIMD <see cref="CompiledDecisionHead"/> evaluation (<c>Source: "venn-head"</c>).</item>
+///   <item>Contiguous <see cref="SimdOutcomeSlab"/> outcome-store lookup (<c>Source: "outcome-store"</c>).</item>
+///   <item><see cref="ISystemOne"/> (Jev / local System-2) escalation on abstention with auto-recorded <see cref="DecisionOutcome"/> and threshold head recompilation.</item>
+/// </list>
+/// </summary>
+[Neuron("ai.decision-gate")]
+internal sealed class DecisionGateNeuron(
+    HttpSystemOne? httpSystemOne = null,
+    IServiceProvider? services = null,
+    EdgeAuthority? edgeAuthority = null,
+    TimeProvider? clock = null,
+    ILogger<DecisionGateNeuron>? logger = null) : Neuron<DecisionGateState>, IDecisionGate
+{
+    private const int MaxStoredOutcomes = 4096;
+    private const int AutoRecompileInterval = 8;
+    private const int ColdStartAutoCompileMinOutcomes = 3;
+    private const int CurrentReaderRevision = 1;
+    private const string DefaultEncoder = "deterministic-384";
+    private const string DefaultRepresentation = "aligned-384";
+
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DecisionGateNeuron>.Instance;
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ConcurrentDictionary<string, CompiledDecisionHead> _compiledCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, SimdOutcomeSlab> _outcomeSlabs = new(StringComparer.Ordinal);
+    private int _cacheVersion = -1;
+
+    [On]
+    public Task On(DecisionStimulus stimulus)
+        => EvaluateAsync(stimulus, CancellationToken.None);
+
+    [On]
+    public Task On(DecisionOutcome outcome)
+        => RecordOutcomeAsync(outcome, CancellationToken.None);
+
+    public async Task<DecisionGateResult> EvaluateAsync(
+        DecisionStimulus stimulus,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(stimulus);
+        ArgumentException.ThrowIfNullOrWhiteSpace(stimulus.Domain);
+
+        var sw = Stopwatch.StartNew();
+        var domain = NormalizeDomain(stimulus.Domain);
+        EnsureCachesUpToDate();
+
+        var hasExplicitVector = stimulus.FeatureVector is { Length: > 0 };
+        var featureVec = hasExplicitVector
+            ? NormalizeCopy(stimulus.FeatureVector!)
+            : HybridMemoryEmbedder.LocalDeterministicEmbed(stimulus.ContextText ?? string.Empty);
+        var representation = !string.IsNullOrWhiteSpace(stimulus.VectorRepresentation)
+            ? stimulus.VectorRepresentation.Trim()
+            : (hasExplicitVector ? $"vec-{featureVec.Length}" : DefaultRepresentation);
+        var queryTag = new VectorTag(
+            Encoder: hasExplicitVector ? representation : DefaultEncoder,
+            ReaderRevision: CurrentReaderRevision,
+            Representation: representation,
+            Dimensions: featureVec.Length,
+            Fields: ["context"]);
+
+        // 1. Fast path: compiled Venn decision head (< 0.5 ms)
+        if (_compiledCache.TryGetValue(domain, out var head))
+        {
+            if (hasExplicitVector)
+            {
+                if (!string.IsNullOrWhiteSpace(stimulus.VectorRepresentation)
+                    && !string.Equals(head.Tag.Representation, stimulus.VectorRepresentation.Trim(), StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        $"VectorTag Representation mismatch for domain '{domain}': expected '{head.Tag.Representation}', got '{stimulus.VectorRepresentation}'.");
+                }
+
+                if (featureVec.Length != head.Tag.Dimensions)
+                {
+                    throw new InvalidOperationException(
+                        $"VectorTag Dimensions mismatch for domain '{domain}': expected {head.Tag.Dimensions}, got {featureVec.Length}.");
+                }
+            }
+
+            if (featureVec.Length == head.Tag.Dimensions)
+            {
+                var headEval = head.Evaluate(featureVec, candidateActions: stimulus.CandidateActions);
+                if (!headEval.Abstained && !string.IsNullOrWhiteSpace(headEval.ChosenAction))
+                {
+                    sw.Stop();
+                    var elapsed = sw.Elapsed.TotalMilliseconds;
+                    await Publish(new DecisionMade(domain, headEval.ChosenAction, headEval.Confidence, "venn-head", elapsed));
+                    return new DecisionGateResult(
+                        Abstained: false,
+                        ChosenAction: headEval.ChosenAction,
+                        Confidence: headEval.Confidence,
+                        Source: "venn-head",
+                        ElapsedMs: elapsed,
+                        IsCalibrated: head.IsCalibrated);
+                }
+            }
+        }
+
+        // 2. Outcome-store SIMD slab lookup
+        if (_outcomeSlabs.TryGetValue(domain, out var slab) && slab.Count > 0)
+        {
+            if (hasExplicitVector && !string.IsNullOrWhiteSpace(stimulus.VectorRepresentation))
+            {
+                slab.Tag.EnsureCompatible(queryTag);
+            }
+
+            if (featureVec.Length == slab.Dimensions)
+            {
+                var minCos = slab.Dimensions <= 64 ? 0.72f : 0.42f;
+                var hits = slab.ScoreTopK(featureVec, topK: 8);
+                var allowed = stimulus.CandidateActions is { Length: > 0 }
+                    ? stimulus.CandidateActions.ToHashSet(StringComparer.Ordinal)
+                    : null;
+
+                var bestScore = 0.0;
+                string? bestAction = null;
+                var actionScores = new Dictionary<string, (double WeightedSum, double WeightSum, float MaxSim)>(StringComparer.Ordinal);
+
+                foreach (var hit in hits)
+                {
+                    if (hit.Similarity < minCos || hit.OutcomeScore <= 0.0)
+                    {
+                        continue;
+                    }
+
+                    if (allowed is not null && !allowed.Contains(hit.Action))
+                    {
+                        continue;
+                    }
+
+                    var w = (double)hit.Similarity * hit.Similarity;
+                    var cur = actionScores.GetValueOrDefault(hit.Action);
+                    actionScores[hit.Action] = (
+                        cur.WeightedSum + (hit.OutcomeScore * w),
+                        cur.WeightSum + w,
+                        MathF.Max(cur.MaxSim, hit.Similarity));
+                }
+
+                foreach (var (action, agg) in actionScores)
+                {
+                    var meanOutcome = agg.WeightSum > 0.0 ? agg.WeightedSum / agg.WeightSum : 0.0;
+                    var combined = Math.Clamp((0.5 * agg.MaxSim) + (0.5 * meanOutcome), 0.0, 1.0);
+                    if (combined > bestScore)
+                    {
+                        bestScore = combined;
+                        bestAction = action;
+                    }
+                }
+
+                if (bestAction is not null && bestScore >= 0.55)
+                {
+                    sw.Stop();
+                    var elapsed = sw.Elapsed.TotalMilliseconds;
+                    await Publish(new DecisionMade(domain, bestAction, bestScore, "outcome-store", elapsed));
+                    return new DecisionGateResult(
+                        Abstained: false,
+                        ChosenAction: bestAction,
+                        Confidence: bestScore,
+                        Source: "outcome-store",
+                        ElapsedMs: elapsed,
+                        IsCalibrated: head?.IsCalibrated ?? false);
+                }
+            }
+        }
+
+        // 3. Escalate to Jev (HttpSystemOne / LocalSystemOneEscalator / ISystemOne) on abstention
+        if (stimulus.CandidateActions is { Length: > 0 } && !string.IsNullOrWhiteSpace(stimulus.ContextText))
+        {
+            var escalated = await TryEscalateToJevAsync(domain, stimulus, ct).ConfigureAwait(true);
+            if (escalated is { ChosenAction: { } chosenAction, Confidence: >= 0.50 })
+            {
+                var confidence = escalated.Value.Confidence;
+                await RecordOutcomeAsync(
+                    new DecisionOutcome(
+                        domain,
+                        stimulus.ContextText,
+                        chosenAction,
+                        confidence,
+                        hasExplicitVector ? featureVec : null,
+                        hasExplicitVector ? representation : null),
+                    ct).ConfigureAwait(true);
+
+                sw.Stop();
+                var elapsed = sw.Elapsed.TotalMilliseconds;
+                await Publish(new DecisionMade(domain, chosenAction, confidence, "jev-escalation", elapsed));
+                return new DecisionGateResult(
+                    Abstained: false,
+                    ChosenAction: chosenAction,
+                    Confidence: confidence,
+                    Source: "jev-escalation",
+                    ElapsedMs: elapsed,
+                    IsCalibrated: head?.IsCalibrated ?? false);
+            }
+        }
+
+        sw.Stop();
+        var abstainedMs = sw.Elapsed.TotalMilliseconds;
+        await Publish(new DecisionAbstained(domain, "No calibrated head or outcome precedent exceeded threshold.", 0.0));
+        return new DecisionGateResult(
+            Abstained: true,
+            ChosenAction: null,
+            Confidence: 0.0,
+            Source: "abstain",
+            ElapsedMs: abstainedMs,
+            IsCalibrated: head?.IsCalibrated ?? false);
+    }
+
+    public async Task RecordOutcomeAsync(
+        DecisionOutcome outcome,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outcome.Domain);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outcome.Action);
+        ct.ThrowIfCancellationRequested();
+
+        var domain = NormalizeDomain(outcome.Domain);
+        var hasVec = outcome.FeatureVector is { Length: > 0 };
+        var vector = hasVec
+            ? NormalizeCopy(outcome.FeatureVector!)
+            : HybridMemoryEmbedder.LocalDeterministicEmbed(outcome.ContextText ?? string.Empty);
+        var representation = !string.IsNullOrWhiteSpace(outcome.VectorRepresentation)
+            ? outcome.VectorRepresentation.Trim()
+            : (hasVec ? $"vec-{vector.Length}" : DefaultRepresentation);
+
+        // Enforce hard VectorTag compatibility against existing domain outcomes
+        var existing = State.Outcomes ?? [];
+        var existingDomainOutcome = existing.LastOrDefault(o => string.Equals(o.Domain, domain, StringComparison.Ordinal));
+        if (existingDomainOutcome is not null)
+        {
+            if (existingDomainOutcome.Vector.Length != vector.Length
+                || (!string.IsNullOrWhiteSpace(outcome.VectorRepresentation)
+                    && !string.Equals(existingDomainOutcome.Representation, representation, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException(
+                    $"VectorTag mismatch recording outcome for domain '{domain}': expected ({existingDomainOutcome.Representation}, dim={existingDomainOutcome.Vector.Length}), got ({representation}, dim={vector.Length}).");
+            }
+        }
+
+        var record = new DecisionOutcomeRecord(
+            Domain: domain,
+            ContextText: outcome.ContextText ?? string.Empty,
+            Action: outcome.Action.Trim(),
+            OutcomeScore: Math.Clamp(outcome.OutcomeScore, -1.0, 1.0),
+            Vector: vector,
+            Representation: representation,
+            RecordedAtUnixMs: _clock.GetUtcNow().ToUnixTimeMilliseconds());
+
+        var updatedOutcomes = existing.Length >= MaxStoredOutcomes
+            ? [.. existing.Skip(existing.Length - MaxStoredOutcomes + 1), record]
+            : (DecisionOutcomeRecord[])[.. existing, record];
+
+        var counters = (State.DomainCounts ?? []).ToList();
+        var counterIdx = counters.FindIndex(c => string.Equals(c.Domain, domain, StringComparison.Ordinal));
+        var nextSinceCompile = counterIdx >= 0 ? counters[counterIdx].OutcomesSinceCompile + 1 : 1;
+        if (counterIdx >= 0)
+        {
+            counters[counterIdx] = new DomainRecompileCounter(domain, nextSinceCompile);
+        }
+        else
+        {
+            counters.Add(new DomainRecompileCounter(domain, nextSinceCompile));
+        }
+
+        var next = State with
+        {
+            Version = State.Version + 1,
+            Outcomes = updatedOutcomes,
+            DomainCounts = [.. counters],
+        };
+
+        await Save(next, new DecisionGateJournaled(domain, next.Version, "record-outcome"));
+        InvalidateCaches();
+
+        // Auto-recompile when no head exists yet (after cold-start floor) or at threshold
+        var hasHead = (next.Heads ?? []).Any(h => string.Equals(h.Domain, domain, StringComparison.Ordinal));
+        var domainCount = updatedOutcomes.Count(o => string.Equals(o.Domain, domain, StringComparison.Ordinal));
+        var shouldAutoCompile = (!hasHead && domainCount >= ColdStartAutoCompileMinOutcomes)
+            || nextSinceCompile >= AutoRecompileInterval;
+
+        if (shouldAutoCompile)
+        {
+            _ = await CompileHeadAsync(domain, ct).ConfigureAwait(true);
+        }
+    }
+
+    public async Task<CompiledDecisionHeadDto> CompileHeadAsync(
+        string domain,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(domain);
+        ct.ThrowIfCancellationRequested();
+
+        var normalizedDomain = NormalizeDomain(domain);
+        var domainOutcomes = (State.Outcomes ?? [])
+            .Where(o => string.Equals(o.Domain, normalizedDomain, StringComparison.Ordinal) && o.Vector.Length > 0)
+            .ToArray();
+
+        if (domainOutcomes.Length == 0)
+        {
+            throw new InvalidOperationException($"No recorded outcomes exist for domain '{normalizedDomain}' to compile a decision head.");
+        }
+
+        var refRep = domainOutcomes[^1].Representation;
+        var refDim = domainOutcomes[^1].Vector.Length;
+        var compatibleOutcomes = domainOutcomes
+            .Where(o => o.Vector.Length == refDim && string.Equals(o.Representation, refRep, StringComparison.Ordinal))
+            .ToArray();
+
+        var tag = new VectorTag(
+            Encoder: string.Equals(refRep, DefaultRepresentation, StringComparison.Ordinal) ? DefaultEncoder : refRep,
+            ReaderRevision: CurrentReaderRevision,
+            Representation: refRep,
+            Dimensions: refDim,
+            Fields: ["context"]);
+
+        var distinctActions = compatibleOutcomes
+            .Select(static o => o.Action)
+            .Distinct(StringComparer.Ordinal)
+            .Count();
+
+        var kind = compatibleOutcomes.Length >= 16 && distinctActions >= 2
+            ? HeadKind.Rank16BilinearAwr
+            : HeadKind.CosineAbstention;
+        var abstentionThreshold = kind == HeadKind.CosineAbstention
+            ? (refDim <= 64 ? 0.50f : 0.25f)
+            : 0.55f;
+
+        var cases = compatibleOutcomes
+            .Select(o => new DecisionTrainingCase(o.Action, o.Vector, o.OutcomeScore, tag))
+            .ToArray();
+
+        var compiled = VennHeadCompiler.Compile(
+            headId: $"{normalizedDomain}:v{State.Version + 1}",
+            domain: normalizedDomain,
+            kind: kind,
+            tag: tag,
+            cases: cases,
+            abstentionThreshold: abstentionThreshold);
+
+        var dto = ToDto(compiled);
+
+        var heads = (State.Heads ?? [])
+            .Where(h => !string.Equals(h.Domain, normalizedDomain, StringComparison.Ordinal))
+            .Append(dto)
+            .ToArray();
+
+        var counters = (State.DomainCounts ?? [])
+            .Where(c => !string.Equals(c.Domain, normalizedDomain, StringComparison.Ordinal))
+            .Append(new DomainRecompileCounter(normalizedDomain, 0))
+            .ToArray();
+
+        var next = State with
+        {
+            Version = State.Version + 1,
+            Heads = heads,
+            DomainCounts = counters,
+        };
+
+        await Save(next, new DecisionGateJournaled(normalizedDomain, next.Version, "compile-head"));
+        InvalidateCaches();
+        return dto;
+    }
+
+    public Task<CompiledDecisionHeadDto[]> ReadHeadsAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(State.Heads ?? []);
+    }
+
+    private async Task<(string? ChosenAction, double Confidence)?> TryEscalateToJevAsync(
+        string domain,
+        DecisionStimulus stimulus,
+        CancellationToken ct)
+    {
+        var criteria = new Dictionary<string, string?>(stimulus.CandidateActions.Length, StringComparer.Ordinal);
+        foreach (var candidate in stimulus.CandidateActions)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                criteria[candidate] = null;
+            }
+        }
+
+        if (criteria.Count == 0)
+        {
+            return null;
+        }
+
+        var request = new SystemOneRequest(
+            State: stimulus.ContextText,
+            Questions: new Dictionary<string, SystemOneQuestion>(StringComparer.Ordinal)
+            {
+                [domain] = new SystemOneQuestion.Choice($"Select best action for domain '{domain}'.", criteria),
+            });
+
+        try
+        {
+            using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
+            var result = httpSystemOne is not null && await httpSystemOne.IsReadyAsync(ct).ConfigureAwait(true)
+                ? await httpSystemOne.Ask(request, ct).ConfigureAwait(true)
+                : await LocalSystemOneEscalator.TryAskAsync(services, Id.Brain, request, ct, _logger).ConfigureAwait(true);
+
+            if (result is null && Context.ClassOf("ai.systemone") is not null)
+            {
+                result = await Brain.Get<ISystemOne>(ISystemOne.Key(Id.Brain.Value)).Ask(request, ct).ConfigureAwait(true);
+            }
+
+            if (result is not null
+                && result.Answers.TryGetValue(domain, out var answer)
+                && answer is SystemOneAnswer.Choice choice
+                && !string.IsNullOrWhiteSpace(choice.Value))
+            {
+                return (choice.Value, choice.Confidence);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "DecisionGateNeuron Jev escalation failed for domain '{Domain}'.", domain);
+        }
+
+        return null;
+    }
+
+    private void EnsureCachesUpToDate()
+    {
+        if (_cacheVersion == State.Version)
+        {
+            return;
+        }
+
+        _compiledCache.Clear();
+        _outcomeSlabs.Clear();
+
+        foreach (var dto in State.Heads ?? [])
+        {
+            _compiledCache[dto.Domain] = FromDto(dto);
+        }
+
+        foreach (var group in (State.Outcomes ?? []).GroupBy(static o => o.Domain, StringComparer.Ordinal))
+        {
+            var items = group.ToArray();
+            if (items.Length == 0)
+            {
+                continue;
+            }
+
+            var latest = items[^1];
+            if (latest.Vector.Length == 0)
+            {
+                continue;
+            }
+
+            var tag = new VectorTag(
+                Encoder: string.Equals(latest.Representation, DefaultRepresentation, StringComparison.Ordinal) ? DefaultEncoder : latest.Representation,
+                ReaderRevision: CurrentReaderRevision,
+                Representation: latest.Representation,
+                Dimensions: latest.Vector.Length,
+                Fields: ["context"]);
+
+            var slab = new SimdOutcomeSlab(tag, Math.Max(8, items.Length));
+            foreach (var item in items)
+            {
+                if (item.Vector.Length == tag.Dimensions && string.Equals(item.Representation, tag.Representation, StringComparison.Ordinal))
+                {
+                    slab.Add(item.Vector, item.Action, item.OutcomeScore, tag);
+                }
+            }
+
+            _outcomeSlabs[group.Key] = slab;
+        }
+
+        _cacheVersion = State.Version;
+    }
+
+    private void InvalidateCaches() => _cacheVersion = -1;
+
+    private static string NormalizeDomain(string domain) => domain.Trim();
+
+    private static float[] NormalizeCopy(float[] vector)
+    {
+        var copy = (float[])vector.Clone();
+        SimdOutcomeSlab.NormalizeInPlace(copy);
+        return copy;
+    }
+
+    private static CompiledDecisionHeadDto ToDto(CompiledDecisionHead head) => new(
+        HeadId: head.HeadId,
+        Domain: head.Domain,
+        HeadKind: head.Kind.ToString(),
+        VectorTagProfile: head.Tag.Encoder,
+        ReaderRevision: head.Tag.ReaderRevision,
+        Representation: head.Tag.Representation,
+        Dimensions: head.Tag.Dimensions,
+        Actions: head.Actions,
+        Weights: head.Weights,
+        Biases: head.Biases,
+        Temperature: head.Temperature,
+        AbstentionThreshold: head.AbstentionThreshold,
+        ReportEce: head.ReportEce,
+        IsCalibrated: head.IsCalibrated,
+        WeightsSha256: head.WeightsSha256);
+
+    private static CompiledDecisionHead FromDto(CompiledDecisionHeadDto dto)
+    {
+        var kind = Enum.TryParse<HeadKind>(dto.HeadKind, ignoreCase: true, out var parsed)
+            ? parsed
+            : HeadKind.CosineAbstention;
+        var tag = new VectorTag(
+            Encoder: dto.VectorTagProfile,
+            ReaderRevision: Math.Max(1, dto.ReaderRevision),
+            Representation: dto.Representation,
+            Dimensions: Math.Max(1, dto.Dimensions),
+            Fields: ["context"]);
+        return new CompiledDecisionHead(
+            dto.HeadId,
+            dto.Domain,
+            kind,
+            tag,
+            dto.Actions ?? [],
+            dto.Weights ?? [],
+            dto.Biases ?? [],
+            dto.Temperature,
+            dto.AbstentionThreshold,
+            dto.ReportEce,
+            dto.IsCalibrated,
+            dto.WeightsSha256);
+    }
+}

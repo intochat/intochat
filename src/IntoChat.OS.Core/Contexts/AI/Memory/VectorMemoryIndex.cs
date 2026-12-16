@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Numerics.Tensors;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Decisions;
 using DigitalBrain.Graph;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.State;
@@ -56,7 +58,8 @@ internal sealed record VectorMemoryDocument(
     string? ConversationId = null,
     string? Speaker = null,
     string? Trust = null,
-    string? MemoryId = null);
+    string? MemoryId = null,
+    VectorTag? Tag = null);
 
 internal sealed record PersistedVectorRecord(
     string BrainId,
@@ -137,6 +140,80 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
                     custody);
     }
 
+    internal static readonly VectorTag DefaultVectorTag = new(
+        Encoder: "procrustes-384",
+        ReaderRevision: 1,
+        Representation: "aligned-384",
+        Dimensions: ProcrustesCompassAligner.CanonicalDimensions,
+        Fields: ["title", "text"]);
+
+    /// <summary>
+    /// Scores a batch of <see cref="VectorMemoryDocument"/> instances against <paramref name="queryVector"/>
+    /// using contiguous <see cref="SimdOutcomeSlab"/> and <see cref="TensorPrimitives.CosineSimilarity"/>,
+    /// enforcing hard rejection on any mismatched <see cref="VectorTag"/> (<c>ReaderRevision</c>,
+    /// <c>Representation</c>, or <c>Dimensions</c>).
+    /// </summary>
+    internal static SimdSlabHit[] ScoreWithSimdSlab(
+        IReadOnlyList<VectorMemoryDocument> documents,
+        ReadOnlySpan<float> queryVector,
+        VectorTag queryTag,
+        int topK = 10)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        ArgumentNullException.ThrowIfNull(queryTag);
+
+        if (queryVector.Length != queryTag.Dimensions)
+        {
+            throw new InvalidOperationException(
+                $"VectorTag Dimensions mismatch: expected {queryTag.Dimensions}, got {queryVector.Length}.");
+        }
+
+        var slab = new SimdOutcomeSlab(queryTag, Math.Max(8, documents.Count));
+        foreach (var doc in documents)
+        {
+            if (doc.DenseVector is not { Length: > 0 } vec)
+            {
+                continue;
+            }
+
+            if (doc.Tag is not null)
+            {
+                queryTag.EnsureCompatible(doc.Tag);
+            }
+
+            slab.Add(vec, doc.Id, outcomeScore: 1.0, doc.Tag ?? queryTag);
+        }
+
+        return slab.ScoreTopK(queryVector, topK, queryTag);
+    }
+
+    internal static float SimdCosine(ReadOnlySpan<float> left, ReadOnlySpan<float> right, VectorTag? leftTag = null, VectorTag? rightTag = null)
+    {
+        if (leftTag is not null && rightTag is not null)
+        {
+            leftTag.EnsureCompatible(rightTag);
+        }
+
+        if (left.Length != right.Length)
+        {
+            throw new InvalidOperationException($"VectorTag Dimensions mismatch: {left.Length} vs {right.Length}.");
+        }
+
+        return left.IsEmpty ? 0f : TensorPrimitives.CosineSimilarity(left, right);
+    }
+
+    internal async Task<PersonalMemoryHit[]> SearchWithTagAsync(
+        string brainId,
+        PersonalMemorySearchRequest request,
+        VectorTag queryTag,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(queryTag);
+        var expectedTag = DefaultVectorTag with { Dimensions = _aligner.TargetDimensions, Representation = $"aligned-{_aligner.TargetDimensions}" };
+        expectedTag.EnsureCompatible(queryTag);
+        return await SearchAsync(brainId, request, ct).ConfigureAwait(false);
+    }
+
     public IBrainVectorStore BackingStore => _vectorStore;
 
     public async Task UpsertAsync(string brainId, string collection, VectorMemoryDocument document, CancellationToken ct = default)
@@ -145,8 +222,22 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         ArgumentNullException.ThrowIfNull(document);
 
+        var expectedTag = DefaultVectorTag with
+        {
+            Dimensions = _aligner.TargetDimensions,
+            Representation = $"aligned-{_aligner.TargetDimensions}",
+        };
+        if (document.Tag is not null)
+        {
+            expectedTag.EnsureCompatible(document.Tag);
+        }
+
         await EnsureLegacyMigratedAsync(brainId, ct).ConfigureAwait(false);
         var enriched = (await EmbedMissingAsync(_embedder, [document], _aligner, ct).ConfigureAwait(false))[0];
+        if (enriched.Tag is null)
+        {
+            enriched = enriched with { Tag = expectedTag };
+        }
         await _vectorStore.UpsertBatchAsync(
             new BrainId(brainId),
             collection,
@@ -333,9 +424,18 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 
     private static VectorCompassEntry ToCompassEntry(VectorMemoryDocument doc)
     {
+        var tag = doc.Tag ?? DefaultVectorTag with
+        {
+            Dimensions = doc.DenseVector is { Length: > 0 } dv ? dv.Length : DefaultVectorTag.Dimensions,
+            Representation = doc.DenseVector is { Length: > 0 } dv2 ? $"aligned-{dv2.Length}" : DefaultVectorTag.Representation,
+        };
         var meta = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["memoryId"] = string.IsNullOrWhiteSpace(doc.MemoryId) ? doc.Id : doc.MemoryId!,
+            ["vectorTagEncoder"] = tag.Encoder,
+            ["vectorTagRevision"] = tag.ReaderRevision.ToString(CultureInfo.InvariantCulture),
+            ["vectorTagRepresentation"] = tag.Representation,
+            ["vectorTagDimensions"] = tag.Dimensions.ToString(CultureInfo.InvariantCulture),
         };
         if (!string.IsNullOrWhiteSpace(doc.RecordingFileId)) { meta["recordingFileId"] = doc.RecordingFileId; }
         if (!string.IsNullOrWhiteSpace(doc.MeetingEventRef)) { meta["meetingEventRef"] = doc.MeetingEventRef; }

@@ -8,13 +8,17 @@ using DigitalBrain.State;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Attachments;
+using IntoChat.OS.Modules.AI.Decisions;
+using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using DigitalBrain.Neurons;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Application;
 
@@ -103,7 +107,10 @@ internal static class ResonanceTurnPipeline
         string? SingleToolName,
         string? ResonantPlaybookInstructions,
         SystemOneHint? PreferredToolHint,
-        string[]? PreferredToolNames = null);
+        string[]? PreferredToolNames = null,
+        bool ArchitecturePlanVerified = true,
+        string? ArchitecturePlanGateAction = null,
+        string[]? PreflightDocUrls = null);
 
     public static async Task<PreTurnOutcome> EvaluatePreTurnAsync(
         BrainId brain,
@@ -128,6 +135,7 @@ internal static class ResonanceTurnPipeline
         var casStore = scopedServices?.GetService<IBrainCasStore>();
         var extraAttachmentSeeds = await HashAttachmentsIntoCasSeedsAsync(brain, currentSaid, attachmentStore, casStore, ct).ConfigureAwait(false);
         var modality = currentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat";
+        var preflight = await RunCodingPreflightAndGateAsync(brain, recallQuery, scopedServices, edge, capturedCaller, ct).ConfigureAwait(false);
 
         if (resonanceField is not null)
         {
@@ -171,9 +179,12 @@ internal static class ResonanceTurnPipeline
                 HandledBySystemOne: false,
                 FastPathModelId: null,
                 SingleToolName: null,
-                ResonantPlaybookInstructions: pack.ExpertiseInstructionsBlock,
+                ResonantPlaybookInstructions: AppendPreflightBlock(pack.ExpertiseInstructionsBlock, preflight.Block),
                 PreferredToolHint: grainHint,
-                PreferredToolNames: pack.PreferredTools);
+                PreferredToolNames: pack.PreferredTools,
+                ArchitecturePlanVerified: preflight.PlanVerified,
+                ArchitecturePlanGateAction: preflight.PlanAction,
+                PreflightDocUrls: preflight.DocUrls);
         }
 
         var coordinator = scopedServices?.GetService<BrainResonanceCoordinator>();
@@ -230,8 +241,98 @@ internal static class ResonanceTurnPipeline
             HandledBySystemOne: false,
             FastPathModelId: null,
             SingleToolName: null,
-            ResonantPlaybookInstructions: resolved.InstructionsBlock,
-            PreferredToolHint: hint);
+            ResonantPlaybookInstructions: AppendPreflightBlock(resolved.InstructionsBlock, preflight.Block),
+            PreferredToolHint: hint,
+            ArchitecturePlanVerified: preflight.PlanVerified,
+            ArchitecturePlanGateAction: preflight.PlanAction,
+            PreflightDocUrls: preflight.DocUrls);
+    }
+
+    internal static async Task<(bool PlanVerified, string? PlanAction, string[]? DocUrls, string? Block)> RunCodingPreflightAndGateAsync(
+        BrainId brain,
+        string recallQuery,
+        IServiceProvider? scopedServices,
+        EdgeAuthority? edge,
+        Caller? capturedCaller,
+        CancellationToken ct)
+    {
+        try
+        {
+            var perceptionSvc = scopedServices?.GetService<EntityPerceptionService>() ?? new EntityPerceptionService();
+            var perception = await perceptionSvc.InspectCodeTaskAsync(string.Empty, recallQuery, ct).ConfigureAwait(false);
+            var sdks = perception.DetectedSdks ?? [];
+            if (sdks.Length == 0 && perception.EstimatedFileFanOut <= 2)
+            {
+                return (true, null, null, null);
+            }
+
+            var planAction = perception.EstimatedFileFanOut <= 2 || recallQuery.Contains("OwnedPaths", StringComparison.OrdinalIgnoreCase)
+                ? "instant-edit"
+                : "architect-plan-required";
+            var planVerified = !string.Equals(planAction, "architect-plan-required", StringComparison.Ordinal);
+
+            string[]? docUrls = null;
+            var lines = new List<string>(4);
+            var proxies = scopedServices?.GetService<INeuronProxies>();
+
+            if (proxies is not null)
+            {
+                using var scope = edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null;
+
+                try
+                {
+                    var gate = proxies.Get<IDecisionGate>(new NeuronId(brain, "ai.decision-gate", IDecisionGate.DefaultKey));
+                    var gateRes = await gate.EvaluateAsync(
+                        new DecisionStimulus("swe.architecture-gate", recallQuery, ["instant-edit", "architect-plan-required"], perception.Vector, perception.Representation),
+                        ct).ConfigureAwait(false);
+                    if (!gateRes.Abstained && !string.IsNullOrWhiteSpace(gateRes.ChosenAction))
+                    {
+                        planAction = gateRes.ChosenAction;
+                        planVerified = !string.Equals(planAction, "architect-plan-required", StringComparison.Ordinal);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    System.Diagnostics.Trace.TraceInformation($"DecisionGate preflight skipped: {ex.Message}");
+                }
+
+                if (sdks.Length > 0)
+                {
+                    try
+                    {
+                        var docs = proxies.Get<IDocumentationEntity>(new NeuronId(brain, "ai.entity.docs", IDocumentationEntity.DefaultKey));
+                        var hits = await docs.SearchOfficialDocsAsync(string.Join(' ', sdks), maxResults: 2, ct).ConfigureAwait(false);
+                        if (hits.Length > 0)
+                        {
+                            docUrls = [.. hits.Select(static h => h.Url).Where(static u => !string.IsNullOrWhiteSpace(u))];
+                            lines.Add($"[OfficialDocsPreflight: {string.Join("; ", hits.Select(static h => $"{h.Title} ({h.Url})"))}]");
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        System.Diagnostics.Trace.TraceInformation($"Documentation preflight skipped: {ex.Message}");
+                    }
+                }
+            }
+
+            lines.Add($"[ArchitecturePlanGate: action={planAction}, fanOut={perception.EstimatedFileFanOut}, sdks={string.Join(",", sdks)}]");
+            return (planVerified, planAction, docUrls, string.Join('\n', lines));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceInformation($"RunCodingPreflightAndGateAsync skipped: {ex.Message}");
+            return (true, null, null, null);
+        }
+    }
+
+    private static string? AppendPreflightBlock(string? baseBlock, string? preflightBlock)
+    {
+        if (string.IsNullOrWhiteSpace(preflightBlock))
+        {
+            return baseBlock;
+        }
+
+        return string.IsNullOrWhiteSpace(baseBlock) ? preflightBlock : $"{baseBlock}\n{preflightBlock}";
     }
 
     internal static string[]? ExtractResonantToolHints(string? resonantPlaybookInstructions)

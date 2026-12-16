@@ -66,6 +66,53 @@ internal static class CounterfactualSkillInducer
         return Convert.ToHexStringLower(hash[..6]);
     }
 
+    private static readonly (string KnotId, string Utterance)[] Canonical32FoilCorpus =
+    [
+        ("knot:foil-weather", "What is the weather forecast in Tokyo tomorrow?"),
+        ("knot:foil-standup", "What time is our daily standup meeting?"),
+        ("knot:foil-pasta", "How long should I boil salted pasta water?"),
+        ("knot:foil-invoice", "Export Q4 customer invoice PDF totals."),
+        ("knot:foil-flight", "Check airline boarding gate and seat assignment."),
+        ("knot:foil-music", "Play calm ambient piano focus playlist."),
+        ("knot:foil-calendar", "Reschedule Friday afternoon dentist appointment."),
+        ("knot:foil-tax", "Calculate quarterly VAT withholding rate."),
+        ("knot:foil-recipe", "List ingredients for sourdough starter feeding."),
+        ("knot:foil-translate", "Translate welcome greeting into Japanese."),
+        ("knot:foil-stock", "Read closing price for semiconductor index."),
+        ("knot:foil-dns", "Flush local DNS resolver cache entries."),
+        ("knot:foil-usb", "Format external backup drive as exFAT."),
+        ("knot:foil-ssh", "Generate an ed25519 SSH key pair."),
+        ("knot:foil-photo", "Crop portrait image to 16:9 aspect ratio."),
+        ("knot:foil-audio", "Convert recorded voice memo to mono WAV."),
+        ("knot:foil-slack", "Mute notifications in general channel for two hours."),
+        ("knot:foil-email", "Draft polite thank-you note to conference host."),
+        ("knot:foil-chess", "Analyze Sicilian Defense knight fork tactic."),
+        ("knot:foil-quantum", "Explain lattice gauge theory renormalization."),
+        ("knot:foil-garden", "When should heirloom tomatoes be pruned?"),
+        ("knot:foil-sleep", "Set bedtime alarm for 06:30 local time."),
+        ("knot:foil-map", "Find shortest cycling route across the bridge."),
+        ("knot:foil-battery", "Show laptop battery cycle count and wear level."),
+        ("knot:foil-font", "Compare serif typography kerning tables."),
+        ("knot:foil-pdf", "Merge three scanned PDF receipts into one file."),
+        ("knot:foil-ledger", "Reconcile petty cash expense ledger."),
+        ("knot:foil-telemetry", "Plot CPU thermal throttling histogram."),
+        ("knot:foil-podcast", "Summarize yesterday morning podcast transcript."),
+        ("knot:foil-shader", "Write GLSL fragment shader for radial blur."),
+        ("knot:foil-physics", "Compute orbital transfer delta-v budget."),
+        ("knot:foil-library", "Renew overdue library book reservation."),
+    ];
+
+    public static ResonanceArena Build32FoilArena(ResonanceArena? sourceArena = null)
+    {
+        var foilArena = sourceArena ?? new ResonanceArena();
+        foreach (var (knotId, utterance) in Canonical32FoilCorpus)
+        {
+            _ = foilArena.EnsureKnot(knotId, KnotKind.Sensory, hierarchyLevel: 0, modality: "foil", anchor: utterance);
+        }
+
+        return foilArena;
+    }
+
     public static async ValueTask<(bool Passed, string CompiledSha256, float Score)> VerifyCandidateCounterfactuallyAsync(
         SandboxedRuleExpressionEvaluator evaluator,
         RuleExpression candidate,
@@ -125,21 +172,65 @@ internal static class CounterfactualSkillInducer
             checkedFoils++;
         }
 
-        if (arena is not null && checkedFoils < 32)
+        var effectiveArena = arena ?? Build32FoilArena();
+        var positiveKnots = positiveCluster.SelectMany(static p => p.ActiveKnotIds).ToHashSet(StringComparer.Ordinal);
+        var positiveUtterances = positiveCluster.Select(static p => p.Utterance).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = 0; i < effectiveArena.NodeCount && checkedFoils < 32; i++)
         {
-            var positiveKnots = positiveCluster.SelectMany(static p => p.ActiveKnotIds).ToHashSet(StringComparer.Ordinal);
-            for (var i = 0; i < arena.NodeCount && checkedFoils < 32; i++)
+            var slot = effectiveArena.GetKnotSlotAt(i);
+            if (positiveKnots.Contains(slot.Id) || slot.Kind == KnotKind.Rule)
             {
-                var slot = arena.GetKnotSlotAt(i);
-                if (positiveKnots.Contains(slot.Id) || slot.Kind == KnotKind.Rule)
+                continue;
+            }
+
+            var foilText = slot.Anchor ?? slot.Id;
+            if (positiveUtterances.Contains(foilText))
+            {
+                continue;
+            }
+
+            var frontier = new Dictionary<string, float>(StringComparer.Ordinal) { [slot.Id] = 0.85f };
+            var netInhibition = effectiveArena.ComputeNetInhibition(candidate.RuleId, [(slot.Id, 0.85f)]);
+            if (netInhibition <= -0.15f)
+            {
+                checkedFoils++;
+                continue;
+            }
+
+            var res = await evaluator.EvaluateRuleInJailAsync(
+                candidate,
+                foilText,
+                frontier,
+                timeoutMs: 50,
+                ct: ct).ConfigureAwait(false);
+            if (!res.Succeeded || !res.Abstained)
+            {
+                return (false, sha, 0f);
+            }
+
+            checkedFoils++;
+        }
+
+        // Guarantee full 32-foil arena knot verification even when caller's arena had fewer than 32 non-rule knots
+        if (checkedFoils < 32)
+        {
+            foreach (var (knotId, utterance) in Canonical32FoilCorpus)
+            {
+                if (checkedFoils >= 32)
+                {
+                    break;
+                }
+
+                if (positiveKnots.Contains(knotId) || positiveUtterances.Contains(utterance))
                 {
                     continue;
                 }
 
                 var res = await evaluator.EvaluateRuleInJailAsync(
                     candidate,
-                    slot.Anchor ?? slot.Id,
-                    new Dictionary<string, float>(StringComparer.Ordinal) { [slot.Id] = 0.85f },
+                    utterance,
+                    new Dictionary<string, float>(StringComparer.Ordinal) { [knotId] = 0.85f },
                     timeoutMs: 50,
                     ct: ct).ConfigureAwait(false);
                 if (!res.Succeeded || !res.Abstained)
@@ -309,8 +400,7 @@ internal static class CounterfactualSkillInducer
                     return null;
                 }
 
-                bindings[$"__slot_{slotIdx}_regex"] = InduceSlotRegex(cluster, [.. parsedArgs.Select(p => p![key].RawText)]);
-                bindings[$"__slot_{slotIdx}_candidates"] = string.Join('|', distinctVals.Select(static v => v.RawText));
+                RecordSlotMetadata(bindings, slotIdx, cluster, [.. parsedArgs.Select(p => p![key].RawText)], distinctVals.Select(static v => v.RawText));
 
                 var isNumericOrBool = parsedArgs[0]![key].IsRawLiteral;
                 argsParts.Add(isNumericOrBool
@@ -452,8 +542,7 @@ internal static class CounterfactualSkillInducer
                 else
                 {
                     activeSlot = slotIdx++;
-                    bindings[$"__slot_{activeSlot}_regex"] = InduceSlotRegex(cluster, perEpisodeVals);
-                    bindings[$"__slot_{activeSlot}_candidates"] = string.Join('|', distinctVals.Select(static v => v.RawText));
+                    RecordSlotMetadata(bindings, activeSlot, cluster, perEpisodeVals, distinctVals.Select(static v => v.RawText));
                     bindings[$"__slot_{activeSlot}_ep_vals"] = string.Join('\u001F', perEpisodeVals);
                 }
 
@@ -600,7 +689,30 @@ internal static class CounterfactualSkillInducer
         }
     }
 
-    private static string InduceSlotRegex(IReadOnlyList<CognitiveEpisodeTrace> cluster, string[] slotValues)
+    private static void RecordSlotMetadata(
+        Dictionary<string, string> bindings,
+        int slotIdx,
+        IReadOnlyList<CognitiveEpisodeTrace> cluster,
+        string[] slotValues,
+        IEnumerable<string> distinctCandidates)
+    {
+        var (prefixes, suffixes) = ExtractSlotDelimiters(cluster, slotValues);
+        if (prefixes.Count > 0)
+        {
+            bindings[$"__slot_{slotIdx}_prefixes"] = string.Join('|', prefixes);
+        }
+
+        if (suffixes.Count > 0)
+        {
+            bindings[$"__slot_{slotIdx}_suffixes"] = string.Join('|', suffixes);
+        }
+
+        bindings[$"__slot_{slotIdx}_candidates"] = string.Join('|', distinctCandidates);
+    }
+
+    private static (HashSet<string> Prefixes, HashSet<string> Suffixes) ExtractSlotDelimiters(
+        IReadOnlyList<CognitiveEpisodeTrace> cluster,
+        string[] slotValues)
     {
         var prefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var suffixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -615,7 +727,7 @@ internal static class CounterfactualSkillInducer
                 var prevWord = utt[..pos].TrimEnd().Split([' ', '\t', '"', '\''], StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
                 if (!string.IsNullOrWhiteSpace(prevWord) && prevWord.All(char.IsLetter))
                 {
-                    prefixes.Add(Regex.Escape(prevWord));
+                    prefixes.Add(prevWord);
                 }
             }
 
@@ -625,23 +737,12 @@ internal static class CounterfactualSkillInducer
                 var nextWord = utt[afterPos..].TrimStart().Split([' ', '\t', '.', ',', '!', '?'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
                 if (!string.IsNullOrWhiteSpace(nextWord) && nextWord.All(char.IsLetter))
                 {
-                    suffixes.Add(Regex.Escape(nextWord));
+                    suffixes.Add(nextWord);
                 }
             }
         }
 
-        const string tokenPat = @"(?<val>[A-Za-z0-9_./:@-]+)";
-        if (prefixes.Count > 0)
-        {
-            return $@"\b(?:{string.Join('|', prefixes)})\s+{tokenPat}";
-        }
-
-        if (suffixes.Count > 0)
-        {
-            return $@"{tokenPat}\s+(?:{string.Join('|', suffixes)})\b";
-        }
-
-        return @"$a";
+        return (prefixes, suffixes);
     }
 
     private static string BuildGroundedReplyTemplate(string sampleReply, Dictionary<string, (string RawText, string JsonLiteral, bool IsRawLiteral)> args)
@@ -757,10 +858,21 @@ internal static class CounterfactualSkillInducer
             .ToArray();
 
         var discriminative = ranked
+            .Where(w =>
+                !foils.Any(f => f.Utterance.Contains(w, StringComparison.OrdinalIgnoreCase))
+                && !Canonical32FoilCorpus.Any(c => c.Utterance.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            .Take(12)
+            .ToArray();
+        if (discriminative.Length > 0)
+        {
+            return discriminative;
+        }
+
+        var fallbackDiscriminative = ranked
             .Where(w => !foils.Any(f => f.Utterance.Contains(w, StringComparison.OrdinalIgnoreCase)))
             .Take(12)
             .ToArray();
-        return discriminative.Length > 0 ? discriminative : [.. ranked.Take(12)];
+        return fallbackDiscriminative.Length > 0 ? fallbackDiscriminative : [.. ranked.Take(12)];
     }
 
     private static string BuildToolSchemaSignature(CognitiveEpisodeTrace ep)

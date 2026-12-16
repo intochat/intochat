@@ -1,0 +1,289 @@
+using System.Diagnostics;
+using DigitalBrain;
+using DigitalBrain.Graph;
+using DigitalBrain.Neurons;
+using DigitalBrain.Testing;
+using IntoChat.OS.Modules.AI.Decisions;
+using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Perception;
+using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.OS.Modules.AI.Resonance.Application;
+using IntoChat.OS.Modules.AI.Resonance.Domain;
+using IntoChat.OS.Modules.AI.SystemOne;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace IntoChat.OS.Tests.Unit.Resonance;
+
+public sealed class DecisionGateAndTrainingGymFacts
+{
+    private static readonly BrainId OwnerBrain = new("owner");
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Neuron("ai.systemone")]
+    private sealed class CountingSystemOneNeuron : Neuron, ISystemOne
+    {
+        public int AskCalls { get; private set; }
+
+        public Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default)
+        {
+            AskCalls++;
+            var answers = new Dictionary<string, SystemOneAnswer>(StringComparer.Ordinal);
+            foreach (var (key, q) in request.Questions)
+            {
+                if (q is SystemOneQuestion.Choice choice && choice.Criteria.Count > 0)
+                {
+                    var chosen = request.State.Contains("white", StringComparison.OrdinalIgnoreCase)
+                        && choice.Criteria.ContainsKey("fast-white-mask")
+                        ? "fast-white-mask"
+                        : choice.Criteria.Keys.First();
+                    answers[key] = new SystemOneAnswer.Choice(
+                        chosen,
+                        new Dictionary<string, double>(StringComparer.Ordinal) { [chosen] = 0.92 },
+                        Confidence: 0.92);
+                }
+            }
+
+            return Task.FromResult(new SystemOneResult("stub-jev", answers, 16, 4));
+        }
+
+        public Task<ConversationRouteDecision> RouteConversationAsync(ConversationRouteRequest request, CancellationToken ct = default)
+            => Task.FromResult(new ConversationRouteDecision("DirectInoTurn", "ino", 0.9, "stub-jev"));
+    }
+
+    [Fact]
+    public async Task DecisionGate_EscalatesColdToSystemOne_RecordsOutcomes_CompilesHead_ThenServesVennHeadUnderHalfMs()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<CountingSystemOneNeuron>();
+        os.Register<DecisionGateNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+
+        var gate = os.Brain.Get<IDecisionGate>();
+        const string domain = "photocraft.remove-bg.strategy";
+        string[] candidates = ["fast-white-mask", "neural-matting"];
+
+        // Cold first call escalates to ISystemOne and auto-records the resolved outcome
+        var cold = await gate.EvaluateAsync(new DecisionStimulus(domain, "isolated product on white studio backdrop", candidates), Ct);
+        Assert.False(cold.Abstained);
+        Assert.Equal("fast-white-mask", cold.ChosenAction);
+        Assert.Equal("jev-escalation", cold.Source);
+
+        // Publish two additional distinct outcomes via [On] DecisionOutcome signal to trigger auto-compile
+        for (var i = 0; i < 6; i++)
+        {
+            await gate.RecordOutcomeAsync(
+                new DecisionOutcome(
+                    domain,
+                    i % 2 == 0 ? $"white studio product photo #{i}" : $"complex outdoor street portrait #{i}",
+                    i % 2 == 0 ? "fast-white-mask" : "neural-matting",
+                    1.0),
+                Ct);
+        }
+
+        var compiledHead = await gate.CompileHeadAsync(domain, Ct);
+        Assert.Equal(domain, compiledHead.Domain);
+        Assert.Equal(64, compiledHead.WeightsSha256.Length);
+
+        // Warm JIT then assert < 0.5 ms Venn fast path with zero escalation
+        var probe = new DecisionStimulus(domain, "white studio product photo #0", candidates);
+        _ = await gate.EvaluateAsync(probe, Ct);
+
+        var sw = Stopwatch.StartNew();
+        var warm = await gate.EvaluateAsync(probe, Ct);
+        sw.Stop();
+
+        Assert.False(warm.Abstained);
+        Assert.Equal("fast-white-mask", warm.ChosenAction);
+        Assert.Equal("venn-head", warm.Source);
+        Assert.True(sw.Elapsed.TotalMilliseconds < 2.0, $"Expected fast Grain call, measured {sw.Elapsed.TotalMilliseconds:F4} ms (head-eval={warm.ElapsedMs:F4} ms).");
+        Assert.True(warm.ElapsedMs < 0.5, $"Expected internal DecisionGate head evaluation < 0.5 ms, measured {warm.ElapsedMs:F4} ms.");
+
+        // Also exercise [On] DecisionStimulus signal handler
+        await os.Brain.Publish(new DecisionStimulus(domain, "white studio product photo #2", candidates), Ct);
+        var heads = await gate.ReadHeadsAsync(Ct);
+        Assert.Single(heads);
+    }
+
+    [Fact]
+    public async Task TrainingGym_TrainsEpoch_AndEvaluatesHeldOutReportWithFrozenWeights()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<CountingSystemOneNeuron>();
+        os.Register<DecisionGateNeuron>();
+        os.Register<EntityPerceptionNeuron>();
+        os.Register<BrainMindNeuron>();
+        os.Register<ResonanceFieldNeuron>();
+        os.Register<TrainingGymNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+
+        var gym = os.Brain.Get<ITrainingGym>();
+        var gate = os.Brain.Get<IDecisionGate>();
+
+        var episodes = new List<CurriculumEpisode>();
+        for (var i = 0; i < 16; i++)
+        {
+            var split = i < 10
+                ? CurriculumSplit.Train
+                : (i < 13 ? CurriculumSplit.Selection : CurriculumSplit.HeldOutReport);
+            var isAot = i % 2 == 0;
+            episodes.Add(new CurriculumEpisode(
+                EpisodeId: $"ep-{i}",
+                Domain: "swe.architecture-gate",
+                Split: split,
+                Prompt: isAot
+                    ? $"Deploy PublishAot Orleans multi-project cluster #{i}"
+                    : $"Rename local private field in single csproj #{i}",
+                ProjectSlug: null,
+                ExpectedOracleSpecJson: $$"""{"ExpectedAction":"{{(isAot ? "architect-plan-required" : "instant-edit")}}","CandidateActions":["architect-plan-required","instant-edit"]}"""));
+        }
+
+        var scorecard = await gym.RunEpoch(epoch: 1, [.. episodes], Ct);
+        Assert.Equal(1, scorecard.Epoch);
+        Assert.True(scorecard.HeldOutPassAt1 >= 0.5, $"Expected HeldOutPassAt1 >= 0.5, got {scorecard.HeldOutPassAt1:F3}.");
+        Assert.Equal(0, scorecard.CounterfactualFoilFalsePositives);
+
+        var headsBeforeFreeze = await gate.ReadHeadsAsync(Ct);
+        Assert.Single(headsBeforeFreeze);
+        var shaBefore = headsBeforeFreeze[0].WeightsSha256;
+
+        // Held-out evaluation must freeze learning completely (no new head weights or version drift)
+        var frozenScorecard = await gym.EvaluateHeldOut(epoch: 2, [.. episodes], Ct);
+        var headsAfterFreeze = await gate.ReadHeadsAsync(Ct);
+
+        Assert.Equal(shaBefore, headsAfterFreeze[0].WeightsSha256);
+        Assert.Equal(0, frozenScorecard.CounterfactualFoilFalsePositives);
+
+        var allScorecards = await gym.ReadScorecards(Ct);
+        Assert.Equal(2, allScorecards.Length);
+        Assert.Equal(1, allScorecards[0].Epoch);
+        Assert.Equal(2, allScorecards[1].Epoch);
+    }
+
+    [Fact]
+    public async Task CounterfactualSkillInducer_And_GenerativeSkillPlanMatcher_ZeroOf32Foils_AndInstantInhibitionSwitch()
+    {
+        var positive = new[]
+        {
+            new CognitiveEpisodeTrace(
+                "ep-1",
+                "Check build release for DigitalBrain",
+                "Compiled Release target.",
+                [("dotnet.build", """{"project":"DigitalBrain"}""", """{"ok":true}""")],
+                ["knot:dotnet", "knot:release"],
+                HybridMemoryEmbedder.LocalDeterministicEmbed("Check build release for DigitalBrain"),
+                1L),
+            new CognitiveEpisodeTrace(
+                "ep-2",
+                "Check build release for IntoChat.OS.Core",
+                "Compiled Release target.",
+                [("dotnet.build", """{"project":"IntoChat.OS.Core"}""", """{"ok":true}""")],
+                ["knot:dotnet", "knot:release"],
+                HybridMemoryEmbedder.LocalDeterministicEmbed("Check build release for IntoChat.OS.Core"),
+                2L),
+        };
+
+        var foilArena = CounterfactualSkillInducer.Build32FoilArena();
+        Assert.True(foilArena.NodeCount >= 32);
+
+        var rule = CounterfactualSkillInducer.SynthesizeRule(positive, "build-release", []);
+        Assert.NotNull(rule);
+        Assert.NotNull(rule!.ContextBindings);
+
+        // Positive held-out probe fires cleanly with zero regex crutches
+        var positiveHit = GenerativeSkillPlanMatcher.EvaluateDeclarative(
+            rule,
+            rule.ContextBindings!,
+            "Check build release for Resonance",
+            arena: foilArena);
+        Assert.False(positiveHit.Abstained);
+        Assert.Single(positiveHit.PlannedCalls);
+
+        // Verify 0 / 32 false positives across all 32 foil arena knots
+        var foilHits = 0;
+        var foilsEvaluated = 0;
+        for (var i = 0; i < foilArena.NodeCount && foilsEvaluated < 32; i++)
+        {
+            var slot = foilArena.GetKnotSlotAt(i);
+            var foilRes = GenerativeSkillPlanMatcher.EvaluateDeclarative(
+                rule,
+                rule.ContextBindings!,
+                slot.Anchor ?? slot.Id,
+                activeFrontier: new Dictionary<string, float>(StringComparer.Ordinal) { [slot.Id] = 0.85f },
+                arena: foilArena);
+            if (!foilRes.Abstained)
+            {
+                foilHits++;
+            }
+
+            foilsEvaluated++;
+        }
+
+        Assert.Equal(32, foilsEvaluated);
+        Assert.Equal(0, foilHits);
+
+        // Immediate 1-turn switch via -1.0f KnotInhibition on both ResonanceFieldNeuron and GenerativeSkillPlanMatcher
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<BrainMindNeuron>();
+        os.Register<ResonanceFieldNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+        var resonance = os.Brain.Get<IResonanceField>();
+
+        await resonance.Observe(
+            new KnotObservation(
+                PrimaryKnotId: rule.RuleId,
+                Modality: KnotModality.StablePattern,
+                ContentCasSha256: null,
+                EnvironmentAnchor: "swe/build",
+                TiedKnotIds: ["knot:dotnet", "knot:release"],
+                OutcomeScore: 1.0f,
+                Summary: "Run dotnet build Release"),
+            Ct);
+
+        var inhibitedEdges = await resonance.Inhibit(
+            new KnotInhibition(
+                TriggerKnotId: "knot:dotnet",
+                RetiredKnotIds: [rule.RuleId],
+                Weight: -1.0f,
+                Reason: "User rejected rule in 1 turn"),
+            Ct);
+        Assert.True(inhibitedEdges >= 1);
+
+        var inhibitedHit = GenerativeSkillPlanMatcher.EvaluateDeclarative(
+            rule,
+            rule.ContextBindings!,
+            "Check build release for Resonance",
+            activeFrontier: new Dictionary<string, float>(StringComparer.Ordinal) { [rule.RuleId] = -1.0f },
+            arena: foilArena);
+        Assert.True(inhibitedHit.Abstained, "Rule inhibited at -1.0f must abstain immediately in 1 turn.");
+    }
+}
