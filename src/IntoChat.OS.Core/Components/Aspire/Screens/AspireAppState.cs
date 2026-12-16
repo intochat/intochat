@@ -576,8 +576,8 @@ public sealed record AspireObservatorySnapshot(
     double PoolRamLimitMb = 0.0,
     double PoolCpuLimitCores = 0.0,
     bool PoolConnected = false,
-    string ActiveReplica = "os-a",
-    string ReplicaStatus = "os-a:Healthy,os-b:Standby",
+    string ActiveReplica = "Unavailable",
+    string ReplicaStatus = "Unavailable",
     DateTimeOffset? UpdatedAtUtc = null)
 {
     public static readonly AspireObservatorySnapshot Empty = new();
@@ -602,13 +602,14 @@ public sealed record AspireObservatorySnapshot(
 
     public static (string OsAStatus, string OsBStatus) ParseReplicaPair(string? replicaStatus, string? activeReplica)
     {
+        if (string.IsNullOrWhiteSpace(replicaStatus)
+            || string.Equals(replicaStatus.Trim(), "Unavailable", StringComparison.OrdinalIgnoreCase))
+        {
+            return ("Unavailable", "Unavailable");
+        }
+
         var osA = string.Equals(activeReplica, "os-a", StringComparison.OrdinalIgnoreCase) ? "Active" : "Standby";
         var osB = string.Equals(activeReplica, "os-b", StringComparison.OrdinalIgnoreCase) ? "Active" : "Standby";
-
-        if (string.IsNullOrWhiteSpace(replicaStatus))
-        {
-            return (osA, osB);
-        }
 
         foreach (var entry in replicaStatus.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {

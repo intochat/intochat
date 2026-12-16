@@ -120,6 +120,19 @@ public sealed class AspireAndCreatorObservatoryFacts
         Assert.Contains(("os-b", "roll-kernel"), FakeAspireNeuron.ExecutedCommands);
         var afterRollWire = (await ownerSession.Refresh(Ct)).View.GetRawText();
         Assert.Contains("Rolled os-b", afterRollWire, StringComparison.Ordinal);
+
+        // Verify honest "Unavailable" fallback when ReplicaStatus is unset and IAspire is absent/empty.
+        await using var unconfiguredOs = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
+        unconfiguredOs.Register<AspireApp>();
+        using var unconfiguredOwner = unconfiguredOs.Edge.Enter(unconfiguredOs.Edge.Person("owner", "acct-owner", OwnerBrain));
+        await using var unconfiguredSession = await AppSession.OpenAsync<AspireApp>(unconfiguredOs, brain: OwnerBrain, ct: Ct);
+        await unconfiguredSession.Send(new AspireRefreshObservatory(), Ct);
+        await unconfiguredOs.Idle();
+        var unconfiguredWire = (await unconfiguredSession.Refresh(Ct)).View.GetRawText();
+        Assert.Contains("os-a: Unavailable", unconfiguredWire, StringComparison.Ordinal);
+        Assert.Contains("os-b: Unavailable", unconfiguredWire, StringComparison.Ordinal);
+        Assert.Contains("pin-vault: Unavailable", unconfiguredWire, StringComparison.Ordinal);
+        Assert.Contains("operator_pool: Disconnected", unconfiguredWire, StringComparison.Ordinal);
     }
 
     [Fact]

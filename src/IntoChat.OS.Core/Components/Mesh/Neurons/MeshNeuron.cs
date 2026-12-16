@@ -119,6 +119,12 @@ internal sealed partial class MeshNeuron(
         ArgumentNullException.ThrowIfNull(card);
 
         var (normalizedCard, rawBundleBytes) = ValidateSharedSkillCard(card);
+        if (rawBundleBytes is null or { Length: 0 })
+        {
+            throw new InvalidOperationException(
+                $"Cannot share skill '{normalizedCard.SkillId}' without a verifiable signed bundle payload.");
+        }
+
         var normalizedPeerId = peerId.Trim();
         var peer = State.Peers.FirstOrDefault(p => string.Equals(p.PeerId, normalizedPeerId, StringComparison.OrdinalIgnoreCase));
 
@@ -205,9 +211,10 @@ internal sealed partial class MeshNeuron(
         var (normalizedCard, rawBundleBytes) = ValidateSharedSkillCard(card);
         var sourcePeerId = normalizedCard.SourcePeerId?.Trim() ?? string.Empty;
         var deliveredDirect = false;
+        var verifiedPayload = rawBundleBytes is { Length: > 0 };
         string? note = null;
 
-        // If bundle payload was pushed out-of-band to :7443 /mesh/v1/skills/{casHash}, fetch and verify both SHA-256 hashes.
+        // If bundle payload was pushed out-of-band to :7443 /mesh/v1/skills/{casHash}, fetch and verify both SHA-256 hashes, Ed25519 signature, and privacy/safety.
         if (rawBundleBytes is null
             && !string.IsNullOrWhiteSpace(normalizedCard.BundleCasHash)
             && !string.IsNullOrWhiteSpace(sourcePeerId)
@@ -247,8 +254,15 @@ internal sealed partial class MeshNeuron(
                     BundleSizeBytes = fetchedBytes.LongLength,
                 };
                 deliveredDirect = true;
+                verifiedPayload = true;
                 note = $"Fetched & verified {fetchedBytes.LongLength} bytes from :7443 /mesh/v1/skills/{normalizedCard.BundleCasHash[..Math.Min(12, normalizedCard.BundleCasHash.Length)]}.";
             }
+        }
+
+        if (!verifiedPayload)
+        {
+            throw new InvalidOperationException(
+                $"Cannot accept shared skill '{normalizedCard.SkillId}' without a verifiable signed bundle payload (inline or downloaded from :7443 /mesh/v1/skills/{{sha256}}).");
         }
 
         var sharedAt = normalizedCard.SharedAtUtc ?? _clock.GetUtcNow();
@@ -350,6 +364,23 @@ internal sealed partial class MeshNeuron(
             || !string.Equals(bundle.Manifest.Sha256, expectedBundleSha256.Trim(), StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException($"Skill bundle digest mismatch: expected '{expectedBundleSha256}', computed '{computed}'.");
+        }
+
+        if (!SkillBundleSigning.VerifyBundleSignature(bundle, out var sigError))
+        {
+            throw new InvalidOperationException(
+                $"Shared skill '{bundle.Manifest.SkillId}' failed signature verification: {sigError}");
+        }
+
+        var safetyScan = BundlePrivacyAndSafetyScanner.Scan(
+            bundle,
+            compiledPeBlobs: null,
+            requireSigned: true,
+            requireFeatureFiles: false);
+        if (!safetyScan.Passed)
+        {
+            throw new InvalidOperationException(
+                $"Shared skill '{bundle.Manifest.SkillId}' failed privacy/safety verification: {string.Join("; ", safetyScan.Findings)}");
         }
     }
 

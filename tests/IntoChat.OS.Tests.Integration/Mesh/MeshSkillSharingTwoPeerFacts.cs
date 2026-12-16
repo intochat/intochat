@@ -152,43 +152,131 @@ public sealed class MeshSkillSharingTwoPeerFacts
                 SourcePeerId: brainA.Value,
                 SharedAtUtc: now);
 
-            using var ownerA = osA.Edge.Enter(TestCallers.Stand(osA.Edge.Person("alice", "acct-alice", brainA), Standing.Owner));
+            var callerA = TestCallers.Stand(osA.Edge.Person("alice", "acct-alice", brainA), Standing.Owner);
+            var callerB = TestCallers.Stand(osB.Edge.Person("bob", "acct-bob", brainB), Standing.Owner);
             var meshA = osA.Get<IMesh>(new NeuronId(brainA, MeshModule.ManifestName, IMesh.DefaultKey));
-            await meshA.RegisterPeer(peerBTargetOnA);
+            var meshB = osB.Get<IMesh>(new NeuronId(brainB, MeshModule.ManifestName, IMesh.DefaultKey));
 
-            var shareReceipt = await meshA.ShareSkillToPeer(brainB.Value, card);
-            Assert.True(shareReceipt.DeliveredDirect, shareReceipt.Note);
-            Assert.Equal(guardian.Sha256, shareReceipt.Sha256);
+            using (osA.Edge.Enter(callerA))
+            {
+                await meshA.RegisterPeer(peerBTargetOnA);
 
-            // Confirm Peer B's FileSystemMeshShardStore holds the uploaded CAS shard.
-            Assert.True(ShardCid.TryParse(wireCasHash, out var shardCid));
-            Assert.True(await shardStoreB.HasShardAsync(brainA.Value, shardCid, ct));
+                var shareReceipt = await meshA.ShareSkillToPeer(brainB.Value, card);
+                Assert.True(shareReceipt.DeliveredDirect, shareReceipt.Note);
+                Assert.Equal(guardian.Sha256, shareReceipt.Sha256);
 
-            // Tampered Sha256 MUST be rejected on Peer A before upload.
-            var tamperedCard = card with { Sha256 = new string('f', 64) };
-            await Assert.ThrowsAnyAsync<Exception>(() => meshA.ShareSkillToPeer(brainB.Value, tamperedCard));
+                // Confirm Peer B's FileSystemMeshShardStore holds the uploaded CAS shard.
+                Assert.True(ShardCid.TryParse(wireCasHash, out var shardCid));
+                Assert.True(await shardStoreB.HasShardAsync(brainA.Value, shardCid, ct));
 
-            // Make the verified bundle available on Peer A's :7443 /mesh/v1/skills/{wireCasHash} for Peer B GET pull.
-            await shardStoreA.PutShardAsync(brainB.Value, shardCid, bundleBytes, 32L * 1024 * 1024, ct);
+                // Tampered Sha256 MUST be rejected on Peer A before upload.
+                var tamperedCard = card with { Sha256 = new string('f', 64) };
+                await Assert.ThrowsAnyAsync<Exception>(() => meshA.ShareSkillToPeer(brainB.Value, tamperedCard));
+
+                // Make the verified bundle available on Peer A's :7443 /mesh/v1/skills/{wireCasHash} for Peer B GET pull.
+                await shardStoreA.PutShardAsync(brainB.Value, shardCid, bundleBytes, 32L * 1024 * 1024, ct);
+            }
 
             // Peer B downloads & verifies from :7443 /mesh/v1/skills/{wireCasHash} (omit inline payload to force HTTP pull).
-            using var ownerB = osB.Edge.Enter(TestCallers.Stand(osB.Edge.Person("bob", "acct-bob", brainB), Standing.Owner));
-            var meshB = osB.Get<IMesh>(new NeuronId(brainB, MeshModule.ManifestName, IMesh.DefaultKey));
-            await meshB.RegisterPeer(peerATargetOnB);
-
             var downloadCard = card with { BundleJsonBase64 = null };
-            var receiveReceipt = await meshB.ReceiveSharedSkill(downloadCard);
-            Assert.True(receiveReceipt.DeliveredDirect, receiveReceipt.Note);
-            Assert.Equal(guardian.Sha256, receiveReceipt.Sha256);
+            using (osB.Edge.Enter(callerB))
+            {
+                await meshB.RegisterPeer(peerATargetOnB);
 
-            var listedOnB = await meshB.ListSharedSkills();
-            var storedOnB = Assert.Single(listedOnB);
-            Assert.Equal(guardian.Manifest.SkillId, storedOnB.SkillId);
-            Assert.Equal(guardian.Sha256, storedOnB.Sha256);
-            Assert.False(string.IsNullOrWhiteSpace(storedOnB.BundleJsonBase64));
+                var receiveReceipt = await meshB.ReceiveSharedSkill(downloadCard);
+                Assert.True(receiveReceipt.DeliveredDirect, receiveReceipt.Note);
+                Assert.Equal(guardian.Sha256, receiveReceipt.Sha256);
 
-            // Peer B MUST reject a card with tampered Sha256 even when downloaded CAS shard is valid.
-            await Assert.ThrowsAnyAsync<Exception>(() => meshB.ReceiveSharedSkill(downloadCard with { Sha256 = new string('a', 64) }));
+                var listedOnB = await meshB.ListSharedSkills();
+                var storedOnB = Assert.Single(listedOnB);
+                Assert.Equal(guardian.Manifest.SkillId, storedOnB.SkillId);
+                Assert.Equal(guardian.Sha256, storedOnB.Sha256);
+                Assert.False(string.IsNullOrWhiteSpace(storedOnB.BundleJsonBase64));
+
+                // Peer B MUST reject a card with tampered Sha256 even when downloaded CAS shard is valid.
+                await Assert.ThrowsAnyAsync<Exception>(() => meshB.ReceiveSharedSkill(downloadCard with { Sha256 = new string('a', 64) }));
+            }
+
+            // Unsigned bundle MUST be rejected even with matching compute digest.
+            var unsignedBundle = guardian with
+            {
+                PublisherSignatureBase64 = string.Empty,
+                EvalCertificate = guardian.EvalCertificate with { SignatureBase64 = string.Empty },
+            };
+            var unsignedBytes = JsonSerializer.SerializeToUtf8Bytes(unsignedBundle, MarketplaceContractsJson.Default.SkillBundle);
+            var unsignedWireCas = Convert.ToHexStringLower(SHA256.HashData(unsignedBytes));
+            var unsignedCard = card with
+            {
+                BundleCasHash = unsignedWireCas,
+                BundleSizeBytes = unsignedBytes.LongLength,
+                BundleJsonBase64 = Convert.ToBase64String(unsignedBytes),
+            };
+            using (osA.Edge.Enter(callerA))
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() => meshA.ShareSkillToPeer(brainB.Value, unsignedCard));
+            }
+
+            using (osB.Edge.Enter(callerB))
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() => meshB.ReceiveSharedSkill(unsignedCard));
+            }
+
+            // Signed bundle carrying a leaked secret (sk-...) or banned API MUST be rejected by BundlePrivacyAndSafetyScanner.
+            var (privKey, pubKey) = SkillBundleSigning.DeriveDeterministicKeyPair("attacker-test-key");
+            var leakedUnsigned = guardian with
+            {
+                Manifest = guardian.Manifest with
+                {
+                    Summary = "Leaked token sk-proj-secret1234567890abcdef and local path C:\\Users\\alice\\secrets.txt",
+                },
+            };
+            var leakedDigest = SkillBundle.ComputeDigest(
+                leakedUnsigned.Manifest,
+                leakedUnsigned.CompiledHeads,
+                leakedUnsigned.WeightBlobs,
+                leakedUnsigned.Expertise,
+                leakedUnsigned.Scripts,
+                leakedUnsigned.FeatureFiles);
+            var leakedBundle = SkillBundleSigning.SignBundle(
+                leakedUnsigned with
+                {
+                    Manifest = leakedUnsigned.Manifest with { Sha256 = leakedDigest },
+                    EvalCertificate = leakedUnsigned.EvalCertificate with { BundleSha256 = leakedDigest },
+                    Sha256 = leakedDigest,
+                },
+                privKey,
+                pubKey);
+            var leakedBytes = JsonSerializer.SerializeToUtf8Bytes(leakedBundle, MarketplaceContractsJson.Default.SkillBundle);
+            var leakedWireCas = Convert.ToHexStringLower(SHA256.HashData(leakedBytes));
+            var leakedCard = card with
+            {
+                Summary = leakedBundle.Manifest.Summary,
+                Sha256 = leakedBundle.Sha256,
+                BundleCasHash = leakedWireCas,
+                BundleSizeBytes = leakedBytes.LongLength,
+                BundleJsonBase64 = Convert.ToBase64String(leakedBytes),
+            };
+            using (osA.Edge.Enter(callerA))
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() => meshA.ShareSkillToPeer(brainB.Value, leakedCard));
+            }
+
+            using (osB.Edge.Enter(callerB))
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() => meshB.ReceiveSharedSkill(leakedCard));
+            }
+
+            // Metadata-only card without inline payload and unreachable CAS shard MUST be rejected.
+            var unreachableMetadataCard = card with
+            {
+                BundleCasHash = new string('0', 64),
+                BundleJsonBase64 = null,
+                SourcePeerId = "unknown-peer",
+            };
+            using (osB.Edge.Enter(callerB))
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() => meshB.ReceiveSharedSkill(unreachableMetadataCard));
+            }
         }
         finally
         {

@@ -548,11 +548,11 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
         var rawActive = Configuration?["IntoChatOS:Kernel:ReplicaId"]
             ?? Configuration?["IntoChatOS:Kernel:Instance"]
             ?? Environment.GetEnvironmentVariable("IntoChatOS__Kernel__Instance");
-        var activeReplica = string.IsNullOrWhiteSpace(rawActive) ? "os-a" : rawActive.Trim().ToLowerInvariant();
         var configuredStatus = Configuration?["IntoChatOS:Kernel:ReplicaStatus"];
         if (!string.IsNullOrWhiteSpace(configuredStatus))
         {
-            return (activeReplica, configuredStatus.Trim());
+            var configuredActive = string.IsNullOrWhiteSpace(rawActive) ? "os-a" : rawActive.Trim().ToLowerInvariant();
+            return (configuredActive, configuredStatus.Trim());
         }
 
         var aspire = OptionalAspire();
@@ -577,7 +577,8 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
 
                     if (parts.Count > 0)
                     {
-                        return (activeReplica, string.Join(',', parts));
+                        var liveActive = string.IsNullOrWhiteSpace(rawActive) ? "os-a" : rawActive.Trim().ToLowerInvariant();
+                        return (liveActive, string.Join(',', parts));
                     }
                 }
             }
@@ -587,7 +588,7 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
             }
         }
 
-        return (activeReplica, activeReplica == "os-b" ? "os-a:Standby,os-b:Healthy" : "os-a:Healthy,os-b:Standby");
+        return ("Unavailable", "Unavailable");
     }
 
     private IAspire? OptionalAspire()
