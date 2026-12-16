@@ -56,7 +56,7 @@ public static class SkillCliBootstrap
         await writer.WriteLineAsync("Usage:".AsMemory(), ct).ConfigureAwait(false);
         await writer.WriteLineAsync("  dotnet run intochat.cs skill pack <skillId> [--version <ver>] [--output <path>] [--home <dir>] [--brain <id>] [--publisher <pub>] [--master-key <b64>]".AsMemory(), ct).ConfigureAwait(false);
         await writer.WriteLineAsync("  dotnet run intochat.cs skill verify <bundlePath> [--allow-unsigned]".AsMemory(), ct).ConfigureAwait(false);
-        await writer.WriteLineAsync("  dotnet run intochat.cs skill publish <bundlePath> [--url <kernelUrl>] [--token <bearer>] [--brain <id>] [--allow-unsigned]".AsMemory(), ct).ConfigureAwait(false);
+        await writer.WriteLineAsync("  dotnet run intochat.cs skill publish <bundlePath> [--url <kernelUrl>] [--token <bearer>] [--allow-unsigned]".AsMemory(), ct).ConfigureAwait(false);
         return exitCode;
     }
 
@@ -390,7 +390,6 @@ public static class SkillCliBootstrap
         string? bundlePath = null;
         string? url = null;
         var token = Environment.GetEnvironmentVariable("INTOCHAT_OS_TOKEN");
-        var brainId = "system";
         var allowUnsigned = false;
 
         for (var i = 0; i < args.Length; i++)
@@ -403,9 +402,6 @@ public static class SkillCliBootstrap
                     break;
                 case "--token" when i + 1 < args.Length:
                     token = args[++i];
-                    break;
-                case "--brain" when i + 1 < args.Length:
-                    brainId = args[++i];
                     break;
                 case "--allow-unsigned":
                     allowUnsigned = true;
@@ -470,9 +466,8 @@ public static class SkillCliBootstrap
             return 1;
         }
 
-        var endpoint = $"{baseUri.AbsoluteUri.TrimEnd('/')}/brains/{Uri.EscapeDataString(brainId)}/neurons/call";
-        var callBody = BuildUpsertSkillCallJson(bundle);
-        var (statusCode, responseBody) = await httpPost(endpoint, callBody, token, ct).ConfigureAwait(false);
+        var endpoint = $"{baseUri.AbsoluteUri.TrimEnd('/')}/api/marketplace/skills";
+        var (statusCode, responseBody) = await httpPost(endpoint, bytes, token, ct).ConfigureAwait(false);
         if (statusCode is < 200 or >= 300)
         {
             await error.WriteLineAsync($"Publish failed ({statusCode}) at {endpoint}: {responseBody}".AsMemory(), ct).ConfigureAwait(false);
@@ -557,25 +552,6 @@ public static class SkillCliBootstrap
         }
 
         return (findings.Count == 0, bundle, bytes, [.. findings]);
-    }
-
-    private static byte[] BuildUpsertSkillCallJson(SkillBundle bundle)
-    {
-        var bundleBytes = JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.SkillBundle);
-        using var buffer = new MemoryStream(bundleBytes.Length + 256);
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("contract", typeof(IMarketplace).FullName);
-            writer.WriteString("key", IMarketplace.Key);
-            writer.WriteString("method", nameof(IMarketplace.UpsertSkill));
-            writer.WritePropertyName("arguments");
-            writer.WriteStartArray();
-            writer.WriteRawValue(bundleBytes);
-            writer.WriteEndArray();
-            writer.WriteEndObject();
-        }
-        return buffer.ToArray();
     }
 
     private static SkillBundle? FindShippedSkill(string skillId)

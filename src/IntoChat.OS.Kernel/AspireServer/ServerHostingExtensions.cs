@@ -278,6 +278,7 @@ public static partial class ServerHostingExtensions
         IntoChat.OS.Kernel.RuntimeShutdownEndpoints.Map(app);
         IntoChat.OS.Kernel.Auth.WebViewTicketEndpoints.Map(app);
         IntoChat.OS.Kernel.Sandbox.SandboxEdgeEndpoints.Map(app);
+        MarketplaceSkillEndpoints.Map(app);
         if (meshOptions is { Enabled: true })
         {
             var meshClock = app.Services.GetService<TimeProvider>();

@@ -42,7 +42,7 @@ public sealed class IntoChatSkillCliFacts
             Assert.Equal(0, dryPublishExit);
             Assert.Contains("Dry-run validated", stdout.ToString(), StringComparison.Ordinal);
 
-            // 4. Online publish posts IMesh/IMarketplace UpsertSkill JSON payload to /brains/system/neurons/call
+            // 4. Online publish posts raw SkillBundle UTF-8 JSON to /api/marketplace/skills with Bearer token
             string? postedUrl = null;
             string? postedBody = null;
             string? postedBearer = null;
@@ -57,15 +57,17 @@ public sealed class IntoChatSkillCliFacts
                     postedUrl = url;
                     postedBody = Encoding.UTF8.GetString(body);
                     postedBearer = bearer;
-                    return Task.FromResult((204, string.Empty));
+                    return Task.FromResult((200, "{}"));
                 },
                 ct: Ct);
             Assert.Equal(0, livePublishExit);
-            Assert.Equal("http://127.0.0.1:5080/brains/system/neurons/call", postedUrl);
+            Assert.Equal("http://127.0.0.1:5080/api/marketplace/skills", postedUrl);
             Assert.Equal("dev-token", postedBearer);
             Assert.NotNull(postedBody);
-            Assert.Contains("\"method\":\"UpsertSkill\"", postedBody, StringComparison.Ordinal);
-            Assert.Contains("\"contract\":\"IntoChat.OS.Modules.Apps.IMarketplace\"", postedBody, StringComparison.Ordinal);
+            var uploaded = JsonSerializer.Deserialize(postedBody, MarketplaceContractsJson.Default.SkillBundle);
+            Assert.NotNull(uploaded);
+            Assert.Equal("intochat/codebase-guardian", uploaded.Manifest.SkillId);
+            Assert.Equal("1.2.3", uploaded.Manifest.Version);
 
             // 5. Tampering with bundle payload causes verify & publish to fail closed with non-zero exit
             var raw = await File.ReadAllBytesAsync(outFile, Ct);

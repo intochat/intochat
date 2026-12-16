@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DigitalBrain.Capabilities.Mesh;
 using DigitalBrain.Runtime.Http.Mesh;
 using IntoChat.OS.Modules.Apps;
@@ -93,6 +94,50 @@ internal static class MeshSkillEndpoints
             if (ShardCid.Compute(payload) != skillCid)
             {
                 return Results.BadRequest("Skill bundle SHA-256 does not match URL digest.");
+            }
+
+            SkillBundle? bundle;
+            try
+            {
+                bundle = JsonSerializer.Deserialize(payload, MarketplaceContractsJson.Default.SkillBundle);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest("Malformed SkillBundle JSON.");
+            }
+
+            if (bundle is null || bundle.Manifest is null)
+            {
+                return Results.BadRequest("SkillBundle or Manifest is missing.");
+            }
+
+            var expectedDigest = SkillBundle.ComputeDigest(
+                bundle.Manifest,
+                bundle.CompiledHeads,
+                bundle.WeightBlobs,
+                bundle.Expertise,
+                bundle.Scripts,
+                bundle.FeatureFiles);
+            if (string.IsNullOrWhiteSpace(bundle.Sha256)
+                || !string.Equals(bundle.Sha256, expectedDigest, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(bundle.Manifest.Sha256, expectedDigest, StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.BadRequest("SkillBundle content digest verification failed.");
+            }
+
+            if (!SkillBundleSigning.VerifyBundleSignature(bundle, out var sigError))
+            {
+                return Results.BadRequest(sigError ?? "SkillBundle Ed25519 signature verification failed.");
+            }
+
+            var scan = BundlePrivacyAndSafetyScanner.Scan(
+                bundle,
+                compiledPeBlobs: null,
+                requireSigned: true,
+                requireFeatureFiles: false);
+            if (!scan.Passed)
+            {
+                return Results.BadRequest($"SkillBundle failed safety scan: {string.Join("; ", scan.Findings)}");
             }
 
             var currentUsed = await store.GetUsedBytesAsync(grant!.IssuerBrainId, ct).ConfigureAwait(false);
