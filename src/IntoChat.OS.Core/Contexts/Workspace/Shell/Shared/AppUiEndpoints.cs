@@ -182,7 +182,8 @@ internal static class AppUiEndpoints
             .ToArray();
 
         PinVaultStatusSnapshot? pinVault = null;
-        if (pinVaultReader is not null)
+        if (pinVaultReader is not null
+            && !IntoChat.OS.Modules.Identity.Contracts.Accounts.GuestSurface.Is(caller))
         {
             try
             {

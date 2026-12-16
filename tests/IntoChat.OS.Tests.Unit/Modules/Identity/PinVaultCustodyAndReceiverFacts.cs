@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -354,6 +355,30 @@ public sealed class PinVaultCustodyAndReceiverFacts
         Assert.Contains("\"name\":\"ci-gate\"", json, StringComparison.Ordinal);
         Assert.Contains("\"unlockedInRam\":true", json, StringComparison.Ordinal);
         Assert.DoesNotContain("ultra-secret-never-in-ui", json, StringComparison.Ordinal);
+
+        // GuestSurface sessions in the same brain must receive PinVault == null (no entry names or RAM state).
+        var guestBrain = "try-guest-pinvault";
+        var guestCaller = IntoChat.OS.Tests.TestEdge.Authority.Guest(guestBrain, guestBrain, new BrainId(guestBrain));
+        var guestResult = await AppUiEndpoints.ReadDesktopProjection(brain, guestBrain, Ct, guestCaller, pinVaultReader: reader);
+        var guestValueResult = Assert.IsAssignableFrom<IValueHttpResult>(guestResult);
+        var guestProjection = Assert.IsType<DesktopShellProjection>(guestValueResult.Value);
+        Assert.Null(guestProjection.PinVault);
+    }
+
+    [Fact]
+    public void IsAuthorizedUnixPeer_FailsClosedWhenPlatformOrPeerVerificationCannotAttestUid()
+    {
+        using var _ = PinVaultZeroizationRegistry.EnterIsolatedTestScope();
+        using var vault = new PinnedSecretReceiverVault();
+        var endpoint = new PinVaultReceiverEndpointSpec(PinVaultReceiverTransportKind.UnixDomainSocket, "/nonexistent/pin-receiver.sock");
+
+        using var dummySocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        var denyServer = new PinVaultReceiverServer(vault, endpoint, unixPeerValidator: static _ => false);
+        Assert.False(denyServer.IsAuthorizedUnixPeer(dummySocket));
+
+        var defaultServer = new PinVaultReceiverServer(vault, endpoint);
+        // A non-Unix socket or non-Linux/macOS/FreeBSD host must never fall back to trusting the peer.
+        Assert.False(defaultServer.IsAuthorizedUnixPeer(dummySocket));
     }
 
     private sealed class DeterministicFido2Token(byte[] deviceSecret) : IFido2HmacSecretProvider
