@@ -95,4 +95,23 @@ public interface IDecisionGate
 
     [ReadOnlyCall, Description("Read all compiled decision heads held by this brain's gate.")]
     Task<CompiledDecisionHeadDto[]> ReadHeadsAsync(CancellationToken ct = default);
+
+    [Description("Mount or replace an overlay skill decision head and optional prototype outcome vectors for zero-shot execution.")]
+    Task MountSkillHeadAsync(
+        string skillId,
+        CompiledDecisionHeadDto head,
+        float[]? prototypeVectors = null,
+        string[]? prototypeActions = null,
+        CancellationToken ct = default) => Task.CompletedTask;
+
+    [Description("Remove any mounted overlay skill decision head and prototypes belonging to the specified skill.")]
+    Task RemoveSkillHeadAsync(
+        string skillId,
+        CancellationToken ct = default) => Task.CompletedTask;
+
+    [Description("Toggle non-destructive inhibition on all decision heads belonging to the specified skill.")]
+    Task InhibitSkillHeadAsync(
+        string skillId,
+        bool inhibited,
+        CancellationToken ct = default) => Task.CompletedTask;
 }

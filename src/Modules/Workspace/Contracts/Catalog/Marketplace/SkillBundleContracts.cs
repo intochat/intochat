@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain.Access;
@@ -128,16 +129,17 @@ public sealed record SkillBundle(
 
         foreach (var head in (compiledHeads ?? []).OrderBy(static h => h.HeadId, StringComparer.Ordinal))
         {
-            sb.Append("|head:").Append(head.HeadId)
-                .Append(':').Append(head.Domain)
-                .Append(':').Append(head.HeadKind)
-                .Append(':').Append(head.WeightsCasSha256)
-                .Append(':').Append(head.WeightsByteLength);
+            sb.Append(CultureInfo.InvariantCulture, $"|head:{head.HeadId}:{head.Domain}:{head.HeadKind}:{head.VectorTagProfile}:{head.ReaderRevision}:{head.Representation}:{head.Dimensions}:")
+                .Append(CultureInfo.InvariantCulture, $"{head.Temperature:R}:{head.AbstentionThreshold:R}:{head.ReportEce:R}:{head.IsCalibrated}:{head.WeightsCasSha256}:{head.WeightsByteLength}");
+            foreach (var action in head.Actions ?? [])
+            {
+                sb.Append(":act=").Append(action);
+            }
         }
 
         foreach (var blob in (weightBlobs ?? []).OrderBy(static b => b.CasSha256, StringComparer.Ordinal))
         {
-            sb.Append("|blob:").Append(blob.CasSha256);
+            sb.Append("|blob:").Append(blob.CasSha256).Append(':').Append(blob.BlobBase64);
         }
 
         if (expertise is not null)
@@ -145,12 +147,25 @@ public sealed record SkillBundle(
             sb.Append("|expertise:").Append(expertise.SourceTag);
             foreach (var zettel in (expertise.Zettels ?? []).OrderBy(static z => z.KnotId, StringComparer.Ordinal))
             {
-                sb.Append("|z:").Append(zettel.KnotId).Append(':').Append(zettel.Summary);
+                sb.Append(CultureInfo.InvariantCulture, $"|z:{zettel.KnotId}:{zettel.Summary}:{(int)zettel.Modality}:{zettel.EnvironmentAnchor}:{zettel.QualityScore:R}");
+                foreach (var tied in (zettel.TiedKnotIds ?? []).OrderBy(static t => t, StringComparer.Ordinal))
+                {
+                    sb.Append(":tied=").Append(tied);
+                }
             }
 
             foreach (var rule in (expertise.Rules ?? []).OrderBy(static r => r.RuleId, StringComparer.Ordinal))
             {
-                sb.Append("|r:").Append(rule.RuleId).Append(':').Append(rule.CSharpExpressionSource);
+                sb.Append(CultureInfo.InvariantCulture, $"|r:{rule.RuleId}:{rule.CSharpExpressionSource}:{rule.HierarchyLevel}:{rule.VerificationScore:R}");
+                foreach (var binding in (rule.ContextBindings ?? []).OrderBy(static b => b.Key, StringComparer.Ordinal).ThenBy(static b => b.Value, StringComparer.Ordinal))
+                {
+                    sb.Append(":bind=").Append(binding.Key).Append('=').Append(binding.Value);
+                }
+
+                foreach (var anchor in (rule.KnotAnchors ?? []).OrderBy(static a => a, StringComparer.Ordinal))
+                {
+                    sb.Append(":anchor=").Append(anchor);
+                }
             }
         }
 
