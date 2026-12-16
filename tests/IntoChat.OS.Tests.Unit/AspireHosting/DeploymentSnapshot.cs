@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Xml.Linq;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Tests.Support;
@@ -11,11 +10,6 @@ internal sealed record DeploymentSnapshot(
     SortedDictionary<string, string?> Settings)
 {
     static DeploymentSnapshot() => IntoChatOSHostingExtensions.InitializeConfigurationRoot();
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-    };
 
     public static DeploymentSnapshot Of(IntoChatOSBuilder os)
     {

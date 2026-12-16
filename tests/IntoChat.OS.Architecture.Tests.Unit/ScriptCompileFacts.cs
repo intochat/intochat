@@ -132,7 +132,7 @@ public sealed class ScriptCompileFacts
         }
         // Every contract assembly the process loaded by the architecture facts is present in the default context;
         // these explicit roots keep the script compilations independent of load order.
-        foreach (var assembly in ContractSurface.Assemblies)
+        foreach (var assembly in ProductionArchitecture.Assemblies.Where(static a => a.GetName().Name?.EndsWith(".Contracts", StringComparison.Ordinal) == true))
         {
             if (!string.IsNullOrEmpty(assembly.Location))
             {

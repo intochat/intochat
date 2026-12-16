@@ -23,8 +23,11 @@ public sealed class McpAdditiveFacts
 
         // The MCP module lives in the implementation assembly; none of the script-facing contract projects carries
         // the module's connector/tool contracts as a separate parallel implementation.
-        var contracts = ContractSurface.Assemblies.Select(static assembly => assembly.GetName().Name).ToHashSet(StringComparer.Ordinal);
-        Assert.DoesNotContain(Plugins.GetName().Name, contracts);
+        var contracts = ProductionArchitecture.Assemblies
+            .Select(static assembly => assembly.GetName().Name!)
+            .Where(static name => name.EndsWith(".Contracts", StringComparison.Ordinal))
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain(Plugins.GetName().Name!, contracts);
         Assert.Contains("IntoChat.OS.Modules.Plugins.Contracts", contracts);
     }
 
@@ -59,10 +62,9 @@ public sealed class McpAdditiveFacts
     [Fact]
     public void NoMcpModuleAssemblyIsReferencedByAScriptFacingContractProject()
     {
-        foreach (var (projectPath, _) in ContractSurface.Projects)
+        foreach (var project in Repository.Projects.Values.Where(static p => p.Name.EndsWith(".Contracts", StringComparison.Ordinal)))
         {
-            var full = Path.Combine(Repository.Root, projectPath.Replace('/', Path.DirectorySeparatorChar));
-            var references = Repository.References(full).ToArray();
+            var references = Repository.References(project.Path).ToArray();
             Assert.DoesNotContain(references, static reference => reference.Contains("Mcp", StringComparison.OrdinalIgnoreCase)
                 && !reference.EndsWith(".Contracts", StringComparison.Ordinal));
         }

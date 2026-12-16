@@ -101,7 +101,6 @@ static async Task<int> RunAppHostAsync(string appHostProject, IReadOnlyList<stri
 {
     var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetDirectoryName(appHostProject)!, UseShellExecute = false };
     if (stopStaleKernel) { StopStaleLocalKernelProcesses(); }
-    start.Environment["CodeGraphRefresh"] = "false";
     start.ArgumentList.Add("run");
     start.ArgumentList.Add("--project");
     start.ArgumentList.Add(appHostProject);
