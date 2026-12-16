@@ -203,7 +203,6 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
         services.AddHostedService(static sp => sp.GetRequiredService<DeviceInstaller>());
         services.TryAddSingleton<DeviceWorker>();
         services.AddHostedService(static sp => sp.GetRequiredService<DeviceWorker>());
-        services.AddHostedService<DevicePrefetch>();
         services.AddHttpClient("devices.ollama", static client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(static () => OllamaRuntime.CreateHttpHandler());
         services.AddHttpClient("devices.openai-compat");

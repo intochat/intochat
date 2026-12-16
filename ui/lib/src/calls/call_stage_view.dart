@@ -17,6 +17,8 @@ import 'call_api.dart';
 import 'domain/call_turn_model.dart';
 import 'livekit_call_controller.dart';
 import 'media_device_controller.dart';
+import 'screen_collab_overlay.dart';
+import 'screen_share_picker_dialog.dart';
 
 /// Returns true when [participant] has no active unmuted audio publication.
 ///
@@ -653,6 +655,20 @@ class _CallStageViewState extends State<CallStageView> {
   }
 
   Widget _buildPrimaryStage(UiColors c) {
+    if (_session is LiveKitCallController) {
+      final lk = _session as LiveKitCallController;
+      final activeShare = lk.activeScreenShare;
+      if (activeShare != null) {
+        return AnimatedBuilder(
+          animation: lk,
+          builder: (context, _) => ScreenCollabStage(
+            controller: lk,
+            sharer: activeShare.$1,
+            track: activeShare.$2,
+          ),
+        );
+      }
+    }
     if (_session.preferredSurfaceMode == CallSurfaceMode.videoStage) {
       return _buildVideoStage(
         c,
@@ -1381,6 +1397,43 @@ class _CallStageViewState extends State<CallStageView> {
                   onToggle: _session.isConnected ? _session.toggleCamera : null,
                   onOpenMenu: () => _toggleDeviceMenu(_DeviceMenuKind.camera),
                   menuTooltip: 'Switch Camera',
+                ),
+              if (_session is LiveKitCallController && _session.isConnected)
+                Builder(
+                  builder: (context) {
+                    final lk = _session as LiveKitCallController;
+                    final sharing = lk.isScreenSharing;
+                    return _ToggleControlPill(
+                      key: const ValueKey('call-screen-share-control'),
+                      icon: sharing
+                          ? LucideIcons.monitorOff
+                          : LucideIcons.monitorUp,
+                      label: sharing ? 'Stop Share' : 'Share',
+                      active: sharing,
+                      tooltip: sharing
+                          ? 'Stop sharing screen'
+                          : 'Share screen or window (with audio)',
+                      onTap: () async {
+                        if (sharing) {
+                          await lk.stopScreenShare();
+                          return;
+                        }
+                        if (kIsWeb) {
+                          await lk.startScreenShare(captureAudio: true);
+                          return;
+                        }
+                        final sel = await ScreenSharePickerDialog.show(context);
+                        if (sel != null) {
+                          await lk.startScreenShare(
+                            sourceId: sel.sourceId,
+                            sourceName: sel.sourceName,
+                            captureAudio: sel.captureAudio,
+                            mediaMode: sel.mediaMode,
+                          );
+                        }
+                      },
+                    );
+                  },
                 ),
               if (showInterruptIno)
                 OutlinedButton.icon(
