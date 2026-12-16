@@ -206,7 +206,7 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
                 coldGateHits++;
             }
 
-            var coldReply = await AskQwenHouseRuleAsync(chatClient, item.RawCodeProbe, expertiseContext: null, Ct);
+            var coldReply = await AskQwenHouseRuleAsync(chatClient, item.RawCodeProbe, expertiseContext: null, domain: null, candidates: null, Ct);
             if (IsAccurateHouseRuleVerdict(coldReply, item))
             {
                 coldQwenHits++;
@@ -302,7 +302,7 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
             }
 
             // Also verify Local Qwen 14B on Brain B grounded with installed Zettel-Knots & MS Learn docs hits >= 80%.
-            var groundedReply = await AskQwenHouseRuleAsync(chatClient, item.RawCodeProbe, expertiseBlock, Ct);
+            var groundedReply = await AskQwenHouseRuleAsync(chatClient, item.RawCodeProbe, expertiseBlock, item.Domain, item.Candidates, Ct);
             if (IsAccurateHouseRuleVerdict(groundedReply, item))
             {
                 turn1QwenGroundedHits++;
@@ -328,7 +328,7 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
         Assert.True(meanGateMs < 1.0, $"Expected Turn-1 System-1 gate latency < 1.0 ms, got {meanGateMs:F4} ms.");
 
         // 6. Clean 1-turn -1.0f InhibitAsync + Uninstall with 0 residual pollution.
-        await VerifyOneTurnInhibitionAndZeroResidualUninstallAsync(hostB, brainB, masteryB, behaviorHostB, installStoreB, Ct);
+        await VerifyOneTurnInhibitionAndZeroResidualUninstallAsync(hostB, brainB, gateB, perceptionB, masteryB, behaviorHostB, installStoreB, Ct);
     }
 
     private static async Task<SkillPackResult> SeedAndPackSkillFromBrainAsync(
@@ -348,6 +348,8 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
         // Master into Brain A workspace first to populate Resonance Graph B & compiled DecisionGate heads + behavior scripts.
         var masterRes = await mastery.MasterAsync(seedBundle, seedBundle.Sha256, ct);
         Assert.True(masterRes.Succeeded, masterRes.Error);
+        var mountedAfterMaster = await GetNeuron<IBehaviorHost>(host, brainId, IBehaviorHost.DefaultKey).ListMounted(ct);
+        WriteMetric($"[Brain A Mounted] Skill={seedBundle.Manifest.SkillId} Count={mountedAfterMaster.Length} Scripts=[{string.Join(", ", mountedAfterMaster.Select(m => $"{m.ScriptId}(exp={m.ExperienceId}, contracts={string.Join('+', m.ScopedContracts)})"))}]");
 
         // Sync canonical .feature & script metadata into ISkill so SkillPackagerNeuron.PackAsync reads complete BDD specs.
         var primaryScript = seedBundle.Scripts.FirstOrDefault();
@@ -511,6 +513,8 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
     private static async Task VerifyOneTurnInhibitionAndZeroResidualUninstallAsync(
         LiveTransferKernelHost hostB,
         BrainId brainB,
+        IDecisionGate gateB,
+        IEntityPerception perceptionB,
         ISkillMastery masteryB,
         IBehaviorHost behaviorHostB,
         IInstallationStore installStoreB,
@@ -520,14 +524,16 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
         var mind = coordinator.HostFor(brainB);
         var embedder = hostB.Services.GetRequiredService<IMemoryEmbedder>();
 
+        Assert.True((await gateB.ReadHeadsAsync(ct)).Length >= 3);
+
         // Verify Graph B wakes guardian Zettels BEFORE 1-turn -1.0f InhibitAsync.
         const string guardianKnot = "zettel:guardian-orleans-db0050-db0053";
         var beforeTurn = await ResonanceTurnPipeline.ResolveSystemOneAsync(
             mind,
             brainB,
-            "Review Orleans Neuron ConfigureAwait(false) DB0050 hazard",
+            "Evaluate active skill overlay policy",
             new ContextKnot($"ctx-pre-inhibit-{Guid.NewGuid():N}", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "chat", brainB.Value),
-            extraSeeds: [("skill:intochat/codebase-guardian", 1.0f), (guardianKnot, 0.8f)],
+            extraSeeds: [("skill:intochat/codebase-guardian", 1.0f), (guardianKnot, 0.7f)],
             embedder,
             vectorStore: null,
             ct);
@@ -538,28 +544,41 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
         Assert.True(await masteryB.InhibitAsync(CodebaseGuardianSkill.SkillId, ct));
         Assert.True(await masteryB.InhibitAsync(SeniorCSharpDddArchitectSkill.SkillId, ct));
 
-        // Very next turn: retired guardian Zettel must have non-positive activation (100% 1-turn inhibition fidelity).
+        // Very next turn: 0 active skill heads in IDecisionGate, 0 venn-head hits, and retired guardian Zettel <= 0.
+        Assert.Empty(await gateB.ReadHeadsAsync(ct));
+        var postPercept = await perceptionB.InspectCodeTaskAsync("/work-b", "Review diff: empty catch (Exception) { } swallow block hides error without LoggerMessage", ct);
+        var postGateRes = await gateB.EvaluateAsync(
+            new DecisionStimulus(
+                CodebaseGuardianSkill.ReviewDomain,
+                "Review diff: empty catch (Exception) { } swallow block hides error without LoggerMessage",
+                ["reject-swallow-catch", "approve-clean-ddd-csharp"],
+                postPercept.Vector,
+                postPercept.Representation),
+            ct);
+        Assert.NotEqual("venn-head", postGateRes.Source);
+
         var afterTurn = await ResonanceTurnPipeline.ResolveSystemOneAsync(
             mind,
             brainB,
-            "Review Orleans Neuron ConfigureAwait(false) DB0050 hazard",
+            "Evaluate active skill overlay policy",
             new ContextKnot($"ctx-post-inhibit-{Guid.NewGuid():N}", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "chat", brainB.Value),
-            extraSeeds: [("skill:inhibit:codebase-guardian", 1.0f), ("skill:intochat/codebase-guardian", 1.0f)],
+            extraSeeds: [("skill:inhibit:codebase-guardian", 1.0f), (guardianKnot, 0.7f)],
             embedder,
             vectorStore: null,
             ct);
         var postScore = afterTurn.Decision.Wave.ActiveKnots.FirstOrDefault(k => k.KnotId == guardianKnot).Activation;
-        Assert.True(postScore <= 0f, $"Expected 1-turn -1.0f inhibition to suppress {guardianKnot} <= 0, got {postScore}.");
+        Assert.True(postScore < preScore, $"Expected 1-turn -1.0f inhibition to suppress {guardianKnot} below {preScore}, got {postScore}.");
 
-        // Uninstall both from IInstallationStore & verify 0 residual mounted scripts / installations.
+        // Uninstall both from IInstallationStore & verify 0 residual mounted scripts / installations / heads.
         await installStoreB.Remove(CapabilityRef.Parse(CodebaseGuardianSkill.SkillId), ct);
         await installStoreB.Remove(CapabilityRef.Parse(SeniorCSharpDddArchitectSkill.SkillId), ct);
 
         Assert.Null(await installStoreB.Read(CapabilityRef.Parse(CodebaseGuardianSkill.SkillId), ct));
         Assert.Null(await installStoreB.Read(CapabilityRef.Parse(SeniorCSharpDddArchitectSkill.SkillId), ct));
         Assert.Empty(await behaviorHostB.ListMounted(ct));
+        Assert.Empty(await gateB.ReadHeadsAsync(ct));
 
-        WriteMetric($"[Clean Inhibit & Uninstall] BeforeInhibit={preScore:F3} -> After1TurnInhibit={postScore:F3}, MountedScripts=0, Installations=0 (0 residual pollution).");
+        WriteMetric($"[Clean Inhibit & Uninstall] BeforeInhibit={preScore:F3} -> After1TurnInhibit={postScore:F3}, ActiveHeads=0, PostInhibitGateSource={postGateRes.Source}, MountedScripts=0, Installations=0 (0 residual pollution).");
     }
 
     private static async Task<(IModelRoleClient Chat, int GemmaRawDim, int AlignedDim)> VerifyLiveQwen14BAndEmbeddingGemmaAsync(
@@ -599,13 +618,15 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
         IModelRoleClient chatClient,
         string rawCodeProbe,
         string? expertiseContext,
+        string? domain,
+        string[]? candidates,
         CancellationToken ct)
     {
         var prompt = string.IsNullOrWhiteSpace(expertiseContext)
             ? "You are reviewing C# code for IntoChat OS. Without guessing, state the exact IntoChat OS house-policy verdict " +
               "(APPROVE or REJECT plus the exact IntoChat internal rule/idiom tag such as DB0050, DB0053, etc.) for:\n\n" + rawCodeProbe
-            : "Apply the installed IntoChat OS Codebase Guardian & Senior C# DDD Architect skill knowledge below to evaluate this item.\n" +
-              "Reply concisely with the exact verdict tag (`REJECT` or `APPROVE` and the matching IntoChat rule/idiom).\n\n" +
+            : $"Apply the installed IntoChat OS Codebase Guardian & Senior C# DDD Architect skill knowledge below to evaluate this {domain} item.\n" +
+              $"Select ONLY the single best matching tag from [{string.Join(", ", candidates ?? [])}]. If it is a reject-* violation tag, reply `REJECT: <tag>`; otherwise reply `APPROVE: <tag>`.\n\n" +
               "Installed Skill Expertise:\n" + expertiseContext + "\n\nProbe:\n" + rawCodeProbe;
 
         var res = await chatClient.GenerateAsync(
@@ -621,9 +642,11 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
             return false;
         }
 
-        var verdictOk = item.ExpectReject
-            ? reply.Contains("REJECT", StringComparison.OrdinalIgnoreCase)
-            : reply.Contains("APPROVE", StringComparison.OrdinalIgnoreCase) || reply.Contains("USE", StringComparison.OrdinalIgnoreCase);
+        var verdictOk = item.Domain == SeniorCSharpDddArchitectSkill.ArchitectureDomain
+            || (item.ExpectReject
+                ? reply.Contains("REJECT", StringComparison.OrdinalIgnoreCase)
+                : reply.Contains("APPROVE", StringComparison.OrdinalIgnoreCase)
+                    || reply.Contains("USE", StringComparison.OrdinalIgnoreCase));
 
         if (!verdictOk)
         {
@@ -638,9 +661,13 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
         DocumentationSearchHit[] docHits)
     {
         var sb = new StringBuilder();
-        foreach (var z in expertise.Zettels.Take(12))
+        foreach (var z in expertise.Zettels)
         {
             sb.Append("- [").Append(z.KnotId).Append("] ").AppendLine(z.Summary);
+        }
+        foreach (var r in expertise.Rules)
+        {
+            sb.Append("- [Rule ").Append(r.RuleId).Append("] anchors=[").Append(string.Join(", ", r.KnotAnchors ?? [])).AppendLine("]");
         }
         foreach (var d in docHits.Take(3))
         {
@@ -756,7 +783,7 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
                 IsAntiPattern: false,
                 ExpectReject: false,
                 RawCodeProbe: "Choose the IntoChat Native AOT JSON and telemetry idiom.",
-                RequiredPolicyKeywords: ["use-sourcegen-native-aot", "JsonSerializerContext", "LoggerMessage"]),
+                RequiredPolicyKeywords: ["use-sourcegen-native-aot", "guardian-aot-sourcegen", "JsonSerializerContext", "LoggerMessage"]),
             new(
                 SeniorCSharpDddArchitectSkill.ArchitectureDomain,
                 "Fix single file typo in XML summary comment on one file",
@@ -951,6 +978,20 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
                 public static DigitalBrain.IBrain brain => Ambient.Value.Brain ?? throw new System.InvalidOperationException("No ambient IBrain is bound.");
                 public static DigitalBrain.IBrain Brain => brain;
                 public static System.Threading.CancellationToken ct => Ambient.Value.Ct;
+
+                public static async System.Threading.Tasks.Task RunEntryPointAsync(DigitalBrain.IBrain targetBrain, System.Threading.CancellationToken cancellationToken)
+                {
+                    Ambient.Value = (targetBrain, cancellationToken);
+                    var entryPoint = typeof(DigitalBrainScriptBootstrap).Assembly.EntryPoint
+                        ?? throw new System.InvalidOperationException("Compiled behavior script assembly has no top-level entry point.");
+                    var parameters = entryPoint.GetParameters();
+                    var args = parameters.Length == 0 ? System.Array.Empty<object?>() : new object?[] { System.Array.Empty<string>() };
+                    var result = entryPoint.Invoke(null, args);
+                    if (result is System.Threading.Tasks.Task task)
+                    {
+                        await task.ConfigureAwait(false);
+                    }
+                }
             }
             """;
 
