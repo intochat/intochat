@@ -104,8 +104,18 @@ internal static partial class TalkEndpoint
         var talk = await voice.Talk(caller!.Brain.Value, conversationId, ct).ConfigureAwait(false);
         if (!talk.IsReady)
         {
+            var reason = talk.Unavailable ?? "Voice mode is unavailable.";
+            if (http.RequestServices.GetService<LocalModelReadinessProbe>() is { } readinessProbe)
+            {
+                var readiness = await readinessProbe.ProbeAsync(caller.Brain, ct).ConfigureAwait(false);
+                if (readiness.MissingOrUnhealthy.Length > 0)
+                {
+                    reason = $"{reason} {LocalModelReadinessProbe.FormatUnavailableMessage(readiness)}";
+                }
+            }
+
             using var errorTransport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), ct, logger);
-            await SendErrorAndCloseAsync(errorTransport, talk.Unavailable ?? "Voice mode is unavailable.", ct).ConfigureAwait(false);
+            await SendErrorAndCloseAsync(errorTransport, reason, ct).ConfigureAwait(false);
             return;
         }
 

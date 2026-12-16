@@ -132,6 +132,22 @@ internal sealed class KokoroSpeechClient : ITextToSpeechClient
 
     public void Dispose() { }
 
+    internal static bool IsVoicePipelineReady(string? modelDirectory, out bool speakReady, out bool vadReady)
+    {
+        if (string.IsNullOrWhiteSpace(modelDirectory) || !Directory.Exists(modelDirectory))
+        {
+            speakReady = false;
+            vadReady = false;
+            return false;
+        }
+
+        vadReady = File.Exists(Path.Combine(modelDirectory, SherpaModels.VadFileName));
+        var kokoroReady = File.Exists(Path.Combine(modelDirectory, SherpaModels.KokoroDirectoryName, SherpaModels.KokoroModelFileName));
+        var supertonicReady = File.Exists(Path.Combine(modelDirectory, SherpaModels.SupertonicDirectoryName, SherpaModels.SupertonicVocoderFileName));
+        speakReady = kokoroReady || supertonicReady;
+        return vadReady && speakReady;
+    }
+
     private static float ResolveSpeed(float? speed)
         => speed is > 0f ? Math.Clamp(speed.Value, 0.5f, 2.0f) : 1.0f;
 

@@ -35,6 +35,9 @@ switch (args)
 
     case ["gi-scorecard", .. var giArgs]:
         return await RunGiScorecardAsync(giArgs);
+
+    case ["ensure-local-models", .. var ensureModelArgs]:
+        return await IntoChat.OS.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync(ensureModelArgs, Console.Out, CancellationToken.None);
 }
 var command = LauncherCommand.Parse(args);
 if (command.ImmediateExitCode is { } immediate) { Console.Error.WriteLine(command.Error); return immediate; }

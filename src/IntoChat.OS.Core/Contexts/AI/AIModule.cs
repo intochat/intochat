@@ -145,6 +145,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<Connections.InferenceConnectionClients>();
         services.TryAddSingleton<HttpSystemOne>();
         services.TryAddSingleton<ModelCatalog>();
+        services.TryAddSingleton<LocalModelReadinessProbe>(static sp => new LocalModelReadinessProbe(sp));
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
         services.TryAddSingleton<Workflows.IOfferedWorkflows, Workflows.OfferedWorkflows>();
         services.TryAddSingleton<NeuronSurface>();
@@ -214,6 +215,21 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapGet("/ai/models", async (HttpContext http, INeuronProxies brain) => Results.Ok(await brain.Get<IModelCatalog>(
             CatalogKey(StampedCaller(http))).List()));
+        endpoints.MapGet("/ai/models/readiness", async (HttpContext http, LocalModelReadinessProbe readiness, CancellationToken ct) =>
+        {
+            if (StampedCaller(http) is not { } caller)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var snapshot = await readiness.ProbeAsync(caller.Brain, ct).ConfigureAwait(false);
+            return Results.Json(snapshot, AiModuleWebJsonContext.Default.LocalModelReadinessSnapshot);
+        });
         endpoints.MapGet("/ai/gi/scorecard", async (HttpContext http, Resonance.BrainResonanceCoordinator coordinator, CancellationToken ct) =>
         {
             if (StampedCaller(http) is not { } caller)

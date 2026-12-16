@@ -1,13 +1,18 @@
 using System.Collections.Immutable;
 using DigitalBrain;
 using DigitalBrain.Brains;
+using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.Devices;
+using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
+using IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
+using IntoChat.OS.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
@@ -302,6 +307,139 @@ internal sealed partial class LocalRuntimeInventory
 
         var client = await route.Chat(new BrainId(brainId), deviceRef, ct).ConfigureAwait(false);
         return client is not null ? (client, null) : (null, "offline");
+    }
+
+    internal async Task<LocalModelReadinessSnapshot> EvaluateReadinessAsync(
+        Hardware? hardware = null,
+        IVoiceActivityDetector? vad = null,
+        string? sherpaModelDirectory = null,
+        int contextWindowTokens = 16_384,
+        BrainId? brain = null,
+        CancellationToken ct = default)
+    {
+        var snapshot = await ProbeAsync(brain, ct).ConfigureAwait(false);
+        var resolvedHardware = hardware ?? _services?.GetService<IHardwareProbe>()?.Read() ?? new Hardware(0, 0, []);
+        var resolvedContextTokens = _services?.GetService<IOptionsMonitor<DevicesOptions>>()?.CurrentValue.LlamaCpp.ContextWindowTokens
+            ?? contextWindowTokens;
+        var vramFit = LlamaCppRuntime.ComputeVramFitReport(resolvedHardware, resolvedContextTokens);
+
+        var installedCards = snapshot.InstalledById.Values
+            .Select(static entry => entry.Card)
+            .DistinctBy(static card => card.Id.Value, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var activeChat = PickPreferredModel(
+            installedCards,
+            Abilities.Text,
+            [
+                vramFit.RecommendedChatModelId,
+                KnownModels.Qwen25Coder14BUncensored.Id.Value,
+                KnownModels.Qwen25Coder14B.Id.Value,
+                KnownModels.Qwen35.Id.Value,
+                KnownModels.Gemma412B.Id.Value,
+            ]);
+        var activeCompass = PickPreferredModel(
+            installedCards,
+            Abilities.Embed,
+            [KnownModels.EmbeddingGemma.Id.Value]);
+        var activeHear = PickPreferredModel(
+            installedCards,
+            Abilities.Hear,
+            [
+                KnownModels.WhisperLargeV3Turbo.Id.Value,
+                KnownModels.WhisperSmall.Id.Value,
+                KnownModels.WhisperTiny.Id.Value,
+            ]);
+        var activeSpeak = PickPreferredModel(
+            installedCards,
+            Abilities.Speak,
+            [
+                KnownModels.Kokoro82M.Id.Value,
+                KnownModels.Supertonic3.Id.Value,
+            ]);
+
+        var resolvedVad = vad ?? _services?.GetService<IVoiceActivityDetector>();
+        var resolvedSherpaDir = sherpaModelDirectory
+            ?? _services?.GetService<IOptionsMonitor<DevicesOptions>>()?.CurrentValue.SherpaOnnx.ModelDirectory;
+        var (_, dirSpeakReady, dirVadReady) = KokoroSpeechClient.IsVoicePipelineReady(resolvedSherpaDir, out var speakFilesPresent, out var vadFilePresent)
+            ? (true, speakFilesPresent, vadFilePresent)
+            : (false, speakFilesPresent, vadFilePresent);
+
+        var chatReady = !string.IsNullOrEmpty(activeChat);
+        var compassReady = !string.IsNullOrEmpty(activeCompass);
+        var hearReady = !string.IsNullOrEmpty(activeHear);
+        var speakReady = !string.IsNullOrEmpty(activeSpeak) || dirSpeakReady;
+        var vadReady = resolvedVad?.Ready == true || dirVadReady;
+
+        if (speakReady && string.IsNullOrEmpty(activeSpeak))
+        {
+            activeSpeak = KnownModels.Kokoro82M.Id.Value;
+        }
+
+        var missing = new List<string>(5);
+        if (!chatReady)
+        {
+            missing.Add($"chat: missing local LLM (recommended: {vramFit.RecommendedChatModelId})");
+        }
+        if (!compassReady)
+        {
+            missing.Add($"compass: missing local embedding model ({KnownModels.EmbeddingGemma.Id.Value})");
+        }
+        if (!hearReady)
+        {
+            missing.Add($"hear: missing local speech-to-text model ({KnownModels.WhisperLargeV3Turbo.Id.Value} / {KnownModels.WhisperSmall.Id.Value})");
+        }
+        if (!speakReady)
+        {
+            missing.Add($"speak: missing local text-to-speech model ({KnownModels.Kokoro82M.Id.Value})");
+        }
+        if (!vadReady)
+        {
+            missing.Add($"vad: missing Silero VAD ({SherpaModels.VadFileName})");
+        }
+
+        return new LocalModelReadinessSnapshot(
+            ChatReady: chatReady,
+            CompassReady: compassReady,
+            HearReady: hearReady,
+            SpeakReady: speakReady,
+            VadReady: vadReady,
+            ActiveChatModelId: activeChat,
+            ActiveCompassModelId: activeCompass,
+            ActiveHearModelId: activeHear,
+            ActiveSpeakModelId: activeSpeak,
+            VramFitReport: vramFit,
+            MissingOrUnhealthy: [.. missing]);
+    }
+
+    private static string PickPreferredModel(
+        ModelCard[] installedCards,
+        Abilities requiredAbility,
+        string[] preferredIds)
+    {
+        var candidates = installedCards
+            .Where(card => (card.Can & requiredAbility) == requiredAbility)
+            .ToArray();
+        if (candidates.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        foreach (var preferred in preferredIds)
+        {
+            if (string.IsNullOrWhiteSpace(preferred))
+            {
+                continue;
+            }
+
+            var match = candidates.FirstOrDefault(c => string.Equals(c.Id.Value, preferred, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                return match.Id.Value;
+            }
+        }
+
+        return candidates[0].Id.Value;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: listing routed device models for brain '{BrainId}'")]

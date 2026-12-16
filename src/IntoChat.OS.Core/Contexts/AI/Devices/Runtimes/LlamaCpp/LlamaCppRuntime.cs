@@ -79,6 +79,33 @@ internal sealed partial class LlamaCppRuntime : ILocalRuntime, IDisposable
 
     public RuntimeId Id => RuntimeId.LlamaCpp;
 
+    internal bool IsBinaryReady => IsBinaryInstalled(_binarySelector(_hardware.Read()));
+
+    internal bool IsModelReady(ModelId id)
+        => IsBinaryReady && _catalog.TryGetValue(id.Value, out var spec) && IsModelInstalled(spec);
+
+    internal VramFitReport EvaluateChatVramFit(int? contextWindowTokens = null)
+        => ComputeVramFitReport(
+            _hardware.Read(),
+            contextWindowTokens ?? _optionsAccessor().LlamaCpp?.ContextWindowTokens ?? 16_384);
+
+    internal static VramFitReport ComputeVramFitReport(Hardware hardware, int contextWindowTokens = 16_384)
+    {
+        ArgumentNullException.ThrowIfNull(hardware);
+        var verdict = LlamaCppVramFitCalculator.Evaluate(LlamaCppModels.Qwen25Coder14BUncensored, contextWindowTokens, hardware);
+        var availableAfterReserve = Math.Max(0L, verdict.AvailableVramBytes - verdict.OsAndVoiceReserveBytes);
+        var recommended = verdict.FitsPureVram
+            ? KnownModels.Qwen25Coder14BUncensored.Id.Value
+            : KnownModels.Qwen35.Id.Value;
+
+        return new VramFitReport(
+            TotalVramBytes: verdict.AvailableVramBytes,
+            AvailableVramBytes: availableAfterReserve,
+            RequiredBytes: verdict.TotalRequiredVramBytes,
+            FitsPureVram: verdict.FitsPureVram,
+            RecommendedChatModelId: recommended);
+    }
+
     private string ModelDirectory
     {
         get
