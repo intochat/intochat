@@ -98,8 +98,6 @@ public sealed partial class OllamaRuntime : ILocalRuntime
             }
         }
 
-        // Staggered dual-stack connect (Happy Eyeballs) so `localhost` resolving [::1, 127.0.0.1]
-        // on Windows does not stall >1.5s waiting for an unbound ::1 TCP SYN before trying 127.0.0.1.
         using var winnerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var staggerDelay = TimeSpan.FromMilliseconds(50);
         var attempts = new List<Task<Socket>>(addresses.Length);

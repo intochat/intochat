@@ -12,12 +12,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Application;
 
-/// <summary>
-/// Stateless, domain-agnostic source ingestion pipeline (<c>Option A</c>):
-/// walks any directory, hashes files into content-addressed Knots, inhibits deleted files with <c>-1.0f</c>,
-/// optionally distills atomic STE-100 Zettel-Knots via a Teacher <see cref="IChatClient"/>, and runs Sleep Consolidation.
-/// Zero <c>Task.Run</c>, zero bespoke job dictionaries—progress is tracked by Orleans <c>IWork</c>.
-/// </summary>
 internal static class KnotSourceIngestionPipeline
 {
     private static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
@@ -161,7 +155,6 @@ internal static class KnotSourceIngestionPipeline
             await FlushBatchAsync(brain, vectorStore, graphStore, vectorBatch, graphNodes, graphEdges, ct).ConfigureAwait(false);
         }
 
-        // Non-destructive -1.0f inhibition for any watermarked files deleted from disk
         var retired = new List<string>();
         foreach (var relPath in watermarks.Keys.ToArray())
         {
@@ -476,5 +469,3 @@ internal static class KnotSourceIngestionPipeline
     private static string GetWatermarkPath(SovereignHome home, BrainId brain)
         => Path.Combine(home.RootPath, "brains", string.IsNullOrWhiteSpace(brain.Value) ? "owner" : brain.Value, "gi-ingest-watermarks.json");
 }
-
-

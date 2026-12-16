@@ -10,9 +10,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
-/// <summary>
-/// Options controlling <see cref="WorkTreeService"/> execution backend, home/volume directories, repository allowlist path, policy, and CLI timeouts.
-/// </summary>
 public sealed class WorkTreeOptions
 {
     public string? HomeDirectory { get; set; }
@@ -38,10 +35,6 @@ public sealed class WorkTreeOptions
     public string? ToolPath { get; set; }
 }
 
-/// <summary>
-/// Application service coordinating <see cref="RepositoryAllowlist"/>, <see cref="GitCommandRunner"/>,
-/// container/sandbox volume mirrors, N-parallel worktrees, Triple Git Lock verification, and <see cref="ChangePolicy"/> enforcement.
-/// </summary>
 public sealed class WorkTreeService : IWorkTree
 {
     public const string AuthorName = "Ino";
@@ -305,7 +298,6 @@ public sealed class WorkTreeService : IWorkTree
         var rawChangedPaths = WorkTreeGitInspector.ParsePorcelainZPaths(statusResult.StdOut);
         var baseSha = CommitSha.Parse(lease.BaseCommitSha);
 
-        // Idempotent recovery: if step already committed 1 commit ahead of BaseCommitSha and working tree is clean, verify & return it.
         if (rawChangedPaths.Count == 0 && currentHead != baseSha)
         {
             await _inspector.EnsureSingleCommitAheadAsync(lease, currentHead, ct).ConfigureAwait(false);
@@ -508,7 +500,6 @@ public sealed class WorkTreeService : IWorkTree
         var allowLocalFileTransport = WorkTreeGitInspector.IsLocalFilesystemRemote(originUrl);
         var targetRef = branch.RemoteRef;
 
-        // Idempotent check: if origin already holds this exact approved commit on targetRef, return without failing.
         var remoteCheck = await _git.RunSourceGitAsync(
             lease.SourceRepoPath,
             allowLocalFileTransport,
@@ -583,7 +574,6 @@ public sealed class WorkTreeService : IWorkTree
             cleanTitle = "Automated change";
         }
 
-        // Idempotent check: reuse an already-created PR if a prior attempt crashed after `gh pr create`.
         var existingResult = await _git.RunGhFromEmptyDirAsync(
             ct,
             "pr", "list",
@@ -754,10 +744,6 @@ public sealed class WorkTreeService : IWorkTree
         }
     }
 
-    /// <summary>
-    /// Verifies Triple Git Lock (R10): <c>&lt;TreePath&gt;/.git</c> exists as a regular file,
-    /// matches <see cref="WorkTreeLease.GitPointerSha256Hex"/> in constant time, and resolves to <see cref="WorkTreeLease.RealGitDirPath"/>.
-    /// </summary>
     public static async Task VerifyTripleGitLockAsync(WorkTreeLease lease, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lease);
@@ -796,10 +782,6 @@ public sealed class WorkTreeService : IWorkTree
         }
     }
 
-    /// <summary>
-    /// The remote address without the user name, password or token a URL can carry before its host.
-    /// A remote with several push addresses gives one per line.
-    /// </summary>
     public static string? WithoutCredentials(string? remoteUrl)
     {
         if (string.IsNullOrWhiteSpace(remoteUrl))
