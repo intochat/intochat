@@ -45,6 +45,7 @@ class OsBar extends StatelessWidget {
     this.sovereignHardware,
     this.sovereignHardwareOpen = false,
     this.onOpenSovereignHardware,
+    this.pinVaultStatus,
     this.profileMenu,
     this.statusChip,
   });
@@ -80,6 +81,7 @@ class OsBar extends StatelessWidget {
   final SovereignHardwareController? sovereignHardware;
   final bool sovereignHardwareOpen;
   final VoidCallback? onOpenSovereignHardware;
+  final PinVaultStatusSnapshot? pinVaultStatus;
   final Widget? profileMenu;
 
   /// A compact status chip docked at the start of the status tray (the guest
@@ -212,6 +214,11 @@ class OsBar extends StatelessWidget {
                 children: [
                   if (statusChip case final Widget chip) ...[
                     chip,
+                    const SizedBox(width: 6),
+                  ],
+                  if (pinVaultStatus case final PinVaultStatusSnapshot pv
+                      when pv.entries.isNotEmpty) ...[
+                    _PinVaultTrayChip(snapshot: pv),
                     const SizedBox(width: 6),
                   ],
                   if (sovereignHardware
@@ -481,6 +488,49 @@ class _DockAppItemState extends State<_DockAppItem> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PinVaultTrayChip extends StatelessWidget {
+  const _PinVaultTrayChip({required this.snapshot});
+
+  final PinVaultStatusSnapshot snapshot;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = snapshot.entries.length;
+    final unlocked = snapshot.entries.where((e) => e.unlockedInRam).length;
+    final IcStatusKind status;
+    final String label;
+    if (unlocked == total) {
+      status = IcStatusKind.done;
+      label = 'Unlocked in RAM ($unlocked/$total)';
+    } else if (unlocked > 0) {
+      status = IcStatusKind.working;
+      label = 'Unlocked in RAM ($unlocked/$total)';
+    } else {
+      status = IcStatusKind.idle;
+      label = 'Locked ($total)';
+    }
+
+    final tooltipLines = <String>[
+      for (final entry in snapshot.entries)
+        '${entry.name}: ${entry.unlockedInRam ? 'Unlocked in RAM' : 'Locked'} · ${switch (entry.receiverPresent) {
+          true => 'receiver ready',
+          false => 'no receiver',
+          null => 'receiver unknown',
+        }}',
+    ];
+
+    return Tooltip(
+      message: tooltipLines.join('\n'),
+      child: UiStatusChip(
+        key: const ValueKey('os-bar-pin-vault-chip'),
+        status: status,
+        label: label,
+        semanticsId: 'pin-vault-status',
       ),
     );
   }

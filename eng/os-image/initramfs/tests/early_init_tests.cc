@@ -18,6 +18,7 @@ int main() {
   using intochat::initramfs::ActiveSlot;
   using intochat::initramfs::DrmUnlockSplash;
   using intochat::initramfs::EarlyBootMode;
+  using intochat::initramfs::PinVaultSplashStatus;
   using intochat::initramfs::SplashFrameBuffer;
   using intochat::initramfs::VerityLuksStateMachine;
 
@@ -66,11 +67,23 @@ int main() {
     INIT_CHECK(b == 0);
   }
 
-  // 5. KMS dumb-buffer unlock splash renders masked PIN dots with zero crash
+  // 5. KMS dumb-buffer unlock splash renders masked PIN dots & zero-secret PinVault status chip with zero crash
   std::vector<uint32_t> pixels(480 * 240, 0);
   SplashFrameBuffer fb{pixels.data(), 480, 240, 480};
   DrmUnlockSplash::RenderUnlockPrompt(fb, EarlyBootMode::kInstalled, 6, 0);
   INIT_CHECK(pixels[0] == 0xFF111214U);
+
+  std::vector<uint32_t> unlocked_pixels(480 * 240, 0);
+  SplashFrameBuffer unlocked_fb{unlocked_pixels.data(), 480, 240, 480};
+  PinVaultSplashStatus unlocked_status{};
+  unlocked_status.total_entries = 2;
+  unlocked_status.unlocked_in_ram = 2;
+  unlocked_status.receiver_present = true;
+  unlocked_status.any_unlocked = true;
+  DrmUnlockSplash::RenderUnlockPromptWithVaultStatus(
+      unlocked_fb, EarlyBootMode::kInstalled, 6, 0, unlocked_status);
+  INIT_CHECK(unlocked_pixels[0] == 0xFF111214U);
+  INIT_CHECK(unlocked_pixels != pixels);
 
   std::puts("intochat_early_init_tests: ALL PASSED");
   return 0;

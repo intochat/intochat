@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using IntoChat.OS.Host.Custody.Ephemeral;
+using IntoChat.OS.Host.Custody.PinVault;
 
 namespace IntoChat.OS.Host.Boot;
 
@@ -37,6 +38,7 @@ public sealed partial class SuspendSecurityCoordinator
     private readonly Func<CancellationToken, Task>? _flushCheckpointsAsync;
     private readonly Action? _ephemeralPowerOffAction;
     private readonly Action<int>? _watchdogOptionOverride;
+    private readonly PinnedSecretReceiverVault? _pinVault;
     private int _isSessionLocked;
 
     public SuspendSecurityCoordinator(
@@ -47,7 +49,8 @@ public sealed partial class SuspendSecurityCoordinator
         Action<bool>? setExternalComputePaused = null,
         Func<CancellationToken, Task>? flushCheckpointsAsync = null,
         Action? ephemeralPowerOffAction = null,
-        Action<int>? watchdogOptionOverride = null)
+        Action<int>? watchdogOptionOverride = null,
+        PinnedSecretReceiverVault? pinVault = null)
     {
         _bootMode = bootMode;
         _wipeOnLidCloseInEphemeral = wipeOnLidCloseInEphemeral;
@@ -57,6 +60,7 @@ public sealed partial class SuspendSecurityCoordinator
         _flushCheckpointsAsync = flushCheckpointsAsync;
         _ephemeralPowerOffAction = ephemeralPowerOffAction;
         _watchdogOptionOverride = watchdogOptionOverride;
+        _pinVault = pinVault;
     }
 
     public bool IsSessionLocked => Volatile.Read(ref _isSessionLocked) != 0;
@@ -80,6 +84,7 @@ public sealed partial class SuspendSecurityCoordinator
         {
             Interlocked.Exchange(ref _isSessionLocked, 1);
             _ephemeralCustody?.Zeroize();
+            ZeroizeAllPinVaultBuffers();
             _ephemeralPowerOffAction?.Invoke();
             return LidSleepOutcome.EphemeralZeroizedAndPoweredOff;
         }
@@ -100,8 +105,9 @@ public sealed partial class SuspendSecurityCoordinator
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sysPowerStatePath);
 
-        // 1. Lock Owner UI session immediately BEFORE entering s2idle freeze!
+        // 1. Lock Owner UI session and zeroize all unlocked PinVault RAM buffers immediately BEFORE entering s2idle freeze!
         Interlocked.Exchange(ref _isSessionLocked, 1);
+        ZeroizeAllPinVaultBuffers();
         if (_lockOwnerSessionAsync is not null)
         {
             await _lockOwnerSessionAsync(ct).ConfigureAwait(false);
@@ -129,6 +135,12 @@ public sealed partial class SuspendSecurityCoordinator
             SetWatchdogOption(watchdogDevicePath, WdiosEnableCard);
             _setExternalComputePaused?.Invoke(false);
         }
+    }
+
+    private void ZeroizeAllPinVaultBuffers()
+    {
+        _pinVault?.ZeroizeAll();
+        PinVaultZeroizationRegistry.ZeroizeAllActive();
     }
 
     private unsafe void SetWatchdogOption(string watchdogDevicePath, int optionFlag)

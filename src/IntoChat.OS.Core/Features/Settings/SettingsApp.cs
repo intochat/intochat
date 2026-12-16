@@ -21,6 +21,7 @@ using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Apps.Settings.Sections;
+using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
@@ -58,6 +59,9 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     private WorkspaceSettingsDomain Workspace { get; }
     private AppsSettingsDomain Apps { get; }
     private DangerDomain Danger { get; } = new();
+    private PinVaultStatusReader? PinVaultReader { get; }
+    private PinnedSecretReceiverVault? PinVaultReceiver { get; }
+    private PinVaultStatusSnapshot? _pinVaultSnapshot;
     private ILogger Log { get; }
 
     public SettingsApp() : this(preferenceStore: null) { }
@@ -83,14 +87,18 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         ISecretVaultPort? secretVaultPort = null,
         IEnumerable<ICredentialVault>? credentialVaults = null,
         IOptions<WebModuleOptions>? webOptions = null,
-        ILogger<SettingsApp>? logger = null)
+        ILogger<SettingsApp>? logger = null,
+        PinVaultStatusReader? pinVaultStatusReader = null)
     {
+        var vaultArray = credentialVaults?.ToArray() ?? [];
         Appearance = new AppearanceDomain(preferenceStore);
         Devices = new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser);
         Connections = new ConnectionsSettingsDomain(tunnel, brainOwners, connectionCommands, deviceFlow, secretBinder, connectorDefinitions);
-        Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, credentialVaults, webOptions, configuration, secretBinder);
+        Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, vaultArray, webOptions, configuration, secretBinder);
         Workspace = new WorkspaceSettingsDomain();
         Apps = new AppsSettingsDomain();
+        PinVaultReceiver = vaultArray.OfType<PinnedSecretReceiverVault>().FirstOrDefault();
+        PinVaultReader = pinVaultStatusReader ?? (PinVaultReceiver is not null ? new PinVaultStatusReader(PinVaultReceiver, configuration) : null);
         Log = (ILogger?)logger ?? NullLogger<SettingsApp>.Instance;
     }
 
@@ -103,7 +111,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         new("files", "Files", "storage drive local computer root desktop mode synced folders conflict naming", "os://sheet/conflict", "folder", "Capabilities & Data"),
         new("models", "AI models", "ai models roles chat think fast hear speak talk embed image providers ollama foundry lm studio claude gpt gemini openai anthropic google xai openrouter local inference reasoning effort voice persona default model web search searxng brave tavily mcp servers microsoft learn tools connected client compute code sandbox icodesandbox device toggle", "os://window/settings?section=models", "sparkles", "Capabilities & Data"),
         new("keys", "API keys", "personal api key secrets token encryption vault 1password vaultwarden anthropic openai openrouter xai grok groq mistral google brave tavily", "os://window/secure", "key-round", "Capabilities & Data"),
-        new("vault", "Vault & secrets", "vault secrets 1password vaultwarden bitwarden op:// bw:// sealed token credential store connect", "os://window/settings?section=vault", "key-round", "Capabilities & Data"),
+        new("vault", "Vault & secrets", "vault secrets 1password vaultwarden bitwarden pinvault pin-vault op:// bw:// pinvault:// sealed token credential store connect", "os://window/settings?section=vault", "key-round", "Capabilities & Data"),
         new("variables", "Variables and secrets", "environment variables key value table sealed secret vault scope local brain system", "os://window/settings?section=variables", "braces", "Capabilities & Data"),
         new("billing", "Billing", "usage tokens consumption credits balance auto top-up monthly spend limit payment invoices compute", "os://window/settings?section=billing", "credit-card", "Organization & System"),
         new("team", "People & Team", "teammates roster owner member guest invite person capability grants lfp circles friends codes", "os://window/settings?section=team", "users", "Organization & System"),
@@ -509,6 +517,11 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
                 new SettingsPageModel("unavailable", "Settings", "This page is unavailable.", []),
                 new SettingsContext(state, state.General, ChildBuilders));
 
+        if (string.Equals(pageId, VaultSection.SectionId, StringComparison.OrdinalIgnoreCase))
+        {
+            activeSlice = CredentialVaultProviders.AttachPinVaultStatusChips(activeSlice, _pinVaultSnapshot);
+        }
+
         return SettingsShell.Render(state, activeSlice, state.LastRejection ?? base.LastRejection, ChildBuilders);
     }
 
@@ -554,9 +567,33 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
                 Connections = await Connections.HydrateAsync(turn, next.Connections, managed),
                 Devices = await Devices.HydrateAsync(turn, next.Devices, user),
             },
-            "models" => next with { Models = await Models.HydrateAsync(turn, next.Models, normalized, next.SubPage, user, resolveAutomaticModel) },
+            "models" => await HydrateModelsAndVaultAsync(turn, next, normalized, next.SubPage, user, resolveAutomaticModel),
             _ => next with { Workspace = await Workspace.HydrateAsync(turn, next.Workspace, normalized, user) },
         };
+    }
+
+    private async Task<SettingsAppState> HydrateModelsAndVaultAsync(
+        SettingsTurn turn,
+        SettingsAppState next,
+        string normalized,
+        string? subPage,
+        UserSettingsState? user,
+        bool resolveAutomaticModel)
+    {
+        var hydratedModels = await Models.HydrateAsync(turn, next.Models, normalized, subPage, user, resolveAutomaticModel);
+        if (PinVaultReader is not null && normalized is VaultSection.SectionId or "keys")
+        {
+            try
+            {
+                _pinVaultSnapshot = await PinVaultReader.ReadAsync(CancellationToken.None, forceRefresh: true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.LogDebug(ex, "Optional PinVault status read failed during Settings vault hydration.");
+            }
+        }
+
+        return next with { Models = hydratedModels };
     }
 
     private static async Task<AppearanceSettings?> ResolveAppearanceAsync(SettingsTurn turn, UserSettingsState user)

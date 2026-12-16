@@ -11,6 +11,7 @@ using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
+using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;
@@ -20,6 +21,7 @@ using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.Modules.Flutter.Viewport;
 using IntoChat.OS.Modules.Flutter.Views;
 using IntoChat.OS.Modules.Flutter.WebBrowser;
+using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.OS.Runtime;
 using IntoChat.OS.UI;
 using Microsoft.AspNetCore.Builder;
@@ -54,8 +56,8 @@ internal static class AppUiEndpoints
         apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
             => ReadChild(name, path, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
         var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
-        brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain, [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
-            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(AppUiEndpoints))))
+        brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain, [FromServices] ILoggerFactory loggerFactory, [FromServices] IEnumerable<PinVaultStatusReader> pinVaultReaders, CancellationToken ct)
+            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), pinVaultReaders.FirstOrDefault()))
             .WithMetadata(IntoChat.OS.Modules.Identity.Contracts.Accounts.GuestSurface.Door.Instance);
         brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
             => ExecuteWorkspaceCommand(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
@@ -92,7 +94,8 @@ internal static class AppUiEndpoints
         string scope,
         CancellationToken ct,
         DigitalBrain.Access.Caller? caller,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        PinVaultStatusReader? pinVaultReader = null)
     {
         if (caller?.For?.Principal is not { Length: > 0 })
         {
@@ -178,6 +181,19 @@ internal static class AppUiEndpoints
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
+        PinVaultStatusSnapshot? pinVault = null;
+        if (pinVaultReader is not null)
+        {
+            try
+            {
+                pinVault = await pinVaultReader.ReadAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogDebug(ex, "Optional PinVaultStatusReader unavailable when projecting shell.");
+            }
+        }
+
         var projection = new DesktopShellProjection(
             Windows: windows,
             FocusedViewId: ws?.FocusedViewId,
@@ -185,7 +201,8 @@ internal static class AppUiEndpoints
             Tiles: tiles,
             OpenWidgets: [],
             StylePreset: stylePreset,
-            BarLayout: barLayout);
+            BarLayout: barLayout,
+            PinVault: pinVault);
 
         return OkJson(projection, ShellUiJsonContext.Default.DesktopShellProjection);
     }

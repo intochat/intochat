@@ -1,4 +1,7 @@
+using DigitalBrain.UI;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.OS.UI;
+using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Settings.Fields;
 
@@ -19,6 +22,7 @@ internal static class CredentialVaultProviders
 {
     public const string OnePasswordConfigSection = "IntoChatOS:Secrets:OnePassword";
     public const string VaultwardenConfigSection = "IntoChatOS:Secrets:Vaultwarden";
+    public const string PinVaultConfigSection = "IntoChatOS:Secrets:PinVault";
 
     public static IReadOnlyList<CredentialVaultProviderInfo> All { get; } =
     [
@@ -32,8 +36,87 @@ internal static class CredentialVaultProviders
             VaultwardenConfigSection,
             "bw://",
             "bw://item/field with username, password, notes or a custom field. Keys: Host, ApiToken."),
+        new(CredentialVaultProvider.PinVault,
+            "PinVault (Hardware PIN)",
+            PinVaultConfigSection,
+            "pinvault://",
+            "pinvault://<entry> — hardware-bound PIN vault unlocked into locked RAM via stdin."),
     ];
 
     public static CredentialVaultProviderInfo? Find(CredentialVaultProvider provider)
         => All.FirstOrDefault(entry => entry.Provider == provider);
+
+    /// <summary>
+    /// Attaches zero-secret <c>pin-vault status --json</c> and live RAM unlock <see cref="StatusChip"/>
+    /// badges to the Settings Vault page without ever reading or rendering secret values, notes, or receiver commands.
+    /// </summary>
+    public static Node AttachPinVaultStatusChips(Node activeSlice, PinVaultStatusSnapshot? snapshot)
+    {
+        var section = BuildPinVaultStatusSection(snapshot);
+        return activeSlice is SettingsPageNode page
+            ? page with { Sections = [.. page.Sections, section] }
+            : VStack(Space.Md, activeSlice, section);
+    }
+
+    internal static SettingsSectionNode BuildPinVaultStatusSection(PinVaultStatusSnapshot? snapshot)
+    {
+        var entries = snapshot?.Entries ?? [];
+        if (entries.Length == 0)
+        {
+            return SettingsSection(
+                "vault-pin-vault",
+                "PinVault status",
+                [
+                    SettingRow(
+                        "vault:pinvault:empty",
+                        "No PIN-protected entries",
+                        "Enroll an entry with 'pin-vault add <name>' and unlock over local-owner stdin.",
+                        control: StatusChip(StatusKind.Idle, "Locked")),
+                ],
+                trailing: StatusChip(StatusKind.Idle, "Locked"),
+                description: "Zero-secret status from pin-vault status --json combined with live locked RAM state.");
+        }
+
+        var unlockedCount = entries.Count(static e => e.UnlockedInRam);
+        var summaryKind = unlockedCount == entries.Length
+            ? StatusKind.Done
+            : unlockedCount > 0 ? StatusKind.Working : StatusKind.Idle;
+        var summaryLabel = unlockedCount > 0
+            ? $"Unlocked in RAM ({unlockedCount}/{entries.Length})"
+            : $"Locked ({entries.Length})";
+
+        var rows = new Node[entries.Length];
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var entry = entries[i];
+            var receiverDetail = entry.ReceiverPresent switch
+            {
+                true => "receiver_present: true — ready for stdin unlock into locked RAM.",
+                false => "receiver_present: false — no receiver command configured.",
+                null => "receiver_present: null — legacy entry without .meta sidecar.",
+            };
+            var stateChip = StatusChip(
+                entry.UnlockedInRam ? StatusKind.Done : StatusKind.Idle,
+                entry.UnlockedInRam ? "Unlocked in RAM" : "Locked");
+            var receiverChip = entry.ReceiverPresent switch
+            {
+                true => StatusChip(StatusKind.Done, "Receiver ready"),
+                false => StatusChip(StatusKind.NeedsYou, "No receiver"),
+                null => StatusChip(StatusKind.Idle, "Receiver unknown"),
+            };
+
+            rows[i] = SettingRow(
+                $"vault:pinvault:{entry.Name}",
+                entry.Name,
+                receiverDetail,
+                control: HStack(Space.Sm, stateChip, receiverChip));
+        }
+
+        return SettingsSection(
+            "vault-pin-vault",
+            "PinVault status",
+            rows,
+            trailing: StatusChip(summaryKind, summaryLabel),
+            description: "Zero-secret status from pin-vault status --json combined with live locked RAM state.");
+    }
 }

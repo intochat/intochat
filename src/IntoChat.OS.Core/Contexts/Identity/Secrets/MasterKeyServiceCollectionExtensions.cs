@@ -10,6 +10,7 @@ using DigitalBrain.Identity.Local.Vault;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.Infrastructure.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -113,6 +114,7 @@ public static class MasterKeyServiceCollectionExtensions
                     || (caller.Actor is Actor.Person person && AppPrincipal.IsApp(person.Principal)));
         });
         services.TryAddSingleton<ISecretValueSource>(sp => sp.GetRequiredService<CachingSecretValueSource>());
+        services.AddPinVaultCredentialVault();
         return services;
     }
 

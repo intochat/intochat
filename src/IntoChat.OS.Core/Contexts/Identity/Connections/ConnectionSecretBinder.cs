@@ -178,6 +178,7 @@ internal sealed class ConnectionSecretBinder(
         if (trimmed.StartsWith("secret://", StringComparison.Ordinal)
             || trimmed.StartsWith("op://", StringComparison.OrdinalIgnoreCase)
             || trimmed.StartsWith("bw://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("pinvault://", StringComparison.OrdinalIgnoreCase)
             || trimmed.StartsWith(SecretRef.NamedPrefix, StringComparison.Ordinal))
         {
             return trimmed;

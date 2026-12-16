@@ -59,6 +59,13 @@ struct SplashFrameBuffer {
   uint32_t stride_pixels = 0;
 };
 
+struct PinVaultSplashStatus {
+  uint32_t total_entries = 0;
+  uint32_t unlocked_in_ram = 0;
+  bool receiver_present = false;
+  bool any_unlocked = false;
+};
+
 class DrmUnlockSplash {
  public:
   // Renders minimal zero-TTY KMS dumb-buffer unlock prompt (masked PIN dots + FIDO2 touch indicator)
@@ -67,6 +74,21 @@ class DrmUnlockSplash {
       EarlyBootMode mode,
       uint8_t entered_pin_length,
       uint8_t failed_attempts) noexcept;
+
+  // Renders unlock prompt alongside zero-secret PinVault StatusChip (Locked / Unlocked in RAM + receiver_present)
+  static void RenderUnlockPromptWithVaultStatus(
+      const SplashFrameBuffer& fb,
+      EarlyBootMode mode,
+      uint8_t entered_pin_length,
+      uint8_t failed_attempts,
+      const PinVaultSplashStatus& vault_status) noexcept;
+
+  // Renders zero-secret PinVault StatusChip pill (lock/RAM icon + label, never color-only dots or secret text)
+  static void RenderPinVaultStatusBadge(
+      const SplashFrameBuffer& fb,
+      uint32_t x,
+      uint32_t y,
+      const PinVaultSplashStatus& status) noexcept;
 };
 
 }  // namespace intochat::initramfs

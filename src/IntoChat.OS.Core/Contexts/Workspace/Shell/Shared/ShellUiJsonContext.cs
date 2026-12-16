@@ -4,6 +4,7 @@ using DigitalBrain.Units;
 using IntoChat.OS.Modules.Flutter.Compute;
 using IntoChat.OS.Modules.Flutter.WebBrowser;
 using IntoChat.OS.Modules.Flutter.Workspace;
+using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 
 namespace IntoChat.OS.Modules.Flutter;
 
@@ -70,6 +71,9 @@ internal sealed record TargetedViewportResponse(
 [JsonSerializable(typeof(TargetedViewportResponse))]
 [JsonSerializable(typeof(AppUiEndpoints.ActRequest))]
 [JsonSerializable(typeof(DesktopShellProjection))]
+[JsonSerializable(typeof(PinVaultStatusSnapshot))]
+[JsonSerializable(typeof(PinVaultEntryMeta))]
+[JsonSerializable(typeof(PinVaultEntryMeta[]))]
 [JsonSerializable(typeof(EnclaveAttestationProofWire))]
 [JsonSerializable(typeof(ComputeSummaryResponse))]
 [JsonSerializable(typeof(PublishedView))]

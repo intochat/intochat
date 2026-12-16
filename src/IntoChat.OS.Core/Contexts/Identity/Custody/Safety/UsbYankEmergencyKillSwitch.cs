@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using IntoChat.OS.Host.Custody.Ephemeral;
+using IntoChat.OS.Host.Custody.PinVault;
 
 namespace IntoChat.OS.Host.Boot;
 
@@ -25,6 +26,7 @@ public sealed partial class UsbYankEmergencyKillSwitch
     private readonly string _bootUsbSysfsDevPath;
     private readonly Action _powerOffAction;
     private readonly string[] _ephemeralPathsToScrub;
+    private readonly PinnedSecretReceiverVault? _pinVault;
     private int _triggered;
     private int _scrubFailures;
 
@@ -34,13 +36,15 @@ public sealed partial class UsbYankEmergencyKillSwitch
         EphemeralRamMasterKeyCustody custody,
         string bootUsbSysfsDevPath,
         Action? powerOffAction = null,
-        string[]? ephemeralPathsToScrub = null)
+        string[]? ephemeralPathsToScrub = null,
+        PinnedSecretReceiverVault? pinVault = null)
     {
         _custody = custody ?? throw new ArgumentNullException(nameof(custody));
         ArgumentException.ThrowIfNullOrWhiteSpace(bootUsbSysfsDevPath);
         _bootUsbSysfsDevPath = NormalizeDevPath(bootUsbSysfsDevPath);
         _powerOffAction = powerOffAction ?? HardPowerOffSystem;
         _ephemeralPathsToScrub = ephemeralPathsToScrub ?? [];
+        _pinVault = pinVault;
     }
 
     public bool IsTriggered => Volatile.Read(ref _triggered) != 0;
@@ -101,8 +105,10 @@ public sealed partial class UsbYankEmergencyKillSwitch
             return;
         }
 
-        // 1. Synchronous zeroization of mlock()ed root key pages (< 50 us)
+        // 1. Synchronous zeroization of mlock()ed root key pages and all unlocked PinVault buffers (< 50 us)
         _custody.Zeroize();
+        _pinVault?.ZeroizeAll();
+        PinVaultZeroizationRegistry.ZeroizeAllActive();
 
         // 2. Scrub any registered ephemeral RAM keyring files
         foreach (var path in _ephemeralPathsToScrub)

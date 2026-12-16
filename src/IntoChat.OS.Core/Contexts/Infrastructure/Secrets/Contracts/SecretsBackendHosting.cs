@@ -23,6 +23,10 @@ namespace IntoChat.OS.Modules.Infrastructure.Secrets;
 public static class SecretsBackendHosting
 {
     public const string BackendConfigKey = "IntoChatOS:Secrets:Backend";
+    private static Action<IServiceCollection, IConfiguration?>? _pinVaultRegistrar;
+
+    internal static void RegisterPinVaultProvider(Action<IServiceCollection, IConfiguration?> registrar)
+        => _pinVaultRegistrar = registrar ?? throw new ArgumentNullException(nameof(registrar));
 
     public static IServiceCollection AddSecretsBackend(this IServiceCollection services, IConfiguration configuration)
     {
@@ -84,9 +88,9 @@ public static class SecretsBackendHosting
         services.TryAddSingleton(options);
         services.AddEgressClient(OnePasswordCredentialVault.HttpClientName, EgressPolicy.LoopbackAllowed)
             .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(15));
-        services.TryAddSingleton<ICredentialVault>(sp => new OnePasswordCredentialVault(
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialVault, OnePasswordCredentialVault>(sp => new OnePasswordCredentialVault(
             sp.GetRequiredService<IEgress>().Client(OnePasswordCredentialVault.HttpClientName),
-            sp.GetRequiredService<OnePasswordConnectOptions>()));
+            sp.GetRequiredService<OnePasswordConnectOptions>())));
         services.TryAddSingleton<ExternalSecretResolver>(ResolveFromCredentialVaults);
         return services;
     }
@@ -113,9 +117,25 @@ public static class SecretsBackendHosting
         services.TryAddSingleton(options);
         services.AddEgressClient(VaultwardenCredentialVault.HttpClientName, EgressPolicy.LoopbackAllowed)
             .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(15));
-        services.TryAddSingleton<ICredentialVault>(sp => new VaultwardenCredentialVault(
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialVault, VaultwardenCredentialVault>(sp => new VaultwardenCredentialVault(
             sp.GetRequiredService<IEgress>().Client(VaultwardenCredentialVault.HttpClientName),
-            sp.GetRequiredService<VaultwardenOptions>()));
+            sp.GetRequiredService<VaultwardenOptions>())));
+        services.TryAddSingleton<ExternalSecretResolver>(ResolveFromCredentialVaults);
+        return services;
+    }
+
+    /// <summary>
+    /// Registers <c>PinnedSecretReceiverVault</c> as <see cref="ICredentialVault"/>
+    /// (<see cref="CredentialVaultProvider.PinVault"/>), <see cref="ExternalSecretResolver"/>,
+    /// <c>PinVaultStatusReader</c>, and the confined local-owner receiver listener.
+    /// </summary>
+    public static IServiceCollection AddPinVaultCredentialVault(
+        this IServiceCollection services,
+        IConfiguration? configuration = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        _pinVaultRegistrar?.Invoke(services, configuration);
         services.TryAddSingleton<ExternalSecretResolver>(ResolveFromCredentialVaults);
         return services;
     }
@@ -123,8 +143,14 @@ public static class SecretsBackendHosting
     private static ExternalSecretResolver ResolveFromCredentialVaults(IServiceProvider sp) => async (referenceUri, ct) =>
     {
         var vaultRef = new VaultSecretRef(referenceUri);
+        var targetProvider = TargetProviderForScheme(vaultRef.Scheme);
         foreach (var vault in sp.GetServices<ICredentialVault>())
         {
+            if (targetProvider is not null && vault.Provider != targetProvider.Value)
+            {
+                continue;
+            }
+
             if (await vault.ResolveAsync(vaultRef, ct).ConfigureAwait(false) is { Length: > 0 } resolved)
             {
                 return resolved;
@@ -133,4 +159,24 @@ public static class SecretsBackendHosting
 
         return null;
     };
+
+    private static CredentialVaultProvider? TargetProviderForScheme(string scheme)
+    {
+        if (string.Equals(scheme, "op", StringComparison.OrdinalIgnoreCase))
+        {
+            return CredentialVaultProvider.OnePasswordConnect;
+        }
+
+        if (string.Equals(scheme, "bw", StringComparison.OrdinalIgnoreCase))
+        {
+            return CredentialVaultProvider.Vaultwarden;
+        }
+
+        if (string.Equals(scheme, "pinvault", StringComparison.OrdinalIgnoreCase))
+        {
+            return CredentialVaultProvider.PinVault;
+        }
+
+        return null;
+    }
 }
