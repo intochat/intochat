@@ -38,6 +38,7 @@
     <Project Path="src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
     <Project Path="src/IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <Project Path="src/IntoChat.OS.Core/IntoChat.OS.Core.csproj" />
+    <Project Path="src/Contexts/IntoChat.Mesh/IntoChat.Mesh.csproj" />
     <Project Path="src/IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <Project Path="src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
     <Project Path="src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
