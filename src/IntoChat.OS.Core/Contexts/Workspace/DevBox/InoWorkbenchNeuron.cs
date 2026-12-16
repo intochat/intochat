@@ -34,7 +34,10 @@ internal sealed partial class InoWorkbenchNeuron(
     EdgeAuthority? edge = null,
     IConfiguration? configuration = null,
     TimeProvider? clock = null,
-    ILogger<InoWorkbenchNeuron>? logger = null) : Neuron<InoWorkbenchState>, IInoWorkbench
+    ILogger<InoWorkbenchNeuron>? logger = null,
+    ICompartmentSlotPool? slotPool = null,
+    OrchestratedSlotIdleTracker? idleTracker = null,
+    IOrchestratorSlotOperations? slotOps = null) : Neuron<InoWorkbenchState>, IInoWorkbench
 {
     // Orleans messaging ResponseTimeout is 120s (2 minutes); like ConsoleNeuron.MaxTimeoutSeconds, every synchronous
     // grain subprocess must complete and return a structured TimedOut DevBoxCommandResult BEFORE the grain call expires.
@@ -57,6 +60,11 @@ internal sealed partial class InoWorkbenchNeuron(
     {
         RequireOwnerOrTrustedInoCaller();
         ArgumentException.ThrowIfNullOrWhiteSpace(goal);
+
+        if (IsOrchestratedSlotEnabled())
+        {
+            return await PrepareOrchestratedSlotWorktreeAsync(goal, repositoryPath, baseRef, ct).ConfigureAwait(true);
+        }
 
         var repoRoot = ResolveRepositoryRoot(repositoryPath);
         var slug = SanitizeGoalSlug(goal);
@@ -124,7 +132,7 @@ internal sealed partial class InoWorkbenchNeuron(
     {
         ct.ThrowIfCancellationRequested();
         RequireOwnerOrTrustedInoCaller();
-        var alive = State.Worktrees.Where(static w => Directory.Exists(w.WorktreePath)).ToArray();
+        var alive = State.Worktrees.Where(static w => IsSlotSession(w) || Directory.Exists(w.WorktreePath)).ToArray();
         return Task.FromResult(alive);
     }
 
@@ -137,6 +145,25 @@ internal sealed partial class InoWorkbenchNeuron(
         if (match is null)
         {
             return false;
+        }
+
+        if (IsSlotSession(match))
+        {
+            var holder = FormatBrainHolder();
+            if (idleTracker is not null)
+            {
+                _ = await idleTracker.ReleaseSlotAsync(holder, match.WorktreeId, match.WorktreeId, ct).ConfigureAwait(true);
+            }
+            else if (slotPool is not null)
+            {
+                await slotPool.ReleaseAsync(holder, match.WorktreeId, ct).ConfigureAwait(true);
+            }
+
+            var remainingSlots = State.Worktrees
+                .Where(w => !string.Equals(w.WorktreeId, match.WorktreeId, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            await Store(State with { Worktrees = remainingSlots }).ConfigureAwait(true);
+            return true;
         }
 
         if (Directory.Exists(match.RepositoryPath))
@@ -169,8 +196,22 @@ internal sealed partial class InoWorkbenchNeuron(
     {
         RequireOwnerOrTrustedInoCaller();
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        var rel = NormalizeRelative(relativePath);
+
+        if (string.IsNullOrWhiteSpace(worktreeId) && IsOrchestratedSlotEnabled())
+        {
+            var project = ResolveOrchestratedProject(null);
+            return await slotPool!.ReadReadOnlyMainFileAsync(project, rel, ct: ct).ConfigureAwait(true);
+        }
+
+        if (!string.IsNullOrWhiteSpace(worktreeId) && TryFindSlotSession(worktreeId, out var slotSession))
+        {
+            await EnsureSlotActiveAsync(slotSession!, ct).ConfigureAwait(true);
+            return await ReadSlotFileAsync(slotSession!.WorktreeId, rel, ct).ConfigureAwait(true);
+        }
+
         var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: false);
-        var full = PathConfinement.ResolveUnder(root, NormalizeRelative(relativePath), refuseLinks: true);
+        var full = PathConfinement.ResolveUnder(root, rel, refuseLinks: true);
         if (!File.Exists(full))
         {
             throw new FileNotFoundException($"File '{relativePath}' does not exist in '{root}'.");
@@ -184,8 +225,25 @@ internal sealed partial class InoWorkbenchNeuron(
         RequireOwnerOrTrustedInoCaller();
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         ArgumentNullException.ThrowIfNull(content);
+        var rel = NormalizeRelative(relativePath);
+
+        if (TryFindSlotSession(worktreeId, out var slotSession))
+        {
+            EnsureRelativeNotGitMetadata(rel);
+            await EnsureSlotActiveAsync(slotSession!, ct).ConfigureAwait(true);
+            await WriteSlotFileAsync(slotSession!.WorktreeId, rel, content, ct).ConfigureAwait(true);
+            await Publish(new DevBoxWorkspaceMutated(
+                Id.Key,
+                "write-file",
+                rel,
+                worktreeId,
+                ExitCode: null,
+                _clock.GetUtcNow())).ConfigureAwait(true);
+            return $"Wrote {content.Length} chars to '{relativePath}' in orchestrated slot '{slotSession.WorktreeId}'.";
+        }
+
         var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: true);
-        var full = PathConfinement.ResolveUnder(root, NormalizeRelative(relativePath), refuseLinks: true);
+        var full = PathConfinement.ResolveUnder(root, rel, refuseLinks: true);
         EnsureNotGitPointerOrRestricted(full, root);
 
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
@@ -193,7 +251,7 @@ internal sealed partial class InoWorkbenchNeuron(
         await Publish(new DevBoxWorkspaceMutated(
             Id.Key,
             "write-file",
-            NormalizeRelative(relativePath),
+            rel,
             worktreeId,
             ExitCode: null,
             _clock.GetUtcNow())).ConfigureAwait(true);
@@ -211,6 +269,24 @@ internal sealed partial class InoWorkbenchNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         ArgumentException.ThrowIfNullOrEmpty(targetText);
         ArgumentNullException.ThrowIfNull(replacementText);
+
+        var rel = NormalizeRelative(relativePath);
+        if (TryFindSlotSession(worktreeId, out var slotSession))
+        {
+            EnsureRelativeNotGitMetadata(rel);
+            await EnsureSlotActiveAsync(slotSession!, ct).ConfigureAwait(true);
+            var slotOrig = await ReadSlotFileAsync(slotSession!.WorktreeId, rel, ct).ConfigureAwait(true);
+            var slotUpdated = ApplySingleReplacement(slotOrig, targetText, replacementText, relativePath);
+            await WriteSlotFileAsync(slotSession.WorktreeId, rel, slotUpdated, ct).ConfigureAwait(true);
+            await Publish(new DevBoxWorkspaceMutated(
+                Id.Key,
+                "replace-in-file",
+                rel,
+                worktreeId,
+                ExitCode: null,
+                _clock.GetUtcNow())).ConfigureAwait(true);
+            return $"Updated '{relativePath}' in orchestrated slot '{slotSession.WorktreeId}'.";
+        }
 
         var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: true);
         var full = PathConfinement.ResolveUnder(root, NormalizeRelative(relativePath), refuseLinks: true);
@@ -511,6 +587,22 @@ internal sealed partial class InoWorkbenchNeuron(
         RequireOwnerOrTrustedInoCaller();
         ArgumentException.ThrowIfNullOrWhiteSpace(executable);
         ArgumentNullException.ThrowIfNull(args);
+
+        if (!string.IsNullOrWhiteSpace(worktreeId) && TryFindSlotSession(worktreeId, out var slotSession))
+        {
+            return await RunSlotCommandAsync(slotSession!, executable, args, workingSubdir, worktreeId, ct).ConfigureAwait(true);
+        }
+
+        if (string.IsNullOrWhiteSpace(worktreeId) && IsOrchestratedSlotEnabled())
+        {
+            var latestSlot = State.Worktrees.LastOrDefault(IsSlotSession);
+            if (latestSlot is null)
+            {
+                throw new InvalidOperationException("Direct execution against read-only @main is blocked. Call PrepareWorktree first to lease a CoW slot.");
+            }
+
+            return await RunSlotCommandAsync(latestSlot, executable, args, workingSubdir, latestSlot.WorktreeId, ct).ConfigureAwait(true);
+        }
 
         var root = ResolveTargetDirectory(worktreeId, requireWorktreeForMutation: false);
         var jobKey = NewJobId();
@@ -888,12 +980,240 @@ internal sealed partial class InoWorkbenchNeuron(
         var session = State.Worktrees.FirstOrDefault(w =>
             string.Equals(w.WorktreeId, trimmed, StringComparison.OrdinalIgnoreCase)
             || string.Equals(w.BranchName, trimmed, StringComparison.OrdinalIgnoreCase));
-        if (session is null || !Directory.Exists(session.WorktreePath))
+        if (session is null || (!IsSlotSession(session) && !Directory.Exists(session.WorktreePath)))
         {
             throw new KeyNotFoundException($"Worktree '{worktreeId}' is not active. Call PrepareWorktree or ListWorktrees first.");
         }
 
         return session;
+    }
+
+    private const string SlotPathPrefix = "slot://";
+
+    private static bool IsSlotSession(InoWorktreeSession session)
+        => session.WorktreePath.StartsWith(SlotPathPrefix, StringComparison.Ordinal);
+
+    private bool IsOrchestratedSlotEnabled()
+    {
+        if (slotPool is null)
+        {
+            return false;
+        }
+
+        var configured = configuration?["IntoChatOS:DevContainers:DefaultPlacement"]
+            ?? Environment.GetEnvironmentVariable("INTOCHAT_DEVBOX_PLACEMENT");
+        return string.Equals(configured?.Trim(), nameof(DevBoxPlacementKind.OrchestratedSlot), StringComparison.OrdinalIgnoreCase)
+            || State.Worktrees.Any(IsSlotSession);
+    }
+
+    private bool TryFindSlotSession(string? worktreeId, out InoWorktreeSession? session)
+    {
+        session = null;
+        if (slotPool is null || string.IsNullOrWhiteSpace(worktreeId))
+        {
+            return false;
+        }
+
+        var trimmed = worktreeId.Trim();
+        session = State.Worktrees.FirstOrDefault(w =>
+            IsSlotSession(w)
+            && (string.Equals(w.WorktreeId, trimmed, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(w.BranchName, trimmed, StringComparison.OrdinalIgnoreCase)));
+        return session is not null;
+    }
+
+    private string FormatBrainHolder()
+        => Id.Brain.Value.StartsWith("brain/", StringComparison.Ordinal)
+            ? Id.Brain.Value
+            : $"brain/{Id.Brain.Value}";
+
+    private string ResolveOrchestratedProject(string? explicitProject)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitProject))
+        {
+            return explicitProject.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(State.DefaultRepositoryPath))
+        {
+            return State.DefaultRepositoryPath;
+        }
+
+        return configuration?["IntoChatOS:DevContainers:DefaultProject"]
+            ?? configuration?["IntoChatOS:Repositories:os"]
+            ?? Environment.GetEnvironmentVariable("IntoChatOS__Repositories__os")
+            ?? DevContainerSlotPoolClient.DefaultWorkspacePath;
+    }
+
+    private async Task<InoWorktreeSession> PrepareOrchestratedSlotWorktreeAsync(
+        string goal,
+        string? repositoryPath,
+        string? baseRef,
+        CancellationToken ct)
+    {
+        var project = ResolveOrchestratedProject(repositoryPath);
+        var slug = SanitizeGoalSlug(goal);
+        var shortId = Guid.NewGuid().ToString("N")[..6];
+        var branchName = $"ino/{slug}-{shortId}";
+        var resolvedBaseRef = string.IsNullOrWhiteSpace(baseRef) ? "main" : ValidateGitRef(baseRef);
+        var holder = FormatBrainHolder();
+
+        var lease = await slotPool!.AcquireAsync(holder, project, branchName, extraAllowedHosts: null, ct).ConfigureAwait(true);
+        idleTracker?.Touch(holder, lease.SlotId);
+
+        var session = new InoWorktreeSession(
+            WorktreeId: lease.SlotId,
+            BranchName: branchName,
+            BaseRef: resolvedBaseRef,
+            BaseSha: string.Empty,
+            RepositoryPath: project,
+            WorktreePath: $"{SlotPathPrefix}{lease.SlotId}",
+            OriginUrl: null);
+
+        var updated = State.Worktrees
+            .Where(w => !string.Equals(w.WorktreeId, lease.SlotId, StringComparison.OrdinalIgnoreCase))
+            .Append(session)
+            .ToArray();
+        await Store(State with { Worktrees = updated, DefaultRepositoryPath = State.DefaultRepositoryPath ?? project }).ConfigureAwait(true);
+        await Publish(new DevBoxGitChanged(
+            Id.Key,
+            "prepare-worktree",
+            branchName,
+            string.Empty,
+            lease.SlotId,
+            _clock.GetUtcNow())).ConfigureAwait(true);
+        return session;
+    }
+
+    private async Task EnsureSlotActiveAsync(InoWorktreeSession session, CancellationToken ct)
+    {
+        var holder = FormatBrainHolder();
+        if (idleTracker is not null)
+        {
+            _ = await idleTracker.EnsureActiveSlotAsync(
+                holder,
+                session.WorktreeId,
+                session.RepositoryPath,
+                explicitSlotId: session.WorktreeId,
+                ct: ct).ConfigureAwait(true);
+        }
+        else
+        {
+            _ = await slotPool!.ResumeAsync(holder, session.WorktreeId, ct).ConfigureAwait(true);
+        }
+    }
+
+    private async Task<string> ReadSlotFileAsync(string slotId, string relativePath, CancellationToken ct)
+    {
+        if (slotOps is not null)
+        {
+            var res = await slotOps.SlotFsAsync(new OrchestratorSlotFsRequest("read", slotId, Path: relativePath), ct).ConfigureAwait(true);
+            return res.Content ?? string.Empty;
+        }
+
+        var cat = await slotPool!.ExecAsync(
+            FormatBrainHolder(),
+            slotId,
+            ["cat", relativePath],
+            DevContainerSlotPoolClient.DefaultWorkspacePath,
+            ct).ConfigureAwait(true);
+        if (!cat.Ok)
+        {
+            throw new FileNotFoundException($"File '{relativePath}' does not exist in orchestrated slot '{slotId}'.");
+        }
+
+        return cat.Stdout;
+    }
+
+    private async Task WriteSlotFileAsync(string slotId, string relativePath, string content, CancellationToken ct)
+    {
+        if (slotOps is not null)
+        {
+            _ = await slotOps.SlotFsAsync(
+                new OrchestratorSlotFsRequest("write", slotId, Path: relativePath, Content: content),
+                ct).ConfigureAwait(true);
+            return;
+        }
+
+        var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(content));
+        var write = await slotPool!.ExecAsync(
+            FormatBrainHolder(),
+            slotId,
+            ["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && printf '%s' \"$2\" | base64 -d > \"$1\"", "sh", relativePath, encoded],
+            DevContainerSlotPoolClient.DefaultWorkspacePath,
+            ct).ConfigureAwait(true);
+        if (!write.Ok)
+        {
+            throw new IOException($"Failed writing '{relativePath}' in orchestrated slot '{slotId}': {write.Stderr}");
+        }
+    }
+
+    private async Task<DevBoxCommandResult> RunSlotCommandAsync(
+        InoWorktreeSession session,
+        string executable,
+        string[] args,
+        string? workingSubdir,
+        string worktreeId,
+        CancellationToken ct)
+    {
+        await EnsureSlotActiveAsync(session, ct).ConfigureAwait(true);
+
+        var cmd = new List<string>(1 + args.Length) { executable };
+        cmd.AddRange(args);
+        var cwd = string.IsNullOrWhiteSpace(workingSubdir)
+            ? DevContainerSlotPoolClient.DefaultWorkspacePath
+            : $"{DevContainerSlotPoolClient.DefaultWorkspacePath}/{workingSubdir.TrimStart('/')}";
+        var jobKey = NewJobId();
+        var cmdLabel = FormatCommandTitle(executable, args);
+        var workId = await TryBeginWorkAsync($"cmd:{jobKey}", cmdLabel, total: 1, ct).ConfigureAwait(true);
+
+        var exec = await slotPool!.ExecAsync(FormatBrainHolder(), session.WorktreeId, cmd, cwd, ct).ConfigureAwait(true);
+        idleTracker?.Touch(FormatBrainHolder(), session.WorktreeId);
+
+        var result = new DevBoxCommandResult(exec.ExitCode, exec.Stdout, exec.Stderr, 0);
+        await Publish(new DevBoxWorkspaceMutated(
+            Id.Key,
+            "exec",
+            cmdLabel,
+            worktreeId,
+            result.ExitCode,
+            _clock.GetUtcNow())).ConfigureAwait(true);
+        await TryFinishWorkAsync(
+            workId,
+            succeeded: result.ExitCode == 0,
+            error: $"Exit code {result.ExitCode}",
+            CancellationToken.None).ConfigureAwait(true);
+        return result;
+    }
+
+    private static string ApplySingleReplacement(string original, string targetText, string replacementText, string relativePath)
+    {
+        var idx = original.IndexOf(targetText, StringComparison.Ordinal);
+        if (idx >= 0)
+        {
+            return ReplaceFirst(original, targetText, replacementText);
+        }
+
+        var normOrig = original.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var normTarget = targetText.Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (!normOrig.Contains(normTarget, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Target text was not found in '{relativePath}'. Read the file first to confirm exact lines.");
+        }
+
+        var normRepl = replacementText.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var updatedNorm = ReplaceFirst(normOrig, normTarget, normRepl);
+        var usesCrLf = original.Contains("\r\n", StringComparison.Ordinal);
+        return usesCrLf ? updatedNorm.Replace("\n", "\r\n", StringComparison.Ordinal) : updatedNorm;
+    }
+
+    private static void EnsureRelativeNotGitMetadata(string relativePath)
+    {
+        if (string.Equals(relativePath, ".git", StringComparison.OrdinalIgnoreCase)
+            || relativePath.StartsWith(".git/", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new SecurityException("Direct modification of .git metadata is prohibited.");
+        }
     }
 
     private string ResolveWorktreesContainerDirectory(string repoRoot)

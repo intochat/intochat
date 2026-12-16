@@ -65,6 +65,12 @@ public static class KernelConfigPolicyValidator
         ("CONFIG_NF_TABLES", "Default-drop egress and GPU NetNS isolation require nftables."),
         ("CONFIG_NET_NS", "Offline GPU jail requires Linux network namespaces."),
         ("CONFIG_USER_NS", "Unprivileged sandbox isolation requires user namespaces."),
+        ("CONFIG_OVERLAY_FS", "CoW compartment filesystems require built-in OverlayFS."),
+        ("CONFIG_KVM", "Hardware-isolated compartment virtualization requires built-in KVM."),
+        ("CONFIG_KVM_INTEL", "Intel VT-x virtualization support requires built-in KVM_INTEL."),
+        ("CONFIG_KVM_AMD", "AMD-V virtualization support requires built-in KVM_AMD."),
+        ("CONFIG_VHOST_VSOCK", "Zero-network guest-to-host compartment IPC requires vhost-vsock."),
+        ("CONFIG_TUN", "Compartment rootless networking requires TUN/TAP support."),
         ("CONFIG_DRM", "Direct native Flutter DRM/KMS display requires DRM core."),
     ];
 

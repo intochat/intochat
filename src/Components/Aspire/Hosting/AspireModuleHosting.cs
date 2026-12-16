@@ -7,9 +7,11 @@ using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS;
 using IntoChat.OS.Aspire.Hosting;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.Aspire;
 using AspireSdk = Aspire;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.Aspire.Hosting;
@@ -71,9 +73,55 @@ public sealed class AspireModuleHosting : ModuleHosting<IntoChat.Aspire.AspireMo
         return Path.Combine(Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..")), ".intochat-os");
     }
 
-    // One runtime and one MCP host. Fronts preserve URLs across their restarts.
+    // One runtime and one MCP host by default; Sovereign Self-Host & configured clusters run multi-replica ["a", "b"].
+    public const string KernelReplicasKey = "IntoChatOS:Kernel:Replicas";
     public static readonly string[] Instances = ["a"];
+    public static readonly string[] SovereignClusterInstances = ["a", "b"];
     public const string HealthPath = HealthProbes.ReadyPath;
+
+    public static string[] ResolveKernelInstances(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var section = configuration.GetSection(KernelReplicasKey);
+        var children = section.GetChildren()
+            .Select(static c => c.Value?.Trim().ToLowerInvariant())
+            .Where(static v => !string.IsNullOrWhiteSpace(v))
+            .Select(static v => v!)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (children.Length > 0)
+        {
+            return children;
+        }
+
+        var raw = configuration[KernelReplicasKey]?.Trim();
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            if (int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var replicaCount)
+                && replicaCount >= 1)
+            {
+                var clamped = Math.Min(replicaCount, 26);
+                return [.. Enumerable.Range(0, clamped).Select(static i => ((char)('a' + i)).ToString())];
+            }
+
+            var parsed = raw.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(static s => s.ToLowerInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            if (parsed.Length > 0)
+            {
+                return parsed;
+            }
+        }
+
+        if (IntoChatOSNames.IsSovereignTopology(configuration[IntoChatOSNames.TopologyKey]))
+        {
+            return SovereignClusterInstances;
+        }
+
+        return Instances;
+    }
 
     // An instance listens on dynamic ports only: a project's launch profile pins its applicationUrl ports, which
     // two instances of the same project would share.

@@ -1,3 +1,4 @@
+using IntoChat.Aspire.Hosting;
 using IntoChat.OS.AppHost;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Modules.AI.Models;
@@ -6,10 +7,11 @@ var builder = DistributedApplication.CreateBuilder(args);
 builder.AddIntoChatOSPipelines();
 
 // Zero-Docker Native by default: EmbeddedSovereign SQLite WAL + RelateDB + SIMD Vector Slab + Direct /ai/talk voice!
-// Optional heavy containers (Qdrant, LiveKit) are registered with .WithExplicitStart() so they never block cold boot
+// Optional heavy containers (Qdrant, LiveKit, DevContainer Orchestrator) are registered with .WithExplicitStart() so they never block cold boot
 // or require Docker Desktop unless started on demand from the Aspire Dashboard.
 var qdrant = builder.AddQdrant("qdrant").WithExplicitStart();
 var livekit = builder.AddLiveKit("livekit").WithExplicitStart();
+var orchestrator = builder.AddDevContainerOrchestrator();
 
 var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis)
     .WithFast(KnownModels.DeepSeekV41Flash)
@@ -17,10 +19,15 @@ var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis)
     .WithReasoning(KnownModels.DeepSeekV41Flash)
     .WithCompass(KnownModels.TextEmbedding3Small);
 
-var kernel = builder.AddIntoChatKernel(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")
-    .WithSovereignDeveloperCommands();
+var replicas = !string.IsNullOrWhiteSpace(builder.Configuration[AspireModuleHosting.KernelReplicasKey])
+    || builder.Configuration.GetSection(AspireModuleHosting.KernelReplicasKey).GetChildren().Any()
+    ? AspireModuleHosting.ResolveKernelInstances(builder.Configuration)
+    : AspireModuleHosting.SovereignClusterInstances;
+var kernels = builder.AddIntoChatKernelCluster(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj", replicas)
+    .Select(k => k.WithSovereignDeveloperCommands())
+    .ToArray();
 
-builder.AddIntoChatGateway(brain.Os, kernel);
+builder.AddIntoChatGateway(brain.Os, [.. kernels]);
 
 if (string.Equals(builder.Configuration["IntoChatOS:Dev:PeerLab"], "true", StringComparison.OrdinalIgnoreCase))
 {

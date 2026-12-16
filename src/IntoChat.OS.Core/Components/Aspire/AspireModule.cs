@@ -48,6 +48,8 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
         services.TryAddSingleton<Bridge.IAspireRuntimeBridge>(provider => provider.GetRequiredService<Bridge.AspireBridgeClient>());
         services.AddHostedService(provider => provider.GetRequiredService<Bridge.AspireBridgeClient>());
         services.TryAddSingleton(AspireInstance.FromEnvironment());
+        services.TryAddSingleton<Domain.ISelfUpgradeLeaseVerifier>(sp =>
+            new Domain.CandidateReportSelfUpgradeLeaseVerifier(configuration, sp.GetService<TimeProvider>()));
         services.AddSingleton<IMcpConnectionSeedProvider, Bridge.AspireMcpSeedProvider>();
         // The Aspire app (Screens/AspireApp) ships with this component.
         services.AddSingleton(new CompiledAppsRegistration(typeof(AspireModule).Assembly));

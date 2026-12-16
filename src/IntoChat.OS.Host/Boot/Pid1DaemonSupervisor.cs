@@ -71,6 +71,10 @@ public sealed class Pid1DaemonSupervisor : IHostedService, IAsyncDisposable
 
     public IReadOnlyList<SupervisedDaemonSpec> ConfiguredSpecs => _specs;
 
+    public const string CompartmentsDataRoot = "/var/lib/intochat/compartments";
+    public const string CompartmentsRuntimeDir = "/run/intochat/compartments";
+    public const string CompartmentRuntimeDaemonName = "compartment_runtime";
+
     public static IReadOnlyList<SupervisedDaemonSpec> BuildDefaultSpecs(KernelCmdline cmdline, string udsSocketPath)
     {
         ArgumentNullException.ThrowIfNull(cmdline);
@@ -91,6 +95,17 @@ public sealed class Pid1DaemonSupervisor : IHostedService, IAsyncDisposable
             shellEnv["INTOCHAT_INITIAL_APP"] = "app.installer";
         }
 
+        var compartmentEnv = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["HOME"] = CompartmentsDataRoot,
+            ["XDG_RUNTIME_DIR"] = CompartmentsRuntimeDir,
+            ["PROJECTS_ROOT"] = $"{CompartmentsDataRoot}/projects",
+            ["STATE_DIR"] = $"{CompartmentsDataRoot}/state",
+            ["DEVCONTAINER_ORCHESTRATOR_SOCKET"] = $"{CompartmentsRuntimeDir}/orchestrator.sock",
+            ["INTOCHAT_COMPARTMENT_ROOTLESS"] = "1",
+            ["INTOCHAT_BOOT_MODE"] = modeToken,
+        };
+
         return
         [
             new SupervisedDaemonSpec(
@@ -106,6 +121,14 @@ public sealed class Pid1DaemonSupervisor : IHostedService, IAsyncDisposable
                 ExecutablePath: "/usr/libexec/iwd",
                 Arguments: [],
                 ExtraEnvironment: new Dictionary<string, string>(StringComparer.Ordinal)),
+            new SupervisedDaemonSpec(
+                Name: CompartmentRuntimeDaemonName,
+                ExecutablePath: "/usr/lib/intochat/compartments/devcontainer-orchestrator",
+                Arguments: ["daemon", "--rootless", $"--state-dir={CompartmentsDataRoot}/state", $"--projects-root={CompartmentsDataRoot}/projects", $"--socket={CompartmentsRuntimeDir}/orchestrator.sock"],
+                ExtraEnvironment: compartmentEnv,
+                RespawnOnCrash: true,
+                InitialBackoffMs: 100,
+                MaxBackoffMs: 2000),
             new SupervisedDaemonSpec(
                 Name: "intochat_drm_shell",
                 ExecutablePath: "/usr/lib/intochat/shell/intochat_drm_shell",

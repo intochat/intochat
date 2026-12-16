@@ -35,9 +35,16 @@ public sealed class DevBoxModule : DigitalBrain.Modules.Module
         services.TryAddSingleton<IProcessRunner, SystemProcessRunner>();
         services.AddEgressClient("devbox.agent", DigitalBrain.Capabilities.Http.EgressPolicy.LoopbackAllowed)
             .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromMinutes(15));
+        services.AddEgressClient("devbox.slot-proxy", DigitalBrain.Capabilities.Http.EgressPolicy.Public)
+            .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromMinutes(5));
         services.TryAddSingleton<DevBoxAspireLocalSupervisor>();
         services.TryAddSingleton<LocalDevBoxExecutor>();
         services.TryAddSingleton<ILocalDevBoxExecutor>(static sp => sp.GetRequiredService<LocalDevBoxExecutor>());
+        services.TryAddSingleton<DevContainerSlotPoolClient>();
+        services.TryAddSingleton<ICompartmentSlotPool>(static sp => sp.GetRequiredService<DevContainerSlotPoolClient>());
+        services.TryAddSingleton<IOrchestratorSlotOperations>(static sp => sp.GetRequiredService<DevContainerSlotPoolClient>());
+        services.TryAddSingleton<OrchestratedSlotIdleTracker>();
+        services.TryAddSingleton<SlotProxyAuthBridge>();
         services.TryAddSingleton<DevBoxBackendRouter>();
     }
 }

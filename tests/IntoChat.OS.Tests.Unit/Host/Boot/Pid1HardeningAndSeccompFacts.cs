@@ -205,6 +205,24 @@ public sealed class Pid1HardeningAndSeccompFacts
         Assert.Contains(SovereignRingJournal.RedactedToken, entry.RedactedMessage, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Pid1DaemonSupervisor_DefaultSpecsSuperviseRootlessCompartmentRuntimeOverVarLibCompartments()
+    {
+        var cmdline = KernelCmdlineParser.Parse("intochat.mode=installed intochat.slot=a", []);
+        var specs = Pid1DaemonSupervisor.BuildDefaultSpecs(cmdline, "/run/intochat/kernel.sock");
+
+        var compartmentSpec = Assert.Single(
+            specs,
+            static s => string.Equals(s.Name, Pid1DaemonSupervisor.CompartmentRuntimeDaemonName, StringComparison.Ordinal));
+        Assert.True(compartmentSpec.RespawnOnCrash);
+        Assert.Contains("--rootless", compartmentSpec.Arguments);
+        Assert.Contains(compartmentSpec.Arguments, static a => a.Contains(Pid1DaemonSupervisor.CompartmentsDataRoot, StringComparison.Ordinal));
+        Assert.Equal("1", compartmentSpec.ExtraEnvironment["INTOCHAT_COMPARTMENT_ROOTLESS"]);
+        Assert.Equal($"{Pid1DaemonSupervisor.CompartmentsDataRoot}/projects", compartmentSpec.ExtraEnvironment["PROJECTS_ROOT"]);
+        Assert.Equal($"{Pid1DaemonSupervisor.CompartmentsDataRoot}/state", compartmentSpec.ExtraEnvironment["STATE_DIR"]);
+        Assert.Equal($"{Pid1DaemonSupervisor.CompartmentsRuntimeDir}/orchestrator.sock", compartmentSpec.ExtraEnvironment["DEVCONTAINER_ORCHESTRATOR_SOCKET"]);
+    }
+
     private sealed class FakeMountSyscall(IEnumerable<string> simulateBusyTargets) : IMountSyscall
     {
         private readonly HashSet<string> _busyOnce = [.. simulateBusyTargets];

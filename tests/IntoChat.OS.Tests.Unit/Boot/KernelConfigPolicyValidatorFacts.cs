@@ -44,6 +44,12 @@ public sealed class KernelConfigPolicyValidatorFacts
     [InlineData("CONFIG_DEVMEM=y", "CONFIG_DEVMEM")]
     [InlineData("# CONFIG_MODULE_SIG_FORCE is not set", "CONFIG_MODULE_SIG_FORCE")]
     [InlineData("# CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY is not set", "CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY")]
+    [InlineData("# CONFIG_OVERLAY_FS is not set", "CONFIG_OVERLAY_FS")]
+    [InlineData("# CONFIG_KVM is not set", "CONFIG_KVM")]
+    [InlineData("# CONFIG_KVM_INTEL is not set", "CONFIG_KVM_INTEL")]
+    [InlineData("# CONFIG_KVM_AMD is not set", "CONFIG_KVM_AMD")]
+    [InlineData("# CONFIG_VHOST_VSOCK is not set", "CONFIG_VHOST_VSOCK")]
+    [InlineData("# CONFIG_TUN is not set", "CONFIG_TUN")]
     public void ValidatorRejectsWeakenedSecuritySymbols(string overrideLine, string expectedViolatedSymbol)
     {
         var root = FindRepoRoot();
@@ -52,6 +58,31 @@ public sealed class KernelConfigPolicyValidatorFacts
 
         var violations = KernelConfigPolicyValidator.ValidateConfigText(mutated);
         Assert.Contains(violations, v => v.Symbol == expectedViolatedSymbol);
+    }
+
+    [Fact]
+    public void SovereignKernelConfigIncludesRequiredVirtualizationAndCompartmentBuiltIns()
+    {
+        var root = FindRepoRoot();
+        var configText = File.ReadAllText(Path.Combine(root, "eng", "os-image", "kernel", "linux-6.12-sovereign.x86_64.config"));
+
+        string[] requiredBuiltIns =
+        [
+            "CONFIG_OVERLAY_FS=y",
+            "CONFIG_KVM=y",
+            "CONFIG_KVM_INTEL=y",
+            "CONFIG_KVM_AMD=y",
+            "CONFIG_VHOST_VSOCK=y",
+            "CONFIG_TUN=y",
+            "CONFIG_SECURITY_LOCKDOWN_LSM=y",
+        ];
+
+        foreach (var symbol in requiredBuiltIns)
+        {
+            Assert.Contains(symbol, configText, StringComparison.Ordinal);
+        }
+
+        Assert.Empty(KernelConfigPolicyValidator.ValidateConfigText(configText));
     }
 
     [Fact]

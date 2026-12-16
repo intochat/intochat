@@ -102,18 +102,21 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     private readonly ILogger _logger;
     private readonly string? _self;
     private readonly AspireOptions _options;
+    private readonly ISelfUpgradeLeaseVerifier? _leaseVerifier;
 
     public AspireNeuron(
         AspireHostStore? store = null,
         IAspireRuntimeBridge? bridge = null,
         AspireInstance? self = null,
         IOptions<AspireOptions>? options = null,
+        ISelfUpgradeLeaseVerifier? leaseVerifier = null,
         ILogger<AspireNeuron>? logger = null)
     {
         _store = store;
         _bridge = bridge;
         _self = self?.Name;
         _options = options?.Value ?? new AspireOptions();
+        _leaseVerifier = leaseVerifier;
         _logger = (ILogger?)logger ?? NullLogger<AspireNeuron>.Instance;
         AspireLiveTelemetry.EnsureListener();
     }
@@ -170,13 +173,15 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     private async Task<AspireCommandResult> Decide(string resource, string command)
     {
         var topology = _store?.Snapshot() ?? RuntimeTopology.Disconnected;
+        var verifiedLease = _leaseVerifier?.HasVerifiedLease(Id.Brain, resource, command) ?? false;
         var decision = CommandPolicy.Evaluate(
             topology,
             Context.Caller?.IsPersonInPerson(Id.Brain) == true,
             resource,
             command,
             _self,
-            _options.PersonOnlyCommands);
+            _options.PersonOnlyCommands,
+            verifiedLease);
 
         if (decision is RefuseCommand refused)
         {
@@ -283,13 +288,15 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
 
         // Re-run policy steps 1–5 against the live topology before executing.
         var topology = _store?.Snapshot() ?? RuntimeTopology.Disconnected;
+        var verifiedLease = _leaseVerifier?.HasVerifiedLease(Id.Brain, pending.InstanceId, pending.Command) ?? false;
         var recheck = CommandPolicy.Evaluate(
             topology,
             isDirectPerson: false,
             pending.InstanceId,
             pending.Command,
             _self,
-            _options.PersonOnlyCommands);
+            _options.PersonOnlyCommands,
+            verifiedLease);
 
         if (recheck is RefuseCommand refused)
         {

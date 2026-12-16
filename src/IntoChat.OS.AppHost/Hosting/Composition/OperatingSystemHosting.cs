@@ -35,6 +35,10 @@ public static class OperatingSystemHosting
         "DOTNET_DASHBOARD_URLS",
         "ASPIRE_DASHBOARD_MCP_ENDPOINT_URL",
         "ASPIRE_DASHBOARD_MCP_API_KEY",
+        "DEVCONTAINER_ORCHESTRATOR_SOCKET",
+        "IntoChatOS:DevContainers:SocketPath",
+        "IntoChatOS:DevContainers:OrchestratorContainer",
+        "IntoChatOS:DevContainers:ProxyPort",
     ];
 
     public static IResourceBuilder<IntoChatOSResource> AddIntoChatOS(
@@ -177,15 +181,18 @@ public static class OperatingSystemHosting
         _ = os.Resource.Composition.Profile
             ?? throw new InvalidOperationException("AddIntoChatKernel needs the deployment from builder.AddIntoChatOS(name).");
 
-        var effectiveName = name ?? ResourceNames.OsInstances(builder, AspireModuleHosting.Instances)[0];
-        var kernelBinary = builder.ExecutionContext.IsRunMode ? ResolvePrebuiltKernelBinary(builder) : null;
+        var effectiveName = name ?? ResourceNames.OsInstances(builder, AspireModuleHosting.ResolveKernelInstances(builder.Configuration))[0];
+        var repoRoot = FindCheckoutRoot(builder.AppHostDirectory)
+            ?? Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
+        var kernelBinary = builder.ExecutionContext.IsRunMode ? ResolvePrebuiltKernelBinary(builder, effectiveName, repoRoot) : null;
         var kernel = kernelBinary is not null
-            ? AddKernelExecutable(builder, effectiveName, kernelBinary, projectPath)
+            ? AddKernelExecutable(builder, effectiveName, kernelBinary, projectPath, repoRoot)
             : builder.CreateResourceBuilder<ExecutableResource>(
                 AspireModuleHosting.OnDynamicPorts(builder.AddDotnetProject(effectiveName, projectPath)).Resource);
 
         return kernel
             .WithIconName(ResourceNames.OsIcon)
+            .WithEnvironment("IntoChatOS__Kernel__Instance", effectiveName)
             .WithIntoChatKernel(os, options);
     }
 
@@ -203,7 +210,7 @@ public static class OperatingSystemHosting
         _ = os.Resource.Composition.Profile
             ?? throw new InvalidOperationException("AddIntoChatKernelCluster needs the deployment from builder.AddIntoChatOS(name).");
 
-        var names = ResourceNames.OsInstances(builder, instances ?? AspireModuleHosting.Instances);
+        var names = ResourceNames.OsInstances(builder, instances ?? AspireModuleHosting.ResolveKernelInstances(builder.Configuration));
         return [.. names.Select(instanceName => builder.AddIntoChatKernel(os, projectPath, instanceName, options))];
     }
 
@@ -258,6 +265,10 @@ public static class OperatingSystemHosting
             profile.UiPort,
             kernels.Select(kernel => kernel.GetEndpoint("https")));
         front.WithIconName(ResourceNames.OsGatewayIcon);
+        if (builder.ExecutionContext.IsRunMode)
+        {
+            front.WithRollKernelCommand(builder, [.. kernels.Select(static k => k.Resource.Name)]);
+        }
         os.WithShellFront(builder.CreateResourceBuilder<IResourceWithEndpoints>(front.Resource));
         return front;
     }
@@ -287,13 +298,28 @@ public static class OperatingSystemHosting
         IDistributedApplicationBuilder builder,
         string name,
         string kernelBinary,
-        string projectPath)
+        string projectPath,
+        string repoRoot)
     {
         var binaryDir = Path.GetDirectoryName(kernelBinary)
             ?? throw new InvalidOperationException($"Prebuilt kernel binary '{kernelBinary}' has no parent directory.");
-        var exec = kernelBinary.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-            ? builder.AddExecutable(name, "dotnet", binaryDir, kernelBinary)
+        var isDotnetAssembly = kernelBinary.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+        // Use a stable working directory when running a staged assembly so restarts after pointer updates/rollbacks
+        // never fail because an old revision folder is locked or pruned.
+        var workingDir = isDotnetAssembly && Directory.Exists(StagedKernelStore.StagedRoot(repoRoot))
+            ? StagedKernelStore.StagedRoot(repoRoot)
+            : binaryDir;
+        var exec = isDotnetAssembly
+            ? builder.AddExecutable(name, "dotnet", workingDir, kernelBinary)
             : builder.AddExecutable(name, kernelBinary, binaryDir);
+        if (isDotnetAssembly)
+        {
+            exec.WithArgs(context =>
+            {
+                context.Args.Clear();
+                context.Args.Add(StagedKernelStore.ResolveInstanceBinaryOrFallback(repoRoot, name, kernelBinary));
+            });
+        }
         AspireModuleHosting.OnDynamicPorts(exec);
 
         var projectDir = Path.GetDirectoryName(Path.GetFullPath(projectPath, builder.AppHostDirectory));
@@ -314,32 +340,45 @@ public static class OperatingSystemHosting
         return exec;
     }
 
-    private static string? ResolvePrebuiltKernelBinary(IDistributedApplicationBuilder builder)
+    private static string? ResolvePrebuiltKernelBinary(
+        IDistributedApplicationBuilder builder,
+        string effectiveName,
+        string repoRoot)
     {
-        var configured = builder.Configuration[KernelBinaryConfigurationKey]
-            ?? builder.Configuration["IntoChatOS:KERNEL_BINARY"]
-            ?? Environment.GetEnvironmentVariable(KernelBinaryEnvironmentVariable);
-        if (string.IsNullOrWhiteSpace(configured))
+        var instanceBinary = builder.Configuration[$"IntoChatOS:Kernel:Instances:{effectiveName}:Binary"];
+        var configured = !string.IsNullOrWhiteSpace(instanceBinary)
+            ? instanceBinary
+            : builder.Configuration[KernelBinaryConfigurationKey]
+                ?? builder.Configuration["IntoChatOS:KERNEL_BINARY"]
+                ?? Environment.GetEnvironmentVariable(KernelBinaryEnvironmentVariable);
+
+        if (!string.IsNullOrWhiteSpace(configured))
         {
-            return null;
+            var substituted = configured.Replace("{instance}", effectiveName, StringComparison.OrdinalIgnoreCase);
+            var fullPath = Path.IsPathRooted(substituted)
+                ? Path.GetFullPath(substituted)
+                : Path.GetFullPath(substituted, builder.AppHostDirectory);
+            if (!File.Exists(fullPath) && !Path.IsPathRooted(substituted))
+            {
+                var fromCwd = Path.GetFullPath(substituted);
+                if (File.Exists(fromCwd))
+                {
+                    fullPath = fromCwd;
+                }
+            }
+            return File.Exists(fullPath)
+                ? fullPath
+                : throw new FileNotFoundException(
+                    $"Configured prebuilt kernel binary '{substituted}' was not found (checked '{fullPath}').",
+                    fullPath);
         }
 
-        var fullPath = Path.IsPathRooted(configured)
-            ? Path.GetFullPath(configured)
-            : Path.GetFullPath(configured, builder.AppHostDirectory);
-        if (!File.Exists(fullPath) && !Path.IsPathRooted(configured))
+        if (StagedKernelStore.TryResolveInstanceBinary(repoRoot, effectiveName, out var stagedBinary))
         {
-            var fromCwd = Path.GetFullPath(configured);
-            if (File.Exists(fromCwd))
-            {
-                fullPath = fromCwd;
-            }
+            return stagedBinary;
         }
-        return File.Exists(fullPath)
-            ? fullPath
-            : throw new FileNotFoundException(
-                $"Configured prebuilt kernel binary '{configured}' was not found (checked '{fullPath}').",
-                fullPath);
+
+        return null;
     }
 
     private static IResourceBuilder<T> WithOsEnvironment<T>(this IResourceBuilder<T> resource, string key, string value) where T : IResourceWithEnvironment

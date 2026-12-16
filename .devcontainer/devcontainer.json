@@ -10,15 +10,22 @@
       "FLUTTER_VERSION": "3.47.6"
     }
   },
-  "workspaceFolder": "/workspace",
-  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",
+  "workspaceFolder": "/workspaces/intochat",
+  "workspaceMount": "source=intochat-workspace-cow,target=/workspaces/intochat,type=volume",
+  "mounts": [
+    "source=intochat-nuget-cache,target=/home/agent/.nuget/packages,type=volume",
+    "source=intochat-pub-cache,target=/home/agent/.pub-cache,type=volume"
+  ],
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "3gb"
+  },
   "remoteUser": "agent",
   "containerUser": "agent",
   "updateRemoteUserUID": false,
   "runArgs": [
-    "--security-opt=no-new-privileges:true",
     "--cap-drop=ALL",
-    "--memory=2g",
+    "--memory=3g",
     "--cpus=2",
     "--label=intochat.devslot=true"
   ],
@@ -27,6 +34,8 @@
     "XDG_CONFIG_HOME": "/home/agent/.config",
     "XDG_DATA_HOME": "/home/agent/.local/share",
     "XDG_CACHE_HOME": "/home/agent/.cache",
+    "NUGET_PACKAGES": "/home/agent/.nuget/packages",
+    "PUB_CACHE": "/home/agent/.pub-cache",
     "TMPDIR": "/home/agent/tmp",
     "DOTNET_CLI_HOME": "/home/agent",
     "DOTNET_NOLOGO": "true",
@@ -35,6 +44,7 @@
     "PLAYWRIGHT_BROWSERS_PATH": "/opt/playwright",
     "GIT_CONFIG_NOSYSTEM": "1",
     "GIT_CONFIG_GLOBAL": "/dev/null",
+    "INTOCHAT_HOST_GATEWAY_PROXY_URL": "http://host.docker.internal:5390",
     "SLOT_ID": "${localEnv:SLOT_ID:slot-00}"
   },
   "forwardPorts": [5080],
@@ -51,12 +61,23 @@
         "Dart-Code.flutter"
       ]
     },
+    "agentDevcontainer": {
+      "firewallExtraDomains": [
+        "api.nuget.org",
+        "storage.googleapis.com",
+        "pub.dev",
+        "learn.microsoft.com",
+        "github.com",
+        "host.docker.internal"
+      ]
+    },
     "agentDevSlots": {
       "defaultBasePort": 5300,
       "portStride": 10,
       "composeFile": "docker-compose.slot.yml",
       "userSpec": "1000:1000",
-      "containerHome": "/home/agent"
+      "containerHome": "/home/agent",
+      "hostGatewayInferencePort": 5390
     }
   }
 }

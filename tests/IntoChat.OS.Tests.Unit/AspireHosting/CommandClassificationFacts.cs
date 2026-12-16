@@ -18,6 +18,7 @@ public sealed class CommandClassificationFacts
         KnownResourceCommands.StartCommand,
         KnownResourceCommands.StopCommand,
         KnownResourceCommands.RestartCommand,
+        "roll-kernel",
         "hot-reload",
         "install-model",
         "adb-wireless-connect",
