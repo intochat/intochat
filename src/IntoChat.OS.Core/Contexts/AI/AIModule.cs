@@ -135,6 +135,8 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<BrainKeyAvailability>();
         services.TryAddSingleton<ProviderPublicEndpoints>();
         services.TryAddSingleton<ModelsDevRegistry>();
+        services.AddHostedService<ModelsDevSyncService>();
+        services.TryAddSingleton<IntoChat.OS.Modules.AI.Browser.Infrastructure.BrowserSessionRegistry>();
         services.TryAddSingleton<IPriceList, ModelPriceList>();
         AIClients.Add(services);
         services.AddHttpClient();
@@ -303,6 +305,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         endpoints.MapCallsEndpoints();
         MeshDirectCallSignalBroker.MapEndpoints(endpoints);
         IntoChat.Mesh.Presentation.LanMeshEndpoints.MapEndpoints(endpoints);
+        IntoChat.OS.Modules.AI.Browser.Presentation.BrowserEndpoints.MapEndpoints(endpoints);
         endpoints.MapPost("/ai/transcriptions", async http =>
         {
             var result = await TranscribeAsync(
