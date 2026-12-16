@@ -146,6 +146,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<HttpSystemOne>();
         services.TryAddSingleton<ModelCatalog>();
         services.TryAddSingleton<LocalModelReadinessProbe>(static sp => new LocalModelReadinessProbe(sp));
+        services.TryAddSingleton<Perception.EntityPerceptionService>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
         services.TryAddSingleton<Workflows.IOfferedWorkflows, Workflows.OfferedWorkflows>();
         services.TryAddSingleton<NeuronSurface>();
