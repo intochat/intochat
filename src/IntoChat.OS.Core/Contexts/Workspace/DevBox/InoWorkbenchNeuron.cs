@@ -40,8 +40,6 @@ internal sealed partial class InoWorkbenchNeuron(
     IOrchestratorSlotOperations? slotOps = null,
     SlotProxyAuthBridge? proxyBridge = null) : Neuron<InoWorkbenchState>, IInoWorkbench
 {
-    // Orleans messaging ResponseTimeout is 120s (2 minutes); like ConsoleNeuron.MaxTimeoutSeconds, every synchronous
-    // grain subprocess must complete and return a structured TimedOut DevBoxCommandResult BEFORE the grain call expires.
     private const int MaxGrainSubprocessSeconds = 100;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<InoWorkbenchNeuron>.Instance;
@@ -303,7 +301,6 @@ internal sealed partial class InoWorkbenchNeuron(
         var idx = original.IndexOf(targetText, StringComparison.Ordinal);
         if (idx < 0)
         {
-            // Try normalized CRLF <-> LF match if exact line-ending differed
             var normOrig = original.Replace("\r\n", "\n", StringComparison.Ordinal);
             var normTarget = targetText.Replace("\r\n", "\n", StringComparison.Ordinal);
             if (!normOrig.Contains(normTarget, StringComparison.Ordinal))
@@ -559,7 +556,6 @@ internal sealed partial class InoWorkbenchNeuron(
         var diags = new List<InoDartDiagnostic>();
         foreach (var line in combined)
         {
-            // Machine format: SEVERITY|TYPE|ERROR_CODE|FILE_PATH|LINE|COLUMN|LENGTH|ERROR_MESSAGE
             var parts = line.Split('|');
             if (parts.Length >= 8
                 && int.TryParse(parts[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var ln)

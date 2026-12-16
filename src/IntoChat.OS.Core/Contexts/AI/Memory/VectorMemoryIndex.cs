@@ -18,10 +18,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
-/// <summary>
-/// Brain-partitioned hybrid vector + bilingual lexical memory index port
-/// (backed by <see cref="IBrainVectorStore"/> / <see cref="SlabBrainVectorStore"/> locally, with optional Qdrant remote mirror).
-/// </summary>
 internal interface IVectorMemoryIndex
 {
     const string EpisodicSummariesCollection = "brain_episodic_summaries";
@@ -66,25 +62,13 @@ internal sealed record PersistedVectorRecord(
     string Collection,
     VectorMemoryDocument Document);
 
-/// <summary>
-/// Unified local hybrid BM25/lexical + SIMD cosine vector index delegating all storage, AEAD sealing,
-/// append-WAL durability, and non-destructive inhibitory forgetting directly to <see cref="IBrainVectorStore"/>
-/// (<see cref="SlabBrainVectorStore"/>) so personal memory, Venn System-1, and Graph B Resonance share one canonical 384-d vector slab.
-/// Automatically migrates any pre-existing legacy <c>vectors.jsonl</c> file on first brain access.
-/// </summary>
 internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 {
-    // Authoritative hybrid weights live in the pure VectorRankFusion policy. They are forwarded here so
-    // existing internal references stay valid while keeping a single source of truth (no duplicated magic numbers).
     internal const double DenseWeight = VectorRankFusion.DenseWeight;
     internal const double LexicalWeight = VectorRankFusion.LexicalWeight;
     internal const double MinHybridScore = VectorRankFusion.MinHybridScore;
     internal const int RrfK = VectorRankFusion.RrfK;
 
-    /// <summary>
-    /// Delegates Reciprocal Rank Fusion of dense + lexical ranked candidates to the pure, stateless
-    /// <see cref="VectorRankFusion"/> policy (deterministic, reorder-stable tie-breaks).
-    /// </summary>
     internal static IReadOnlyList<(T Item, double Score)> FuseByReciprocalRank<T>(
         IReadOnlyList<(T Item, double Dense, double Lexical)> candidates)
         => VectorRankFusion.Fuse(candidates);
@@ -147,12 +131,6 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         Dimensions: ProcrustesCompassAligner.CanonicalDimensions,
         Fields: ["title", "text"]);
 
-    /// <summary>
-    /// Scores a batch of <see cref="VectorMemoryDocument"/> instances against <paramref name="queryVector"/>
-    /// using contiguous <see cref="SimdOutcomeSlab"/> and <see cref="TensorPrimitives.CosineSimilarity"/>,
-    /// enforcing hard rejection on any mismatched <see cref="VectorTag"/> (<c>ReaderRevision</c>,
-    /// <c>Representation</c>, or <c>Dimensions</c>).
-    /// </summary>
     internal static SimdSlabHit[] ScoreWithSimdSlab(
         IReadOnlyList<VectorMemoryDocument> documents,
         ReadOnlySpan<float> queryVector,
@@ -343,7 +321,6 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
             FromUnixMs: from?.ToUnixTimeMilliseconds(),
             ToUnixMs: to?.ToUnixTimeMilliseconds());
 
-        // Over-fetch slightly when secondary metadata filters (Project / Person) are requested
         var fetchLimit = (!string.IsNullOrWhiteSpace(request.Project) || !string.IsNullOrWhiteSpace(request.Person))
             ? Math.Max(limit * 4, 64)
             : limit;
@@ -406,10 +383,6 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         return [.. results];
     }
 
-    /// <summary>
-    /// Non-destructive inhibitory forgetting: inhibits the target entry inside <see cref="IBrainVectorStore"/>
-    /// instead of physically rewriting JSONL files, keeping lineage auditable while suppressing future recall.
-    /// </summary>
     public async Task DeleteByMemoryIdAsync(string brainId, string memoryId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
@@ -563,7 +536,6 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
             await _vectorStore.UpsertBatchAsync(brain, col, [.. enriched.Select(ToCompassEntry)], ct).ConfigureAwait(false);
         }
 
-        // Rename migrated plaintext file so future boots use only AEAD SlabBrainVectorStore
         var migratedArchive = legacyJsonl + ".migrated";
         if (!File.Exists(migratedArchive))
         {
@@ -616,11 +588,6 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
     private static partial void LogSkippedMalformedVectorLine(ILogger logger, Exception error, string brainId);
 }
 
-/// <summary>
-/// Qdrant-backed hybrid vector + lexical memory index that embeds via <see cref="IMemoryEmbedder"/>,
-/// mirrors durable local storage in <see cref="LocalHybridVectorMemoryIndex"/> (<see cref="SlabBrainVectorStore"/>),
-/// upserts/searches Qdrant when a remote endpoint is configured, and degrades gracefully to the local slab on outage.
-/// </summary>
 internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
 {
     private static readonly string[] Collections =
@@ -680,7 +647,6 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         activity?.SetTag("brain.id", brainId);
         activity?.SetTag("qdrant.collection", collection);
 
-        // Always keep local Sovereign SlabBrainVectorStore warm for Graph B Resonance & offline sovereignty
         await _fallback.UpsertAsync(brainId, collection, document, ct).ConfigureAwait(false);
         if (!IsRemoteConfigured || _qdrant is null)
         {

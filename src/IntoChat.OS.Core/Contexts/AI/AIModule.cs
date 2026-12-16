@@ -302,6 +302,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         });
         endpoints.MapCallsEndpoints();
         MeshDirectCallSignalBroker.MapEndpoints(endpoints);
+        IntoChat.Mesh.Presentation.LanMeshEndpoints.MapEndpoints(endpoints);
         endpoints.MapPost("/ai/transcriptions", async http =>
         {
             var result = await TranscribeAsync(
