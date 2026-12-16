@@ -1,0 +1,169 @@
+using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Brains;
+using DigitalBrain.Neurons;
+using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace IntoChat.OS.Kernel.Mcp.Tools;
+
+/// <summary>
+/// First-class MCP Training Gym tools backed by <see cref="ITrainingGym"/> so the adversarial
+/// Cognitive Gym verifier and agent harnesses can drive curriculum epochs, record verifiable
+/// episode verdicts, evaluate held-out splits with learning frozen, and read per-epoch scorecards.
+/// </summary>
+[McpServerToolType]
+[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods)]
+internal sealed class TrainingGymTools(INeuronProxies brain, McpCaller caller, ILogger<TrainingGymTools>? logger = null)
+{
+    internal const string RunEpochName = "gym_run_epoch";
+    internal const string RecordVerdictName = "gym_record_verdict";
+    internal const string EvalHeldOutName = "gym_eval_heldout";
+    internal const string ReadScorecardsName = "gym_read_scorecards";
+
+    private const int MinSlotCount = 1;
+    private const int MaxSlotCount = 16;
+
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<TrainingGymTools>.Instance;
+
+    private ITrainingGym Gym(string tool)
+    {
+        var stamped = caller.Stamp(tool);
+        if (GuestSurface.Is(stamped)
+            || stamped.For is null
+            || stamped.RemoteVerified
+            || stamped.Standing != Standing.Owner
+            || !BrainScope.IsValidId(stamped.Brain.Value))
+        {
+            throw new UnauthorizedAccessException($"'{tool}' requires an authenticated owner-scoped non-guest brain caller.");
+        }
+
+        return brain.Get<ITrainingGym>(new NeuronId(stamped.Brain, "ai.training-gym", ITrainingGym.DefaultKey));
+    }
+
+    [McpServerTool(Name = RunEpochName), Description("Run a Training Gym curriculum epoch over the supplied episodes (optionally filtering by domain and validating parallel slot count), returning a BrainIntelligenceScorecard.")]
+    public Task<CallToolResult> RunEpoch(
+        [Description("Epoch index (0-based or 1-based).")] int epoch,
+        [Description("Curriculum episodes to run in this training epoch.")] CurriculumEpisode[] episodes,
+        [Description("Optional domain filter (for example 'csharp-ddd', 'mslearn', or 'remove-bg').")] string? domain = null,
+        [Description("Optional parallel compartment slot budget (1..16).")] int? slotCount = null,
+        CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<TrainingGymTools>(async () =>
+        {
+            ArgumentNullException.ThrowIfNull(episodes);
+            if (epoch < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(epoch), "Epoch must be non-negative.");
+            }
+
+            if (slotCount is < MinSlotCount or > MaxSlotCount)
+            {
+                throw new ArgumentOutOfRangeException(nameof(slotCount), $"Slot count must be between {MinSlotCount} and {MaxSlotCount}.");
+            }
+
+            var filtered = FilterEpisodes(episodes, domain, splitFilter: null);
+            if (filtered.Length == 0)
+            {
+                throw new ArgumentException("At least one curriculum episode is required for gym_run_epoch.", nameof(episodes));
+            }
+
+            var scorecard = await Gym(RunEpochName)
+                .RunEpoch(epoch, filtered, cancellationToken)
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return McpToolResults.Json(scorecard, KernelMcpJsonContext.Default.BrainIntelligenceScorecard);
+        }, _logger);
+
+    [McpServerTool(Name = RecordVerdictName), Description("Record one verifiable episode verdict for calibration, System-1 learning, and scorecard tracking.")]
+    public Task<CallToolResult> RecordVerdict(
+        [Description("Verifiable episode verdict to record.")] EpisodeVerdict verdict,
+        CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<TrainingGymTools>(async () =>
+        {
+            ArgumentNullException.ThrowIfNull(verdict);
+            if (string.IsNullOrWhiteSpace(verdict.EpisodeId))
+            {
+                throw new ArgumentException("Verdict EpisodeId is required.", nameof(verdict));
+            }
+
+            await Gym(RecordVerdictName)
+                .RecordVerdict(verdict, cancellationToken)
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return McpToolResults.Json(verdict, KernelMcpJsonContext.Default.EpisodeVerdict);
+        }, _logger);
+
+    [McpServerTool(Name = EvalHeldOutName), Description("Evaluate HeldOutReport curriculum episodes with learning frozen and return the held-out BrainIntelligenceScorecard.")]
+    public Task<CallToolResult> EvalHeldOut(
+        [Description("Epoch index being evaluated.")] int epoch,
+        [Description("HeldOutReport curriculum episodes to evaluate.")] CurriculumEpisode[] episodes,
+        [Description("Optional domain filter.")] string? domain = null,
+        CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<TrainingGymTools>(async () =>
+        {
+            ArgumentNullException.ThrowIfNull(episodes);
+            if (epoch < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(epoch), "Epoch must be non-negative.");
+            }
+
+            var heldOut = FilterEpisodes(episodes, domain, CurriculumSplit.HeldOutReport);
+            if (heldOut.Length == 0)
+            {
+                throw new ArgumentException("At least one HeldOutReport curriculum episode is required for gym_eval_heldout.", nameof(episodes));
+            }
+
+            var scorecard = await Gym(EvalHeldOutName)
+                .EvaluateHeldOut(epoch, heldOut, cancellationToken)
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return McpToolResults.Json(scorecard, KernelMcpJsonContext.Default.BrainIntelligenceScorecard);
+        }, _logger);
+
+    [McpServerTool(Name = ReadScorecardsName), Description("Read recorded BrainIntelligenceScorecard snapshots across training epochs.")]
+    public Task<CallToolResult> ReadScorecards(CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<TrainingGymTools>(async () =>
+        {
+            var scorecards = await Gym(ReadScorecardsName)
+                .ReadScorecards(cancellationToken)
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return McpToolResults.Json(scorecards, KernelMcpJsonContext.Default.BrainIntelligenceScorecardArray);
+        }, _logger);
+
+    private static CurriculumEpisode[] FilterEpisodes(
+        CurriculumEpisode[] episodes,
+        string? domain,
+        CurriculumSplit? splitFilter)
+    {
+        var trimmedDomain = string.IsNullOrWhiteSpace(domain) ? null : domain.Trim();
+        var result = new List<CurriculumEpisode>(episodes.Length);
+        foreach (var episode in episodes)
+        {
+            if (episode is null)
+            {
+                continue;
+            }
+
+            if (splitFilter is { } requiredSplit && episode.Split != requiredSplit)
+            {
+                continue;
+            }
+
+            if (trimmedDomain is not null && !string.Equals(episode.Domain, trimmedDomain, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            result.Add(episode);
+        }
+
+        return [.. result];
+    }
+}
