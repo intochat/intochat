@@ -983,7 +983,9 @@ internal sealed class DockerExecOrchestratorTransport(
     private const string StdioUnixSocketRelayScript =
         "if command -v socat >/dev/null 2>&1; then exec socat STDIO UNIX-CONNECT:\"$1\"; " +
         "elif command -v nc >/dev/null 2>&1; then exec nc -U \"$1\"; " +
-        "else exec python3 -c \"import socket,sys; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.connect(sys.argv[1]); s.sendall(sys.stdin.buffer.read()); s.shutdown(socket.SHUT_WR); print(s.makefile('rb').readline().decode(), end='')\" \"$1\"; fi";
+        "elif command -v node >/dev/null 2>&1; then ORCH_SOCK=\"$1\" exec node -e \"const fs=require('fs'),net=require('net');const req=fs.readFileSync(0,'utf8');const s=net.connect(process.env.ORCH_SOCK,()=>s.write(req));let b='';s.setEncoding('utf8');s.on('data',c=>{b+=c;const i=b.indexOf('\\n');if(i>=0){process.stdout.write(b.slice(0,i+1),()=>process.exit(0));}});s.on('end',()=>{if(b)process.stdout.write(b);process.exit(0);});s.on('error',e=>{console.error(e.message);process.exit(1);});\"; " +
+        "elif command -v python3 >/dev/null 2>&1; then exec python3 -c \"import socket,sys; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.connect(sys.argv[1]); s.sendall(sys.stdin.buffer.read()); s.shutdown(socket.SHUT_WR); print(s.makefile('rb').readline().decode(), end='')\" \"$1\"; " +
+        "else echo 'No stdio UNIX socket relay (socat, nc, node, python3) found in container.' >&2; exit 127; fi";
 
     public async Task<OrchestratorIpcEnvelopeResponse> CallAsync(string method, JsonElement? payload, CancellationToken ct)
     {
