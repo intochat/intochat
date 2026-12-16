@@ -381,6 +381,45 @@ public sealed class CompartmentSlotPoolFacts
     }
 
     [Fact]
+    public async Task EphemeralAndGymHolders_SetEphemeralAcquireAndDiscardRelease_WhileNormalDevHoldersPreserveStrictGuards()
+    {
+        var transport = new FakeOrchestratorTransport();
+        using var client = new DevContainerSlotPoolClient(transport: transport);
+
+        // Gym & ephemeral holders enable ephemeral acquire and discard release (and CLI flags on DockerExec transport).
+        _ = await client.AcquireAsync("brain/owner/gym-0", "intochat", ct: Ct);
+        await client.ReleaseAsync("brain/owner/gym-0", "slot-01", Ct);
+
+        _ = await client.AcquireAsync("brain/owner/ephemeral-eval", "intochat", ct: Ct);
+        await client.ReleaseAsync("brain/owner/ephemeral-eval", "slot-01", Ct);
+
+        // Regular dev holders keep ephemeral: false / discard: false (ERR_UNDELIVERED_COMMITS guard intact).
+        _ = await client.AcquireAsync("brain/owner/dev-1", "intochat", ct: Ct);
+        await client.ReleaseAsync("brain/owner/dev-1", "slot-01", Ct);
+
+        var acquires = transport.RecordedCalls.Where(static c => c.Method == "acquire").ToArray();
+        var releases = transport.RecordedCalls.Where(static c => c.Method == "release").ToArray();
+        Assert.Equal(3, acquires.Length);
+        Assert.Equal(3, releases.Length);
+
+        Assert.True(acquires[0].Payload!.Value.GetProperty("ephemeral").GetBoolean());
+        Assert.True(releases[0].Payload!.Value.GetProperty("discard").GetBoolean());
+        Assert.True(acquires[1].Payload!.Value.GetProperty("ephemeral").GetBoolean());
+        Assert.True(releases[1].Payload!.Value.GetProperty("discard").GetBoolean());
+        Assert.False(acquires[2].Payload!.Value.GetProperty("ephemeral").GetBoolean());
+        Assert.False(releases[2].Payload!.Value.GetProperty("discard").GetBoolean());
+
+        var dockerTransport = new DockerExecOrchestratorTransport(
+            "devcontainer-orchestrator",
+            "/run/devcontainer-orchestrator/orchestrator.sock",
+            new NullProcessRunner());
+        Assert.Contains("--ephemeral", dockerTransport.BuildCliArguments("acquire", acquires[0].Payload, out _));
+        Assert.Contains("--discard", dockerTransport.BuildCliArguments("release", releases[0].Payload, out _));
+        Assert.DoesNotContain("--ephemeral", dockerTransport.BuildCliArguments("acquire", acquires[2].Payload, out _));
+        Assert.DoesNotContain("--discard", dockerTransport.BuildCliArguments("release", releases[2].Payload, out _));
+    }
+
+    [Fact]
     public void HardenedDevContainerManifest_RemovesBindMountsAndEnforcesCowAndInternalNetwork()
     {
         var repoRoot = FindRepoRoot();

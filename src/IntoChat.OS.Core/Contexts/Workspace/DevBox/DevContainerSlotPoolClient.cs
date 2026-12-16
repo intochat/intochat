@@ -510,6 +510,7 @@ internal sealed class DevContainerSlotPoolClient : ICompartmentSlotPool, IOrches
             new OrchestratorAcquireRequest(
                 Project: projectSlugOrPath.Trim(),
                 Holder: normalizedHolder,
+                Ephemeral: IsEphemeralSlotHolder(normalizedHolder),
                 AllowHosts: extraAllowedHosts is { Count: > 0 } ? [.. extraAllowedHosts] : null),
             OrchestratorIpcJsonContext.Default.OrchestratorAcquireRequest);
 
@@ -685,7 +686,10 @@ internal sealed class DevContainerSlotPoolClient : ICompartmentSlotPool, IOrches
         ArgumentException.ThrowIfNullOrWhiteSpace(slotId);
 
         var payload = SerializePayload(
-            new OrchestratorReleaseRequest(slotId.Trim(), normalizedHolder),
+            new OrchestratorReleaseRequest(
+                slotId.Trim(),
+                normalizedHolder,
+                Discard: IsEphemeralSlotHolder(normalizedHolder)),
             OrchestratorIpcJsonContext.Default.OrchestratorReleaseRequest);
 
         _ = await CallCheckedAsync("release", payload, ct).ConfigureAwait(false);
@@ -750,6 +754,25 @@ internal sealed class DevContainerSlotPoolClient : ICompartmentSlotPool, IOrches
         }
 
         return trimmed;
+    }
+
+    private static bool IsEphemeralSlotHolder(string normalizedHolder)
+    {
+        if (string.IsNullOrWhiteSpace(normalizedHolder))
+        {
+            return false;
+        }
+
+        foreach (var segment in normalizedHolder.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment.StartsWith("gym-", StringComparison.OrdinalIgnoreCase)
+                || segment.StartsWith("ephemeral-", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string ValidateBranchName(string branchName)
@@ -1045,6 +1068,7 @@ internal sealed class DockerExecOrchestratorTransport(
             case "acquire":
                 args.AddRange(["acquire", "--socket", socketPath, "--holder", GetString(payload, "holder") ?? "", "--json"]);
                 if (GetString(payload, "project") is { } acqProj) { args.AddRange(["--project", acqProj]); }
+                if (GetBool(payload, "ephemeral")) { args.Add("--ephemeral"); }
                 if (payload?.TryGetProperty("allow_hosts", out var ah) == true && ah.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var host in ah.EnumerateArray())
@@ -1081,6 +1105,7 @@ internal sealed class DockerExecOrchestratorTransport(
 
             case "release":
                 args.AddRange(["release", GetString(payload, "slot_id") ?? "", "--socket", socketPath, "--holder", GetString(payload, "holder") ?? "", "--json"]);
+                if (GetBool(payload, "discard")) { args.Add("--discard"); }
                 break;
 
             case "auth_unlock":
@@ -1139,4 +1164,9 @@ internal sealed class DockerExecOrchestratorTransport(
         => payload is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String
             ? prop.GetString()
             : null;
+
+    private static bool GetBool(JsonElement? payload, string name)
+        => payload is { ValueKind: JsonValueKind.Object } obj
+            && obj.TryGetProperty(name, out var prop)
+            && prop.ValueKind == JsonValueKind.True;
 }
