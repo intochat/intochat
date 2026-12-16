@@ -139,4 +139,7 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(SkillSafetyScanReport))]
 [JsonSerializable(typeof(SkillPackResult))]
 [JsonSerializable(typeof(SkillMasteryReport))]
+[JsonSerializable(typeof(IntoChat.Mesh.MeshSharedSkillCard))]
+[JsonSerializable(typeof(IntoChat.Mesh.MeshSharedSkillCard[]))]
+[JsonSerializable(typeof(IntoChat.Mesh.MeshSharedSkillReceipt))]
 internal sealed partial class KernelMcpJsonContext : JsonSerializerContext;

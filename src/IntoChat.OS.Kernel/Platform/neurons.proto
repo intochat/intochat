@@ -80,6 +80,8 @@ message BrainNodeProto {
   string contract_or_type = 6;
   double weight = 7;
   bool active = 8;
+  string knot_modality = 9;
+  bool is_stable_pattern = 10;
 }
 
 message BrainEdgeProto {
@@ -88,12 +90,29 @@ message BrainEdgeProto {
   string target_id = 3;
   string kind = 4;
   string label = 5;
+  double weight = 6;
+}
+
+message BrainVizObservatorySummaryProto {
+  double system1_offload_percent = 1;
+  double fractal_dimension = 2;
+  int32 promoted_rule_count = 3;
+  int32 knot_count = 4;
+  double mean_gate_latency_ms = 5;
+  string pin_vault_status = 6;
+  int32 active_compartments = 7;
+  int32 parked_compartments = 8;
+  double pool_ram_used_mb = 9;
+  double pool_ram_limit_mb = 10;
+  string replica_status = 11;
+  string active_replica = 12;
 }
 
 message BrainGraphSnapshotProto {
   repeated BrainNodeProto nodes = 1;
   repeated BrainEdgeProto edges = 2;
   int64 server_time_ms = 3;
+  BrainVizObservatorySummaryProto observatory = 6;
 }
 
 message BrainTopologyDeltaProto {
@@ -102,6 +121,7 @@ message BrainTopologyDeltaProto {
   repeated BrainEdgeProto upserted_edges = 3;
   repeated string removed_edge_ids = 4;
   int64 server_time_ms = 5;
+  BrainVizObservatorySummaryProto observatory = 6;
 }
 
 message SignalFlightProto {

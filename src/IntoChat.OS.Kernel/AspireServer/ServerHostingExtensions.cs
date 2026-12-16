@@ -280,11 +280,13 @@ public static partial class ServerHostingExtensions
         IntoChat.OS.Kernel.Sandbox.SandboxEdgeEndpoints.Map(app);
         if (meshOptions is { Enabled: true })
         {
+            var meshClock = app.Services.GetService<TimeProvider>();
             DigitalBrain.Runtime.Http.Mesh.MeshHttpEndpoints.MapBrainMesh(
                 app,
                 DigitalBrain.Runtime.Http.Mesh.MeshHttpEndpoints.DefaultPrefix,
-                app.Services.GetService<TimeProvider>(),
+                meshClock,
                 meshOptions.MaxShardBytes);
+            MeshSkillEndpoints.Map(app, meshClock, meshOptions.MaxShardBytes);
         }
         app.MapIntoChatOSModules();
         app.MapIntoChatOSPlatform();

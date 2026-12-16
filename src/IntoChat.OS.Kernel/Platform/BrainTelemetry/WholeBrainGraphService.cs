@@ -3,17 +3,22 @@ using System.Reflection;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Secrets;
+using DigitalBrain.Graph;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Units;
 using Grpc.Core;
 using IntoChat.OS.Apps.Creator;
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.RelateDb;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -195,28 +200,33 @@ public sealed partial class WholeBrainGraphService(
             }
         }
 
+        IntoChat.OS.Modules.AI.Resonance.JarvisReadinessScorecard? resonanceScorecard = null;
         if (includeTier2Constellations)
         {
             await AddTier2MemoryAsync(brain, graph, contractByAlias, ct).ConfigureAwait(false);
             await AddTier2RelateDbAsync(brain, graph, ct).ConfigureAwait(false);
-            await AddTier2ResonanceConstellationAsync(brain, graph).ConfigureAwait(false);
+            resonanceScorecard = await AddTier2ResonanceConstellationAsync(brain, graph).ConfigureAwait(false);
         }
 
         graph.PropagateLobeActivity();
-        return graph.BuildSnapshot(nowMs, maxTier: includeTier2Constellations ? 2 : 1);
+        var snapshot = graph.BuildSnapshot(nowMs, maxTier: includeTier2Constellations ? 2 : 1);
+        snapshot.Observatory = await BuildObservatorySummaryAsync(brain, resonanceScorecard, ct).ConfigureAwait(false);
+        return snapshot;
     }
 
-    private async Task AddTier2ResonanceConstellationAsync(BrainId brain, BrainTopologyGraph graph)
+    private async Task<IntoChat.OS.Modules.AI.Resonance.JarvisReadinessScorecard?> AddTier2ResonanceConstellationAsync(BrainId brain, BrainTopologyGraph graph)
     {
         if (_services.GetService<IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator>() is not { } coordinator)
         {
-            return;
+            return null;
         }
 
         var mind = coordinator.HostFor(brain);
         var scorecard = await mind.GetReadinessScorecard(brain).ConfigureAwait(false);
         var delta = await mind.GetLatestVizDelta(brain).ConfigureAwait(false);
         var arena = await mind.ArenaFor(brain).ConfigureAwait(false);
+        var zettels = await mind.GetRegisteredZettels(brain).ConfigureAwait(false);
+        var zettelById = zettels.ToDictionary(static z => z.KnotId, StringComparer.Ordinal);
 
         // Expose live GI Readiness Scorecard sentinel node under lobe:memory so WholeBrainScene HUD & click-inspection surface System-1 Offload % and D_B.
         if (scorecard.KnotCount > 0 || scorecard.PromotedRuleCount > 0 || delta is not null)
@@ -230,12 +240,23 @@ public sealed partial class WholeBrainGraphService(
                 "lobe:memory",
                 hudSummary,
                 weight: 1.45,
-                active: scorecard.System1FastPathHits > 0);
+                active: scorecard.System1FastPathHits > 0,
+                knotModality: "abstraction",
+                isStablePattern: true);
             graph.UpsertEdge("res:orbit:scorecard", "lobe:memory", "res:gi:scorecard", "constellation", "GI");
         }
 
+        var patternKnotIds = new HashSet<string>(StringComparer.Ordinal);
         lock (arena)
         {
+            foreach (var pattern in arena.ConsolidatedPatterns)
+            {
+                foreach (var knotId in pattern.KnotIds)
+                {
+                    _ = patternKnotIds.Add(knotId);
+                }
+            }
+
             foreach (var (ruleId, rule) in arena.Rules.Take(24))
             {
                 var vizRuleId = $"res:{ruleId}";
@@ -247,14 +268,16 @@ public sealed partial class WholeBrainGraphService(
                     "lobe:memory",
                     $"L{rule.HierarchyLevel} Rule (score={rule.VerificationScore:F2})",
                     weight: Math.Clamp(1.0 + rule.Score * 0.5, 1.0, 2.0),
-                    active: true);
+                    active: true,
+                    knotModality: "rule",
+                    isStablePattern: true);
                 graph.UpsertEdge($"res:rule-orbit:{ruleId}", "res:gi:scorecard", vizRuleId, "hebbian", $"L{rule.HierarchyLevel}");
             }
         }
 
         if (delta is null)
         {
-            return;
+            return scorecard;
         }
 
         var activeSet = delta.ActiveKnots.ToDictionary(static n => n.KnotId, static n => n.Activation, StringComparer.Ordinal);
@@ -268,6 +291,7 @@ public sealed partial class WholeBrainGraphService(
                 : level > 0 || isOverride
                     ? "resonance_abstraction"
                     : "resonance_concept";
+            var (modality, isStable) = ResolveResonanceKnotMetadata(nodeId, level, arena, zettelById, patternKnotIds);
             graph.UpsertNode(
                 vizId,
                 nodeId,
@@ -276,7 +300,9 @@ public sealed partial class WholeBrainGraphService(
                 "lobe:memory",
                 $"L{level} (D_B={delta.FractalDimension:F2})",
                 weight: Math.Clamp(0.55 + activation, 0.55, 2.0),
-                active: activation >= 0.22f);
+                active: activation >= 0.22f,
+                knotModality: modality,
+                isStablePattern: isStable);
         }
 
         var prioritizedSynapses = delta.UpdatedSynapses
@@ -295,18 +321,245 @@ public sealed partial class WholeBrainGraphService(
             if (!graph.HasNode(u))
             {
                 var uKind = fromId.StartsWith("rule:", StringComparison.Ordinal) ? "resonance_rule" : "resonance_concept";
-                graph.UpsertNode(u, fromId, uKind, tier: 2, "lobe:memory", "GraphB", 0.65, activeSet.ContainsKey(fromId));
+                var (uModality, uStable) = ResolveResonanceKnotMetadata(fromId, level: 0, arena, zettelById, patternKnotIds);
+                graph.UpsertNode(u, fromId, uKind, tier: 2, "lobe:memory", "GraphB", 0.65, activeSet.ContainsKey(fromId), uModality, uStable);
             }
 
             if (!graph.HasNode(v))
             {
                 var vKind = toId.StartsWith("rule:", StringComparison.Ordinal) ? "resonance_rule" : "resonance_concept";
-                graph.UpsertNode(v, toId, vKind, tier: 2, "lobe:memory", "GraphB", 0.65, activeSet.ContainsKey(toId));
+                var (vModality, vStable) = ResolveResonanceKnotMetadata(toId, level: 0, arena, zettelById, patternKnotIds);
+                graph.UpsertNode(v, toId, vKind, tier: 2, "lobe:memory", "GraphB", 0.65, activeSet.ContainsKey(toId), vModality, vStable);
             }
 
             var kind = weight < 0f ? "inhibits" : "hebbian";
-            graph.UpsertEdge($"res:{fromId}->{toId}", u, v, kind, weight.ToString("F2", CultureInfo.InvariantCulture));
+            graph.UpsertEdge(
+                $"res:{fromId}->{toId}",
+                u,
+                v,
+                kind,
+                weight.ToString("F2", CultureInfo.InvariantCulture),
+                weight: Math.Clamp(Math.Abs((double)weight), 0.1, 4.0));
         }
+
+        return scorecard;
+    }
+
+    private static (string Modality, bool IsStablePattern) ResolveResonanceKnotMetadata(
+        string nodeId,
+        int level,
+        ResonanceArena arena,
+        IReadOnlyDictionary<string, IntoChat.OS.Modules.AI.Resonance.ZettelKnotRecord> zettelById,
+        HashSet<string> patternKnotIds)
+    {
+        var isRule = nodeId.StartsWith("rule:", StringComparison.Ordinal);
+        var isOverride = nodeId.StartsWith("override:", StringComparison.Ordinal);
+        KnotSlot slot = default;
+        var hasSlot = false;
+        lock (arena)
+        {
+            hasSlot = arena.TryGetNodeSlot(nodeId, out slot);
+        }
+
+        string modality;
+        var isZettelStable = false;
+        if (isRule)
+        {
+            modality = "rule";
+        }
+        else if (isOverride)
+        {
+            modality = "override";
+        }
+        else if (zettelById.TryGetValue(nodeId, out var zettel))
+        {
+            isZettelStable = zettel.Modality == KnotModality.StablePattern;
+            modality = zettel.Modality switch
+            {
+                KnotModality.ToolBinding => "rule",
+                KnotModality.StablePattern => "abstraction",
+                KnotModality.StructuralRef => "code",
+                KnotModality.Text => "concept",
+                KnotModality.Image => "image",
+                KnotModality.Audio => "audio",
+                KnotModality.Video => "video",
+                KnotModality.Context => "context",
+                KnotModality.Timestamp => "timestamp",
+                _ => "concept",
+            };
+        }
+        else
+        {
+            modality = hasSlot && !string.IsNullOrWhiteSpace(slot.Modality)
+                ? slot.Modality.ToLowerInvariant() switch
+                {
+                    "structuralref" => "code",
+                    "stablepattern" => "abstraction",
+                    "toolbinding" => "rule",
+                    "text" => "concept",
+                    var raw => raw,
+                }
+                : (level > 0 ? "abstraction" : "concept");
+        }
+
+        var slotStable = hasSlot
+            && (slot.Kind is KnotKind.Rule or KnotKind.Abstraction
+                || slot.HierarchyLevel > 0
+                || string.Equals(slot.Modality, nameof(KnotModality.StablePattern), StringComparison.OrdinalIgnoreCase));
+        var isStable = isRule
+            || isOverride
+            || level > 0
+            || isZettelStable
+            || slotStable
+            || patternKnotIds.Contains(nodeId);
+        return (modality, isStable);
+    }
+
+    private async Task<BrainVizObservatorySummaryProto> BuildObservatorySummaryAsync(
+        BrainId brain,
+        IntoChat.OS.Modules.AI.Resonance.JarvisReadinessScorecard? scorecard,
+        CancellationToken ct)
+    {
+        if (scorecard is null && _services.GetService<IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator>() is { } coordinator)
+        {
+            try
+            {
+                using var resCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                resCts.CancelAfter(TimeSpan.FromMilliseconds(200));
+                scorecard = await coordinator.HostFor(brain).GetReadinessScorecard(brain).AsTask().WaitAsync(resCts.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogDebug(ex, "Resonance scorecard unavailable during observatory summary read.");
+            }
+        }
+
+        var pinVaultStatus = "Unavailable";
+        if (_services.GetService<PinVaultStatusReader>() is { } pinVaultReader)
+        {
+            try
+            {
+                using var pvCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                pvCts.CancelAfter(TimeSpan.FromMilliseconds(200));
+                var pvSnapshot = await pinVaultReader.ReadAsync(pvCts.Token).ConfigureAwait(false);
+                if (pvSnapshot.Entries.Length > 0)
+                {
+                    pinVaultStatus = pvSnapshot.Entries.Any(static e => e.UnlockedInRam)
+                        ? "Unlocked"
+                        : "Locked";
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogDebug(ex, "PinVaultStatusReader unavailable during observatory summary read.");
+            }
+        }
+
+        var activeCompartments = 0;
+        var parkedCompartments = 0;
+        var poolRamUsedMb = 0.0;
+        var poolRamLimitMb = 0.0;
+        if (_services.GetService<ICompartmentSlotPool>() is { } slotPool)
+        {
+            try
+            {
+                using var slotCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                slotCts.CancelAfter(TimeSpan.FromMilliseconds(250));
+                var poolSnap = await slotPool.GetPoolSnapshotAsync(ct: slotCts.Token).ConfigureAwait(false);
+                if (poolSnap.Connected)
+                {
+                    activeCompartments = poolSnap.ActiveSlots;
+                    parkedCompartments = poolSnap.ParkedSlots;
+                    poolRamUsedMb = poolSnap.LiveRamUsedBytes / 1048576.0;
+                    poolRamLimitMb = poolSnap.PoolRamLimitBytes / 1048576.0;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogDebug(ex, "ICompartmentSlotPool unavailable during observatory summary read.");
+            }
+        }
+
+        var (replicaStatus, activeReplica) = ResolveReplicaTelemetry();
+        return new BrainVizObservatorySummaryProto
+        {
+            System1OffloadPercent = scorecard?.System1OffloadPercent ?? 0.0,
+            FractalDimension = scorecard?.FractalDimension ?? 0.0,
+            PromotedRuleCount = scorecard?.PromotedRuleCount ?? 0,
+            KnotCount = scorecard?.KnotCount ?? 0,
+            MeanGateLatencyMs = scorecard?.LastFastPathLatencyMs ?? 0.0,
+            PinVaultStatus = pinVaultStatus,
+            ActiveCompartments = activeCompartments,
+            ParkedCompartments = parkedCompartments,
+            PoolRamUsedMb = poolRamUsedMb,
+            PoolRamLimitMb = poolRamLimitMb,
+            ReplicaStatus = replicaStatus,
+            ActiveReplica = activeReplica,
+        };
+    }
+
+    private (string ReplicaStatus, string ActiveReplica) ResolveReplicaTelemetry()
+    {
+        var config = _services.GetService<IConfiguration>();
+        var isSovereign = IntoChatOSNames.IsSovereignTopology(config?[IntoChatOSNames.TopologyKey]);
+        var rawActive = config?["IntoChatOS:Kernel:ReplicaId"]
+            ?? config?["IntoChatOS:Kernel:Instance"]
+            ?? Environment.GetEnvironmentVariable("IntoChatOS__Kernel__Instance");
+        var activeReplica = NormalizeReplicaLabel(rawActive, fallback: "os-a");
+
+        var explicitStatus = config?["IntoChatOS:Kernel:ReplicaStatus"];
+        if (!string.IsNullOrWhiteSpace(explicitStatus))
+        {
+            return (explicitStatus.Trim(), activeReplica);
+        }
+
+        var replicas = new List<string>();
+        var replicasSection = config?.GetSection("IntoChatOS:Kernel:Replicas");
+        if (replicasSection is not null)
+        {
+            foreach (var child in replicasSection.GetChildren())
+            {
+                if (!string.IsNullOrWhiteSpace(child.Value))
+                {
+                    replicas.Add(NormalizeReplicaLabel(child.Value, fallback: activeReplica));
+                }
+            }
+        }
+
+        if (replicas.Count == 0 && config?["IntoChatOS:Kernel:Replicas"] is { Length: > 0 } csvReplicas)
+        {
+            foreach (var item in csvReplicas.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                replicas.Add(NormalizeReplicaLabel(item, fallback: activeReplica));
+            }
+        }
+
+        if (replicas.Count == 0 && isSovereign)
+        {
+            replicas.Add("os-a");
+            replicas.Add("os-b");
+        }
+
+        if (replicas.Count == 0)
+        {
+            replicas.Add(activeReplica);
+        }
+
+        var replicaStatus = string.Join(',', replicas.Distinct(StringComparer.Ordinal).Select(static r => $"{r}:ready"));
+        return (replicaStatus, activeReplica);
+    }
+
+    private static string NormalizeReplicaLabel(string? raw, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return fallback;
+        }
+
+        var trimmed = raw.Trim();
+        return trimmed.Length == 1 && char.IsAsciiLetterLower(trimmed[0])
+            ? $"os-{trimmed}"
+            : trimmed;
     }
 
     /// <summary>Streams initial snapshot, optional replay batch, live topology deltas, and 60Hz signal flight batches.</summary>
@@ -525,10 +778,17 @@ public sealed partial class WholeBrainGraphService(
             }
         }
 
+        var observatoryChanged = !ObservatoryEqual(previous.Observatory, next.Observatory);
+        if (observatoryChanged && next.Observatory is not null)
+        {
+            delta.Observatory = next.Observatory;
+        }
+
         return delta.UpsertedNodes.Count == 0
             && delta.RemovedNodeIds.Count == 0
             && delta.UpsertedEdges.Count == 0
             && delta.RemovedEdgeIds.Count == 0
+            && delta.Observatory is null
             ? null
             : delta;
     }
@@ -1603,13 +1863,42 @@ public sealed partial class WholeBrainGraphService(
             && string.Equals(a.LobeId, b.LobeId, StringComparison.Ordinal)
             && string.Equals(a.ContractOrType, b.ContractOrType, StringComparison.Ordinal)
             && Math.Abs(a.Weight - b.Weight) < 0.0001
-            && a.Active == b.Active;
+            && a.Active == b.Active
+            && string.Equals(a.KnotModality, b.KnotModality, StringComparison.Ordinal)
+            && a.IsStablePattern == b.IsStablePattern;
 
     private static bool EdgesEqual(BrainEdgeProto a, BrainEdgeProto b)
         => string.Equals(a.SourceId, b.SourceId, StringComparison.Ordinal)
             && string.Equals(a.TargetId, b.TargetId, StringComparison.Ordinal)
             && string.Equals(a.Kind, b.Kind, StringComparison.Ordinal)
-            && string.Equals(a.Label, b.Label, StringComparison.Ordinal);
+            && string.Equals(a.Label, b.Label, StringComparison.Ordinal)
+            && Math.Abs(a.Weight - b.Weight) < 0.0001;
+
+    private static bool ObservatoryEqual(BrainVizObservatorySummaryProto? a, BrainVizObservatorySummaryProto? b)
+    {
+        if (ReferenceEquals(a, b))
+        {
+            return true;
+        }
+
+        if (a is null || b is null)
+        {
+            return false;
+        }
+
+        return Math.Abs(a.System1OffloadPercent - b.System1OffloadPercent) < 0.0001
+            && Math.Abs(a.FractalDimension - b.FractalDimension) < 0.0001
+            && a.PromotedRuleCount == b.PromotedRuleCount
+            && a.KnotCount == b.KnotCount
+            && Math.Abs(a.MeanGateLatencyMs - b.MeanGateLatencyMs) < 0.0001
+            && string.Equals(a.PinVaultStatus, b.PinVaultStatus, StringComparison.Ordinal)
+            && a.ActiveCompartments == b.ActiveCompartments
+            && a.ParkedCompartments == b.ParkedCompartments
+            && Math.Abs(a.PoolRamUsedMb - b.PoolRamUsedMb) < 0.0001
+            && Math.Abs(a.PoolRamLimitMb - b.PoolRamLimitMb) < 0.0001
+            && string.Equals(a.ReplicaStatus, b.ReplicaStatus, StringComparison.Ordinal)
+            && string.Equals(a.ActiveReplica, b.ActiveReplica, StringComparison.Ordinal);
+    }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "WholeBrainGraphService stream pump ended with an error.")]
     private static partial void Warn_WholeBrainGraphService_stream_pump_e(ILogger logger, Exception exception);

@@ -50,7 +50,9 @@ internal sealed class BrainTopologyGraph(HashSet<string>? recentlyActive)
         string lobeId,
         string contractOrType,
         double weight,
-        bool active)
+        bool active,
+        string knotModality = "",
+        bool isStablePattern = false)
     {
         var proto = new BrainNodeProto
         {
@@ -62,6 +64,8 @@ internal sealed class BrainTopologyGraph(HashSet<string>? recentlyActive)
             ContractOrType = contractOrType,
             Weight = weight,
             Active = active,
+            KnotModality = knotModality ?? string.Empty,
+            IsStablePattern = isStablePattern,
         };
 
         if (_vertices.TryGetValue(id, out var existing))
@@ -86,7 +90,7 @@ internal sealed class BrainTopologyGraph(HashSet<string>? recentlyActive)
         }
     }
 
-    public void UpsertEdge(string id, string sourceId, string targetId, string kind, string label)
+    public void UpsertEdge(string id, string sourceId, string targetId, string kind, string label, double weight = 1.0)
     {
         if (!_vertices.TryGetValue(sourceId, out var source) || !_vertices.TryGetValue(targetId, out var target))
         {
@@ -105,6 +109,7 @@ internal sealed class BrainTopologyGraph(HashSet<string>? recentlyActive)
             TargetId = targetId,
             Kind = kind,
             Label = label,
+            Weight = weight,
         });
         _edges[id] = edge;
         _ = _graph.AddEdge(edge);

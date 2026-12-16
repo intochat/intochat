@@ -17,6 +17,93 @@ import 'package:protobuf/protobuf.dart' as $pb;
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
+class FollowRequest extends $pb.GeneratedMessage {
+  factory FollowRequest({
+    $core.String? brainId,
+    $core.String? script,
+    $core.Iterable<$core.String>? signalAliases,
+    $core.String? publisher,
+  }) {
+    final result = FollowRequest._();
+    if (brainId != null) result.brainId = brainId;
+    if (script != null) result.script = script;
+    if (signalAliases != null) result.signalAliases.addAll(signalAliases);
+    if (publisher != null) result.publisher = publisher;
+    return result;
+  }
+
+  FollowRequest._();
+
+  factory FollowRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      FollowRequest()..mergeFromBuffer(data, registry);
+  factory FollowRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      FollowRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'FollowRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: FollowRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'brainId')
+    ..aOS(2, _omitFieldNames ? '' : 'script')
+    ..pPS(3, _omitFieldNames ? '' : 'signalAliases')
+    ..aOS(4, _omitFieldNames ? '' : 'publisher')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  FollowRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  FollowRequest copyWith(void Function(FollowRequest) updates) =>
+      super.copyWith((message) => updates(message as FollowRequest))
+          as FollowRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use FollowRequest() / FollowRequest.new instead')
+  static FollowRequest create() => FollowRequest._();
+  static $pb.GeneratedMessage $_createMessage() => FollowRequest._();
+  @$core.override
+  FollowRequest createEmptyInstance() => FollowRequest._();
+  @$core.pragma('dart2js:noInline')
+  static FollowRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<FollowRequest>(
+          FollowRequest.$_createMessage);
+  static FollowRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get brainId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set brainId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBrainId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBrainId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get script => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set script($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasScript() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearScript() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<$core.String> get signalAliases => $_getList(2);
+
+  @$pb.TagNumber(4)
+  $core.String get publisher => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set publisher($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasPublisher() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearPublisher() => $_clearField(4);
+}
+
 class CallRequest extends $pb.GeneratedMessage {
   factory CallRequest({
     $core.String? brainId,
@@ -575,93 +662,6 @@ class NeuronStateReply extends $pb.GeneratedMessage {
   void clearStateJson() => $_clearField(1);
 }
 
-class FollowRequest extends $pb.GeneratedMessage {
-  factory FollowRequest({
-    $core.String? brainId,
-    $core.String? script,
-    $core.Iterable<$core.String>? signalAliases,
-    $core.String? publisher,
-  }) {
-    final result = FollowRequest._();
-    if (brainId != null) result.brainId = brainId;
-    if (script != null) result.script = script;
-    if (signalAliases != null) result.signalAliases.addAll(signalAliases);
-    if (publisher != null) result.publisher = publisher;
-    return result;
-  }
-
-  FollowRequest._();
-
-  factory FollowRequest.fromBuffer($core.List<$core.int> data,
-          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      FollowRequest()..mergeFromBuffer(data, registry);
-  factory FollowRequest.fromJson($core.String json,
-          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      FollowRequest()..mergeFromJson(json, registry);
-
-  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
-      _omitMessageNames ? '' : 'FollowRequest',
-      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
-      createEmptyInstance: FollowRequest.$_createMessage)
-    ..aOS(1, _omitFieldNames ? '' : 'brainId')
-    ..aOS(2, _omitFieldNames ? '' : 'script')
-    ..pPS(3, _omitFieldNames ? '' : 'signalAliases')
-    ..aOS(4, _omitFieldNames ? '' : 'publisher')
-    ..hasRequiredFields = false;
-
-  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  FollowRequest clone() => deepCopy();
-  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  FollowRequest copyWith(void Function(FollowRequest) updates) =>
-      super.copyWith((message) => updates(message as FollowRequest))
-          as FollowRequest;
-
-  @$core.override
-  $pb.BuilderInfo get info_ => _i;
-
-  @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use FollowRequest() / FollowRequest.new instead')
-  static FollowRequest create() => FollowRequest._();
-  static $pb.GeneratedMessage $_createMessage() => FollowRequest._();
-  @$core.override
-  FollowRequest createEmptyInstance() => FollowRequest._();
-  @$core.pragma('dart2js:noInline')
-  static FollowRequest getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<FollowRequest>(
-          FollowRequest.$_createMessage);
-  static FollowRequest? _defaultInstance;
-
-  @$pb.TagNumber(1)
-  $core.String get brainId => $_getSZ(0);
-  @$pb.TagNumber(1)
-  set brainId($core.String value) => $_setString(0, value);
-  @$pb.TagNumber(1)
-  $core.bool hasBrainId() => $_has(0);
-  @$pb.TagNumber(1)
-  void clearBrainId() => $_clearField(1);
-
-  @$pb.TagNumber(2)
-  $core.String get script => $_getSZ(1);
-  @$pb.TagNumber(2)
-  set script($core.String value) => $_setString(1, value);
-  @$pb.TagNumber(2)
-  $core.bool hasScript() => $_has(1);
-  @$pb.TagNumber(2)
-  void clearScript() => $_clearField(2);
-
-  @$pb.TagNumber(3)
-  $pb.PbList<$core.String> get signalAliases => $_getList(2);
-
-  @$pb.TagNumber(4)
-  $core.String get publisher => $_getSZ(3);
-  @$pb.TagNumber(4)
-  set publisher($core.String value) => $_setString(3, value);
-  @$pb.TagNumber(4)
-  $core.bool hasPublisher() => $_has(3);
-  @$pb.TagNumber(4)
-  void clearPublisher() => $_clearField(4);
-}
-
 class StreamBrainActivityRequest extends $pb.GeneratedMessage {
   factory StreamBrainActivityRequest({
     $core.String? brainId,
@@ -759,6 +759,8 @@ class BrainNodeProto extends $pb.GeneratedMessage {
     $core.String? contractOrType,
     $core.double? weight,
     $core.bool? active,
+    $core.String? knotModality,
+    $core.bool? isStablePattern,
   }) {
     final result = BrainNodeProto._();
     if (id != null) result.id = id;
@@ -769,6 +771,8 @@ class BrainNodeProto extends $pb.GeneratedMessage {
     if (contractOrType != null) result.contractOrType = contractOrType;
     if (weight != null) result.weight = weight;
     if (active != null) result.active = active;
+    if (knotModality != null) result.knotModality = knotModality;
+    if (isStablePattern != null) result.isStablePattern = isStablePattern;
     return result;
   }
 
@@ -793,6 +797,8 @@ class BrainNodeProto extends $pb.GeneratedMessage {
     ..aOS(6, _omitFieldNames ? '' : 'contractOrType')
     ..aD(7, _omitFieldNames ? '' : 'weight')
     ..aOB(8, _omitFieldNames ? '' : 'active')
+    ..aOS(9, _omitFieldNames ? '' : 'knotModality')
+    ..aOB(10, _omitFieldNames ? '' : 'isStablePattern')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -888,6 +894,24 @@ class BrainNodeProto extends $pb.GeneratedMessage {
   $core.bool hasActive() => $_has(7);
   @$pb.TagNumber(8)
   void clearActive() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get knotModality => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set knotModality($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasKnotModality() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearKnotModality() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.bool get isStablePattern => $_getBF(9);
+  @$pb.TagNumber(10)
+  set isStablePattern($core.bool value) => $_setBool(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasIsStablePattern() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearIsStablePattern() => $_clearField(10);
 }
 
 class BrainEdgeProto extends $pb.GeneratedMessage {
@@ -897,6 +921,7 @@ class BrainEdgeProto extends $pb.GeneratedMessage {
     $core.String? targetId,
     $core.String? kind,
     $core.String? label,
+    $core.double? weight,
   }) {
     final result = BrainEdgeProto._();
     if (id != null) result.id = id;
@@ -904,6 +929,7 @@ class BrainEdgeProto extends $pb.GeneratedMessage {
     if (targetId != null) result.targetId = targetId;
     if (kind != null) result.kind = kind;
     if (label != null) result.label = label;
+    if (weight != null) result.weight = weight;
     return result;
   }
 
@@ -925,6 +951,7 @@ class BrainEdgeProto extends $pb.GeneratedMessage {
     ..aOS(3, _omitFieldNames ? '' : 'targetId')
     ..aOS(4, _omitFieldNames ? '' : 'kind')
     ..aOS(5, _omitFieldNames ? '' : 'label')
+    ..aD(6, _omitFieldNames ? '' : 'weight')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -993,6 +1020,213 @@ class BrainEdgeProto extends $pb.GeneratedMessage {
   $core.bool hasLabel() => $_has(4);
   @$pb.TagNumber(5)
   void clearLabel() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.double get weight => $_getN(5);
+  @$pb.TagNumber(6)
+  set weight($core.double value) => $_setDouble(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasWeight() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearWeight() => $_clearField(6);
+}
+
+class BrainVizObservatorySummaryProto extends $pb.GeneratedMessage {
+  factory BrainVizObservatorySummaryProto({
+    $core.double? system1OffloadPercent,
+    $core.double? fractalDimension,
+    $core.int? promotedRuleCount,
+    $core.int? knotCount,
+    $core.double? meanGateLatencyMs,
+    $core.String? pinVaultStatus,
+    $core.int? activeCompartments,
+    $core.int? parkedCompartments,
+    $core.double? poolRamUsedMb,
+    $core.double? poolRamLimitMb,
+    $core.String? replicaStatus,
+    $core.String? activeReplica,
+  }) {
+    final result = BrainVizObservatorySummaryProto._();
+    if (system1OffloadPercent != null)
+      result.system1OffloadPercent = system1OffloadPercent;
+    if (fractalDimension != null) result.fractalDimension = fractalDimension;
+    if (promotedRuleCount != null) result.promotedRuleCount = promotedRuleCount;
+    if (knotCount != null) result.knotCount = knotCount;
+    if (meanGateLatencyMs != null) result.meanGateLatencyMs = meanGateLatencyMs;
+    if (pinVaultStatus != null) result.pinVaultStatus = pinVaultStatus;
+    if (activeCompartments != null)
+      result.activeCompartments = activeCompartments;
+    if (parkedCompartments != null)
+      result.parkedCompartments = parkedCompartments;
+    if (poolRamUsedMb != null) result.poolRamUsedMb = poolRamUsedMb;
+    if (poolRamLimitMb != null) result.poolRamLimitMb = poolRamLimitMb;
+    if (replicaStatus != null) result.replicaStatus = replicaStatus;
+    if (activeReplica != null) result.activeReplica = activeReplica;
+    return result;
+  }
+
+  BrainVizObservatorySummaryProto._();
+
+  factory BrainVizObservatorySummaryProto.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainVizObservatorySummaryProto()..mergeFromBuffer(data, registry);
+  factory BrainVizObservatorySummaryProto.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainVizObservatorySummaryProto()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BrainVizObservatorySummaryProto',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: BrainVizObservatorySummaryProto.$_createMessage)
+    ..aD(1, _omitFieldNames ? '' : 'system1OffloadPercent')
+    ..aD(2, _omitFieldNames ? '' : 'fractalDimension')
+    ..aI(3, _omitFieldNames ? '' : 'promotedRuleCount')
+    ..aI(4, _omitFieldNames ? '' : 'knotCount')
+    ..aD(5, _omitFieldNames ? '' : 'meanGateLatencyMs')
+    ..aOS(6, _omitFieldNames ? '' : 'pinVaultStatus')
+    ..aI(7, _omitFieldNames ? '' : 'activeCompartments')
+    ..aI(8, _omitFieldNames ? '' : 'parkedCompartments')
+    ..aD(9, _omitFieldNames ? '' : 'poolRamUsedMb')
+    ..aD(10, _omitFieldNames ? '' : 'poolRamLimitMb')
+    ..aOS(11, _omitFieldNames ? '' : 'replicaStatus')
+    ..aOS(12, _omitFieldNames ? '' : 'activeReplica')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainVizObservatorySummaryProto clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainVizObservatorySummaryProto copyWith(
+          void Function(BrainVizObservatorySummaryProto) updates) =>
+      super.copyWith(
+              (message) => updates(message as BrainVizObservatorySummaryProto))
+          as BrainVizObservatorySummaryProto;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use BrainVizObservatorySummaryProto() / BrainVizObservatorySummaryProto.new instead')
+  static BrainVizObservatorySummaryProto create() =>
+      BrainVizObservatorySummaryProto._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      BrainVizObservatorySummaryProto._();
+  @$core.override
+  BrainVizObservatorySummaryProto createEmptyInstance() =>
+      BrainVizObservatorySummaryProto._();
+  @$core.pragma('dart2js:noInline')
+  static BrainVizObservatorySummaryProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BrainVizObservatorySummaryProto>(
+          BrainVizObservatorySummaryProto.$_createMessage);
+  static BrainVizObservatorySummaryProto? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.double get system1OffloadPercent => $_getN(0);
+  @$pb.TagNumber(1)
+  set system1OffloadPercent($core.double value) => $_setDouble(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSystem1OffloadPercent() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSystem1OffloadPercent() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.double get fractalDimension => $_getN(1);
+  @$pb.TagNumber(2)
+  set fractalDimension($core.double value) => $_setDouble(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasFractalDimension() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearFractalDimension() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get promotedRuleCount => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set promotedRuleCount($core.int value) => $_setSignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPromotedRuleCount() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPromotedRuleCount() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get knotCount => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set knotCount($core.int value) => $_setSignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasKnotCount() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearKnotCount() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.double get meanGateLatencyMs => $_getN(4);
+  @$pb.TagNumber(5)
+  set meanGateLatencyMs($core.double value) => $_setDouble(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasMeanGateLatencyMs() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearMeanGateLatencyMs() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get pinVaultStatus => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set pinVaultStatus($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasPinVaultStatus() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearPinVaultStatus() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get activeCompartments => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set activeCompartments($core.int value) => $_setSignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasActiveCompartments() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearActiveCompartments() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.int get parkedCompartments => $_getIZ(7);
+  @$pb.TagNumber(8)
+  set parkedCompartments($core.int value) => $_setSignedInt32(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasParkedCompartments() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearParkedCompartments() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.double get poolRamUsedMb => $_getN(8);
+  @$pb.TagNumber(9)
+  set poolRamUsedMb($core.double value) => $_setDouble(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasPoolRamUsedMb() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearPoolRamUsedMb() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.double get poolRamLimitMb => $_getN(9);
+  @$pb.TagNumber(10)
+  set poolRamLimitMb($core.double value) => $_setDouble(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasPoolRamLimitMb() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearPoolRamLimitMb() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.String get replicaStatus => $_getSZ(10);
+  @$pb.TagNumber(11)
+  set replicaStatus($core.String value) => $_setString(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasReplicaStatus() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearReplicaStatus() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.String get activeReplica => $_getSZ(11);
+  @$pb.TagNumber(12)
+  set activeReplica($core.String value) => $_setString(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasActiveReplica() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearActiveReplica() => $_clearField(12);
 }
 
 class BrainGraphSnapshotProto extends $pb.GeneratedMessage {
@@ -1000,11 +1234,13 @@ class BrainGraphSnapshotProto extends $pb.GeneratedMessage {
     $core.Iterable<BrainNodeProto>? nodes,
     $core.Iterable<BrainEdgeProto>? edges,
     $fixnum.Int64? serverTimeMs,
+    BrainVizObservatorySummaryProto? observatory,
   }) {
     final result = BrainGraphSnapshotProto._();
     if (nodes != null) result.nodes.addAll(nodes);
     if (edges != null) result.edges.addAll(edges);
     if (serverTimeMs != null) result.serverTimeMs = serverTimeMs;
+    if (observatory != null) result.observatory = observatory;
     return result;
   }
 
@@ -1026,6 +1262,9 @@ class BrainGraphSnapshotProto extends $pb.GeneratedMessage {
     ..pPM<BrainEdgeProto>(2, _omitFieldNames ? '' : 'edges',
         subBuilder: BrainEdgeProto.$_createMessage)
     ..aInt64(3, _omitFieldNames ? '' : 'serverTimeMs')
+    ..aOM<BrainVizObservatorySummaryProto>(
+        6, _omitFieldNames ? '' : 'observatory',
+        subBuilder: BrainVizObservatorySummaryProto.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1066,6 +1305,18 @@ class BrainGraphSnapshotProto extends $pb.GeneratedMessage {
   $core.bool hasServerTimeMs() => $_has(2);
   @$pb.TagNumber(3)
   void clearServerTimeMs() => $_clearField(3);
+
+  @$pb.TagNumber(6)
+  BrainVizObservatorySummaryProto get observatory => $_getN(3);
+  @$pb.TagNumber(6)
+  set observatory(BrainVizObservatorySummaryProto value) =>
+      $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasObservatory() => $_has(3);
+  @$pb.TagNumber(6)
+  void clearObservatory() => $_clearField(6);
+  @$pb.TagNumber(6)
+  BrainVizObservatorySummaryProto ensureObservatory() => $_ensure(3);
 }
 
 class BrainTopologyDeltaProto extends $pb.GeneratedMessage {
@@ -1075,6 +1326,7 @@ class BrainTopologyDeltaProto extends $pb.GeneratedMessage {
     $core.Iterable<BrainEdgeProto>? upsertedEdges,
     $core.Iterable<$core.String>? removedEdgeIds,
     $fixnum.Int64? serverTimeMs,
+    BrainVizObservatorySummaryProto? observatory,
   }) {
     final result = BrainTopologyDeltaProto._();
     if (upsertedNodes != null) result.upsertedNodes.addAll(upsertedNodes);
@@ -1082,6 +1334,7 @@ class BrainTopologyDeltaProto extends $pb.GeneratedMessage {
     if (upsertedEdges != null) result.upsertedEdges.addAll(upsertedEdges);
     if (removedEdgeIds != null) result.removedEdgeIds.addAll(removedEdgeIds);
     if (serverTimeMs != null) result.serverTimeMs = serverTimeMs;
+    if (observatory != null) result.observatory = observatory;
     return result;
   }
 
@@ -1105,6 +1358,9 @@ class BrainTopologyDeltaProto extends $pb.GeneratedMessage {
         subBuilder: BrainEdgeProto.$_createMessage)
     ..pPS(4, _omitFieldNames ? '' : 'removedEdgeIds')
     ..aInt64(5, _omitFieldNames ? '' : 'serverTimeMs')
+    ..aOM<BrainVizObservatorySummaryProto>(
+        6, _omitFieldNames ? '' : 'observatory',
+        subBuilder: BrainVizObservatorySummaryProto.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1151,6 +1407,18 @@ class BrainTopologyDeltaProto extends $pb.GeneratedMessage {
   $core.bool hasServerTimeMs() => $_has(4);
   @$pb.TagNumber(5)
   void clearServerTimeMs() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  BrainVizObservatorySummaryProto get observatory => $_getN(5);
+  @$pb.TagNumber(6)
+  set observatory(BrainVizObservatorySummaryProto value) =>
+      $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasObservatory() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearObservatory() => $_clearField(6);
+  @$pb.TagNumber(6)
+  BrainVizObservatorySummaryProto ensureObservatory() => $_ensure(5);
 }
 
 class SignalFlightProto extends $pb.GeneratedMessage {
@@ -1440,8 +1708,14 @@ class BrainActivityFrameProto extends $pb.GeneratedMessage {
           BrainActivityFrameProto.$_createMessage);
   static BrainActivityFrameProto? _defaultInstance;
 
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
   BrainActivityFrameProto_Payload whichPayload() =>
       _BrainActivityFrameProto_PayloadByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
   void clearPayload() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)

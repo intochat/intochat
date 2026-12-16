@@ -3,17 +3,21 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Secrets;
+using DigitalBrain.Graph;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using Grpc.Core;
 using IntoChat.CreativeStudio;
 using IntoChat.OS.Apps;
+using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Kernel.Platform.BrainTelemetry;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Modules.RelateDb;
@@ -249,6 +253,93 @@ public sealed class WholeBrainTelemetryFacts
         Assert.Contains("[REDACTED]", behaviorInspection.CsharpSource, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task BuildSnapshotAndComputeDeltaIncludeObservatorySummaryAndResonanceMetadata()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 16, 8, 0, 0, TimeSpan.Zero));
+        var hub = new BrainActivityHub(clock);
+        var relateGraphs = new FakeRelateGraphs(new RelateGraphSnapshot([], [], new Dictionary<string, int>(), IsAvailable: false));
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["IntoChatOS:Topology"] = "sovereign",
+                ["IntoChatOS:Kernel:Instance"] = "b",
+            })
+            .Build();
+        var pinVaultReader = new PinVaultStatusReader(
+            statusJsonReader: _ => Task.FromResult<string?>("""{"version":1,"entries":[{"name":"github-pat","receiver_present":true}]}"""),
+            timeProvider: clock);
+        var fakePool = new FakeCompartmentSlotPool(new CompartmentPoolSnapshot(
+            Connected: true,
+            Paused: false,
+            PoolRamLimitBytes: 4096L * 1024 * 1024,
+            LiveRamUsedBytes: 1024L * 1024 * 1024,
+            PoolCpuLimitCores: 4.0,
+            ActiveSlots: 2,
+            ParkedSlots: 1,
+            QueuedExecCount: 0,
+            Slots: []));
+
+        await using var harness = CreateTelemetryHarness(
+            clock,
+            hub,
+            relateGraphs,
+            new VaultMaskingRedactor(),
+            services =>
+            {
+                services.AddSingleton<IConfiguration>(config);
+                services.AddSingleton(pinVaultReader);
+                services.AddSingleton<ICompartmentSlotPool>(fakePool);
+            });
+
+        var coordinator = harness.Services.GetRequiredService<BrainResonanceCoordinator>();
+        _ = await coordinator.ObserveKnotAsync(
+            OwnerBrain,
+            new KnotObservation("knot:observatory-probe", KnotModality.ToolBinding, null, "kernel/telemetry", ["knot:anchor-a"], OutcomeScore: 0.9f, Summary: "Observatory probe knot"),
+            Ct);
+        var arena = coordinator.ArenaFor(OwnerBrain);
+        arena.InhibitNode("knot:observatory-probe", "knot:anchor-a", -0.85f);
+        _ = await coordinator.ResonateFromSensoryInputAsync(
+            OwnerBrain,
+            [new float[16]],
+            extraSeeds: [("knot:observatory-probe", 0.9f), ("knot:anchor-a", 0.8f)],
+            forceVizPublish: true,
+            ct: Ct);
+
+        var snap1 = await harness.GraphService.BuildSnapshotAsync("owner", includeTier2Constellations: true, Ct);
+        Assert.NotNull(snap1.Observatory);
+        Assert.Equal("Locked", snap1.Observatory.PinVaultStatus);
+        Assert.Equal(2, snap1.Observatory.ActiveCompartments);
+        Assert.Equal(1, snap1.Observatory.ParkedCompartments);
+        Assert.Equal(1024.0, snap1.Observatory.PoolRamUsedMb, 1);
+        Assert.Equal(4096.0, snap1.Observatory.PoolRamLimitMb, 1);
+        Assert.Equal("os-a:ready,os-b:ready", snap1.Observatory.ReplicaStatus);
+        Assert.Equal("os-b", snap1.Observatory.ActiveReplica);
+        Assert.True(snap1.Observatory.KnotCount > 0);
+
+        Assert.Contains(snap1.Nodes, n => n.Id == "res:knot:observatory-probe" && n.KnotModality == "rule");
+        Assert.Contains(snap1.Nodes, n => n.Id == "res:gi:scorecard" && n.KnotModality == "abstraction" && n.IsStablePattern);
+        Assert.Contains(snap1.Edges, e => e.Id.StartsWith("res:", StringComparison.Ordinal) && e.Kind == "hebbian" && e.Weight >= 0.1 && e.Weight <= 4.0);
+
+        // Identical observatory emits no observatory delta; observatory change emits delta with updated summary.
+        var snapWarm = await harness.GraphService.BuildSnapshotAsync("owner", includeTier2Constellations: true, Ct);
+        var deltaNoObsChange = WholeBrainGraphService.ComputeDelta(snap1, snapWarm, clock.GetUtcNow().ToUnixTimeMilliseconds());
+        Assert.Null(deltaNoObsChange?.Observatory);
+
+        var snapSame = await harness.GraphService.BuildSnapshotAsync("owner", includeTier2Constellations: true, Ct);
+        Assert.Null(WholeBrainGraphService.ComputeDelta(snapWarm, snapSame, clock.GetUtcNow().ToUnixTimeMilliseconds()));
+
+        // Observatory change alone triggers a delta carrying the updated summary.
+        fakePool.Snapshot = fakePool.Snapshot with { ActiveSlots = 3, LiveRamUsedBytes = 1536L * 1024 * 1024 };
+        var snapUpdated = await harness.GraphService.BuildSnapshotAsync("owner", includeTier2Constellations: true, Ct);
+        var delta = WholeBrainGraphService.ComputeDelta(snapSame, snapUpdated, clock.GetUtcNow().ToUnixTimeMilliseconds());
+        Assert.NotNull(delta);
+        Assert.NotNull(delta!.Observatory);
+        Assert.Equal(3, delta.Observatory.ActiveCompartments);
+        Assert.Equal(1536.0, delta.Observatory.PoolRamUsedMb, 1);
+    }
+
     private static void AssertNoRawSecrets(InspectBrainElementReply reply, params string[] secrets)
     {
         foreach (var secret in secrets)
@@ -264,7 +355,8 @@ public sealed class WholeBrainTelemetryFacts
         TimeProvider clock,
         BrainActivityHub hub,
         IRelateGraphs relateGraphs,
-        ISecretRedactor redactor)
+        ISecretRedactor redactor,
+        Action<IServiceCollection>? configureOverrides = null)
     {
         TestOS? osRef = null;
         var config = new ConfigurationBuilder().Build();
@@ -285,6 +377,7 @@ public sealed class WholeBrainTelemetryFacts
 
         services.RemoveAll<ISecretRedactor>();
         services.AddSingleton(redactor);
+        configureOverrides?.Invoke(services);
 
         var provider = services.BuildServiceProvider();
         var os = TestOS.Local(options =>
@@ -325,6 +418,7 @@ public sealed class WholeBrainTelemetryFacts
     private sealed class TelemetryTestHarness(TestOS os, ServiceProvider services, WholeBrainGraphService graphService) : IAsyncDisposable
     {
         public TestOS Os { get; } = os;
+        public IServiceProvider Services { get; } = services;
         public WholeBrainGraphService GraphService { get; } = graphService;
 
         public IDisposable EnterOwner() => Os.Edge.Enter(Os.Edge.Person("owner", "owner", OwnerBrain));
@@ -386,6 +480,32 @@ public sealed class WholeBrainTelemetryFacts
         }
 
         public ValueTask<int> TailLength(CancellationToken cancellationToken) => ValueTask.FromResult(0);
+    }
+
+    private sealed class FakeCompartmentSlotPool(CompartmentPoolSnapshot snapshot) : ICompartmentSlotPool
+    {
+        public CompartmentPoolSnapshot Snapshot { get; set; } = snapshot;
+
+        public Task<CompartmentPoolSnapshot> GetPoolSnapshotAsync(string? projectFilter = null, CancellationToken ct = default)
+            => Task.FromResult(Snapshot);
+
+        public Task<CompartmentSlotLease> AcquireAsync(string holder, string projectSlugOrPath, string? branchName = null, IReadOnlyList<string>? extraAllowedHosts = null, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<CompartmentExecResult> ExecAsync(string holder, string slotId, IReadOnlyList<string> command, string? workingDirectory = null, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<string> ReadReadOnlyMainFileAsync(string projectSlugOrPath, string relativePath, int? startLine = null, int? endLine = null, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<CompartmentSlotLease> ParkAsync(string holder, string slotId, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<CompartmentSlotLease> ResumeAsync(string holder, string slotId, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task ReleaseAsync(string holder, string slotId, CancellationToken ct = default)
+            => throw new NotSupportedException();
     }
 
     private sealed class CapturingStreamWriter : IServerStreamWriter<BrainActivityFrameProto>
