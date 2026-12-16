@@ -83,5 +83,7 @@ public sealed class MeshModule : Module
         services.TryAddSingleton<MeshBrainReplicator>();
         services.TryAddSingleton<ContinuousMeshBackupCoordinator>();
         services.TryAddSingleton<MeshDirectEnvelopeTransport>();
+        services.TryAddSingleton<LanMeshBeacon>();
+        services.AddHostedService(sp => sp.GetRequiredService<LanMeshBeacon>());
     }
 }

@@ -29,6 +29,12 @@ public sealed class MeshOptions : IModuleOptions
     [Setting("Enforce strict TLS 1.3-only cipher suites on the :7443 Mesh mTLS endpoint.")]
     public bool Tls13Only { get; set; } = true;
 
+    [Setting("Broadcast and listen for nearby IntoChat brains over local Wi-Fi/LAN UDP.")]
+    public bool EnableLanDiscovery { get; set; } = true;
+
+    [Setting("UDP port used for local LAN peer auto-discovery beacons.")]
+    public int LanDiscoveryPort { get; set; } = Domain.LanMeshBeacon.DefaultPort;
+
     public void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(MeshPort, 0);
