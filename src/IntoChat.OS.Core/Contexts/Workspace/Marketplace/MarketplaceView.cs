@@ -60,8 +60,46 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
             .FirstOrDefault(b => string.Equals(b.Manifest.ExperienceId, experienceId, StringComparison.OrdinalIgnoreCase));
     }
 
+    public async Task<IReadOnlyList<SkillManifest>> ListSkills(CancellationToken ct)
+    {
+        var listed = await ReadAsync(static mp => mp.ListSkills(), [], ct);
+        var byId = new Dictionary<string, SkillManifest>(StringComparer.OrdinalIgnoreCase);
+        foreach (var reg in services.GetServices<ShippedSkillRegistration>())
+        {
+            if (reg?.Bundle?.Manifest is { SkillId.Length: > 0 } m)
+            {
+                byId[m.SkillId] = m;
+            }
+        }
+
+        foreach (var m in listed)
+        {
+            if (!string.IsNullOrWhiteSpace(m.SkillId))
+            {
+                byId[m.SkillId] = m;
+            }
+        }
+
+        return [.. byId.Values.OrderBy(static m => m.SkillId, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    public async Task<SkillBundle?> ReadSkill(string skillId, CancellationToken ct)
+    {
+        var found = await ReadAsync(mp => mp.ReadSkill(skillId), null, ct);
+        if (found is not null)
+        {
+            return found;
+        }
+
+        return services.GetServices<ShippedSkillRegistration>()
+            .Select(static r => r.Bundle)
+            .FirstOrDefault(b => string.Equals(b.Manifest.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
+    }
+
     public async Task<bool> IsPublished(string publisher, string slug, CancellationToken ct)
-        => await Read(publisher, slug, ct) is not null || await ReadExperience($"{publisher}/{slug}", ct) is not null;
+        => await Read(publisher, slug, ct) is not null
+            || await ReadExperience($"{publisher}/{slug}", ct) is not null
+            || await ReadSkill($"{publisher}/{slug}", ct) is not null;
 
     public async Task<AppBundle?> ReadBundle(MarketplaceListing listing, CancellationToken ct)
     {
@@ -96,6 +134,16 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
         var payload = await Store.GetJsonAsync(casHash, MarketplaceContractsJson.Default.ExperienceBundle, ct).ConfigureAwait(true);
         var bundle = payload ?? new ExperienceBundle(manifest with { Sha256 = digest }, [], [], []);
         await WriteAsync(mp => mp.UpsertExperience(bundle with { Manifest = manifest with { Sha256 = digest } }), ct);
+        return casHash;
+    }
+
+    public async Task<string> UpsertSkillMetadata(SkillManifest manifest, string casHash, string digest, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        ArgumentException.ThrowIfNullOrWhiteSpace(manifest.SkillId);
+        var payload = await Store.GetJsonAsync(casHash, MarketplaceContractsJson.Default.SkillBundle, ct).ConfigureAwait(true);
+        var bundle = payload ?? new SkillBundle(manifest with { Sha256 = digest }, [], [], null, [], [], new EvalCertificate(), string.Empty, digest);
+        await WriteAsync(mp => mp.UpsertSkill(bundle with { Manifest = manifest with { Sha256 = digest }, Sha256 = digest }), ct);
         return casHash;
     }
 

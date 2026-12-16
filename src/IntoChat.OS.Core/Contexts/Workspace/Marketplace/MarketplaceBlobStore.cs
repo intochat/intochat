@@ -81,3 +81,13 @@ internal sealed class MarketplaceBlobStore(IBrainCasStore? cas = null)
 /// Stored in the Marketplace grain state alongside the listings.
 /// </summary>
 public sealed record ExperienceIndexEntry(ExperienceManifest Manifest, string CasHash, string Digest);
+
+/// <summary>
+/// Metadata index for <c>.intochatskill</c> payloads: the manifest and CAS pointer, keeping weight blobs and
+/// scripts out of the Marketplace grain state.
+/// </summary>
+[GenerateSerializer, Alias("apps.skill-index-entry")]
+public sealed record SkillIndexEntry(
+    [property: Id(0)] SkillManifest Manifest,
+    [property: Id(1)] string CasHash,
+    [property: Id(2)] string Digest);

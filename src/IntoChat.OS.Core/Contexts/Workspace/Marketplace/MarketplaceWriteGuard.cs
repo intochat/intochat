@@ -56,6 +56,20 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, IServiceProv
                     throw new UnauthorizedAccessException($"Only the kernel or module may remove Experiences owned by a reserved publisher.");
                 }
             }
+            else if (method == nameof(IMarketplace.UpsertSkill))
+            {
+                var bundle = context.Request.GetArgumentCount() > 0 ? context.Request.GetArgument(0) as SkillBundle : null;
+                if (bundle?.Manifest is { } manifest
+                    && !IsKernelOrModule()
+                    && (await IsReservedPublisherAsync(manifest.Publisher)
+                        || string.Equals(manifest.Publisher.Trim().TrimStart('@'), "intochat", StringComparison.OrdinalIgnoreCase)
+                        || (manifest.SkillId.Trim().IndexOf('/') is > 0 and var slash
+                            && (await IsReservedPublisherAsync(manifest.SkillId.Trim()[..slash])
+                                || string.Equals(manifest.SkillId.Trim()[..slash], "intochat", StringComparison.OrdinalIgnoreCase)))))
+                {
+                    throw new UnauthorizedAccessException($"{manifest.Publisher} owns shipped platform Skills; only the kernel or module may publish under it.");
+                }
+            }
         }
         await context.Invoke();
     }

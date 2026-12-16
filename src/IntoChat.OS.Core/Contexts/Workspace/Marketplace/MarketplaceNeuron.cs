@@ -15,12 +15,12 @@ internal sealed record MarketplaceState
     // Metadata index: manifests only. Experience payloads live in the content store, far from one cluster grain.
     [Id(1)] public ExperienceIndexEntry[]? Experiences { get; init; }
     [Id(2)] public PublicProfileMetadata[]? PublicProfiles { get; init; }
+    [Id(3)] public SkillIndexEntry[]? Skills { get; init; }
 }
 
 /// <summary>
-/// Durable cluster-wide Marketplace directory: listing metadata, experience metadata index (payloads in CAS), and
-/// explicitly published <see cref="PublicProfileMetadata"/>. This is the <see cref="ICapabilityCatalog"/>'s metadata
-/// store: the catalog lists, resolves and publishes metadata after the payload was put in the content store.
+/// Durable cluster-wide Marketplace directory: listing metadata, experience metadata index (payloads in CAS),
+/// skill metadata index (payloads in CAS), and explicitly published <see cref="PublicProfileMetadata"/>.
 /// </summary>
 [GrainType("apps.marketplace")]
 internal sealed class MarketplaceGrain(
@@ -29,7 +29,8 @@ internal sealed class MarketplaceGrain(
     IEnumerable<ShippedExperienceRegistration>? shippedExperiences = null,
     ICallerAmbient? callerAmbient = null,
     TimeProvider? time = null,
-    IBrainCasStore? cas = null)
+    IBrainCasStore? cas = null,
+    IEnumerable<ShippedSkillRegistration>? shippedSkills = null)
     : Grain, IMarketplace, ICapabilityCatalog
 {
     private MarketplaceBlobStore Blobs => new(cas);
@@ -211,6 +212,131 @@ internal sealed class MarketplaceGrain(
         await SaveState(State with { Experiences = nextExperiences });
     }
 
+    private IReadOnlyList<SkillIndexEntry> AllSkillEntries()
+    {
+        var byId = new Dictionary<string, SkillIndexEntry>(StringComparer.OrdinalIgnoreCase);
+        if (shippedSkills is not null)
+        {
+            foreach (var reg in shippedSkills)
+            {
+                if (reg?.Bundle?.Manifest?.SkillId is { Length: > 0 } shippedId)
+                {
+                    var bundle = reg.Bundle;
+                    var digest = string.IsNullOrWhiteSpace(bundle.Sha256)
+                        ? SkillBundle.ComputeDigest(bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs, bundle.Expertise, bundle.Scripts, bundle.FeatureFiles)
+                        : bundle.Sha256;
+                    var casHash = MarketplaceBlobStore.HashOf(System.Text.Json.JsonSerializer.Serialize(bundle, MarketplaceContractsJson.Default.SkillBundle));
+                    byId[shippedId] = new SkillIndexEntry(bundle.Manifest with { Sha256 = digest }, casHash, digest);
+                }
+            }
+        }
+
+        foreach (var stored in State.Skills ?? [])
+        {
+            if (stored?.Manifest?.SkillId is { Length: > 0 } storedId)
+            {
+                byId[storedId] = stored;
+            }
+        }
+
+        return [.. byId.Values.OrderBy(static e => e.Manifest.SkillId, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    public Task<SkillManifest[]> ListSkills()
+        => Task.FromResult(AllSkillEntries().Select(static e => e.Manifest).ToArray());
+
+    public async Task<SkillBundle?> ReadSkill(string skillId)
+    {
+        if (string.IsNullOrWhiteSpace(skillId))
+        {
+            return null;
+        }
+
+        var normalized = skillId.Trim();
+        var entry = (State.Skills ?? []).FirstOrDefault(item =>
+            string.Equals(item.Manifest.SkillId, normalized, StringComparison.OrdinalIgnoreCase));
+        if (entry is not null)
+        {
+            var payload = await Blobs.GetJsonAsync(entry.CasHash, MarketplaceContractsJson.Default.SkillBundle).ConfigureAwait(true);
+            if (payload is not null)
+            {
+                return payload with { Manifest = entry.Manifest };
+            }
+        }
+
+        var shipped = shippedSkills?
+            .Select(static reg => reg?.Bundle)
+            .FirstOrDefault(b => b?.Manifest is not null && string.Equals(b.Manifest.SkillId, normalized, StringComparison.OrdinalIgnoreCase));
+        return shipped;
+    }
+
+    public async Task UpsertSkill(SkillBundle bundle)
+    {
+        ArgumentNullException.ThrowIfNull(bundle);
+        ArgumentNullException.ThrowIfNull(bundle.Manifest);
+        ArgumentException.ThrowIfNullOrWhiteSpace(bundle.Manifest.SkillId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(bundle.Manifest.Publisher);
+        ArgumentException.ThrowIfNullOrWhiteSpace(bundle.Manifest.Version);
+
+        await EnsureExperienceWriteAuthorizedAsync(bundle.Manifest.Publisher, bundle.Manifest.SkillId, "publish");
+
+        var scan = BundlePrivacyAndSafetyScanner.Scan(
+            bundle,
+            requireSigned: false,
+            requireFeatureFiles: false);
+        if (!scan.Passed)
+        {
+            throw new InvalidOperationException($"SkillBundle '{bundle.Manifest.SkillId}' failed safety scan: {string.Join("; ", scan.Findings)}");
+        }
+
+        var digest = SkillBundle.ComputeDigest(
+            bundle.Manifest,
+            bundle.CompiledHeads,
+            bundle.WeightBlobs,
+            bundle.Expertise,
+            bundle.Scripts,
+            bundle.FeatureFiles);
+        var publishedAt = bundle.Manifest.PublishedAt == DateTimeOffset.UnixEpoch
+            ? (time ?? TimeProvider.System).GetUtcNow()
+            : bundle.Manifest.PublishedAt;
+        var updatedManifest = bundle.Manifest with
+        {
+            Sha256 = digest,
+            PublishedAt = publishedAt,
+            CompiledHeadCount = bundle.CompiledHeads?.Length ?? 0,
+            ZettelCount = bundle.Expertise?.Zettels?.Length ?? 0,
+            RuleCount = bundle.Expertise?.Rules?.Length ?? 0,
+            ScriptCount = bundle.Scripts?.Length ?? 0,
+            FeatureCount = bundle.FeatureFiles?.Length ?? 0,
+        };
+        var normalizedBundle = bundle with
+        {
+            Manifest = updatedManifest,
+            Sha256 = digest,
+        };
+
+        var payloadBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(normalizedBundle, MarketplaceContractsJson.Default.SkillBundle);
+        if (payloadBytes.Length > SkillBundle.MaxBundleBytes)
+        {
+            throw new InvalidDataException($"SkillBundle '{updatedManifest.SkillId}' exceeds the {SkillBundle.MaxBundleBytes}-byte (20 MiB) limit.");
+        }
+
+        var normalizedWithSize = normalizedBundle with
+        {
+            Manifest = updatedManifest with { TotalSizeBytes = payloadBytes.LongLength },
+        };
+        var casHash = await Blobs.PutJsonAsync(normalizedWithSize, MarketplaceContractsJson.Default.SkillBundle).ConfigureAwait(true);
+        var entry = new SkillIndexEntry(normalizedWithSize.Manifest, casHash, digest);
+
+        var remaining = (State.Skills ?? [])
+            .Where(item => !string.Equals(item.Manifest.SkillId, entry.Manifest.SkillId, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        remaining.Add(entry);
+        SkillIndexEntry[] nextSkills = [.. remaining.OrderBy(item => item.Manifest.SkillId, StringComparer.OrdinalIgnoreCase)];
+
+        await SaveState(State with { Skills = nextSkills });
+    }
+
     // ICapabilityCatalog: the same metadata index and CAS blobs, addressed by capability identity. Publish stores the
     // payload (when provided) or keeps the CAS pointer the artifact already carries, then records the metadata entry.
     public async Task<CapabilityArtifact?> Resolve(string publisher, string slug, string? version, string? digest, CancellationToken ct = default)
@@ -254,16 +380,32 @@ internal sealed class MarketplaceGrain(
                 experience.Digest);
         }
 
+        var skill = AllSkillEntries().FirstOrDefault(item =>
+            string.Equals(item.Manifest.SkillId, $"{id.Publisher}/{id.Slug}", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(CapabilityRef.Parse(item.Manifest.SkillId).Key, id.Key, StringComparison.OrdinalIgnoreCase));
+        if (skill is not null
+            && (version is null || string.Equals(skill.Manifest.Version, version, StringComparison.Ordinal))
+            && (digest is null || string.Equals(skill.Digest, digest, StringComparison.OrdinalIgnoreCase)))
+        {
+            return CapabilityArtifact.OfSkill(
+                new SkillBundle(skill.Manifest, [], [], null, [], [], new EvalCertificate(), string.Empty, skill.Digest),
+                skill.CasHash,
+                skill.Digest);
+        }
+
         return null;
     }
 
     public Task<bool> IsPublished(string publisher, string slug, CancellationToken ct = default)
     {
+        var key = $"{publisher}/{slug}";
         var exists = (State.Listings ?? []).Any(item =>
                 string.Equals(item.Publisher, publisher, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(item.Name, slug, StringComparison.OrdinalIgnoreCase))
-            || (State.Experiences ?? []).Any(item =>
-                string.Equals(item.Manifest.ExperienceId, $"{publisher}/{slug}", StringComparison.OrdinalIgnoreCase));
+            || AllExperienceEntries().Any(item =>
+                string.Equals(item.Manifest.ExperienceId, key, StringComparison.OrdinalIgnoreCase))
+            || AllSkillEntries().Any(item =>
+                string.Equals(item.Manifest.SkillId, key, StringComparison.OrdinalIgnoreCase));
         return Task.FromResult(exists);
     }
 
@@ -285,6 +427,18 @@ internal sealed class MarketplaceGrain(
                 .ToList();
             remaining.Add(entry);
             await SaveState(State with { Experiences = [.. remaining.OrderBy(item => item.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase)] });
+            return artifact with { CasHash = entry.CasHash };
+        }
+
+        if (artifact.Kind == CapabilityKind.Skill && artifact.SkillManifest is not null)
+        {
+            var manifest = artifact.SkillManifest;
+            var entry = new SkillIndexEntry(manifest, string.IsNullOrWhiteSpace(casHash) ? artifact.Digest : casHash, artifact.Digest);
+            var remaining = (State.Skills ?? [])
+                .Where(item => !string.Equals(item.Manifest.SkillId, manifest.SkillId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            remaining.Add(entry);
+            await SaveState(State with { Skills = [.. remaining.OrderBy(item => item.Manifest.SkillId, StringComparer.OrdinalIgnoreCase)] });
             return artifact with { CasHash = entry.CasHash };
         }
 
@@ -352,6 +506,7 @@ internal sealed class MarketplaceGrain(
     {
         var normalized = publisher.Trim().TrimStart('@');
         if (string.Equals(normalized, "into-chat", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "intochat", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalized, ShippedApps.Publisher, StringComparison.OrdinalIgnoreCase))
         {
             return true;

@@ -60,6 +60,15 @@ internal sealed class MarketplaceCatalog(MarketplaceView view, FeatureCatalog ca
             return CapabilityArtifact.OfExperience(experience, casHash, experience.Sha256);
         }
 
+        var skill = await view.ReadSkill(id.Key, ct).ConfigureAwait(true);
+        if (skill is not null
+            && (version is null || string.Equals(skill.Manifest.Version, version, StringComparison.Ordinal))
+            && (digest is null || string.Equals(skill.Sha256, digest, StringComparison.OrdinalIgnoreCase)))
+        {
+            var casHash = MarketplaceBlobStore.HashOf(System.Text.Json.JsonSerializer.Serialize(skill, MarketplaceContractsJson.Default.SkillBundle));
+            return CapabilityArtifact.OfSkill(skill, casHash, skill.Sha256);
+        }
+
         return null;
     }
 
@@ -74,6 +83,12 @@ internal sealed class MarketplaceCatalog(MarketplaceView view, FeatureCatalog ca
             var manifest = artifact.ExperienceManifest;
             var bundle = new ExperienceBundle(manifest, [], [], []);
             var stored = await view.UpsertExperienceMetadata(bundle.Manifest, artifact.CasHash, artifact.Digest, ct).ConfigureAwait(true);
+            return artifact with { CasHash = stored };
+        }
+
+        if (artifact.Kind == CapabilityKind.Skill && artifact.SkillManifest is not null)
+        {
+            var stored = await view.UpsertSkillMetadata(artifact.SkillManifest, artifact.CasHash, artifact.Digest, ct).ConfigureAwait(true);
             return artifact with { CasHash = stored };
         }
 

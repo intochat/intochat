@@ -21,8 +21,54 @@ public sealed record CapabilityArtifact(
     AppSource? Source = null,
     AppManifest? AppManifest = null,
     ExperienceManifest? ExperienceManifest = null,
-    AppPackage? Package = null)
+    AppPackage? Package = null,
+    SkillManifest? SkillManifest = null)
 {
+    public static CapabilityArtifact OfSkill(SkillBundle bundle, string casHash, string digest)
+    {
+        ArgumentNullException.ThrowIfNull(bundle);
+        ArgumentNullException.ThrowIfNull(bundle.Manifest);
+        ArgumentException.ThrowIfNullOrWhiteSpace(bundle.Manifest.SkillId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(casHash);
+        ArgumentException.ThrowIfNullOrWhiteSpace(digest);
+
+        if (bundle.Manifest.TotalSizeBytes > SkillBundle.MaxBundleBytes)
+        {
+            throw new InvalidDataException(
+                $"Skill bundle '{bundle.Manifest.SkillId}' exceeds the {SkillBundle.MaxBundleBytes}-byte (20 MiB) limit ({bundle.Manifest.TotalSizeBytes} bytes).");
+        }
+
+        var serializedBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+            bundle,
+            MarketplaceContractsJson.Default.SkillBundle);
+        if (serializedBytes.Length > SkillBundle.MaxBundleBytes)
+        {
+            throw new InvalidDataException(
+                $"Serialized skill bundle '{bundle.Manifest.SkillId}' exceeds the {SkillBundle.MaxBundleBytes}-byte (20 MiB) limit ({serializedBytes.Length} bytes).");
+        }
+
+        var id = CapabilityRef.Parse(bundle.Manifest.SkillId);
+        var requirements = CapabilityRequirements.Of(
+            manifest: null,
+            requiredContracts: bundle.Manifest.RequiredEntityContracts,
+            screenAppKeys: null);
+        return new CapabilityArtifact(
+            id,
+            CapabilityKind.Skill,
+            bundle.Manifest.Version,
+            digest,
+            casHash,
+            bundle.Manifest.Title,
+            bundle.Manifest.Summary,
+            bundle.Manifest.Icon,
+            bundle.Manifest.Category ?? "Skill",
+            requirements,
+            AppManifest: null,
+            ExperienceManifest: null,
+            Package: null,
+            SkillManifest: bundle.Manifest);
+    }
+
     public static CapabilityArtifact OfExperience(ExperienceBundle bundle, string casHash, string digest)
     {
         ArgumentNullException.ThrowIfNull(bundle);

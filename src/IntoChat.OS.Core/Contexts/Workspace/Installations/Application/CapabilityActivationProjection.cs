@@ -297,20 +297,136 @@ internal sealed partial class CapabilityActivationProjection(
     private async Task ApplySkillAsync(string scope, CapabilityRef id, bool active, CancellationToken ct)
     {
         var host = Resolve<IBehaviorHost>(scope, "behavior.host", IBehaviorHost.DefaultKey);
-        if (host is null)
-        {
-            return;
-        }
+        var overlayAnchor = $"skill:{id.Key}";
+        var bundle = await marketplace.ReadSkill(id.Key, ct).ConfigureAwait(true);
 
         if (!active)
         {
-            _ = await host.Unmount(id.Slug, ct).WaitAsync(ct).ConfigureAwait(true);
+            var scriptIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { id.Slug };
+            if (bundle?.Scripts is { Length: > 0 })
+            {
+                foreach (var s in bundle.Scripts)
+                {
+                    if (!string.IsNullOrWhiteSpace(s.ScriptId))
+                    {
+                        scriptIds.Add(s.ScriptId.Trim());
+                    }
+                }
+            }
+
+            if (host is not null)
+            {
+                try
+                {
+                    foreach (var mounted in await host.ListMounted(ct).WaitAsync(ct).ConfigureAwait(true))
+                    {
+                        if (string.Equals(mounted.ExperienceId, overlayAnchor, StringComparison.OrdinalIgnoreCase))
+                        {
+                            scriptIds.Add(mounted.ScriptId);
+                        }
+                    }
+
+                    foreach (var scriptId in scriptIds)
+                    {
+                        _ = await host.Unmount(scriptId, ct).WaitAsync(ct).ConfigureAwait(true);
+                    }
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    Warn_Failed_to_unmount_script_during_Expe(logger, error);
+                }
+            }
+
+            var memory = Resolve<IMemory>(scope, "ai.memory", IMemory.DefaultKey);
+            if (memory is not null)
+            {
+                try
+                {
+                    foreach (var memScope in new[] { overlayAnchor, $"experience:{id.Key}" })
+                    {
+                        foreach (var rule in await memory.ListRules(memScope, ct).WaitAsync(ct).ConfigureAwait(true))
+                        {
+                            _ = await memory.Delete(rule.Id, ct).WaitAsync(ct).ConfigureAwait(true);
+                        }
+                    }
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    Warn_Memory_neuron_is_optional_in_minimal(logger, error);
+                }
+            }
+
+            var candidateKnots = new HashSet<string>(StringComparer.Ordinal) { overlayAnchor, $"skill:{id.Slug}" };
+            foreach (var scriptId in scriptIds)
+            {
+                candidateKnots.Add($"skill:{scriptId}");
+            }
+
+            if (bundle?.Expertise is { } exp)
+            {
+                foreach (var z in exp.Zettels ?? [])
+                {
+                    if (!string.IsNullOrWhiteSpace(z.KnotId))
+                    {
+                        candidateKnots.Add(z.KnotId);
+                    }
+                }
+
+                foreach (var r in exp.Rules ?? [])
+                {
+                    if (!string.IsNullOrWhiteSpace(r.RuleId))
+                    {
+                        candidateKnots.Add(r.RuleId);
+                    }
+                }
+            }
+
+            var resonance = Resolve<IResonanceField>(scope, "ai.resonance", IResonanceField.DefaultKey);
+            if (resonance is not null && candidateKnots.Count > 0)
+            {
+                try
+                {
+                    _ = await resonance.Inhibit(
+                        new KnotInhibition(
+                            TriggerKnotId: $"skill:uninstall:{id.Slug}",
+                            RetiredKnotIds: [.. candidateKnots],
+                            Weight: -1.0f,
+                            Reason: $"Skill '{id.Key}' uninstalled."),
+                        ct).WaitAsync(ct).ConfigureAwait(true);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    Warn_Resonance_field_neuron_is_optional_i_1(logger, error);
+                }
+            }
+
             return;
+        }
+
+        if (bundle is not null && host is not null)
+        {
+            foreach (var script in bundle.Scripts ?? [])
+            {
+                if (string.IsNullOrWhiteSpace(script.ScriptId))
+                {
+                    continue;
+                }
+
+                var sha = BehaviorScriptCompilation.ComputeSha256(script.Source ?? string.Empty);
+                try
+                {
+                    _ = await host.Mount(script.ScriptId, script.Source ?? string.Empty, sha, experienceId: overlayAnchor, ct: ct).WaitAsync(ct).ConfigureAwait(true);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    Warn_Optional_neuron_unavailable(logger, error, script.ScriptId);
+                }
+            }
         }
 
         // The skill registry neuron owns the compiled revision; a mounted skill is re-synced from its stored snapshot.
         var skill = Resolve<ISkill>(scope, "workspace.skill", IScriptCursor.Name(id.Slug));
-        if (skill is null)
+        if (skill is null || host is null)
         {
             return;
         }
