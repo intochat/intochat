@@ -45,14 +45,34 @@ public sealed class EntityPerceptionAndContractFacts
             return (r, g, b, 255);
         });
 
+        var greenBgPng = BuildUncompressedRgbaPng(8, 8, static (x, y) =>
+        {
+            var isCenter = x is >= 3 and <= 4 && y is >= 3 and <= 4;
+            return isCenter
+                ? ((byte)200, (byte)80, (byte)40, (byte)255)
+                : ((byte)20, (byte)235, (byte)30, (byte)255);
+        });
+
+        var navyBgPng = BuildUncompressedRgbaPng(8, 8, static (x, y) =>
+        {
+            var isCenter = x is >= 3 and <= 4 && y is >= 3 and <= 4;
+            return isCenter
+                ? ((byte)200, (byte)80, (byte)40, (byte)255)
+                : ((byte)28, (byte)42, (byte)96, (byte)255);
+        });
+
         var tempDir = Path.Combine(Path.GetTempPath(), $"perception-m8-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         try
         {
             var whitePath = Path.Combine(tempDir, "studio-product.png");
             var complexPath = Path.Combine(tempDir, "complex-scene.png");
+            var greenPath = Path.Combine(tempDir, "chroma-green.png");
+            var navyPath = Path.Combine(tempDir, "dark-navy.png");
             await File.WriteAllBytesAsync(whitePath, whiteBgPng, Ct);
             await File.WriteAllBytesAsync(complexPath, complexBgPng, Ct);
+            await File.WriteAllBytesAsync(greenPath, greenBgPng, Ct);
+            await File.WriteAllBytesAsync(navyPath, navyBgPng, Ct);
 
             await File.WriteAllTextAsync(
                 Path.Combine(tempDir, "Sample.csproj"),
@@ -77,7 +97,14 @@ public sealed class EntityPerceptionAndContractFacts
 
             var whiteVec = await service.InspectImageAsync(whitePath, Ct);
             var complexVec = await service.InspectImageAsync(complexPath, Ct);
+            var greenFromPromptVec = await service.InspectImageAsync($"Process raster asset '{greenPath}' (chroma green) for foreground extraction.", Ct);
+            var navyFromPromptVec = await service.InspectImageAsync($"Process raster asset '{navyPath}' (dark navy) for foreground extraction.", Ct);
             var codeVec = await service.InspectCodeTaskAsync(tempDir, "Refactor Orleans grain and Flutter NativeAOT view across csproj and pubspec", Ct);
+
+            Assert.True(DigitalBrain.Decisions.SimdOutcomeSlab.CosineSimilarity(greenFromPromptVec.Vector, navyFromPromptVec.Vector) < 0.90f,
+                "Chroma green and dark navy PNGs must separate cleanly in image-spectral-64.");
+            Assert.True(DigitalBrain.Decisions.SimdOutcomeSlab.CosineSimilarity(whiteVec.Vector, greenFromPromptVec.Vector) < 0.92f,
+                "White studio and chroma green PNGs must separate cleanly in image-spectral-64.");
 
             Assert.Equal("image-spectral-64", whiteVec.Representation);
             Assert.Equal(64, whiteVec.Vector.Length);

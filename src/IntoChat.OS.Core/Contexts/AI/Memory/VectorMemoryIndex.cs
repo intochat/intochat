@@ -251,8 +251,29 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         ArgumentNullException.ThrowIfNull(documents);
         if (documents.Count == 0) { return; }
 
+        var expectedTag = DefaultVectorTag with
+        {
+            Dimensions = _aligner.TargetDimensions,
+            Representation = $"aligned-{_aligner.TargetDimensions}",
+        };
+        foreach (var document in documents)
+        {
+            if (document.Tag is not null)
+            {
+                expectedTag.EnsureCompatible(document.Tag);
+            }
+        }
+
         await EnsureLegacyMigratedAsync(brain.Value, ct).ConfigureAwait(false);
         var enriched = await EmbedMissingAsync(_embedder, documents, _aligner, ct).ConfigureAwait(false);
+        for (var i = 0; i < enriched.Length; i++)
+        {
+            if (enriched[i].Tag is null)
+            {
+                enriched[i] = enriched[i] with { Tag = expectedTag };
+            }
+        }
+
         var batch = enriched.Select(ToCompassEntry).ToArray();
         await _vectorStore.UpsertBatchAsync(brain, collection, batch, ct).ConfigureAwait(false);
     }
@@ -419,7 +440,27 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
             ConversationId: h.Metadata?.GetValueOrDefault("conversationId"),
             Speaker: h.Metadata?.GetValueOrDefault("speaker"),
             Trust: h.Metadata?.GetValueOrDefault("trust"),
-            MemoryId: h.Metadata?.GetValueOrDefault("memoryId") ?? h.EntryId)))];
+            MemoryId: h.Metadata?.GetValueOrDefault("memoryId") ?? h.EntryId,
+            Tag: ReconstructVectorTag(h.Metadata))))];
+    }
+
+    private static VectorTag? ReconstructVectorTag(IReadOnlyDictionary<string, string>? metadata)
+    {
+        if (metadata is null
+            || !metadata.TryGetValue("vectorTagRepresentation", out var rep)
+            || string.IsNullOrWhiteSpace(rep))
+        {
+            return null;
+        }
+
+        var encoder = metadata.GetValueOrDefault("vectorTagEncoder") ?? DefaultVectorTag.Encoder;
+        var revision = int.TryParse(metadata.GetValueOrDefault("vectorTagRevision"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var rev)
+            ? rev
+            : DefaultVectorTag.ReaderRevision;
+        var dimensions = int.TryParse(metadata.GetValueOrDefault("vectorTagDimensions"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var dim)
+            ? dim
+            : DefaultVectorTag.Dimensions;
+        return new VectorTag(encoder, revision, rep, dimensions, DefaultVectorTag.Fields);
     }
 
     private static VectorCompassEntry ToCompassEntry(VectorMemoryDocument doc)

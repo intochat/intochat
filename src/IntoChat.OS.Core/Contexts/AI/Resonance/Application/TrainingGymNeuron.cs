@@ -69,7 +69,7 @@ internal sealed class TrainingGymNeuron(
 
         if (trainEpisodes.Length > 0)
         {
-            var evalResults = await ExecuteEpisodesInParallelAsync(trainEpisodes, ct).ConfigureAwait(true);
+            var evalResults = await ExecuteEpisodesInParallelAsync(trainEpisodes, useSlotPool: true, ct).ConfigureAwait(true);
 
             // Single-writer grain state & downstream neuron updates happen sequentially after parallel slot execution
             var hasGate = Context.ClassOf("ai.decision-gate") is not null;
@@ -189,7 +189,7 @@ internal sealed class TrainingGymNeuron(
             return (new BrainIntelligenceScorecard(epoch, 0d, 0d, 0d, 0d, 0d, 0), []);
         }
 
-        var evalResults = await ExecuteEpisodesInParallelAsync(episodes, ct).ConfigureAwait(true);
+        var evalResults = await ExecuteEpisodesInParallelAsync(episodes, useSlotPool: false, ct).ConfigureAwait(true);
         var verdicts = new EpisodeVerdict[evalResults.Length];
         var passCount = 0;
         var s1Count = 0;
@@ -228,66 +228,94 @@ internal sealed class TrainingGymNeuron(
 
     private async Task<(CurriculumEpisode Episode, EvaluatedEpisodeResult Result)[]> ExecuteEpisodesInParallelAsync(
         CurriculumEpisode[] episodes,
+        bool useSlotPool,
         CancellationToken ct)
     {
         var results = new (CurriculumEpisode, EvaluatedEpisodeResult)[episodes.Length];
-        var canUsePool = await IsSlotPoolReadyAsync(ct).ConfigureAwait(true);
+        var canUsePool = useSlotPool && slotPool is not null && await IsSlotPoolReadyAsync(ct).ConfigureAwait(true);
+        var anySlotCommand = canUsePool && episodes.Any(static e => !string.IsNullOrWhiteSpace(ParseOracleSpec(e.ExpectedOracleSpecJson).SlotCommand));
         var concurrency = Math.Min(MaxParallelSlots, Math.Max(1, episodes.Length));
 
         // Capture read-only System-1 capabilities before fan-out
         var hasGate = Context.ClassOf("ai.decision-gate") is not null;
         var hasDocs = Context.ClassOf("ai.entity.docs") is not null;
 
-        for (var batchStart = 0; batchStart < episodes.Length; batchStart += concurrency)
+        var queue = new ConcurrentQueue<int>();
+        for (var i = 0; i < episodes.Length; i++)
         {
-            var batchLen = Math.Min(concurrency, episodes.Length - batchStart);
-            var batchTasks = new Task<(CurriculumEpisode, EvaluatedEpisodeResult)>[batchLen];
+            queue.Enqueue(i);
+        }
 
-            for (var i = 0; i < batchLen; i++)
+        async Task RunWorkerAsync(int workerIndex)
+        {
+            CompartmentSlotLease? lease = null;
+            var holder = $"brain/{Id.Brain.Value}/gym-{workerIndex}";
+            try
             {
-                var idx = batchStart + i;
-                var episode = episodes[idx];
-                batchTasks[i] = EvaluateSingleEpisodeAsync(
-                    episode,
-                    slotIndex: i,
-                    useCompartmentSlot: canUsePool,
-                    hasGate: hasGate,
-                    hasDocs: hasDocs,
-                    ct);
+                if (anySlotCommand && slotPool is not null)
+                {
+                    var defaultSlug = episodes.Select(static e => e.ProjectSlug).FirstOrDefault(static s => !string.IsNullOrWhiteSpace(s)) ?? "intochat";
+                    lease = await slotPool.AcquireAsync(holder, defaultSlug, ct: ct).ConfigureAwait(true);
+                }
+
+                while (queue.TryDequeue(out var idx))
+                {
+                    results[idx] = await EvaluateSingleEpisodeAsync(
+                        episodes[idx],
+                        lease: lease,
+                        hasGate: hasGate,
+                        hasDocs: hasDocs,
+                        ct).ConfigureAwait(true);
+                }
             }
-
-            // Await batch on captured neuron context (DB0050 compliant)
-            var batchDone = await Task.WhenAll(batchTasks).ConfigureAwait(true);
-            for (var i = 0; i < batchLen; i++)
+            finally
             {
-                results[batchStart + i] = batchDone[i];
+                if (lease is not null && slotPool is not null)
+                {
+                    try
+                    {
+                        await slotPool.ReleaseAsync(lease.Holder, lease.SlotId, CancellationToken.None).ConfigureAwait(true);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        _logger.LogDebug(ex, "Failed to release compartment slot '{SlotId}'.", lease.SlotId);
+                    }
+                }
             }
         }
 
+        var workers = new Task[concurrency];
+        for (var w = 0; w < concurrency; w++)
+        {
+            workers[w] = RunWorkerAsync(w);
+        }
+
+        // Await bounded worker pool on captured neuron context (DB0050 compliant)
+        await Task.WhenAll(workers).ConfigureAwait(true);
         return results;
     }
 
     private async Task<(CurriculumEpisode, EvaluatedEpisodeResult)> EvaluateSingleEpisodeAsync(
         CurriculumEpisode episode,
-        int slotIndex,
-        bool useCompartmentSlot,
+        CompartmentSlotLease? lease,
         bool hasGate,
         bool hasDocs,
         CancellationToken ct)
     {
-        var sw = Stopwatch.StartNew();
         var oracle = ParseOracleSpec(episode.ExpectedOracleSpecJson);
-        var perception = await InspectEpisodePerceptionAsync(episode, ct).ConfigureAwait(true);
+        var perception = await InspectEpisodePerceptionAsync(episode, oracle, ct).ConfigureAwait(true);
 
         var chosenAction = (string?)null;
         var hitSystemOne = false;
         var tokensUsed = 0;
         var docsConsulted = false;
         string? failureDetail = null;
+        var decisionLatencyMs = perception.ElapsedMs;
 
         // 1. Sub-millisecond System-1 DecisionGate check (frozen, read-only)
         if (hasGate && oracle.CandidateActions.Length > 0)
         {
+            var gateSw = Stopwatch.StartNew();
             try
             {
                 var gateRes = await Brain.Get<IDecisionGate>().EvaluateAsync(
@@ -298,15 +326,32 @@ internal sealed class TrainingGymNeuron(
                         FeatureVector: perception.Vector,
                         VectorRepresentation: perception.Representation),
                     ct).ConfigureAwait(true);
+                gateSw.Stop();
 
                 if (!gateRes.Abstained && !string.IsNullOrWhiteSpace(gateRes.ChosenAction))
                 {
                     chosenAction = gateRes.ChosenAction;
-                    hitSystemOne = true;
+                    if (gateRes.Source is "venn-head" or "outcome-store" or "skill-circuit")
+                    {
+                        hitSystemOne = true;
+                        decisionLatencyMs = perception.ElapsedMs + (gateRes.ElapsedMs > 0 ? gateRes.ElapsedMs : gateSw.Elapsed.TotalMilliseconds);
+                    }
+                    else
+                    {
+                        // Escalation ("jev-escalation") is System-2, never 0-token System-1
+                        hitSystemOne = false;
+                        tokensUsed = oracle.BaselineTokens > 0 ? oracle.BaselineTokens : 450;
+                        decisionLatencyMs = perception.ElapsedMs + gateSw.Elapsed.TotalMilliseconds;
+                    }
+                }
+                else
+                {
+                    decisionLatencyMs = perception.ElapsedMs + gateSw.Elapsed.TotalMilliseconds;
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                gateSw.Stop();
                 _logger.LogDebug(ex, "TrainingGym DecisionGate probe failed for episode '{EpisodeId}'.", episode.EpisodeId);
             }
         }
@@ -328,57 +373,40 @@ internal sealed class TrainingGymNeuron(
             }
         }
 
-        // 3. Compartment slot oracle execution + optional local Qwen System-2 fallback if System-1 abstained
-        CompartmentSlotLease? lease = null;
-        try
+        // 3. Reuse bounded compartment slot for Train oracle command (excluded from decisionLatencyMs)
+        if (lease is not null && slotPool is not null && !string.IsNullOrWhiteSpace(oracle.SlotCommand))
         {
-            if (useCompartmentSlot && slotPool is not null && !string.IsNullOrWhiteSpace(oracle.SlotCommand))
+            var execRes = await slotPool.ExecAsync(
+                lease.Holder,
+                lease.SlotId,
+                ["sh", "-c", oracle.SlotCommand],
+                ct: ct).ConfigureAwait(true);
+            if (!execRes.Ok)
             {
-                var holder = $"brain/{Id.Brain.Value}/gym-{slotIndex}";
-                lease = await slotPool.AcquireAsync(holder, episode.ProjectSlug ?? "intochat", ct: ct).ConfigureAwait(true);
-                var execRes = await slotPool.ExecAsync(
-                    holder,
-                    lease.SlotId,
-                    ["sh", "-c", oracle.SlotCommand],
-                    ct: ct).ConfigureAwait(true);
-                if (!execRes.Ok)
-                {
-                    failureDetail = $"Compartment command failed (exit {execRes.ExitCode}): {execRes.Stderr}";
-                }
-            }
-
-            if (chosenAction is null && !hitSystemOne)
-            {
-                var s2 = await TryResolveSystemTwoActionAsync(episode, oracle, ct).ConfigureAwait(true);
-                if (s2 is not null)
-                {
-                    chosenAction = s2.Value.Action;
-                    tokensUsed = s2.Value.Tokens;
-                }
-                else
-                {
-                    // Deterministic baseline / System-2 synthetic fallback cost when no live LLM client is attached
-                    tokensUsed = oracle.BaselineTokens > 0 ? oracle.BaselineTokens : 450;
-                    chosenAction ??= oracle.FallbackAction;
-                }
-            }
-        }
-        finally
-        {
-            if (lease is not null && slotPool is not null)
-            {
-                try
-                {
-                    await slotPool.ReleaseAsync(lease.Holder, lease.SlotId, CancellationToken.None).ConfigureAwait(true);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _logger.LogDebug(ex, "Failed to release compartment slot '{SlotId}'.", lease.SlotId);
-                }
+                failureDetail = $"Compartment command failed (exit {execRes.ExitCode}): {execRes.Stderr}";
             }
         }
 
-        sw.Stop();
+        // 4. Local System-2 (Qwen 14B) fallback if System-1 abstained
+        if (chosenAction is null && !hitSystemOne)
+        {
+            var s2Sw = Stopwatch.StartNew();
+            var s2 = await TryResolveSystemTwoActionAsync(episode, oracle, ct).ConfigureAwait(true);
+            s2Sw.Stop();
+            decisionLatencyMs += s2Sw.Elapsed.TotalMilliseconds;
+
+            if (s2 is not null)
+            {
+                chosenAction = s2.Value.Action;
+                tokensUsed = s2.Value.Tokens;
+            }
+            else
+            {
+                // Deterministic baseline / System-2 synthetic fallback cost when no live LLM client is attached
+                tokensUsed = oracle.BaselineTokens > 0 ? oracle.BaselineTokens : 450;
+                chosenAction ??= oracle.FallbackAction;
+            }
+        }
 
         var preferencesObeyed = string.IsNullOrWhiteSpace(oracle.ForbiddenAction)
             || !string.Equals(chosenAction, oracle.ForbiddenAction, StringComparison.Ordinal);
@@ -399,7 +427,7 @@ internal sealed class TrainingGymNeuron(
             Split: episode.Split,
             PassedFirstTry: passed,
             TokensUsed: tokensUsed,
-            WallClockMs: sw.Elapsed.TotalMilliseconds,
+            WallClockMs: decisionLatencyMs,
             HitSystemOneOrSkill: hitSystemOne,
             OfficialDocsConsulted: docsConsulted,
             PreferencesObeyed: preferencesObeyed,
@@ -408,12 +436,19 @@ internal sealed class TrainingGymNeuron(
         return (episode, new EvaluatedEpisodeResult(verdict, perception, oracle.ExpectedAction ?? chosenAction));
     }
 
-    private async Task<EntityPerceptionVector> InspectEpisodePerceptionAsync(CurriculumEpisode episode, CancellationToken ct)
+    private async Task<EntityPerceptionVector> InspectEpisodePerceptionAsync(
+        CurriculumEpisode episode,
+        OracleSpec oracle,
+        CancellationToken ct)
     {
         var isImage = episode.Domain.Contains("image", StringComparison.OrdinalIgnoreCase)
             || episode.Domain.Contains("remove-bg", StringComparison.OrdinalIgnoreCase)
             || episode.Domain.Contains("photocraft", StringComparison.OrdinalIgnoreCase)
             || episode.Domain.Contains("png", StringComparison.OrdinalIgnoreCase);
+
+        var imageTarget = isImage
+            ? ResolveImageTarget(episode, oracle)
+            : episode.Prompt;
 
         if (Context.ClassOf("ai.perception") is not null)
         {
@@ -421,7 +456,7 @@ internal sealed class TrainingGymNeuron(
             {
                 var perception = Brain.Get<IEntityPerception>();
                 return isImage
-                    ? await perception.InspectImageAsync(episode.Prompt, ct).ConfigureAwait(true)
+                    ? await perception.InspectImageAsync(imageTarget, ct).ConfigureAwait(true)
                     : await perception.InspectCodeTaskAsync(episode.ProjectSlug ?? string.Empty, episode.Prompt, ct).ConfigureAwait(true);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -431,8 +466,23 @@ internal sealed class TrainingGymNeuron(
         }
 
         return isImage
-            ? await _localPerception.InspectImageAsync(episode.Prompt, ct).ConfigureAwait(true)
+            ? await _localPerception.InspectImageAsync(imageTarget, ct).ConfigureAwait(true)
             : await _localPerception.InspectCodeTaskAsync(episode.ProjectSlug ?? string.Empty, episode.Prompt, ct).ConfigureAwait(true);
+    }
+
+    private static string ResolveImageTarget(CurriculumEpisode episode, OracleSpec oracle)
+    {
+        if (!string.IsNullOrWhiteSpace(oracle.ImagePath) && File.Exists(oracle.ImagePath))
+        {
+            return oracle.ImagePath;
+        }
+
+        if (!string.IsNullOrWhiteSpace(episode.ProjectSlug) && File.Exists(episode.ProjectSlug))
+        {
+            return episode.ProjectSlug;
+        }
+
+        return EntityPerceptionService.ExtractImageSource(episode.Prompt) ?? episode.Prompt;
     }
 
     private async Task<(string? Action, int Tokens)?> TryResolveSystemTwoActionAsync(
@@ -483,6 +533,17 @@ internal sealed class TrainingGymNeuron(
 
         var falsePositives = 0;
         var gate = Brain.Get<IDecisionGate>();
+        string? domainRep = null;
+        try
+        {
+            var heads = await gate.ReadHeadsAsync(ct).ConfigureAwait(true);
+            domainRep = heads.FirstOrDefault(h => string.Equals(h.Domain, domain.Trim(), StringComparison.Ordinal))?.Representation;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Could not inspect head representation during foil evaluation.");
+        }
+
         foreach (var foil in foils.Take(32))
         {
             if (string.IsNullOrWhiteSpace(foil))
@@ -492,7 +553,18 @@ internal sealed class TrainingGymNeuron(
 
             try
             {
-                var res = await gate.EvaluateAsync(new DecisionStimulus(domain, foil, []), ct).ConfigureAwait(true);
+                DecisionStimulus stimulus;
+                if (string.Equals(domainRep, EntityPerceptionService.CodeStackRepresentation, StringComparison.Ordinal))
+                {
+                    var codePercept = await _localPerception.InspectCodeTaskAsync(string.Empty, foil, ct).ConfigureAwait(true);
+                    stimulus = new DecisionStimulus(domain, foil, [], codePercept.Vector, codePercept.Representation);
+                }
+                else
+                {
+                    stimulus = new DecisionStimulus(domain, foil, []);
+                }
+
+                var res = await gate.EvaluateAsync(stimulus, ct).ConfigureAwait(true);
                 if (!res.Abstained)
                 {
                     falsePositives++;
@@ -591,13 +663,14 @@ internal sealed class TrainingGymNeuron(
         string[] CandidateActions,
         bool RequireOfficialDocs,
         int BaselineTokens,
-        string? SlotCommand);
+        string? SlotCommand,
+        string? ImagePath);
 
     private static OracleSpec ParseOracleSpec(string json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
-            return new OracleSpec(null, null, null, [], false, 0, null);
+            return new OracleSpec(null, null, null, [], false, 0, null, null);
         }
 
         try
@@ -605,7 +678,7 @@ internal sealed class TrainingGymNeuron(
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
-                return new OracleSpec(null, null, null, [], false, 0, null);
+                return new OracleSpec(null, null, null, [], false, 0, null, null);
             }
 
             var root = doc.RootElement;
@@ -615,6 +688,9 @@ internal sealed class TrainingGymNeuron(
             var reqDocs = TryGetJsonProperty(root, "requireOfficialDocs", "RequireOfficialDocs", out var dp) && dp.ValueKind == JsonValueKind.True;
             var baselineTokens = TryGetJsonProperty(root, "baselineTokens", "BaselineTokens", out var bp) && bp.TryGetInt32(out var bt) ? bt : 0;
             var slotCmd = TryGetJsonProperty(root, "slotCommand", "SlotCommand", out var sp) ? sp.GetString() : null;
+            var imagePath = TryGetJsonProperty(root, "imagePath", "ImagePath", out var ip)
+                ? ip.GetString()
+                : (TryGetJsonProperty(root, "path", "Path", out var pp) ? pp.GetString() : null);
 
             var candidates = new List<string>();
             if (TryGetJsonProperty(root, "candidateActions", "CandidateActions", out var cp) && cp.ValueKind == JsonValueKind.Array)
@@ -633,11 +709,11 @@ internal sealed class TrainingGymNeuron(
                 candidates.Add(expected);
             }
 
-            return new OracleSpec(expected, fallback, forbidden, [.. candidates], reqDocs, baselineTokens, slotCmd);
+            return new OracleSpec(expected, fallback, forbidden, [.. candidates], reqDocs, baselineTokens, slotCmd, imagePath);
         }
         catch (JsonException)
         {
-            return new OracleSpec(null, null, null, [], false, 0, null);
+            return new OracleSpec(null, null, null, [], false, 0, null, null);
         }
     }
 

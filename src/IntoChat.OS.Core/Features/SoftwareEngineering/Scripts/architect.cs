@@ -37,9 +37,9 @@ await foreach (var ev in Brain.On<StoryRefinementRequested>(ct: ct))
     {
         var resonance = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey)
             .EvaluateTurn($"Architect reuse-first refinement for {req.LinearIssueId}: {req.Goal}", "swe-architect", "swe/architect", ct);
-        if (!string.IsNullOrWhiteSpace(resonance.ResonantPlaybookBlock))
+        if (!string.IsNullOrWhiteSpace(resonance.ResonantTopologyBlock))
         {
-            rules = $"{rules}; {resonance.ResonantPlaybookBlock}";
+            rules = $"{rules}; {resonance.ResonantTopologyBlock}";
         }
     }
     catch (InvalidOperationException error) { System.Diagnostics.Trace.TraceWarning($"Resonance optional: {error.Message}"); }

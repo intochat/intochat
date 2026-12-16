@@ -74,6 +74,8 @@ internal sealed class DecisionGateNeuron(
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, CompiledDecisionHead> _compiledCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SimdOutcomeSlab> _outcomeSlabs = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, SimdOutcomeSlab> _centroidSlabs = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, float> _centroidOodFloors = new(StringComparer.Ordinal);
     private int _cacheVersion = -1;
 
     [On]
@@ -130,19 +132,35 @@ internal sealed class DecisionGateNeuron(
 
             if (featureVec.Length == head.Tag.Dimensions)
             {
-                var headEval = head.Evaluate(featureVec, candidateActions: stimulus.CandidateActions);
-                if (!headEval.Abstained && !string.IsNullOrWhiteSpace(headEval.ChosenAction))
+                var passesOod = true;
+                if (_centroidSlabs.TryGetValue(domain, out var centroidSlab)
+                    && centroidSlab.Count > 0
+                    && centroidSlab.Dimensions == featureVec.Length)
                 {
-                    sw.Stop();
-                    var elapsed = sw.Elapsed.TotalMilliseconds;
-                    await Publish(new DecisionMade(domain, headEval.ChosenAction, headEval.Confidence, "venn-head", elapsed));
-                    return new DecisionGateResult(
-                        Abstained: false,
-                        ChosenAction: headEval.ChosenAction,
-                        Confidence: headEval.Confidence,
-                        Source: "venn-head",
-                        ElapsedMs: elapsed,
-                        IsCalibrated: head.IsCalibrated);
+                    var oodHits = centroidSlab.ScoreTopK(featureVec, topK: 1);
+                    var oodFloor = _centroidOodFloors.GetValueOrDefault(domain, head.Tag.Dimensions <= 64 ? 0.50f : 0.16f);
+                    if (oodHits.Length == 0 || oodHits[0].Similarity < oodFloor)
+                    {
+                        passesOod = false;
+                    }
+                }
+
+                if (passesOod)
+                {
+                    var headEval = head.Evaluate(featureVec, candidateActions: stimulus.CandidateActions);
+                    if (!headEval.Abstained && !string.IsNullOrWhiteSpace(headEval.ChosenAction))
+                    {
+                        sw.Stop();
+                        var elapsed = sw.Elapsed.TotalMilliseconds;
+                        await Publish(new DecisionMade(domain, headEval.ChosenAction, headEval.Confidence, "venn-head", elapsed));
+                        return new DecisionGateResult(
+                            Abstained: false,
+                            ChosenAction: headEval.ChosenAction,
+                            Confidence: headEval.Confidence,
+                            Source: "venn-head",
+                            ElapsedMs: elapsed,
+                            IsCalibrated: head.IsCalibrated);
+                    }
                 }
             }
         }
@@ -157,7 +175,10 @@ internal sealed class DecisionGateNeuron(
 
             if (featureVec.Length == slab.Dimensions)
             {
-                var minCos = slab.Dimensions <= 64 ? 0.72f : 0.42f;
+                var baseMinCos = slab.Dimensions <= 64 ? 0.72f : 0.42f;
+                var minCos = _centroidOodFloors.TryGetValue(domain, out var floor)
+                    ? MathF.Max(baseMinCos, floor)
+                    : baseMinCos;
                 var hits = slab.ScoreTopK(featureVec, topK: 8);
                 var allowed = stimulus.CandidateActions is { Length: > 0 }
                     ? stimulus.CandidateActions.ToHashSet(StringComparer.Ordinal)
@@ -215,22 +236,13 @@ internal sealed class DecisionGateNeuron(
         }
 
         // 3. Escalate to Jev (HttpSystemOne / LocalSystemOneEscalator / ISystemOne) on abstention
+        // EvaluateAsync is [ReadOnlyCall] and must remain strictly side-effect-free (no RecordOutcomeAsync / Save).
         if (stimulus.CandidateActions is { Length: > 0 } && !string.IsNullOrWhiteSpace(stimulus.ContextText))
         {
             var escalated = await TryEscalateToJevAsync(domain, stimulus, ct).ConfigureAwait(true);
             if (escalated is { ChosenAction: { } chosenAction, Confidence: >= 0.50 })
             {
                 var confidence = escalated.Value.Confidence;
-                await RecordOutcomeAsync(
-                    new DecisionOutcome(
-                        domain,
-                        stimulus.ContextText,
-                        chosenAction,
-                        confidence,
-                        hasExplicitVector ? featureVec : null,
-                        hasExplicitVector ? representation : null),
-                    ct).ConfigureAwait(true);
-
                 sw.Stop();
                 var elapsed = sw.Elapsed.TotalMilliseconds;
                 await Publish(new DecisionMade(domain, chosenAction, confidence, "jev-escalation", elapsed));
@@ -482,6 +494,8 @@ internal sealed class DecisionGateNeuron(
 
         _compiledCache.Clear();
         _outcomeSlabs.Clear();
+        _centroidSlabs.Clear();
+        _centroidOodFloors.Clear();
 
         foreach (var dto in State.Heads ?? [])
         {
@@ -510,15 +524,57 @@ internal sealed class DecisionGateNeuron(
                 Fields: ["context"]);
 
             var slab = new SimdOutcomeSlab(tag, Math.Max(8, items.Length));
+            var compatibleItems = new List<DecisionOutcomeRecord>(items.Length);
             foreach (var item in items)
             {
                 if (item.Vector.Length == tag.Dimensions && string.Equals(item.Representation, tag.Representation, StringComparison.Ordinal))
                 {
                     slab.Add(item.Vector, item.Action, item.OutcomeScore, tag);
+                    compatibleItems.Add(item);
                 }
             }
 
             _outcomeSlabs[group.Key] = slab;
+
+            // Build per-action L2 centroids and empirical in-distribution cosine floor to reject OOD foils
+            var positiveItems = compatibleItems.Where(static i => i.OutcomeScore > 0.0).ToList();
+            if (positiveItems.Count > 0)
+            {
+                var actionGroups = positiveItems.GroupBy(static i => i.Action, StringComparer.Ordinal).ToArray();
+                var centroidSlab = new SimdOutcomeSlab(tag, Math.Max(4, actionGroups.Length));
+                foreach (var ag in actionGroups)
+                {
+                    var centroid = new float[tag.Dimensions];
+                    foreach (var row in ag)
+                    {
+                        for (var d = 0; d < tag.Dimensions; d++)
+                        {
+                            centroid[d] += row.Vector[d];
+                        }
+                    }
+
+                    SimdOutcomeSlab.NormalizeInPlace(centroid);
+                    centroidSlab.Add(centroid, ag.Key, 1.0, tag);
+                }
+
+                _centroidSlabs[group.Key] = centroidSlab;
+
+                var minTrainSim = float.MaxValue;
+                foreach (var row in positiveItems)
+                {
+                    var hits = centroidSlab.ScoreTopK(row.Vector, topK: 1);
+                    if (hits.Length > 0 && hits[0].Similarity < minTrainSim)
+                    {
+                        minTrainSim = hits[0].Similarity;
+                    }
+                }
+
+                if (minTrainSim < float.MaxValue)
+                {
+                    var baseFloor = tag.Dimensions <= 64 ? 0.50f : 0.16f;
+                    _centroidOodFloors[group.Key] = Math.Clamp(MathF.Max(baseFloor, minTrainSim * 0.55f), 0.12f, 0.72f);
+                }
+            }
         }
 
         _cacheVersion = State.Version;

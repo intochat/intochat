@@ -72,13 +72,14 @@ public sealed class DecisionGateAndTrainingGymFacts
         const string domain = "photocraft.remove-bg.strategy";
         string[] candidates = ["fast-white-mask", "neural-matting"];
 
-        // Cold first call escalates to ISystemOne and auto-records the resolved outcome
+        // Cold first call escalates to ISystemOne WITHOUT mutating DecisionGate state ([ReadOnlyCall])
         var cold = await gate.EvaluateAsync(new DecisionStimulus(domain, "isolated product on white studio backdrop", candidates), Ct);
         Assert.False(cold.Abstained);
         Assert.Equal("fast-white-mask", cold.ChosenAction);
         Assert.Equal("jev-escalation", cold.Source);
+        Assert.Empty(await gate.ReadHeadsAsync(Ct));
 
-        // Publish two additional distinct outcomes via [On] DecisionOutcome signal to trigger auto-compile
+        // Publish explicit outcomes to record state and compile the head
         for (var i = 0; i < 6; i++)
         {
             await gate.RecordOutcomeAsync(
@@ -139,12 +140,16 @@ public sealed class DecisionGateAndTrainingGymFacts
         var gym = os.Brain.Get<ITrainingGym>();
         var gate = os.Brain.Get<IDecisionGate>();
 
+        var foilPrompts = Enumerable.Range(0, 32)
+            .Select(i => $"Unrelated culinary sourdough baking sourdough fermentation query #{i}")
+            .ToArray();
+
         var episodes = new List<CurriculumEpisode>();
-        for (var i = 0; i < 16; i++)
+        for (var i = 0; i < 24; i++)
         {
-            var split = i < 10
+            var split = i < 18
                 ? CurriculumSplit.Train
-                : (i < 13 ? CurriculumSplit.Selection : CurriculumSplit.HeldOutReport);
+                : (i < 21 ? CurriculumSplit.Selection : CurriculumSplit.HeldOutReport);
             var isAot = i % 2 == 0;
             episodes.Add(new CurriculumEpisode(
                 EpisodeId: $"ep-{i}",
@@ -154,8 +159,15 @@ public sealed class DecisionGateAndTrainingGymFacts
                     ? $"Deploy PublishAot Orleans multi-project cluster #{i}"
                     : $"Rename local private field in single csproj #{i}",
                 ProjectSlug: null,
-                ExpectedOracleSpecJson: $$"""{"ExpectedAction":"{{(isAot ? "architect-plan-required" : "instant-edit")}}","CandidateActions":["architect-plan-required","instant-edit"]}"""));
+                ExpectedOracleSpecJson: $$"""{"ExpectedAction":"{{(isAot ? "architect-plan-required" : "instant-edit")}}","CandidateActions":["architect-plan-required","instant-edit"]}""",
+                FoilPrompts: split == CurriculumSplit.HeldOutReport && i == 21 ? foilPrompts : null));
         }
+
+        // Cold Epoch 0 EvaluateHeldOut must keep DecisionGate completely unmutated and report System1OffloadRatio=0, Tokens > 0
+        var coldScorecard = await gym.EvaluateHeldOut(epoch: 0, [.. episodes], Ct);
+        Assert.Empty(await gate.ReadHeadsAsync(Ct));
+        Assert.Equal(0.0, coldScorecard.System1OffloadRatio);
+        Assert.True(coldScorecard.MeanTokensPerTask > 0.0);
 
         var scorecard = await gym.RunEpoch(epoch: 1, [.. episodes], Ct);
         Assert.Equal(1, scorecard.Epoch);
@@ -164,19 +176,22 @@ public sealed class DecisionGateAndTrainingGymFacts
 
         var headsBeforeFreeze = await gate.ReadHeadsAsync(Ct);
         Assert.Single(headsBeforeFreeze);
+        Assert.Equal("Rank16BilinearAwr", headsBeforeFreeze[0].HeadKind);
         var shaBefore = headsBeforeFreeze[0].WeightsSha256;
 
-        // Held-out evaluation must freeze learning completely (no new head weights or version drift)
+        // Held-out evaluation must freeze learning completely (no new head weights or version drift) & reject all 32 foils
         var frozenScorecard = await gym.EvaluateHeldOut(epoch: 2, [.. episodes], Ct);
         var headsAfterFreeze = await gate.ReadHeadsAsync(Ct);
 
         Assert.Equal(shaBefore, headsAfterFreeze[0].WeightsSha256);
         Assert.Equal(0, frozenScorecard.CounterfactualFoilFalsePositives);
+        Assert.True(frozenScorecard.MeanLatencyMs < 1.0, $"Expected MeanLatencyMs < 1.0 ms, got {frozenScorecard.MeanLatencyMs:F4} ms.");
 
         var allScorecards = await gym.ReadScorecards(Ct);
-        Assert.Equal(2, allScorecards.Length);
-        Assert.Equal(1, allScorecards[0].Epoch);
-        Assert.Equal(2, allScorecards[1].Epoch);
+        Assert.Equal(3, allScorecards.Length);
+        Assert.Equal(0, allScorecards[0].Epoch);
+        Assert.Equal(1, allScorecards[1].Epoch);
+        Assert.Equal(2, allScorecards[2].Epoch);
     }
 
     [Fact]

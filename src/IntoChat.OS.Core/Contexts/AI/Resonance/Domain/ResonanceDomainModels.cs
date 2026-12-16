@@ -125,7 +125,7 @@ internal sealed record PersistedOverrideTriggerWire(
     string RawText,
     long TimestampUnixMs);
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, IncludeFields = true)]
 [JsonSerializable(typeof(ConsciousnessDagCommit))]
 [JsonSerializable(typeof(ZettelKnotRecord))]
 [JsonSerializable(typeof(ZettelKnotRecord[]))]

@@ -32,6 +32,58 @@ internal sealed class EntityPerceptionService
     public const int CodeStackDimensions = 768;
 
     private static readonly string[] IgnoredDirs = ["bin", "obj", "artifacts", ".git", "node_modules", ".dart_tool", ".vs", ".idea"];
+    private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"];
+
+    internal static string? ExtractImageSource(string? imagePathOrUri)
+    {
+        if (string.IsNullOrWhiteSpace(imagePathOrUri))
+        {
+            return null;
+        }
+
+        var trimmed = imagePathOrUri.Trim();
+        if (trimmed.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || File.Exists(trimmed))
+        {
+            return trimmed;
+        }
+
+        // Scan quoted paths first (handles Windows paths with spaces inside prompts)
+        for (var qIdx = 0; qIdx < trimmed.Length; qIdx++)
+        {
+            var quote = trimmed[qIdx];
+            if (quote is not '\'' and not '"')
+            {
+                continue;
+            }
+
+            var closeIdx = trimmed.IndexOf(quote, qIdx + 1);
+            if (closeIdx > qIdx + 1)
+            {
+                var candidate = trimmed[(qIdx + 1)..closeIdx].Trim();
+                if (HasImageExtension(candidate) && File.Exists(candidate))
+                {
+                    return candidate;
+                }
+
+                qIdx = closeIdx;
+            }
+        }
+
+        // Fallback: whitespace-delimited tokens
+        foreach (var rawToken in trimmed.Split([' ', '\t', '\r', '\n', ',', ';', '(', ')'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var candidate = rawToken.Trim('\'', '"', '.', ':', '!', '?');
+            if (HasImageExtension(candidate) && File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool HasImageExtension(string path)
+        => ImageExtensions.Any(ext => path.EndsWith(ext, StringComparison.OrdinalIgnoreCase));
 
     public Task<EntityPerceptionVector> InspectImageAsync(string imagePathOrUri, CancellationToken ct = default)
     {
@@ -50,28 +102,28 @@ internal sealed class EntityPerceptionService
     {
         var sw = Stopwatch.StartNew();
         byte[]? bytes = null;
-        if (!string.IsNullOrWhiteSpace(imagePathOrUri))
+        var resolvedSource = ExtractImageSource(imagePathOrUri);
+        if (!string.IsNullOrWhiteSpace(resolvedSource))
         {
-            var trimmed = imagePathOrUri.Trim();
-            if (trimmed.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            if (resolvedSource.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
             {
-                var commaIdx = trimmed.IndexOf(',');
-                if (commaIdx > 0 && commaIdx + 1 < trimmed.Length)
+                var commaIdx = resolvedSource.IndexOf(',');
+                if (commaIdx > 0 && commaIdx + 1 < resolvedSource.Length)
                 {
                     try
                     {
-                        bytes = Convert.FromBase64String(trimmed[(commaIdx + 1)..]);
+                        bytes = Convert.FromBase64String(resolvedSource[(commaIdx + 1)..]);
                     }
                     catch (FormatException)
                     {
                     }
                 }
             }
-            else if (File.Exists(trimmed))
+            else if (File.Exists(resolvedSource))
             {
                 try
                 {
-                    using var fs = new FileStream(trimmed, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    using var fs = new FileStream(resolvedSource, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                     var readCap = (int)Math.Min(fs.Length, 512 * 1024);
                     bytes = new byte[readCap];
                     var total = 0;
@@ -435,6 +487,10 @@ internal sealed class EntityPerceptionService
         var borderUniformity = 0.0;
         var meanBorderBrightness = 0.0;
         var meanBorderAlpha = 1.0;
+        var meanBorderR = 0.0;
+        var meanBorderG = 0.0;
+        var meanBorderB = 0.0;
+        var centerBrightness = 0.0;
 
         var decodedPixels = false;
         if (bpp > 0 && idat.Length > 0 && (long)width * height <= 262_144)
@@ -462,7 +518,20 @@ internal sealed class EntityPerceptionService
                 if (totalRead == rawExpected)
                 {
                     var pixels = UnfilterPngScanlines(raw, width, height, bpp);
-                    AnalyzeRgbaOrGrayPixels(pixels, width, height, bpp, colorType, grid, out borderUniformity, out meanBorderBrightness, out meanBorderAlpha);
+                    AnalyzeRgbaOrGrayPixels(
+                        pixels,
+                        width,
+                        height,
+                        bpp,
+                        colorType,
+                        grid,
+                        out borderUniformity,
+                        out meanBorderBrightness,
+                        out meanBorderAlpha,
+                        out meanBorderR,
+                        out meanBorderG,
+                        out meanBorderB,
+                        out centerBrightness);
                     decodedPixels = true;
                 }
             }
@@ -475,6 +544,10 @@ internal sealed class EntityPerceptionService
         if (!decodedPixels)
         {
             FillGridFromRawBytes(bytes, grid, out borderUniformity, out meanBorderBrightness);
+            meanBorderR = meanBorderBrightness;
+            meanBorderG = meanBorderBrightness;
+            meanBorderB = meanBorderBrightness;
+            centerBrightness = meanBorderBrightness;
         }
 
         var spec = SpectralLaplacianBasis.Decompose2DSignalGrid(
@@ -482,7 +555,31 @@ internal sealed class EntityPerceptionService
             4,
             4,
             sigma: 0.25f,
-            targetEmbeddingDim: ImageSpectralDimensions);
+            targetEmbeddingDim: 48);
+
+        // Combine structural 4x4 Graph Laplacian modes (0..47) with border RGB/chroma/luminance channels (48..63)
+        // so studio chroma-green, bright-white, and dark low-contrast backdrops separate cleanly at zero tokens.
+        var embedding = new float[ImageSpectralDimensions];
+        spec.CanonicalSpectralEmbedding.AsSpan(0, 48).CopyTo(embedding.AsSpan(0, 48));
+        var tail = embedding.AsSpan(48, 16);
+        tail[0] = (float)meanBorderR * 2.0f;
+        tail[1] = (float)meanBorderG * 2.0f;
+        tail[2] = (float)meanBorderB * 2.0f;
+        tail[3] = (float)meanBorderBrightness * 2.0f;
+        tail[4] = (float)meanBorderAlpha;
+        tail[5] = (float)Math.Max(0.0, meanBorderG - Math.Max(meanBorderR, meanBorderB)) * 3.0f; // green chroma dominance
+        tail[6] = (float)Math.Min(meanBorderR, Math.Min(meanBorderG, meanBorderB)) * 2.5f;        // white/neutral floor
+        tail[7] = (float)(1.0 - meanBorderBrightness) * 2.0f;                                      // dark backdrop strength
+        tail[8] = (float)Math.Max(0.0, meanBorderB - Math.Max(meanBorderR, meanBorderG)) * 3.0f; // blue/navy dominance
+        tail[9] = (float)Math.Max(0.0, meanBorderR - Math.Max(meanBorderG, meanBorderB)) * 2.5f; // red dominance
+        tail[10] = (float)borderUniformity * 1.5f;
+        tail[11] = (float)centerBrightness;
+        tail[12] = (float)Math.Abs(meanBorderBrightness - centerBrightness) * 1.5f;
+        tail[13] = Math.Min(2.0f, spec.HighFrequencyBoundaryEnergy / 12.0f);
+        tail[14] = width > 0 && height > 0 ? MathF.Min(2.0f, (float)width / height) : 1.0f;
+        tail[15] = 0.5f;
+        SimdOutcomeSlab.NormalizeInPlace(embedding);
+
         var fastBackdrop = borderUniformity >= 0.85
             && (meanBorderAlpha <= 0.15 || meanBorderBrightness >= 0.85)
             && spec.HighFrequencyBoundaryEnergy < 12f;
@@ -495,7 +592,7 @@ internal sealed class EntityPerceptionService
             borderUniformity,
             spec.HighFrequencyBoundaryEnergy,
             fastBackdrop,
-            spec.CanonicalSpectralEmbedding,
+            embedding,
             sw.Elapsed.TotalMilliseconds);
         return true;
     }
@@ -556,10 +653,14 @@ internal sealed class EntityPerceptionService
         int height,
         int bpp,
         byte colorType,
-        float[] grid8x8,
+        float[] grid4x4,
         out double borderUniformity,
         out double meanBorderBrightness,
-        out double meanBorderAlpha)
+        out double meanBorderAlpha,
+        out double meanBorderR,
+        out double meanBorderG,
+        out double meanBorderB,
+        out double centerBrightness)
     {
         var gridCounts = new int[16];
         var borderStepX = Math.Max(1, width / 16);
@@ -567,20 +668,31 @@ internal sealed class EntityPerceptionService
 
         var borderLuminances = new List<double>(64);
         var borderAlphas = new List<double>(64);
+        var sumBorderR = 0.0;
+        var sumBorderG = 0.0;
+        var sumBorderB = 0.0;
 
-        double ReadLum(int px, int py, out double alpha)
+        double ReadLum(int px, int py, out double alpha, out double cr, out double cg, out double cb)
         {
             var off = ((py * width) + px) * bpp;
             alpha = 1.0;
             if (colorType == 0)
             {
-                return pixels[off] / 255.0;
+                var g0 = pixels[off] / 255.0;
+                cr = g0;
+                cg = g0;
+                cb = g0;
+                return g0;
             }
 
             if (colorType == 4)
             {
+                var g4 = pixels[off] / 255.0;
                 alpha = pixels[off + 1] / 255.0;
-                return pixels[off] / 255.0;
+                cr = g4;
+                cg = g4;
+                cb = g4;
+                return g4;
             }
 
             if (colorType == 6)
@@ -588,38 +700,47 @@ internal sealed class EntityPerceptionService
                 alpha = pixels[off + 3] / 255.0;
             }
 
-            var r = pixels[off] / 255.0;
-            var g = pixels[off + 1] / 255.0;
-            var b = pixels[off + 2] / 255.0;
-            return (0.2126 * r) + (0.7152 * g) + (0.0722 * b);
+            cr = pixels[off] / 255.0;
+            cg = pixels[off + 1] / 255.0;
+            cb = pixels[off + 2] / 255.0;
+            return (0.2126 * cr) + (0.7152 * cg) + (0.0722 * cb);
+        }
+
+        void AddBorderSample(int bx, int by)
+        {
+            var lum = ReadLum(bx, by, out var a, out var cr, out var cg, out var cb);
+            borderLuminances.Add(lum);
+            borderAlphas.Add(a);
+            sumBorderR += cr;
+            sumBorderG += cg;
+            sumBorderB += cb;
         }
 
         // Top and bottom borders
         for (var x = 0; x < width; x += borderStepX)
         {
-            borderLuminances.Add(ReadLum(x, 0, out var aTop));
-            borderAlphas.Add(aTop);
+            AddBorderSample(x, 0);
             if (height > 1)
             {
-                borderLuminances.Add(ReadLum(x, height - 1, out var aBot));
-                borderAlphas.Add(aBot);
+                AddBorderSample(x, height - 1);
             }
         }
 
         // Left and right borders
         for (var y = 0; y < height; y += borderStepY)
         {
-            borderLuminances.Add(ReadLum(0, y, out var aLeft));
-            borderAlphas.Add(aLeft);
+            AddBorderSample(0, y);
             if (width > 1)
             {
-                borderLuminances.Add(ReadLum(width - 1, y, out var aRight));
-                borderAlphas.Add(aRight);
+                AddBorderSample(width - 1, y);
             }
         }
 
         meanBorderBrightness = borderLuminances.Count > 0 ? borderLuminances.Average() : 0.0;
         meanBorderAlpha = borderAlphas.Count > 0 ? borderAlphas.Average() : 1.0;
+        meanBorderR = borderLuminances.Count > 0 ? sumBorderR / borderLuminances.Count : 0.0;
+        meanBorderG = borderLuminances.Count > 0 ? sumBorderG / borderLuminances.Count : 0.0;
+        meanBorderB = borderLuminances.Count > 0 ? sumBorderB / borderLuminances.Count : 0.0;
 
         if (borderLuminances.Count > 0)
         {
@@ -649,9 +770,9 @@ internal sealed class EntityPerceptionService
             for (var x = 0; x < width; x += sampleStepX)
             {
                 var gx = Math.Min(3, x * 4 / width);
-                var lum = ReadLum(x, y, out var alpha);
+                var lum = ReadLum(x, y, out var alpha, out _, out _, out _);
                 var cell = (gy * 4) + gx;
-                grid8x8[cell] += (float)(lum * alpha);
+                grid4x4[cell] += (float)(lum * alpha);
                 gridCounts[cell]++;
             }
         }
@@ -660,9 +781,11 @@ internal sealed class EntityPerceptionService
         {
             if (gridCounts[i] > 0)
             {
-                grid8x8[i] /= gridCounts[i];
+                grid4x4[i] /= gridCounts[i];
             }
         }
+
+        centerBrightness = (grid4x4[5] + grid4x4[6] + grid4x4[9] + grid4x4[10]) * 0.25;
     }
 
     private static void FillGridFromRawBytes(

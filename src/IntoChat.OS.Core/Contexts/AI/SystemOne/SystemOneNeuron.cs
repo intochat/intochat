@@ -176,7 +176,7 @@ internal sealed class SystemOneNeuron(
                 {
                     answers[key] = answer;
                     await LearnFromEscalationAsync(venn, key, enrichedState, answer).ConfigureAwait(true);
-                    await RecordGateOutcomeFromEscalationAsync(key, enrichedState, answer, ct).ConfigureAwait(true);
+                    await RecordGateOutcomeFromEscalationAsync(key, enrichedState, answer).ConfigureAwait(true);
                 }
             }
         }
@@ -301,8 +301,7 @@ internal sealed class SystemOneNeuron(
     private async Task RecordGateOutcomeFromEscalationAsync(
         string domain,
         string state,
-        SystemOneAnswer answer,
-        CancellationToken ct)
+        SystemOneAnswer answer)
     {
         if (string.IsNullOrWhiteSpace(state) || Context.ClassOf("ai.decision-gate") is null)
         {
@@ -311,21 +310,22 @@ internal sealed class SystemOneNeuron(
 
         try
         {
-            var gate = Brain.Get<IDecisionGate>();
+            // Publish asynchronously rather than invoking IDecisionGate synchronously to prevent
+            // Orleans non-reentrant activation deadlocks when DecisionGateNeuron escalates to SystemOne.
             switch (answer)
             {
                 case SystemOneAnswer.Choice choice when choice.Confidence >= LearnConfidenceThreshold && !string.IsNullOrWhiteSpace(choice.Value):
-                    await gate.RecordOutcomeAsync(new DecisionOutcome(domain, state, choice.Value, choice.Confidence), ct).ConfigureAwait(true);
+                    await Publish(new DecisionOutcome(domain, state, choice.Value, choice.Confidence)).ConfigureAwait(true);
                     break;
                 case SystemOneAnswer.Noul noul when noul.Value is >= 0.85 or <= 0.15:
                     var action = noul.Value >= 0.85 ? domain : $"not:{domain}";
-                    await gate.RecordOutcomeAsync(new DecisionOutcome(domain, state, action, noul.Value >= 0.85 ? 1.0 : 0.9), ct).ConfigureAwait(true);
+                    await Publish(new DecisionOutcome(domain, state, action, noul.Value >= 0.85 ? 1.0 : 0.9)).ConfigureAwait(true);
                     break;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogDebug(ex, "SystemOneNeuron DecisionGate outcome feedback skipped.");
+            _logger.LogDebug(ex, "SystemOneNeuron DecisionGate outcome signal emission skipped.");
         }
     }
 
