@@ -44,6 +44,8 @@ internal static class OrleansAotResponses
         AddEnum<IntoChat.OS.Modules.AI.Models.Abilities>(services);
         AddEnum<IntoChat.OS.Modules.AI.Models.Tier>(services);
         AddEnum<IntoChat.OS.Modules.AI.Models.ModelRole>(services);
+        AddEnum<IntoChat.OS.Modules.AI.Resonance.CurriculumSplit>(services);
+        AddNullableValue<IntoChat.OS.Modules.AI.Resonance.CurriculumSplit>(services);
         AddEnum<IntoChat.OS.Modules.AI.Voice.TranscriptionFormats>(services);
         AddEnum<IntoChat.OS.Modules.ArtCraft.ArtCraftCapabilities>(services);
         AddEnum<IntoChat.OS.Modules.Apps.Approvals.ApprovalKind>(services);

@@ -14,6 +14,7 @@ using IntoChat.OS.Kernel.Mcp.Tools;
 using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Screens;
@@ -120,4 +121,10 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseTrashResult))]
 [JsonSerializable(typeof(WorkPhaseState))]
 [JsonSerializable(typeof(WorkBlockReason))]
+[JsonSerializable(typeof(CurriculumSplit))]
+[JsonSerializable(typeof(CurriculumEpisode))]
+[JsonSerializable(typeof(CurriculumEpisode[]))]
+[JsonSerializable(typeof(EpisodeVerdict))]
+[JsonSerializable(typeof(BrainIntelligenceScorecard))]
+[JsonSerializable(typeof(BrainIntelligenceScorecard[]))]
 internal sealed partial class KernelMcpJsonContext : JsonSerializerContext;

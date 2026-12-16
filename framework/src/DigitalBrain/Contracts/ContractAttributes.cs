@@ -87,3 +87,13 @@ public sealed class CallTimeoutAttribute : Attribute
     public TimeSpan Timeout => TimeSpan.FromMilliseconds(Milliseconds);
 }
 
+/// <summary>Declares a universal entity capability identifier satisfied dynamically by bound module, MCP, or CLI adapters.</summary>
+[AttributeUsage(AttributeTargets.Interface, Inherited = false)]
+public sealed class EntityContractAttribute(string entityId) : Attribute
+{
+    /// <summary>Canonical entity capability identifier (for example <c>"entity.docs.official"</c>).</summary>
+    public string EntityId { get; } = string.IsNullOrWhiteSpace(entityId)
+        ? throw new ArgumentException("Entity id must not be empty.", nameof(entityId))
+        : entityId;
+}
+
