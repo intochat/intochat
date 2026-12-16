@@ -1,11 +1,14 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Modules.Identity.Edge;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
@@ -20,7 +23,11 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 /// </summary>
 [McpServerToolType]
 [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods)]
-internal sealed class TrainingGymTools(INeuronProxies brain, McpCaller caller, ILogger<TrainingGymTools>? logger = null)
+internal sealed class TrainingGymTools(
+    INeuronProxies brain,
+    McpCaller caller,
+    IHttpContextAccessor? httpContextAccessor = null,
+    ILogger<TrainingGymTools>? logger = null)
 {
     internal const string RunEpochName = "gym_run_epoch";
     internal const string RecordVerdictName = "gym_record_verdict";
@@ -38,13 +45,45 @@ internal sealed class TrainingGymTools(INeuronProxies brain, McpCaller caller, I
         if (GuestSurface.Is(stamped)
             || stamped.For is null
             || stamped.RemoteVerified
-            || stamped.Standing != Standing.Owner
             || !BrainScope.IsValidId(stamped.Brain.Value))
         {
             throw new UnauthorizedAccessException($"'{tool}' requires an authenticated owner-scoped non-guest brain caller.");
         }
 
+        var isOwnerStanding = stamped.Standing == Standing.Owner;
+        var isLocalPresenceCaller = !isOwnerStanding && IsValidLocalPresenceSession(httpContextAccessor?.HttpContext);
+        if (!isOwnerStanding && !isLocalPresenceCaller)
+        {
+            throw new UnauthorizedAccessException($"'{tool}' requires an authenticated owner-scoped non-guest brain caller.");
+        }
+
         return brain.Get<ITrainingGym>(new NeuronId(stamped.Brain, "ai.training-gym", ITrainingGym.DefaultKey));
+    }
+
+    private static bool IsValidLocalPresenceSession(HttpContext? http)
+    {
+        if (http is null)
+        {
+            return false;
+        }
+
+        if (EdgeSession.Current(http) is not { Proof: var proof }
+            || !string.Equals(proof, CallerProofKinds.Presence, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (http.Request.Headers.ContainsKey("Forwarded") || http.Request.Headers.ContainsKey("CF-Connecting-IP"))
+        {
+            return false;
+        }
+
+        if (http.Connection.RemoteIpAddress is not { } ip)
+        {
+            return false;
+        }
+
+        return IPAddress.IsLoopback(ip) || (ip.IsIPv4MappedToIPv6 && IPAddress.IsLoopback(ip.MapToIPv4()));
     }
 
     [McpServerTool(Name = RunEpochName), Description("Run a Training Gym curriculum epoch over the supplied episodes (optionally filtering by domain and validating parallel slot count), returning a BrainIntelligenceScorecard.")]
