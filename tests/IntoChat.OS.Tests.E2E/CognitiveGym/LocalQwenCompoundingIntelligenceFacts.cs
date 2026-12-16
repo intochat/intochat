@@ -31,6 +31,7 @@ using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Modules.Workspace.DevBox;
 using IntoChat.OS.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -127,7 +128,7 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
         var postEpoch0Heads = await gateProxy.ReadHeadsAsync(Ct);
         Assert.Empty(postEpoch0Heads);
 
-        TestContext.Current.TestOutputHelper?.WriteLine(
+        WriteMetric(
             $"[Epoch 0 COLD] Pass@1={epoch0.HeldOutPassAt1:P1} Offload={epoch0.System1OffloadRatio:P1} " +
             $"MeanTokens={epoch0.MeanTokensPerTask:F1} MeanLatencyMs={epoch0.MeanLatencyMs:F3} " +
             $"ECE={epoch0.ExpectedCalibrationError:F4} Foils={epoch0.CounterfactualFoilFalsePositives}");
@@ -147,7 +148,7 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
                 },
                 Ct);
             scorecards.Add(card);
-            TestContext.Current.TestOutputHelper?.WriteLine(
+            WriteMetric(
                 $"[Epoch {epoch} TRAIN] Pass@1={card.HeldOutPassAt1:P1} Offload={card.System1OffloadRatio:P1} " +
                 $"MeanTokens={card.MeanTokensPerTask:F1} MeanLatencyMs={card.MeanLatencyMs:F3} " +
                 $"ECE={card.ExpectedCalibrationError:F4} Foils={card.CounterfactualFoilFalsePositives}");
@@ -173,7 +174,7 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
         var shaAfterFrozen = headsAfterFrozenEval.Select(h => $"{h.Domain}:{h.WeightsSha256}").OrderBy(x => x, StringComparer.Ordinal).ToArray();
         Assert.Equal(shaBeforeFrozen, shaAfterFrozen);
 
-        TestContext.Current.TestOutputHelper?.WriteLine(
+        WriteMetric(
             $"[Epoch 5 FROZEN HELD-OUT] Pass@1={epoch5.HeldOutPassAt1:P1} Offload={epoch5.System1OffloadRatio:P1} " +
             $"MeanTokens={epoch5.MeanTokensPerTask:F1} MeanLatencyMs={epoch5.MeanLatencyMs:F3} " +
             $"ECE={epoch5.ExpectedCalibrationError:F4} Foils={epoch5.CounterfactualFoilFalsePositives}");
@@ -215,7 +216,7 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
             "gym_eval_heldout",
             new Dictionary<string, object?> { ["epoch"] = 5, ["episodes"] = episodes, ["domain"] = PngDomain },
             Ct);
-        TestContext.Current.TestOutputHelper?.WriteLine(
+        WriteMetric(
             $"[Domain Breakdown Epoch 5] {MsLearnDddDomain}: Pass@1={dddHeldOut.HeldOutPassAt1:P1} Offload={dddHeldOut.System1OffloadRatio:P1} ECE={dddHeldOut.ExpectedCalibrationError:F4} | " +
             $"{PngDomain}: Pass@1={pngHeldOut.HeldOutPassAt1:P1} Offload={pngHeldOut.System1OffloadRatio:P1} ECE={pngHeldOut.ExpectedCalibrationError:F4}");
 
@@ -225,7 +226,7 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
         foreach (var ep in heldOut)
         {
             var percept = ep.Domain == PngDomain
-                ? await perceptionProxy.InspectImageAsync(ep.Prompt, Ct)
+                ? await perceptionProxy.InspectImageAsync(EntityPerceptionService.ExtractImageSource(ep.Prompt) ?? ep.Prompt, Ct)
                 : await perceptionProxy.InspectCodeTaskAsync(workspaceDir, ep.Prompt, Ct);
             using var specDoc = JsonDocument.Parse(ep.ExpectedOracleSpecJson);
             var candidates = specDoc.RootElement.GetProperty("candidateActions").EnumerateArray().Select(static x => x.GetString()!).ToArray();
@@ -238,11 +239,11 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
         }
         var meanInternalGateMs = internalGateLatencies.Average();
         var meanWallGateMs = wallGateLatencies.Average();
-        TestContext.Current.TestOutputHelper?.WriteLine($"[System-1 Gate Latency] InternalMean={meanInternalGateMs:F4} ms, OrleansHopMean={meanWallGateMs:F3} ms, ScorecardMeanLatency={epoch5.MeanLatencyMs:F3} ms");
+        WriteMetric($"[System-1 Gate Latency] InternalMean={meanInternalGateMs:F4} ms, OrleansHopMean={meanWallGateMs:F3} ms, ScorecardMeanLatency={epoch5.MeanLatencyMs:F3} ms");
 
         // 4. Verify 1-turn -1.0f KnotInhibition preference migration fidelity (100%) + ResonanceTurnPipeline + CounterfactualSkillInducer 32-foil safety.
         await VerifyOneTurnInhibitionAndResonancePipelineAsync(host, ownerBrain, ownerBrainId, resonanceProxy, Ct);
-        TestContext.Current.TestOutputHelper?.WriteLine("[1-Turn -1.0f KnotInhibition] PASSED 10/10 (100% fidelity) + 32-Foil CounterfactualSkillInducer PASSED.");
+        WriteMetric("[1-Turn -1.0f KnotInhibition] PASSED 10/10 (100% fidelity) + 32-Foil CounterfactualSkillInducer PASSED.");
 
         // 5. Quantitative #1045 Assertions.
         var passGain = epoch5.HeldOutPassAt1 - epoch0.HeldOutPassAt1;
@@ -327,7 +328,7 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
                 Ct);
 
             var (_, ownerBrainId) = await VerifyLiveLocalModelsAsync(host, Ct);
-            var poolClient = host.Services.GetRequiredService<ICompartmentSlotPool>();
+            var poolClient = host.Services.GetRequiredService<DevContainerSlotPoolClient>();
             var snap = await poolClient.GetPoolSnapshotAsync(ct: Ct);
             Assert.True(snap.Connected, "Real DevContainerSlotPoolClient must connect to live orchestrator container.");
 
@@ -352,17 +353,63 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
 
             var postSnap = await poolClient.GetPoolSnapshotAsync(ct: Ct);
             Assert.True(postSnap.Connected);
-            TestContext.Current.TestOutputHelper?.WriteLine(
+            WriteMetric(
                 $"[Live Orchestrator Pool] Active={postSnap.ActiveSlots} Parked={postSnap.ParkedSlots} Total={postSnap.Slots.Length} " +
                 $"States=[{string.Join(", ", postSnap.Slots.Take(6).Select(s => $"{s.SlotId}:{s.State}:{s.Holder}"))}]");
+            if (postSnap.ActiveSlots > 0 && postSnap.Slots.Length > 0)
+            {
+                try
+                {
+                    await poolClient.ReleaseAsync(postSnap.Slots[0].Holder, postSnap.Slots[0].SlotId, Ct);
+                    WriteMetric("[ReleaseAsync Diagnostic] ReleaseAsync succeeded without throwing.");
+                }
+                catch (Exception ex)
+                {
+                    WriteMetric($"[ReleaseAsync Diagnostic] {ex.GetType().Name}: {ex.Message}");
+                }
+            }
             Assert.Equal(0, postSnap.ActiveSlots);
-            Assert.All(postSnap.Slots, s => Assert.StartsWith($"brain/{ownerBrainId}", s.Holder, StringComparison.Ordinal));
+            Assert.All(postSnap.Slots, s =>
+            {
+                Assert.StartsWith($"brain/{ownerBrainId}", s.Holder, StringComparison.Ordinal);
+                Assert.False(poolClient.HasStoredLeaseToken(s.Holder, s.SlotId));
+            });
         }
         finally
         {
+            try
+            {
+                var poolJson = await RunProcessAsync("docker", ["exec", containerName, "devcontainer-orchestrator", "operator", "pool", "--json"], CancellationToken.None);
+                if (poolJson.ExitCode == 0 && !string.IsNullOrWhiteSpace(poolJson.Stdout))
+                {
+                    using var doc = JsonDocument.Parse(poolJson.Stdout);
+                    if (doc.RootElement.TryGetProperty("slots", out var slotsEl))
+                    {
+                        foreach (var slot in slotsEl.EnumerateArray())
+                        {
+                            var sid = slot.GetProperty("slot_id").GetString();
+                            var holder = slot.TryGetProperty("holder", out var hEl) ? hEl.GetString() : null;
+                            if (!string.IsNullOrWhiteSpace(sid) && !string.IsNullOrWhiteSpace(holder))
+                            {
+                                await RunProcessAsync("docker", ["exec", containerName, "devcontainer-orchestrator", "release", sid!, "--holder", holder!, "--discard", "--json"], CancellationToken.None);
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
             await RunProcessAsync("docker", ["rm", "-f", containerName], CancellationToken.None);
             await RunProcessAsync("docker", ["volume", "rm", "-f", projectsVol, stateVol], CancellationToken.None);
         }
+    }
+
+    private static void WriteMetric(string line)
+    {
+        TestContext.Current.TestOutputHelper?.WriteLine(line);
+        Console.WriteLine(line);
     }
 
     private static async Task<(BrainId Brain, string BrainIdValue)> VerifyLiveLocalModelsAsync(
@@ -698,6 +745,7 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
     private static Task<McpClient> CreateLoopbackMcpClientAsync(LiveCognitiveKernelHost host, CancellationToken ct)
     {
         var http = new HttpClient { BaseAddress = host.BaseUri, Timeout = TimeSpan.FromMinutes(3) };
+        http.DefaultRequestHeaders.TryAddWithoutValidation(PresenceProof.HeaderName, host.PresenceToken);
         return McpClient.CreateAsync(
             new HttpClientTransport(
                 new HttpClientTransportOptions
@@ -1000,7 +1048,7 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
                 [IntoChatOSNames.HomeKey] = homePath,
                 [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologyLocal,
                 [IntoChatOSNames.LocalModelKey] = ChatModelId,
-                ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
+                ["IntoChatOS:Edge:TrustLoopbackAgents"] = "false",
                 ["OrleansDashboard:Enabled"] = "false",
                 ["IntoChatOS:OrleansDashboard:Enabled"] = "false",
                 [$"{devicesSection}:Ollama:Enabled"] = "true",
