@@ -25,8 +25,7 @@ public sealed class CreativeStudioModule : DigitalBrain.Modules.Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        services.AddSingleton(new CompiledAppsRegistration(typeof(CreativeStudioModule).Assembly));
-        services.AddSingleton(new ShippedExperienceRegistration(CreativeStudioExperience.ToExperienceBundle()));
+        IntoChat.OS.Apps.Skills.ShippedSkillCatalog.RegisterSkill(services, CreativeStudioSkill.Bundle);
         services.AddEgressClient(ArtCraftWasmBundleManager.EgressClientName, EgressPolicy.Public);
     }
 }

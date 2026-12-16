@@ -163,21 +163,21 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
         await host.Healthy(McpScope, ct);
         await using var ownerClient = await CreateLoopbackOwnerMcpClientAsync(ct: ct);
 
-        const string experienceId = "into-chat/creative-studio";
+        const string skillId = "intochat/creative-studio";
         using (var marketplaceSnapshot = await CallToolJsonAsync(ownerClient, "screen_read", new Dictionary<string, object?> { ["appId"] = "marketplace" }, ct))
         {
             var rawMarketplace = marketplaceSnapshot.RootElement.GetRawText();
-            if (rawMarketplace.Contains($"marketplace:install-exp:{experienceId}", StringComparison.Ordinal))
+            if (rawMarketplace.Contains($"marketplace:skill:{skillId}", StringComparison.Ordinal))
             {
                 (await CallToolJsonAsync(ownerClient, "screen_act", new Dictionary<string, object?>
                 {
                     ["appId"] = "marketplace",
-                    ["key"] = $"marketplace:install-exp:{experienceId}",
+                    ["key"] = $"marketplace:skill:{skillId}",
                 }, ct)).Dispose();
                 (await CallToolJsonAsync(ownerClient, "screen_act", new Dictionary<string, object?>
                 {
                     ["appId"] = "marketplace",
-                    ["key"] = "marketplace:consent-confirm-exp",
+                    ["key"] = $"marketplace:install-skill:{skillId}",
                 }, ct)).Dispose();
             }
         }

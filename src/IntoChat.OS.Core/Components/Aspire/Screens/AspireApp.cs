@@ -18,9 +18,12 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.Modules.Apps.Session;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -368,6 +371,11 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
             StatusPill(
                 obs.PoolConnected ? (obs.ActiveCompartments > 0 ? StatusKind.Working : StatusKind.Done) : StatusKind.Idle,
                 obs.PoolLimitFormatted()),
+            StatusPill(
+                obs.CompiledVennHeadCount > 0 ? StatusKind.Done : StatusKind.Idle,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Venn · {obs.CompiledVennHeadCount} heads · v{obs.LatestAutoCompileVersion} · {(obs.RecentGiReceipts ?? []).Length} receipts")),
             FlexSpacer(),
             state.LastRollKernelStatus is { Length: > 0 } rollStatus
                 ? StatusPill(
@@ -384,7 +392,7 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
                 .Small()
                 .Sends(new AspireRollKernel("os-b")));
 
-        Node toolbar = state.ShowConnectBar
+        Node toolbar = state.ShowConnectBar && state.IsConfiguredEndpoint
             ? VStack(
                 Space.Xs,
                 toolbarRow,
@@ -404,24 +412,95 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
                 toolbarRow,
                 observatoryBar);
 
-        var browser = WebBrowser(
-            state.CurrentUrl,
-            "Aspire Dashboard",
-            key: "aspire-browser",
-            height: 920,
-            automationName: "Aspire Dashboard",
-            chrome: "frameless");
+        Node body = state.IsConfiguredEndpoint
+            ? WebBrowser(
+                state.CurrentUrl,
+                "Aspire Dashboard",
+                key: "aspire-browser",
+                height: 920,
+                automationName: "Aspire Dashboard",
+                chrome: "frameless")
+            : RenderUnconfiguredObservatory(state, obs, osAState, osBState);
 
         return AppShell(
             "aspire-shell",
             sidebar: null,
-            body: browser,
+            body: body,
             toolbar: toolbar,
             inspector: null,
             automationName: "Aspire Dashboard",
             transition: ActiveTransition,
-            edgeToEdge: true,
-            externalUrl: state.CurrentUrl);
+            edgeToEdge: state.IsConfiguredEndpoint,
+            externalUrl: state.IsConfiguredEndpoint ? state.CurrentUrl : "");
+    }
+
+    private static Node RenderUnconfiguredObservatory(
+        AspireAppState state,
+        AspireObservatorySnapshot obs,
+        string osAState,
+        string osBState)
+    {
+        var giSummary = string.Create(
+            CultureInfo.InvariantCulture,
+            $"S1 {obs.System1OffloadPercent:0.#}% · D_B {obs.FractalDimension:0.##} · {obs.PromotedRuleCount} rule(s) · {obs.KnotCount} knot(s) · {obs.MeanGateLatencyMs:0.##} ms");
+        var pinSummary = obs.PinVaultTotalCount > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{obs.PinVaultStatus} ({obs.PinVaultUnlockedCount}/{obs.PinVaultTotalCount})")
+            : obs.PinVaultStatus;
+        var targetSummary = state.TraceId is { Length: > 0 } tid
+            ? $"{AspireAppState.FormatSectionLabel(state.Section)} · Trace {AspireAppState.ShortTrace(tid)}"
+            : AspireAppState.FormatSectionLabel(state.Section);
+
+        var recentReceipts = obs.RecentGiReceipts ?? [];
+        var brainObservatoryRows = new List<RecordFieldNode>(4 + recentReceipts.Length)
+        {
+            new("Venn Heads", string.Create(CultureInfo.InvariantCulture, $"{obs.CompiledVennHeadCount} compiled · auto-compile v{obs.LatestAutoCompileVersion}")),
+            new("Auto-Recompile", string.Create(CultureInfo.InvariantCulture, $"{obs.AutoRecompileCount} recompile trigger(s) · {recentReceipts.Length} recent receipt(s)")),
+        };
+        foreach (var r in recentReceipts.TakeLast(4).Reverse())
+        {
+            var shortId = r.TurnId.Length > 8 ? r.TurnId[..8] : r.TurnId;
+            brainObservatoryRows.Add(new(
+                $"Turn {shortId}",
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{r.ExecutionPath} · {r.DecisionGateMode} · {r.ActiveVennHeadId ?? "base"} -> {r.SelectedRoute} · {r.WokenZettelCount} Zettels · {r.GateLatencyMs:0.##}ms · {r.EstimatedTokensOffloaded} tok · {r.OutcomeStatus}")));
+        }
+
+        var setupCard = Card(
+            "Connect .NET Aspire Dashboard",
+            "No external Aspire Dashboard URL is configured. Enter your http:// or https:// Aspire endpoint below, or monitor live Sovereign Kernel Observatory telemetry.")[
+            VStack(
+                Space.Md,
+                HStack(
+                    Space.Sm,
+                    TextField("Aspire Dashboard URL", AspireAppState.DefaultBaseUrl)
+                        .Key("aspire:url-input")
+                        .Value(state.BaseUrl)
+                        .Sends(new AspireConnect()),
+                    PrimaryButton("Connect Aspire", "plug")
+                        .Key("aspire:connect-submit")
+                        .Small()
+                        .Sends(new AspireConnect(state.BaseUrl))),
+                RecordCard(
+                    "Sovereign Kernel Observatory",
+                    "Live Kernel & GI Resonance Metrics",
+                    [
+                        new("GI Resonance", giSummary),
+                        new("Kernel Replicas", $"os-a: {osAState} · os-b: {osBState}"),
+                        new("Pin Vault", pinSummary),
+                        new("Operator Pool", obs.PoolLimitFormatted()),
+                        new("Target View", targetSummary),
+                    ]),
+                RecordCard(
+                    "Brain / GI Observatory",
+                    "Venn Heads, Auto-Recompile & Live Turn Receipts",
+                    [.. brainObservatoryRows]))
+        ];
+
+        return new Column([new Row([FlexSpacer(), setupCard, FlexSpacer()]) { Extents = [0, 760, 0] }])
+        {
+            Padding = 32,
+        };
     }
 
     private static Node BuildSectionPill(string sectionId, string label, string activeSection)
@@ -521,6 +600,7 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
         }
 
         var (activeReplica, replicaStatus) = await ResolveReplicaTelemetryAsync();
+        var (compiledVennHeads, autoRecompileCount, latestAutoCompileVersion, recentReceipts) = await ResolveBrainGiObservatoryAsync(ct);
         var nextSnapshot = new AspireObservatorySnapshot(
             System1OffloadPercent: s1,
             FractalDimension: fractalDimension,
@@ -538,9 +618,92 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
             PoolConnected: poolConnected,
             ActiveReplica: activeReplica,
             ReplicaStatus: replicaStatus,
-            UpdatedAtUtc: Clock.GetUtcNow());
+            UpdatedAtUtc: Clock.GetUtcNow(),
+            CompiledVennHeadCount: compiledVennHeads,
+            AutoRecompileCount: autoRecompileCount,
+            LatestAutoCompileVersion: latestAutoCompileVersion,
+            RecentGiReceipts: recentReceipts);
 
         return current.WithObservatory(nextSnapshot);
+    }
+
+    private async Task<(int CompiledHeadCount, int AutoRecompileCount, int LatestAutoCompileVersion, GiTurnReceipt[] RecentReceipts)> ResolveBrainGiObservatoryAsync(CancellationToken ct)
+    {
+        var headCount = 0;
+        var latestVersion = 0;
+        var receiptsByTurn = new Dictionary<string, GiTurnReceipt>(StringComparer.Ordinal);
+        var brainId = TryBrainId() ?? new BrainId("owner");
+
+        if (Context.ClassOf("ai.decision-gate") is not null)
+        {
+            try
+            {
+                var heads = await Brain.Get<IDecisionGate>(new NeuronId(brainId, "ai.decision-gate", IDecisionGate.DefaultKey)).ReadHeadsAsync(ct);
+                headCount = heads.Length;
+                foreach (var h in heads)
+                {
+                    var idx = h.HeadId.LastIndexOf(":v", StringComparison.OrdinalIgnoreCase);
+                    if (idx >= 0 && int.TryParse(h.HeadId[(idx + 2)..], out var v) && v > latestVersion)
+                    {
+                        latestVersion = v;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Debug_ObservatoryReadOptional(Log, "decision-gate", ex);
+            }
+        }
+
+        if (Context.ClassOf("codebase.session") is not null)
+        {
+            try
+            {
+                var sessionInfo = await Brain.Get<ICodebaseSession>(ICodebaseSession.Key(brainId)).State(ct);
+                foreach (var r in sessionInfo.RecentGiReceipts ?? [])
+                {
+                    receiptsByTurn[r.TurnId] = r;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Debug_ObservatoryReadOptional(Log, "codebase.session", ex);
+            }
+        }
+
+        if (Context.ClassOf(IConversation.Type) is not null)
+        {
+            try
+            {
+                var view = await Brain.Get<IConversation>(new NeuronId(brainId, IConversation.Type, "conversations/main")).Read();
+                foreach (var said in view.Entries.OfType<Said>())
+                {
+                    if (said.GiReceipt is { } r && !receiptsByTurn.ContainsKey(r.TurnId))
+                    {
+                        receiptsByTurn[r.TurnId] = r;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Debug_ObservatoryReadOptional(Log, "conversation", ex);
+            }
+        }
+
+        var ordered = receiptsByTurn.Values
+            .OrderBy(static r => r.TimestampUtc)
+            .TakeLast(12)
+            .ToArray();
+        var recompileCount = ordered.Count(static r => r.TriggeredRecompile);
+        foreach (var r in ordered)
+        {
+            if (r.AutoCompileVersion > latestVersion)
+            {
+                latestVersion = r.AutoCompileVersion;
+            }
+        }
+
+        return (headCount, recompileCount, latestVersion, ordered);
     }
 
     private async Task<(string ActiveReplica, string ReplicaStatus)> ResolveReplicaTelemetryAsync()

@@ -59,7 +59,10 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Invocation.RuntimeProtocol.Register(HandleLandingJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IIncomingGrainCallFilter, MarketplaceWriteGuard>();
-        services.AddSingleton(new CompiledAppsRegistration(typeof(AppsModule).Assembly));
+        if (!services.Any(static d => d.ServiceType == typeof(CompiledAppsRegistration) && d.ImplementationInstance is CompiledAppsRegistration reg && reg.Assembly == typeof(AppsModule).Assembly))
+        {
+            services.AddSingleton(new CompiledAppsRegistration(typeof(AppsModule).Assembly));
+        }
         services.TryAddSingleton(FeatureCatalog.From);
         services.TryAddSingleton<ICompiledApps, CompiledAppsList>();
         services.TryAddSingleton<IHostedAppTypes, CatalogHostedAppTypes>();

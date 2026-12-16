@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using DigitalBrain.Rules;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.UI;
 
 namespace IntoChat.Aspire.Screens;
@@ -578,7 +579,11 @@ public sealed record AspireObservatorySnapshot(
     bool PoolConnected = false,
     string ActiveReplica = "Unavailable",
     string ReplicaStatus = "Unavailable",
-    DateTimeOffset? UpdatedAtUtc = null)
+    DateTimeOffset? UpdatedAtUtc = null,
+    int CompiledVennHeadCount = 0,
+    int AutoRecompileCount = 0,
+    int LatestAutoCompileVersion = 0,
+    GiTurnReceipt[]? RecentGiReceipts = null)
 {
     public static readonly AspireObservatorySnapshot Empty = new();
 

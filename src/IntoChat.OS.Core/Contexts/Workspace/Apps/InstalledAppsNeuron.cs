@@ -1,4 +1,3 @@
-using DigitalBrain.Components;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
@@ -10,10 +9,10 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.Apps;
 
 /// <summary>
-/// Merges compiled apps (<see cref="FeatureCatalog"/> / <see cref="ComponentManifests"/>) and
+/// Merges compiled apps (<see cref="FeatureCatalog"/>) and
 /// runtime <see cref="IApp"/> instances (concurrently, skipping compiled IDs) into a single ordered <see cref="AppTile"/> list.
-/// Excludes <see cref="AppManifest.Headless"/> apps, <see cref="ShippedApps.Services"/>, and the developer tools
-/// <see cref="AppVisibilityPolicy"/> hides from this caller.
+/// Excludes <see cref="AppManifest.Headless"/> apps, <see cref="ShippedApps.Services"/>, <see cref="AppAvailability.NeedsProvisioning"/> apps,
+/// and the tools <see cref="AppVisibilityPolicy"/> hides from this caller.
 /// </summary>
 [Neuron("apps.installed")]
 internal sealed partial class InstalledAppsNeuron(
@@ -40,78 +39,49 @@ internal sealed partial class InstalledAppsNeuron(
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // 1. Compiled apps from FeatureCatalog (covers apps with Bundles including standalone bundles like "files")
-        if (catalog is not null)
+        var activeCatalog = catalog ?? new FeatureCatalog([typeof(AppsModule).Assembly]);
+        var bundles = await activeCatalog.Bundles();
+        foreach (var ((owner, name), bundle) in bundles)
         {
-            var bundles = await catalog.Bundles();
-            foreach (var ((owner, name), bundle) in bundles)
-            {
-                if (string.IsNullOrWhiteSpace(name) || ShippedApps.Services.Contains(name))
-                {
-                    continue;
-                }
-
-                if (bundle.Manifest.Headless)
-                {
-                    seen.Add(name);
-                    continue;
-                }
-
-                var availability = await catalog.Availability(owner, name);
-                if (availability is not AppAvailability.Ready)
-                {
-                    seen.Add(name);
-                    continue;
-                }
-
-                if (!seen.Add(name))
-                {
-                    continue;
-                }
-
-                var manifest = bundle.Manifest;
-                tiles.Add(new AppTile(
-                    Id: name,
-                    Title: string.IsNullOrWhiteSpace(manifest.Title) ? FormatTitle(name) : manifest.Title,
-                    Icon: NormalizeIcon(manifest.Icon),
-                    Category: manifest.Category,
-                    Dock: manifest.Dock,
-                    Launch: manifest.Launch,
-                    Kind: "compiled",
-                    Description: string.IsNullOrWhiteSpace(manifest.Description) ? null : manifest.Description,
-                    Publisher: ShippedApps.Publisher,
-                    Version: string.IsNullOrWhiteSpace(bundle.Version) ? null : bundle.Version,
-                    CapabilityCount: (manifest.Requires?.Capabilities?.Length ?? 0) + (manifest.Requires?.SemanticTypes?.Length ?? 0)));
-            }
-        }
-
-        // 2. Compiled [Screen("app.*")] components not already in FeatureCatalog
-        foreach (var component in ComponentManifests.All)
-        {
-            if (component.Face is null || !component.Id.Value.StartsWith("app.", StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(name) || ShippedApps.Services.Contains(name))
             {
                 continue;
             }
 
-            var id = component.Id.Value["app.".Length..];
-            if (string.IsNullOrWhiteSpace(id) || ShippedApps.Services.Contains(id) || !seen.Add(id))
+            if (bundle.Manifest.Headless)
+            {
+                seen.Add(name);
+                continue;
+            }
+
+            var availability = await activeCatalog.Availability(owner, name);
+            if (availability is not AppAvailability.Ready)
+            {
+                seen.Add(name);
+                continue;
+            }
+
+            if (!seen.Add(name))
             {
                 continue;
             }
 
-            var face = component.Face;
+            var manifest = bundle.Manifest;
             tiles.Add(new AppTile(
-                Id: id,
-                Title: string.IsNullOrWhiteSpace(face.Title) ? FormatTitle(id) : face.Title,
-                Icon: NormalizeIcon(face.Icon),
-                Category: face.Category,
-                Dock: face.Dock,
-                Launch: face.Maximized ? AppLaunch.Maximized : AppLaunch.Windowed,
+                Id: name,
+                Title: string.IsNullOrWhiteSpace(manifest.Title) ? FormatTitle(name) : manifest.Title,
+                Icon: NormalizeIcon(manifest.Icon),
+                Category: manifest.Category,
+                Dock: manifest.Dock,
+                Launch: manifest.Launch,
                 Kind: "compiled",
-                Description: string.IsNullOrWhiteSpace(face.Description) ? null : face.Description,
-                Publisher: ShippedApps.Publisher));
+                Description: string.IsNullOrWhiteSpace(manifest.Description) ? null : manifest.Description,
+                Publisher: ShippedApps.Publisher,
+                Version: string.IsNullOrWhiteSpace(bundle.Version) ? null : bundle.Version,
+                CapabilityCount: (manifest.Requires?.Capabilities?.Length ?? 0) + (manifest.Requires?.SemanticTypes?.Length ?? 0)));
         }
 
-        // 3. Runtime IApp instances not already covered by compiled apps (read concurrently via Task.WhenAll)
+        // 2. Runtime IApp instances not already covered by compiled apps (read concurrently via Task.WhenAll)
         if (proxies is not null && observer is not null)
         {
             try

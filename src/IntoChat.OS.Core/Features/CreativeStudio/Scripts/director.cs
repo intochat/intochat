@@ -11,7 +11,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
     var routed = ev.Signal;
     var target = routed.ExperienceId?.Trim().TrimStart('@').ToLowerInvariant();
-    if (target is not ("into-chat/creative-studio" or "creative-studio" or "creative-director")) { continue; }
+    if (target is not ("intochat/creative-studio" or "into-chat/creative-studio" or "creative-studio" or "creative-director")) { continue; }
     if (!string.IsNullOrWhiteSpace(routed.EntryId.Value) && !seenEntries.Add($"{routed.Id.Value}:{routed.EntryId.Value}")) { continue; }
 
     var brief = string.IsNullOrWhiteSpace(routed.Text) ? "Create an integrated multi-channel creative campaign." : routed.Text.Trim();

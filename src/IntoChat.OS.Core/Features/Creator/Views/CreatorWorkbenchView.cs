@@ -266,14 +266,15 @@ public static class CreatorWorkbenchView
         var experienceId = slash > 0 && slash + 1 < rawSlug.Length ? rawSlug[(slash + 1)..] : rawSlug;
         var version = string.IsNullOrWhiteSpace(sheet.Version) ? "1.0.0" : sheet.Version.Trim();
         var previewDigest = selectedEntries.Length > 0
-            ? CreatorBehaviorCatalog.BuildExperienceBundle(
+            ? CreatorBehaviorCatalog.BuildSkillBundle(
                 publisher,
                 experienceId,
                 version,
                 sheet.Title,
                 sheet.Description,
                 selectedEntries,
-                sheet.RequiredRights).Sha256
+                sheet.RequiredRights,
+                DateTimeOffset.UnixEpoch).Sha256
             : string.Empty;
 
         var scriptToggles = behaviors.Select(b =>

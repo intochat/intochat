@@ -398,6 +398,9 @@ public sealed class OsInstallerApp : AggregateScreen<OsInstallerState>
                         .Key("installer:probe")
                         .Small()
                         .Sends(new OsInstallerProbeHardware()),
+                    readiness.CandidateDisks.Length == 0
+                        ? (Node?)MutedText("No eligible internal bare-metal NVMe disks detected in this environment. Boot the Sovereign OS Linux live image on target hardware to install.")
+                        : null,
                     VStack(
                         Space.Xs,
                         readiness.CandidateDisks.Select(d => (Node?)HStack(

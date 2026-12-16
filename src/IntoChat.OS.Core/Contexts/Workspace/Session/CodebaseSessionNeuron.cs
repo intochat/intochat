@@ -6,7 +6,10 @@ using DigitalBrain.Confirmation;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
+using DigitalBrain.Graph;
+using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Session;
 using Microsoft.Extensions.Configuration;
@@ -15,6 +18,12 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Workspace.Session;
+
+[Signal("codebase.gi-receipt-attached")]
+internal sealed record CodebaseGiReceiptAttached(string Brain, GiTurnReceipt Receipt) : Signal;
+
+[Signal("codebase.turn-outcome-recorded")]
+internal sealed record CodebaseTurnOutcomeRecorded(string Brain, string Domain, string Action, double Score) : Signal;
 
 /// <summary>
 /// The one owner of a brain's codebase session (<c>codebase.session</c>): repository and worktree, solution path, the selection,
@@ -38,7 +47,14 @@ internal sealed partial class CodebaseSessionNeuron(
 
     static CodebaseSessionNeuron() => RuntimeProtocol.Register(CodebaseSessionJsonContext.Default);
 
-    private CodebaseSessionInfo Current => CodebaseSessionMigration.Normalize(base.State);
+    private CodebaseSessionInfo Current
+    {
+        get
+        {
+            var normalized = CodebaseSessionMigration.Normalize(base.State);
+            return normalized.RecentGiReceipts is null ? normalized with { RecentGiReceipts = [] } : normalized;
+        }
+    }
 
     private CodebaseSessionPorts Ports => new(
         _logger,
@@ -236,6 +252,7 @@ internal sealed partial class CodebaseSessionNeuron(
         var snapshot = await work.Cancel(workId.Trim(), reason, cancellationToken).ConfigureAwait(true);
         var item = CodebaseSessionProjection.ToItem(snapshot);
         await RefreshProjectionAsync("cancel-task", cancellationToken).ConfigureAwait(true);
+        await TryForwardTaskOutcomeAsync(item, score: -1.0, reason ?? "Task cancelled", cancellationToken).ConfigureAwait(true);
         return item;
     }
 
@@ -250,9 +267,148 @@ internal sealed partial class CodebaseSessionNeuron(
         await work.Complete(workId.Trim(), cancellationToken).ConfigureAwait(true);
         var snapshot = await work.Inspect(workId.Trim(), cancellationToken).ConfigureAwait(true);
         await RefreshProjectionAsync("complete-task", cancellationToken).ConfigureAwait(true);
-        return snapshot is { } inspected
+        var item = snapshot is { } inspected
             ? CodebaseSessionProjection.ToItem(inspected)
             : new CodebaseTaskItem(workId.Trim(), workId.Trim(), "unknown", workId.Trim(), "completed", 0, 0);
+        await TryForwardTaskOutcomeAsync(item, score: 1.0, "Task completed", cancellationToken).ConfigureAwait(true);
+        return item;
+    }
+
+    public async Task<CodebaseSessionInfo> AttachGiReceipt(GiTurnReceipt receipt, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+        var state = Current;
+        var existing = state.RecentGiReceipts ?? [];
+        var merged = existing
+            .Where(r => !string.Equals(r.TurnId, receipt.TurnId, StringComparison.Ordinal))
+            .Append(receipt)
+            .TakeLast(16)
+            .ToArray();
+
+        var next = state with
+        {
+            RecentGiReceipts = merged,
+            Revision = state.Revision + 1,
+            LastAction = "gi-receipt",
+        };
+        await Save(next, new CodebaseGiReceiptAttached(Id.Brain.Value, receipt)).ConfigureAwait(true);
+        return next;
+    }
+
+    public async Task<DecisionOutcomeResult> RecordTurnOutcome(
+        string domain,
+        string contextText,
+        string action,
+        double outcomeScore,
+        string? turnId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var state = Current;
+        var score = Math.Clamp(outcomeScore, -1.0, 1.0);
+        var cleanDomain = string.IsNullOrWhiteSpace(domain) ? "intochat/codebase-guardian" : domain.Trim();
+        var cleanAction = string.IsNullOrWhiteSpace(action)
+            ? (score >= 0 ? "approve-clean-ddd-csharp" : "reject-swallow-catch")
+            : action.Trim();
+        var cleanContext = string.IsNullOrWhiteSpace(contextText)
+            ? (state.Selection?.Describe() ?? state.Repository ?? "codebase-session")
+            : contextText.Trim();
+
+        var outcomeResult = new DecisionOutcomeResult(cleanDomain, 0, 0, false, null, 0);
+        if (Context.ClassOf("ai.decision-gate") is not null)
+        {
+            outcomeResult = await Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey)
+                .RecordOutcomeWithReceiptAsync(new DecisionOutcome(cleanDomain, cleanContext, cleanAction, score), cancellationToken)
+                .ConfigureAwait(true);
+        }
+
+        if (Context.ClassOf("ai.resonance") is not null)
+        {
+            var resonance = Brain.Get<IResonanceField>(IResonanceField.DefaultKey);
+            var targetKnot = !string.IsNullOrWhiteSpace(turnId)
+                ? $"zettel:turn:{turnId.Trim()}"
+                : $"zettel:codebase:{SanitizeFeedbackToken(cleanAction)}";
+            if (score >= 0)
+            {
+                _ = await resonance.Observe(
+                    new KnotObservation(
+                        PrimaryKnotId: targetKnot,
+                        Modality: KnotModality.StablePattern,
+                        ContentCasSha256: null,
+                        EnvironmentAnchor: $"codebase/{cleanDomain}",
+                        TiedKnotIds: [$"domain:{cleanDomain}", $"action:{cleanAction}"],
+                        OutcomeScore: (float)Math.Clamp(score, 0.1, 1.3),
+                        Summary: $"Codebase feedback +{score:0.0}: {cleanAction} ({cleanDomain})"),
+                    cancellationToken).ConfigureAwait(true);
+            }
+            else
+            {
+                _ = await resonance.Inhibit(
+                    new KnotInhibition(
+                        TriggerKnotId: $"ctx:codebase-reject:{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+                        RetiredKnotIds: [targetKnot, $"action:{cleanAction}"],
+                        Weight: -1.0f,
+                        Reason: $"Codebase feedback {score:0.0}: {cleanAction} ({cleanDomain})"),
+                    cancellationToken).ConfigureAwait(true);
+            }
+        }
+
+        var receipts = state.RecentGiReceipts ?? [];
+        if (receipts.Length > 0)
+        {
+            var status = score > 0 ? "Positive" : (score < 0 ? "Negative" : "Neutral");
+            var idx = !string.IsNullOrWhiteSpace(turnId)
+                ? Array.FindLastIndex(receipts, r => string.Equals(r.TurnId, turnId.Trim(), StringComparison.Ordinal))
+                : receipts.Length - 1;
+            if (idx >= 0)
+            {
+                var updatedReceipts = (GiTurnReceipt[])receipts.Clone();
+                var cur = updatedReceipts[idx];
+                updatedReceipts[idx] = cur with
+                {
+                    OutcomeStatus = status,
+                    TriggeredRecompile = cur.TriggeredRecompile || outcomeResult.TriggeredRecompile,
+                    AutoCompileVersion = Math.Max(cur.AutoCompileVersion, outcomeResult.AutoCompileVersion),
+                };
+                await Save(state with
+                {
+                    RecentGiReceipts = updatedReceipts,
+                    Revision = state.Revision + 1,
+                    LastAction = "gi-outcome",
+                }, new CodebaseTurnOutcomeRecorded(Id.Brain.Value, cleanDomain, cleanAction, score)).ConfigureAwait(true);
+            }
+        }
+
+        return outcomeResult;
+    }
+
+    private async Task TryForwardTaskOutcomeAsync(CodebaseTaskItem item, double score, string detail, CancellationToken ct)
+    {
+        if (Context.ClassOf("ai.decision-gate") is null && Context.ClassOf("ai.resonance") is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = await RecordTurnOutcome(
+                domain: "intochat/codebase-guardian",
+                contextText: $"{item.Title} ({detail})",
+                action: score >= 0 ? "approve-clean-ddd-csharp" : "reject-swallow-catch",
+                outcomeScore: score,
+                turnId: null,
+                cancellationToken: ct).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Optional closed-loop task outcome forwarding skipped for {WorkId}.", item.WorkId);
+        }
+    }
+
+    private static string SanitizeFeedbackToken(string raw)
+    {
+        var chars = raw.ToLowerInvariant().Select(static c => char.IsAsciiLetterOrDigit(c) ? c : '-').ToArray();
+        var clean = string.Join('-', new string(chars).Split('-', StringSplitOptions.RemoveEmptyEntries));
+        return clean.Length == 0 ? "feedback" : (clean.Length <= 32 ? clean : clean[..32].TrimEnd('-'));
     }
 
     public async Task<CodebaseTrashResult> RequestTrash(string? path = null, CancellationToken cancellationToken = default)

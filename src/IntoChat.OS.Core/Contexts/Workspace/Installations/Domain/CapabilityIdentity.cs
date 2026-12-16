@@ -149,3 +149,88 @@ public sealed record CapabilityRequirements(
             && ScreenAppKeys.Order(StringComparer.Ordinal).SequenceEqual(o.ScreenAppKeys.Order(StringComparer.Ordinal));
     }
 }
+
+/// <summary>
+/// Canonicalizes legacy experience identifiers (<c>CreativeStudio</c>, <c>into-chat/*</c>, <c>exp:*</c>, etc.)
+/// into unified <see cref="SkillBundle"/> identifiers on load/query and normalizes duplicates on write.
+/// </summary>
+internal static class SkillIdentityMigration
+{
+    public const string CreativeStudioSkillId = "intochat/creative-studio";
+    public const string RemoveBackgroundSkillId = "intochat/remove-background";
+    public const string SoftwareEngineeringSkillId = "intochat/software-engineering";
+
+    public static bool TryMigrateLegacyId(string? rawId, out string canonicalSkillId)
+    {
+        if (string.IsNullOrWhiteSpace(rawId))
+        {
+            canonicalSkillId = string.Empty;
+            return false;
+        }
+
+        var trimmed = rawId.Trim().TrimStart('@');
+        var hadExpPrefix = false;
+        if (trimmed.StartsWith("exp:", StringComparison.OrdinalIgnoreCase))
+        {
+            hadExpPrefix = true;
+            trimmed = trimmed["exp:".Length..].Trim().TrimStart('@');
+        }
+
+        // CapabilityRef.Parse("SingleToken") duplicates the token as "token/token" (and "exp:token/exp:token").
+        var slash = trimmed.IndexOf('/');
+        if (slash > 0)
+        {
+            var left = trimmed[..slash].Trim();
+            var right = trimmed[(slash + 1)..].Trim().TrimStart('@');
+            if (right.StartsWith("exp:", StringComparison.OrdinalIgnoreCase))
+            {
+                hadExpPrefix = true;
+                right = right["exp:".Length..].Trim().TrimStart('@');
+            }
+
+            if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase))
+            {
+                trimmed = left;
+            }
+            else if (hadExpPrefix)
+            {
+                trimmed = $"{left}/{right}";
+            }
+        }
+
+        var mapped = trimmed.ToLowerInvariant() switch
+        {
+            "creativestudio" or "creative-studio" or "into-chat/creative-studio" or "intochat/creative-studio" => CreativeStudioSkillId,
+            "removebackground" or "remove-background" or "into-chat/remove-background" or "intochat/remove-background" => RemoveBackgroundSkillId,
+            "softwareengineering" or "software-engineering" or "into-chat/software-engineering" or "intochat/software-engineering" => SoftwareEngineeringSkillId,
+            _ => null,
+        };
+
+        if (mapped is not null)
+        {
+            canonicalSkillId = mapped;
+            return !string.Equals(rawId.Trim(), mapped, StringComparison.Ordinal);
+        }
+
+        if (hadExpPrefix && !string.IsNullOrWhiteSpace(trimmed))
+        {
+            canonicalSkillId = CapabilityRef.Parse(trimmed).Key;
+            return true;
+        }
+
+        canonicalSkillId = rawId.Trim();
+        return false;
+    }
+
+    public static string NormalizeId(string? rawId)
+    {
+        _ = TryMigrateLegacyId(rawId, out var canonical);
+        return canonical;
+    }
+
+    public static CapabilityRef NormalizeRef(CapabilityRef id)
+        => TryMigrateLegacyId(id.Key, out var canonical) ? CapabilityRef.Parse(canonical) : id;
+
+    public static bool IsShippedCapabilityPack(string? rawId)
+        => NormalizeId(rawId) is CreativeStudioSkillId or RemoveBackgroundSkillId or SoftwareEngineeringSkillId;
+}

@@ -4,7 +4,9 @@ using System.Net;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
+using DigitalBrain.Graph;
 using DigitalBrain.Neurons;
+using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Edge;
@@ -33,13 +35,15 @@ internal sealed class TrainingGymTools(
     internal const string RecordVerdictName = "gym_record_verdict";
     internal const string EvalHeldOutName = "gym_eval_heldout";
     internal const string ReadScorecardsName = "gym_read_scorecards";
+    internal const string RecordTurnOutcomeName = "record_turn_outcome";
+    internal const string RecordDecisionFeedbackName = "record_decision_feedback";
 
     private const int MinSlotCount = 1;
     private const int MaxSlotCount = 16;
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<TrainingGymTools>.Instance;
 
-    private ITrainingGym Gym(string tool)
+    private BrainId AuthorizeBrain(string tool)
     {
         var stamped = caller.Stamp(tool);
         if (GuestSurface.Is(stamped)
@@ -57,8 +61,11 @@ internal sealed class TrainingGymTools(
             throw new UnauthorizedAccessException($"'{tool}' requires an authenticated owner-scoped non-guest brain caller.");
         }
 
-        return brain.Get<ITrainingGym>(new NeuronId(stamped.Brain, "ai.training-gym", ITrainingGym.DefaultKey));
+        return stamped.Brain;
     }
+
+    private ITrainingGym Gym(string tool)
+        => brain.Get<ITrainingGym>(new NeuronId(AuthorizeBrain(tool), "ai.training-gym", ITrainingGym.DefaultKey));
 
     private static bool IsValidLocalPresenceSession(HttpContext? http)
     {
@@ -174,6 +181,93 @@ internal sealed class TrainingGymTools(
                 .WaitAsync(cancellationToken)
                 .ConfigureAwait(false);
             return McpToolResults.Json(scorecards, KernelMcpJsonContext.Default.BrainIntelligenceScorecardArray);
+        }, _logger);
+
+    [McpServerTool(Name = RecordTurnOutcomeName), Description("Record closed-loop +1.0/-1.0 turn outcome feedback into IDecisionGate and Graph B IResonanceField, triggering Venn head recompilation when thresholds are met.")]
+    public Task<CallToolResult> RecordTurnOutcome(
+        [Description("Decision or skill domain (for example 'intochat/codebase-guardian' or 'csharp.review-and-antipattern-gate').")] string domain,
+        [Description("Turn prompt or context text associated with the decision.")] string contextText,
+        [Description("Chosen action or route (for example 'reject-swallow-catch' or 'use-orleans-grain-single-writer').")] string action,
+        [Description("Closed-loop outcome score in [-1.0, +1.0] (+1.0 for good/pass, -1.0 for bad/reject).")] double outcomeScore,
+        [Description("Optional turn receipt TurnId to correlate in Graph B.")] string? turnId = null,
+        CancellationToken cancellationToken = default)
+        => RecordOutcomeCoreAsync(RecordTurnOutcomeName, domain, contextText, action, outcomeScore, turnId, cancellationToken);
+
+    [McpServerTool(Name = RecordDecisionFeedbackName), Description("Record closed-loop +1.0/-1.0 decision feedback into IDecisionGate and Graph B IResonanceField.")]
+    public Task<CallToolResult> RecordDecisionFeedback(
+        [Description("Decision or skill domain.")] string domain,
+        [Description("Decision context text.")] string contextText,
+        [Description("Chosen action or route.")] string action,
+        [Description("Outcome score (+1.0 or -1.0).")] double outcomeScore,
+        [Description("Optional turn ID.")] string? turnId = null,
+        CancellationToken cancellationToken = default)
+        => RecordOutcomeCoreAsync(RecordDecisionFeedbackName, domain, contextText, action, outcomeScore, turnId, cancellationToken);
+
+    private Task<CallToolResult> RecordOutcomeCoreAsync(
+        string toolName,
+        string domain,
+        string contextText,
+        string action,
+        double outcomeScore,
+        string? turnId,
+        CancellationToken cancellationToken)
+        => McpToolResults.ExecuteAsync<TrainingGymTools>(async () =>
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(domain);
+            ArgumentException.ThrowIfNullOrWhiteSpace(action);
+
+            var brainId = AuthorizeBrain(toolName);
+            var cleanDomain = domain.Trim();
+            var cleanAction = action.Trim();
+            var cleanContext = contextText ?? string.Empty;
+            var score = Math.Clamp(outcomeScore, -1.0, 1.0);
+
+            var gate = brain.Get<IDecisionGate>(new NeuronId(brainId, "ai.decision-gate", IDecisionGate.DefaultKey));
+            var result = await gate
+                .RecordOutcomeWithReceiptAsync(new DecisionOutcome(cleanDomain, cleanContext, cleanAction, score), cancellationToken)
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            try
+            {
+                var resonance = brain.Get<IResonanceField>(new NeuronId(brainId, "ai.resonance", IResonanceField.DefaultKey));
+                var targetKnot = !string.IsNullOrWhiteSpace(turnId)
+                    ? $"zettel:turn:{turnId.Trim()}"
+                    : $"zettel:feedback:{cleanDomain}:{cleanAction}";
+                if (score >= 0)
+                {
+                    _ = await resonance.Observe(
+                        new KnotObservation(
+                            PrimaryKnotId: targetKnot,
+                            Modality: KnotModality.StablePattern,
+                            ContentCasSha256: null,
+                            EnvironmentAnchor: $"feedback/{cleanDomain}",
+                            TiedKnotIds: [$"domain:{cleanDomain}", $"action:{cleanAction}"],
+                            OutcomeScore: (float)Math.Clamp(score, 0.1, 1.3),
+                            Summary: $"MCP feedback +{score:0.0}: {cleanAction} ({cleanDomain})"),
+                        cancellationToken)
+                        .WaitAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    _ = await resonance.Inhibit(
+                        new KnotInhibition(
+                            TriggerKnotId: $"ctx:mcp-reject:{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+                            RetiredKnotIds: [targetKnot, $"action:{cleanAction}"],
+                            Weight: -1.0f,
+                            Reason: $"MCP feedback {score:0.0}: {cleanAction} ({cleanDomain})"),
+                        cancellationToken)
+                        .WaitAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not UnauthorizedAccessException)
+            {
+                _logger.LogDebug(ex, "Optional Graph B feedback propagation skipped during {Tool}.", toolName);
+            }
+
+            return McpToolResults.Json(result, KernelMcpJsonContext.Default.DecisionOutcomeResult);
         }, _logger);
 
     private static CurriculumEpisode[] FilterEpisodes(

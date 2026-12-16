@@ -11,23 +11,24 @@ namespace IntoChat.OS.Tests.Unit.Components.RemoveBackground;
 public sealed class RemoveBackgroundExperienceFacts
 {
     [Fact]
-    public void RemoveBackgroundExperience_exposes_bundle_and_compiles_with_AppPackageCompiler()
+    public void RemoveBackgroundSkill_exposes_bundle_and_compiles_with_AppPackageCompiler()
     {
         _ = typeof(IEntityPerception).Assembly;
         _ = typeof(IDecisionGate).Assembly;
         _ = typeof(IArtCraftStudio).Assembly;
         _ = typeof(IConversation).Assembly;
-        _ = typeof(RemoveBackgroundExperience).Assembly;
+        _ = typeof(RemoveBackgroundSkill).Assembly;
 
-        var bundle = RemoveBackgroundExperience.ToExperienceBundle();
-        Assert.Equal(RemoveBackgroundExperience.ExperienceId, bundle.Manifest.ExperienceId);
+        var bundle = RemoveBackgroundSkill.Bundle;
+        Assert.Equal(RemoveBackgroundSkill.SkillId, bundle.Manifest.SkillId);
         Assert.Equal("Skill", bundle.Manifest.Category);
-        Assert.DoesNotContain("ai.llm", bundle.RequiredContracts);
-        Assert.Contains("ai.perception", bundle.RequiredContracts);
-        Assert.Contains("ai.decision-gate", bundle.RequiredContracts);
-        Assert.Contains("conversation", bundle.RequiredContracts);
-        Assert.Contains("artcraft.studio", bundle.RequiredContracts);
-        Assert.Equal(bundle.Sha256, bundle.ComputeSha256());
+        Assert.DoesNotContain("ai.llm", bundle.Manifest.RequiredEntityContracts);
+        Assert.Contains("ai.perception", bundle.Manifest.RequiredEntityContracts);
+        Assert.Contains("ai.decision-gate", bundle.Manifest.RequiredEntityContracts);
+        Assert.Contains("conversation", bundle.Manifest.RequiredEntityContracts);
+        Assert.Contains("artcraft.studio", bundle.Manifest.RequiredEntityContracts);
+        Assert.True(SkillBundleSigning.VerifyBundleSignature(bundle, out _));
+        Assert.True(BundlePrivacyAndSafetyScanner.Scan(bundle, requireSigned: true, requireFeatureFiles: true).Passed);
 
         var script = Assert.Single(bundle.Scripts);
         var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(script.ScriptId, script.Source);

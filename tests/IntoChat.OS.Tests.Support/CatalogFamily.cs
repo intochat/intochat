@@ -37,11 +37,10 @@ public static class CatalogFamily
         public TestMarketplaceNeuron(IServiceProvider? services = null)
         {
             var catalog = services?.GetService<FeatureCatalog>();
-            var shipped = services?.GetService<IEnumerable<ShippedExperienceRegistration>>();
             var time = services?.GetService<TimeProvider>();
             var cas = services?.GetService<IBrainCasStore>();
             var shippedSkills = services?.GetService<IEnumerable<ShippedSkillRegistration>>();
-            _grain = new MarketplaceGrain(new InMemoryMarketplaceState(), catalog, shipped, _callerAmbient, time, cas, shippedSkills);
+            _grain = new MarketplaceGrain(new InMemoryMarketplaceState(), catalog, _callerAmbient, time, cas, shippedSkills);
         }
 
         private MarketplaceGrain WithCaller()

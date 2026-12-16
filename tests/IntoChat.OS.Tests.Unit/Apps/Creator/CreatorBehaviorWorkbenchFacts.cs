@@ -115,20 +115,23 @@ public sealed class CreatorBehaviorWorkbenchFacts
     }
 
     [Fact]
-    public void BuildExperienceBundle_AndWorkbenchPreview_MatchCanonicalExperienceBundleSha256()
+    public void BuildSkillBundle_AndWorkbenchPreview_MatchCanonicalSkillBundleSha256()
     {
         var router = CreatorBehaviorCatalog.BuiltInBehaviors()[0];
         CreatorBehaviorEntry[] entries = [router];
-        var expected = CreatorBehaviorCatalog.BuildExperienceBundle(
+        var expected = CreatorBehaviorCatalog.BuildSkillBundle(
             publisher: "alice",
             slug: "standup-digest",
             version: "1.2.0",
             title: "Standup Digest",
             summary: "Daily standup summaries",
             entries: entries,
-            requiredContracts: router.ScopedContracts);
+            requiredContracts: router.ScopedContracts,
+            publishedAt: DateTimeOffset.UnixEpoch);
 
-        Assert.Equal(expected.ComputeSha256(), expected.Sha256);
+        Assert.Equal(
+            SkillBundle.ComputeDigest(expected.Manifest, expected.CompiledHeads, expected.WeightBlobs, expected.Expertise, expected.Scripts, expected.FeatureFiles),
+            expected.Sha256);
         Assert.Equal(expected.Sha256, expected.Manifest.Sha256);
 
         var sheet = new CreatorShareSheetState(
@@ -183,9 +186,11 @@ public sealed class CreatorBehaviorWorkbenchFacts
         Assert.StartsWith("Published Experience local/my-exp", creator.App.State.Status, StringComparison.Ordinal);
 
         var marketplace = os.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
-        var stored = await marketplace.ReadExperience("local/my-exp");
+        var stored = await marketplace.ReadSkill("local/my-exp");
         Assert.NotNull(stored);
-        Assert.Equal(stored!.ComputeSha256(), stored.Sha256);
+        Assert.Equal(
+            SkillBundle.ComputeDigest(stored!.Manifest, stored.CompiledHeads, stored.WeightBlobs, stored.Expertise, stored.Scripts, stored.FeatureFiles),
+            stored.Sha256);
         Assert.Equal(stored.Sha256, sheet.PublishedDigest);
 
         var posts = os.Get<IPosts>(NeuronId.Parse("local/social.posts/default"));
@@ -289,14 +294,14 @@ public sealed class CreatorBehaviorWorkbenchFacts
 
         // 2. MarketplaceApp is the single source of truth for browsing and installing Marketplace packages.
         var marketplace = os.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
-        var published = await marketplace.ReadExperience("local/pr-naming-guard");
+        var published = await marketplace.ReadSkill("local/pr-naming-guard");
         Assert.NotNull(published);
 
         await marketplaceApp.Screen.Dispatch(new Command(".", "marketplace.open", JsonSerializer.SerializeToElement(new IntoChat.OS.Apps.Marketplace.MarketplaceOpen("local/pr-naming-guard"), JsonSerializerOptions.Web)));
         await os.Idle();
 
         // 3. Approve & install via MarketplaceApp -> mounts on IBehaviorHost AND syncs ISkill!
-        await marketplaceApp.Screen.Dispatch(new Command(".", "marketplace.confirm-install-experience", JsonSerializer.SerializeToElement(new IntoChat.OS.Apps.Marketplace.MarketplaceConfirmInstallExperience("local/pr-naming-guard", published!.Sha256), JsonSerializerOptions.Web)));
+        await marketplaceApp.Screen.Dispatch(new Command(".", "marketplace.install-skill", JsonSerializer.SerializeToElement(new IntoChat.OS.Apps.Marketplace.MarketplaceInstallSkill("local/pr-naming-guard", published!.Sha256), JsonSerializerOptions.Web)));
         await os.Idle();
 
         var host = os.ForBrain(Brain).Get<IBehaviorHost>();

@@ -48,4 +48,16 @@ internal sealed class InstallationStoreProvider(IServiceProvider services) : IIn
         var scope = BrainScope.CurrentId();
         return await In(scope).Remove(id, ct).ConfigureAwait(true);
     }
+
+    public async Task<string[]> ListMigrated(CancellationToken ct = default)
+    {
+        var scope = BrainScope.CurrentId();
+        return await In(scope).ListMigrated(ct).ConfigureAwait(true);
+    }
+
+    public async Task MarkMigrated(string[] keys, CancellationToken ct = default)
+    {
+        var scope = BrainScope.CurrentId();
+        await In(scope).MarkMigrated(keys, ct).ConfigureAwait(true);
+    }
 }

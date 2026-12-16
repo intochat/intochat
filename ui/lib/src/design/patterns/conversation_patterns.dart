@@ -83,6 +83,49 @@ class UiUserBubble extends StatelessWidget {
   }
 }
 
+/// Immutable view model for rendering an expandable per-turn GI observability
+/// receipt on [UiAssistantMessage].
+@immutable
+class UiGiTurnReceipt {
+  const UiGiTurnReceipt({
+    this.turnId = '',
+    this.timestampUtc,
+    this.usedSystemOneFastPath = false,
+    this.executionPath = 'system-2-assisted',
+    this.decisionGateMode = 'Abstain',
+    this.activeVennHeadId,
+    this.selectedRoute = 'none',
+    this.confidence = 0.0,
+    this.gateLatencyMs = 0.0,
+    this.wokenZettelCount = 0,
+    this.wokenZettelIds = const [],
+    this.storedEntityIds = const [],
+    this.estimatedTokensOffloaded = 0,
+    this.activeSkillIds = const [],
+    this.outcomeStatus = 'Pending',
+    this.triggeredRecompile = false,
+    this.autoCompileVersion = 0,
+  });
+
+  final String turnId;
+  final DateTime? timestampUtc;
+  final bool usedSystemOneFastPath;
+  final String executionPath;
+  final String decisionGateMode;
+  final String? activeVennHeadId;
+  final String selectedRoute;
+  final double confidence;
+  final double gateLatencyMs;
+  final int wokenZettelCount;
+  final List<String> wokenZettelIds;
+  final List<String> storedEntityIds;
+  final int estimatedTokensOffloaded;
+  final List<String> activeSkillIds;
+  final String outcomeStatus;
+  final bool triggeredRecompile;
+  final int autoCompileVersion;
+}
+
 /// One hover action under a reply (Copy, Retry).
 class UiMessageAction {
   const UiMessageAction({
@@ -110,6 +153,7 @@ class UiAssistantMessage extends StatefulWidget {
     this.model,
     this.modelIcon,
     this.modelKey,
+    this.giReceipt,
     this.actions = const [],
     this.keepActionsVisible = false,
   });
@@ -126,6 +170,9 @@ class UiAssistantMessage extends StatefulWidget {
   /// The provider's mark before the model's name.
   final Widget? modelIcon;
   final Key? modelKey;
+
+  /// Optional per-turn GI observability receipt rendered as an expandable chip.
+  final UiGiTurnReceipt? giReceipt;
   final List<UiMessageAction> actions;
   final bool keepActionsVisible;
 
@@ -162,6 +209,10 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
               child: widget.body,
             ),
             for (final w in widget.below) ...[const SizedBox(height: 10), w],
+            if (widget.giReceipt != null) ...[
+              const SizedBox(height: 8),
+              _GiReceiptBadge(receipt: widget.giReceipt!),
+            ],
             if (showFooter) ...[
               const SizedBox(height: 6),
               SizedBox(
@@ -217,6 +268,430 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _GiReceiptBadge extends StatefulWidget {
+  const _GiReceiptBadge({required this.receipt});
+
+  final UiGiTurnReceipt receipt;
+
+  @override
+  State<_GiReceiptBadge> createState() => _GiReceiptBadgeState();
+}
+
+class _GiReceiptBadgeState extends State<_GiReceiptBadge> {
+  bool _expanded = false;
+
+  static String _formatLatencyMs(double ms) {
+    if (ms <= 0) return '0';
+    if (ms == ms.roundToDouble()) return '${ms.round()}';
+    return ms.toStringAsFixed(1);
+  }
+
+  static String? _routeLabel(UiGiTurnReceipt r) {
+    final head = r.activeVennHeadId?.trim();
+    final route = r.selectedRoute.trim();
+    final hasHead = head != null && head.isNotEmpty;
+    final hasRoute = route.isNotEmpty && route != 'none';
+    if (hasHead && hasRoute) return '$head -> $route';
+    if (hasHead) return head;
+    if (hasRoute) return route;
+    return null;
+  }
+
+  (IconData, Color, Color) _outcomeStyle(UiColors c, String status) {
+    return switch (status.trim().toLowerCase()) {
+      'positive' => (LucideIcons.circleCheck, c.done, c.doneBg),
+      'negative' => (LucideIcons.circleAlert, c.error, c.errorBg),
+      _ => (LucideIcons.circleDashed, c.textMuted, c.surfaceCard),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final r = widget.receipt;
+    final pathLabel = r.usedSystemOneFastPath ? 'System-1' : 'System-2';
+    final pathIcon = r.usedSystemOneFastPath
+        ? LucideIcons.zap
+        : LucideIcons.cpu;
+    final pathColor = r.usedSystemOneFastPath ? c.done : c.accent;
+    final pathBg = r.usedSystemOneFastPath ? c.doneBg : c.accentTint;
+    final routeSummary = _routeLabel(r);
+    final latencyText = '${_formatLatencyMs(r.gateLatencyMs)} ms';
+    final zettelLabel =
+        '${r.wokenZettelCount} ${r.wokenZettelCount == 1 ? 'Zettel' : 'Zettels'}';
+    final offloadLabel = '${r.estimatedTokensOffloaded} tokens offloaded';
+    final outcomeStatus = r.outcomeStatus.trim().isEmpty
+        ? 'Pending'
+        : r.outcomeStatus.trim();
+    final (outcomeIcon, outcomeFg, outcomeBg) = _outcomeStyle(c, outcomeStatus);
+    final hasTurnKey = r.turnId.isNotEmpty;
+
+    return Container(
+      key: hasTurnKey ? ValueKey('gi-receipt:${r.turnId}') : null,
+      decoration: BoxDecoration(
+        color: c.surfaceSunk,
+        borderRadius: BorderRadius.circular(UiRadius.sm),
+        border: Border.all(color: c.borderHairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            button: true,
+            expanded: _expanded,
+            label: 'GI Receipt $pathLabel',
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                key: hasTurnKey
+                    ? ValueKey('gi-receipt-toggle:${r.turnId}')
+                    : null,
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: pathBg,
+                                borderRadius: BorderRadius.circular(
+                                  UiRadius.xs,
+                                ),
+                                border: Border.all(
+                                  color: pathColor.withValues(alpha: 0.28),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(pathIcon, size: 11, color: pathColor),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    pathLabel,
+                                    style: UiType.tabularStyle(
+                                      11.5,
+                                      weight: FontWeight.w600,
+                                      color: pathColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (routeSummary != null)
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 280,
+                                ),
+                                child: Text(
+                                  routeSummary,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: UiType.tabularStyle(
+                                    11.5,
+                                    weight: FontWeight.w500,
+                                    color: c.textBody,
+                                  ),
+                                ),
+                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  LucideIcons.layers,
+                                  size: 11,
+                                  color: c.textMuted,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  zettelLabel,
+                                  style: UiType.tabularStyle(
+                                    11.5,
+                                    color: c.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              latencyText,
+                              style: UiType.tabularStyle(
+                                11.5,
+                                color: c.textMuted,
+                              ),
+                            ),
+                            Text(
+                              offloadLabel,
+                              style: UiType.tabularStyle(
+                                11.5,
+                                color: c.textMuted,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: outcomeBg,
+                                borderRadius: BorderRadius.circular(
+                                  UiRadius.xs,
+                                ),
+                                border: Border.all(color: c.borderHairline),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(outcomeIcon, size: 11, color: outcomeFg),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    outcomeStatus,
+                                    style: UiType.tabularStyle(
+                                      11.5,
+                                      weight: FontWeight.w500,
+                                      color: outcomeFg,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (r.triggeredRecompile)
+                              Container(
+                                key: hasTurnKey
+                                    ? ValueKey(
+                                        'gi-receipt-recompile:${r.turnId}',
+                                      )
+                                    : null,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: c.accentTint,
+                                  borderRadius: BorderRadius.circular(
+                                    UiRadius.xs,
+                                  ),
+                                  border: Border.all(
+                                    color: c.accent.withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      LucideIcons.refreshCw,
+                                      size: 10.5,
+                                      color: c.accent,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'v${r.autoCompileVersion}',
+                                      style: UiType.tabularStyle(
+                                        11.5,
+                                        weight: FontWeight.w600,
+                                        color: c.accent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        _expanded
+                            ? LucideIcons.chevronUp
+                            : LucideIcons.chevronDown,
+                        size: 13,
+                        color: c.textMuted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (_expanded) ...[
+            Container(height: 1, color: c.borderHairline),
+            Padding(
+              key: hasTurnKey
+                  ? ValueKey('gi-receipt-details:${r.turnId}')
+                  : null,
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _GiDetailRow(
+                    label: 'Execution',
+                    value:
+                        '${r.executionPath} · Gate: ${r.decisionGateMode} · '
+                        'Confidence: ${(r.confidence * 100).clamp(0, 100).toStringAsFixed(0)}%',
+                  ),
+                  const SizedBox(height: 4),
+                  _GiDetailRow(
+                    label: 'Policy',
+                    value:
+                        'Head: ${r.activeVennHeadId?.trim().isNotEmpty == true ? r.activeVennHeadId!.trim() : 'none'} · '
+                        'Route: ${r.selectedRoute}',
+                  ),
+                  if (r.triggeredRecompile) ...[
+                    const SizedBox(height: 4),
+                    _GiDetailRow(
+                      label: 'Compiler',
+                      value: 'Recompiled (v${r.autoCompileVersion})',
+                    ),
+                  ],
+                  if (r.turnId.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    _GiDetailRow(label: 'Turn', value: r.turnId),
+                  ],
+                  if (r.wokenZettelIds.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _GiIdGroup(
+                      label: 'Woken Zettels',
+                      ids: r.wokenZettelIds,
+                      icon: LucideIcons.layers,
+                    ),
+                  ],
+                  if (r.storedEntityIds.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _GiIdGroup(
+                      label: 'Stored Entities',
+                      ids: r.storedEntityIds,
+                      icon: LucideIcons.database,
+                    ),
+                  ],
+                  if (r.activeSkillIds.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _GiIdGroup(
+                      label: 'Active Skills',
+                      ids: r.activeSkillIds,
+                      icon: LucideIcons.sparkles,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _GiDetailRow extends StatelessWidget {
+  const _GiDetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 72,
+          child: Text(
+            label,
+            style: UiType.textStyle(
+              11.5,
+              weight: FontWeight.w600,
+              color: c.textMuted,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            value,
+            style: UiType.tabularStyle(11.5, color: c.textBody, height: 1.35),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GiIdGroup extends StatelessWidget {
+  const _GiIdGroup({
+    required this.label,
+    required this.ids,
+    required this.icon,
+  });
+
+  final String label;
+  final List<String> ids;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: UiType.textStyle(
+            11.5,
+            weight: FontWeight.w600,
+            color: c.textMuted,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            for (final id in ids)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: c.surfaceCard,
+                  borderRadius: BorderRadius.circular(UiRadius.xs),
+                  border: Border.all(color: c.borderHairline),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 10.5, color: c.textMuted),
+                    const SizedBox(width: 4),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 260),
+                      child: Text(
+                        id,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: UiType.tabularStyle(11.5, color: c.textStrong),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

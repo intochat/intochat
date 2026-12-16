@@ -5,6 +5,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Decisions;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.SystemOne;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -30,6 +31,8 @@ internal sealed record DomainRecompileCounter(
     [property: Id(1)] int OutcomesSinceCompile)
 {
     public DomainRecompileCounter() : this("", 0) { }
+
+    [Id(2)] public int CompileCount { get; init; }
 }
 
 [GenerateSerializer, Alias("ai.decision.skill-mounted-head")]
@@ -91,11 +94,13 @@ internal sealed class DecisionGateNeuron(
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DecisionGateNeuron>.Instance;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private readonly ConcurrentDictionary<string, CompiledDecisionHead> _compiledCache = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, SimdOutcomeSlab> _outcomeSlabs = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, SimdOutcomeSlab> _centroidSlabs = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, float> _centroidOodFloors = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, List<CompiledSkillOverlay>> _skillOverlaysByDomain = new(StringComparer.Ordinal);
+    private readonly EntityPerceptionService _perception = new();
+    private readonly ConcurrentDictionary<string, CompiledDecisionHead> _compiledCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SimdOutcomeSlab> _outcomeSlabs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SimdOutcomeSlab> _centroidSlabs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, float> _centroidOodFloors = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, List<CompiledSkillOverlay>> _skillOverlaysByDomain = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, HashSet<string>> _domainToSkillIds = new(StringComparer.OrdinalIgnoreCase);
     private int _cacheVersion = -1;
 
     [On]
@@ -114,7 +119,7 @@ internal sealed class DecisionGateNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(stimulus.Domain);
 
         var sw = Stopwatch.StartNew();
-        var domain = NormalizeDomain(stimulus.Domain);
+        var domain = CanonicalizeOutcomeDomain(stimulus.Domain, State.SkillHeads ?? []);
         EnsureCachesUpToDate();
 
         var hasExplicitVector = stimulus.FeatureVector is { Length: > 0 };
@@ -131,8 +136,8 @@ internal sealed class DecisionGateNeuron(
             Dimensions: featureVec.Length,
             Fields: ["context"]);
 
-        // 1. Fast path: compiled Venn decision head (< 0.5 ms)
-        if (_compiledCache.TryGetValue(domain, out var head))
+        // 1. Fast path: compiled personal Venn decision head (< 0.5 ms), including owning-skill personal heads
+        if (TryResolvePersonalHead(domain, featureVec.Length, hasExplicitVector ? stimulus.VectorRepresentation : null, out var head, out var headCacheDomain))
         {
             if (hasExplicitVector)
             {
@@ -153,12 +158,12 @@ internal sealed class DecisionGateNeuron(
             if (featureVec.Length == head.Tag.Dimensions)
             {
                 var passesOod = true;
-                if (_centroidSlabs.TryGetValue(domain, out var centroidSlab)
+                if (_centroidSlabs.TryGetValue(headCacheDomain, out var centroidSlab)
                     && centroidSlab.Count > 0
                     && centroidSlab.Dimensions == featureVec.Length)
                 {
                     var oodHits = centroidSlab.ScoreTopK(featureVec, topK: 1);
-                    var oodFloor = _centroidOodFloors.GetValueOrDefault(domain, head.Tag.Dimensions <= 64 ? 0.50f : 0.16f);
+                    var oodFloor = _centroidOodFloors.GetValueOrDefault(headCacheDomain, head.Tag.Dimensions <= 64 ? 0.50f : 0.16f);
                     if (oodHits.Length == 0 || oodHits[0].Similarity < oodFloor)
                     {
                         passesOod = false;
@@ -353,24 +358,56 @@ internal sealed class DecisionGateNeuron(
     public async Task RecordOutcomeAsync(
         DecisionOutcome outcome,
         CancellationToken ct = default)
+        => _ = await RecordOutcomeWithReceiptAsync(outcome, ct).ConfigureAwait(true);
+
+    public async Task<DecisionOutcomeResult> RecordOutcomeWithReceiptAsync(
+        DecisionOutcome outcome,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentException.ThrowIfNullOrWhiteSpace(outcome.Domain);
         ArgumentException.ThrowIfNullOrWhiteSpace(outcome.Action);
         ct.ThrowIfCancellationRequested();
 
-        var domain = NormalizeDomain(outcome.Domain);
+        var domain = CanonicalizeOutcomeDomain(outcome.Domain, State.SkillHeads ?? []);
+        var matchingSkills = FindMatchingSkillHeads(State.SkillHeads ?? [], domain, outcome.Action);
         var hasVec = outcome.FeatureVector is { Length: > 0 };
-        var vector = hasVec
-            ? NormalizeCopy(outcome.FeatureVector!)
-            : HybridMemoryEmbedder.LocalDeterministicEmbed(outcome.ContextText ?? string.Empty);
-        var representation = !string.IsNullOrWhiteSpace(outcome.VectorRepresentation)
-            ? outcome.VectorRepresentation.Trim()
-            : (hasVec ? $"vec-{vector.Length}" : DefaultRepresentation);
+        var existing = State.Outcomes ?? [];
+        var existingDomainOutcome = existing.LastOrDefault(o => string.Equals(o.Domain, domain, StringComparison.OrdinalIgnoreCase));
+        var expectedRep = existingDomainOutcome?.Representation
+            ?? matchingSkills.FirstOrDefault()?.Head.Representation
+            ?? (string.IsNullOrWhiteSpace(outcome.VectorRepresentation) ? null : outcome.VectorRepresentation.Trim());
+
+        float[] vector;
+        string representation;
+        if (hasVec)
+        {
+            vector = NormalizeCopy(outcome.FeatureVector!);
+            representation = !string.IsNullOrWhiteSpace(outcome.VectorRepresentation)
+                ? outcome.VectorRepresentation.Trim()
+                : $"vec-{vector.Length}";
+        }
+        else if (string.Equals(expectedRep, EntityPerceptionService.CodeStackRepresentation, StringComparison.Ordinal))
+        {
+            var percept = await _perception.InspectCodeTaskAsync(string.Empty, outcome.ContextText ?? string.Empty, ct).ConfigureAwait(true);
+            vector = NormalizeCopy(percept.Vector);
+            representation = EntityPerceptionService.CodeStackRepresentation;
+        }
+        else if (string.Equals(expectedRep, EntityPerceptionService.ImageSpectralRepresentation, StringComparison.Ordinal))
+        {
+            var percept = await _perception.InspectImageAsync(outcome.ContextText ?? string.Empty, ct).ConfigureAwait(true);
+            vector = NormalizeCopy(percept.Vector);
+            representation = EntityPerceptionService.ImageSpectralRepresentation;
+        }
+        else
+        {
+            vector = HybridMemoryEmbedder.LocalDeterministicEmbed(outcome.ContextText ?? string.Empty);
+            representation = !string.IsNullOrWhiteSpace(outcome.VectorRepresentation)
+                ? outcome.VectorRepresentation.Trim()
+                : DefaultRepresentation;
+        }
 
         // Enforce hard VectorTag compatibility against existing domain outcomes
-        var existing = State.Outcomes ?? [];
-        var existingDomainOutcome = existing.LastOrDefault(o => string.Equals(o.Domain, domain, StringComparison.Ordinal));
         if (existingDomainOutcome is not null)
         {
             if (existingDomainOutcome.Vector.Length != vector.Length
@@ -396,15 +433,18 @@ internal sealed class DecisionGateNeuron(
             : (DecisionOutcomeRecord[])[.. existing, record];
 
         var counters = (State.DomainCounts ?? []).ToList();
-        var counterIdx = counters.FindIndex(c => string.Equals(c.Domain, domain, StringComparison.Ordinal));
-        var nextSinceCompile = counterIdx >= 0 ? counters[counterIdx].OutcomesSinceCompile + 1 : 1;
+        var counterIdx = counters.FindIndex(c => string.Equals(c.Domain, domain, StringComparison.OrdinalIgnoreCase));
+        var prevCounter = counterIdx >= 0 ? counters[counterIdx] : new DomainRecompileCounter(domain, 0);
+        var nextSinceCompile = prevCounter.OutcomesSinceCompile + 1;
+        var currentCompileVersion = prevCounter.CompileCount;
+        var updatedCounter = prevCounter with { Domain = domain, OutcomesSinceCompile = nextSinceCompile };
         if (counterIdx >= 0)
         {
-            counters[counterIdx] = new DomainRecompileCounter(domain, nextSinceCompile);
+            counters[counterIdx] = updatedCounter;
         }
         else
         {
-            counters.Add(new DomainRecompileCounter(domain, nextSinceCompile));
+            counters.Add(updatedCounter);
         }
 
         var next = State with
@@ -417,16 +457,34 @@ internal sealed class DecisionGateNeuron(
         await Save(next, new DecisionGateJournaled(domain, next.Version, "record-outcome"));
         InvalidateCaches();
 
-        // Auto-recompile when no head exists yet (after cold-start floor) or at threshold
-        var hasHead = (next.Heads ?? []).Any(h => string.Equals(h.Domain, domain, StringComparison.Ordinal));
-        var domainCount = updatedOutcomes.Count(o => string.Equals(o.Domain, domain, StringComparison.Ordinal));
-        var shouldAutoCompile = (!hasHead && domainCount >= ColdStartAutoCompileMinOutcomes)
+        // Auto-recompile when no personal head exists yet (after cold-start floor) or at threshold
+        var existingHead = (next.Heads ?? []).FirstOrDefault(h => string.Equals(h.Domain, domain, StringComparison.OrdinalIgnoreCase));
+        var hasPersonalHead = existingHead is not null;
+        var domainCount = updatedOutcomes.Count(o => string.Equals(o.Domain, domain, StringComparison.OrdinalIgnoreCase));
+        var shouldAutoCompile = (!hasPersonalHead && domainCount >= ColdStartAutoCompileMinOutcomes)
             || nextSinceCompile >= AutoRecompileInterval;
 
         if (shouldAutoCompile)
         {
-            _ = await CompileHeadAsync(domain, ct).ConfigureAwait(true);
+            var compiled = await CompileHeadAsync(domain, ct).ConfigureAwait(true);
+            var afterCounter = (State.DomainCounts ?? []).FirstOrDefault(c => string.Equals(c.Domain, domain, StringComparison.OrdinalIgnoreCase));
+            return new DecisionOutcomeResult(
+                Domain: domain,
+                GateVersion: State.Version,
+                OutcomesSinceCompile: 0,
+                TriggeredRecompile: true,
+                CompiledHeadId: compiled.HeadId,
+                AutoCompileVersion: afterCounter?.CompileCount ?? (currentCompileVersion + 1));
         }
+
+        var activeHeadId = existingHead?.HeadId ?? matchingSkills.FirstOrDefault()?.Head.HeadId;
+        return new DecisionOutcomeResult(
+            Domain: domain,
+            GateVersion: State.Version,
+            OutcomesSinceCompile: nextSinceCompile,
+            TriggeredRecompile: false,
+            CompiledHeadId: activeHeadId,
+            AutoCompileVersion: currentCompileVersion);
     }
 
     public async Task<CompiledDecisionHeadDto> CompileHeadAsync(
@@ -436,18 +494,32 @@ internal sealed class DecisionGateNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(domain);
         ct.ThrowIfCancellationRequested();
 
-        var normalizedDomain = NormalizeDomain(domain);
+        var normalizedDomain = CanonicalizeOutcomeDomain(domain, State.SkillHeads ?? []);
+        var matchingSkills = FindMatchingSkillHeads(State.SkillHeads ?? [], normalizedDomain, actionHint: null);
+        var coveredDomains = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { normalizedDomain };
+        foreach (var s in matchingSkills)
+        {
+            if (!string.IsNullOrWhiteSpace(s.SkillDomainKey))
+            {
+                coveredDomains.Add(s.SkillDomainKey);
+            }
+        }
+
         var domainOutcomes = (State.Outcomes ?? [])
-            .Where(o => string.Equals(o.Domain, normalizedDomain, StringComparison.Ordinal) && o.Vector.Length > 0)
+            .Where(o => coveredDomains.Contains(o.Domain) && o.Vector.Length > 0)
             .ToArray();
 
-        if (domainOutcomes.Length == 0)
+        if (domainOutcomes.Length == 0 && matchingSkills.Length == 0)
         {
             throw new InvalidOperationException($"No recorded outcomes exist for domain '{normalizedDomain}' to compile a decision head.");
         }
 
-        var refRep = domainOutcomes[^1].Representation;
-        var refDim = domainOutcomes[^1].Vector.Length;
+        var refRep = domainOutcomes.Length > 0
+            ? domainOutcomes[^1].Representation
+            : matchingSkills[0].Head.Representation;
+        var refDim = domainOutcomes.Length > 0
+            ? domainOutcomes[^1].Vector.Length
+            : matchingSkills[0].Head.Dimensions;
         var compatibleOutcomes = domainOutcomes
             .Where(o => o.Vector.Length == refDim && string.Equals(o.Representation, refRep, StringComparison.Ordinal))
             .ToArray();
@@ -459,40 +531,120 @@ internal sealed class DecisionGateNeuron(
             Dimensions: refDim,
             Fields: ["context"]);
 
-        var distinctActions = compatibleOutcomes
-            .Select(static o => o.Action)
+        var positiveOutcomes = compatibleOutcomes.Where(static o => o.OutcomeScore > 0.0).ToArray();
+        var negativeOutcomes = compatibleOutcomes.Where(static o => o.OutcomeScore < 0.0).ToArray();
+
+        // VennHeadCompiler calibrates temperature & report ECE assuming every case's Action is the target class,
+        // so pass positive-outcome cases + non-conflicting skill prototypes to compilation while using
+        // negative outcomes to suppress conflicting prototypes.
+        var caseList = new List<DecisionTrainingCase>((compatibleOutcomes.Length * 2) + 24);
+        var positiveCaseList = new List<DecisionTrainingCase>(positiveOutcomes.Length + 16);
+        foreach (var o in positiveOutcomes)
+        {
+            positiveCaseList.Add(new DecisionTrainingCase(o.Action, o.Vector, o.OutcomeScore, tag));
+        }
+
+        // Seed initial prototype cases from matching mounted skill overlay heads so skill-backed domains
+        // retain calibrated baseline action prototypes alongside closed-loop +1.0 / -1.0 feedback.
+        foreach (var skill in matchingSkills)
+        {
+            if (skill.Head.Dimensions != refDim
+                || !string.Equals(skill.Head.Representation, refRep, StringComparison.Ordinal)
+                || skill.PrototypeActions.Length == 0
+                || skill.PrototypeVectors.Length != skill.PrototypeActions.Length * refDim)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < skill.PrototypeActions.Length; i++)
+            {
+                var action = skill.PrototypeActions[i];
+                if (string.IsNullOrWhiteSpace(action))
+                {
+                    continue;
+                }
+
+                var vec = skill.PrototypeVectors.AsSpan(i * refDim, refDim).ToArray();
+                SimdOutcomeSlab.NormalizeInPlace(vec);
+
+                var suppressedByNegative = false;
+                for (var n = 0; n < negativeOutcomes.Length; n++)
+                {
+                    var neg = negativeOutcomes[n];
+                    if (string.Equals(neg.Action, action, StringComparison.OrdinalIgnoreCase)
+                        && SimdOutcomeSlab.Dot(vec, neg.Vector) > 0.65f)
+                    {
+                        suppressedByNegative = true;
+                        break;
+                    }
+                }
+
+                if (!suppressedByNegative)
+                {
+                    positiveCaseList.Add(new DecisionTrainingCase(action, vec, 1.0, tag));
+                }
+            }
+        }
+
+        if (positiveCaseList.Count > 0)
+        {
+            caseList.AddRange(positiveCaseList);
+        }
+        else
+        {
+            foreach (var o in compatibleOutcomes)
+            {
+                caseList.Add(new DecisionTrainingCase(o.Action, o.Vector, o.OutcomeScore, tag));
+            }
+        }
+
+        if (caseList.Count == 0)
+        {
+            throw new InvalidOperationException($"No compatible training cases exist for domain '{normalizedDomain}' ({refRep}, dim={refDim}).");
+        }
+
+        var distinctActions = caseList
+            .Select(static c => c.Action)
             .Distinct(StringComparer.Ordinal)
             .Count();
 
-        var kind = compatibleOutcomes.Length >= 16 && distinctActions >= 2
+        var kind = caseList.Count >= 16 && distinctActions >= 2
             ? HeadKind.Rank16BilinearAwr
             : HeadKind.CosineAbstention;
         var abstentionThreshold = kind == HeadKind.CosineAbstention
             ? (refDim <= 64 ? 0.50f : 0.25f)
             : 0.55f;
 
-        var cases = compatibleOutcomes
-            .Select(o => new DecisionTrainingCase(o.Action, o.Vector, o.OutcomeScore, tag))
-            .ToArray();
+        // For skill-backed domains using CosineAbstention (< 16 base cases), replicate the balanced
+        // positive/prototype set across train/selection/report chunks so all actions appear in trainIdx.
+        if (matchingSkills.Length > 0 && kind == HeadKind.CosineAbstention && positiveCaseList.Count > 0 && caseList.Count < 24)
+        {
+            var baseCases = caseList.ToArray();
+            caseList.AddRange(baseCases);
+            caseList.AddRange(baseCases);
+        }
+
+        var prevCounter = (State.DomainCounts ?? []).FirstOrDefault(c => string.Equals(c.Domain, normalizedDomain, StringComparison.OrdinalIgnoreCase));
+        var nextCompileVersion = (prevCounter?.CompileCount ?? 0) + 1;
 
         var compiled = VennHeadCompiler.Compile(
-            headId: $"{normalizedDomain}:v{State.Version + 1}",
+            headId: $"{normalizedDomain}:compiled:v{nextCompileVersion}",
             domain: normalizedDomain,
             kind: kind,
             tag: tag,
-            cases: cases,
+            cases: caseList,
             abstentionThreshold: abstentionThreshold);
 
         var dto = ToDto(compiled);
 
         var heads = (State.Heads ?? [])
-            .Where(h => !string.Equals(h.Domain, normalizedDomain, StringComparison.Ordinal))
+            .Where(h => !string.Equals(h.Domain, normalizedDomain, StringComparison.OrdinalIgnoreCase))
             .Append(dto)
             .ToArray();
 
         var counters = (State.DomainCounts ?? [])
-            .Where(c => !string.Equals(c.Domain, normalizedDomain, StringComparison.Ordinal))
-            .Append(new DomainRecompileCounter(normalizedDomain, 0))
+            .Where(c => !string.Equals(c.Domain, normalizedDomain, StringComparison.OrdinalIgnoreCase))
+            .Append(new DomainRecompileCounter(normalizedDomain, 0) { CompileCount = nextCompileVersion })
             .ToArray();
 
         var next = State with
@@ -706,6 +858,7 @@ internal sealed class DecisionGateNeuron(
         _centroidSlabs.Clear();
         _centroidOodFloors.Clear();
         _skillOverlaysByDomain.Clear();
+        _domainToSkillIds.Clear();
 
         foreach (var dto in State.Heads ?? [])
         {
@@ -721,8 +874,16 @@ internal sealed class DecisionGateNeuron(
 
             var compiledHead = FromDto(skillEntry.Head);
             var (centroidSlab, oodFloor) = BuildSkillPrototypeOverlay(compiledHead, skillEntry.PrototypeVectors, skillEntry.PrototypeActions);
-            var list = _skillOverlaysByDomain.GetOrAdd(skillEntry.SkillDomainKey, static _ => []);
-            list.Add(new CompiledSkillOverlay(skillEntry.SkillId, compiledHead, centroidSlab, oodFloor));
+            var overlay = new CompiledSkillOverlay(skillEntry.SkillId, compiledHead, centroidSlab, oodFloor);
+            _skillOverlaysByDomain.GetOrAdd(skillEntry.SkillDomainKey, static _ => []).Add(overlay);
+            if (!string.IsNullOrWhiteSpace(skillEntry.SkillId))
+            {
+                _domainToSkillIds.GetOrAdd(skillEntry.SkillDomainKey, static _ => new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(skillEntry.SkillId);
+                if (!string.Equals(skillEntry.SkillId, skillEntry.SkillDomainKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    _skillOverlaysByDomain.GetOrAdd(skillEntry.SkillId, static _ => []).Add(overlay);
+                }
+            }
         }
 
         foreach (var group in (State.Outcomes ?? []).GroupBy(static o => o.Domain, StringComparer.Ordinal))
@@ -800,7 +961,84 @@ internal sealed class DecisionGateNeuron(
             }
         }
 
+        // For personal skill-level heads (e.g. "intochat/codebase-guardian"), ensure their OOD centroid slab
+        // also retains active mounted skill prototypes across covered sub-domains so sub-domain C# turns
+        // pass the personal head's OOD check rather than falling back to static un-recompiled overlays.
+        foreach (var (headDomain, compiledHead) in _compiledCache)
+        {
+            if (!_skillOverlaysByDomain.TryGetValue(headDomain, out var skillOverlays) || skillOverlays.Count == 0)
+            {
+                continue;
+            }
+
+            var d = compiledHead.Tag.Dimensions;
+            var mergedSlab = new SimdOutcomeSlab(compiledHead.Tag, Math.Max(8, skillOverlays.Count * 6 + 4));
+            if (_centroidSlabs.TryGetValue(headDomain, out var existingSlab) && existingSlab.Dimensions == d)
+            {
+                for (var r = 0; r < existingSlab.Count; r++)
+                {
+                    var rowAction = existingSlab.GetAction(r);
+                    mergedSlab.Add(existingSlab.GetRow(r), rowAction, 1.0, compiledHead.Tag);
+                }
+            }
+
+            var minSkillFloor = _centroidOodFloors.TryGetValue(headDomain, out var existingFloor) ? existingFloor : (d <= 64 ? 0.50f : 0.16f);
+            foreach (var ov in skillOverlays)
+            {
+                if (ov.CentroidSlab is { Count: > 0 } s && s.Dimensions == d)
+                {
+                    for (var r = 0; r < s.Count; r++)
+                    {
+                        mergedSlab.Add(s.GetRow(r), s.GetAction(r), 1.0, compiledHead.Tag);
+                    }
+
+                    minSkillFloor = Math.Min(minSkillFloor, ov.OodFloor);
+                }
+            }
+
+            if (mergedSlab.Count > 0)
+            {
+                _centroidSlabs[headDomain] = mergedSlab;
+                _centroidOodFloors[headDomain] = minSkillFloor;
+            }
+        }
+
         _cacheVersion = State.Version;
+    }
+
+    private bool TryResolvePersonalHead(
+        string domain,
+        int expectedDimensions,
+        string? explicitRepresentation,
+        out CompiledDecisionHead head,
+        out string headCacheDomain)
+    {
+        if (_compiledCache.TryGetValue(domain, out var direct))
+        {
+            head = direct;
+            headCacheDomain = domain;
+            return true;
+        }
+
+        if (_domainToSkillIds.TryGetValue(domain, out var skillIds))
+        {
+            var repTrim = string.IsNullOrWhiteSpace(explicitRepresentation) ? null : explicitRepresentation.Trim();
+            foreach (var skillId in skillIds)
+            {
+                if (_compiledCache.TryGetValue(skillId, out var skillHead)
+                    && skillHead.Tag.Dimensions == expectedDimensions
+                    && (repTrim is null || string.Equals(skillHead.Tag.Representation, repTrim, StringComparison.Ordinal)))
+                {
+                    head = skillHead;
+                    headCacheDomain = skillId;
+                    return true;
+                }
+            }
+        }
+
+        head = null!;
+        headCacheDomain = domain;
+        return false;
     }
 
     private static (SimdOutcomeSlab? CentroidSlab, float OodFloor) BuildSkillPrototypeOverlay(
@@ -888,6 +1126,82 @@ internal sealed class DecisionGateNeuron(
     private void InvalidateCaches() => _cacheVersion = -1;
 
     private static string NormalizeDomain(string domain) => domain.Trim();
+
+    private static string NormalizeSkillAlias(string value)
+    {
+        var trimmed = value.Trim().ToLowerInvariant();
+        if (trimmed.StartsWith("skill:", StringComparison.Ordinal))
+        {
+            trimmed = trimmed["skill:".Length..];
+        }
+
+        var slash = trimmed.IndexOf('/');
+        return slash >= 0 && slash + 1 < trimmed.Length ? trimmed[(slash + 1)..] : trimmed;
+    }
+
+    private static string CanonicalizeOutcomeDomain(string rawDomain, SkillMountedHead[] skillHeads)
+    {
+        var clean = NormalizeDomain(rawDomain);
+        if (skillHeads.Length == 0)
+        {
+            return clean;
+        }
+
+        var cleanAlias = NormalizeSkillAlias(clean);
+
+        // Normalize short skill-level slug alias (e.g. "codebase-guardian" <-> "intochat/codebase-guardian")
+        var skillAliasMatch = skillHeads.FirstOrDefault(s =>
+            !string.IsNullOrWhiteSpace(s.SkillId)
+            && string.Equals(NormalizeSkillAlias(s.SkillId), cleanAlias, StringComparison.OrdinalIgnoreCase));
+        if (skillAliasMatch is not null)
+        {
+            return skillAliasMatch.SkillId;
+        }
+
+        // Exact sub-domain match (e.g. "csharp.review-and-antipattern-gate" under "intochat/codebase-guardian")
+        foreach (var s in skillHeads)
+        {
+            if (string.Equals(s.SkillDomainKey, clean, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.Head.Domain, clean, StringComparison.OrdinalIgnoreCase))
+            {
+                return clean;
+            }
+        }
+
+        return clean;
+    }
+
+    private static SkillMountedHead[] FindMatchingSkillHeads(
+        SkillMountedHead[] skillHeads,
+        string normalizedDomain,
+        string? actionHint)
+    {
+        if (skillHeads.Length == 0)
+        {
+            return [];
+        }
+
+        var cleanAlias = NormalizeSkillAlias(normalizedDomain);
+        var matches = skillHeads
+            .Where(s => !s.Inhibited && (
+                string.Equals(s.SkillDomainKey, normalizedDomain, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.Head.Domain, normalizedDomain, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.SkillId, normalizedDomain, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(NormalizeSkillAlias(s.SkillId), cleanAlias, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+
+        if (matches.Length <= 1 || string.IsNullOrWhiteSpace(actionHint))
+        {
+            return matches;
+        }
+
+        var cleanAction = actionHint.Trim();
+        var actionMatched = matches
+            .Where(s => s.Head.Actions.Contains(cleanAction, StringComparer.OrdinalIgnoreCase)
+                || s.PrototypeActions.Contains(cleanAction, StringComparer.OrdinalIgnoreCase))
+            .ToArray();
+        return actionMatched.Length > 0 ? actionMatched : matches;
+    }
 
     private static float[] NormalizeCopy(float[] vector)
     {

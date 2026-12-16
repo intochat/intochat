@@ -25,9 +25,10 @@ internal sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
     public bool Visible(string id, string? category, Caller? caller, string brain)
     {
         if (FoldedApps.Contains(id, StringComparer.OrdinalIgnoreCase)) { return false; }
+        if (string.Equals(id, "installer", StringComparison.OrdinalIgnoreCase) && !IsInstallerVisible()) { return false; }
         if (!IsDeveloperApp(id, category)) { return true; }
         if (IsGuest(caller, brain) || !DeveloperMode) { return false; }
-        return !Cloud || Backed(id);
+        return Cloud ? Backed(id) : LocalBacked(id);
     }
 
     public static bool IsDeveloperApp(string id, string? category)
@@ -42,6 +43,44 @@ internal sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
     private bool DeveloperMode
         => (configuration is null ? null : Flag(DeveloperModeKey)) ?? !Cloud;
 
+    // Bare-metal NVMe installer (`app.installer`) is hidden from normal desktop/web launchers unless running on
+    // Linux live-ISO / bare-metal installer mode or explicitly enabled via INTOCHAT_ENABLE_INSTALLER=1 / config.
+    private bool IsInstallerVisible()
+    {
+        if (Flag("IntoChatOS:Installer:Enabled") == true)
+        {
+            return true;
+        }
+
+        var enableFlag = ReadSetting("INTOCHAT_ENABLE_INSTALLER");
+        if (string.Equals(enableFlag, "1", StringComparison.Ordinal)
+            || string.Equals(enableFlag, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (string.Equals(ReadSetting("INTOCHAT_BOOT_MODE"), "installer", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ReadSetting("INTOCHAT_INITIAL_APP"), "app.installer", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return OperatingSystem.IsLinux()
+            && (Directory.Exists("/run/live/medium")
+                || File.Exists("/run/live/medium")
+                || Directory.Exists("/lib/live/mount")
+                || File.Exists("/etc/intochat-live-iso"));
+    }
+
+    // Locally, dashboard tools remain visible unless explicitly disabled via configuration.
+    private bool LocalBacked(string id) => id.ToLowerInvariant() switch
+    {
+        "orleans" => (Flag("OrleansDashboard:Enabled") ?? Flag("IntoChatOS:OrleansDashboard:Enabled")) != false,
+        "devui" => Flag("IntoChatOS:DevUI:Enabled") != false
+            || (Flag("OrleansDashboard:Enabled") ?? Flag("IntoChatOS:OrleansDashboard:Enabled")) != false,
+        _ => true,
+    };
+
     // A promoted Day-0 brain keeps its `try-*` brain ID while transferring ownership to a durable person principal
     // (`ext-*` / local account), so check the stamped caller's principal/actor first and only fall back to `brain` when no caller exists.
     private static bool IsGuest(Caller? caller, string brain)
@@ -55,6 +94,9 @@ internal sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
         "devui" => Flag("IntoChatOS:DevUI:Enabled") == true,
         _ => true,
     };
+
+    private string? ReadSetting(string key)
+        => configuration?[key] ?? Environment.GetEnvironmentVariable(key);
 
     private bool? Flag(string key)
         => bool.TryParse(configuration?[key], out var value) ? value : null;

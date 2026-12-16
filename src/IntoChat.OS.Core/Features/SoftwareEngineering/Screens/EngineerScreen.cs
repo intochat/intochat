@@ -24,11 +24,13 @@ using DigitalBrain.Units;
 using IntoChat.OS.Apps;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Linear;
 using IntoChat.OS.Modules.Linear.Signals;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using IntoChat.SoftwareEngineering.Contracts;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -78,7 +80,8 @@ public sealed record EngineerState(
     [property: Id(10)] string? SpecPreview = null,
     [property: Id(11)] string? ArchitecturePreview = null,
     [property: Id(12)] EngineerStoryItem[] Stories = null!,
-    [property: Id(13)] EngineerWorkItem[] WorkRuns = null!)
+    [property: Id(13)] EngineerWorkItem[] WorkRuns = null!,
+    [property: Id(14)] string? Repository = null)
 {
     public EngineerState()
         : this(
@@ -95,7 +98,8 @@ public sealed record EngineerState(
             null,
             null,
             [],
-            [])
+            [],
+            null)
     {
     }
 
@@ -138,6 +142,11 @@ public sealed record AskEngineer(
     [property: Id(0)] string? Prompt = null,
     [property: Id(1)] string? Role = null) : Signal;
 
+[Signal("swe.engineer.open-repo")]
+public sealed record EngineerOpenRepo(
+    [property: Id(0)] string? Repository = null,
+    [property: Id(1)] string? Value = null) : Signal;
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(EngineerState))]
 [JsonSerializable(typeof(EngineerOpen))]
@@ -145,6 +154,7 @@ public sealed record AskEngineer(
 [JsonSerializable(typeof(SelectEngineerStory))]
 [JsonSerializable(typeof(ApproveEngineerRelease))]
 [JsonSerializable(typeof(AskEngineer))]
+[JsonSerializable(typeof(EngineerOpenRepo))]
 public sealed partial class EngineerJsonContext : JsonSerializerContext;
 
 /// <summary>
@@ -178,17 +188,21 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
     ];
 
     private readonly ILogger _logger;
+    private readonly IConfiguration? _configuration;
 
     static EngineerScreen()
     {
         RuntimeProtocol.Register(EngineerJsonContext.Default);
     }
 
-    public EngineerScreen() : this(null) { }
+    public EngineerScreen() : this(null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public EngineerScreen(ILogger<EngineerScreen>? logger = null)
-        => _logger = (ILogger?)logger ?? NullLogger<EngineerScreen>.Instance;
+    public EngineerScreen(ILogger<EngineerScreen>? logger = null, IConfiguration? configuration = null)
+    {
+        _logger = (ILogger?)logger ?? NullLogger<EngineerScreen>.Instance;
+        _configuration = configuration;
+    }
 
     public static AppBundle Bundle => AppBundle.FromScreen<EngineerScreen>(
         AppName,
@@ -197,6 +211,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
         operations:
         [
             new("open", "Open Engineer and refresh projected Linear stories, durable work runs, and workspace specs."),
+            new("open-repo", "Bind or open a local git repository in the Engineer workbench."),
             new("set-mode", "Switch the active workbench lens across Flow, Architecture, Code, and QA."),
             new("select-story", "Select a story in the scope rail and load its workspace spec artifact."),
             new("approve-release", "Owner-only sign-off to publish ReleaseApproved for a verified release branch."),
@@ -243,6 +258,34 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
             DevBoxId = string.IsNullOrWhiteSpace(command.DevBoxId) ? State.DevBoxId : command.DevBoxId.Trim(),
         };
         return RefreshFromTwinsAsync(next, ct);
+    }
+
+    [On]
+    public async Task OnOpenRepo(EngineerOpenRepo command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var requested = !string.IsNullOrWhiteSpace(command.Repository)
+            ? command.Repository.Trim()
+            : (!string.IsNullOrWhiteSpace(command.Value) ? command.Value.Trim() : ResolveDefaultWorkspacePath(_configuration));
+
+        if (TryResolveTwin<ICodebaseSession>(ICodebaseSession.DefaultKey) is { } session)
+        {
+            try
+            {
+                var info = await session.Open(requested, cancellationToken: ct);
+                var bound = string.IsNullOrWhiteSpace(info.Repository) ? requested : info.Repository;
+                await RefreshFromTwinsAsync(State with { Repository = bound, StatusBanner = $"Opened repository {bound}." }, ct);
+            }
+            catch (InvalidOperationException error)
+            {
+                await Show(State with { StatusBanner = error.Message });
+            }
+
+            return;
+        }
+
+        var resolved = Directory.Exists(requested) ? Path.GetFullPath(requested) : requested;
+        await Show(State with { Repository = resolved, StatusBanner = $"Bound workspace {resolved}." });
     }
 
     [On]
@@ -348,6 +391,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
                 AutomationName: "Engineering lens",
                 SelectedId: state.Mode.ToString()));
 
+        var defaultRepo = ResolveDefaultWorkspacePath(_configuration);
         var toolbar = HStack(Space.Sm)[
             modeTabs,
             StatusWord(
@@ -355,6 +399,13 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
                 activeRuns > 0
                     ? string.Create(CultureInfo.InvariantCulture, $"{activeRuns} active run(s)")
                     : (state.IsApproved ? $"Released {state.ReleaseBranch}" : state.SelectedStoryId)),
+            string.IsNullOrWhiteSpace(state.Repository)
+                ? SoftButton("Open Current Workspace", "folder-open")
+                    .Key("engineer:open-workspace-toolbar")
+                    .Small()
+                    .Sends(new EngineerOpenRepo())
+                    .ToNode()
+                : StatusPill(StatusKind.Done, FormatRepoBadge(state.Repository!)),
             FlexSpacer(),
             hasReleaseCandidate
                 ? PrimaryButton($"Release {state.ReleaseBranch}", "shield-check")
@@ -458,10 +509,33 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
             ],
         };
 
+        var body = string.IsNullOrWhiteSpace(state.Repository)
+            ? VStack(
+                Space.Sm,
+                Card(
+                    "Open Workspace or Repository",
+                    "No repository is currently bound. Open the current IntoChat workspace in one click or enter a local repository path.")[
+                    HStack(
+                        Space.Sm,
+                        PrimaryButton("Open Current Workspace", "folder-open")
+                            .Key("engineer:open-current-workspace")
+                            .Small()
+                            .Sends(new EngineerOpenRepo())
+                            .ToNode(),
+                        TextField("Repository path", defaultRepo)
+                            .Key("engineer:repo-input")
+                            .NoLabel()
+                            .Value(defaultRepo)
+                            .Sends(new EngineerOpenRepo())
+                            .ToNode())
+                ].ToNode(),
+                mainStage)
+            : mainStage;
+
         return AppShell(
             "engineer-shell",
             sidebar: leftRail,
-            body: mainStage,
+            body: body,
             toolbar: toolbar,
             inspector: null,
             automationName: "Engineer");
@@ -551,7 +625,52 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
             }
         }
 
+        if (string.IsNullOrWhiteSpace(next.Repository) && TryResolveTwin<ICodebaseSession>(ICodebaseSession.DefaultKey) is { } codebase)
+        {
+            try
+            {
+                var info = await codebase.State(ct);
+                if (!string.IsNullOrWhiteSpace(info.Repository))
+                {
+                    next = next with { Repository = info.Repository };
+                }
+            }
+            catch (Exception error) when (error is InvalidOperationException or BindingException)
+            {
+                _logger.LogDebug(error, "Codebase session twin unavailable in standalone host.");
+            }
+        }
+
         await Show(next);
+    }
+
+    private static string ResolveDefaultWorkspacePath(IConfiguration? configuration)
+    {
+        var configured = configuration?["IntoChatOS:Repositories:os"]
+            ?? Environment.GetEnvironmentVariable("IntoChatOS__Repositories__os");
+        if (!string.IsNullOrWhiteSpace(configured) && Directory.Exists(configured))
+        {
+            return Path.GetFullPath(configured);
+        }
+
+        var current = Directory.GetCurrentDirectory();
+        for (var dir = new DirectoryInfo(current); dir is not null; dir = dir.Parent)
+        {
+            var gitPath = Path.Combine(dir.FullName, ".git");
+            if (Directory.Exists(gitPath) || File.Exists(gitPath))
+            {
+                return dir.FullName;
+            }
+        }
+
+        return current;
+    }
+
+    private static string FormatRepoBadge(string repository)
+    {
+        var trimmed = repository.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var leaf = Path.GetFileName(trimmed);
+        return string.IsNullOrWhiteSpace(leaf) ? repository : leaf;
     }
 
     private T? TryResolveTwin<T>(string key) where T : class

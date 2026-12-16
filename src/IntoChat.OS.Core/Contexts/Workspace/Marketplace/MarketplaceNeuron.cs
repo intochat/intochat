@@ -26,7 +26,6 @@ internal sealed record MarketplaceState
 internal sealed class MarketplaceGrain(
     [PersistentState("marketplace", IntoChatOSNames.PlatformGrainStorage)] IPersistentState<MarketplaceState> store,
     FeatureCatalog? catalog = null,
-    IEnumerable<ShippedExperienceRegistration>? shippedExperiences = null,
     ICallerAmbient? callerAmbient = null,
     TimeProvider? time = null,
     IBrainCasStore? cas = null,
@@ -36,6 +35,16 @@ internal sealed class MarketplaceGrain(
     private MarketplaceBlobStore Blobs => new(cas);
     private MarketplaceState State => store.State;
     private Caller? CurrentCaller => callerAmbient?.Current;
+
+    public override async Task OnActivateAsync(CancellationToken cancellationToken)
+    {
+        await base.OnActivateAsync(cancellationToken).ConfigureAwait(true);
+        var (nextSkills, nextExperiences, changed) = NormalizePersistedCatalog(State.Skills, State.Experiences);
+        if (changed)
+        {
+            await SaveState(State with { Skills = nextSkills, Experiences = nextExperiences }).ConfigureAwait(true);
+        }
+    }
 
     private async Task SaveState(MarketplaceState next)
     {
@@ -89,31 +98,8 @@ internal sealed class MarketplaceGrain(
 
     private IReadOnlyList<ExperienceIndexEntry> AllExperienceEntries()
     {
-        var byId = new Dictionary<string, ExperienceIndexEntry>(StringComparer.OrdinalIgnoreCase);
-        if (shippedExperiences is not null)
-        {
-            foreach (var reg in shippedExperiences)
-            {
-                if (reg?.Bundle?.Manifest?.ExperienceId is { Length: > 0 } shippedId)
-                {
-                    var bundle = reg.Bundle;
-                    byId[shippedId] = new ExperienceIndexEntry(
-                        bundle.Manifest,
-                        MarketplaceBlobStore.HashOf(System.Text.Json.JsonSerializer.Serialize(bundle, MarketplaceContractsJson.Default.ExperienceBundle)),
-                        bundle.ComputeSha256());
-                }
-            }
-        }
-
-        foreach (var stored in State.Experiences ?? [])
-        {
-            if (stored?.Manifest?.ExperienceId is { Length: > 0 } storedId)
-            {
-                byId[storedId] = stored;
-            }
-        }
-
-        return [.. byId.Values.OrderBy(static e => e.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase)];
+        var (_, normalizedExperiences, _) = NormalizePersistedCatalog(State.Skills, State.Experiences);
+        return [.. normalizedExperiences.OrderBy(static e => e.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase)];
     }
 
     public Task<ExperienceManifest[]> ListExperiences()
@@ -126,27 +112,20 @@ internal sealed class MarketplaceGrain(
             return null;
         }
 
-        var normalized = experienceId.Trim();
-        // Shipped registrations are the bundle itself; a stored entry is metadata plus the CAS pointer to its payload.
-        var shipped = shippedExperiences?
-            .Select(static reg => reg?.Bundle)
-            .FirstOrDefault(b => b?.Manifest is not null && string.Equals(b.Manifest.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase));
-        if (shipped is not null)
-        {
-            return shipped;
-        }
-
+        var normalized = SkillIdentityMigration.NormalizeId(experienceId);
         var entry = (State.Experiences ?? []).FirstOrDefault(item =>
-            string.Equals(item.Manifest.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase));
-        if (entry is null)
+            string.Equals(SkillIdentityMigration.NormalizeId(item.Manifest.ExperienceId), normalized, StringComparison.OrdinalIgnoreCase));
+        if (entry is not null)
         {
-            return null;
+            var payload = await Blobs.GetJsonAsync(entry.CasHash, MarketplaceContractsJson.Default.ExperienceBundle).ConfigureAwait(true);
+            if (payload is not null)
+            {
+                return payload with { Manifest = entry.Manifest };
+            }
         }
 
-        var payload = await Blobs.GetJsonAsync(entry.CasHash, MarketplaceContractsJson.Default.ExperienceBundle).ConfigureAwait(true);
-        return payload is not null
-            ? payload with { Manifest = entry.Manifest }
-            : null;
+        var skillBundle = await ReadSkill(normalized).ConfigureAwait(true);
+        return skillBundle is not null ? ProjectSkillToExperience(skillBundle) : null;
     }
 
     public async Task UpsertExperience(ExperienceBundle bundle)
@@ -159,15 +138,23 @@ internal sealed class MarketplaceGrain(
 
         await EnsureExperienceWriteAuthorizedAsync(bundle.Manifest.Publisher, bundle.Manifest.ExperienceId, "publish");
 
+        var canonicalId = SkillIdentityMigration.NormalizeId(bundle.Manifest.ExperienceId);
         var computed = bundle.WithComputedDigest();
         var publishedAt = computed.Manifest.PublishedAt ?? (time ?? TimeProvider.System).GetUtcNow();
-        var normalizedBundle = computed with { Manifest = computed.Manifest with { PublishedAt = publishedAt } };
+        var normalizedBundle = computed with
+        {
+            Manifest = computed.Manifest with
+            {
+                ExperienceId = canonicalId,
+                PublishedAt = publishedAt,
+            },
+        };
         // The payload goes to the content store first; the grain keeps only the metadata index and its pointer.
         var casHash = await Blobs.PutJsonAsync(normalizedBundle, MarketplaceContractsJson.Default.ExperienceBundle).ConfigureAwait(true);
         var entry = new ExperienceIndexEntry(normalizedBundle.Manifest, casHash, normalizedBundle.ComputeSha256());
 
         var remaining = (State.Experiences ?? [])
-            .Where(item => !string.Equals(item.Manifest.ExperienceId, entry.Manifest.ExperienceId, StringComparison.OrdinalIgnoreCase))
+            .Where(item => !string.Equals(SkillIdentityMigration.NormalizeId(item.Manifest.ExperienceId), canonicalId, StringComparison.OrdinalIgnoreCase))
             .ToList();
         remaining.Add(entry);
         ExperienceIndexEntry[] nextExperiences = [.. remaining.OrderBy(item => item.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase)];
@@ -178,14 +165,15 @@ internal sealed class MarketplaceGrain(
     public async Task RemoveExperience(string experienceId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
-        var normalized = experienceId.Trim();
+        var normalized = SkillIdentityMigration.NormalizeId(experienceId);
         var existing = State.Experiences ?? [];
-        var target = existing.FirstOrDefault(item => string.Equals(item.Manifest.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase));
+        var target = existing.FirstOrDefault(item =>
+            string.Equals(SkillIdentityMigration.NormalizeId(item.Manifest.ExperienceId), normalized, StringComparison.OrdinalIgnoreCase));
 
         var targetPublisher = target?.Manifest.Publisher
-            ?? shippedExperiences?
+            ?? shippedSkills?
                 .Select(static reg => reg?.Bundle?.Manifest)
-                .FirstOrDefault(m => m is not null && string.Equals(m.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase))
+                .FirstOrDefault(m => m is not null && string.Equals(SkillIdentityMigration.NormalizeId(m.SkillId), normalized, StringComparison.OrdinalIgnoreCase))
                 ?.Publisher;
         if (targetPublisher is null && normalized.IndexOf('/') is > 0 and var slash)
         {
@@ -207,7 +195,7 @@ internal sealed class MarketplaceGrain(
         }
 
         var nextExperiences = existing
-            .Where(item => !string.Equals(item.Manifest.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase))
+            .Where(item => !string.Equals(SkillIdentityMigration.NormalizeId(item.Manifest.ExperienceId), normalized, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         await SaveState(State with { Experiences = nextExperiences });
     }
@@ -222,20 +210,34 @@ internal sealed class MarketplaceGrain(
                 if (reg?.Bundle?.Manifest?.SkillId is { Length: > 0 } shippedId)
                 {
                     var bundle = reg.Bundle;
+                    var canonicalId = SkillIdentityMigration.NormalizeId(shippedId);
                     var digest = string.IsNullOrWhiteSpace(bundle.Sha256)
-                        ? SkillBundle.ComputeDigest(bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs, bundle.Expertise, bundle.Scripts, bundle.FeatureFiles)
+                        ? SkillBundle.ComputeDigest(bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs, bundle.Expertise, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules)
                         : bundle.Sha256;
                     var casHash = MarketplaceBlobStore.HashOf(System.Text.Json.JsonSerializer.Serialize(bundle, MarketplaceContractsJson.Default.SkillBundle));
-                    byId[shippedId] = new SkillIndexEntry(bundle.Manifest with { Sha256 = digest }, casHash, digest);
+                    byId[canonicalId] = new SkillIndexEntry(bundle.Manifest with { SkillId = canonicalId, Sha256 = digest }, casHash, digest);
                 }
             }
         }
 
-        foreach (var stored in State.Skills ?? [])
+        var (storedSkills, storedExperiences, _) = NormalizePersistedCatalog(State.Skills, State.Experiences);
+        foreach (var exp in storedExperiences)
+        {
+            if (exp?.Manifest?.ExperienceId is { Length: > 0 } expId)
+            {
+                var canonicalId = SkillIdentityMigration.NormalizeId(expId);
+                if (!byId.ContainsKey(canonicalId))
+                {
+                    byId[canonicalId] = ProjectExperienceEntryToSkill(exp, canonicalId);
+                }
+            }
+        }
+
+        foreach (var stored in storedSkills)
         {
             if (stored?.Manifest?.SkillId is { Length: > 0 } storedId)
             {
-                byId[storedId] = stored;
+                byId[SkillIdentityMigration.NormalizeId(storedId)] = stored;
             }
         }
 
@@ -252,22 +254,38 @@ internal sealed class MarketplaceGrain(
             return null;
         }
 
-        var normalized = skillId.Trim();
+        var normalized = SkillIdentityMigration.NormalizeId(skillId);
         var entry = (State.Skills ?? []).FirstOrDefault(item =>
-            string.Equals(item.Manifest.SkillId, normalized, StringComparison.OrdinalIgnoreCase));
+            string.Equals(SkillIdentityMigration.NormalizeId(item.Manifest.SkillId), normalized, StringComparison.OrdinalIgnoreCase));
         if (entry is not null)
         {
             var payload = await Blobs.GetJsonAsync(entry.CasHash, MarketplaceContractsJson.Default.SkillBundle).ConfigureAwait(true);
             if (payload is not null)
             {
-                return payload with { Manifest = entry.Manifest };
+                return payload with { Manifest = entry.Manifest with { SkillId = normalized } };
             }
         }
 
         var shipped = shippedSkills?
             .Select(static reg => reg?.Bundle)
-            .FirstOrDefault(b => b?.Manifest is not null && string.Equals(b.Manifest.SkillId, normalized, StringComparison.OrdinalIgnoreCase));
-        return shipped;
+            .FirstOrDefault(b => b?.Manifest is not null && string.Equals(SkillIdentityMigration.NormalizeId(b.Manifest.SkillId), normalized, StringComparison.OrdinalIgnoreCase));
+        if (shipped is not null)
+        {
+            return shipped;
+        }
+
+        var legacyExp = (State.Experiences ?? []).FirstOrDefault(item =>
+            string.Equals(SkillIdentityMigration.NormalizeId(item.Manifest.ExperienceId), normalized, StringComparison.OrdinalIgnoreCase));
+        if (legacyExp is not null)
+        {
+            var expPayload = await Blobs.GetJsonAsync(legacyExp.CasHash, MarketplaceContractsJson.Default.ExperienceBundle).ConfigureAwait(true);
+            if (expPayload is not null)
+            {
+                return ProjectExperienceBundleToSkill(expPayload, normalized);
+            }
+        }
+
+        return null;
     }
 
     public async Task UpsertSkill(SkillBundle bundle)
@@ -278,38 +296,45 @@ internal sealed class MarketplaceGrain(
         ArgumentException.ThrowIfNullOrWhiteSpace(bundle.Manifest.Publisher);
         ArgumentException.ThrowIfNullOrWhiteSpace(bundle.Manifest.Version);
 
-        await EnsureExperienceWriteAuthorizedAsync(bundle.Manifest.Publisher, bundle.Manifest.SkillId, "publish");
+        var canonicalSkillId = SkillIdentityMigration.NormalizeId(bundle.Manifest.SkillId);
+        await EnsureExperienceWriteAuthorizedAsync(bundle.Manifest.Publisher, canonicalSkillId, "publish");
+
+        var normalizedInput = string.Equals(canonicalSkillId, bundle.Manifest.SkillId, StringComparison.Ordinal)
+            ? bundle
+            : bundle with { Manifest = bundle.Manifest with { SkillId = canonicalSkillId } };
 
         var scan = BundlePrivacyAndSafetyScanner.Scan(
-            bundle,
+            normalizedInput,
             requireSigned: false,
             requireFeatureFiles: false);
         if (!scan.Passed)
         {
-            throw new InvalidOperationException($"SkillBundle '{bundle.Manifest.SkillId}' failed safety scan: {string.Join("; ", scan.Findings)}");
+            throw new InvalidOperationException($"SkillBundle '{normalizedInput.Manifest.SkillId}' failed safety scan: {string.Join("; ", scan.Findings)}");
         }
 
         var digest = SkillBundle.ComputeDigest(
-            bundle.Manifest,
-            bundle.CompiledHeads,
-            bundle.WeightBlobs,
-            bundle.Expertise,
-            bundle.Scripts,
-            bundle.FeatureFiles);
-        var publishedAt = bundle.Manifest.PublishedAt == DateTimeOffset.UnixEpoch
+            normalizedInput.Manifest,
+            normalizedInput.CompiledHeads,
+            normalizedInput.WeightBlobs,
+            normalizedInput.Expertise,
+            normalizedInput.Scripts,
+            normalizedInput.FeatureFiles,
+            normalizedInput.OwnerRules);
+        var publishedAt = normalizedInput.Manifest.PublishedAt == DateTimeOffset.UnixEpoch
             ? (time ?? TimeProvider.System).GetUtcNow()
-            : bundle.Manifest.PublishedAt;
-        var updatedManifest = bundle.Manifest with
+            : normalizedInput.Manifest.PublishedAt;
+        var updatedManifest = normalizedInput.Manifest with
         {
             Sha256 = digest,
             PublishedAt = publishedAt,
-            CompiledHeadCount = bundle.CompiledHeads?.Length ?? 0,
-            ZettelCount = bundle.Expertise?.Zettels?.Length ?? 0,
-            RuleCount = bundle.Expertise?.Rules?.Length ?? 0,
-            ScriptCount = bundle.Scripts?.Length ?? 0,
-            FeatureCount = bundle.FeatureFiles?.Length ?? 0,
+            CompiledHeadCount = normalizedInput.CompiledHeads?.Length ?? 0,
+            ZettelCount = normalizedInput.Expertise?.Zettels?.Length ?? 0,
+            RuleCount = normalizedInput.Expertise?.Rules?.Length ?? 0,
+            ScriptCount = normalizedInput.Scripts?.Length ?? 0,
+            FeatureCount = normalizedInput.FeatureFiles?.Length ?? 0,
+            OwnerRuleCount = normalizedInput.OwnerRules?.Length ?? normalizedInput.Manifest.OwnerRuleCount,
         };
-        var normalizedBundle = bundle with
+        var normalizedBundle = normalizedInput with
         {
             Manifest = updatedManifest,
             Sha256 = digest,
@@ -328,13 +353,19 @@ internal sealed class MarketplaceGrain(
         var casHash = await Blobs.PutJsonAsync(normalizedWithSize, MarketplaceContractsJson.Default.SkillBundle).ConfigureAwait(true);
         var entry = new SkillIndexEntry(normalizedWithSize.Manifest, casHash, digest);
 
-        var remaining = (State.Skills ?? [])
-            .Where(item => !string.Equals(item.Manifest.SkillId, entry.Manifest.SkillId, StringComparison.OrdinalIgnoreCase))
+        var (existingSkills, existingExperiences, _) = NormalizePersistedCatalog(State.Skills, State.Experiences);
+        var remaining = existingSkills
+            .Where(item => !string.Equals(SkillIdentityMigration.NormalizeId(item.Manifest.SkillId), entry.Manifest.SkillId, StringComparison.OrdinalIgnoreCase))
             .ToList();
         remaining.Add(entry);
         SkillIndexEntry[] nextSkills = [.. remaining.OrderBy(item => item.Manifest.SkillId, StringComparer.OrdinalIgnoreCase)];
+        ExperienceIndexEntry[] nextExperiences =
+        [
+            .. existingExperiences.Where(item =>
+                !string.Equals(SkillIdentityMigration.NormalizeId(item.Manifest.ExperienceId), entry.Manifest.SkillId, StringComparison.OrdinalIgnoreCase)),
+        ];
 
-        await SaveState(State with { Skills = nextSkills });
+        await SaveState(State with { Skills = nextSkills, Experiences = nextExperiences });
     }
 
     // ICapabilityCatalog: the same metadata index and CAS blobs, addressed by capability identity. Publish stores the
@@ -641,6 +672,161 @@ internal sealed class MarketplaceGrain(
         PublicProfileMetadata[] nextProfiles = [.. remaining.OrderBy(static p => p.Handle, StringComparer.OrdinalIgnoreCase)];
 
         await SaveState(State with { PublicProfiles = nextProfiles });
+    }
+
+    private static (SkillIndexEntry[] Skills, ExperienceIndexEntry[] Experiences, bool Changed) NormalizePersistedCatalog(
+        SkillIndexEntry[]? rawSkills,
+        ExperienceIndexEntry[]? rawExperiences)
+    {
+        var anyChanged = false;
+        var skillMap = new Dictionary<string, SkillIndexEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in rawSkills ?? [])
+        {
+            if (item?.Manifest?.SkillId is not { Length: > 0 } rawId)
+            {
+                anyChanged = true;
+                continue;
+            }
+
+            var migrated = SkillIdentityMigration.TryMigrateLegacyId(rawId, out var canonicalId);
+            var normalized = migrated
+                ? item with { Manifest = item.Manifest with { SkillId = canonicalId } }
+                : item;
+            if (migrated)
+            {
+                anyChanged = true;
+            }
+
+            if (skillMap.ContainsKey(canonicalId))
+            {
+                anyChanged = true;
+            }
+
+            skillMap[canonicalId] = normalized;
+        }
+
+        var expMap = new Dictionary<string, ExperienceIndexEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in rawExperiences ?? [])
+        {
+            if (item?.Manifest?.ExperienceId is not { Length: > 0 } rawId)
+            {
+                anyChanged = true;
+                continue;
+            }
+
+            var migrated = SkillIdentityMigration.TryMigrateLegacyId(rawId, out var canonicalId);
+            var normalized = migrated
+                ? item with { Manifest = item.Manifest with { ExperienceId = canonicalId } }
+                : item;
+            if (migrated)
+            {
+                anyChanged = true;
+            }
+
+            if (expMap.ContainsKey(canonicalId))
+            {
+                anyChanged = true;
+            }
+
+            expMap[canonicalId] = normalized;
+        }
+
+        var nextSkills = skillMap.Values.OrderBy(static s => s.Manifest.SkillId, StringComparer.OrdinalIgnoreCase).ToArray();
+        var nextExperiences = expMap.Values.OrderBy(static e => e.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase).ToArray();
+        var changed = anyChanged
+            || nextSkills.Length != (rawSkills?.Length ?? 0)
+            || nextExperiences.Length != (rawExperiences?.Length ?? 0);
+        return (nextSkills, nextExperiences, changed);
+    }
+
+    private static SkillIndexEntry ProjectExperienceEntryToSkill(ExperienceIndexEntry exp, string canonicalId)
+    {
+        var m = exp.Manifest;
+        var canonicalRef = CapabilityRef.Parse(canonicalId);
+        var skillManifest = new SkillManifest(
+            SkillId: canonicalId,
+            Publisher: canonicalRef.Publisher,
+            Version: m.Version,
+            Title: m.Title,
+            Summary: m.Summary,
+            Icon: m.Icon,
+            Category: string.IsNullOrWhiteSpace(m.Category) ? "Skill" : m.Category,
+            RequiredEntityContracts: m.RequiredContracts ?? [],
+            CompiledHeadCount: 0,
+            ZettelCount: 0,
+            RuleCount: 0,
+            ScriptCount: m.ScriptCount,
+            FeatureCount: m.FeatureCount,
+            TotalSizeBytes: 0L,
+            Sha256: exp.Digest,
+            PublishedAt: m.PublishedAt ?? DateTimeOffset.UnixEpoch,
+            ScreenAppKeys: m.ScreenAppKeys is { Length: > 0 } ? m.ScreenAppKeys : null,
+            OwnerRuleCount: m.OwnerRuleCount);
+        return new SkillIndexEntry(skillManifest, exp.CasHash, exp.Digest);
+    }
+
+    private static SkillBundle ProjectExperienceBundleToSkill(ExperienceBundle exp, string canonicalId)
+    {
+        var m = exp.Manifest;
+        var canonicalRef = CapabilityRef.Parse(canonicalId);
+        var manifest = new SkillManifest(
+            SkillId: canonicalId,
+            Publisher: canonicalRef.Publisher,
+            Version: m.Version,
+            Title: m.Title,
+            Summary: m.Summary,
+            Icon: m.Icon,
+            Category: string.IsNullOrWhiteSpace(m.Category) ? "Skill" : m.Category,
+            RequiredEntityContracts: m.RequiredContracts ?? [],
+            CompiledHeadCount: 0,
+            ZettelCount: exp.Expertise?.Zettels?.Length ?? 0,
+            RuleCount: exp.Expertise?.Rules?.Length ?? 0,
+            ScriptCount: exp.Scripts?.Length ?? 0,
+            FeatureCount: exp.FeatureFiles?.Length ?? 0,
+            TotalSizeBytes: 0L,
+            Sha256: string.Empty,
+            PublishedAt: m.PublishedAt ?? DateTimeOffset.UnixEpoch,
+            ScreenAppKeys: m.ScreenAppKeys is { Length: > 0 } ? m.ScreenAppKeys : null,
+            OwnerRuleCount: exp.OwnerRules?.Length ?? 0);
+        var digest = SkillBundle.ComputeDigest(manifest, [], [], exp.Expertise, exp.Scripts, exp.FeatureFiles, exp.OwnerRules);
+        return new SkillBundle(
+            Manifest: manifest with { Sha256 = digest },
+            CompiledHeads: [],
+            WeightBlobs: [],
+            Expertise: exp.Expertise,
+            Scripts: exp.Scripts ?? [],
+            FeatureFiles: exp.FeatureFiles ?? [],
+            EvalCertificate: new EvalCertificate(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, exp.FeatureFiles?.Length ?? 0, exp.FeatureFiles?.Length ?? 0, manifest.PublishedAt, string.Empty, string.Empty),
+            PublisherSignatureBase64: string.Empty,
+            Sha256: digest,
+            OwnerRules: exp.OwnerRules is { Length: > 0 } ? exp.OwnerRules : null);
+    }
+
+    private static ExperienceBundle ProjectSkillToExperience(SkillBundle skill)
+    {
+        var m = skill.Manifest;
+        var manifest = new ExperienceManifest(
+            ExperienceId: m.SkillId,
+            Publisher: m.Publisher,
+            Version: m.Version,
+            Title: m.Title,
+            Summary: m.Summary,
+            Icon: m.Icon,
+            Category: m.Category,
+            ScreenAppKeys: m.ScreenAppKeys ?? [],
+            RequiredContracts: m.RequiredEntityContracts ?? [],
+            Sha256: string.Empty,
+            ScriptCount: skill.Scripts?.Length ?? 0,
+            FeatureCount: skill.FeatureFiles?.Length ?? 0,
+            OwnerRuleCount: skill.OwnerRules?.Length ?? 0,
+            IsPublic: true,
+            PublishedAt: m.PublishedAt);
+        return new ExperienceBundle(
+            manifest,
+            skill.Scripts ?? [],
+            skill.FeatureFiles ?? [],
+            skill.OwnerRules ?? [],
+            skill.Expertise).WithComputedDigest();
     }
 
     internal static string? OwnerKey(MarketplaceListing listing)

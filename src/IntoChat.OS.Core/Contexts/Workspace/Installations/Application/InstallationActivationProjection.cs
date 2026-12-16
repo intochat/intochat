@@ -58,7 +58,7 @@ internal sealed partial class InstallationActivationProjection(
 
             try
             {
-                await Projection.ApplyAsync(Id.Brain.Value, record.Kind, record.Id, active: true, cancellationToken).ConfigureAwait(true);
+                await Projection.ApplyAsync(Id.Brain.Value, record.Kind, SkillIdentityMigration.NormalizeRef(record.Id), active: true, cancellationToken).ConfigureAwait(true);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -108,10 +108,18 @@ internal sealed partial class InstallationActivationProjection(
         }
     }
 
+    private const string LegacyExperiencesMigrationKey = "apps.experiences:legacy";
+
     // A legacy apps.experiences record that was never folded into the ledger is imported once (the old record is left as a
-    // rollback copy). The ledger key is the capability id; the experience's installed record stays readable through IExperienceStore.
+    // rollback copy). Once marked in InstallationState.Migrated, it is never re-installed after an explicit uninstall.
     private async Task MigrateLegacyExperiencesAsync(InstallationService service, CancellationToken ct)
     {
+        var migratedSet = new HashSet<string>(await service.ListMigratedAsync(ct).ConfigureAwait(true), StringComparer.OrdinalIgnoreCase);
+        if (migratedSet.Contains(LegacyExperiencesMigrationKey))
+        {
+            return;
+        }
+
         var legacy = await Context.ReadStoredStateAsync(new NeuronId(Id.Brain, "apps.experiences", IExperienceStore.DefaultKey), "state", ct).ConfigureAwait(true)
             ?? await Context.ReadStoredStateAsync(new NeuronId(Id.Brain, "apps.experiences", IExperienceStore.DefaultKey), "experience-store", ct).ConfigureAwait(true);
         if (legacy is null || legacy.Bytes.IsEmpty)
@@ -129,6 +137,7 @@ internal sealed partial class InstallationActivationProjection(
             return;
         }
 
+        var newlyMigrated = new List<string>();
         foreach (var record in state?.Installed ?? [])
         {
             if (string.IsNullOrWhiteSpace(record.ExperienceId))
@@ -136,9 +145,30 @@ internal sealed partial class InstallationActivationProjection(
                 continue;
             }
 
-            var id = CapabilityRef.Parse(record.ExperienceId);
+            var canonicalId = SkillIdentityMigration.NormalizeId(record.ExperienceId);
+            var migrationKey = $"experience:{canonicalId}";
+            if (migratedSet.Contains(migrationKey))
+            {
+                continue;
+            }
+
+            newlyMigrated.Add(migrationKey);
+            var id = CapabilityRef.Parse(canonicalId);
             if (await service.ReadAsync(id, ct).ConfigureAwait(true) is not null)
             {
+                continue;
+            }
+
+            var cas = services.GetService<ICapabilityCas>()
+                ?? new BrainCasStoreAdapter(services.GetService<DigitalBrain.State.IBrainCasStore>());
+
+            var skillBundle = await marketplace.ReadSkill(canonicalId, ct).ConfigureAwait(true);
+            if (skillBundle is not null)
+            {
+                var skillPayload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(skillBundle, MarketplaceContractsJson.Default.SkillBundle);
+                var skillHash = await cas.PutAsync(Id.Brain.Value, skillPayload, ct).ConfigureAwait(true);
+                var skillArtifact = CapabilityArtifact.OfSkill(skillBundle, skillHash, skillBundle.Sha256);
+                _ = await service.InstallAsync(Id.Brain.Value, new InstallationRequest(id, CapabilityKind.Skill, Consent: skillArtifact.Requirements.Digest()), skillArtifact, ct).ConfigureAwait(true);
                 continue;
             }
 
@@ -148,13 +178,14 @@ internal sealed partial class InstallationActivationProjection(
                 continue;
             }
 
-            var cas = services.GetService<ICapabilityCas>()
-                ?? new BrainCasStoreAdapter(services.GetService<DigitalBrain.State.IBrainCasStore>());
             var payload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.ExperienceBundle);
             var hash = await cas.PutAsync(Id.Brain.Value, payload, ct).ConfigureAwait(true);
             var artifact = CapabilityArtifact.OfExperience(bundle, hash, bundle.ComputeSha256());
             _ = await service.InstallAsync(Id.Brain.Value, new InstallationRequest(id, CapabilityKind.Experience, Consent: artifact.Requirements.Digest()), artifact, ct).ConfigureAwait(true);
         }
+
+        newlyMigrated.Add(LegacyExperiencesMigrationKey);
+        await service.MarkMigratedAsync(newlyMigrated, ct).ConfigureAwait(true);
     }
 
     private IDisposable? Enter()

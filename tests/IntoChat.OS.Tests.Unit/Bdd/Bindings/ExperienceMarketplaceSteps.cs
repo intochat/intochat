@@ -115,27 +115,28 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
     [Then(@"Marketplace lists shipped Experience ""(.*)""")]
     public async Task ThenMarketplaceListsShippedExperience(string experienceId)
     {
-        var list = await Harness.MarketplaceView.ListExperiences(CancellationToken.None).ConfigureAwait(false);
-        if (!list.Any(m => string.Equals(m.ExperienceId, experienceId, StringComparison.OrdinalIgnoreCase)))
+        var canonical = IntoChat.OS.Modules.Apps.Installations.SkillIdentityMigration.NormalizeId(experienceId);
+        var list = await Harness.MarketplaceView.ListSkills(CancellationToken.None).ConfigureAwait(false);
+        if (!list.Any(m => string.Equals(m.SkillId, canonical, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new BddAssertionException($"Expected Marketplace to list Experience '{experienceId}'.");
+            throw new BddAssertionException($"Expected Marketplace to list unified Skill '{canonical}' (from '{experienceId}').");
         }
     }
 
     [When(@"owner opens SHA-256 consent and installs Experience ""(.*)"" in Marketplace")]
     public async Task WhenOwnerOpensShaConsentAndInstallsExperienceInMarketplace(string experienceId)
     {
-        var bundle = await Harness.MarketplaceView.ReadExperience(experienceId, CancellationToken.None).ConfigureAwait(false)
-            ?? throw new BddAssertionException($"Experience '{experienceId}' was not found in Marketplace.");
+        var canonical = IntoChat.OS.Modules.Apps.Installations.SkillIdentityMigration.NormalizeId(experienceId);
+        var bundle = await Harness.MarketplaceView.ReadSkill(canonical, CancellationToken.None).ConfigureAwait(false)
+            ?? throw new BddAssertionException($"Unified Skill '{canonical}' was not found in Marketplace.");
 
         var screenId = new NeuronId(new BrainId("owner"), "app.marketplace", "default");
         using (Harness.EnterPerson("owner"))
         {
             var screen = Harness.Os.Get<IScreen>(screenId);
             _ = await screen.Open().ConfigureAwait(false);
-            await SendScreenSignalAsync(screen, "marketplace.select-experience", new MarketplaceSelectExperience(experienceId)).ConfigureAwait(false);
-            await SendScreenSignalAsync(screen, "marketplace.open-experience-consent", new MarketplaceOpenExperienceConsent(experienceId, bundle.Sha256)).ConfigureAwait(false);
-            await SendScreenSignalAsync(screen, "marketplace.confirm-install-experience", new MarketplaceConfirmInstallExperience(experienceId, bundle.Sha256)).ConfigureAwait(false);
+            await SendScreenSignalAsync(screen, "marketplace.select-skill", new MarketplaceSelectSkill(canonical)).ConfigureAwait(false);
+            await SendScreenSignalAsync(screen, "marketplace.install-skill", new MarketplaceInstallSkill(canonical, bundle.Sha256)).ConfigureAwait(false);
             await Harness.Os.Idle().ConfigureAwait(false);
         }
 
@@ -144,7 +145,7 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
             && errProp.ValueKind == JsonValueKind.String
             && errProp.GetString() is { Length: > 0 } installError)
         {
-            throw new BddAssertionException($"Marketplace install failed for '{experienceId}': {installError}");
+            throw new BddAssertionException($"Marketplace install failed for '{canonical}': {installError}");
         }
     }
 
@@ -223,11 +224,11 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
 
             var rules = await Harness.Os
                 .Get<IMemory>(new NeuronId(brainId, "ai.memory", IMemory.DefaultKey))
-                .ListRules("experience:into-chat/creative-studio")
+                .ListRules("skill:intochat/creative-studio")
                 .ConfigureAwait(false);
             if (rules.Length == 0)
             {
-                throw new BddAssertionException("Expected seeded OwnerRule in memory scope 'experience:into-chat/creative-studio'.");
+                throw new BddAssertionException("Expected seeded OwnerRule in memory scope 'skill:intochat/creative-studio'.");
             }
         }
     }

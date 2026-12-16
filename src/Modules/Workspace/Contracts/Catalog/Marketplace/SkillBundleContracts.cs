@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 using DigitalBrain.Access;
 using DigitalBrain.Contracts;
 using IntoChat.OS.Modules.AI.Resonance;
@@ -67,10 +68,12 @@ public sealed record SkillManifest(
     [property: Id(12)] int FeatureCount,
     [property: Id(13)] long TotalSizeBytes,
     [property: Id(14)] string Sha256,
-    [property: Id(15)] DateTimeOffset PublishedAt)
+    [property: Id(15)] DateTimeOffset PublishedAt,
+    [property: Id(16), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? ScreenAppKeys = null,
+    [property: Id(17)] int OwnerRuleCount = 0)
 {
     public SkillManifest()
-        : this("", "", "1.0.0", "", "", "sparkles", "Skill", [], 0, 0, 0, 0, 0, 0L, "", DateTimeOffset.UnixEpoch) { }
+        : this("", "", "1.0.0", "", "", "sparkles", "Skill", [], 0, 0, 0, 0, 0, 0L, "", DateTimeOffset.UnixEpoch, null, 0) { }
 }
 
 /// <summary>Content-addressed compiled decision head weights payload carried inside a portable <see cref="SkillBundle"/>.</summary>
@@ -84,7 +87,7 @@ public sealed record SkillWeightBlob(
 
 /// <summary>
 /// Portable, self-contained <c>.intochatskill</c> bundle carrying compiled decision heads, portable Graph B Zettels and counterfactual rules,
-/// reactive C# scripts, Gherkin BDD features, and an Ed25519-signed <see cref="EvalCertificate"/>.
+/// reactive C# scripts, Gherkin BDD features, optional UI <see cref="SkillManifest.ScreenAppKeys"/> / <see cref="OwnerRules"/>, and an Ed25519-signed <see cref="EvalCertificate"/>.
 /// </summary>
 [GenerateSerializer, Alias("apps.skill-bundle")]
 public sealed record SkillBundle(
@@ -96,12 +99,13 @@ public sealed record SkillBundle(
     [property: Id(5)] ExperienceFeatureFile[] FeatureFiles,
     [property: Id(6)] EvalCertificate EvalCertificate,
     [property: Id(7)] string PublisherSignatureBase64,
-    [property: Id(8)] string Sha256)
+    [property: Id(8)] string Sha256,
+    [property: Id(9), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExperienceOwnerRule[]? OwnerRules = null)
 {
     public const int MaxBundleBytes = 20 * 1024 * 1024;
 
     public SkillBundle()
-        : this(new SkillManifest(), [], [], null, [], [], new EvalCertificate(), "", "") { }
+        : this(new SkillManifest(), [], [], null, [], [], new EvalCertificate(), "", "", null) { }
 
     public static string ComputeDigest(
         SkillManifest manifest,
@@ -110,6 +114,16 @@ public sealed record SkillBundle(
         GiExportedExpertisePack? expertise,
         ExperienceBehaviorScript[]? scripts,
         ExperienceFeatureFile[]? featureFiles)
+        => ComputeDigest(manifest, compiledHeads, weightBlobs, expertise, scripts, featureFiles, ownerRules: null);
+
+    public static string ComputeDigest(
+        SkillManifest manifest,
+        CompiledHeadBlobRef[]? compiledHeads,
+        SkillWeightBlob[]? weightBlobs,
+        GiExportedExpertisePack? expertise,
+        ExperienceBehaviorScript[]? scripts,
+        ExperienceFeatureFile[]? featureFiles,
+        ExperienceOwnerRule[]? ownerRules)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         var sb = new StringBuilder(512);
@@ -177,6 +191,24 @@ public sealed record SkillBundle(
         foreach (var feature in (featureFiles ?? []).OrderBy(static f => f.Path, StringComparer.Ordinal))
         {
             sb.Append("|feature:").Append(feature.Path).Append(':').Append(feature.Content);
+        }
+
+        if (manifest.ScreenAppKeys is { Length: > 0 } screenAppKeys)
+        {
+            foreach (var screenKey in screenAppKeys.OrderBy(static k => k, StringComparer.Ordinal))
+            {
+                sb.Append("|screen:").Append(screenKey);
+            }
+        }
+
+        if (ownerRules is { Length: > 0 })
+        {
+            foreach (var ownerRule in ownerRules
+                .OrderBy(static r => r.Subject, StringComparer.Ordinal)
+                .ThenBy(static r => r.RuleText, StringComparer.Ordinal))
+            {
+                sb.Append("|rule:").Append(ownerRule.Subject).Append(':').Append(ownerRule.RuleText).Append(':').Append(ownerRule.Importance);
+            }
         }
 
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));

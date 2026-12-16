@@ -23,7 +23,17 @@ internal sealed partial class InstallationLedgerNeuron
         RuntimeProtocol.Register(InstallationJsonContext.Default);
     }
 
-    private Installation[] Records => State.Records ?? [];
+    protected override async Task OnActivate(CancellationToken cancellationToken)
+    {
+        await base.OnActivate(cancellationToken).ConfigureAwait(true);
+        var normalized = NormalizeRecords(State.Records, out var changed);
+        if (changed)
+        {
+            await Store(State with { Records = normalized }).ConfigureAwait(true);
+        }
+    }
+
+    private Installation[] Records => NormalizeRecords(State.Records, out _);
 
     public Task<Installation[]> List(CancellationToken ct = default)
     {
@@ -36,7 +46,8 @@ internal sealed partial class InstallationLedgerNeuron
     {
         RequireSameBrain();
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(Records.FirstOrDefault(record => record.Id == id));
+        var canonical = SkillIdentityMigration.NormalizeRef(id);
+        return Task.FromResult(Records.FirstOrDefault(record => record.Id == canonical));
     }
 
     public async Task<Installation> Write(Installation installation, CancellationToken ct = default)
@@ -45,36 +56,129 @@ internal sealed partial class InstallationLedgerNeuron
         RequireSameBrain();
         ct.ThrowIfCancellationRequested();
 
-        var previous = Records.FirstOrDefault(record => record.Id == installation.Id);
-        if (previous is not null && Same(previous, installation))
+        var normalizedInstall = NormalizeRecord(installation, out _);
+        var current = Records;
+        var previous = current.FirstOrDefault(record => record.Id == normalizedInstall.Id);
+        if (previous is not null && Same(previous, normalizedInstall))
         {
             return previous;
         }
 
-        var remaining = Records.Where(record => record.Id != installation.Id).ToList();
-        remaining.Add(installation);
+        var remaining = current.Where(record => record.Id != normalizedInstall.Id).ToList();
+        remaining.Add(normalizedInstall);
         Installation[] next = [.. remaining.OrderBy(record => record.Id.Key, StringComparer.Ordinal)];
         await Save(
             State with { Records = next },
-            new InstallationChanged(installation.Id, installation.Kind, installation.Enabled, Installed: true, installation.CasHash, installation.Version)).ConfigureAwait(true);
-        return installation;
+            new InstallationChanged(normalizedInstall.Id, normalizedInstall.Kind, normalizedInstall.Enabled, Installed: true, normalizedInstall.CasHash, normalizedInstall.Version)).ConfigureAwait(true);
+        return normalizedInstall;
     }
 
     public async Task<bool> Remove(CapabilityRef id, CancellationToken ct = default)
     {
         RequireSameBrain();
         ct.ThrowIfCancellationRequested();
-        var existing = Records.FirstOrDefault(record => record.Id == id);
+        var canonical = SkillIdentityMigration.NormalizeRef(id);
+        var current = Records;
+        var existing = current.FirstOrDefault(record => record.Id == canonical);
         if (existing is null)
         {
             return false;
         }
 
-        var next = Records.Where(record => record.Id != id).ToArray();
+        var next = current.Where(record => record.Id != canonical).ToArray();
         await Save(
             State with { Records = next },
             new InstallationChanged(existing.Id, existing.Kind, Enabled: false, Installed: false, existing.CasHash, existing.Version)).ConfigureAwait(true);
         return true;
+    }
+
+    public Task<string[]> ListMigrated(CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(State.Migrated ?? []);
+    }
+
+    public async Task MarkMigrated(string[] keys, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        RequireSameBrain();
+        ct.ThrowIfCancellationRequested();
+        if (keys.Length == 0)
+        {
+            return;
+        }
+
+        var existing = State.Migrated ?? [];
+        var merged = existing
+            .Concat(keys.Where(static k => !string.IsNullOrWhiteSpace(k)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static k => k, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (merged.SequenceEqual(existing, StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        await Store(State with { Migrated = merged }).ConfigureAwait(true);
+    }
+
+    private static Installation NormalizeRecord(Installation record, out bool changed)
+    {
+        if (SkillIdentityMigration.TryMigrateLegacyId(record.Id.Key, out var canonicalId))
+        {
+            changed = true;
+            return record with
+            {
+                Id = CapabilityRef.Parse(canonicalId),
+                Kind = CapabilityKind.Skill,
+            };
+        }
+
+        changed = false;
+        return record;
+    }
+
+    private static Installation[] NormalizeRecords(Installation[]? raw, out bool changed)
+    {
+        if (raw is not { Length: > 0 })
+        {
+            changed = false;
+            return [];
+        }
+
+        var byId = new Dictionary<string, Installation>(StringComparer.Ordinal);
+        var anyChanged = false;
+        foreach (var item in raw)
+        {
+            if (item is null)
+            {
+                anyChanged = true;
+                continue;
+            }
+
+            var norm = NormalizeRecord(item, out var itemChanged);
+            if (itemChanged)
+            {
+                anyChanged = true;
+            }
+
+            if (byId.TryGetValue(norm.Id.Key, out var existing))
+            {
+                anyChanged = true;
+                if ((!existing.Enabled && norm.Enabled) || norm.InstalledAt >= existing.InstalledAt)
+                {
+                    byId[norm.Id.Key] = norm;
+                }
+            }
+            else
+            {
+                byId[norm.Id.Key] = norm;
+            }
+        }
+
+        changed = anyChanged || byId.Count != raw.Length;
+        return [.. byId.Values.OrderBy(static r => r.Id.Key, StringComparer.Ordinal)];
     }
 
     private static bool Same(Installation left, Installation right)

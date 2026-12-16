@@ -994,6 +994,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           toolNames: entry.toolNames,
           reactions: entry.reactions,
           errorText: entry.errorText,
+          giReceipt: entry.giReceipt,
           copied: _copiedEntryId == entry.id,
           onCopy: () => unawaited(_copyEntry(entry)),
           onRetry: () =>
@@ -1070,6 +1071,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     List<String> toolNames = const [],
     List<ChatReactionDto> reactions = const [],
     String? errorText,
+    GiTurnReceiptDto? giReceipt,
     bool copied = false,
     VoidCallback? onCopy,
     VoidCallback? onRetry,
@@ -1080,6 +1082,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
       keepActionsVisible: copied,
       model: modelLabel,
       modelIcon: streaming ? WorkingSpinner(size: 11, color: c.accent) : null,
+      giReceipt: giReceipt == null ? null : _toUiGiReceipt(giReceipt),
       actions: [
         if (!streaming && onCopy != null)
           UiMessageAction(
@@ -1160,6 +1163,27 @@ class _ChatThreadViewState extends State<ChatThreadView> {
       ],
     );
   }
+
+  static UiGiTurnReceipt _toUiGiReceipt(GiTurnReceiptDto dto) =>
+      UiGiTurnReceipt(
+        turnId: dto.turnId,
+        timestampUtc: dto.timestampUtc,
+        usedSystemOneFastPath: dto.usedSystemOneFastPath,
+        executionPath: dto.executionPath,
+        decisionGateMode: dto.decisionGateMode,
+        activeVennHeadId: dto.activeVennHeadId,
+        selectedRoute: dto.selectedRoute,
+        confidence: dto.confidence,
+        gateLatencyMs: dto.gateLatencyMs,
+        wokenZettelCount: dto.wokenZettelCount,
+        wokenZettelIds: dto.wokenZettelIds,
+        storedEntityIds: dto.storedEntityIds,
+        estimatedTokensOffloaded: dto.estimatedTokensOffloaded,
+        activeSkillIds: dto.activeSkillIds,
+        outcomeStatus: dto.outcomeStatus,
+        triggeredRecompile: dto.triggeredRecompile,
+        autoCompileVersion: dto.autoCompileVersion,
+      );
 
   Widget _buildComposerDock(
     BuildContext context,

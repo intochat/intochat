@@ -47,6 +47,18 @@ public sealed record DecisionGateResult(
     public DecisionGateResult() : this(true, null, 0d, "abstain", 0d, false) { }
 }
 
+[GenerateSerializer, Alias("ai.decision.outcome-result")]
+public sealed record DecisionOutcomeResult(
+    [property: Id(0)] string Domain,
+    [property: Id(1)] int GateVersion,
+    [property: Id(2)] int OutcomesSinceCompile,
+    [property: Id(3)] bool TriggeredRecompile,
+    [property: Id(4)] string? CompiledHeadId,
+    [property: Id(5)] int AutoCompileVersion)
+{
+    public DecisionOutcomeResult() : this("", 0, 0, false, null, 0) { }
+}
+
 [GenerateSerializer, Alias("ai.decision.compiled-head")]
 public sealed record CompiledDecisionHeadDto(
     [property: Id(0)] string HeadId,
@@ -87,6 +99,21 @@ public interface IDecisionGate
     Task RecordOutcomeAsync(
         DecisionOutcome outcome,
         CancellationToken ct = default);
+
+    [Description("Record an observed decision outcome (+1.0/-1.0) and return recompilation & calibration receipt metadata.")]
+    async Task<DecisionOutcomeResult> RecordOutcomeWithReceiptAsync(
+        DecisionOutcome outcome,
+        CancellationToken ct = default)
+    {
+        await RecordOutcomeAsync(outcome, ct).ConfigureAwait(false);
+        return new DecisionOutcomeResult(
+            Domain: outcome.Domain,
+            GateVersion: 0,
+            OutcomesSinceCompile: 0,
+            TriggeredRecompile: false,
+            CompiledHeadId: null,
+            AutoCompileVersion: 0);
+    }
 
     [Description("Compile and calibrate a new decision head for the specified domain from recorded outcomes.")]
     Task<CompiledDecisionHeadDto> CompileHeadAsync(

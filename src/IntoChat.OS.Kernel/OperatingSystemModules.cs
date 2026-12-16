@@ -120,7 +120,6 @@ public static partial class OperatingSystemModules
         server.AddNeuronModule(typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule));
         server.ConfigureServices(services =>
         {
-            IntoChat.OS.Apps.ShippedShellAppsModule.RegisterServices(services);
             services.AddMeteredHttpPipelines(selected);
             services.AddOperatingSystemApps();
         });

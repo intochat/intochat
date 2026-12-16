@@ -353,9 +353,6 @@ public sealed record PublicProfileMetadata(
     [property: Id(4)] string AvatarUrl,
     [property: Id(5)] ExperienceManifest[] PublishedExperiences);
 
-/// <summary>DI registration for a first-party shipped <see cref="ExperienceBundle"/> seeded into the Marketplace.</summary>
-public sealed record ShippedExperienceRegistration(ExperienceBundle Bundle);
-
 /// <summary>Published by <see cref="IExperienceStore"/> whenever Experiences are installed or uninstalled in a brain.</summary>
 [DigitalBrain.Signal("apps.experiences-changed")]
 public sealed record ExperiencesChanged(int InstalledCount) : DigitalBrain.Signal;

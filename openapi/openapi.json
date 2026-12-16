@@ -5011,6 +5011,23 @@
           "publishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "screenAppKeys": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "ownerRuleCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

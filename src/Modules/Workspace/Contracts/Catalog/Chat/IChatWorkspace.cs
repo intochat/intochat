@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Contracts;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 
@@ -131,7 +132,11 @@ public sealed record ChatMessageDto(
     [property: Id(14), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? ToolNames = null,
     [property: Id(15), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ErrorText = null,
     [property: Id(16)] bool IsSelf = false,
-    [property: Id(17), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthorAvatarUrl = null);
+    [property: Id(17), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthorAvatarUrl = null)
+{
+    [Id(18), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GiTurnReceipt? GiReceipt { get; init; }
+}
 
 [GenerateSerializer, Alias("chat.presence-member")]
 public sealed record ChatPresenceMemberDto(

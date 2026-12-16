@@ -21,8 +21,14 @@ Roslyn/CodeGraph snapshots, and a read-only projection of `IWork` tasks. Ino, vo
 
 `CodebaseSessionScreen` (`src/IntoChat.OS.Core/Features/Codebase/Screens/CodebaseSessionScreen.cs`, app id `codebase`) is
 drawn only with the existing controls and `View` nodes: `ITreeControl` (`tree`), `IDiffControl` (`diff`), `IKanbanControl`
-(`tasks`), `ISearchBoxControl` (`search`). No Dart widget or business logic is added. Selection, expanded folders and tasks
-flow through the session; a destructive trash requests a person confirmation and never deletes without it.
+(`tasks`), `ISearchBoxControl` (`search`). No Dart widget or business logic is added. When no repository is bound yet,
+both `CodebaseSessionScreen` (`CodebaseOpen`) and `EngineerScreen` (`EngineerOpenRepo` in
+`src/IntoChat.OS.Core/Features/SoftwareEngineering/Screens/EngineerScreen.cs`) provide a one-click **Open Current Workspace**
+action (`ResolveDefaultWorkspacePath`) to bind the active checkout. Selection, expanded folders, `GiTurnReceipt` telemetry
+(`RecentGiReceipts`, attached via `ICodebaseSession.AttachGiReceipt`), `+1` / `-1` closed-loop feedback (`CodebaseGiFeedback` ->
+`ICodebaseSession.RecordTurnOutcome` -> `IDecisionGate.RecordOutcomeWithReceiptAsync` + `IResonanceField`), and tasks flow
+through the session; completing or cancelling a task forwards `+1.0` / `-1.0` outcomes into the loop, and a destructive trash
+requests a person confirmation and never deletes without it.
 
 ## Trashing a file
 
@@ -54,8 +60,11 @@ The AppHost registers an isolated candidate only when asked (`IntoChatOS:Candida
    `/brains/{brainId}/mcp`.
 2. Candidate: set `IntoChatOS:Candidate:Enabled=true`, start `kernel-candidate` from the dashboard, then
    `dotnet tool run aspire -- do verify-candidate --apphost src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj --non-interactive`.
-3. Codebase MCP tools: `codebase_view`, `codebase_open`, `codebase_select`, `codebase_search`, `codebase_tasks`,
-   `codebase_trash`. A `codebase_trash` call returns the pending plan id promptly; the person answers it through
+3. Codebase & GI MCP tools: `codebase_view`, `codebase_open`, `codebase_select`, `codebase_search`, `codebase_tasks`,
+   `codebase_trash`, `codebase_record_outcome` (`CodebaseTools` in `src/IntoChat.OS.Kernel/Mcp/Tools/CodebaseTools.cs`), and
+   `record_turn_outcome`, `record_decision_feedback` (`TrainingGymTools` in
+   `src/IntoChat.OS.Kernel/Mcp/Tools/TrainingGymTools.cs`) for `+1.0` / `-1.0` closed-loop Venn head recompilation. A
+   `codebase_trash` call returns the pending plan id promptly; the person answers it through
    `POST /brains/{id}/confirmations/{planId}` (presence header or signed-in shell) or, with `IntoChatOS:Edge:TrustLoopbackAgents=true`
    on a local loopback run, through the owner-person MCP tools `confirmations_list` and `confirmations_decide`. Only a
    loopback-proved owner gets that standing; a remote-relayed request stays 401 and an unknown brain id on `/brains/{id}/mcp`

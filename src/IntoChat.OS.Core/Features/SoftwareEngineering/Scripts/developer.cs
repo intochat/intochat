@@ -16,7 +16,7 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
     var work = Brain.Get<IWork>();
     if (ev.Signal is InstantDeliveryRequested instant)
     {
-        var convKey = string.IsNullOrWhiteSpace(instant.ConversationId) ? "conversations/main" : (instant.ConversationId.StartsWith("conversations/", StringComparison.Ordinal) ? instant.ConversationId : $"conversations/{instant.ConversationId}");
+        var convKey = string.IsNullOrWhiteSpace(instant.ConversationId) ? IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")) : (instant.ConversationId.IndexOf('/') is var sl && sl >= 0 ? instant.ConversationId : IConversation.KeyOf(IntoChat.OS.ConversationId.Parse(instant.ConversationId)));
         var instantRun = await work.Begin("swe:developer", $"instant-{ev.Sequence}", $"Instant fix: {instant.Goal}", 1, convKey, ct);
         var devBox = Brain.Get<IDevBox>(DevBoxKeyCodec.NormalizeDevBoxKey(instant.DevBoxId));
         await devBox.EnsureReady(ct: ct);
@@ -31,7 +31,8 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
     }
 
     var d = (IssueDispatchedToDev)ev.Signal;
-    var run = await work.Begin("swe:developer", d.LinearIssueId, $"Deliver {d.LinearIssueId}", SweExperienceDefaults.MaxCodeReviewRounds, "conversations/main", ct);
+    var mainConv = IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main"));
+    var run = await work.Begin("swe:developer", d.LinearIssueId, $"Deliver {d.LinearIssueId}", SweExperienceDefaults.MaxCodeReviewRounds, mainConv, ct);
     var issue = Brain.Get<ILinearIssue>(d.LinearIssueId);
     var issueState = await issue.State(ct);
     await issue.Transition("In Progress", ct);
@@ -73,7 +74,7 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
 
         var passed = testRes.ExitCode == 0 && !diags.Any(static x => string.Equals(x.Severity, "Error", StringComparison.OrdinalIgnoreCase)) && approved && written.Count > 0;
         await work.Advance(run.WorkId, round, ev.Sequence, ct);
-        await work.PublishEvent(run.WorkId, new WorkEvent.CodeChanged(run.WorkId, "swe:developer", "conversations/main", DateTimeOffset.UtcNow, [.. written], passed ? $"Round {round} Passed" : $"Round {round} Failed"), ct);
+        await work.PublishEvent(run.WorkId, new WorkEvent.CodeChanged(run.WorkId, "swe:developer", mainConv, DateTimeOffset.UtcNow, [.. written], passed ? $"Round {round} Passed" : $"Round {round} Failed"), ct);
 
         if (passed)
         {

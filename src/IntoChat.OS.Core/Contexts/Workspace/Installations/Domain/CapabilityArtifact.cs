@@ -51,7 +51,7 @@ public sealed record CapabilityArtifact(
         var requirements = CapabilityRequirements.Of(
             manifest: null,
             requiredContracts: bundle.Manifest.RequiredEntityContracts,
-            screenAppKeys: null);
+            screenAppKeys: bundle.Manifest.ScreenAppKeys);
         return new CapabilityArtifact(
             id,
             CapabilityKind.Skill,

@@ -48,13 +48,11 @@ public sealed class FeatureCatalog
         var hosted = services.GetService<IHostedNeuronTypes>();
         Func<string, bool>? isHosted = hosted is not null ? hosted.IsHosted : null;
         Func<Type, bool>? isContractHosted = hosted is not null ? hosted.IsContractHosted : null;
-        var experienceOwnedScreens = services.GetServices<ShippedExperienceRegistration>()
-            .SelectMany(static reg =>
-                (reg?.Bundle?.ScreenAppKeys ?? [])
-                .Concat(reg?.Bundle?.Manifest?.ScreenAppKeys ?? []))
+        var skillOwnedScreens = services.GetServices<ShippedSkillRegistration>()
+            .SelectMany(static reg => reg?.Bundle?.Manifest?.ScreenAppKeys ?? [])
             .Where(static key => !string.IsNullOrWhiteSpace(key))
             .Select(static key => key.Trim());
-        return new(registered, isHosted, isContractHosted, experienceOwnedScreens);
+        return new(registered, isHosted, isContractHosted, skillOwnedScreens);
     }
 
     internal Task<IReadOnlyList<FeatureFailure>> Failures() => Task.FromResult<IReadOnlyList<FeatureFailure>>(_loaded.Value.Failures);

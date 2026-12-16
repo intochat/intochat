@@ -5,6 +5,7 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
 using IntoChat.OS.Modules.RelateDb;
 using IntoChat.SoftwareEngineering.Contracts;
@@ -15,7 +16,7 @@ await foreach (var ev in Brain.On<StoryRefinementRequested>(ct: ct))
 {
     var req = ev.Signal;
     var work = Brain.Get<IWork>();
-    var convKey = string.IsNullOrWhiteSpace(req.ConversationId) ? "conversations/main" : (req.ConversationId.StartsWith("conversations/", StringComparison.Ordinal) ? req.ConversationId : $"conversations/{req.ConversationId}");
+    var convKey = string.IsNullOrWhiteSpace(req.ConversationId) ? IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")) : (req.ConversationId.IndexOf('/') is var sl && sl >= 0 ? req.ConversationId : IConversation.KeyOf(IntoChat.OS.ConversationId.Parse(req.ConversationId)));
     var run = await work.Begin("swe:architect", req.LinearIssueId, $"Refine {req.LinearIssueId}", 2, convKey, ct);
 
     var devBoxId = DevBoxKeyCodec.NormalizeDevBoxKey(req.DevBoxId);

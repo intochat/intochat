@@ -89,7 +89,8 @@ internal static partial class BundlePrivacyAndSafetyScanner
             bundle.WeightBlobs,
             bundle.Expertise,
             bundle.Scripts,
-            bundle.FeatureFiles);
+            bundle.FeatureFiles,
+            bundle.OwnerRules);
 
         if (!string.IsNullOrWhiteSpace(bundle.Sha256)
             && !string.Equals(bundle.Sha256, expectedDigest, StringComparison.OrdinalIgnoreCase))
@@ -202,6 +203,12 @@ internal static partial class BundlePrivacyAndSafetyScanner
                     ScanText($"rule:{rule.RuleId}:anchor", anchor, findings);
                 }
             }
+        }
+
+        foreach (var ownerRule in bundle.OwnerRules ?? [])
+        {
+            ScanText($"ownerRule:{ownerRule.Subject}:subject", ownerRule.Subject, findings);
+            ScanText($"ownerRule:{ownerRule.Subject}:text", ownerRule.RuleText, findings);
         }
 
         var requiredContracts = bundle.Manifest.RequiredEntityContracts ?? [];

@@ -47,8 +47,8 @@ public sealed class BddSuiteHealthFacts
 
         var allScripts = InoBehaviorScripts.DefaultScripts
             .Select(static s => (s.ScriptId, Source: InoBehaviorScripts.ReadSource(s.FileName)))
-            .Concat(SoftwareEngineeringExperience.Scripts.Select(static s => (s.ScriptId, Source: s.ReadSource())))
-            .Concat(CreativeStudioExperience.Scripts.Select(static s => (s.ScriptId, Source: s.ReadSource())))
+            .Concat(SoftwareEngineeringSkill.Scripts.Select(static s => (s.ScriptId, Source: s.ReadSource())))
+            .Concat(CreativeStudioSkill.Scripts.Select(static s => (s.ScriptId, Source: s.ReadSource())))
             .ToArray();
 
         Assert.NotEmpty(allScripts);

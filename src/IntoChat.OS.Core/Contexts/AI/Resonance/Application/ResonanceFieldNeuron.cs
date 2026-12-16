@@ -419,13 +419,19 @@ internal sealed class ResonanceFieldNeuron(
 
         if (decision.HitFastPath)
         {
+            var plannedNames = decision.PlannedCalls
+                .Select(static c => c.ToolOrContractName)
+                .Where(static n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            var s1Tools = resolved.PreferredTools.Length > 0 ? resolved.PreferredTools : plannedNames;
             return new ExpertiseTurnPack(
                 HitSystemOne: true,
                 WinningRuleId: decision.WinningRuleId,
                 GroundedReplyText: decision.GroundedReplyText,
                 PlannedCalls: [.. decision.PlannedCalls.Select(static c => new ResonancePlannedTool(c.ToolOrContractName, c.ArgumentsJson))],
                 ExpertiseInstructionsBlock: null,
-                PreferredTools: resolved.PreferredTools,
+                PreferredTools: s1Tools,
                 ElapsedMilliseconds: decision.ElapsedMilliseconds);
         }
 

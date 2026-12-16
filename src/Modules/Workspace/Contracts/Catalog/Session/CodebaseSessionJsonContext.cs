@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat.OS.Modules.AI.Decisions;
+using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Modules.Apps.Session;
 
@@ -16,4 +18,7 @@ namespace IntoChat.OS.Modules.Apps.Session;
 [JsonSerializable(typeof(CodebaseFileLine[]))]
 [JsonSerializable(typeof(CodebaseSessionInfo))]
 [JsonSerializable(typeof(CodebaseTrashResult))]
+[JsonSerializable(typeof(GiTurnReceipt))]
+[JsonSerializable(typeof(GiTurnReceipt[]))]
+[JsonSerializable(typeof(DecisionOutcomeResult))]
 public sealed partial class CodebaseSessionJsonContext : JsonSerializerContext;

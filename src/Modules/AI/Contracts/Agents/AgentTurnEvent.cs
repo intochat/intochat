@@ -1,5 +1,6 @@
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 
@@ -23,7 +24,11 @@ public abstract record AgentTurnEvent
     public sealed record ToolCompleted(string CallId, string Name, string Result) : AgentTurnEvent;
     public sealed record ToolFailed(string CallId, string Name,
         string Code = "tool_failed", string Message = "The tool call failed.") : AgentTurnEvent;
-    public sealed record Completed(IReadOnlyList<AiMessage> Messages, AgentUsage? Usage) : AgentTurnEvent;
+    public sealed record Completed(IReadOnlyList<AiMessage> Messages, AgentUsage? Usage) : AgentTurnEvent
+    {
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public GiTurnReceipt? GiReceipt { get; init; }
+    }
     public sealed record Finished : AgentTurnEvent;
     public sealed record TurnFailed(string Message, bool Cancelled = false) : AgentTurnEvent
     {

@@ -12,6 +12,7 @@ using IntoChat.OS.Modules.AI.Agents.Context.Signals;
 using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
@@ -39,6 +40,7 @@ internal sealed class ConversationNeuron(
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly Dictionary<string, DateTimeOffset> _presence = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ConversationSupport.ReplyBuffer> _replies = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, GiTurnReceipt> _pendingGiReceipts = new(StringComparer.Ordinal);
     private readonly HashSet<string> _startedReplies = new(StringComparer.Ordinal);
     private readonly Queue<string> _startedRepliesOrder = new();
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ConversationNeuron>.Instance;
@@ -650,6 +652,52 @@ internal sealed class ConversationNeuron(
         await CommitAssistantReplyAsync(replyId, buf?.EntryId ?? EntryIds.Reply(replyId), buf?.AgentHandle ?? Sup.DefaultAgentId, masked, model, Visibility.Everyone, cards, State.Replacing, singleTool, ct, requireOpenOrFreshRun: true);
     }
 
+    public async Task AttachGiReceipt(string replyId, GiTurnReceipt receipt, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
+        ArgumentNullException.ThrowIfNull(receipt);
+        RequireSameBrain();
+
+        var cleanId = replyId.Trim();
+        var replyEntryId = EntryIds.Reply(cleanId);
+
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            var updated = false;
+            var newLog = new LoggedEntry[State.Log.Length];
+            for (var i = 0; i < State.Log.Length; i++)
+            {
+                var item = State.Log[i];
+                if (item.Entry is Said said && (said.Id == replyEntryId || string.Equals(said.Id.Value, cleanId, StringComparison.Ordinal)))
+                {
+                    newLog[i] = item with { Entry = said with { GiReceipt = receipt } };
+                    updated = true;
+                }
+                else
+                {
+                    newLog[i] = item;
+                }
+            }
+
+            if (updated)
+            {
+                await CommitAsync(State with { Log = newLog }, announce: true);
+                return;
+            }
+
+            if (_replies.ContainsKey(cleanId)
+                || (State.ActiveRun is { } active && string.Equals(active.RunId, cleanId, StringComparison.Ordinal)))
+            {
+                _pendingGiReceipts[cleanId] = receipt;
+            }
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
     public async Task FailReply(string replyId, string error, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
@@ -1129,6 +1177,21 @@ internal sealed class ConversationNeuron(
                 ?? State.ActiveRun?.UserText
                 ?? string.Empty;
             var (next, builtEntry, builtSignal) = Sup.PrepareAssistantReply(State, ConvId, replyId, entryId, agentHandle, maskedText, model, visibility, cards, replaces);
+            if (_pendingGiReceipts.Remove(replyId, out var pendingReceipt) && builtEntry is Said builtSaid)
+            {
+                var patchedSaid = builtSaid with { GiReceipt = pendingReceipt };
+                var patchedLog = next.Log.ToArray();
+                for (var i = patchedLog.Length - 1; i >= 0; i--)
+                {
+                    if (patchedLog[i].Entry.Id == builtSaid.Id)
+                    {
+                        patchedLog[i] = patchedLog[i] with { Entry = patchedSaid };
+                        break;
+                    }
+                }
+                next = next with { Log = patchedLog };
+                builtEntry = patchedSaid;
+            }
             await CommitAsync(next, announce: true);
             entry = builtEntry;
             signal = builtSignal;

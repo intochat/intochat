@@ -1,8 +1,12 @@
 using System.Reflection;
 using DigitalBrain;
 using DigitalBrain.UI;
+using IntoChat.OS.Apps;
 using IntoChat.OS.Apps.Settings;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
@@ -64,6 +68,35 @@ public sealed class ShellAppsFacts
             nonAggregateApps.Length == 0,
             "Every compiled shell app in IntoChat.OS.Apps must derive from AggregateScreen<TState>:\n"
             + string.Join('\n', nonAggregateApps));
+    }
+
+    [Fact]
+    public void ComposingOsModulesRegistersCoreCompiledAppsOnceAndIdempotentSkillsAndExperiences()
+    {
+        var services = new ServiceCollection();
+        var config = new ConfigurationBuilder().Build();
+
+        AppsModule.ConfigureServices(services, config);
+        ShippedShellAppsModule.ConfigureServices(services, config);
+        IntoChat.CreativeStudio.CreativeStudioModule.ConfigureServices(services, config);
+        IntoChat.SoftwareEngineering.SoftwareEngineeringModule.ConfigureServices(services, config);
+        IntoChat.Markdraw.MarkdrawModule.ConfigureServices(services, config);
+        IntoChat.Aspire.AspireModule.ConfigureServices(services, config);
+        IntoChat.SystemLifecycle.SystemLifecycleModule.ConfigureServices(services, config);
+        IntoChat.OS.Modules.Linear.LinearModule.ConfigureServices(services, config);
+        IntoChat.Muncly.MunclyModule.ConfigureServices(services, config);
+
+        using var sp = services.BuildServiceProvider();
+
+        var compiledRegs = sp.GetServices<CompiledAppsRegistration>()
+            .Where(static r => r.Assembly == typeof(AppsModule).Assembly)
+            .ToArray();
+        Assert.Single(compiledRegs);
+
+        var skillRegs = sp.GetServices<ShippedSkillRegistration>().ToArray();
+        Assert.Equal(8, skillRegs.Length);
+        Assert.Equal(5, skillRegs.Count(static s => s.Bundle.CompiledHeads.Length > 0));
+        Assert.Equal(3, skillRegs.Count(static s => s.Bundle.CompiledHeads.Length == 0));
     }
 
     private static bool IsControlNeuron(Type type)

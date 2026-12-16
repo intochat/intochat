@@ -207,10 +207,16 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
     public Task<WorkspaceState> Home(string operationId, long expectedRevision)
         => Change(operationId, expectedRevision, state => state with { Path = [BrainId] });
 
-    public Task<WorkspaceState> Close(string app, string operationId, long expectedRevision)
+    public async Task<WorkspaceState> Close(string app, string operationId, long expectedRevision)
     {
         ValidateKey(app);
-        return Change(operationId, expectedRevision, state =>
+        ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
+        if (operationId.Length > 256) { throw new ArgumentException("An operation id has at most 256 characters.", nameof(operationId)); }
+        if (!IsAppPresent(Seed(Snapshot), app))
+        {
+            return await Read();
+        }
+        return await Change(operationId, expectedRevision, state =>
         {
             var at = Array.FindIndex(state.Path, key => key == app || key.StartsWith(app + "/", StringComparison.Ordinal));
             var nextOpen = state.Open.Where(key => key != app).ToArray();
@@ -234,6 +240,11 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
             };
         });
     }
+
+    private static bool IsAppPresent(WorkspaceStorage state, string app) =>
+        Array.FindIndex(state.Path, key => key == app || key.StartsWith(app + "/", StringComparison.Ordinal)) > 0
+        || state.Open.Contains(app, StringComparer.Ordinal)
+        || (state.OpenViews ?? []).Any(v => v is not null && (v.App == app || v.App.StartsWith(app + "/", StringComparison.Ordinal)));
 
     public async Task<WorkspaceState> OpenWindow(string appId)
     {
@@ -308,6 +319,7 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
             }
 
             var nextOpenViews = openViews.Where(v => !removedViewIds.Contains(v.Id)).ToArray();
+            if (nextOpenViews.Length == openViews.Length) { return state; }
             var remainingApps = nextOpenViews.Select(static v => v.App).ToHashSet(StringComparer.Ordinal);
             var nextOpen = state.Open.Where(remainingApps.Contains).ToArray();
             var nextWindows = WorkspaceWindows.Reconcile(windows, nextOpenViews, state.FocusedViewId);
@@ -465,8 +477,15 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
 
     private static string NewOpId(string prefix) => $"{prefix}-{Guid.NewGuid():N}";
 
-    private Task<WorkspaceState> MutateCurrentAsync(string prefix, Func<WorkspaceStorage, WorkspaceStorage> mutator)
-        => Change(NewOpId(prefix), Snapshot.Revision, mutator);
+    private async Task<WorkspaceState> MutateCurrentAsync(string prefix, Func<WorkspaceStorage, WorkspaceStorage> mutator)
+    {
+        var current = Seed(Snapshot);
+        if (ReferenceEquals(mutator(current), current))
+        {
+            return await Read();
+        }
+        return await Change(NewOpId(prefix), Snapshot.Revision, mutator);
+    }
 
     public Task<WorkspaceState> Read()
     {

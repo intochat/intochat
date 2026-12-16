@@ -23,11 +23,11 @@ await foreach (var ev in Brain.On([typeof(MilestoneReadyForRelease), typeof(Rele
         _ = await db.Exec("git", ["merge", "--no-ff", approved.ReleaseBranch, "-m", $"Release {approved.MilestoneSlug}"], worktreeId: targetWt?.WorktreeId, ct: ct);
         var rows = await graph.QueryRead("MATCH (i:Issue {milestoneSlug: $ms}) RETURN i.id AS id", new Dictionary<string, object?> { ["ms"] = approved.MilestoneSlug }, 200, ct);
         foreach (var r in rows.Rows) { if (r.GetValueOrDefault("id")?.ToString() is { Length: > 0 } id) { await Brain.Get<ILinearIssue>(LinearKeys.NormalizeIssueKey(id)).Transition("Done", ct); } }
-        await Brain.Get<IConversation>("conversations/main").PostReply("qa", $"Released `{approved.ReleaseBranch}` into `{target}`.", ct: ct);
+        await Brain.Get<IConversation>(IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main"))).PostReply("qa", $"Released `{approved.ReleaseBranch}` into `{target}`.", ct: ct);
         continue;
     }
     var ready = (MilestoneReadyForRelease)ev.Signal;
-    var convKey = string.IsNullOrWhiteSpace(ready.ConversationId) ? "conversations/main" : (ready.ConversationId.StartsWith("conversations/", StringComparison.Ordinal) ? ready.ConversationId : $"conversations/{ready.ConversationId}");
+    var convKey = string.IsNullOrWhiteSpace(ready.ConversationId) ? IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")) : (ready.ConversationId.IndexOf('/') is var sl && sl >= 0 ? ready.ConversationId : IConversation.KeyOf(IntoChat.OS.ConversationId.Parse(ready.ConversationId)));
     var run = await work.Begin("swe:qa", ready.MilestoneSlug, $"QA Release {ready.MilestoneSlug}", 2, convKey, ct);
     foreach (var id in ready.IssueIds ?? []) { if (!string.IsNullOrWhiteSpace(id)) { await graph.UpsertNodeAsync("Issue", "id", LinearKeys.NormalizeIssueKey(id), new Dictionary<string, object?> { ["milestoneSlug"] = ready.MilestoneSlug }, ct: ct); } }
     var devBoxKey = DevBoxKeyCodec.NormalizeDevBoxKey(ready.DevBoxId); var devBox = Brain.Get<IDevBox>(devBoxKey);

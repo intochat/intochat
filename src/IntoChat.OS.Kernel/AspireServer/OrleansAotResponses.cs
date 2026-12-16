@@ -121,6 +121,9 @@ internal static class OrleansAotResponses
         Add<Feature[]>(services);
         Add<EntrySummary[]>(services);
         Add<DataQueryResult>(services);
+        Add<IntoChat.OS.Modules.AI.Resonance.GiTurnReceipt>(services);
+        Add<IntoChat.OS.Modules.AI.Resonance.GiTurnReceipt[]>(services);
+        Add<IntoChat.OS.Modules.AI.Decisions.DecisionOutcomeResult>(services);
 
         PreserveHttpAwaitable(typeof(Microsoft.AspNetCore.Http.IResult));
     }

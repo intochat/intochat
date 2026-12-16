@@ -23,7 +23,7 @@ public sealed record AuthoredCapability(
     string Title,
     AppManifest Manifest,
     AppBundle Bundle,
-    ExperienceBundle? Experience = null)
+    SkillBundle? Skill = null)
 {
     public CapabilityArtifactRef Artifact() => new($"authored/{AppId}", Kind, Bundle.Version);
 }
@@ -32,8 +32,8 @@ public sealed record CapabilityArtifactRef(string Id, AuthoredCapabilityKind Kin
 
 /// <summary>
 /// The single authoring service behind specialist creation, <c>SKILL.md</c> import and reactive skill packaging. It produces
-/// one <see cref="AuthoredCapability"/> shape (manifest + bundle, plus an experience bundle when the authored thing is an
-/// experience or skill-with-features) for every kind, so callers stop carrying parallel models. The pure static helpers
+/// one <see cref="AuthoredCapability"/> shape (manifest + bundle, plus a unified <see cref="SkillBundle"/> when the authored thing is
+/// a skill or behavior pack) for every kind, so callers stop carrying parallel models. The pure static helpers
 /// <see cref="SkillImport"/> and <see cref="SpecialistAuthoring"/> stay as frozen facades over the same code.
 /// </summary>
 public static class AppAuthoringService
@@ -78,18 +78,37 @@ public static class AppAuthoringService
         var manifest = result.Manifest!;
         var id = result.AppId!;
         var bundle = new AppBundle(id, "1.0.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
-        var experience = ExperienceBundle.FromExportedExpertise(
-            new GiExportedExpertisePack("authored/skill", 0, [], []),
-            publisher: brainId ?? "local",
-            slug: id,
-            version: "1.0.0",
-            title: manifest.Title,
-            summary: manifest.Description,
-            icon: manifest.Icon ?? "sparkles",
-            category: manifest.Category ?? "Skills",
-            scripts: [new ExperienceBehaviorScript(id, "// SKILL.md authored instructions are represented by the agent manifest.")],
-            featureFiles: [],
-            ownerRules: []);
+        var pub = (brainId ?? "local").Trim().ToLowerInvariant();
+        var skillId = $"{pub}/{id.Trim().ToLowerInvariant()}";
+        ExperienceBehaviorScript[] scripts = [new(id, "// SKILL.md authored instructions are represented by the agent manifest.")];
+        var skillManifest = new SkillManifest(
+            SkillId: skillId,
+            Publisher: pub,
+            Version: "1.0.0",
+            Title: manifest.Title,
+            Summary: manifest.Description,
+            Icon: manifest.Icon ?? "sparkles",
+            Category: manifest.Category ?? "Skills",
+            RequiredEntityContracts: [],
+            CompiledHeadCount: 0,
+            ZettelCount: 0,
+            RuleCount: 0,
+            ScriptCount: scripts.Length,
+            FeatureCount: 0,
+            TotalSizeBytes: 0L,
+            Sha256: string.Empty,
+            PublishedAt: DateTimeOffset.UtcNow);
+        var digest = SkillBundle.ComputeDigest(skillManifest, [], [], new GiExportedExpertisePack(skillId, 0, [], []), scripts, []);
+        var skill = new SkillBundle(
+            Manifest: skillManifest with { Sha256 = digest },
+            CompiledHeads: [],
+            WeightBlobs: [],
+            Expertise: new GiExportedExpertisePack(skillId, 0, [], []),
+            Scripts: scripts,
+            FeatureFiles: [],
+            EvalCertificate: new EvalCertificate(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, 0, 0, DateTimeOffset.UtcNow, string.Empty, string.Empty),
+            PublisherSignatureBase64: string.Empty,
+            Sha256: digest);
         return new AuthoredCapability(
             AuthoredCapabilityKind.Skill,
             id,
@@ -97,7 +116,7 @@ public static class AppAuthoringService
             result.Title ?? manifest.Title,
             manifest,
             bundle,
-            experience);
+            skill);
     }
 
     public static AuthoredCapability AuthorReactiveSkill(
@@ -121,31 +140,47 @@ public static class AppAuthoringService
             Category: "Skills",
             Agent: new AppAgent(Instructions: summary ?? string.Empty));
         var bundle = new AppBundle(id, "1.0.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
-        var experience = new ExperienceBundle(
-            new ExperienceManifest(
-                ExperienceId: $"{publisher}/{id}",
-                Publisher: publisher,
-                Version: "1.0.0",
-                Title: manifest.Title,
-                Summary: manifest.Description,
-                Icon: "sparkles",
-                Category: "Skills",
-                ScreenAppKeys: screenAppKeys ?? [],
-                RequiredContracts: requiredContracts ?? [],
-                Sha256: string.Empty,
-                ScriptCount: 1,
-                FeatureCount: string.IsNullOrWhiteSpace(featureText) ? 0 : 1,
-                OwnerRuleCount: 0),
-            [new ExperienceBehaviorScript(skillId, csharpSource)],
-            string.IsNullOrWhiteSpace(featureText) ? [] : [new ExperienceFeatureFile("scenario.feature", featureText)],
-            []).WithComputedDigest();
+        var cleanPublisher = publisher.Trim().ToLowerInvariant();
+        var canonicalSkillId = $"{cleanPublisher}/{id.Trim().ToLowerInvariant()}";
+        ExperienceBehaviorScript[] scripts = [new(skillId, csharpSource)];
+        ExperienceFeatureFile[] features = string.IsNullOrWhiteSpace(featureText) ? [] : [new("scenario.feature", featureText)];
+        var skillManifest = new SkillManifest(
+            SkillId: canonicalSkillId,
+            Publisher: cleanPublisher,
+            Version: "1.0.0",
+            Title: manifest.Title,
+            Summary: manifest.Description,
+            Icon: "sparkles",
+            Category: "Skills",
+            RequiredEntityContracts: requiredContracts ?? [],
+            CompiledHeadCount: 0,
+            ZettelCount: 0,
+            RuleCount: 0,
+            ScriptCount: scripts.Length,
+            FeatureCount: features.Length,
+            TotalSizeBytes: 0L,
+            Sha256: string.Empty,
+            PublishedAt: DateTimeOffset.UtcNow,
+            ScreenAppKeys: screenAppKeys is { Length: > 0 } ? screenAppKeys : null,
+            OwnerRuleCount: 0);
+        var digest = SkillBundle.ComputeDigest(skillManifest, [], [], null, scripts, features);
+        var skill = new SkillBundle(
+            Manifest: skillManifest with { Sha256 = digest },
+            CompiledHeads: [],
+            WeightBlobs: [],
+            Expertise: null,
+            Scripts: scripts,
+            FeatureFiles: features,
+            EvalCertificate: new EvalCertificate(digest, 1, 1.0, 0.5, 0.5, 0.0, 0, features.Length, features.Length, DateTimeOffset.UtcNow, string.Empty, string.Empty),
+            PublisherSignatureBase64: string.Empty,
+            Sha256: digest);
         return new AuthoredCapability(
-            AuthoredCapabilityKind.Experience,
+            AuthoredCapabilityKind.Skill,
             id,
             null,
             manifest.Title,
             manifest,
             bundle,
-            experience);
+            skill);
     }
 }

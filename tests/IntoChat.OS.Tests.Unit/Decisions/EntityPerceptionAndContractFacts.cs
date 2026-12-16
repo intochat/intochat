@@ -245,7 +245,7 @@ public sealed class EntityPerceptionAndContractFacts
     [Fact]
     public async Task ProceduralScriptsAndPreflightGate_CompileCleanly_AndDetectSdksWithoutLlm()
     {
-        var removeBgSource = RemoveBackgroundExperience.ReadScriptSource();
+        var removeBgSource = RemoveBackgroundSkill.ReadScriptSource();
         Assert.False(string.IsNullOrWhiteSpace(removeBgSource));
         Assert.DoesNotContain("ILLM", removeBgSource, StringComparison.Ordinal);
         Assert.Contains("IEntityPerception", removeBgSource, StringComparison.Ordinal);
@@ -256,7 +256,7 @@ public sealed class EntityPerceptionAndContractFacts
 
         foreach (var fileName in new[] { "mslearn-preflight.cs", "architecture-plan-gate.cs" })
         {
-            var src = SoftwareEngineeringExperience.TryReadEmbeddedResource(fileName);
+            var src = SoftwareEngineeringSkill.TryReadEmbeddedResource(fileName);
             Assert.False(string.IsNullOrWhiteSpace(src), $"Missing embedded SWE script '{fileName}'.");
             var lines = src!.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
             Assert.True(lines.Length <= 100, $"Script '{fileName}' exceeded 100 lines ({lines.Length}).");
@@ -265,7 +265,7 @@ public sealed class EntityPerceptionAndContractFacts
             Assert.True(compiled.Succeeded, $"Script '{fileName}' failed compilation: {string.Join("; ", compiled.Errors)}");
         }
 
-        var feature = SoftwareEngineeringExperience.TryReadEmbeddedResource("swe-preflight-and-plan.feature");
+        var feature = SoftwareEngineeringSkill.TryReadEmbeddedResource("swe-preflight-and-plan.feature");
         Assert.False(string.IsNullOrWhiteSpace(feature));
         Assert.Contains("Scenario:", feature!, StringComparison.Ordinal);
 

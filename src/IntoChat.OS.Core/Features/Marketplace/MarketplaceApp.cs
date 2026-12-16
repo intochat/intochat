@@ -139,11 +139,14 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
 
         if (!string.IsNullOrWhiteSpace(args.SkillId))
         {
-            next = await SelectSkillCoreAsync(next, args.SkillId.Trim());
+            next = await SelectSkillCoreAsync(next, SkillIdentityMigration.NormalizeId(args.SkillId.Trim()));
         }
         else if (!string.IsNullOrWhiteSpace(args.ExperienceId))
         {
-            next = await SelectExperienceCoreAsync(next, args.ExperienceId.Trim(), openConsentSha256: args.Sha256);
+            var canonicalId = SkillIdentityMigration.NormalizeId(args.ExperienceId.Trim());
+            next = (next.Skills ?? []).Any(s => string.Equals(s.SkillId, canonicalId, StringComparison.OrdinalIgnoreCase))
+                ? await SelectSkillCoreAsync(next, canonicalId)
+                : await SelectExperienceCoreAsync(next, args.ExperienceId.Trim(), openConsentSha256: args.Sha256);
         }
         else if (!string.IsNullOrWhiteSpace(args.App) && !string.IsNullOrWhiteSpace(args.Publisher))
         {
@@ -192,7 +195,7 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
         }
         else if (token.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
         {
-            var skillId = token["skill:".Length..].Trim();
+            var skillId = SkillIdentityMigration.NormalizeId(token["skill:".Length..].Trim());
             next = await LoadCatalogAsync(next with { Tab = "skills" });
             next = await SelectSkillCoreAsync(next, skillId);
             await Show(next);
@@ -200,17 +203,20 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
         }
         else if (token.StartsWith("experience:", StringComparison.OrdinalIgnoreCase))
         {
-            var expId = token["experience:".Length..].Trim();
+            var expId = SkillIdentityMigration.NormalizeId(token["experience:".Length..].Trim());
             next = await LoadCatalogAsync(next with { Tab = "experiences" });
-            next = await SelectExperienceCoreAsync(next, expId, openConsentSha256: null);
+            next = (next.Skills ?? []).Any(s => string.Equals(s.SkillId, expId, StringComparison.OrdinalIgnoreCase))
+                ? await SelectSkillCoreAsync(next, expId)
+                : await SelectExperienceCoreAsync(next, expId, openConsentSha256: null);
             await Show(next);
             return;
         }
         else if (token.Contains('/', StringComparison.Ordinal))
         {
+            var canonicalToken = SkillIdentityMigration.NormalizeId(token);
             next = await LoadCatalogAsync(next);
-            next = (next.Skills ?? []).Any(s => string.Equals(s.SkillId, token, StringComparison.OrdinalIgnoreCase))
-                ? await SelectSkillCoreAsync(next, token)
+            next = (next.Skills ?? []).Any(s => string.Equals(s.SkillId, canonicalToken, StringComparison.OrdinalIgnoreCase))
+                ? await SelectSkillCoreAsync(next, canonicalToken)
                 : await SelectExperienceCoreAsync(next, token, openConsentSha256: null);
             await Show(next);
             return;
@@ -252,7 +258,7 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
 
         if (id.StartsWith("marketplace:skill:", StringComparison.OrdinalIgnoreCase))
         {
-            var skillId = id["marketplace:skill:".Length..];
+            var skillId = SkillIdentityMigration.NormalizeId(id["marketplace:skill:".Length..]);
             var next = await SelectSkillCoreAsync(State with { Error = null, ConsentSheet = null, SelectedFile = null }, skillId);
             await Show(next);
             return;
@@ -260,8 +266,10 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
 
         if (id.StartsWith("marketplace:exp:", StringComparison.OrdinalIgnoreCase))
         {
-            var expId = id["marketplace:exp:".Length..];
-            var next = await SelectExperienceCoreAsync(State with { Error = null, ConsentSheet = null, SelectedFile = null }, expId, openConsentSha256: null);
+            var expId = SkillIdentityMigration.NormalizeId(id["marketplace:exp:".Length..]);
+            var next = (State.Skills ?? []).Any(s => string.Equals(s.SkillId, expId, StringComparison.OrdinalIgnoreCase))
+                ? await SelectSkillCoreAsync(State with { Error = null, ConsentSheet = null, SelectedFile = null }, expId)
+                : await SelectExperienceCoreAsync(State with { Error = null, ConsentSheet = null, SelectedFile = null }, expId, openConsentSha256: null);
             await Show(next);
             return;
         }
@@ -443,7 +451,7 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
     {
         ArgumentNullException.ThrowIfNull(request);
         RequirePersonCaller();
-        var skillId = request.SkillId?.Trim() ?? string.Empty;
+        var skillId = SkillIdentityMigration.NormalizeId(request.SkillId?.Trim() ?? string.Empty);
         if (string.IsNullOrWhiteSpace(skillId))
         {
             return;
@@ -512,7 +520,7 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
     {
         ArgumentNullException.ThrowIfNull(request);
         RequirePersonCaller();
-        var skillId = request.SkillId?.Trim() ?? string.Empty;
+        var skillId = SkillIdentityMigration.NormalizeId(request.SkillId?.Trim() ?? string.Empty);
         if (string.IsNullOrWhiteSpace(skillId))
         {
             return;
@@ -548,7 +556,7 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
     {
         ArgumentNullException.ThrowIfNull(request);
         RequirePersonCaller();
-        var skillId = request.SkillId?.Trim() ?? string.Empty;
+        var skillId = SkillIdentityMigration.NormalizeId(request.SkillId?.Trim() ?? string.Empty);
         if (string.IsNullOrWhiteSpace(skillId))
         {
             return;
@@ -584,7 +592,7 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
     {
         ArgumentNullException.ThrowIfNull(request);
         RequirePersonCaller();
-        var skillId = request.SkillId?.Trim() ?? string.Empty;
+        var skillId = SkillIdentityMigration.NormalizeId(request.SkillId?.Trim() ?? string.Empty);
         if (string.IsNullOrWhiteSpace(skillId))
         {
             return;
@@ -627,7 +635,7 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
     {
         ArgumentNullException.ThrowIfNull(request);
         RequirePersonCaller();
-        var skillId = request.SkillId?.Trim() ?? string.Empty;
+        var skillId = SkillIdentityMigration.NormalizeId(request.SkillId?.Trim() ?? string.Empty);
         if (string.IsNullOrWhiteSpace(skillId))
         {
             return;
@@ -911,8 +919,18 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
         {
             skills = [.. _shippedSkills.Select(static s => s.Bundle.Manifest).Where(static m => m is not null)];
         }
+        else if (_shippedSkills is not null)
+        {
+            skills = [.. _shippedSkills.Select(static s => s.Bundle.Manifest).Where(static m => m is not null), .. skills];
+        }
 
-        skills = OrderSkills(skills);
+        skills = OrderSkills(DeduplicateSkills(skills));
+        var skillIdSet = new HashSet<string>(skills.Select(static s => s.SkillId), StringComparer.OrdinalIgnoreCase);
+        experiences =
+        [
+            .. DeduplicateExperiences(experiences)
+                .Where(e => !skillIdSet.Contains(SkillIdentityMigration.NormalizeId(e.ExperienceId))),
+        ];
 
         if (ExperienceStore is { } expStore)
         {
@@ -920,18 +938,43 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
             catch (Exception error) when (error is not OperationCanceledException) { Log_Optional_load_skipped(_logger, error, "ListInstalled"); }
         }
 
+        var mergedInstalledSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var mergedInhibitedSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var exp in installedExperiences)
+        {
+            if (exp is not null && !string.IsNullOrWhiteSpace(exp.ExperienceId))
+            {
+                mergedInstalledSkills.Add(SkillIdentityMigration.NormalizeId(exp.ExperienceId));
+            }
+        }
+
         if (Installations is { } installStore)
         {
             try
             {
-                var skillInstalls = (await installStore.List())
-                    .Where(static i => i.Kind == CapabilityKind.Skill)
+                var capabilityInstalls = (await installStore.List())
+                    .Where(static i => i.Kind is CapabilityKind.Skill or CapabilityKind.Experience)
                     .ToArray();
-                installedSkillIds = [.. skillInstalls.Select(static i => i.Id.Key)];
-                inhibitedSkillIds = [.. skillInstalls.Where(static i => !i.Enabled).Select(static i => i.Id.Key)];
+                foreach (var install in capabilityInstalls)
+                {
+                    var normId = SkillIdentityMigration.NormalizeId(install.Id.Key);
+                    if (string.IsNullOrWhiteSpace(normId))
+                    {
+                        continue;
+                    }
+
+                    mergedInstalledSkills.Add(normId);
+                    if (!install.Enabled)
+                    {
+                        mergedInhibitedSkills.Add(normId);
+                    }
+                }
             }
             catch (Exception error) when (error is not OperationCanceledException) { Log_Optional_load_skipped(_logger, error, "Installations.List(Skill)"); }
         }
+
+        installedSkillIds = [.. mergedInstalledSkills];
+        inhibitedSkillIds = [.. mergedInhibitedSkills];
 
         if (MeshDirectory is { } mesh)
         {
@@ -944,6 +987,8 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
             try { apps = [.. await store.List()]; }
             catch (Exception error) when (error is not OperationCanceledException) { Log_Optional_load_skipped(_logger, error, "AppStore.List"); }
         }
+
+        apps = DeduplicateApps(apps);
 
         return basis with
         {
@@ -959,11 +1004,12 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
 
     private async Task<SkillBundle?> ReadSkillBundleAsync(string skillId)
     {
+        var canonical = SkillIdentityMigration.NormalizeId(skillId);
         if (MarketplaceDirectory is { } dir)
         {
             try
             {
-                var bundle = await dir.ReadSkill(skillId);
+                var bundle = await dir.ReadSkill(canonical);
                 if (bundle is not null)
                 {
                     return bundle;
@@ -977,7 +1023,10 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
 
         return _shippedSkills?
             .Select(static r => r.Bundle)
-            .FirstOrDefault(b => b?.Manifest is not null && string.Equals(b.Manifest.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(b => b?.Manifest is not null && string.Equals(
+                SkillIdentityMigration.NormalizeId(b.Manifest.SkillId),
+                canonical,
+                StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task<MarketplaceAppState> SelectSkillCoreAsync(MarketplaceAppState basis, string skillId)
@@ -1065,6 +1114,86 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
         return ([.. bound], [.. missing]);
     }
 
+    private static SkillManifest[] DeduplicateSkills(SkillManifest[] skills)
+    {
+        if (skills is not { Length: > 0 })
+        {
+            return [];
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<SkillManifest>(skills.Length);
+        foreach (var skill in skills)
+        {
+            if (skill is null || string.IsNullOrWhiteSpace(skill.SkillId))
+            {
+                continue;
+            }
+
+            var canonical = SkillIdentityMigration.NormalizeId(skill.SkillId);
+            if (seen.Add(canonical))
+            {
+                result.Add(string.Equals(canonical, skill.SkillId, StringComparison.Ordinal)
+                    ? skill
+                    : skill with { SkillId = canonical });
+            }
+        }
+
+        return [.. result];
+    }
+
+    private static ExperienceManifest[] DeduplicateExperiences(ExperienceManifest[] experiences)
+    {
+        if (experiences is not { Length: > 0 })
+        {
+            return [];
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<ExperienceManifest>(experiences.Length);
+        foreach (var exp in experiences)
+        {
+            if (exp is null || string.IsNullOrWhiteSpace(exp.ExperienceId))
+            {
+                continue;
+            }
+
+            var canonical = SkillIdentityMigration.NormalizeId(exp.ExperienceId);
+            if (seen.Add(canonical))
+            {
+                result.Add(exp);
+            }
+        }
+
+        return [.. result];
+    }
+
+    private static GalleryEntry[] DeduplicateApps(GalleryEntry[] apps)
+    {
+        if (apps is not { Length: > 0 })
+        {
+            return [];
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<GalleryEntry>(apps.Length);
+        foreach (var app in apps)
+        {
+            if (app is null)
+            {
+                continue;
+            }
+
+            var key = $"{app.Publisher}/{app.Name}";
+            if (!string.IsNullOrWhiteSpace(app.Name) && seen.Add(key))
+            {
+                result.Add(app);
+            }
+        }
+
+        return [.. result];
+    }
+
     private static SkillManifest[] OrderSkills(SkillManifest[] skills)
     {
         static int Priority(string id) => id.ToLowerInvariant() switch
@@ -1074,6 +1203,9 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
             "intochat/smart-remove-background" => 2,
             "intochat/meeting-zettelkasten" => 3,
             "intochat/sales-icp-qualifier" => 4,
+            "intochat/creative-studio" => 5,
+            "intochat/remove-background" => 6,
+            "intochat/software-engineering" => 7,
             _ => 10,
         };
 

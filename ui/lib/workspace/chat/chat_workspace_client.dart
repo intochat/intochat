@@ -822,6 +822,103 @@ final class ChatReactionDto {
   final List<String> accounts;
 }
 
+/// Per-turn GI observability receipt emitted by `ResonanceContextProvider`
+/// (mirrors C# `GiTurnReceipt`).
+final class GiTurnReceiptDto {
+  const GiTurnReceiptDto({
+    this.turnId = '',
+    this.timestampUtc,
+    this.usedSystemOneFastPath = false,
+    this.executionPath = 'system-2-assisted',
+    this.decisionGateMode = 'Abstain',
+    this.activeVennHeadId,
+    this.selectedRoute = 'none',
+    this.confidence = 0.0,
+    this.gateLatencyMs = 0.0,
+    this.wokenZettelCount = 0,
+    this.wokenZettelIds = const [],
+    this.storedEntityIds = const [],
+    this.estimatedTokensOffloaded = 0,
+    this.activeSkillIds = const [],
+    this.outcomeStatus = 'Pending',
+    this.triggeredRecompile = false,
+    this.autoCompileVersion = 0,
+  });
+
+  factory GiTurnReceiptDto.fromJson(Map<String, dynamic> json) {
+    final wokenIds = List<String>.unmodifiable(
+      jsonStringList(json, 'wokenZettelIds'),
+    );
+    return GiTurnReceiptDto(
+      turnId: jsonStr(json, 'turnId'),
+      timestampUtc: jsonDateOrNull(json, 'timestampUtc'),
+      usedSystemOneFastPath: jsonBool(json, 'usedSystemOneFastPath'),
+      executionPath:
+          jsonStrOrNull(json, 'executionPath') ?? 'system-2-assisted',
+      decisionGateMode: jsonStrOrNull(json, 'decisionGateMode') ?? 'Abstain',
+      activeVennHeadId: jsonStrOrNull(json, 'activeVennHeadId'),
+      selectedRoute: jsonStrOrNull(json, 'selectedRoute') ?? 'none',
+      confidence: jsonDouble(json, 'confidence'),
+      gateLatencyMs: jsonDouble(json, 'gateLatencyMs'),
+      wokenZettelCount: jsonInt(
+        json,
+        'wokenZettelCount',
+        fallback: wokenIds.length,
+      ),
+      wokenZettelIds: wokenIds,
+      storedEntityIds: List<String>.unmodifiable(
+        jsonStringList(json, 'storedEntityIds'),
+      ),
+      estimatedTokensOffloaded: jsonInt(json, 'estimatedTokensOffloaded'),
+      activeSkillIds: List<String>.unmodifiable(
+        jsonStringList(json, 'activeSkillIds'),
+      ),
+      outcomeStatus: jsonStrOrNull(json, 'outcomeStatus') ?? 'Pending',
+      triggeredRecompile: jsonBool(json, 'triggeredRecompile'),
+      autoCompileVersion: jsonInt(json, 'autoCompileVersion'),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'turnId': turnId,
+    if (timestampUtc != null)
+      'timestampUtc': timestampUtc!.toUtc().toIso8601String(),
+    'usedSystemOneFastPath': usedSystemOneFastPath,
+    'executionPath': executionPath,
+    'decisionGateMode': decisionGateMode,
+    if (activeVennHeadId != null) 'activeVennHeadId': activeVennHeadId,
+    'selectedRoute': selectedRoute,
+    'confidence': confidence,
+    'gateLatencyMs': gateLatencyMs,
+    'wokenZettelCount': wokenZettelCount,
+    'wokenZettelIds': wokenZettelIds,
+    'storedEntityIds': storedEntityIds,
+    'estimatedTokensOffloaded': estimatedTokensOffloaded,
+    'activeSkillIds': activeSkillIds,
+    'outcomeStatus': outcomeStatus,
+    'triggeredRecompile': triggeredRecompile,
+    'autoCompileVersion': autoCompileVersion,
+  };
+
+  final String turnId;
+  final DateTime? timestampUtc;
+  final bool usedSystemOneFastPath;
+  final String executionPath;
+  final String decisionGateMode;
+  final String? activeVennHeadId;
+  final String selectedRoute;
+  final double confidence;
+  final double gateLatencyMs;
+  final int wokenZettelCount;
+  final List<String> wokenZettelIds;
+  final List<String> storedEntityIds;
+  final int estimatedTokensOffloaded;
+  final List<String> activeSkillIds;
+  final String outcomeStatus;
+  final bool triggeredRecompile;
+  final int autoCompileVersion;
+}
+
 /// One timeline item inside a thread page (mirrors C# `ChatMessageDto`).
 final class ChatEntryDto {
   const ChatEntryDto({
@@ -845,6 +942,7 @@ final class ChatEntryDto {
     this.reactions = const [],
     this.toolNames = const [],
     this.callSummary,
+    this.giReceipt,
     this.errorText,
     this.failed = false,
     this.clientMessageId,
@@ -854,6 +952,7 @@ final class ChatEntryDto {
   factory ChatEntryDto.fromJson(Map<String, dynamic> json, {String? viewerId}) {
     final role = (jsonStrOrNull(json, 'role') ?? 'assistant').toLowerCase();
     final rawSummary = pickJson(json, 'callSummary');
+    final rawGiReceipt = pickJson(json, 'giReceipt');
     final explicitKind = pickJson(json, 'kind');
     final ChatEntryKind kind;
     if (rawSummary is Map || role == 'call_summary') {
@@ -923,6 +1022,9 @@ final class ChatEntryDto {
       callSummary: rawSummary is Map
           ? CallSummaryDto.fromJson(Map<String, dynamic>.from(rawSummary))
           : null,
+      giReceipt: rawGiReceipt is Map
+          ? GiTurnReceiptDto.fromJson(Map<String, dynamic>.from(rawGiReceipt))
+          : null,
       errorText: errorText,
       failed: jsonBool(json, 'failed') || errorText != null,
       clientMessageId: jsonStrOrNull(json, 'clientMessageId'),
@@ -949,6 +1051,7 @@ final class ChatEntryDto {
   final List<ChatReactionDto> reactions;
   final List<String> toolNames;
   final CallSummaryDto? callSummary;
+  final GiTurnReceiptDto? giReceipt;
   final String? errorText;
   final bool failed;
   final String? clientMessageId;

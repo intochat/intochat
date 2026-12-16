@@ -1,11 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.CreativeStudio.Screens;
+using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Installations;
 
 namespace IntoChat.CreativeStudio;
 
-/// <summary>Declared C# Behavior Script metadata inside the <c>into-chat/creative-studio</c> Experience Pack.</summary>
+/// <summary>Declared C# Behavior Script metadata inside the <c>intochat/creative-studio</c> unified Skill pack.</summary>
 public sealed record CreativeStudioBehaviorScript(
     string ScriptId,
     string FileName,
@@ -13,14 +15,14 @@ public sealed record CreativeStudioBehaviorScript(
     string Role,
     string Description)
 {
-    public string ReadSource() => CreativeStudioExperience.ReadEmbeddedResource(FileName);
+    public string ReadSource() => CreativeStudioSkill.ReadEmbeddedResource(FileName);
 
     public string ComputeSha256()
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ReadSource())));
 }
 
-/// <summary>Canonical descriptor for the <c>Creative Studio Experience</c> Pack (<c>into-chat/creative-studio</c>).</summary>
-public sealed record CreativeStudioExperienceDescriptor(
+/// <summary>Canonical descriptor for the <c>Creative Studio</c> Skill Pack (<c>intochat/creative-studio</c>).</summary>
+public sealed record CreativeStudioSkillDescriptor(
     string Id,
     string Title,
     string Version,
@@ -31,9 +33,9 @@ public sealed record CreativeStudioExperienceDescriptor(
 {
     public AppBundle AppBundle => CreativeStudioApp.Bundle;
 
-    public string ReadFeatureSpec() => CreativeStudioExperience.ReadEmbeddedResource(FeatureFileName);
+    public string ReadFeatureSpec() => CreativeStudioSkill.ReadEmbeddedResource(FeatureFileName);
 
-    public ExperienceBundle ToExperienceBundle()
+    public SkillBundle ToSkillBundle()
     {
         var scripts = Scripts
             .Select(static s => new ExperienceBehaviorScript(s.ScriptId, s.ReadSource(), s.ComputeSha256()))
@@ -49,31 +51,31 @@ public sealed record CreativeStudioExperienceDescriptor(
                 9),
         ];
 
-        var manifest = new ExperienceManifest(
-            ExperienceId: Id,
-            Publisher: "into-chat",
-            Version: Version,
-            Title: Title,
-            Summary: Description,
-            Icon: AppBundle.Manifest.Icon ?? "artcraft:artcraft",
-            Category: "Experience",
-            ScreenAppKeys: screens,
-            RequiredContracts: requiredContracts,
-            Sha256: string.Empty,
-            ScriptCount: scripts.Length,
-            FeatureCount: features.Length,
-            OwnerRuleCount: rules.Length,
-            IsPublic: true);
-
-        return new ExperienceBundle(manifest, scripts, features, rules)
-            .WithComputedDigest();
+        return ShippedSkillBuilder.FinalizeSignedBundle(
+            skillId: Id,
+            title: Title,
+            summary: Description,
+            icon: AppBundle.Manifest.Icon ?? "artcraft:artcraft",
+            category: "Experience",
+            requiredEntityContracts: requiredContracts,
+            heads: [],
+            zettels: [],
+            rules: [],
+            scripts: scripts,
+            featureFiles: features,
+            heldOutPassAt1: 1.0,
+            baselinePassAt1: 0.50,
+            offloadRatio: 0.50,
+            publisher: "intochat",
+            screenAppKeys: screens,
+            ownerRules: rules);
     }
 }
 
-/// <summary>Canonical <c>into-chat/creative-studio</c> Experience Pack entrypoint and embedded resource loader.</summary>
-public static class CreativeStudioExperience
+/// <summary>Canonical <c>intochat/creative-studio</c> unified Skill Pack entrypoint and embedded resource loader.</summary>
+public static class CreativeStudioSkill
 {
-    public const string Id = "into-chat/creative-studio";
+    public const string Id = SkillIdentityMigration.CreativeStudioSkillId;
     public const string Title = "Creative Studio";
     public const string Version = "1.0.0";
     public const string FeatureFileName = "creative-studio.feature";
@@ -106,21 +108,23 @@ public static class CreativeStudioExperience
             "Produces executive presentations, editorial spreads, and print/PDF collateral."),
     ];
 
-    public static CreativeStudioExperienceDescriptor Descriptor { get; } = new(
+    public static CreativeStudioSkillDescriptor Descriptor { get; } = new(
         Id,
         Title,
         Version,
-        "On-demand Creative Studio Experience Pack pairing unified ArtCraft studio multiplexing with 4 coordinated creative agent behaviors.",
+        "On-demand Creative Studio Skill Pack pairing unified ArtCraft studio multiplexing with 4 coordinated creative agent behaviors.",
         typeof(CreativeStudioApp),
         FeatureFileName,
         Scripts);
 
-    public static ExperienceBundle ToExperienceBundle() => Descriptor.ToExperienceBundle();
+    private static readonly Lazy<SkillBundle> Cached = new(static () => Descriptor.ToSkillBundle());
+
+    public static SkillBundle Bundle => Cached.Value;
 
     public static string ReadEmbeddedResource(string fileName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        var assembly = typeof(CreativeStudioExperience).Assembly;
+        var assembly = typeof(CreativeStudioSkill).Assembly;
         var suffix = "." + fileName.Trim().Replace('/', '.');
         var resourceName = assembly.GetManifestResourceNames()
             .FirstOrDefault(name => name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))

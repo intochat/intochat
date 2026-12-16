@@ -598,7 +598,7 @@ internal static partial class CreatorSkillsDomain
         }
 
         var (rights, signals) = AggregateRightsAndSignals(state, [.. selectedEntries.Select(static e => e.ScriptId)]);
-        var expBundle = CreatorBehaviorCatalog.BuildExperienceBundle(
+        var skillBundle = CreatorBehaviorCatalog.BuildSkillBundle(
             publisher,
             experienceId,
             version,
@@ -607,7 +607,7 @@ internal static partial class CreatorSkillsDomain
             selectedEntries,
             rights,
             ctx.NowUtc());
-        var digest = expBundle.Sha256;
+        var digest = skillBundle.Sha256;
 
         var files = new List<SharedSourceFile>(selectedEntries.Length * 2 + 1);
         foreach (var entry in selectedEntries.OrderBy(static e => e.ScriptId, StringComparer.Ordinal))
@@ -618,7 +618,7 @@ internal static partial class CreatorSkillsDomain
 
         var manifestSummary = string.Join(
             '\n',
-            $"Experience: {handle} v{version}",
+            $"Skill: {handle} v{version}",
             $"Digest: {digest}",
             $"Scripts: {string.Join(", ", selectedEntries.Select(static e => e.ScriptId))}",
             $"Twin Rights: {(rights.Length > 0 ? string.Join(", ", rights) : "None")}",
@@ -629,7 +629,7 @@ internal static partial class CreatorSkillsDomain
         {
             try
             {
-                await marketplace.UpsertExperience(expBundle);
+                await marketplace.UpsertSkill(skillBundle);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {

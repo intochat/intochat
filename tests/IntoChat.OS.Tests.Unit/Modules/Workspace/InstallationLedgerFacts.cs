@@ -55,6 +55,22 @@ public sealed class InstallationLedgerFacts
         }
 
         public Task<bool> Remove(CapabilityRef id, CancellationToken ct = default) => Task.FromResult(_records.Remove(id.Key));
+
+        private readonly HashSet<string> _migrated = new(StringComparer.OrdinalIgnoreCase);
+
+        public Task<string[]> ListMigrated(CancellationToken ct = default) => Task.FromResult(_migrated.ToArray());
+
+        public Task MarkMigrated(string[] keys, CancellationToken ct = default)
+        {
+            foreach (var k in keys)
+            {
+                if (!string.IsNullOrWhiteSpace(k))
+                {
+                    _migrated.Add(k);
+                }
+            }
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeCatalog(CapabilityArtifact artifact) : ICapabilityCatalog
@@ -210,5 +226,52 @@ public sealed class InstallationLedgerFacts
 
         Assert.True(await ledger.Remove(record.Id, Ct));
         Assert.Empty(await ledger.List(Ct));
+    }
+
+    [Fact]
+    public async Task InstallationLedgerNeuron_migrates_legacy_experience_ids_on_load_and_normalizes_duplicates_on_write()
+    {
+        using var kernel = IntoChat.OS.Tests.TestEdge.Authority.EnterKernel(new BrainId("system"));
+        await using var os = TestOS.Local();
+        os.Register<InstallationLedgerNeuron>();
+        var ledger = os.Get<IInstallationStore>(new NeuronId(new BrainId("owner"), "apps.installations", "main"));
+        using var caller = os.Edge.Enter(os.Edge.Person("owner", "owner", new BrainId("owner")));
+
+        var legacyOne = new Installation(
+            CapabilityRef.Parse("into-chat/software-engineering"),
+            CapabilityKind.Experience,
+            "1.0.0",
+            new string('a', 64),
+            new string('b', 64),
+            Requirements(),
+            [],
+            Enabled: true,
+            DateTimeOffset.UtcNow.AddMinutes(-2),
+            Name: "software-engineering",
+            Title: "Software Engineering");
+
+        var legacyTwo = legacyOne with
+        {
+            Id = CapabilityRef.Parse("SoftwareEngineering"),
+            InstalledAt = DateTimeOffset.UtcNow,
+        };
+
+        var legacyExpPrefix = legacyOne with
+        {
+            Id = CapabilityRef.Parse("exp:RemoveBackground"),
+            Name = "remove-background",
+            Title = "Remove Background",
+        };
+
+        await ledger.Write(legacyOne, Ct);
+        await ledger.Write(legacyTwo, Ct);
+        await ledger.Write(legacyExpPrefix, Ct);
+
+        var all = await ledger.List(Ct);
+        Assert.Equal(2, all.Length);
+        Assert.Contains(all, static r => r.Id.Key == "intochat/software-engineering" && r.Kind == CapabilityKind.Skill);
+        Assert.Contains(all, static r => r.Id.Key == "intochat/remove-background" && r.Kind == CapabilityKind.Skill);
+        Assert.NotNull(await ledger.Read(CapabilityRef.Parse("into-chat/software-engineering"), Ct));
+        Assert.NotNull(await ledger.Read(CapabilityRef.Parse("RemoveBackground"), Ct));
     }
 }

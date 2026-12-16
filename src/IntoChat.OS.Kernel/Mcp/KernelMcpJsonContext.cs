@@ -13,6 +13,7 @@ using IntoChat.OS.Kernel.Auth;
 using IntoChat.OS.Kernel.Mcp.Tools;
 using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Kernel.Sandbox;
+using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
@@ -127,6 +128,9 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(EpisodeVerdict))]
 [JsonSerializable(typeof(BrainIntelligenceScorecard))]
 [JsonSerializable(typeof(BrainIntelligenceScorecard[]))]
+[JsonSerializable(typeof(GiTurnReceipt))]
+[JsonSerializable(typeof(GiTurnReceipt[]))]
+[JsonSerializable(typeof(DecisionOutcomeResult))]
 [JsonSerializable(typeof(CompiledHeadBlobRef))]
 [JsonSerializable(typeof(CompiledHeadBlobRef[]))]
 [JsonSerializable(typeof(EvalCertificate))]

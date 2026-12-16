@@ -6,6 +6,7 @@ using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts;
 
@@ -89,6 +90,10 @@ public interface IConversation
     [Interleaves]
     Task CompleteReply(string replyId, UiCardPayload[]? cards = null, string? singleTool = null, CancellationToken ct = default, string? modelId = null)
         => throw new NotSupportedException();
+
+    [Interleaves]
+    Task AttachGiReceipt(string replyId, GiTurnReceipt receipt, CancellationToken ct = default)
+        => Task.CompletedTask;
 
     [Interleaves]
     Task FailReply(string replyId, string error, CancellationToken ct = default)

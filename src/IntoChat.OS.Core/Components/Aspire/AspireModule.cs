@@ -1,6 +1,5 @@
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,7 +50,5 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
         services.TryAddSingleton<Domain.ISelfUpgradeLeaseVerifier>(sp =>
             new Domain.CandidateReportSelfUpgradeLeaseVerifier(configuration, sp.GetService<TimeProvider>()));
         services.AddSingleton<IMcpConnectionSeedProvider, Bridge.AspireMcpSeedProvider>();
-        // The Aspire app (Screens/AspireApp) ships with this component.
-        services.AddSingleton(new CompiledAppsRegistration(typeof(AspireModule).Assembly));
     }
 }

@@ -85,30 +85,42 @@ internal sealed class TrainingGymNeuron(
 
                 if (hasGate && !string.IsNullOrWhiteSpace(eval.ExpectedAction))
                 {
-                    var outcomeScore = eval.Verdict.PassedFirstTry ? 1.0 : 0.75;
-                    await Brain.Get<IDecisionGate>().RecordOutcomeAsync(
+                    _ = await Brain.Get<IDecisionGate>().RecordOutcomeWithReceiptAsync(
                         new DecisionOutcome(
                             ep.Domain,
                             ep.Prompt,
                             eval.ExpectedAction,
-                            outcomeScore,
+                            1.0,
                             eval.Perception.Vector,
                             eval.Perception.Representation),
                         ct).ConfigureAwait(true);
                 }
 
-                if (hasResonance && eval.Verdict.PassedFirstTry)
+                if (hasResonance)
                 {
-                    await Brain.Get<IResonanceField>().Observe(
-                        new KnotObservation(
-                            PrimaryKnotId: $"zettel:gym:{ep.EpisodeId}",
-                            Modality: KnotModality.StablePattern,
-                            ContentCasSha256: null,
-                            EnvironmentAnchor: $"gym/{ep.Domain}",
-                            TiedKnotIds: [$"domain:{ep.Domain}", .. (eval.Perception.DetectedSdks ?? []).Select(static s => $"sdk:{s}")],
-                            OutcomeScore: 1.0f,
-                            Summary: $"Gym episode {ep.EpisodeId} ({ep.Domain}) -> {eval.ExpectedAction ?? "verified"}"),
-                        ct).ConfigureAwait(true);
+                    if (eval.Verdict.PassedFirstTry)
+                    {
+                        await Brain.Get<IResonanceField>().Observe(
+                            new KnotObservation(
+                                PrimaryKnotId: $"zettel:gym:{ep.EpisodeId}",
+                                Modality: KnotModality.StablePattern,
+                                ContentCasSha256: null,
+                                EnvironmentAnchor: $"gym/{ep.Domain}",
+                                TiedKnotIds: [$"domain:{ep.Domain}", .. (eval.Perception.DetectedSdks ?? []).Select(static s => $"sdk:{s}")],
+                                OutcomeScore: 1.0f,
+                                Summary: $"Gym episode {ep.EpisodeId} ({ep.Domain}) -> {eval.ExpectedAction ?? "verified"}"),
+                            ct).ConfigureAwait(true);
+                    }
+                    else
+                    {
+                        _ = await Brain.Get<IResonanceField>().Inhibit(
+                            new KnotInhibition(
+                                TriggerKnotId: $"ctx:gym-fail:{ep.EpisodeId}",
+                                RetiredKnotIds: [$"zettel:gym:{ep.EpisodeId}"],
+                                Weight: -1.0f,
+                                Reason: eval.Verdict.FailureDetail ?? $"Gym episode {ep.EpisodeId} failed verification."),
+                            ct).ConfigureAwait(true);
+                    }
                 }
             }
 
@@ -151,6 +163,42 @@ internal sealed class TrainingGymNeuron(
         };
 
         await Save(next, new TrainingGymJournaled(next.Version, "record-verdict"));
+
+        if (Context.ClassOf("ai.resonance") is not null)
+        {
+            try
+            {
+                var resonance = Brain.Get<IResonanceField>();
+                var knotId = $"zettel:gym:{verdict.EpisodeId}";
+                if (verdict.PassedFirstTry)
+                {
+                    _ = await resonance.Observe(
+                        new KnotObservation(
+                            PrimaryKnotId: knotId,
+                            Modality: KnotModality.StablePattern,
+                            ContentCasSha256: null,
+                            EnvironmentAnchor: "gym/verdict",
+                            TiedKnotIds: [$"split:{verdict.Split}"],
+                            OutcomeScore: 1.0f,
+                            Summary: $"Verified gym verdict {verdict.EpisodeId}"),
+                        ct).ConfigureAwait(true);
+                }
+                else
+                {
+                    _ = await resonance.Inhibit(
+                        new KnotInhibition(
+                            TriggerKnotId: $"ctx:gym-verdict-fail:{verdict.EpisodeId}",
+                            RetiredKnotIds: [knotId],
+                            Weight: -1.0f,
+                            Reason: verdict.FailureDetail ?? $"Gym verdict {verdict.EpisodeId} failed."),
+                        ct).ConfigureAwait(true);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Optional Graph B verdict propagation skipped for '{EpisodeId}'.", verdict.EpisodeId);
+            }
+        }
     }
 
     public async Task<BrainIntelligenceScorecard> EvaluateHeldOut(
@@ -433,7 +481,7 @@ internal sealed class TrainingGymNeuron(
             PreferencesObeyed: preferencesObeyed,
             FailureDetail: passed ? null : failureDetail);
 
-        return (episode, new EvaluatedEpisodeResult(verdict, perception, oracle.ExpectedAction ?? chosenAction));
+        return (episode, new EvaluatedEpisodeResult(verdict, perception, oracle.ExpectedAction ?? chosenAction, chosenAction));
     }
 
     private async Task<EntityPerceptionVector> InspectEpisodePerceptionAsync(
@@ -654,7 +702,8 @@ internal sealed class TrainingGymNeuron(
     private sealed record EvaluatedEpisodeResult(
         EpisodeVerdict Verdict,
         EntityPerceptionVector Perception,
-        string? ExpectedAction);
+        string? ExpectedAction,
+        string? ChosenAction = null);
 
     private sealed record OracleSpec(
         string? ExpectedAction,

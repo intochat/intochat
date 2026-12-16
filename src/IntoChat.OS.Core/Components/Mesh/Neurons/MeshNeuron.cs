@@ -357,7 +357,8 @@ internal sealed partial class MeshNeuron(
             bundle.WeightBlobs,
             bundle.Expertise,
             bundle.Scripts,
-            bundle.FeatureFiles);
+            bundle.FeatureFiles,
+            bundle.OwnerRules);
 
         if (!string.Equals(computed, expectedBundleSha256.Trim(), StringComparison.OrdinalIgnoreCase)
             || !string.Equals(bundle.Sha256, expectedBundleSha256.Trim(), StringComparison.OrdinalIgnoreCase)

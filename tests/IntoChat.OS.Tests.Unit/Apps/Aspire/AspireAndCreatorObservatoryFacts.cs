@@ -133,6 +133,86 @@ public sealed class AspireAndCreatorObservatoryFacts
         Assert.Contains("os-b: Unavailable", unconfiguredWire, StringComparison.Ordinal);
         Assert.Contains("pin-vault: Unavailable", unconfiguredWire, StringComparison.Ordinal);
         Assert.Contains("operator_pool: Disconnected", unconfiguredWire, StringComparison.Ordinal);
+        Assert.Contains("Brain / GI Observatory", unconfiguredWire, StringComparison.Ordinal);
+        Assert.Contains("Venn Heads", unconfiguredWire, StringComparison.Ordinal);
+        Assert.Contains("Auto-Recompile", unconfiguredWire, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Observatory_BrainGiPanel_DisplaysVennHeadsAutoRecompileAndRecentReceipts()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton<IntoChat.OS.Modules.AI.Memory.IMemoryEmbedder>(new IntoChat.OS.Modules.AI.Memory.HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<IntoChat.OS.Modules.AI.Resonance.Application.BrainMindNeuron>();
+        os.Register<IntoChat.OS.Modules.AI.Resonance.Application.ResonanceFieldNeuron>();
+        os.Register<IntoChat.OS.Modules.AI.Decisions.DecisionGateNeuron>();
+        os.Register<IntoChat.OS.Modules.Workspace.Session.CodebaseSessionNeuron>();
+        os.Register<AspireApp>();
+
+        using var owner = os.Edge.Enter(os.Edge.Person("owner", "acct-owner", OwnerBrain));
+
+        var gate = os.Brain.Get<IntoChat.OS.Modules.AI.Decisions.IDecisionGate>(
+            IntoChat.OS.Modules.AI.Decisions.IDecisionGate.DefaultKey);
+
+        // Record 3 outcomes on a domain so cold-start auto-compile triggers
+        for (var i = 0; i < 3; i++)
+        {
+            _ = await gate.RecordOutcomeWithReceiptAsync(
+                new IntoChat.OS.Modules.AI.Decisions.DecisionOutcome(
+                    Domain: "aspire-gi-check",
+                    ContextText: $"Orleans grain verification sample {i}",
+                    Action: "use-orleans-grain-single-writer",
+                    OutcomeScore: 1.0,
+                    FeatureVector: null,
+                    VectorRepresentation: "code-stack-768"),
+                Ct);
+        }
+
+        // Attach a sample GI turn receipt to CodebaseSession
+        var codebase = os.Brain.Get<IntoChat.OS.Modules.Apps.Session.ICodebaseSession>(
+            IntoChat.OS.Modules.Apps.Session.ICodebaseSession.Key(OwnerBrain));
+        _ = await codebase.AttachGiReceipt(
+            new IntoChat.OS.Modules.AI.Resonance.GiTurnReceipt
+            {
+                TurnId = "obs-turn-1",
+                TimestampUtc = TimeProvider.System.GetUtcNow(),
+                UsedSystemOneFastPath = false,
+                ExecutionPath = "system-2-assisted",
+                DecisionGateMode = "VennCompiled",
+                ActiveVennHeadId = "intochat/codebase-guardian",
+                SelectedRoute = "use-orleans-grain-single-writer",
+                Confidence = 0.94,
+                GateLatencyMs = 0.31,
+                WokenZettelCount = 2,
+                WokenZettelIds = ["z-a", "z-b"],
+                StoredEntityIds = ["ep-obs-1"],
+                EstimatedTokensOffloaded = 220,
+                ActiveSkillIds = ["intochat/codebase-guardian"],
+                OutcomeStatus = "Positive",
+                TriggeredRecompile = true,
+                AutoCompileVersion = 1,
+            },
+            Ct);
+
+        await using var session = await AppSession.OpenAsync<AspireApp>(os, brain: OwnerBrain, ct: Ct);
+        await session.Send(new AspireRefreshObservatory(), Ct);
+        await os.Idle();
+        var wire = (await session.Refresh(Ct)).View.GetRawText();
+
+        Assert.Contains("Brain / GI Observatory", wire, StringComparison.Ordinal);
+        Assert.Contains("1 compiled", wire, StringComparison.Ordinal);
+        Assert.Contains("auto-compile v", wire, StringComparison.Ordinal);
+        Assert.Contains("1 recompile trigger(s)", wire, StringComparison.Ordinal);
+        Assert.Contains("1 recent receipt(s)", wire, StringComparison.Ordinal);
+        Assert.Contains("use-orleans-grain-single-writer", wire, StringComparison.Ordinal);
     }
 
     [Fact]

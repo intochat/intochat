@@ -365,7 +365,8 @@ internal static class SkillBundleSigning
             unsignedBundle.WeightBlobs,
             unsignedBundle.Expertise,
             unsignedBundle.Scripts,
-            unsignedBundle.FeatureFiles);
+            unsignedBundle.FeatureFiles,
+            unsignedBundle.OwnerRules);
 
         var certUnsigned = unsignedBundle.EvalCertificate with
         {
@@ -388,6 +389,7 @@ internal static class SkillBundleSigning
             RuleCount = unsignedBundle.Expertise?.Rules?.Length ?? 0,
             ScriptCount = unsignedBundle.Scripts.Length,
             FeatureCount = unsignedBundle.FeatureFiles.Length,
+            OwnerRuleCount = unsignedBundle.OwnerRules?.Length ?? unsignedBundle.Manifest.OwnerRuleCount,
             Sha256 = digest,
         };
 
@@ -434,7 +436,8 @@ internal static class SkillBundleSigning
             bundle.WeightBlobs,
             bundle.Expertise,
             bundle.Scripts,
-            bundle.FeatureFiles);
+            bundle.FeatureFiles,
+            bundle.OwnerRules);
         if (!string.Equals(expectedDigest, bundle.Sha256, StringComparison.OrdinalIgnoreCase))
         {
             error = $"SkillBundle content digest mismatch: expected '{expectedDigest}', got '{bundle.Sha256}'.";

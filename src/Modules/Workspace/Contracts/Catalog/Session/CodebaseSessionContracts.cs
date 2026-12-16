@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Contracts;
+using IntoChat.OS.Modules.AI.Decisions;
+using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Modules.Apps.Session;
 
@@ -221,6 +223,20 @@ public interface ICodebaseSession
 
     [Description("Ask a person to confirm trashing (removing) the selected or named worktree file. Never deletes without an approved person confirmation; returns a plan id and outcome.")]
     Task<CodebaseTrashResult> RequestTrash(string? path = null, CancellationToken cancellationToken = default);
+
+    [Description("Attach an immutable GiTurnReceipt to the codebase session's recent GI telemetry feed.")]
+    Task<CodebaseSessionInfo> AttachGiReceipt(GiTurnReceipt receipt, CancellationToken cancellationToken = default)
+        => State(cancellationToken);
+
+    [Description("Record closed-loop +1.0/-1.0 decision outcome feedback into DecisionGate and Graph B for a codebase turn or review.")]
+    Task<DecisionOutcomeResult> RecordTurnOutcome(
+        string domain,
+        string contextText,
+        string action,
+        double outcomeScore,
+        string? turnId = null,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult(new DecisionOutcomeResult(domain, 0, 0, false, null, 0));
 }
 
 /// <summary>A trash plan the session raised for a path and is waiting for the person to answer.</summary>
@@ -251,6 +267,9 @@ public sealed record CodebaseSessionInfo(
 
     /// <summary>Trash plans raised by the session and still waiting for the person's answer (added after the original record; absent in earlier state).</summary>
     [property: Id(11)] public CodebasePendingTrash[] PendingTrash { get; init; } = null!;
+
+    /// <summary>Recent GI turn receipts observed in this codebase session.</summary>
+    [property: Id(12), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public GiTurnReceipt[] RecentGiReceipts { get; init; } = [];
 }
 
 /// <summary>What a <see cref="ICodebaseSession.RequestTrash"/> asked and what the person answered; nothing is removed unless approved.</summary>

@@ -40,5 +40,15 @@ public sealed class FeatureCatalogFacts
 
         Assert.IsType<AppAvailability.Ready>(await catalog.Availability("os", "settings"));
         Assert.Contains(await catalog.BootSet(), item => item.Name == "settings");
+
+        var restrictedCatalog = new FeatureCatalog(
+            [typeof(IntoChat.OS.Apps.ShippedShellAppsModule).Assembly],
+            isNeuronTypeHosted: neuronType => !string.Equals(neuronType, "app.installer", StringComparison.Ordinal));
+
+        var installerAvailability = await restrictedCatalog.Availability("os", "installer");
+        var missing = Assert.IsType<AppAvailability.NeedsProvisioning>(installerAvailability);
+        Assert.Contains("app.installer", missing.MissingNeuronTypes);
+        Assert.DoesNotContain(await restrictedCatalog.BootSet(), item => item.Name == "installer");
+        Assert.Contains(await restrictedCatalog.BootSet(), item => item.Name == "settings");
     }
 }

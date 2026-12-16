@@ -17,10 +17,12 @@ using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.Modules.Workspace.Session;
 using IntoChat.OS.UI;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,7 +31,7 @@ using static IntoChat.OS.UI.Kit;
 namespace IntoChat.OS.Apps.Codebase;
 
 [Signal("codebase.open")]
-public sealed record CodebaseOpen(string Repository, string? SolutionPath = null) : Signal;
+public sealed record CodebaseOpen(string Repository = "", string? SolutionPath = null, string? Value = null) : Signal;
 
 [Signal("codebase.select")]
 public sealed record CodebaseSelect(string Kind, string? Path = null, int? Line = null, string? SymbolId = null, string? Symbol = null, string? Detail = null) : Signal;
@@ -55,6 +57,14 @@ public sealed record CodebaseCompleteTask(string WorkId) : Signal;
 [Signal("codebase.select-task")]
 public sealed record CodebaseSelectTask(string WorkId) : Signal;
 
+[Signal("codebase.gi-feedback")]
+public sealed record CodebaseGiFeedback(
+    string? TurnId = null,
+    string? Domain = null,
+    string? ContextText = null,
+    string? Action = null,
+    double Score = 1.0) : Signal;
+
 /// <summary>The screen's snapshot state: a pure projection of the session aggregate for Render, plus the last status line.</summary>
 [GenerateSerializer, Alias("codebase.screen-state")]
 public sealed record CodebaseScreenState(
@@ -75,6 +85,9 @@ public sealed record CodebaseScreenState(
     {
     }
 
+    [Id(11)] public GiTurnReceipt[] RecentGiReceipts { get; init; } = [];
+    [Id(12)] public string? LastOutcomeStatus { get; init; }
+
     public CodebaseScreenState Snapshot(CodebaseSessionInfo info)
         => this with
         {
@@ -84,6 +97,7 @@ public sealed record CodebaseScreenState(
             ExpandedPaths = info.ExpandedPaths ?? [],
             Selection = info.Selection ?? CodebaseSelection.None,
             Tasks = info.Tasks ?? [],
+            RecentGiReceipts = info.RecentGiReceipts ?? [],
         };
 }
 
@@ -98,6 +112,9 @@ public sealed record CodebaseScreenState(
 [JsonSerializable(typeof(CodebaseCancelTask))]
 [JsonSerializable(typeof(CodebaseCompleteTask))]
 [JsonSerializable(typeof(CodebaseSelectTask))]
+[JsonSerializable(typeof(CodebaseGiFeedback))]
+[JsonSerializable(typeof(GiTurnReceipt))]
+[JsonSerializable(typeof(GiTurnReceipt[]))]
 public sealed partial class CodebaseScreenJsonContext : JsonSerializerContext;
 
 [Neuron("app.codebase")]
@@ -118,14 +135,18 @@ public sealed partial class CodebaseSessionScreen : AggregateScreen<CodebaseScre
     ];
 
     private readonly ILogger _logger;
+    private readonly IConfiguration? _configuration;
 
     static CodebaseSessionScreen() => RuntimeProtocol.Register(CodebaseScreenJsonContext.Default);
 
-    public CodebaseSessionScreen() : this(null) { }
+    public CodebaseSessionScreen() : this(null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public CodebaseSessionScreen(ILogger<CodebaseSessionScreen>? logger = null)
-        => _logger = (ILogger?)logger ?? NullLogger<CodebaseSessionScreen>.Instance;
+    public CodebaseSessionScreen(ILogger<CodebaseSessionScreen>? logger = null, IConfiguration? configuration = null)
+    {
+        _logger = (ILogger?)logger ?? NullLogger<CodebaseSessionScreen>.Instance;
+        _configuration = configuration;
+    }
 
     public static AppBundle Bundle => AppBundle.FromScreen<CodebaseSessionScreen>(
         AppName,
@@ -142,8 +163,8 @@ public sealed partial class CodebaseSessionScreen : AggregateScreen<CodebaseScre
             new("cancel-task", "Cancel a durable work task through IWork.Cancel."),
             new("complete-task", "Complete a durable work task through IWork.Complete."),
             new("select-task", "Point the session at a work task."),
+            new("gi-feedback", "Record +1.0 / -1.0 closed-loop DecisionGate & Graph B feedback for the latest turn."),
         ],
-        sideWidth: 280d,
         toolbar: [new("refresh", Icon: "refresh-cw", Label: "Refresh")]);
 
     private ICodebaseSession? Session
@@ -271,10 +292,14 @@ public sealed partial class CodebaseSessionScreen : AggregateScreen<CodebaseScre
             await Show(State with { Status = "Codebase session is unavailable." }).ConfigureAwait(true);
             return;
         }
+
+        var requested = !string.IsNullOrWhiteSpace(open.Repository)
+            ? open.Repository.Trim()
+            : (!string.IsNullOrWhiteSpace(open.Value) ? open.Value.Trim() : ResolveDefaultWorkspacePath(_configuration));
         try
         {
-            await session.Open(open.Repository, open.SolutionPath, ct).ConfigureAwait(true);
-            await RefreshAsync($"Opened {open.Repository}", ct).ConfigureAwait(true);
+            await session.Open(requested, open.SolutionPath, ct).ConfigureAwait(true);
+            await RefreshAsync($"Opened {requested}", ct).ConfigureAwait(true);
         }
         catch (InvalidOperationException error)
         {
@@ -364,6 +389,39 @@ public sealed partial class CodebaseSessionScreen : AggregateScreen<CodebaseScre
         return SelectTaskAsync(select.WorkId, ct);
     }
 
+    [On]
+    public async Task OnGiFeedback(CodebaseGiFeedback feedback, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(feedback);
+        if (Session is not { } session)
+        {
+            await Show(State with { Status = "Codebase session is unavailable." }).ConfigureAwait(true);
+            return;
+        }
+
+        var latest = (State.RecentGiReceipts ?? []).LastOrDefault();
+        var domain = !string.IsNullOrWhiteSpace(feedback.Domain)
+            ? feedback.Domain!
+            : (latest?.ActiveVennHeadId ?? "intochat/codebase-guardian");
+        var contextText = !string.IsNullOrWhiteSpace(feedback.ContextText)
+            ? feedback.ContextText!
+            : (State.Selection?.Describe() ?? State.Repository ?? "codebase");
+        var action = !string.IsNullOrWhiteSpace(feedback.Action)
+            ? feedback.Action!
+            : (latest?.SelectedRoute is { Length: > 0 } r && r != "none" ? r : (feedback.Score >= 0 ? "approve-clean-ddd-csharp" : "reject-swallow-catch"));
+
+        var outcome = await session.RecordTurnOutcome(
+            domain,
+            contextText,
+            action,
+            feedback.Score,
+            feedback.TurnId ?? latest?.TurnId,
+            ct).ConfigureAwait(true);
+        var verdictLabel = feedback.Score >= 0 ? "+1" : "-1";
+        var recompileTag = outcome.TriggeredRecompile ? $" · recompiled v{outcome.AutoCompileVersion}" : string.Empty;
+        await RefreshAsync($"GI feedback {verdictLabel} recorded on {outcome.Domain}{recompileTag}.", ct).ConfigureAwait(true);
+    }
+
     // ── Signals the session publishes ────────────────────────────────────────
 
     [On]
@@ -450,10 +508,14 @@ public sealed partial class CodebaseSessionScreen : AggregateScreen<CodebaseScre
             SelectedCardId: selection.Kind == CodebaseSelectionKind.Task ? "task:" + (selection.Path ?? selection.Detail) : null);
         var searchProps = new SearchBoxProps("Search symbols and files", AutomationName: "Search codebase");
 
+        var defaultRepo = ResolveDefaultWorkspacePath(_configuration);
         var toolbar = HStack(Space.Sm)[
             Heading("Codebase", 2, state.Repository ?? "No repository opened"),
             StatusWord(state.Repository is null ? StatusKind.Idle : StatusKind.Done, state.Repository is null ? "Closed" : "Open"),
             FlexSpacer(),
+            string.IsNullOrWhiteSpace(state.Repository)
+                ? PrimaryButton("Open Current Workspace", "folder-open").Key("codebase:open-workspace-toolbar").Small().Sends(new CodebaseOpen()).ToNode()
+                : null,
             SoftButton("Refresh", "refresh-cw").Key("refresh").Small().Sends(new CodebaseRefresh()).ToNode(),
             GhostButton("Trash selected", "trash-2").Key("trash").Small().Sends(new CodebaseTrash()).ToNode()
         ];
@@ -466,8 +528,62 @@ public sealed partial class CodebaseSessionScreen : AggregateScreen<CodebaseScre
 
         var excerpt = state.Excerpt ?? [];
         var symbols = state.Symbols ?? [];
+        var openWorkspaceCard = string.IsNullOrWhiteSpace(state.Repository)
+            ? Card(
+                "Open Workspace or Repository",
+                "No repository is currently bound. Open the current IntoChat workspace in one click or enter a local repository path.")[
+                VStack(
+                    Space.Sm,
+                    HStack(
+                        Space.Sm,
+                        PrimaryButton("Open Current Workspace", "folder-open")
+                            .Key("codebase:open-workspace")
+                            .Small()
+                            .Sends(new CodebaseOpen())
+                            .ToNode(),
+                        TextField("Repository path", defaultRepo)
+                            .Key("codebase:repo-input")
+                            .NoLabel()
+                            .Value(defaultRepo)
+                            .Sends(new CodebaseOpen())
+                            .ToNode()))
+            ].ToNode()
+            : null;
+        var receipts = state.RecentGiReceipts ?? [];
+        var latestReceipt = receipts.Length > 0 ? receipts[^1] : null;
+        var feedbackDomain = latestReceipt?.ActiveVennHeadId ?? "intochat/codebase-guardian";
+        var feedbackContext = selection.Kind != CodebaseSelectionKind.None ? DescribeSelectionText(selection) : (state.Repository ?? "codebase");
+        var feedbackActionPos = latestReceipt?.SelectedRoute is { Length: > 0 } posRoute && posRoute != "none" ? posRoute : "approve-clean-ddd-csharp";
+        var feedbackActionNeg = latestReceipt?.SelectedRoute is { Length: > 0 } negRoute && negRoute != "none" ? negRoute : "reject-swallow-catch";
+        var giSummaryText = latestReceipt is not null
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"{(latestReceipt.UsedSystemOneFastPath ? "S1 Fast" : "S2 Assisted")} · {latestReceipt.DecisionGateMode} · {latestReceipt.ActiveVennHeadId ?? "base"} -> {latestReceipt.SelectedRoute} · {latestReceipt.WokenZettelCount} Zettels · {latestReceipt.GateLatencyMs:0.##} ms · {latestReceipt.EstimatedTokensOffloaded} tok offloaded · {latestReceipt.OutcomeStatus}")
+            : "GI Turn Receipt · Standby (ready for S1/S2 telemetry)";
+        var giReceiptStrip = new Row(
+            [
+                StatusPill(
+                    latestReceipt is null ? StatusKind.Idle : (latestReceipt.UsedSystemOneFastPath ? StatusKind.Done : StatusKind.Working),
+                    latestReceipt is null ? "GI Standby" : (latestReceipt.UsedSystemOneFastPath ? "S1 Fast Path" : "S2 Assisted")),
+                Text(giSummaryText).Tabular(),
+                FlexSpacer(),
+                SoftButton("+1", "thumbs-up")
+                    .Key("codebase:gi-positive")
+                    .Small()
+                    .Sends(new CodebaseGiFeedback(latestReceipt?.TurnId, feedbackDomain, feedbackContext, feedbackActionPos, 1.0)),
+                GhostButton("-1", "thumbs-down")
+                    .Key("codebase:gi-negative")
+                    .Small()
+                    .Sends(new CodebaseGiFeedback(latestReceipt?.TurnId, feedbackDomain, feedbackContext, feedbackActionNeg, -1.0)),
+            ])
+        {
+            Gap = Space.Xs,
+        };
+
         var stage = VStack(Space.Sm, [
+            openWorkspaceCard,
             HeaderBar("Selected file", selection.Path ?? "Nothing selected"),
+            giReceiptStrip,
             selection.Kind != CodebaseSelectionKind.None
                 ? Banner("Selection", DescribeSelectionText(selection), tone: "neutral", key: "selection-banner")
                 : null,
@@ -500,6 +616,28 @@ public sealed partial class CodebaseSessionScreen : AggregateScreen<CodebaseScre
         ]);
 
         return AppShell("codebase-shell", sidebar, stage, toolbar, inspector, automationName: "Codebase");
+    }
+
+    private static string ResolveDefaultWorkspacePath(IConfiguration? configuration)
+    {
+        var configured = configuration?["IntoChatOS:Repositories:os"]
+            ?? Environment.GetEnvironmentVariable("IntoChatOS__Repositories__os");
+        if (!string.IsNullOrWhiteSpace(configured) && Directory.Exists(configured))
+        {
+            return Path.GetFullPath(configured);
+        }
+
+        var current = Directory.GetCurrentDirectory();
+        for (var dir = new DirectoryInfo(current); dir is not null; dir = dir.Parent)
+        {
+            var gitPath = Path.Combine(dir.FullName, ".git");
+            if (Directory.Exists(gitPath) || File.Exists(gitPath))
+            {
+                return dir.FullName;
+            }
+        }
+
+        return current;
     }
 
     private static string DescribeSelectionText(CodebaseSelection selection)

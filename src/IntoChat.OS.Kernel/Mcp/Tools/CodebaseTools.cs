@@ -26,6 +26,7 @@ internal sealed class CodebaseTools(INeuronProxies brain, McpCaller caller, ILog
     private const string SearchName = "codebase_search";
     private const string TasksName = "codebase_tasks";
     private const string TrashName = "codebase_trash";
+    private const string RecordOutcomeName = "codebase_record_outcome";
 
     private ICodebaseSession Session(string tool)
     {
@@ -113,5 +114,21 @@ internal sealed class CodebaseTools(INeuronProxies brain, McpCaller caller, ILog
         {
             var result = await Session(TrashName).RequestTrash(path, cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(result, CodebaseSessionJsonContext.Default.CodebaseTrashResult);
+        }, _logger);
+
+    [McpServerTool(Name = RecordOutcomeName), Description("Record closed-loop +1.0/-1.0 feedback for a codebase session turn or review into IDecisionGate and Graph B.")]
+    public Task<CallToolResult> RecordOutcome(
+        [Description("Decision or skill domain (e.g. 'intochat/codebase-guardian').")] string domain,
+        [Description("Code context or diff summary.")] string contextText,
+        [Description("Chosen action or verdict.")] string action,
+        [Description("Outcome score in [-1.0, +1.0] (+1.0 good/pass, -1.0 bad/reject).")] double outcomeScore,
+        [Description("Optional turn receipt TurnId.")] string? turnId = null,
+        CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<CodebaseTools>(async () =>
+        {
+            var result = await Session(RecordOutcomeName)
+                .RecordTurnOutcome(domain, contextText, action, outcomeScore, turnId, cancellationToken)
+                .ConfigureAwait(false);
+            return McpToolResults.Json(result, CodebaseSessionJsonContext.Default.DecisionOutcomeResult);
         }, _logger);
 }

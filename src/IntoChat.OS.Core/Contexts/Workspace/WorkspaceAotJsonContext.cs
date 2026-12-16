@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
+using IntoChat.OS.Modules.AI.Decisions;
+using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -43,6 +45,9 @@ internal sealed partial class WorkspacePascalJsonContext : JsonSerializerContext
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(FocusJson))]
 [JsonSerializable(typeof(FocusActionJson))]
+[JsonSerializable(typeof(GiTurnReceipt))]
+[JsonSerializable(typeof(GiTurnReceipt[]))]
+[JsonSerializable(typeof(DecisionOutcomeResult))]
 internal sealed partial class WorkspaceFocusJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(

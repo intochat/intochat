@@ -1,5 +1,6 @@
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
 using IntoChat.OS.Modules.Linear.Signals;
 using IntoChat.OS.Modules.RelateDb;
@@ -83,7 +84,7 @@ await foreach (var ev in Brain.On([typeof(IssueRefined), typeof(StoryPrOpened), 
     {
         await graph.UpsertNodeAsync("Milestone", "slug", milestone, new Dictionary<string, object?> { ["releaseEmitted"] = "true" }, ct: ct);
         var work = Brain.Get<IWork>();
-        var msRun = await work.Begin("swe:milestone", milestone, $"Milestone {milestone} Ready", 1, "conversations/main", ct);
+        var msRun = await work.Begin("swe:milestone", milestone, $"Milestone {milestone} Ready", 1, IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")), ct);
         await work.Complete(msRun.WorkId, ct);
         await Brain.Publish(new MilestoneReadyForRelease(milestone, $"milestone/{milestone}", devBoxId, [.. byId.Keys.Order(StringComparer.OrdinalIgnoreCase)]), ct);
     }

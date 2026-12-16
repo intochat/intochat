@@ -213,10 +213,9 @@ public sealed class MarketplaceSkillUiFacts
         public TestMarketplaceGrainNeuron(IServiceProvider? services = null)
         {
             var catalog = services?.GetService<FeatureCatalog>();
-            var shipped = services?.GetService<IEnumerable<ShippedExperienceRegistration>>();
             var shippedSkills = services?.GetService<IEnumerable<ShippedSkillRegistration>>();
             var time = services?.GetService<TimeProvider>();
-            _grain = new MarketplaceGrain(new InMemoryState(), catalog, shipped, _callerAmbient, time, cas: null, shippedSkills: shippedSkills);
+            _grain = new MarketplaceGrain(new InMemoryState(), catalog, _callerAmbient, time, cas: null, shippedSkills: shippedSkills);
         }
 
         private MarketplaceGrain WithCaller()

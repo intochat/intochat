@@ -1,5 +1,4 @@
 using DigitalBrain.Modules;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.SoftwareEngineering.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,7 +30,6 @@ public sealed class SoftwareEngineeringModule : DigitalBrain.Modules.Module
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         DigitalBrain.Invocation.RuntimeProtocol.Register(SweSignalsJsonContext.Default);
-        services.AddSingleton(new CompiledAppsRegistration(typeof(SoftwareEngineeringModule).Assembly));
-        services.AddSingleton(new ShippedExperienceRegistration(SoftwareEngineeringExperience.ToExperienceBundle()));
+        IntoChat.OS.Apps.Skills.ShippedSkillCatalog.RegisterSkill(services, SoftwareEngineeringSkill.Bundle);
     }
 }

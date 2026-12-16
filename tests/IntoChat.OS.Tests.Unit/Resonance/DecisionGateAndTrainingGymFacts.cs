@@ -411,4 +411,114 @@ public sealed class DecisionGateAndTrainingGymFacts
         Assert.True(removedEval.Abstained, "Removed skill overlay head must leave zero residual pollution.");
         _ = embedder;
     }
+
+    [Fact]
+    public async Task DecisionGate_RecordOutcomeWithReceipt_NormalizesCodebaseGuardianAlias_AndTriggersColdStartThenIntervalRecompile()
+    {
+        var embedder = new HybridMemoryEmbedder();
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(embedder)
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<BrainMindNeuron>();
+        os.Register<ResonanceFieldNeuron>();
+        os.Register<DecisionGateNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "acct-owner", OwnerBrain));
+
+        var perception = new IntoChat.OS.Modules.AI.Perception.EntityPerceptionService();
+        var gate = os.Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey);
+
+        // Mount a skill overlay whose domain uses the "codebase-guardian" shorthand/alias
+        const int dim = 768;
+        const string p0Text = "PR diff: empty catch (Exception) { } swallow hides failure";
+        const string p1Text = "Orleans Neuron<TState> with ConfigureAwait(true) DB0050 and T[] arrays";
+        var p0Vec = (await perception.InspectCodeTaskAsync(string.Empty, p0Text, Ct)).Vector;
+        var p1Vec = (await perception.InspectCodeTaskAsync(string.Empty, p1Text, Ct)).Vector;
+        var prototypeVectors = new float[2 * dim];
+        Array.Copy(p0Vec, 0, prototypeVectors, 0, dim);
+        Array.Copy(p1Vec, 0, prototypeVectors, dim, dim);
+
+        var skillHead = new CompiledDecisionHeadDto(
+            HeadId: "skill:intochat/codebase-guardian:head",
+            Domain: "codebase-guardian",
+            HeadKind: "LinearSoftmax",
+            VectorTagProfile: "code-stack-768",
+            ReaderRevision: 1,
+            Representation: "code-stack-768",
+            Dimensions: dim,
+            Actions: ["reject-swallow-catch", "use-orleans-grain-single-writer"],
+            Weights: prototypeVectors,
+            Biases: [0f, 0f],
+            Temperature: 1.0f,
+            AbstentionThreshold: 0.35f,
+            ReportEce: 0.05,
+            IsCalibrated: true,
+            WeightsSha256: "test-sha-guardian");
+
+        await gate.MountSkillHeadAsync("intochat/codebase-guardian", skillHead, prototypeVectors, skillHead.Actions, Ct);
+
+        // Outcomes on "intochat/codebase-guardian" normalize identically to "codebase-guardian":
+        // Outcomes 1 & 2 do NOT recompile yet; outcome 3 hits ColdStartAutoCompileMinOutcomes (3) and compiles a calibrated head!
+        var r1 = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+            Domain: "intochat/codebase-guardian",
+            ContextText: p0Text,
+            Action: "reject-swallow-catch",
+            OutcomeScore: 1.0,
+            FeatureVector: null,
+            VectorRepresentation: "code-stack-768"), Ct);
+        Assert.False(r1.TriggeredRecompile);
+
+        var r2 = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+            Domain: "codebase-guardian",
+            ContextText: p1Text,
+            Action: "use-orleans-grain-single-writer",
+            OutcomeScore: 1.0,
+            FeatureVector: null,
+            VectorRepresentation: "code-stack-768"), Ct);
+        Assert.False(r2.TriggeredRecompile);
+
+        var r3 = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+            Domain: "intochat/codebase-guardian",
+            ContextText: p0Text,
+            Action: "reject-swallow-catch",
+            OutcomeScore: 1.0,
+            FeatureVector: null,
+            VectorRepresentation: "code-stack-768"), Ct);
+        Assert.True(r3.TriggeredRecompile);
+        Assert.Equal(1, r3.AutoCompileVersion);
+        Assert.Equal(0, r3.OutcomesSinceCompile);
+        Assert.NotNull(r3.CompiledHeadId);
+
+        // Subsequent 7 outcomes do not trigger periodic recompile yet; the 8th (AutoRecompileInterval = 8) triggers AutoCompileVersion = 2!
+        for (var i = 1; i <= 7; i++)
+        {
+            var rMid = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+                Domain: i % 2 == 0 ? "codebase-guardian" : "intochat/codebase-guardian",
+                ContextText: i % 2 == 0 ? p1Text : p0Text,
+                Action: i % 2 == 0 ? "use-orleans-grain-single-writer" : "reject-swallow-catch",
+                OutcomeScore: 1.0,
+                FeatureVector: null,
+                VectorRepresentation: "code-stack-768"), Ct);
+            Assert.False(rMid.TriggeredRecompile);
+            Assert.Equal(i, rMid.OutcomesSinceCompile);
+        }
+
+        var rRecompile = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+            Domain: "intochat/codebase-guardian",
+            ContextText: p1Text,
+            Action: "use-orleans-grain-single-writer",
+            OutcomeScore: 1.0,
+            FeatureVector: null,
+            VectorRepresentation: "code-stack-768"), Ct);
+        Assert.True(rRecompile.TriggeredRecompile);
+        Assert.Equal(2, rRecompile.AutoCompileVersion);
+        Assert.Equal(0, rRecompile.OutcomesSinceCompile);
+    }
 }

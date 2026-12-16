@@ -5,7 +5,6 @@ using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Host.Webhooks;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Linear.Webhook;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -83,9 +82,5 @@ public sealed class LinearModule : Module
         // Linear's API host only, vetted at connect time, never redirected or proxied (IEgress).
         services.AddOsEgressHost(configuration);
         services.AddConnectorHttpClient(LinearApi.HttpClientName, EgressPolicy.FixedHosts(LinearApi.Host), timeout: TimeSpan.FromSeconds(30), maxResponseBytes: 2_097_152);
-        if (!services.Any(static d => d.ImplementationInstance is CompiledAppsRegistration registration && registration.Assembly == typeof(LinearModule).Assembly))
-        {
-            services.AddSingleton(new CompiledAppsRegistration(typeof(LinearModule).Assembly));
-        }
     }
 }

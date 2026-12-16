@@ -30,18 +30,12 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
         var listed = await ReadAsync(static mp => mp.ListExperiences(), [], ct);
 
         var byId = new Dictionary<string, ExperienceManifest>(StringComparer.OrdinalIgnoreCase);
-        foreach (var reg in services.GetServices<ShippedExperienceRegistration>())
-        {
-            if (reg?.Bundle?.Manifest is { ExperienceId.Length: > 0 } m)
-            {
-                byId[m.ExperienceId] = m;
-            }
-        }
         foreach (var m in listed)
         {
             if (!string.IsNullOrWhiteSpace(m.ExperienceId))
             {
-                byId[m.ExperienceId] = m;
+                var canonical = IntoChat.OS.Modules.Apps.Installations.SkillIdentityMigration.NormalizeId(m.ExperienceId);
+                byId[canonical] = m with { ExperienceId = canonical };
             }
         }
         return [.. byId.Values.OrderBy(static m => m.ExperienceId, StringComparer.OrdinalIgnoreCase)];
@@ -49,15 +43,41 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
 
     public async Task<ExperienceBundle?> ReadExperience(string experienceId, CancellationToken ct)
     {
-        var found = await ReadAsync(mp => mp.ReadExperience(experienceId), null, ct);
+        var canonical = IntoChat.OS.Modules.Apps.Installations.SkillIdentityMigration.NormalizeId(experienceId);
+        var found = await ReadAsync(mp => mp.ReadExperience(canonical), null, ct);
         if (found is not null)
         {
             return found;
         }
 
-        return services.GetServices<ShippedExperienceRegistration>()
-            .Select(static r => r.Bundle)
-            .FirstOrDefault(b => string.Equals(b.Manifest.ExperienceId, experienceId, StringComparison.OrdinalIgnoreCase));
+        var skill = await ReadSkill(canonical, ct);
+        if (skill is null)
+        {
+            return null;
+        }
+
+        var m = skill.Manifest;
+        return new ExperienceBundle(
+            new ExperienceManifest(
+                ExperienceId: m.SkillId,
+                Publisher: m.Publisher,
+                Version: m.Version,
+                Title: m.Title,
+                Summary: m.Summary,
+                Icon: m.Icon,
+                Category: m.Category,
+                ScreenAppKeys: m.ScreenAppKeys ?? [],
+                RequiredContracts: m.RequiredEntityContracts ?? [],
+                Sha256: string.Empty,
+                ScriptCount: skill.Scripts?.Length ?? 0,
+                FeatureCount: skill.FeatureFiles?.Length ?? 0,
+                OwnerRuleCount: skill.OwnerRules?.Length ?? 0,
+                IsPublic: true,
+                PublishedAt: m.PublishedAt),
+            skill.Scripts ?? [],
+            skill.FeatureFiles ?? [],
+            skill.OwnerRules ?? [],
+            skill.Expertise).WithComputedDigest();
     }
 
     public async Task<IReadOnlyList<SkillManifest>> ListSkills(CancellationToken ct)
@@ -68,7 +88,8 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
         {
             if (reg?.Bundle?.Manifest is { SkillId.Length: > 0 } m)
             {
-                byId[m.SkillId] = m;
+                var canonical = IntoChat.OS.Modules.Apps.Installations.SkillIdentityMigration.NormalizeId(m.SkillId);
+                byId[canonical] = m with { SkillId = canonical };
             }
         }
 
@@ -76,7 +97,8 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
         {
             if (!string.IsNullOrWhiteSpace(m.SkillId))
             {
-                byId[m.SkillId] = m;
+                var canonical = IntoChat.OS.Modules.Apps.Installations.SkillIdentityMigration.NormalizeId(m.SkillId);
+                byId[canonical] = m with { SkillId = canonical };
             }
         }
 
@@ -85,7 +107,8 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
 
     public async Task<SkillBundle?> ReadSkill(string skillId, CancellationToken ct)
     {
-        var found = await ReadAsync(mp => mp.ReadSkill(skillId), null, ct);
+        var canonical = IntoChat.OS.Modules.Apps.Installations.SkillIdentityMigration.NormalizeId(skillId);
+        var found = await ReadAsync(mp => mp.ReadSkill(canonical), null, ct);
         if (found is not null)
         {
             return found;
@@ -93,7 +116,10 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
 
         return services.GetServices<ShippedSkillRegistration>()
             .Select(static r => r.Bundle)
-            .FirstOrDefault(b => string.Equals(b.Manifest.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(b => string.Equals(
+                IntoChat.OS.Modules.Apps.Installations.SkillIdentityMigration.NormalizeId(b.Manifest.SkillId),
+                canonical,
+                StringComparison.OrdinalIgnoreCase));
     }
 
     public async Task<bool> IsPublished(string publisher, string slug, CancellationToken ct)

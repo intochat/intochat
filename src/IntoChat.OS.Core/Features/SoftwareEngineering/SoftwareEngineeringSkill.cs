@@ -1,12 +1,14 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.SoftwareEngineering.Contracts;
 
 namespace IntoChat.SoftwareEngineering;
 
-/// <summary>Declared C# Behavior Script metadata inside the <c>into-chat/software-engineering</c> Experience Pack.</summary>
+/// <summary>Declared C# Behavior Script metadata inside the <c>intochat/software-engineering</c> unified Skill Pack.</summary>
 public sealed record SoftwareEngineeringBehaviorScript(
     string ScriptId,
     string FileName,
@@ -14,14 +16,14 @@ public sealed record SoftwareEngineeringBehaviorScript(
     string Role,
     string Description)
 {
-    public string ReadSource() => SoftwareEngineeringExperience.ReadScriptOrFallback(FileName, Handle, Description);
+    public string ReadSource() => SoftwareEngineeringSkill.ReadScriptOrFallback(FileName, Handle, Description);
 
     public string ComputeSha256()
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ReadSource())));
 }
 
-/// <summary>Canonical descriptor for the <c>Software Engineering</c> Experience Pack (<c>into-chat/software-engineering</c>).</summary>
-public sealed record SoftwareEngineeringExperienceDescriptor(
+/// <summary>Canonical descriptor for the <c>Software Engineering</c> Skill Pack (<c>intochat/software-engineering</c>).</summary>
+public sealed record SoftwareEngineeringSkillDescriptor(
     string Id,
     string Title,
     string Version,
@@ -33,43 +35,43 @@ public sealed record SoftwareEngineeringExperienceDescriptor(
     public AppBundle EngineerAppBundle => EngineerScreen.Bundle;
 
     public IReadOnlyList<ExperienceFeatureFile> ReadFeatureSpecs()
-        => [.. FeatureFileNames.Select(static name => new ExperienceFeatureFile(name, SoftwareEngineeringExperience.ReadFeatureOrFallback(name)))];
+        => [.. FeatureFileNames.Select(static name => new ExperienceFeatureFile(name, SoftwareEngineeringSkill.ReadFeatureOrFallback(name)))];
 
-    public ExperienceBundle ToExperienceBundle()
+    public SkillBundle ToSkillBundle()
     {
         var scripts = Scripts
             .Select(static s => new ExperienceBehaviorScript(s.ScriptId, s.ReadSource(), s.ComputeSha256()))
             .ToArray();
         string[] screens = [.. ScreenAppKeys];
         var features = ReadFeatureSpecs().ToArray();
-        string[] requiredContracts = [.. SoftwareEngineeringExperience.RequiredContracts];
-        ExperienceOwnerRule[] rules = [.. SoftwareEngineeringExperience.OwnerRules];
+        string[] requiredContracts = [.. SoftwareEngineeringSkill.RequiredContracts];
+        ExperienceOwnerRule[] rules = [.. SoftwareEngineeringSkill.OwnerRules];
 
-        var manifest = new ExperienceManifest(
-            ExperienceId: Id,
-            Publisher: "into-chat",
-            Version: Version,
-            Title: Title,
-            Summary: Description,
-            Icon: EngineerAppBundle.Manifest.Icon ?? "code-2",
-            Category: "Experience",
-            ScreenAppKeys: screens,
-            RequiredContracts: requiredContracts,
-            Sha256: string.Empty,
-            ScriptCount: scripts.Length,
-            FeatureCount: features.Length,
-            OwnerRuleCount: rules.Length,
-            IsPublic: true);
-
-        return new ExperienceBundle(manifest, scripts, features, rules)
-            .WithComputedDigest();
+        return ShippedSkillBuilder.FinalizeSignedBundle(
+            skillId: Id,
+            title: Title,
+            summary: Description,
+            icon: EngineerAppBundle.Manifest.Icon ?? "code-2",
+            category: "Experience",
+            requiredEntityContracts: requiredContracts,
+            heads: [],
+            zettels: [],
+            rules: [],
+            scripts: scripts,
+            featureFiles: features,
+            heldOutPassAt1: 1.0,
+            baselinePassAt1: 0.50,
+            offloadRatio: 0.50,
+            publisher: "intochat",
+            screenAppKeys: screens,
+            ownerRules: rules);
     }
 }
 
-/// <summary>Canonical <c>into-chat/software-engineering</c> Experience Pack entrypoint and embedded resource loader.</summary>
-public static class SoftwareEngineeringExperience
+/// <summary>Canonical <c>intochat/software-engineering</c> unified Skill Pack entrypoint and embedded resource loader.</summary>
+public static class SoftwareEngineeringSkill
 {
-    public const string Id = SweExperienceDefaults.ExperienceId;
+    public const string Id = SkillIdentityMigration.SoftwareEngineeringSkillId;
     public const string Title = "Software Engineering";
     public const string Version = "1.0.0";
 
@@ -148,16 +150,18 @@ public static class SoftwareEngineeringExperience
             "Verifies release branches via Reqnroll + live Aspire OTel telemetry, gates regressions, and requests owner sign-off."),
     ];
 
-    public static SoftwareEngineeringExperienceDescriptor Descriptor { get; } = new(
+    public static SoftwareEngineeringSkillDescriptor Descriptor { get; } = new(
         Id,
         Title,
         Version,
-        "Full behavior-first Software Engineering Experience Pack coordinating @ino intake, @architect 5-Pillar design, @scrum-master scheduling, @developer worktree delivery, and @qa Aspire OTel release gating.",
+        "Full behavior-first Software Engineering Skill Pack coordinating @ino intake, @architect 5-Pillar design, @scrum-master scheduling, @developer worktree delivery, and @qa Aspire OTel release gating.",
         ScreenAppKeys,
         FeatureFileNames,
         Scripts);
 
-    public static ExperienceBundle ToExperienceBundle() => Descriptor.ToExperienceBundle();
+    private static readonly Lazy<SkillBundle> Cached = new(static () => Descriptor.ToSkillBundle());
+
+    public static SkillBundle Bundle => Cached.Value;
 
     public static string ReadEmbeddedResource(string fileName)
         => TryReadEmbeddedResource(fileName)
@@ -166,7 +170,7 @@ public static class SoftwareEngineeringExperience
     public static string? TryReadEmbeddedResource(string fileName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        var assembly = typeof(SoftwareEngineeringExperience).Assembly;
+        var assembly = typeof(SoftwareEngineeringSkill).Assembly;
         var suffix = "." + fileName.Trim().Replace('/', '.');
         var resourceName = assembly.GetManifestResourceNames()
             .FirstOrDefault(name => name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));

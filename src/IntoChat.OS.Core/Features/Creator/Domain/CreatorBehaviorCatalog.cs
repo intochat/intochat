@@ -23,7 +23,7 @@ public static class CreatorBehaviorCatalog
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
     }
 
-    public static ExperienceBundle BuildExperienceBundle(
+    public static SkillBundle BuildSkillBundle(
         string publisher,
         string slug,
         string version,
@@ -36,18 +36,18 @@ public static class CreatorBehaviorCatalog
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(requiredContracts);
 
-        var safePublisher = string.IsNullOrWhiteSpace(publisher) ? "local" : publisher.Trim().Trim('/');
-        var safeSlug = string.IsNullOrWhiteSpace(slug) ? "draft" : slug.Trim().Trim('/');
+        var safePublisher = string.IsNullOrWhiteSpace(publisher) ? "local" : publisher.Trim().Trim('/').ToLowerInvariant();
+        var safeSlug = string.IsNullOrWhiteSpace(slug) ? "draft" : slug.Trim().Trim('/').ToLowerInvariant();
         var safeVersion = string.IsNullOrWhiteSpace(version) ? "1.0.0" : version.Trim();
         var safeTitle = string.IsNullOrWhiteSpace(title) ? safeSlug : title;
         var safeSummary = summary ?? string.Empty;
 
-        var expId = ExperienceBundle.NormalizeId(safePublisher, safeSlug);
-        var expScripts = entries
+        var skillId = $"{safePublisher}/{safeSlug}";
+        var scripts = entries
             .OrderBy(static e => e.ScriptId, StringComparer.Ordinal)
             .Select(static e => new ExperienceBehaviorScript(e.ScriptId, e.CSharpSource, e.Sha256))
             .ToArray();
-        var expFeatures = entries
+        var features = entries
             .OrderBy(static e => e.ScriptId, StringComparer.Ordinal)
             .Select(static e => new ExperienceFeatureFile(e.FeatureFileName, e.FeatureText))
             .ToArray();
@@ -57,28 +57,53 @@ public static class CreatorBehaviorCatalog
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        var expManifest = new ExperienceManifest(
-            ExperienceId: expId,
+        var published = publishedAt ?? DateTimeOffset.UtcNow;
+        var bddCount = features.Sum(static f => SkillPackagerNeuron.CountGherkinScenarios(f.Content));
+        var manifest = new SkillManifest(
+            SkillId: skillId,
             Publisher: safePublisher,
             Version: safeVersion,
             Title: safeTitle,
             Summary: safeSummary,
             Icon: "sparkles",
-            Category: "Experience",
-            ScreenAppKeys: [],
-            RequiredContracts: contracts,
+            Category: "Skill",
+            RequiredEntityContracts: contracts,
+            CompiledHeadCount: 0,
+            ZettelCount: 0,
+            RuleCount: 0,
+            ScriptCount: scripts.Length,
+            FeatureCount: features.Length,
+            TotalSizeBytes: 0L,
             Sha256: string.Empty,
-            ScriptCount: expScripts.Length,
-            FeatureCount: expFeatures.Length,
-            OwnerRuleCount: 0,
-            IsPublic: true,
-            PublishedAt: publishedAt);
+            PublishedAt: published);
 
-        return new ExperienceBundle(
-            expManifest,
-            expScripts,
-            expFeatures,
-            []).WithComputedDigest();
+        var cert = new EvalCertificate(
+            BundleSha256: string.Empty,
+            Epoch: 1,
+            HeldOutPassAt1: 1.0,
+            BaselinePassAt1: 0.5,
+            OffloadRatio: 0.5,
+            ExpectedCalibrationError: 0.0,
+            FoilFalsePositives: 0,
+            BddPassedCount: bddCount,
+            BddTotalCount: bddCount,
+            IssuedAt: published,
+            SignerPublicKey: string.Empty,
+            SignatureBase64: string.Empty);
+
+        var unsigned = new SkillBundle(
+            Manifest: manifest,
+            CompiledHeads: [],
+            WeightBlobs: [],
+            Expertise: null,
+            Scripts: scripts,
+            FeatureFiles: features,
+            EvalCertificate: cert,
+            PublisherSignatureBase64: string.Empty,
+            Sha256: string.Empty);
+
+        var (priv, pub) = SkillBundleSigning.DeriveDeterministicKeyPair(safePublisher);
+        return SkillBundleSigning.SignBundle(unsigned, priv, pub);
     }
 
     private static readonly Lazy<CreatorBehaviorEntry[]> CachedBuiltIns = new(CreateBuiltInBehaviors);

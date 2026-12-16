@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
@@ -225,30 +226,85 @@ internal static class AppUiEndpoints
             throw new UnauthorizedAccessException("The workspace belongs to another brain.");
         }
 
+        var brainId = new BrainId(scope);
         var ws = brain.Get<IntoChat.OS.Modules.Flutter.Workspace.IWorkspace>(
-            new NeuronId(new BrainId(scope), IntoChat.OS.Modules.Flutter.Workspace.IWorkspace.Type, "main"));
+            new NeuronId(brainId, IntoChat.OS.Modules.Flutter.Workspace.IWorkspace.Type, "main"));
         var op = (input.Operation ?? string.Empty).Trim().ToLowerInvariant();
-        var state = op switch
+
+        try
         {
-            "open" or "desktop.open" => await ws.OpenWindow(input.AppId ?? "ino").WaitAsync(ct),
-            "settings" or "desktop.settings" => await ws.OpenWindow("settings").WaitAsync(ct),
-            "focus" or "desktop.focus" => await ws.FocusWindow(input.WindowId ?? string.Empty).WaitAsync(ct),
-            "close" or "desktop.close" => await ws.CloseWindow(input.Target ?? input.WindowId ?? string.Empty).WaitAsync(ct),
-            "close-app" or "desktop.close-app" => await ws.Close(
-                HostAppRef.Of(new BrainId(scope), (input.AppId ?? string.Empty).Trim()).Key,
-                $"close-app-{Guid.NewGuid():N}",
-                (await ws.Read().WaitAsync(ct)).Revision).WaitAsync(ct),
-            "tab" or "desktop.tab" when input.WindowId is { Length: > 0 } && input.TabIndex is { } idx
-                => await ws.SelectTab(input.WindowId, idx).WaitAsync(ct),
-            "tab" or "desktop.tab" when ParseWindowTabTarget(input.Target, out var parsedWin, out var parsedIdx)
-                => await ws.SelectTab(parsedWin, parsedIdx).WaitAsync(ct),
-            "newtab" or "desktop.newtab" => await ws.NewTab(input.WindowId, input.AppId ?? "ino").WaitAsync(ct),
-            "pin" or "desktop.pin" => await ws.SetPinned(input.AppId ?? string.Empty, input.Pinned ?? true).WaitAsync(ct),
-            "unpin" or "desktop.unpin" => await ws.SetPinned(input.AppId ?? string.Empty, false).WaitAsync(ct),
-            "favourite" or "desktop.favourite" => await ws.ToggleFavourite(input.WindowId ?? string.Empty).WaitAsync(ct),
-            _ => await ws.Read().WaitAsync(ct),
-        };
-        return OkJson(state, ShellUiJsonContext.Default.WorkspaceState);
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    var state = op switch
+                    {
+                        "open" or "desktop.open" => await ws.OpenWindow(input.AppId ?? "ino").WaitAsync(ct),
+                        "settings" or "desktop.settings" => await ws.OpenWindow("settings").WaitAsync(ct),
+                        "focus" or "desktop.focus" => await ws.FocusWindow(input.WindowId ?? string.Empty).WaitAsync(ct),
+                        "close" or "desktop.close" => await ws.CloseWindow(input.Target ?? input.WindowId ?? string.Empty).WaitAsync(ct),
+                        "close-app" or "desktop.close-app" => await CloseAppAsync(ws, brainId, input.AppId, ct),
+                        "tab" or "desktop.tab" when input.WindowId is { Length: > 0 } && input.TabIndex is { } idx
+                            => await ws.SelectTab(input.WindowId, idx).WaitAsync(ct),
+                        "tab" or "desktop.tab" when ParseWindowTabTarget(input.Target, out var parsedWin, out var parsedIdx)
+                            => await ws.SelectTab(parsedWin, parsedIdx).WaitAsync(ct),
+                        "newtab" or "desktop.newtab" => await ws.NewTab(input.WindowId, input.AppId ?? "ino").WaitAsync(ct),
+                        "pin" or "desktop.pin" => await ws.SetPinned(input.AppId ?? string.Empty, input.Pinned ?? true).WaitAsync(ct),
+                        "unpin" or "desktop.unpin" => await ws.SetPinned(input.AppId ?? string.Empty, false).WaitAsync(ct),
+                        "favourite" or "desktop.favourite" => await ws.ToggleFavourite(input.WindowId ?? string.Empty).WaitAsync(ct),
+                        _ => await ws.Read().WaitAsync(ct),
+                    };
+                    return OkJson(state, ShellUiJsonContext.Default.WorkspaceState);
+                }
+                catch (RevisionConflictException) when (attempt == 0)
+                {
+                    // Retry once on optimistic concurrency conflict with a fresh revision.
+                }
+            }
+
+            throw new UnreachableException();
+        }
+        catch (RevisionConflictException error)
+        {
+            return ErrorJson(StatusCodes.Status409Conflict, error.Message, "RevisionConflict");
+        }
+        catch (KeyNotFoundException)
+        {
+            return ErrorJson(StatusCodes.Status404NotFound, "The requested workspace item was not found.");
+        }
+        catch (ArgumentException error)
+        {
+            return ErrorJson(StatusCodes.Status400BadRequest, error.Message);
+        }
+        catch (TimeoutException)
+        {
+            return ErrorJson(StatusCodes.Status503ServiceUnavailable, "The workspace operation timed out. Refresh before retrying.");
+        }
+    }
+
+    private static async Task<IntoChat.OS.Modules.Flutter.Workspace.WorkspaceState> CloseAppAsync(
+        IntoChat.OS.Modules.Flutter.Workspace.IWorkspace ws,
+        BrainId brainId,
+        string? rawAppId,
+        CancellationToken ct)
+    {
+        var appKey = ResolveWorkspaceAppKey(brainId, rawAppId);
+        var current = await ws.Read().WaitAsync(ct);
+        return await ws.Close(appKey, $"close-app-{Guid.NewGuid():N}", current.Revision).WaitAsync(ct);
+    }
+
+    private static string ResolveWorkspaceAppKey(BrainId brainId, string? rawAppId)
+    {
+        var trimmed = (rawAppId ?? string.Empty).Trim();
+        if (HostAppRef.TryParse(brainId, trimmed, out var parsed))
+        {
+            return parsed.Key;
+        }
+        if (trimmed.StartsWith(HostAppRef.ScreenTypePrefix, StringComparison.Ordinal))
+        {
+            trimmed = trimmed[HostAppRef.ScreenTypePrefix.Length..];
+        }
+        return HostAppRef.Of(brainId, trimmed.ToLowerInvariant()).Key;
     }
 
     private static bool ParseWindowTabTarget(string? raw, out string windowId, out int tabIndex)

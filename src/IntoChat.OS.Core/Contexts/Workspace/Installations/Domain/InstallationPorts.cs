@@ -127,6 +127,10 @@ public interface IInstallationStore
     Task<Installation> Write(Installation installation, CancellationToken ct = default);
 
     Task<bool> Remove(CapabilityRef id, CancellationToken ct = default);
+
+    Task<string[]> ListMigrated(CancellationToken ct = default);
+
+    Task MarkMigrated(string[] keys, CancellationToken ct = default);
 }
 
 /// <summary>Outcome of the one install/update/uninstall pipeline for any capability kind.</summary>
@@ -189,6 +193,11 @@ public sealed class InstallationService(
     public Task<Installation[]> ListAsync(CancellationToken ct = default) => store.List(ct);
 
     public Task<Installation?> ReadAsync(CapabilityRef id, CancellationToken ct = default) => store.Read(id, ct);
+
+    public Task<string[]> ListMigratedAsync(CancellationToken ct = default) => store.ListMigrated(ct);
+
+    public Task MarkMigratedAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default)
+        => keys.Count == 0 ? Task.CompletedTask : store.MarkMigrated([.. keys], ct);
 
     public async Task<InstallationOutcome> InstallAsync(string brain, InstallationRequest request, CapabilityArtifact? artifact = null, CancellationToken ct = default)
     {

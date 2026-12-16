@@ -3,9 +3,7 @@ using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Modules.Options;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.SystemLifecycle.Domain;
-using IntoChat.SystemLifecycle.Screens;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -68,8 +66,5 @@ public sealed class SystemLifecycleModule : Module
         services.TryAddSingleton<PortablePartitionExpander>();
         services.TryAddSingleton<BareMetalNvmeInstaller>();
         services.TryAddSingleton<SovereignSiliconDiagnosticRunner>();
-
-        // Register OsInstallerApp (Screens/OsInstallerApp.cs) with compiled shipped apps catalog.
-        services.AddSingleton(new CompiledAppsRegistration(typeof(OsInstallerApp).Assembly));
     }
 }

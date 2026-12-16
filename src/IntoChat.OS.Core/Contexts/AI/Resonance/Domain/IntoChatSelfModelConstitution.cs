@@ -186,13 +186,13 @@ internal static class IntoChatSelfModelConstitution
             EnvironmentAnchor: "architecture/experiences",
             TiedKnotIds:
             [
-                "knot:experience", "knot:bundle", "knot:marketplace", "knot:xray", "knot:onboarding", "knot:project",
+                "knot:skill", "knot:experience", "knot:bundle", "knot:marketplace", "knot:xray", "knot:onboarding", "knot:project",
                 "tool:ai_resonance_start_project_x_ray", "tool:ai_resonance_export_experience_expertise",
-                "ref:src/Modules/Workspace/Contracts/Catalog/Marketplace/ExperienceContracts.cs",
-                "ref:src/Modules/Workspace/Marketplace/AppInstaller.cs",
+                "ref:src/Modules/Workspace/Contracts/Catalog/Marketplace/SkillBundleContracts.cs",
+                "ref:src/IntoChat.OS.Core/Contexts/Workspace/Marketplace/AppInstaller.cs",
             ],
             OutcomeScore: 1.15f,
-            Summary: "ExperienceBundle packages UI ScreenAppKeys, BDD-verified C# ISkill scripts, OwnerRules, and generalized Graph B Zettel-Knots into one SHA-256-verified Marketplace unit. On unfamiliar repos, call ai_resonance_start_project_x_ray for a <5s architectural skeleton plus async IWork distillation."),
+            Summary: "SkillBundle unifies calibrated Venn micro-models, UI ScreenAppKeys, BDD-verified C# ISkill scripts, OwnerRules, and generalized Graph B Zettel-Knots into one SHA-256-verified Marketplace unit. On unfamiliar repos, call ai_resonance_start_project_x_ray for a <5s architectural skeleton plus async IWork distillation."),
     ];
 
     /// <summary>

@@ -64,21 +64,33 @@ internal sealed partial class SkillMasteryNeuron(
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<SkillMasteryNeuron>.Instance;
 
+    protected override async Task OnActivate(CancellationToken cancellationToken)
+    {
+        await base.OnActivate(cancellationToken).ConfigureAwait(true);
+        var normalized = NormalizeOverlays(State.Overlays, out var changed);
+        if (changed)
+        {
+            await Store(State with { Overlays = normalized }).ConfigureAwait(true);
+        }
+    }
+
     [On]
     public async Task On(InstallationChanged changed)
     {
-        if (changed is null || changed.Kind != CapabilityKind.Skill || changed.Installed)
+        if (changed is null || (changed.Kind != CapabilityKind.Skill && changed.Kind != CapabilityKind.Experience) || changed.Installed)
         {
             return;
         }
 
-        var existing = (State.Overlays ?? []).FirstOrDefault(o =>
-            string.Equals(o.SkillId, changed.Id.Key, StringComparison.OrdinalIgnoreCase));
+        var canonicalRef = SkillIdentityMigration.NormalizeRef(changed.Id);
+        var overlays = NormalizeOverlays(State.Overlays, out _);
+        var existing = overlays.FirstOrDefault(o =>
+            string.Equals(SkillIdentityMigration.NormalizeId(o.SkillId), canonicalRef.Key, StringComparison.OrdinalIgnoreCase));
 
         if (Context.ClassOf("ai.decision-gate") is not null)
         {
             var gate = Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey);
-            await gate.RemoveSkillHeadAsync(changed.Id.Key, CancellationToken.None).ConfigureAwait(true);
+            await gate.RemoveSkillHeadAsync(canonicalRef.Key, CancellationToken.None).ConfigureAwait(true);
         }
 
         if (existing is null)
@@ -98,8 +110,8 @@ internal sealed partial class SkillMasteryNeuron(
             }
         }
 
-        var remaining = (State.Overlays ?? [])
-            .Where(o => !string.Equals(o.SkillId, changed.Id.Key, StringComparison.OrdinalIgnoreCase))
+        var remaining = overlays
+            .Where(o => !string.Equals(SkillIdentityMigration.NormalizeId(o.SkillId), canonicalRef.Key, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         await Store(State with { Overlays = remaining }).ConfigureAwait(true);
     }
@@ -114,7 +126,8 @@ internal sealed partial class SkillMasteryNeuron(
         RequirePersonCaller();
         ct.ThrowIfCancellationRequested();
 
-        var capRef = CapabilityRef.Parse(bundle.Manifest.SkillId);
+        var canonicalSkillId = SkillIdentityMigration.NormalizeId(bundle.Manifest.SkillId);
+        var capRef = CapabilityRef.Parse(canonicalSkillId);
         var skillId = capRef.Key;
         var overlayAnchor = $"skill:{skillId}";
 
@@ -125,7 +138,8 @@ internal sealed partial class SkillMasteryNeuron(
             bundle.WeightBlobs,
             bundle.Expertise,
             bundle.Scripts,
-            bundle.FeatureFiles);
+            bundle.FeatureFiles,
+            bundle.OwnerRules);
 
         if (string.IsNullOrWhiteSpace(approvedSha256)
             || !string.Equals(approvedSha256.Trim(), computedSha, StringComparison.OrdinalIgnoreCase)
@@ -336,7 +350,8 @@ internal sealed partial class SkillMasteryNeuron(
         }
 
         // 5b. Non-destructive DecisionGate overlay (never overwrites existing personal weights!)
-        var previousOverlay = (State.Overlays ?? []).FirstOrDefault(o =>
+        var currentOverlays = NormalizeOverlays(State.Overlays, out _);
+        var previousOverlay = currentOverlays.FirstOrDefault(o =>
             string.Equals(o.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
         var previouslyOwnedDomains = new HashSet<string>(previousOverlay?.HeadDomains ?? [], StringComparer.OrdinalIgnoreCase);
 
@@ -408,6 +423,25 @@ internal sealed partial class SkillMasteryNeuron(
 
                     trackedScriptIds.Add(script.ScriptId);
                     trackedKnotIds.Add($"skill:{script.ScriptId}");
+
+                    if (Context.ClassOf("workspace.skill") is not null)
+                    {
+                        try
+                        {
+                            var skillNeuron = Brain.Get<ISkill>(IScriptCursor.Name(script.ScriptId));
+                            await skillNeuron.SyncInstalled(new SkillInstalledSeed(
+                                Title: bundle.Manifest.Title,
+                                Summary: bundle.Manifest.Summary,
+                                CSharpSource: script.Source ?? string.Empty,
+                                FeatureText: CapabilityActivationProjection.MatchFeatureForScript(bundle.FeatureFiles, script.ScriptId),
+                                Sha256: scriptSha,
+                                ConsentedContracts: bundle.Manifest.RequiredEntityContracts ?? []), ct).ConfigureAwait(true);
+                        }
+                        catch (Exception skillEx) when (skillEx is not OperationCanceledException)
+                        {
+                            Log_Behavior_mount_optional_in_minimal_host(_logger, skillEx, script.ScriptId);
+                        }
+                    }
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -427,6 +461,52 @@ internal sealed partial class SkillMasteryNeuron(
             }
         }
 
+        // 5c-bis. Seed OwnerRules and activate declared UI screens for unified capability packs
+        if (bundle.OwnerRules is { Length: > 0 } && Context.ClassOf("ai.memory") is not null)
+        {
+            var memory = Brain.Get<IMemory>(IMemory.DefaultKey);
+            var memoryScopes = string.Equals(skillId, SkillIdentityMigration.SoftwareEngineeringSkillId, StringComparison.OrdinalIgnoreCase)
+                ? new[] { overlayAnchor, "experience:software-engineering" }
+                : [overlayAnchor];
+            foreach (var memScope in memoryScopes)
+            {
+                foreach (var oldRule in await memory.ListRules(memScope, ct).ConfigureAwait(true))
+                {
+                    _ = await memory.Delete(oldRule.Id, ct).ConfigureAwait(true);
+                }
+
+                foreach (var rule in bundle.OwnerRules)
+                {
+                    if (string.IsNullOrWhiteSpace(rule.Subject) || string.IsNullOrWhiteSpace(rule.RuleText))
+                    {
+                        continue;
+                    }
+
+                    var saved = await memory.RememberRule(rule.Subject.Trim(), rule.RuleText.Trim(), scope: memScope, importance: Math.Clamp(rule.Importance, 1, 10)).ConfigureAwait(true);
+                    trackedRuleIds.Add(saved.Id);
+                }
+            }
+        }
+
+        if (bundle.Manifest.ScreenAppKeys is { Length: > 0 } screenKeys && services is not null)
+        {
+            var mpView = services.GetService<MarketplaceView>();
+            var featLoader = services.GetService<FeatureLoader>();
+            var featCatalog = services.GetService<FeatureCatalog>();
+            if (mpView is not null && featLoader is not null && featCatalog is not null)
+            {
+                var proj = new CapabilityActivationProjection(services, mpView, featLoader, featCatalog, _logger);
+                foreach (var rawScreenKey in screenKeys)
+                {
+                    var screenKey = rawScreenKey?.Trim();
+                    if (!string.IsNullOrWhiteSpace(screenKey))
+                    {
+                        await proj.ActivateSkillScreenAsync(Id.Brain.Value, bundle, screenKey, ct).ConfigureAwait(true);
+                    }
+                }
+            }
+        }
+
         // 5d. Persist SkillOverlayRecord & InstallationLedgerNeuron entry
         var record = new SkillOverlayRecord(
             SkillId: skillId,
@@ -440,9 +520,10 @@ internal sealed partial class SkillMasteryNeuron(
             Inhibited: false,
             MasteredAt: _clock.GetUtcNow());
 
-        var nextOverlays = (State.Overlays ?? [])
+        var nextOverlays = currentOverlays
             .Where(o => !string.Equals(o.SkillId, skillId, StringComparison.OrdinalIgnoreCase))
             .Append(record)
+            .OrderBy(static o => o.SkillId, StringComparer.OrdinalIgnoreCase)
             .ToArray();
         await Store(State with { Overlays = nextOverlays }).ConfigureAwait(true);
 
@@ -452,7 +533,7 @@ internal sealed partial class SkillMasteryNeuron(
             var requirements = CapabilityRequirements.Of(
                 manifest: null,
                 requiredContracts: bundle.Manifest.RequiredEntityContracts ?? [],
-                screenAppKeys: null);
+                screenAppKeys: bundle.Manifest.ScreenAppKeys);
             var installation = new Installation(
                 Id: capRef,
                 Kind: CapabilityKind.Skill,
@@ -490,9 +571,11 @@ internal sealed partial class SkillMasteryNeuron(
         RequirePersonCaller();
         ct.ThrowIfCancellationRequested();
 
-        var capRef = CapabilityRef.Parse(skillId);
+        var canonicalSkillId = SkillIdentityMigration.NormalizeId(skillId);
+        var capRef = CapabilityRef.Parse(canonicalSkillId);
         var normalizedId = capRef.Key;
-        var overlay = (State.Overlays ?? []).FirstOrDefault(o =>
+        var currentOverlays = NormalizeOverlays(State.Overlays, out _);
+        var overlay = currentOverlays.FirstOrDefault(o =>
             string.Equals(o.SkillId, normalizedId, StringComparison.OrdinalIgnoreCase));
 
         var store = ResolveInstallationStore();
@@ -570,9 +653,10 @@ internal sealed partial class SkillMasteryNeuron(
         if (overlay is not null)
         {
             var updatedOverlay = overlay with { Inhibited = true };
-            var nextOverlays = (State.Overlays ?? [])
+            var nextOverlays = currentOverlays
                 .Where(o => !string.Equals(o.SkillId, normalizedId, StringComparison.OrdinalIgnoreCase))
                 .Append(updatedOverlay)
+                .OrderBy(static o => o.SkillId, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             await Store(State with { Overlays = nextOverlays }).ConfigureAwait(true);
         }
@@ -635,7 +719,7 @@ internal sealed partial class SkillMasteryNeuron(
             {
                 bound.Add(contract);
             }
-            else
+            else if (contract.StartsWith("entity.", StringComparison.OrdinalIgnoreCase))
             {
                 missing.Add(contract);
             }
@@ -754,7 +838,7 @@ internal sealed partial class SkillMasteryNeuron(
         }
 
         var bridge = roslynBridge ?? services?.GetService<IRoslynSandboxBridge>() ?? IRoslynSandboxBridge.TestDefault;
-        var canUseBridge = bridge is not null && bridge is not UnconfiguredRoslynSandboxBridge;
+        var canUseBridge = (bundle.CompiledHeads?.Length ?? 0) > 0 && bridge is not null && bridge is not UnconfiguredRoslynSandboxBridge;
         var scripts = bundle.Scripts ?? [];
         ExperienceBehaviorScript[] scriptsToVerify = scripts.Length > 0
             ? scripts
@@ -870,6 +954,60 @@ internal sealed partial class SkillMasteryNeuron(
         }
 
         return result;
+    }
+
+    private static SkillOverlayRecord[] NormalizeOverlays(SkillOverlayRecord[]? raw, out bool changed)
+    {
+        if (raw is not { Length: > 0 })
+        {
+            changed = false;
+            return [];
+        }
+
+        var byId = new Dictionary<string, SkillOverlayRecord>(StringComparer.OrdinalIgnoreCase);
+        var anyChanged = false;
+        foreach (var item in raw)
+        {
+            if (item is null || string.IsNullOrWhiteSpace(item.SkillId))
+            {
+                anyChanged = true;
+                continue;
+            }
+
+            var normId = CapabilityRef.Parse(SkillIdentityMigration.NormalizeId(item.SkillId)).Key;
+            var expectedAnchor = $"skill:{normId}";
+            var itemChanged = !string.Equals(item.SkillId, normId, StringComparison.Ordinal)
+                || !string.Equals(item.OverlayAnchor, expectedAnchor, StringComparison.Ordinal);
+
+            var normalized = itemChanged
+                ? item with
+                {
+                    SkillId = normId,
+                    OverlayAnchor = expectedAnchor,
+                }
+                : item;
+
+            if (itemChanged)
+            {
+                anyChanged = true;
+            }
+
+            if (byId.TryGetValue(normId, out var existing))
+            {
+                anyChanged = true;
+                if ((existing.Inhibited && !normalized.Inhibited) || normalized.MasteredAt >= existing.MasteredAt)
+                {
+                    byId[normId] = normalized;
+                }
+            }
+            else
+            {
+                byId[normId] = normalized;
+            }
+        }
+
+        changed = anyChanged || byId.Count != raw.Length;
+        return [.. byId.Values.OrderBy(static o => o.SkillId, StringComparer.OrdinalIgnoreCase)];
     }
 
     private ICapabilityCas ResolveCas()

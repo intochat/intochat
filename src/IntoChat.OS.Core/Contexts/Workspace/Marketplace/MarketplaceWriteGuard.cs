@@ -86,6 +86,7 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, IServiceProv
 
         var normalized = publisher.Trim().TrimStart('@');
         return string.Equals(normalized, "into-chat", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "intochat", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalized, ShippedApps.Publisher, StringComparison.OrdinalIgnoreCase)
             || await catalog.IsOwner(publisher)
             || await catalog.IsOwner(normalized);

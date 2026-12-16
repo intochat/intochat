@@ -1,5 +1,6 @@
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
@@ -12,16 +13,44 @@ internal static class MarketplaceViewRenderer
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        var skills = state.Skills ?? [];
-        var experiences = state.Experiences ?? [];
+        var skills = DeduplicateByKey(
+            (state.Skills ?? [])
+                .Where(static s => s is not null && !string.IsNullOrWhiteSpace(s.SkillId))
+                .Select(static s => s with { SkillId = SkillIdentityMigration.NormalizeId(s.SkillId) }),
+            static s => s.SkillId);
+        var skillIdSet = new HashSet<string>(skills.Select(static s => s.SkillId), StringComparer.OrdinalIgnoreCase);
+        var microModels = skills.Where(static s => s.CompiledHeadCount > 0).ToArray();
+        var capabilitySkills = skills.Where(static s => s.CompiledHeadCount <= 0).ToArray();
+
+        var experiences = DeduplicateByKey(
+            (state.Experiences ?? []).Where(e => e is not null && !skillIdSet.Contains(SkillIdentityMigration.NormalizeId(e.ExperienceId))),
+            static e => SkillIdentityMigration.NormalizeId(e.ExperienceId));
         var installedExperiences = state.InstalledExperiences ?? [];
-        var apps = (state.Apps ?? []).Where(static a => !string.Equals(a.Kind, "connection", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var apps = DeduplicateByKey(
+            (state.Apps ?? []).Where(static a => a is not null && !string.Equals(a.Kind, "connection", StringComparison.OrdinalIgnoreCase)),
+            static a => $"{a.Publisher}/{a.Name}");
 
-        var installedMap = installedExperiences.ToDictionary(static e => e.ExperienceId, StringComparer.OrdinalIgnoreCase);
-        var installedSkillSet = new HashSet<string>(state.InstalledSkillIds ?? [], StringComparer.OrdinalIgnoreCase);
-        var inhibitedSkillSet = new HashSet<string>(state.InhibitedSkillIds ?? [], StringComparer.OrdinalIgnoreCase);
+        var installedMap = new Dictionary<string, InstalledExperienceRecord>(StringComparer.OrdinalIgnoreCase);
+        foreach (var installed in installedExperiences)
+        {
+            if (installed is not null && !string.IsNullOrWhiteSpace(installed.ExperienceId))
+            {
+                installedMap[SkillIdentityMigration.NormalizeId(installed.ExperienceId)] = installed;
+            }
+        }
+        var installedSkillSet = new HashSet<string>(
+            (state.InstalledSkillIds ?? []).Select(SkillIdentityMigration.NormalizeId),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var expId in installedMap.Keys)
+        {
+            installedSkillSet.Add(expId);
+        }
+        var inhibitedSkillSet = new HashSet<string>(
+            (state.InhibitedSkillIds ?? []).Select(SkillIdentityMigration.NormalizeId),
+            StringComparer.OrdinalIgnoreCase);
 
-        var filteredSkills = FilterSkills(skills, state.SearchQuery, state.Category);
+        var filteredMicroModels = FilterSkills(microModels, state.SearchQuery, state.Category);
+        var filteredCapabilitySkills = FilterSkills(capabilitySkills, state.SearchQuery, state.Category);
         var filteredExperiences = FilterExperiences(experiences, state.SearchQuery, state.Category);
         var filteredApps = FilterApps(apps, state.SearchQuery, state.Category);
 
@@ -54,11 +83,12 @@ internal static class MarketplaceViewRenderer
                 .Value(state.SearchQuery)
                 .SendsOnChange(Sends(new MarketplaceSearch()));
 
+        var skillsTabCount = capabilitySkills.Length + experiences.Length;
         var tabItems = new TabStripItem[]
         {
             new("all", "All"),
-            new("skills", "Micro-Models", Icon: "cpu", Badge: $"{skills.Length}"),
-            new("experiences", "Skills", Icon: "sparkles", Badge: $"{experiences.Length}"),
+            new("skills", "Micro-Models", Icon: "cpu", Badge: $"{microModels.Length}"),
+            new("experiences", "Skills", Icon: "sparkles", Badge: $"{skillsTabCount}"),
             new("apps", "Apps", Icon: "layout-grid", Badge: $"{apps.Length}"),
         };
 
@@ -66,16 +96,23 @@ internal static class MarketplaceViewRenderer
             ? uiTabs.Tabs("marketplace:tabs", tabItems, selectedId: state.Tab, onSelect: Sends(new MarketplaceSetTab()))
             : HStack(Space.Xs)[
                 TabPill("all", "All", state.Tab),
-                TabPill("skills", $"Micro-Models ({skills.Length})", state.Tab),
-                TabPill("experiences", $"Skills ({experiences.Length})", state.Tab),
+                TabPill("skills", $"Micro-Models ({microModels.Length})", state.Tab),
+                TabPill("experiences", $"Skills ({skillsTabCount})", state.Tab),
                 TabPill("apps", $"Apps ({apps.Length})", state.Tab)
             ];
 
         var catalogItems = new List<ListBoxItem>();
+        var seenCompositeIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (state.Tab is "all" or "skills")
         {
-            foreach (var skill in filteredSkills)
+            foreach (var skill in filteredMicroModels)
             {
+                var compositeId = $"marketplace:skill:{skill.SkillId}";
+                if (!seenCompositeIds.Add(compositeId))
+                {
+                    continue;
+                }
+
                 var isInstalled = installedSkillSet.Contains(skill.SkillId);
                 var isInhibited = inhibitedSkillSet.Contains(skill.SkillId);
                 var badgeText = isInhibited ? "Inhibited" : isInstalled ? "Installed" : $"v{skill.Version}";
@@ -83,10 +120,10 @@ internal static class MarketplaceViewRenderer
                 var summary = $"{skill.CompiledHeadCount} head(s) · {skill.ZettelCount} zettel(s) · {FormatBundleSize(skill.TotalSizeBytes)}";
 
                 catalogItems.Add(new ListBoxItem(
-                    Id: $"marketplace:skill:{skill.SkillId}",
+                    Id: compositeId,
                     Title: skill.Title,
                     Subtitle: summary,
-                    Group: $"Micro-Models ({filteredSkills.Length})",
+                    Group: $"Micro-Models ({filteredMicroModels.Length})",
                     Icon: string.IsNullOrWhiteSpace(skill.Icon) ? "cpu" : skill.Icon,
                     Badge: badgeText,
                     BadgeTone: badgeTone));
@@ -95,8 +132,41 @@ internal static class MarketplaceViewRenderer
 
         if (state.Tab is "all" or "experiences")
         {
+            var skillsGroupCount = filteredCapabilitySkills.Length + filteredExperiences.Length;
+            foreach (var skill in filteredCapabilitySkills)
+            {
+                var compositeId = $"marketplace:skill:{skill.SkillId}";
+                if (!seenCompositeIds.Add(compositeId))
+                {
+                    continue;
+                }
+
+                var isInstalled = installedSkillSet.Contains(skill.SkillId);
+                var isInhibited = inhibitedSkillSet.Contains(skill.SkillId);
+                var badgeText = isInhibited ? "Inhibited" : isInstalled ? "Installed" : $"v{skill.Version}";
+                var badgeTone = isInhibited ? "working" : isInstalled ? "done" : "neutral";
+                var summary = !string.IsNullOrWhiteSpace(skill.Summary)
+                    ? skill.Summary
+                    : $"{skill.ScriptCount} script(s) · {skill.FeatureCount} spec(s)";
+
+                catalogItems.Add(new ListBoxItem(
+                    Id: compositeId,
+                    Title: skill.Title,
+                    Subtitle: summary,
+                    Group: $"Skills ({skillsGroupCount})",
+                    Icon: ResolveSkillIcon(skill),
+                    Badge: badgeText,
+                    BadgeTone: badgeTone));
+            }
+
             foreach (var exp in filteredExperiences)
             {
+                var compositeId = $"marketplace:exp:{exp.ExperienceId}";
+                if (!seenCompositeIds.Add(compositeId))
+                {
+                    continue;
+                }
+
                 var isInstalled = installedMap.TryGetValue(exp.ExperienceId, out var inst);
                 var hasUpdate = isInstalled && (!string.Equals(inst!.Sha256, exp.Sha256, StringComparison.OrdinalIgnoreCase)
                     || AppVersions.Compare(exp.Version, inst.Version) > 0);
@@ -107,10 +177,10 @@ internal static class MarketplaceViewRenderer
                     : $"{exp.ScriptCount} skill(s) · {exp.FeatureCount} test(s)";
 
                 catalogItems.Add(new ListBoxItem(
-                    Id: $"marketplace:exp:{exp.ExperienceId}",
+                    Id: compositeId,
                     Title: exp.Title,
                     Subtitle: summary,
-                    Group: $"Skills ({filteredExperiences.Length})",
+                    Group: $"Skills ({skillsGroupCount})",
                     Icon: ResolveSkillIcon(exp),
                     Badge: badgeText,
                     BadgeTone: badgeTone));
@@ -121,15 +191,21 @@ internal static class MarketplaceViewRenderer
         {
             foreach (var app in filteredApps)
             {
+                var appId = $"{app.Publisher}/{app.Name}";
+                var compositeId = $"marketplace:app:{appId}";
+                if (!seenCompositeIds.Add(compositeId))
+                {
+                    continue;
+                }
+
                 var badgeTone = app.UpdateAvailable ? "accent" : app.Installed ? "done" : "neutral";
                 var badgeText = app.UpdateAvailable ? "Update" : app.Installed ? "Installed" : null;
-                var appId = $"{app.Publisher}/{app.Name}";
                 var subtitle = !string.IsNullOrWhiteSpace(app.Description)
                     ? app.Description
                     : (string.IsNullOrWhiteSpace(app.Publisher) ? app.Name : appId);
 
                 catalogItems.Add(new ListBoxItem(
-                    Id: $"marketplace:app:{appId}",
+                    Id: compositeId,
                     Title: app.Title,
                     Subtitle: subtitle,
                     Group: $"Apps ({filteredApps.Length})",
@@ -198,6 +274,32 @@ internal static class MarketplaceViewRenderer
             masterWidth: 348);
     }
 
+    private static T[] DeduplicateByKey<T>(IEnumerable<T>? source, Func<T, string?> keySelector)
+    {
+        if (source is null)
+        {
+            return [];
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<T>();
+        foreach (var item in source)
+        {
+            if (item is null)
+            {
+                continue;
+            }
+
+            var rawKey = keySelector(item);
+            if (!string.IsNullOrWhiteSpace(rawKey) && seen.Add(rawKey.Trim()))
+            {
+                result.Add(item);
+            }
+        }
+
+        return [.. result];
+    }
+
     private static string ResolveAppIcon(GalleryEntry app)
     {
         var name = app.Name.Trim().ToLowerInvariant();
@@ -207,6 +309,20 @@ internal static class MarketplaceViewRenderer
         }
 
         return string.IsNullOrWhiteSpace(app.Icon) ? "app-window" : app.Icon;
+    }
+
+    private static string ResolveSkillIcon(SkillManifest skill)
+    {
+        if (skill.SkillId.Contains("creative-studio", StringComparison.OrdinalIgnoreCase))
+        {
+            return "artcraft:artcraft";
+        }
+        if (skill.SkillId.Contains("aspire", StringComparison.OrdinalIgnoreCase))
+        {
+            return "brand:aspire";
+        }
+
+        return string.IsNullOrWhiteSpace(skill.Icon) ? "sparkles" : skill.Icon;
     }
 
     private static string ResolveSkillIcon(ExperienceManifest exp)
@@ -325,10 +441,11 @@ internal static class MarketplaceViewRenderer
         var isInstalled = installedSkillSet.Contains(manifest.SkillId);
         var isInhibited = inhibitedSkillSet.Contains(manifest.SkillId);
 
+        var isMicroModel = manifest.CompiledHeadCount > 0;
         var actions = new List<Node>();
         if (!isInstalled)
         {
-            actions.Add(PrimaryButton("Install Micro-Model", "download")
+            actions.Add(PrimaryButton(isMicroModel ? "Install Micro-Model" : "Install Skill", "download")
                 .Small()
                 .Key($"marketplace:install-skill:{manifest.SkillId}")
                 .Sends(new MarketplaceInstallSkill(manifest.SkillId, bundle.Sha256))
@@ -336,12 +453,22 @@ internal static class MarketplaceViewRenderer
         }
         else
         {
-            if (!isInhibited)
+            if (isMicroModel && !isInhibited)
             {
                 actions.Add(GhostButton("Inhibit (-1.0f)", "pause-circle")
                     .Small()
                     .Key($"marketplace:inhibit-skill:{manifest.SkillId}")
                     .Sends(new MarketplaceInhibitSkill(manifest.SkillId))
+                    .ToNode());
+            }
+
+            var firstScriptId = bundle.Scripts?.FirstOrDefault()?.ScriptId;
+            if (!isMicroModel && !string.IsNullOrWhiteSpace(firstScriptId))
+            {
+                actions.Add(GhostButton("Edit in Creator ↗", "code")
+                    .Small()
+                    .Key("marketplace:open-in-creator")
+                    .WithIntent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(firstScriptId)}")
                     .ToNode());
             }
 
@@ -365,7 +492,11 @@ internal static class MarketplaceViewRenderer
             .ToNode());
 
         var statusKind = isInhibited ? StatusKind.Working : isInstalled ? StatusKind.Done : StatusKind.Idle;
-        var statusLabel = isInhibited ? "Inhibited (-1.0f)" : isInstalled ? $"Mastered · v{manifest.Version}" : $"Ready · v{manifest.Version}";
+        var statusLabel = isInhibited
+            ? "Inhibited (-1.0f)"
+            : isInstalled
+                ? (isMicroModel ? $"Mastered · v{manifest.Version}" : $"Installed · v{manifest.Version}")
+                : $"Ready · v{manifest.Version}";
         var passGainPp = (cert.HeldOutPassAt1 - cert.BaselinePassAt1) * 100.0;
         var sizeLabel = FormatBundleSize(manifest.TotalSizeBytes);
 
@@ -394,12 +525,17 @@ internal static class MarketplaceViewRenderer
                 }),
             ]);
 
+        var metricsSummary = isMicroModel
+            ? $"{bundle.CompiledHeads.Length} Venn head(s) · {manifest.ZettelCount} Zettel(s) · {manifest.RuleCount} rule(s)"
+            : $"{bundle.Scripts?.Length ?? 0} script(s) · {bundle.FeatureFiles?.Length ?? 0} spec(s)"
+                + (manifest.ScreenAppKeys is { Length: > 0 } keys ? $" · Screen(s): {string.Join(", ", keys)}" : string.Empty);
+
         var nodes = new List<Node>
         {
             HeaderBar(manifest.Title, $"@{manifest.Publisher} · SHA {ShortSha(bundle.Sha256)}", [.. actions]),
             HStack(Space.Sm)[
                 StatusWord(statusKind, statusLabel),
-                MutedText($"{bundle.CompiledHeads.Length} Venn head(s) · {manifest.ZettelCount} Zettel(s) · {manifest.RuleCount} rule(s)")
+                MutedText(metricsSummary)
             ],
             certBadges,
             entityRow,
@@ -449,6 +585,14 @@ internal static class MarketplaceViewRenderer
             }
 
             nodes.Add(CodeBlock(active.Label, active.Content, language: active.Language, maxHeight: 420));
+        }
+
+        if (bundle.OwnerRules is { Length: > 0 } ownerRules)
+        {
+            nodes.Add(Table(
+                "Standing Rules",
+                ["Subject", "Rule", "Importance"],
+                [.. ownerRules.Select(static r => (IReadOnlyList<string>)[r.Subject, r.RuleText, $"{r.Importance}"])]));
         }
 
         return VStack(Space.Md, [.. nodes]);

@@ -28,17 +28,17 @@ public sealed class SoftwareEngineeringComponentFacts
     public Task EngineerScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
 
     [Fact]
-    public void SoftwareEngineeringModule_registers_compiled_apps_and_shipped_experience()
+    public void SoftwareEngineeringModule_registers_shipped_experience_without_duplicate_compiled_apps()
     {
         var services = new ServiceCollection();
         SoftwareEngineeringModule.ConfigureServices(services, new ConfigurationBuilder().Build());
         using var sp = services.BuildServiceProvider();
 
         var appRegistrations = sp.GetServices<CompiledAppsRegistration>().ToArray();
-        Assert.Contains(appRegistrations, r => r.Assembly == typeof(SoftwareEngineeringModule).Assembly);
+        Assert.Empty(appRegistrations);
 
-        var expRegistrations = sp.GetServices<ShippedExperienceRegistration>().ToArray();
-        Assert.Contains(expRegistrations, r => r.Bundle.Manifest.ExperienceId == SweExperienceDefaults.ExperienceId);
+        var skillRegistrations = sp.GetServices<ShippedSkillRegistration>().ToArray();
+        Assert.Contains(skillRegistrations, r => r.Bundle.Manifest.SkillId == SoftwareEngineeringSkill.Id);
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public sealed class SoftwareEngineeringComponentFacts
         var bootSet = await catalog.BootSet();
         var listings = await catalog.Listings();
 
-        foreach (var screenKey in SoftwareEngineeringExperience.ScreenAppKeys)
+        foreach (var screenKey in SoftwareEngineeringSkill.ScreenAppKeys)
         {
             Assert.DoesNotContain(bootSet, item => string.Equals(item.Name, screenKey, StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain(listings, item => string.Equals(item.Name, screenKey, StringComparison.OrdinalIgnoreCase));
@@ -65,7 +65,7 @@ public sealed class SoftwareEngineeringComponentFacts
     }
 
     [Fact]
-    public void SoftwareEngineeringExperience_bundle_compiles_all_5_scripts_collapses_into_engineer_screen_and_embeds_3_features()
+    public void SoftwareEngineeringSkill_bundle_compiles_all_5_scripts_collapses_into_engineer_screen_and_embeds_3_features()
     {
         _ = typeof(UiModule).Assembly;
         _ = typeof(IRelateGraph).Assembly;
@@ -74,13 +74,15 @@ public sealed class SoftwareEngineeringComponentFacts
         _ = typeof(IExperienceStore).Assembly;
         _ = typeof(SoftwareEngineeringModule).Assembly;
 
-        var bundle = SoftwareEngineeringExperience.ToExperienceBundle();
-        Assert.Equal("into-chat/software-engineering", bundle.Manifest.ExperienceId);
+        var bundle = SoftwareEngineeringSkill.Bundle;
+        Assert.Equal("intochat/software-engineering", bundle.Manifest.SkillId);
         Assert.Equal(64, bundle.Sha256.Length);
-        Assert.Equal(bundle.Sha256, bundle.ComputeSha256());
+        Assert.True(SkillBundleSigning.VerifyBundleSignature(bundle, out var sigErr), sigErr);
+        var safety = BundlePrivacyAndSafetyScanner.Scan(bundle, requireSigned: true, requireFeatureFiles: true);
+        Assert.True(safety.Passed, string.Join(" | ", safety.Findings));
 
         string[] expectedScreens = ["engineer"];
-        Assert.Equal(expectedScreens, bundle.ScreenAppKeys);
+        Assert.Equal(expectedScreens, bundle.Manifest.ScreenAppKeys!);
 
         var appBundle = EngineerScreen.Bundle;
         Assert.Null(appBundle.Manifest.Dock);
@@ -92,7 +94,7 @@ public sealed class SoftwareEngineeringComponentFacts
         Assert.Equal(expectedFeatures, bundle.FeatureFiles.Select(static f => f.Path));
         foreach (var feature in bundle.FeatureFiles)
         {
-            Assert.NotNull(SoftwareEngineeringExperience.TryReadEmbeddedResource(feature.Path));
+            Assert.NotNull(SoftwareEngineeringSkill.TryReadEmbeddedResource(feature.Path));
             Assert.Contains("Feature:", feature.Content, StringComparison.Ordinal);
             Assert.Contains("Scenario:", feature.Content, StringComparison.Ordinal);
         }

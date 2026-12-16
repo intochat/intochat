@@ -13,9 +13,12 @@ using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
@@ -463,12 +466,21 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
     public const string AppName = "devui";
 
     private ILogger Log { get; }
+    private IConfiguration? Configuration { get; }
+    private IHostEnvironment? Environment { get; }
 
-    public DevUiApp() : this(null) { }
+    public DevUiApp() : this(null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public DevUiApp(ILogger<DevUiApp>? logger = null)
-        => Log = (ILogger?)logger ?? NullLogger<DevUiApp>.Instance;
+    public DevUiApp(
+        ILogger<DevUiApp>? logger = null,
+        IConfiguration? configuration = null,
+        IHostEnvironment? environment = null)
+    {
+        Log = (ILogger?)logger ?? NullLogger<DevUiApp>.Instance;
+        Configuration = configuration;
+        Environment = environment;
+    }
 
     public static AppBundle Bundle => AppBundle.FromScreen<DevUiApp>(
         AppName,
@@ -568,6 +580,9 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
     {
         ArgumentNullException.ThrowIfNull(state);
 
+        var isRuntimeSection = string.Equals(state.Section, "runtime", StringComparison.Ordinal);
+        var isSurfaceAvailable = IsSurfaceAvailable(state, isRuntimeSection);
+
         var toolbar = HStack(
             Space.Xs,
             BuildSectionPill("runtime", "Runtime", state.Section),
@@ -599,11 +614,27 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
                 Small = true,
                 Icon = "activity",
             },
-            StatusPill(StatusKind.Done, string.Equals(state.Section, "runtime", StringComparison.Ordinal) ? "/devui/ · Co-Hosted" : "/orleans · Co-Hosted"),
+            StatusPill(
+                isSurfaceAvailable ? StatusKind.Done : StatusKind.NeedsYou,
+                !isSurfaceAvailable
+                    ? (isRuntimeSection ? "/devui/ · Disabled" : "/orleans · Disabled")
+                    : (isRuntimeSection ? "/devui/ · Co-Hosted" : "/orleans · Co-Hosted")),
             Button("Reload", Icons.RefreshCw)
                 .Key("devui:reload")
                 .Small()
                 .Sends(new DevUiReload()));
+
+        if (!isSurfaceAvailable)
+        {
+            return AppShell(
+                "devui-shell",
+                sidebar: null,
+                body: RenderDisabledSurface(isRuntimeSection),
+                toolbar: toolbar,
+                inspector: null,
+                automationName: "IntoChat.OS DevUI",
+                transition: ActiveTransition);
+        }
 
         return RenderEmbeddedSurface(
             shellKey: "devui-shell",
@@ -612,6 +643,98 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
             url: state.CurrentUrl,
             toolbar: toolbar,
             transition: ActiveTransition);
+    }
+
+    private bool IsSurfaceAvailable(DevUiAppState state, bool isRuntimeSection)
+    {
+        if (Uri.TryCreate(state.DashboardBase, UriKind.Absolute, out _))
+        {
+            return true;
+        }
+
+        if (Configuration is null && Environment is null)
+        {
+            return true;
+        }
+
+        var topology = IntoChatOSNames.CanonicalTopology(Configuration?[IntoChatOSNames.TopologyKey]);
+        var isLocal = string.Equals(topology, IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase);
+        var isCloud = string.Equals(topology, IntoChatOSNames.TopologyCloud, StringComparison.OrdinalIgnoreCase);
+
+        if (isRuntimeSection)
+        {
+            var explicitDevUi = ParseBool(Configuration?["IntoChatOS:DevUI:Enabled"]);
+            if (explicitDevUi == false)
+            {
+                return false;
+            }
+
+            if (isCloud && explicitDevUi != true)
+            {
+                return false;
+            }
+
+            if (Environment is not null && !Environment.IsDevelopment() && !isLocal)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        var explicitOrleans = ParseBool(Configuration?["OrleansDashboard:Enabled"])
+            ?? ParseBool(Configuration?["IntoChatOS:OrleansDashboard:Enabled"]);
+        if (explicitOrleans == false)
+        {
+            return false;
+        }
+
+        if (isCloud && explicitOrleans != true)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool? ParseBool(string? raw)
+        => bool.TryParse(raw, out var value) ? value : null;
+
+    private static Node RenderDisabledSurface(bool isRuntimeSection)
+    {
+        var surfaceName = isRuntimeSection ? "DevUI Runtime Console (/devui/)" : "Orleans Grain Dashboard (/orleans)";
+        var configHint = isRuntimeSection ? "IntoChatOS:DevUI:Enabled=true" : "OrleansDashboard:Enabled=true";
+        var altSection = isRuntimeSection ? "overview" : "runtime";
+        var altLabel = isRuntimeSection ? "Switch to Orleans Overview" : "Switch to DevUI Runtime";
+
+        var card = Card(
+            $"{surfaceName} is disabled",
+            $"This host disabled {surfaceName} via configuration or topology policy.")[
+            VStack(
+                Space.Md,
+                RecordCard(
+                    "Operator Surface Status",
+                    surfaceName,
+                    [
+                        new("Route", isRuntimeSection ? DevUiAppState.DefaultRuntimeBase : DevUiAppState.DefaultOrleansBase),
+                        new("Enable Setting", configHint),
+                    ]),
+                HStack(
+                    Space.Sm,
+                    PrimaryButton(altLabel, "arrow-right")
+                        .Key("devui:switch-enabled-section")
+                        .Small()
+                        .Sends(new DevUiSelectSection(altSection)),
+                    GhostButton("Open Aspire Observatory", "activity")
+                        .Key("devui:disabled-open-aspire")
+                        .Small()
+                        .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("aspire").Arg!)))
+        ];
+
+        return new Column([new Row([FlexSpacer(), card, FlexSpacer()]) { Extents = [0, 620, 0] }])
+        {
+            Padding = 32,
+        };
     }
 
     private static Node BuildSectionPill(string sectionId, string label, string activeSection)

@@ -5,6 +5,7 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -20,19 +21,15 @@ public sealed class ShippedShellAppsModule : Module
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         RegisterServices(services);
-        services.AddSingleton(new CompiledAppsRegistration(typeof(ShippedShellAppsModule).Assembly));
     }
 
     public static void RegisterServices(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.SoftwareEngineering.Contracts.SweSignalsJsonContext.Default);
-        services.AddSingleton(new ShippedExperienceRegistration(IntoChat.CreativeStudio.CreativeStudioExperience.ToExperienceBundle()));
-        services.AddSingleton(new ShippedExperienceRegistration(IntoChat.OS.Apps.RemoveBackground.RemoveBackgroundExperience.ToExperienceBundle()));
-        services.AddSingleton(new ShippedExperienceRegistration(IntoChat.SoftwareEngineering.SoftwareEngineeringExperience.ToExperienceBundle()));
         IntoChat.OS.Apps.Skills.ShippedSkillCatalog.Register(services);
-        services.AddSingleton<IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
-        services.AddSingleton<IntoChat.OS.Modules.Behaviors.ISkillVerifier, CreatorSkillVerifier>();
+        services.TryAddSingleton<IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
+        services.TryAddSingleton<IntoChat.OS.Modules.Behaviors.ISkillVerifier, CreatorSkillVerifier>();
         services.AddEgressClient(
             IntoChat.OS.Modules.Apps.ArtCraftWasmBundleManager.EgressClientName,
             EgressPolicy.Public);

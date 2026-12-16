@@ -32,21 +32,22 @@ internal sealed partial class CapabilityActivationProjection(
 {
     public async Task ApplyAsync(string scope, CapabilityKind kind, CapabilityRef id, bool active, CancellationToken ct)
     {
+        var canonicalId = SkillIdentityMigration.NormalizeRef(id);
         switch (kind)
         {
             case CapabilityKind.Experience:
                 if (active)
                 {
-                    await ActivateExperienceAsync(scope, id, ct).ConfigureAwait(true);
+                    await ActivateExperienceAsync(scope, canonicalId, ct).ConfigureAwait(true);
                 }
                 else
                 {
-                    await DeactivateExperienceAsync(scope, id, ct).ConfigureAwait(true);
+                    await DeactivateExperienceAsync(scope, canonicalId, ct).ConfigureAwait(true);
                 }
 
                 break;
             case CapabilityKind.Skill:
-                await ApplySkillAsync(scope, id, active, ct).ConfigureAwait(true);
+                await ApplySkillAsync(scope, canonicalId, active, ct).ConfigureAwait(true);
                 break;
             case CapabilityKind.App:
                 if (active)
@@ -342,7 +343,10 @@ internal sealed partial class CapabilityActivationProjection(
             {
                 try
                 {
-                    foreach (var memScope in new[] { overlayAnchor, $"experience:{id.Key}" })
+                    var scopes = string.Equals(id.Key, SkillIdentityMigration.SoftwareEngineeringSkillId, StringComparison.OrdinalIgnoreCase)
+                        ? new[] { overlayAnchor, $"experience:{id.Key}", "experience:software-engineering" }
+                        : [overlayAnchor, $"experience:{id.Key}"];
+                    foreach (var memScope in scopes)
                     {
                         foreach (var rule in await memory.ListRules(memScope, ct).WaitAsync(ct).ConfigureAwait(true))
                         {
@@ -353,6 +357,21 @@ internal sealed partial class CapabilityActivationProjection(
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
                     Warn_Memory_neuron_is_optional_in_minimal(logger, error);
+                }
+            }
+
+            foreach (var rawScreenKey in bundle?.Manifest?.ScreenAppKeys ?? [])
+            {
+                var screenKey = rawScreenKey?.Trim();
+                if (string.IsNullOrWhiteSpace(screenKey) || ShippedApps.Roots.Contains(screenKey))
+                {
+                    continue;
+                }
+
+                var existing = await ReadAppAsync(scope, screenKey, ct).ConfigureAwait(true);
+                if (existing.Origin is { Publisher: var pub } && (string.Equals(pub, bundle?.Manifest?.Publisher, StringComparison.OrdinalIgnoreCase) || string.Equals(pub, ShippedApps.Publisher, StringComparison.OrdinalIgnoreCase)))
+                {
+                    await DeleteAppAsync(scope, screenKey, ct).ConfigureAwait(true);
                 }
             }
 
@@ -416,23 +435,64 @@ internal sealed partial class CapabilityActivationProjection(
             return;
         }
 
-        if (bundle is not null && host is not null)
+        if (bundle is not null)
         {
-            foreach (var script in bundle.Scripts ?? [])
+            if (host is not null)
             {
-                if (string.IsNullOrWhiteSpace(script.ScriptId))
+                foreach (var script in bundle.Scripts ?? [])
                 {
-                    continue;
-                }
+                    if (string.IsNullOrWhiteSpace(script.ScriptId))
+                    {
+                        continue;
+                    }
 
-                var sha = BehaviorScriptCompilation.ComputeSha256(script.Source ?? string.Empty);
-                try
-                {
-                    _ = await host.Mount(script.ScriptId, script.Source ?? string.Empty, sha, experienceId: overlayAnchor, ct: ct).WaitAsync(ct).ConfigureAwait(true);
+                    var sha = BehaviorScriptCompilation.ComputeSha256(script.Source ?? string.Empty);
+                    try
+                    {
+                        _ = await host.Mount(script.ScriptId, script.Source ?? string.Empty, sha, experienceId: overlayAnchor, ct: ct).WaitAsync(ct).ConfigureAwait(true);
+                    }
+                    catch (Exception error) when (error is not OperationCanceledException)
+                    {
+                        Warn_Optional_neuron_unavailable(logger, error, script.ScriptId);
+                    }
                 }
-                catch (Exception error) when (error is not OperationCanceledException)
+            }
+
+            foreach (var rawScreenKey in bundle.Manifest.ScreenAppKeys ?? [])
+            {
+                var screenKey = rawScreenKey?.Trim();
+                if (!string.IsNullOrWhiteSpace(screenKey))
                 {
-                    Warn_Optional_neuron_unavailable(logger, error, script.ScriptId);
+                    await ActivateSkillScreenAsync(scope, bundle, screenKey, ct).ConfigureAwait(true);
+                }
+            }
+
+            if (bundle.OwnerRules is { Length: > 0 })
+            {
+                var memory = Resolve<IMemory>(scope, "ai.memory", IMemory.DefaultKey);
+                if (memory is not null)
+                {
+                    var memScopes = string.Equals(id.Key, SkillIdentityMigration.SoftwareEngineeringSkillId, StringComparison.OrdinalIgnoreCase)
+                        ? new[] { overlayAnchor, "experience:software-engineering" }
+                        : [overlayAnchor];
+                    foreach (var memScope in memScopes)
+                    {
+                        foreach (var oldRule in await memory.ListRules(memScope, ct).WaitAsync(ct).ConfigureAwait(true))
+                        {
+                            _ = await memory.Delete(oldRule.Id, ct).WaitAsync(ct).ConfigureAwait(true);
+                        }
+
+                        foreach (var rule in bundle.OwnerRules)
+                        {
+                            if (string.IsNullOrWhiteSpace(rule.Subject) || string.IsNullOrWhiteSpace(rule.RuleText))
+                            {
+                                continue;
+                            }
+
+                            _ = await memory.RememberRule(rule.Subject.Trim(), rule.RuleText.Trim(), scope: memScope, importance: Math.Clamp(rule.Importance, 1, 10))
+                                .WaitAsync(ct).ConfigureAwait(true);
+                        }
+                    }
                 }
             }
         }
@@ -477,6 +537,59 @@ internal sealed partial class CapabilityActivationProjection(
         }
 
         return await ledger.Read(CapabilityRef.Parse(experienceId), ct).ConfigureAwait(true);
+    }
+
+    internal async Task ActivateSkillScreenAsync(string scope, SkillBundle bundle, string screenKey, CancellationToken ct)
+    {
+        if (await catalog.Find(ShippedApps.Publisher, screenKey).ConfigureAwait(true) is { } shippedBundle)
+        {
+            await loader.Load(scope, screenKey, shippedBundle, new AppOrigin(ShippedApps.Publisher, new AppSource.Shipped(), screenKey, shippedBundle.Version), ct).ConfigureAwait(true);
+            return;
+        }
+
+        if (await marketplace.Read(bundle.Manifest.Publisher, screenKey, ct).ConfigureAwait(true) is { } listed)
+        {
+            var listedBundle = await marketplace.ReadBundle(listed, ct).ConfigureAwait(true);
+            if (listedBundle is not null)
+            {
+                await loader.Load(scope, screenKey, listedBundle, new AppOrigin(listed.Publisher, listed.Source, screenKey, listedBundle.Version), ct).ConfigureAwait(true);
+                return;
+            }
+        }
+
+        if (services.GetService<INeuronProxies>() is not { } proxies)
+        {
+            return;
+        }
+
+        var existing = await ReadAppAsync(scope, screenKey, ct).ConfigureAwait(true);
+        if (existing.Manifest.Title.Length > 0)
+        {
+            return;
+        }
+
+        var title = string.Join(' ', screenKey.Split(['-', '_', '.'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(static p => char.ToUpperInvariant(p[0]) + p[1..]));
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            title = bundle.Manifest.Title;
+        }
+
+        var screenBundle = new AppBundle(
+            screenKey,
+            bundle.Manifest.Version,
+            new AppManifest(
+                title,
+                bundle.Manifest.Summary,
+                [],
+                [],
+                [],
+                Icon: bundle.Manifest.Icon,
+                Category: string.IsNullOrWhiteSpace(bundle.Manifest.Category) ? "Skill" : bundle.Manifest.Category),
+            string.Empty,
+            new Dictionary<string, string>(StringComparer.Ordinal));
+        var origin = new AppOrigin(bundle.Manifest.Publisher, new AppSource.Brain(bundle.Manifest.Publisher, scope), screenKey, bundle.Manifest.Version);
+        _ = await AppIn(proxies, scope, screenKey).Import(screenBundle, origin).WaitAsync(ct).ConfigureAwait(true);
     }
 
     private async Task ActivateExperienceScreenAsync(string scope, ExperienceBundle bundle, string screenKey, CancellationToken ct)
@@ -670,7 +783,7 @@ internal sealed partial class CapabilityActivationProjection(
         }
     }
 
-    private static string MatchFeatureForScript(ExperienceFeatureFile[]? features, string scriptId)
+    internal static string MatchFeatureForScript(ExperienceFeatureFile[]? features, string scriptId)
     {
         if (features is not { Length: > 0 })
         {

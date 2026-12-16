@@ -44,14 +44,17 @@ public sealed class CreativeStudioComponentFacts
     public Task CreativeStudioScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
 
     [Fact]
-    public void CreativeStudioModule_registers_compiled_app_assembly_and_egress()
+    public void CreativeStudioModule_registers_shipped_experience_and_egress_without_duplicate_compiled_apps()
     {
         var services = new ServiceCollection();
         CreativeStudioModule.ConfigureServices(services, new ConfigurationBuilder().Build());
         using var sp = services.BuildServiceProvider();
 
         var registrations = sp.GetServices<CompiledAppsRegistration>().ToArray();
-        Assert.Contains(registrations, r => r.Assembly == typeof(CreativeStudioApp).Assembly);
+        Assert.Empty(registrations);
+        Assert.Contains(
+            sp.GetServices<ShippedSkillRegistration>(),
+            static r => r.Bundle.Manifest.SkillId == CreativeStudioSkill.Id);
         Assert.NotNull(sp.GetService<DigitalBrain.Capabilities.Http.IEgress>());
     }
 
@@ -217,10 +220,10 @@ public sealed class CreativeStudioComponentFacts
     }
 
     [Fact]
-    public void CreativeStudioExperience_exposes_canonical_descriptor_feature_spec_and_4_behavior_scripts()
+    public void CreativeStudioSkill_exposes_canonical_descriptor_feature_spec_and_4_behavior_scripts()
     {
-        var descriptor = CreativeStudioExperience.Descriptor;
-        Assert.Equal("into-chat/creative-studio", descriptor.Id);
+        var descriptor = CreativeStudioSkill.Descriptor;
+        Assert.Equal("intochat/creative-studio", descriptor.Id);
         Assert.Equal("Creative Studio", descriptor.Title);
         Assert.Equal(typeof(CreativeStudioApp), descriptor.AppScreenType);
         Assert.Equal("creative-studio", descriptor.AppBundle.Name);
@@ -247,22 +250,24 @@ public sealed class CreativeStudioComponentFacts
         var brandSource = descriptor.Scripts.Single(static s => s.FileName == "brand-designer.cs").ReadSource();
         Assert.Contains("IMarkdrawCanvas", brandSource, StringComparison.Ordinal);
 
-        var bundle = descriptor.ToExperienceBundle();
-        Assert.Equal("into-chat/creative-studio", bundle.Manifest.ExperienceId);
-        Assert.Equal("into-chat", bundle.Manifest.Publisher);
+        var bundle = descriptor.ToSkillBundle();
+        Assert.Equal("intochat/creative-studio", bundle.Manifest.SkillId);
+        Assert.Equal("intochat", bundle.Manifest.Publisher);
         Assert.Equal(4, bundle.Scripts.Length);
         Assert.Single(bundle.FeatureFiles);
-        Assert.Equal([CreativeStudioApp.AppName], bundle.ScreenAppKeys);
-        Assert.Contains("ai.llm", bundle.RequiredContracts);
-        Assert.Contains("conversation", bundle.RequiredContracts);
-        Assert.Contains("apps.artcraft-engine", bundle.RequiredContracts);
-        Assert.Contains("control.canvas", bundle.RequiredContracts);
+        Assert.Equal([CreativeStudioApp.AppName], bundle.Manifest.ScreenAppKeys!);
+        Assert.Contains("ai.llm", bundle.Manifest.RequiredEntityContracts);
+        Assert.Contains("conversation", bundle.Manifest.RequiredEntityContracts);
+        Assert.Contains("apps.artcraft-engine", bundle.Manifest.RequiredEntityContracts);
+        Assert.Contains("control.canvas", bundle.Manifest.RequiredEntityContracts);
+        Assert.Single(bundle.OwnerRules!);
         Assert.Equal(64, bundle.Sha256.Length);
-        Assert.Equal(bundle.Sha256, bundle.ComputeSha256());
+        Assert.True(SkillBundleSigning.VerifyBundleSignature(bundle, out _));
+        Assert.True(BundlePrivacyAndSafetyScanner.Scan(bundle, requireSigned: true, requireFeatureFiles: true).Passed);
     }
 
     [Fact]
-    public void CreativeStudioExperience_scripts_compile_with_AppPackageCompiler_and_use_warm_palette_and_ILLM()
+    public void CreativeStudioSkill_scripts_compile_with_AppPackageCompiler_and_use_warm_palette_and_ILLM()
     {
         _ = typeof(UiModule).Assembly;
         _ = typeof(ILLM).Assembly;
@@ -273,7 +278,7 @@ public sealed class CreativeStudioComponentFacts
         var bannedIndigo = "#6366F1";
         var bannedViolet = "#8B5CF6";
 
-        foreach (var script in CreativeStudioExperience.Scripts)
+        foreach (var script in CreativeStudioSkill.Scripts)
         {
             var source = script.ReadSource();
             var lineCount = source.Split('\n').Length;
@@ -292,14 +297,14 @@ public sealed class CreativeStudioComponentFacts
             Assert.Contains("conversation.experience-routed", compiled.Capabilities.SubscribedSignals);
         }
 
-        var brandSource = CreativeStudioExperience.Scripts.Single(static s => s.FileName == "brand-designer.cs").ReadSource();
+        var brandSource = CreativeStudioSkill.Scripts.Single(static s => s.FileName == "brand-designer.cs").ReadSource();
         Assert.Contains("#C96442", brandSource, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("#D97706", brandSource, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("#3D7A5A", brandSource, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task CreativeStudioExperience_executes_end_to_end_on_BehaviorHostNeuron_without_self_loop()
+    public async Task CreativeStudioSkill_executes_end_to_end_on_BehaviorHostNeuron_without_self_loop()
     {
         DeterministicCreativeLlmNeuron.Reset();
         var brain = new BrainId("owner");
@@ -314,16 +319,16 @@ public sealed class CreativeStudioComponentFacts
             o.Services = services;
         });
         os.RegisterCatalog();
-        os.Register(typeof(UiModule).Assembly);
+        os.Register(typeof(UiModule).Assembly, [typeof(UiModule)]);
         os.Register<ConversationNeuron>();
         os.Register<DeterministicCreativeLlmNeuron>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
         var host = os.Get<IBehaviorHost>(new NeuronId(brain, "behavior.host", IBehaviorHost.DefaultKey));
 
-        foreach (var script in CreativeStudioExperience.Scripts)
+        foreach (var script in CreativeStudioSkill.Scripts)
         {
-            var mount = await host.Mount(script.ScriptId, script.ReadSource(), script.ComputeSha256(), CreativeStudioExperience.Id, Ct);
+            var mount = await host.Mount(script.ScriptId, script.ReadSource(), script.ComputeSha256(), CreativeStudioSkill.Id, Ct);
             Assert.True(mount.Succeeded, string.Join("; ", mount.Errors));
         }
 
@@ -335,7 +340,7 @@ public sealed class CreativeStudioComponentFacts
             new ExperienceRequestRouted(
                 ConversationId.Parse("main"),
                 new EntryId("brief-1"),
-                CreativeStudioExperience.Id,
+                "into-chat/creative-studio",
                 "Launch Q4 Nordic AI brand campaign"),
             Ct);
 

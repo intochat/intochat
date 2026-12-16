@@ -11,9 +11,12 @@ using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Conversations;
+using IntoChat.OS.Modules.AI.Decisions;
+using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Venn;
 using IntoChat.OS.Modules.Apps;
@@ -291,6 +294,7 @@ internal sealed class AgentTurnEngineNeuron(
         string? singleTool = null;
         string? actualModelId = resolvedModel?.Model;
         string? failureError = null;
+        GiTurnReceipt? giReceipt = null;
         var streamedAny = false;
         var cancelledByStop = false;
 
@@ -384,42 +388,32 @@ internal sealed class AgentTurnEngineNeuron(
             IResonanceField? resonanceField = hasResonanceField
                 ? Brain.Get<IResonanceField>(IResonanceField.DefaultKey)
                 : null;
-            string? resonantPlaybookInstructions = null;
-            string[]? resonantToolHints = null;
-            if (!isSharedRoom && !string.IsNullOrWhiteSpace(recallQuery))
-            {
-                var preTurn = await IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.EvaluatePreTurnAsync(
-                    Id.Brain,
-                    recallQuery,
-                    replyHandle.ReplyId,
-                    conversationKey,
-                    currentSaid,
-                    seated,
-                    scopedServices,
-                    edge,
-                    capturedCaller,
-                    conversation,
-                    resonanceField,
-                    turnCt).ConfigureAwait(true);
+            IDecisionGate? decisionGate = !isSharedRoom && Context.ClassOf("ai.decision-gate") is not null
+                ? Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey)
+                : null;
+            IEntityPerception? entityPerception = !isSharedRoom && Context.ClassOf("ai.perception") is not null
+                ? Brain.Get<IEntityPerception>(IEntityPerception.DefaultKey)
+                : null;
+            IDocumentationEntity? documentationEntity = !isSharedRoom && Context.ClassOf("ai.entity.docs") is not null
+                ? Brain.Get<IDocumentationEntity>(IDocumentationEntity.DefaultKey)
+                : null;
 
-                if (preTurn.HandledBySystemOne)
-                {
-                    await TryFinishTurnWorkAsync(turnWorkId, "completed", error: null, CancellationToken.None).ConfigureAwait(true);
-                    await conversation.CompleteReply(
-                        replyHandle.ReplyId,
-                        cards: null,
-                        singleTool: preTurn.SingleToolName,
-                        ct: ct,
-                        modelId: preTurn.FastPathModelId).ConfigureAwait(true);
-                    return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
-                }
-
-                resonantPlaybookInstructions = preTurn.ResonantPlaybookInstructions;
-                fastPathHint ??= preTurn.PreferredToolHint;
-                resonantToolHints = preTurn.PreferredToolNames is { Length: > 0 }
-                    ? preTurn.PreferredToolNames
-                    : IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.ExtractResonantToolHints(resonantPlaybookInstructions);
-            }
+            var resonanceProvider = new IntoChat.OS.Modules.AI.Resonance.Application.ResonanceContextProvider(
+                new IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnContext(
+                    Brain: Id.Brain,
+                    ReplyId: replyHandle.ReplyId,
+                    ConversationKey: conversationKey,
+                    RecallQuery: recallQuery,
+                    CurrentSaid: currentSaid,
+                    Seated: seated,
+                    ScopedServices: scopedServices,
+                    Edge: edge,
+                    CapturedCaller: capturedCaller,
+                    ResonanceField: resonanceField,
+                    DecisionGate: decisionGate,
+                    EntityPerception: entityPerception,
+                    DocumentationEntity: documentationEntity,
+                    IsSharedRoom: isSharedRoom));
 
             if (canRunTurnLoop)
             {
@@ -442,9 +436,7 @@ internal sealed class AgentTurnEngineNeuron(
                     IncludeComponentOperations = !isSharedRoom && (seated?.IncludeComponentOperations ?? true),
                     ToolSources = isSharedRoom ? null : seated?.ToolSources,
                     MemoryScopeKey = isSharedRoom ? null : (seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}"),
-                    PreferredToolNames = resonantToolHints,
                     FastPath = fastPathHint,
-                    ResonantPlaybookInstructions = resonantPlaybookInstructions,
                     OnCompactionSummary = onCompactionSummary,
                 };
 
@@ -453,8 +445,6 @@ internal sealed class AgentTurnEngineNeuron(
                     logger: loggerFactory?.CreateLogger<AgentTurnLoop>(),
                     loggerFactory: loggerFactory);
                 var completedTools = new List<string>();
-                var pendingToolArgsById = new Dictionary<string, (string Name, string Args)>(StringComparer.Ordinal);
-                var recordedToolTraces = new List<(string ToolName, string ArgumentsJson, string ResultJson)>();
                 var fullReplyAccum = new StringBuilder();
                 var deltaBuffer = new StringBuilder();
 
@@ -471,11 +461,13 @@ internal sealed class AgentTurnEngineNeuron(
                     await conversation.StreamDelta(replyHandle.ReplyId, batch, turnCt).ConfigureAwait(true);
                 }
 
+                using var initialGiScope = IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.EnterProvider(resonanceProvider);
                 await using var enumerator = loop.Run(plan, turnCt).GetAsyncEnumerator(turnCt);
                 while (true)
                 {
                     bool moved;
                     using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
+                    using (IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.EnterProvider(resonanceProvider))
                     {
                         moved = await enumerator.MoveNextAsync().ConfigureAwait(true);
                     }
@@ -500,14 +492,11 @@ internal sealed class AgentTurnEngineNeuron(
                             break;
                         case AgentTurnEvent.ToolStarted toolStarted:
                             await FlushDeltasAsync().ConfigureAwait(true);
-                            pendingToolArgsById[toolStarted.CallId] = (toolStarted.Name, toolStarted.Arguments);
                             await conversation.RecordToolCall(replyHandle.ReplyId, toolStarted.CallId, toolStarted.Name, toolStarted.Arguments, turnCt).ConfigureAwait(true);
                             break;
                         case AgentTurnEvent.ToolCompleted toolCompleted:
                             await FlushDeltasAsync().ConfigureAwait(true);
                             completedTools.Add(toolCompleted.Name);
-                            var startedArgs = pendingToolArgsById.TryGetValue(toolCompleted.CallId, out var st) ? st.Args : "{}";
-                            recordedToolTraces.Add((toolCompleted.Name, startedArgs, toolCompleted.Result));
                             await conversation.RecordToolResult(replyHandle.ReplyId, toolCompleted.CallId, toolCompleted.Name, toolCompleted.Result, ok: true, turnCt).ConfigureAwait(true);
                             await TryAdvanceTurnWorkAsync(turnWorkId, completedTools.Count, turnCt).ConfigureAwait(true);
                             break;
@@ -515,7 +504,10 @@ internal sealed class AgentTurnEngineNeuron(
                             await FlushDeltasAsync().ConfigureAwait(true);
                             await conversation.RecordToolResult(replyHandle.ReplyId, toolFailed.CallId, toolFailed.Name, toolFailed.Message, ok: false, turnCt).ConfigureAwait(true);
                             break;
-                        case AgentTurnEvent.Completed:
+                        case AgentTurnEvent.Completed completed:
+                            await FlushDeltasAsync().ConfigureAwait(true);
+                            giReceipt ??= completed.GiReceipt;
+                            break;
                         case AgentTurnEvent.Finished:
                             await FlushDeltasAsync().ConfigureAwait(true);
                             break;
@@ -540,27 +532,45 @@ internal sealed class AgentTurnEngineNeuron(
                     singleTool = completedTools[0];
                 }
 
-                if (!isSharedRoom && failureError is null && !cancelledByStop && !string.IsNullOrWhiteSpace(recallQuery))
+                giReceipt ??= resonanceProvider.CurrentReceipt;
+                if (giReceipt is { UsedSystemOneFastPath: true } && !string.IsNullOrWhiteSpace(resonanceProvider.FastPathModelId))
                 {
-                    await IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.RecordPostTurnAsync(
-                        Id.Brain,
-                        replyHandle.ReplyId,
-                        recallQuery,
-                        fullReplyAccum.ToString(),
-                        recordedToolTraces,
-                        currentSaid,
-                        conversationKey,
-                        scopedServices,
-                        resonanceField,
-                        turnCt).ConfigureAwait(true);
+                    actualModelId = resonanceProvider.FastPathModelId;
                 }
             }
             else
             {
                 // Minimal TestOS fallback when tests bind a fake [Neuron("ai.llm")] without ModelCatalog in DI:
-                // adapt ILLM directly into ChatClientAgent so 100% of turns run through Microsoft.Agents.AI without ILLM.StreamTurn.
+                // adapt ILLM directly into ChatClientAgent with the exact same ResonanceContextProvider so 100% of turns
+                // run the official Microsoft.Agents.AI two-phase AIContextProvider lifecycle without ILLM.StreamTurn.
                 var llm = Brain.Get<ILLM>();
                 using var llmAdapter = new LlmContractChatClient(llm, resolvedModel);
+                var fallbackTools = new List<string>();
+                using var fastPathClient = new IntoChat.OS.Modules.AI.Resonance.Application.SystemOneFastPathChatClient(
+                    llmAdapter,
+                    resonanceProvider,
+                    scopedServices,
+                    edge,
+                    capturedCaller,
+                    conversationKey,
+                    replyHandle.ReplyId,
+                    seated,
+                    onEventAsync: async (ev, evCt) =>
+                    {
+                        switch (ev)
+                        {
+                            case AgentTurnEvent.ToolStarted ts:
+                                await conversation.RecordToolCall(replyHandle.ReplyId, ts.CallId, ts.Name, ts.Arguments, evCt).ConfigureAwait(true);
+                                break;
+                            case AgentTurnEvent.ToolCompleted tc:
+                                fallbackTools.Add(tc.Name);
+                                await conversation.RecordToolResult(replyHandle.ReplyId, tc.CallId, tc.Name, tc.Result, ok: true, evCt).ConfigureAwait(true);
+                                break;
+                            case AgentTurnEvent.ToolFailed tf:
+                                await conversation.RecordToolResult(replyHandle.ReplyId, tf.CallId, tf.Name, tf.Message, ok: false, evCt).ConfigureAwait(true);
+                                break;
+                        }
+                    });
                 var historyMessages = new List<ChatMessage>(transcript.Length + 1);
                 if (!string.IsNullOrWhiteSpace(windowSummary))
                 {
@@ -569,7 +579,7 @@ internal sealed class AgentTurnEngineNeuron(
                 historyMessages.AddRange(transcript.Select(InferenceMapping.ToChatMessage));
 
                 var agent = new global::Microsoft.Agents.AI.ChatClientAgent(
-                    llmAdapter,
+                    fastPathClient,
                     new global::Microsoft.Agents.AI.ChatClientAgentOptions
                     {
                         Name = handle,
@@ -580,6 +590,7 @@ internal sealed class AgentTurnEngineNeuron(
                             ModelId = resolvedModel?.Model,
                         },
                         ChatHistoryProvider = new FixedHistoryProvider(historyMessages),
+                        AIContextProviders = [resonanceProvider],
                     },
                     loggerFactory);
 
@@ -594,6 +605,17 @@ internal sealed class AgentTurnEngineNeuron(
                             await conversation.StreamDelta(replyHandle.ReplyId, update.Text, turnCt).ConfigureAwait(true);
                         }
                     }
+                }
+
+                if (fallbackTools.Count == 1)
+                {
+                    singleTool = fallbackTools[0];
+                }
+
+                giReceipt = resonanceProvider.CurrentReceipt;
+                if (giReceipt is { UsedSystemOneFastPath: true } && !string.IsNullOrWhiteSpace(resonanceProvider.FastPathModelId))
+                {
+                    actualModelId = resonanceProvider.FastPathModelId;
                 }
             }
         }
@@ -635,6 +657,25 @@ internal sealed class AgentTurnEngineNeuron(
         }
 
         await TryFinishTurnWorkAsync(turnWorkId, "completed", error: null, CancellationToken.None).ConfigureAwait(true);
+        if (giReceipt is not null)
+        {
+            await conversation.AttachGiReceipt(replyHandle.ReplyId, giReceipt, ct).ConfigureAwait(true);
+            if (!isSharedRoom && Context.ClassOf("codebase.session") is not null)
+            {
+                try
+                {
+                    _ = await Brain.Get<IntoChat.OS.Modules.Apps.Session.ICodebaseSession>(
+                        IntoChat.OS.Modules.Apps.Session.ICodebaseSession.Key(Id.Brain))
+                        .AttachGiReceipt(giReceipt, ct)
+                        .ConfigureAwait(true);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogDebug(ex, "Optional codebase.session AttachGiReceipt skipped for {ReplyId}.", replyHandle.ReplyId);
+                }
+            }
+        }
+
         await conversation.CompleteReply(replyHandle.ReplyId, cards: null, singleTool: singleTool, ct: ct, modelId: actualModelId).ConfigureAwait(true);
         return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
     }

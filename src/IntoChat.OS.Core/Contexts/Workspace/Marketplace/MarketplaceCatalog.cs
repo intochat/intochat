@@ -51,15 +51,6 @@ internal sealed class MarketplaceCatalog(MarketplaceView view, FeatureCatalog ca
             }
         }
 
-        var experience = await view.ReadExperience(id.Key, ct).ConfigureAwait(true);
-        if (experience is not null
-            && (version is null || string.Equals(experience.Manifest.Version, version, StringComparison.Ordinal))
-            && (digest is null || string.Equals(experience.Sha256, digest, StringComparison.OrdinalIgnoreCase)))
-        {
-            var casHash = MarketplaceBlobStore.HashOf(System.Text.Json.JsonSerializer.Serialize(experience, MarketplaceContractsJson.Default.ExperienceBundle));
-            return CapabilityArtifact.OfExperience(experience, casHash, experience.Sha256);
-        }
-
         var skill = await view.ReadSkill(id.Key, ct).ConfigureAwait(true);
         if (skill is not null
             && (version is null || string.Equals(skill.Manifest.Version, version, StringComparison.Ordinal))
@@ -67,6 +58,15 @@ internal sealed class MarketplaceCatalog(MarketplaceView view, FeatureCatalog ca
         {
             var casHash = MarketplaceBlobStore.HashOf(System.Text.Json.JsonSerializer.Serialize(skill, MarketplaceContractsJson.Default.SkillBundle));
             return CapabilityArtifact.OfSkill(skill, casHash, skill.Sha256);
+        }
+
+        var experience = await view.ReadExperience(id.Key, ct).ConfigureAwait(true);
+        if (experience is not null
+            && (version is null || string.Equals(experience.Manifest.Version, version, StringComparison.Ordinal))
+            && (digest is null || string.Equals(experience.Sha256, digest, StringComparison.OrdinalIgnoreCase)))
+        {
+            var casHash = MarketplaceBlobStore.HashOf(System.Text.Json.JsonSerializer.Serialize(experience, MarketplaceContractsJson.Default.ExperienceBundle));
+            return CapabilityArtifact.OfExperience(experience, casHash, experience.Sha256);
         }
 
         return null;

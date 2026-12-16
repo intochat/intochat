@@ -510,7 +510,10 @@ internal static class ChatWorkspaceDomain
             ClientMessageId: said.MessageId,
             ToolNames: toolNames,
             IsSelf: isSelf,
-            AuthorAvatarUrl: authorAvatarUrl);
+            AuthorAvatarUrl: authorAvatarUrl)
+        {
+            GiReceipt = said.GiReceipt,
+        };
     }
 
     internal static bool IsViewerAuthor(

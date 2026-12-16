@@ -438,7 +438,7 @@ public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView
             return ExperienceInstallOutcome.Refused(experienceId, "The installation ledger is unavailable in this host.");
         }
 
-        var id = CapabilityRef.Parse(experienceId);
+        var id = CapabilityRef.Parse(SkillIdentityMigration.NormalizeId(experienceId));
         var cas = plain.GetService(typeof(ICapabilityCas)) as ICapabilityCas
             ?? new BrainCasStoreAdapter(plain.GetService(typeof(DigitalBrain.State.IBrainCasStore)) as DigitalBrain.State.IBrainCasStore);
         var payload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.ExperienceBundle);
@@ -446,7 +446,7 @@ public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView
         var requirements = CapabilityRequirements.Of(manifest: null, bundle.RequiredContracts ?? [], bundle.ScreenAppKeys ?? []);
         var installation = new Installation(
             id,
-            CapabilityKind.Experience,
+            SkillIdentityMigration.TryMigrateLegacyId(experienceId, out _) ? CapabilityKind.Skill : CapabilityKind.Experience,
             bundle.Manifest.Version,
             computedSha,
             casHash,

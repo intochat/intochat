@@ -25,8 +25,10 @@ public sealed class ShippedSkillBundlesFacts
     [Fact]
     public async Task AllFiveShippedSkills_AreSignedSafeMiniGraphs_WithCalibratedVennHeads_32FoilRules_AndValidCSharpCircuits()
     {
-        var all = ShippedSkillCatalog.All;
+        var all = ShippedSkillCatalog.MicroModels;
         Assert.Equal(5, all.Count);
+        Assert.Equal(3, ShippedSkillCatalog.CapabilityPacks.Count);
+        Assert.Equal(8, ShippedSkillCatalog.All.Count);
 
         string[] expectedIds =
         [
@@ -220,6 +222,48 @@ public sealed class ShippedSkillBundlesFacts
 
         var passAt1 = (double)passed / heldOut.Length;
         Assert.True(passAt1 >= 0.80, $"Cold Brain B Turn-1 Held-Out Pass@1 expected >= 80%, got {passAt1:P1} ({passed}/{heldOut.Length}).");
+    }
+
+    [Fact]
+    public void ShippedSkillRegistration_IsStrictlyIdempotent_YieldingExact5MicroModelsAnd3CapabilityPacks()
+    {
+        var services = new ServiceCollection();
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+
+        IntoChat.OS.Apps.ShippedShellAppsModule.ConfigureServices(services, config);
+        IntoChat.OS.Apps.ShippedShellAppsModule.RegisterServices(services);
+        IntoChat.CreativeStudio.CreativeStudioModule.ConfigureServices(services, config);
+        IntoChat.SoftwareEngineering.SoftwareEngineeringModule.ConfigureServices(services, config);
+        ShippedSkillCatalog.Register(services);
+        ShippedSkillCatalog.Register(services);
+
+        using var sp = services.BuildServiceProvider();
+
+        var skills = sp.GetServices<ShippedSkillRegistration>().ToArray();
+        Assert.Equal(8, skills.Length);
+        Assert.Equal(8, skills.Select(static s => s.Bundle.Manifest.SkillId).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(5, skills.Count(static s => s.Bundle.CompiledHeads.Length > 0));
+        Assert.Equal(3, skills.Count(static s => s.Bundle.CompiledHeads.Length == 0));
+
+        // Digest backward-compatibility: empty/null ScreenAppKeys & OwnerRules produce identical digest for existing micro-models
+        var guardian = CodebaseGuardianSkill.Bundle;
+        var legacyDigest = SkillBundle.ComputeDigest(
+            guardian.Manifest,
+            guardian.CompiledHeads,
+            guardian.WeightBlobs,
+            guardian.Expertise,
+            guardian.Scripts,
+            guardian.FeatureFiles);
+        var unifiedEmptyDigest = SkillBundle.ComputeDigest(
+            guardian.Manifest with { ScreenAppKeys = [], OwnerRuleCount = 0 },
+            guardian.CompiledHeads,
+            guardian.WeightBlobs,
+            guardian.Expertise,
+            guardian.Scripts,
+            guardian.FeatureFiles,
+            ownerRules: []);
+        Assert.Equal(legacyDigest, unifiedEmptyDigest);
+        Assert.Equal(guardian.Sha256, legacyDigest);
     }
 
     private sealed class AlwaysSatisfiedCapabilities : ICapabilitySatisfaction

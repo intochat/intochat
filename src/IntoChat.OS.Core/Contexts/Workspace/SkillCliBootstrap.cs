@@ -518,7 +518,8 @@ public static class SkillCliBootstrap
             bundle.WeightBlobs,
             bundle.Expertise,
             bundle.Scripts,
-            bundle.FeatureFiles);
+            bundle.FeatureFiles,
+            bundle.OwnerRules);
 
         if (string.IsNullOrWhiteSpace(bundle.Sha256))
         {

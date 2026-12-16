@@ -118,8 +118,32 @@ internal static class InoAgentRuntime
             TryEmit,
             turn);
 
+        var resonanceProvider = IntoChat.OS.Modules.AI.Resonance.Application.ResonanceTurnPipeline.CurrentProvider
+            ?? new IntoChat.OS.Modules.AI.Resonance.Application.ResonanceContextProvider(effectivePlan.ResonantPlaybookInstructions);
+        resonanceProvider.AttachToolSurface(routableTools, activeTools, additionalTools, effectivePlan.RequireApprovalForWrites);
+
+        using var fastPathClient = new IntoChat.OS.Modules.AI.Resonance.Application.SystemOneFastPathChatClient(
+            trackingClient,
+            resonanceProvider,
+            resonanceProvider.TurnContext?.ScopedServices,
+            resonanceProvider.TurnContext?.Edge ?? edge,
+            resonanceProvider.TurnContext?.CapturedCaller ?? edge?.Current,
+            effectivePlan.Conversation,
+            effectivePlan.RunId,
+            resonanceProvider.TurnContext?.Seated,
+            onEventAsync: (ev, evCt) =>
+            {
+                if (ev is AgentTurnEvent.TextChunk)
+                {
+                    TryEmit(ev);
+                    return Task.CompletedTask;
+                }
+
+                return EmitAndAwaitAckAsync(ev, evCt);
+            });
+
         var budgetExhausted = false;
-        using var invokingClient = new ChatClientBuilder(trackingClient)
+        using var invokingClient = new ChatClientBuilder(fastPathClient)
             .UseFunctionInvocation(loggerFactory, cfg =>
             {
                 cfg.MaximumIterationsPerRequest = effectivePlan.MaxModelCalls;
@@ -291,8 +315,8 @@ internal static class InoAgentRuntime
 
         var contextProviders = new List<AIContextProvider>(3)
         {
+            resonanceProvider,
             new TieredToolContextProvider(activeTools, runtimeInstructions: null, contextMessages: null),
-            new IntoChat.OS.Modules.AI.Resonance.Application.ResonanceContextProvider(effectivePlan.ResonantPlaybookInstructions),
             TurnCompactionFactory.CreateProvider(
                 budget: activeCompactionBudget,
                 summarizerClient: summarizerClient,
@@ -362,7 +386,10 @@ internal static class InoAgentRuntime
                 var usage = finalResponse.Usage;
                 TryEmit(new AgentTurnEvent.Completed(
                     [.. finalResponse.Messages.Select(InferenceMapping.FromChatMessage)],
-                    usage is null ? null : new(usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount)));
+                    usage is null ? null : new(usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount))
+                {
+                    GiReceipt = resonanceProvider.CurrentReceipt,
+                });
                 TryEmit(new AgentTurnEvent.Finished());
             }
             finally

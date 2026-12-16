@@ -193,7 +193,10 @@ internal static class ShippedSkillBuilder
         ExperienceFeatureFile[] featureFiles,
         double heldOutPassAt1,
         double baselinePassAt1,
-        double offloadRatio)
+        double offloadRatio,
+        string publisher = "intochat",
+        string[]? screenAppKeys = null,
+        ExperienceOwnerRule[]? ownerRules = null)
     {
         var headRefs = new List<CompiledHeadBlobRef>(heads.Count);
         var blobs = new List<SkillWeightBlob>(heads.Count);
@@ -217,10 +220,12 @@ internal static class ShippedSkillBuilder
 
         var avgEce = headRefs.Count > 0 ? headRefs.Average(static h => h.ReportEce) : 0.02;
         var bddCount = featureFiles.Sum(static f => SkillPackagerNeuron.CountGherkinScenarios(f.Content));
+        var normalizedScreens = screenAppKeys is { Length: > 0 } ? screenAppKeys : null;
+        var normalizedOwnerRules = ownerRules is { Length: > 0 } ? ownerRules : null;
 
         var manifest = new SkillManifest(
             SkillId: skillId,
-            Publisher: "intochat",
+            Publisher: publisher,
             Version: "1.0.0",
             Title: title,
             Summary: summary,
@@ -234,7 +239,9 @@ internal static class ShippedSkillBuilder
             FeatureCount: featureFiles.Length,
             TotalSizeBytes: 0L,
             Sha256: string.Empty,
-            PublishedAt: now);
+            PublishedAt: now,
+            ScreenAppKeys: normalizedScreens,
+            OwnerRuleCount: normalizedOwnerRules?.Length ?? 0);
 
         var cert = new EvalCertificate(
             BundleSha256: string.Empty,
@@ -259,7 +266,8 @@ internal static class ShippedSkillBuilder
             FeatureFiles: featureFiles,
             EvalCertificate: cert,
             PublisherSignatureBase64: string.Empty,
-            Sha256: string.Empty);
+            Sha256: string.Empty,
+            OwnerRules: normalizedOwnerRules);
 
         var (priv, pub) = SkillBundleSigning.GetShippedPublisherKeyPair();
         return SkillBundleSigning.SignBundle(unsigned, priv, pub);
