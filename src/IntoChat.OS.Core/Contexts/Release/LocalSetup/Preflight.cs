@@ -94,6 +94,11 @@ public static class Preflight
         PreflightRenderer.Render(report, exitCode, command.Json, output);
         var pullExit = await PullIfRequestedAsync(environment, command with { Pull = true }, report, output, cancellationToken).ConfigureAwait(false);
         exitCode = command.NoFail ? exitCode : Math.Max(exitCode, pullExit);
+        if (exitCode == 0 && command.Fake is null && !command.Json)
+        {
+            // Best-effort bootstrap of local Speak (Kokoro-82M + Silero VAD), Compass (embeddinggemma), and Hear STT so /ai/talk works offline.
+            _ = await LocalModelReadinessBootstrap.RunAsync([], output, cancellationToken).ConfigureAwait(false);
+        }
         return new LocalLaunch(exitCode, exitCode == 0 ? command.LocalAppHostArguments(report.FlutterAvailable) : []);
     }
 

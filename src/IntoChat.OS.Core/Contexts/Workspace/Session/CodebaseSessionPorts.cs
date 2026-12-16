@@ -73,6 +73,8 @@ internal sealed partial class CodebaseSessionPorts(
     public ICodeGraph? CodeGraph => Optional<ICodeGraph>(ICodeGraph.DefaultKey);
     public IInoWorkbench? Workbench => Optional<IInoWorkbench>(IInoWorkbench.DefaultKey);
     public IWork? Work => Optional<IWork>(IWork.DefaultKey);
+    public IntoChat.OS.Modules.Workspace.Entities.ISourceControlEntity? SourceControl
+        => Optional<IntoChat.OS.Modules.Workspace.Entities.ISourceControlEntity>(IntoChat.OS.Modules.Workspace.Entities.ISourceControlEntity.DefaultKey);
 
     public T? Optional<T>(string key) where T : class
     {

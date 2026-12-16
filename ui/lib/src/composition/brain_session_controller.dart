@@ -748,6 +748,14 @@ class BrainSessionController extends ChangeNotifier {
     'desktop.unpin',
     'favourite',
     'desktop.favourite',
+    'narrow',
+    'desktop.narrow',
+    'widget-open',
+    'desktop.widget-open',
+    'widget-close',
+    'desktop.widget-close',
+    'auto-arrange',
+    'desktop.auto-arrange',
   };
 
   Future<void> dispatchDesktopSignal(

@@ -7,6 +7,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../../workspace/chat/chat_workspace_controller.dart';
 import '../../workspace/chat/chat_workspace_window.dart';
+import '../../workspace/codebase/codebase_workspace_window.dart';
 import '../../workspace/files/files_workspace_window.dart';
 import '../../workspace/friends/friends_controller.dart';
 import '../../workspace/shell_activation_router.dart';
@@ -467,6 +468,24 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     DesktopWindowProjection spec, {
     required String keyPrefix,
   }) {
+    if (spec.appId == 'codebase' || spec.appId == 'app.codebase') {
+      return WindowStatusScope(
+        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+        child: CodebaseWorkspaceWindow(
+          key: ValueKey('$keyPrefix:codebase:${spec.id}'),
+          session: _session,
+          viewportUri: spec.viewportUri,
+          onOpenInoThread: (threadId) {
+            _handleChatNavigate(mode: 'thread', threadId: threadId);
+            _launchOrFocusApp('ino');
+          },
+          viewHostOverrides: ViewHostOverrides(
+            onActivate: (activation) =>
+                unawaited(_router.activate(activation, sourceAppId: spec.appId)),
+          ),
+        ),
+      );
+    }
     if (spec.appId == 'files' || spec.appId == 'app.files') {
       return WindowStatusScope(
         onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),

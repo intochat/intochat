@@ -214,20 +214,30 @@ internal sealed partial class StartCallHandler(
         }
 
         // Offline / standalone fallback (LiveKit unconfigured or explicit LocalPipeline): 1:1 audio via /ai/talk WebSocket.
-        return await TryStartLocalTalkAsync(caller, conversationId, ct).ConfigureAwait(false)
-            ?? CallLaunchPlan.Unavailable("No LiveKit media room or voice model is ready.");
+        var (localPlan, unavailableReason) = await TryStartLocalTalkAsync(caller, conversationId, ct).ConfigureAwait(false);
+        return localPlan
+            ?? CallLaunchPlan.Unavailable(
+                !string.IsNullOrWhiteSpace(unavailableReason)
+                    ? unavailableReason
+                    : "No LiveKit media room or voice model is ready.");
     }
 
-    private async Task<CallLaunchPlan?> TryStartLocalTalkAsync(Caller caller, string conversationId, CancellationToken ct)
+    private async Task<(CallLaunchPlan? Plan, string? UnavailableReason)> TryStartLocalTalkAsync(Caller caller, string conversationId, CancellationToken ct)
     {
-        if (!ConversationId.TryParse(conversationId, out var parsedConv)) { return null; }
+        if (!ConversationId.TryParse(conversationId, out var parsedConv)) { return (null, null); }
 
         var talk = await voiceClients.Talk(caller.Brain.Value, parsedConv, ct).ConfigureAwait(false);
-        if (talk.Client is null) { return null; }
+        if (talk.Client is null && talk.Cascaded is null)
+        {
+            return (null, talk.Unavailable);
+        }
 
-        talk.Client.Dispose();
+        talk.Client?.Dispose();
+        talk.Cascaded?.Dispose();
         var (wsTicket, _) = tickets.Issue(caller, parsedConv);
-        return CallLaunchPlan.ForWebSocketTalk($"/ai/talk?conversation={Uri.EscapeDataString(conversationId)}&ticket={Uri.EscapeDataString(wsTicket)}");
+        return (
+            CallLaunchPlan.ForWebSocketTalk($"/ai/talk?conversation={Uri.EscapeDataString(conversationId)}&ticket={Uri.EscapeDataString(wsTicket)}"),
+            null);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "checking voice provider credential readiness")]

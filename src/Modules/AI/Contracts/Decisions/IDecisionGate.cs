@@ -78,6 +78,8 @@ public sealed record CompiledDecisionHeadDto(
     [property: Id(14)] string WeightsSha256)
 {
     public CompiledDecisionHeadDto() : this("", "", "", "", 1, "", 0, [], [], [], 1.0f, 0.5f, 0d, false, "") { }
+
+    [property: Id(15)] public string? OwnerSkillId { get; init; }
 }
 
 /// <summary>

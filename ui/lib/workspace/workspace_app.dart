@@ -17,7 +17,6 @@ import '../src/calls/call_overlay_shell.dart';
 import 'apps/app_activations.dart';
 import 'secret_vault_sheet.dart';
 import 'shell_activation_router.dart';
-import 'width_hint.dart';
 import 'known_apps.dart';
 import 'workspace_store.dart';
 import 'workspace_link.dart';
@@ -737,26 +736,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
     });
   }
 
-  // The desktop root lays out one window on a narrow screen: tell it which side of 900 px the window is.
-  Widget _widthHinted(Widget root) {
-    final brain = _brain!;
-    if (_renderKind != 'view' || _rootName != '$brain/apps/desktop/view') {
-      return root;
-    }
-    return WidthHint(
-      key: ValueKey('width:$_rootName'),
-      onNarrow: (narrow) {
-        final session = _session;
-        if (session == null) return;
-        unawaited(
-          session.dispatchDesktopSignal('desktop.narrow', {
-            'narrow': '$narrow',
-          }),
-        );
-      },
-      child: root,
-    );
-  }
+  // LiveDesktopShell handles responsive narrow/wide layout natively via LayoutBuilder.
 
   // The request is handled asynchronously, so connect again (a few times, briefly) until the root changes.
   Future<void> _reconnect(ReconnectActivation activation) async {
@@ -1045,10 +1025,9 @@ class WorkspaceAppState extends State<WorkspaceApp>
                   ? BrainSessionScope(
                       controller: _session!,
                       child: SafeArea(
-                        child: _widthHinted(
-                          _isDesktopRoot
-                              ? LiveDesktopShell(
-                                  key: ValueKey('desktop-shell:$_rootName'),
+                        child: _isDesktopRoot
+                            ? LiveDesktopShell(
+                                key: ValueKey('desktop-shell:$_rootName'),
                                   barLayout: _barLayout,
                                   desktopTone: _desktopTone,
                                   showBarNotifications: _showBarNotifications,
@@ -1083,14 +1062,13 @@ class WorkspaceAppState extends State<WorkspaceApp>
                                   onSaveBrain: _triggerSaveGuestBrain,
                                   activationRouter: _activationRouter,
                                 )
-                              : ViewHost(
-                                  key: ValueKey(
-                                    '$_rootName:$_surfaceReloadEpoch',
+                                : ViewHost(
+                                    key: ValueKey(
+                                      '$_rootName:$_surfaceReloadEpoch',
+                                    ),
+                                    kind: _renderKind,
+                                    name: _rootName!,
                                   ),
-                                  kind: _renderKind,
-                                  name: _rootName!,
-                                ),
-                        ),
                       ),
                     )
                   : Center(

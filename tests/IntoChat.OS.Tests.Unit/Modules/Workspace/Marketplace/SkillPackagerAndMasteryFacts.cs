@@ -748,6 +748,85 @@ public sealed class SkillPackagerAndMasteryFacts
         Assert.Contains(dirtyScan.Findings, static f => f.Contains("ownerRule:", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("subject windows path", "C:\\Users\\alice\\secrets\\keys.txt", "Keep repository clean")]
+    [InlineData("subject unix path", "/home/alice/.ssh/id_ed25519", "Keep repository clean")]
+    [InlineData("subject api key", "Use sk-abcdefghijklmnopqrstuvwxyz123456", "Keep repository clean")]
+    [InlineData("ruleText github pat", "Token Rule", "Embed ghp_abcdefghijklmnopqrstuvwxyz123456 in header")]
+    [InlineData("ruleText mac home path", "Path Rule", "Read /Users/alice/Documents/private.md")]
+    public void OwnerRules_SubjectAndRuleTextSecretsOrHomePaths_FailSafetyScanEvenWhenSigned(
+        string _,
+        string subject,
+        string ruleText)
+    {
+        var bundle = CreativeStudioSkill.Bundle;
+        var (priv, pub) = SkillBundleSigning.GetShippedPublisherKeyPair();
+        var leakyUnsigned = bundle with
+        {
+            OwnerRules = [new ExperienceOwnerRule(subject, ruleText, 8)],
+        };
+        var leakySigned = SkillBundleSigning.SignBundle(leakyUnsigned, priv, pub);
+        Assert.True(SkillBundleSigning.VerifyBundleSignature(leakySigned, out var sigErr), sigErr);
+
+        var scan = BundlePrivacyAndSafetyScanner.Scan(leakySigned, requireSigned: true, requireFeatureFiles: true);
+        Assert.False(scan.Passed);
+        Assert.Contains(scan.Findings, static f => f.Contains("ownerRule:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task OwnerRules_TamperingSubjectOrImportanceOrScreenKeys_FailsDigestSignatureAndMastery()
+    {
+        var bundle = CreativeStudioSkill.Bundle;
+        var origRule = bundle.OwnerRules![0];
+
+        var tamperedSubject = bundle with
+        {
+            OwnerRules = [origRule with { Subject = origRule.Subject + " (tampered)" }, .. bundle.OwnerRules.Skip(1)],
+        };
+        var tamperedImportance = bundle with
+        {
+            OwnerRules = [origRule with { Importance = origRule.Importance == 1 ? 9 : 1 }, .. bundle.OwnerRules.Skip(1)],
+        };
+        var tamperedScreen = bundle with
+        {
+            Manifest = bundle.Manifest with { ScreenAppKeys = ["creative-studio", "settings"] },
+        };
+
+        foreach (var tampered in new[] { tamperedSubject, tamperedImportance, tamperedScreen })
+        {
+            var recomputed = SkillBundle.ComputeDigest(
+                tampered.Manifest,
+                tampered.CompiledHeads,
+                tampered.WeightBlobs,
+                tampered.Expertise,
+                tampered.Scripts,
+                tampered.FeatureFiles,
+                tampered.OwnerRules);
+            Assert.NotEqual(bundle.Sha256, recomputed);
+            Assert.False(SkillBundleSigning.VerifyBundleSignature(tampered, out _));
+            Assert.False(BundlePrivacyAndSafetyScanner.Scan(tampered, requireSigned: true, requireFeatureFiles: true).Passed);
+        }
+
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<ICapabilityCas, MemoryCapabilityCas>()
+            .AddSingleton<ICapabilitySatisfaction>(new StubCapabilitySatisfaction(satisfied: true))
+            .BuildServiceProvider();
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = ColdBrainB;
+            o.Services = services;
+        });
+        os.Register<SkillMasteryNeuron>();
+        using var person = os.Edge.Enter(os.Edge.Person("bob", "acct-bob", ColdBrainB));
+
+        var mastery = os.Brain.Get<ISkillMastery>();
+        var report = await mastery.MasterAsync(tamperedSubject, bundle.Sha256, Ct);
+        Assert.False(report.Succeeded);
+        Assert.False(report.SignatureVerified);
+    }
+
     [Fact]
     public async Task LegacyPersistedExperience_UninstallPersistsAcrossReactivationAndNeverResurrects()
     {
@@ -795,6 +874,7 @@ public sealed class SkillPackagerAndMasteryFacts
         os.Register<ExperienceStoreNeuron>();
         os.Register<SkillMasteryNeuron>();
         os.Register<StubBehaviorHostNeuron>();
+        os.Register<StubAppNeuron>();
         os.Register<TestSkillMarketplaceNeuron>();
         os.Register<MarketplaceApp>();
 
@@ -866,6 +946,137 @@ public sealed class SkillPackagerAndMasteryFacts
         var wireAfter = (await sessionAfter.Refresh(Ct)).View.GetRawText();
         Assert.DoesNotContain("Mastered", wireAfter, StringComparison.Ordinal);
         Assert.DoesNotContain("marketplace.uninstall-skill", wireAfter, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("exp:CreativeStudio")]
+    [InlineData("CREATIVE-STUDIO")]
+    public async Task LegacyPersistedExperience_ExpPrefixAndUppercase_UninstallRestartReinstallRestartCycle(string legacyExperienceId)
+    {
+        var storeBrain = new BrainId($"legacy-cycle-{legacyExperienceId.Replace(':', '-').ToLowerInvariant()}");
+        var cas = new MemoryCapabilityCas();
+        var catalog = new FeatureCatalog([typeof(CreativeStudioSkill).Assembly]);
+        var baseServices = new ServiceCollection()
+            .AddSingleton(catalog)
+            .AddSingleton<ICapabilityCas>(cas)
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton<ICapabilitySatisfaction>(new StubCapabilitySatisfaction(satisfied: true))
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+        var delegating = new DelegatingServiceProvider(baseServices);
+        var marketplaceView = new MarketplaceView(delegating, catalog);
+        var featureLoader = new FeatureLoader(delegating);
+        var installStore = new InstallationStoreProvider(delegating);
+        var installService = new InstallationService(installStore, new MarketplaceCatalog(marketplaceView, catalog), cas);
+
+        var sc = new ServiceCollection();
+        sc.AddSingleton(catalog);
+        sc.AddSingleton(marketplaceView);
+        sc.AddSingleton(featureLoader);
+        sc.AddSingleton(installService);
+        sc.AddSingleton<IInstallationStore>(installStore);
+        sc.AddSingleton<ICapabilityCas>(cas);
+        sc.AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder());
+        sc.AddSingleton<ICapabilitySatisfaction>(new StubCapabilitySatisfaction(satisfied: true));
+        sc.AddSingleton(TimeProvider.System);
+        ShippedSkillCatalog.Register(sc);
+        using var sp = sc.BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = storeBrain;
+            o.Services = sp;
+        });
+        delegating.Override = os.Services;
+
+        os.Register<BrainMindNeuron>();
+        os.Register<ResonanceFieldNeuron>();
+        os.Register<TestOverlayDecisionGateNeuron>();
+        os.Register<InstallationLedgerNeuron>();
+        os.Register<InstallationActivationProjection>();
+        os.Register<ExperienceStoreNeuron>();
+        os.Register<SkillMasteryNeuron>();
+        os.Register<StubBehaviorHostNeuron>();
+        os.Register<StubAppNeuron>();
+        os.Register<TestSkillMarketplaceNeuron>();
+        os.Register<MarketplaceApp>();
+
+        var legacyState = new ExperienceStoreState
+        {
+            Installed =
+            [
+                new InstalledExperienceRecord(
+                    ExperienceId: legacyExperienceId,
+                    Publisher: "into-chat",
+                    Version: "1.0.0",
+                    Title: "Creative Studio",
+                    Sha256: CreativeStudioSkill.Bundle.Sha256,
+                    MountedScripts: [],
+                    ActivatedScreens: [],
+                    SeededRuleIds: [],
+                    InstalledAt: DateTimeOffset.UtcNow.AddMinutes(-10)),
+            ],
+        };
+        os.SeedStoredState(
+            new NeuronId(storeBrain, "apps.experiences", IExperienceStore.DefaultKey),
+            JsonSerializer.Serialize(legacyState, ExperienceStoreStateJsonContext.Default.ExperienceStoreState));
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "acct-owner", storeBrain));
+
+        // 1. First activation migrates exp:CreativeStudio / CREATIVE-STUDIO -> intochat/creative-studio.
+        await os.Activate(new NeuronId(storeBrain, "apps.activation", "default"));
+        await os.Idle();
+
+        var ledger = os.Get<IInstallationStore>(new NeuronId(storeBrain, "apps.installations", "main"));
+        var migrated = Assert.Single(await ledger.List(Ct));
+        Assert.Equal("intochat/creative-studio", migrated.Id.Key);
+
+        // 2. Uninstall using the legacy alias via IExperienceStore.
+        var expStore = os.Get<IExperienceStore>(new NeuronId(storeBrain, "apps.experiences", IExperienceStore.DefaultKey));
+        Assert.True(await expStore.UninstallExperience(legacyExperienceId));
+        await os.Idle();
+        Assert.Empty(await ledger.List(Ct));
+        Assert.Empty(await expStore.ListInstalled());
+
+        // 3. Restart #1: uninstalled state persists and never resurrects.
+        await os.Restart();
+        delegating.Override = os.Services;
+        await os.Activate(new NeuronId(storeBrain, "apps.activation", "default"));
+        await os.Idle();
+
+        var ledgerAfterUninstall = os.Get<IInstallationStore>(new NeuronId(storeBrain, "apps.installations", "main"));
+        Assert.Empty(await ledgerAfterUninstall.List(Ct));
+        var expStoreAfterUninstall = os.Get<IExperienceStore>(new NeuronId(storeBrain, "apps.experiences", IExperienceStore.DefaultKey));
+        Assert.Empty(await expStoreAfterUninstall.ListInstalled());
+
+        // 4. Re-install via MarketplaceApp -> SkillMasteryNeuron.MasterAsync.
+        await using (var session = await AppSession.OpenAsync<MarketplaceApp>(os, brain: storeBrain, ct: Ct))
+        {
+            await session.Send(new MarketplaceOpen(Section: "experiences"), Ct);
+            await session.Send(new MarketplaceSelectSkill("intochat/creative-studio"), Ct);
+            await session.Send(new MarketplaceInstallSkill("intochat/creative-studio", CreativeStudioSkill.Bundle.Sha256), Ct);
+            await os.Idle();
+            var wire = (await session.Refresh(Ct)).View.GetRawText();
+            Assert.Contains("Installed", wire, StringComparison.Ordinal);
+        }
+
+        Assert.Single(await ledgerAfterUninstall.List(Ct), static r => r.Id.Key == "intochat/creative-studio" && r.Enabled);
+        Assert.Single(await expStoreAfterUninstall.ListInstalled(), static r => r.ExperienceId == "intochat/creative-studio");
+
+        // 5. Restart #2: re-installed skill persists across restart and activates cleanly.
+        await os.Restart();
+        delegating.Override = os.Services;
+        await os.Activate(new NeuronId(storeBrain, "apps.activation", "default"));
+        await os.Idle();
+
+        var ledgerFinal = os.Get<IInstallationStore>(new NeuronId(storeBrain, "apps.installations", "main"));
+        var finalInstall = Assert.Single(await ledgerFinal.List(Ct));
+        Assert.Equal("intochat/creative-studio", finalInstall.Id.Key);
+        Assert.True(finalInstall.Enabled);
+
+        var expStoreFinal = os.Get<IExperienceStore>(new NeuronId(storeBrain, "apps.experiences", IExperienceStore.DefaultKey));
+        var finalExp = Assert.Single(await expStoreFinal.ListInstalled());
+        Assert.Equal("intochat/creative-studio", finalExp.ExperienceId);
     }
 
     private sealed class DelegatingServiceProvider(IServiceProvider fallback) : IServiceProvider
@@ -1061,6 +1272,46 @@ public sealed class SkillPackagerAndMasteryFacts
 
         public Task<BehaviorScriptManifest[]> ListMounted(CancellationToken ct = default)
             => Task.FromResult<BehaviorScriptManifest[]>([.. _mounted.Values]);
+    }
+
+    [Neuron(IntoChat.OS.Host.Primitives.AppGrainType.Name)]
+    private sealed class StubAppNeuron : Neuron, IApp
+    {
+        private AppSnapshot _snap = new("", new AppManifest("", "", [], [], []), "", new(), new(), new(), "0.0.0", default, [], []);
+
+        public Task<AppSnapshot> Read() => Task.FromResult(_snap);
+        public Task<AppSnapshot> Create(AppManifest manifest, string spec) => throw new NotSupportedException();
+        public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => throw new NotSupportedException();
+        public Task<AppSnapshot> Rollback(string version) => throw new NotSupportedException();
+        public Task<AppSnapshot> BeginBuild(string? instruction) => throw new NotSupportedException();
+        public Task<Guid> CurrentBuildAttempt() => throw new NotSupportedException();
+        public Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, DigitalBrain.Units.InstallStatus status, string sentence) => throw new NotSupportedException();
+        public Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null) => throw new NotSupportedException();
+        public Task<AppBundle> Export() => throw new NotSupportedException();
+        public Task<AppSnapshot> Publish() => throw new NotSupportedException();
+        public Task<AppBundle> ExportPublished() => throw new NotSupportedException();
+        public Task<AppBundle> ExportRelease(string version, string digest) => throw new NotSupportedException();
+
+        public Task<AppSnapshot> Import(AppBundle bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null)
+        {
+            _snap = new AppSnapshot(bundle.Name, bundle.Manifest, bundle.Spec, new(), new(), new(), bundle.Version, default, [], [], Origin: origin);
+            return Task.FromResult(_snap);
+        }
+
+        public Task<AppSnapshot> Replace(AppBundle bundle, AppOrigin? origin = null)
+        {
+            _snap = new AppSnapshot(bundle.Name, bundle.Manifest, bundle.Spec, new(), new(), new(), bundle.Version, default, [], [], Origin: origin);
+            return Task.FromResult(_snap);
+        }
+
+        public Task Delete()
+        {
+            _snap = new("", new AppManifest("", "", [], [], []), "", new(), new(), new(), "0.0.0", default, [], []);
+            return Task.CompletedTask;
+        }
+
+        public Task<Guid> Request(string operation, string input) => throw new NotSupportedException();
+        public Task<Guid> Emit(string signal, string args) => throw new NotSupportedException();
     }
 
     [Neuron("apps.marketplace")]

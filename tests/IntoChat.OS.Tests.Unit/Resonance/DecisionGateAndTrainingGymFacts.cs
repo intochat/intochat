@@ -4,6 +4,7 @@ using DigitalBrain.Decisions;
 using DigitalBrain.Graph;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
+using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Perception;
@@ -11,6 +12,8 @@ using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.AI.SystemOne;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Installations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Resonance;
@@ -520,5 +523,234 @@ public sealed class DecisionGateAndTrainingGymFacts
         Assert.True(rRecompile.TriggeredRecompile);
         Assert.Equal(2, rRecompile.AutoCompileVersion);
         Assert.Equal(0, rRecompile.OutcomesSinceCompile);
+    }
+
+    [Fact]
+    public async Task DecisionGate_NegativeInhibitionThenPositiveReinforcement_WithNullAndEmptyFeatureVectors_SuppressesInhibitedAction()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<ICapabilityCas, MemoryCapabilityCas>()
+            .AddSingleton<ICapabilitySatisfaction>(new AlwaysSatisfiedCapabilities())
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<BrainMindNeuron>();
+        os.Register<ResonanceFieldNeuron>();
+        os.Register<DecisionGateNeuron>();
+        os.Register<EntityPerceptionNeuron>();
+        os.Register<DocumentationEntityRouterNeuron>();
+        os.Register<InstallationLedgerNeuron>();
+        os.Register<InstallationActivationProjection>();
+        os.Register<SkillMasteryNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "acct-owner", OwnerBrain));
+
+        var mastery = os.Brain.Get<ISkillMastery>();
+        var guardian = CodebaseGuardianSkill.Bundle;
+        Assert.True((await mastery.MasterAsync(guardian, guardian.Sha256, Ct)).Succeeded);
+
+        var gate = os.Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey);
+        var perception = os.Brain.Get<IEntityPerception>(IEntityPerception.DefaultKey);
+        const string prompt = "Review diff: empty catch (Exception) { } swallow hides failure in custom analyzer";
+        var percept = await perception.InspectCodeTaskAsync(string.Empty, prompt, Ct);
+        string[] candidates =
+        [
+            "reject-swallow-catch",
+            "reject-db0050-or-grain-hazard",
+            "reject-aot-reflection-hazard",
+            "reject-anemic-or-primitive-obsession",
+            "approve-clean-ddd-csharp",
+        ];
+
+        // Baseline: CodebaseGuardianSkill predicts "reject-swallow-catch"
+        var beforeEval = await gate.EvaluateAsync(
+            new DecisionStimulus("csharp.review-and-antipattern-gate", prompt, candidates, percept.Vector, percept.Representation),
+            Ct);
+        Assert.False(beforeEval.Abstained);
+        Assert.Equal("reject-swallow-catch", beforeEval.ChosenAction);
+
+        // Record -1.0 inhibition (with null FeatureVector) followed by +1.0 reinforcement (with empty [] FeatureVector)
+        var r1 = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+            Domain: "intochat/codebase-guardian",
+            ContextText: prompt,
+            Action: "reject-swallow-catch",
+            OutcomeScore: -1.0,
+            FeatureVector: null), Ct);
+        Assert.False(r1.TriggeredRecompile);
+
+        var r2 = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+            Domain: "intochat/codebase-guardian",
+            ContextText: prompt,
+            Action: "approve-clean-ddd-csharp",
+            OutcomeScore: 1.0,
+            FeatureVector: []), Ct);
+        Assert.False(r2.TriggeredRecompile);
+
+        var r3 = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+            Domain: "intochat/codebase-guardian",
+            ContextText: prompt,
+            Action: "approve-clean-ddd-csharp",
+            OutcomeScore: 1.0,
+            FeatureVector: null), Ct);
+        Assert.True(r3.TriggeredRecompile);
+        Assert.Equal(1, r3.AutoCompileVersion);
+
+        // Evaluate after recompile: must resolve personal head and suppress inhibited "reject-swallow-catch"
+        var afterEval = await gate.EvaluateAsync(
+            new DecisionStimulus("csharp.review-and-antipattern-gate", prompt, candidates, percept.Vector, percept.Representation),
+            Ct);
+        Assert.False(afterEval.Abstained);
+        Assert.Equal("venn-head", afterEval.Source);
+        Assert.NotEqual("reject-swallow-catch", afterEval.ChosenAction);
+        Assert.Equal("approve-clean-ddd-csharp", afterEval.ChosenAction);
+    }
+
+    [Fact]
+    public async Task DecisionGate_MixedSubDomainAndSkillDomainOutcomes_ResolvesLatestCompiledHead()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<ICapabilityCas, MemoryCapabilityCas>()
+            .AddSingleton<ICapabilitySatisfaction>(new AlwaysSatisfiedCapabilities())
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<BrainMindNeuron>();
+        os.Register<ResonanceFieldNeuron>();
+        os.Register<DecisionGateNeuron>();
+        os.Register<EntityPerceptionNeuron>();
+        os.Register<DocumentationEntityRouterNeuron>();
+        os.Register<InstallationLedgerNeuron>();
+        os.Register<InstallationActivationProjection>();
+        os.Register<SkillMasteryNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "acct-owner", OwnerBrain));
+
+        var mastery = os.Brain.Get<ISkillMastery>();
+        var guardian = CodebaseGuardianSkill.Bundle;
+        Assert.True((await mastery.MasterAsync(guardian, guardian.Sha256, Ct)).Succeeded);
+
+        var gate = os.Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey);
+        var perception = os.Brain.Get<IEntityPerception>(IEntityPerception.DefaultKey);
+        const string prompt = "Review diff: empty catch (Exception) { } swallow hides failure in custom analyzer";
+        var percept = await perception.InspectCodeTaskAsync(string.Empty, prompt, Ct);
+        string[] candidates =
+        [
+            "reject-swallow-catch",
+            "reject-db0050-or-grain-hazard",
+            "reject-aot-reflection-hazard",
+            "reject-anemic-or-primitive-obsession",
+            "approve-clean-ddd-csharp",
+        ];
+
+        // Phase 1: 3 outcomes recorded directly against sub-domain "csharp.review-and-antipattern-gate" favoring "reject-swallow-catch"
+        for (var i = 0; i < 3; i++)
+        {
+            _ = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+                Domain: "csharp.review-and-antipattern-gate",
+                ContextText: prompt,
+                Action: "reject-swallow-catch",
+                OutcomeScore: 1.0), Ct);
+        }
+
+        // Phase 2: user corrects via skill-level domain "intochat/codebase-guardian" (-1.0 reject-swallow-catch, +1.0 approve-clean-ddd-csharp)
+        _ = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+            Domain: "intochat/codebase-guardian",
+            ContextText: prompt,
+            Action: "reject-swallow-catch",
+            OutcomeScore: -1.0), Ct);
+        _ = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+            Domain: "intochat/codebase-guardian",
+            ContextText: prompt,
+            Action: "approve-clean-ddd-csharp",
+            OutcomeScore: 1.0), Ct);
+        var skillRecompile = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+            Domain: "intochat/codebase-guardian",
+            ContextText: prompt,
+            Action: "approve-clean-ddd-csharp",
+            OutcomeScore: 1.0), Ct);
+        Assert.True(skillRecompile.TriggeredRecompile);
+
+        var eval = await gate.EvaluateAsync(
+            new DecisionStimulus("csharp.review-and-antipattern-gate", prompt, candidates, percept.Vector, percept.Representation),
+            Ct);
+        Assert.False(eval.Abstained);
+        Assert.Equal("approve-clean-ddd-csharp", eval.ChosenAction);
+    }
+
+    [Fact]
+    public async Task DecisionGate_PureNegativeInhibition_SuppressesInhibitedAction()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<ICapabilityCas, MemoryCapabilityCas>()
+            .AddSingleton<ICapabilitySatisfaction>(new AlwaysSatisfiedCapabilities())
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<BrainMindNeuron>();
+        os.Register<ResonanceFieldNeuron>();
+        os.Register<DecisionGateNeuron>();
+        os.Register<EntityPerceptionNeuron>();
+        os.Register<DocumentationEntityRouterNeuron>();
+        os.Register<InstallationLedgerNeuron>();
+        os.Register<InstallationActivationProjection>();
+        os.Register<SkillMasteryNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "acct-owner", OwnerBrain));
+
+        var mastery = os.Brain.Get<ISkillMastery>();
+        var guardian = CodebaseGuardianSkill.Bundle;
+        Assert.True((await mastery.MasterAsync(guardian, guardian.Sha256, Ct)).Succeeded);
+
+        var gate = os.Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey);
+        var perception = os.Brain.Get<IEntityPerception>(IEntityPerception.DefaultKey);
+        const string prompt = "Review diff: empty catch (Exception) { } swallow hides failure in custom analyzer";
+        var percept = await perception.InspectCodeTaskAsync(string.Empty, prompt, Ct);
+        string[] candidates =
+        [
+            "reject-swallow-catch",
+            "reject-db0050-or-grain-hazard",
+            "reject-aot-reflection-hazard",
+            "reject-anemic-or-primitive-obsession",
+            "approve-clean-ddd-csharp",
+        ];
+
+        // Record ONLY -1.0 negative inhibition for "reject-swallow-catch"
+        for (var i = 0; i < 3; i++)
+        {
+            _ = await gate.RecordOutcomeWithReceiptAsync(new DecisionOutcome(
+                Domain: "intochat/codebase-guardian",
+                ContextText: prompt,
+                Action: "reject-swallow-catch",
+                OutcomeScore: -1.0), Ct);
+        }
+
+        var eval = await gate.EvaluateAsync(
+            new DecisionStimulus("csharp.review-and-antipattern-gate", prompt, candidates, percept.Vector, percept.Representation),
+            Ct);
+        Assert.True(eval.Abstained || !string.Equals(eval.ChosenAction, "reject-swallow-catch", StringComparison.Ordinal),
+            $"Inhibited action 'reject-swallow-catch' must be suppressed, but EvaluateAsync chose '{eval.ChosenAction}' (source={eval.Source}).");
+    }
+
+    private sealed class AlwaysSatisfiedCapabilities : IntoChat.OS.Modules.Apps.ICapabilitySatisfaction
+    {
+        public Task<bool> Satisfied(string brain, string capability, CancellationToken ct) => Task.FromResult(true);
     }
 }

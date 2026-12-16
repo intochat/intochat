@@ -124,6 +124,12 @@ internal static class OrleansAotResponses
         Add<IntoChat.OS.Modules.AI.Resonance.GiTurnReceipt>(services);
         Add<IntoChat.OS.Modules.AI.Resonance.GiTurnReceipt[]>(services);
         Add<IntoChat.OS.Modules.AI.Decisions.DecisionOutcomeResult>(services);
+        Add<IntoChat.OS.Modules.Apps.Session.CodebaseBuildOracleReport>(services);
+        Add<IntoChat.OS.Modules.Apps.Session.CodebaseAtlasNode>(services);
+        Add<IntoChat.OS.Modules.Apps.Session.CodebaseAtlasNode[]>(services);
+        Add<IntoChat.OS.Modules.Apps.Session.CodebaseAtlasEdge>(services);
+        Add<IntoChat.OS.Modules.Apps.Session.CodebaseAtlasEdge[]>(services);
+        Add<IntoChat.OS.Modules.Apps.Session.CodebaseAtlasSnapshot>(services);
 
         PreserveHttpAwaitable(typeof(Microsoft.AspNetCore.Http.IResult));
     }

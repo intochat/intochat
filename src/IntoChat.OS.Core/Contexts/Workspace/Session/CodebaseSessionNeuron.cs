@@ -381,6 +381,220 @@ internal sealed partial class CodebaseSessionNeuron(
         return outcomeResult;
     }
 
+    public async Task<CodebaseBuildOracleReport> VerifyBuildOracle(
+        string? targetProjectOrSolution = null,
+        string? turnId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var state = Current;
+        var repoRoot = state.WorktreePath ?? state.Repository;
+        if (string.IsNullOrWhiteSpace(repoRoot) || !Directory.Exists(repoRoot))
+        {
+            return new CodebaseBuildOracleReport(
+                Succeeded: false,
+                ExitCode: -1,
+                DiagnosticCodes: [],
+                DiffSummary: string.Empty,
+                OutputExcerpt: "No open repository in CodebaseSession.",
+                RecordedOutcome: null);
+        }
+
+        var ports = Ports;
+        var diffText = string.Empty;
+        if (ports.SourceControl is { } vcs)
+        {
+            try
+            {
+                diffText = await vcs.ReadDiffAsync(repoRoot, cancellationToken).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "ISourceControlEntity diff read skipped during build oracle.");
+            }
+        }
+
+        var target = !string.IsNullOrWhiteSpace(targetProjectOrSolution)
+            ? targetProjectOrSolution.Trim()
+            : (!string.IsNullOrWhiteSpace(state.SolutionPath) ? state.SolutionPath! : ".");
+        string[] buildArgs = ["build", target, "-c", "Release", "-p:UseSharedCompilation=false", "--nologo", "-v", "minimal"];
+
+        int exitCode;
+        string combinedOutput;
+
+        if (ports.Workbench is { } workbench)
+        {
+            var res = await workbench.RunCommand("dotnet", buildArgs, timeoutSeconds: 95, ct: cancellationToken).ConfigureAwait(true);
+            exitCode = res.ExitCode;
+            combinedOutput = string.Concat(res.Stdout, "\n", res.Stderr).Trim();
+        }
+        else
+        {
+            (exitCode, combinedOutput) = await RunLocalBuildProcessAsync(repoRoot, buildArgs, cancellationToken).ConfigureAwait(true);
+        }
+
+        var diagCodes = ExtractCompilerDiagnosticCodes(combinedOutput);
+        var succeeded = exitCode == 0;
+        var diffSummary = string.IsNullOrWhiteSpace(diffText)
+            ? (state.Selection?.Describe() ?? target)
+            : (diffText.Length <= 800 ? diffText : diffText[..800]);
+        var excerpt = combinedOutput.Length <= 1200 ? combinedOutput : combinedOutput[..1200];
+
+        var action = ClassifyOracleAction(succeeded, diagCodes);
+        var contextPayload = succeeded
+            ? $"Verified clean build ({target}): {diffSummary}"
+            : $"Compiler oracle failed ({string.Join(",", diagCodes)}): {diffSummary}";
+
+        var outcome = await RecordTurnOutcome(
+            domain: "intochat/codebase-guardian",
+            contextText: contextPayload,
+            action: action,
+            outcomeScore: succeeded ? 1.0 : -1.0,
+            turnId: turnId,
+            cancellationToken: cancellationToken).ConfigureAwait(true);
+
+        if (!succeeded && diagCodes.Length > 0 && Context.ClassOf("ai.resonance") is not null)
+        {
+            var resonance = Brain.Get<IResonanceField>(IResonanceField.DefaultKey);
+            var retired = diagCodes.Select(static c => $"diag:{c.ToLowerInvariant()}").ToList();
+            if (!string.IsNullOrWhiteSpace(state.Selection?.Path))
+            {
+                retired.Add($"ref:{state.Selection.Path.Replace('\\', '/')}");
+            }
+
+            _ = await resonance.Inhibit(
+                new KnotInhibition(
+                    TriggerKnotId: $"ctx:build-fail:{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+                    RetiredKnotIds: [.. retired],
+                    Weight: -1.0f,
+                    Reason: $"Build oracle failed with [{string.Join(", ", diagCodes)}] on {target}."),
+                cancellationToken).ConfigureAwait(true);
+        }
+
+        return new CodebaseBuildOracleReport(
+            Succeeded: succeeded,
+            ExitCode: exitCode,
+            DiagnosticCodes: diagCodes,
+            DiffSummary: diffSummary,
+            OutputExcerpt: excerpt,
+            RecordedOutcome: outcome);
+    }
+
+    [ReadOnlyCall, Interleaves]
+    public async Task<CodebaseAtlasSnapshot> BuildAtlas(
+        string? focusPath = null,
+        CancellationToken cancellationToken = default)
+    {
+        var state = Current;
+        var repoRoot = state.Repository ?? ResolveDefaultWorkspaceRoot(configuration);
+        if (string.IsNullOrWhiteSpace(repoRoot) || !Directory.Exists(repoRoot))
+        {
+            return new CodebaseAtlasSnapshot();
+        }
+
+        return await CodebaseAtlasBuilder.BuildAsync(
+            repositoryRoot: repoRoot,
+            solutionPath: state.SolutionPath,
+            focusPath: focusPath,
+            tasks: state.Tasks ?? [],
+            receipts: state.RecentGiReceipts ?? [],
+            codeGraph: Ports.CodeGraph,
+            ct: cancellationToken,
+            logger: _logger).ConfigureAwait(true);
+    }
+
+    private static string? ResolveDefaultWorkspaceRoot(IConfiguration? cfg)
+    {
+        var configured = cfg?["IntoChatOS:Repositories:os"];
+        if (!string.IsNullOrWhiteSpace(configured) && Directory.Exists(configured))
+        {
+            return Path.GetFullPath(configured);
+        }
+
+        var current = Directory.GetCurrentDirectory();
+        for (var dir = new DirectoryInfo(current); dir is not null; dir = dir.Parent)
+        {
+            var gitPath = Path.Combine(dir.FullName, ".git");
+            if (Directory.Exists(gitPath) || File.Exists(gitPath))
+            {
+                return dir.FullName;
+            }
+        }
+
+        return Directory.Exists(current) ? current : null;
+    }
+
+    private static async Task<(int ExitCode, string Output)> RunLocalBuildProcessAsync(
+        string workingDirectory,
+        string[] args,
+        CancellationToken ct)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        psi.Environment["CodeGraphRefresh"] = "false";
+        foreach (var arg in args)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        using var proc = System.Diagnostics.Process.Start(psi);
+        if (proc is null)
+        {
+            return (-1, "Failed to start dotnet build process.");
+        }
+
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
+        var stderrTask = proc.StandardError.ReadToEndAsync(ct);
+        await proc.WaitForExitAsync(ct).ConfigureAwait(true);
+        var stdout = await stdoutTask.ConfigureAwait(true);
+        var stderr = await stderrTask.ConfigureAwait(true);
+        return (proc.ExitCode, string.Concat(stdout, "\n", stderr).Trim());
+    }
+
+    private static string[] ExtractCompilerDiagnosticCodes(string buildOutput)
+    {
+        if (string.IsNullOrWhiteSpace(buildOutput))
+        {
+            return [];
+        }
+
+        var codes = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (System.Text.RegularExpressions.Match m in CompilerDiagnosticRegex().Matches(buildOutput))
+        {
+            codes.Add(m.Groups[1].Value.ToUpperInvariant());
+        }
+
+        return [.. codes];
+    }
+
+    private static string ClassifyOracleAction(bool succeeded, string[] diagCodes)
+    {
+        if (succeeded)
+        {
+            return "approve-clean-ddd-csharp";
+        }
+
+        if (diagCodes.Any(static c => c is "DB0050" or "DB0053" || c.StartsWith("ORLEANS", StringComparison.OrdinalIgnoreCase)))
+        {
+            return "reject-db0050-or-grain-hazard";
+        }
+
+        if (diagCodes.Any(static c => c is "IL2026" or "IL3050" or "IL2070" or "IL2075"))
+        {
+            return "reject-aot-reflection-hazard";
+        }
+
+        return "reject-swallow-catch";
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b(?:error|warning)\s+((?:CS|DB|IL|CA|SYSLIB|ORLEANS)\d{4})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex CompilerDiagnosticRegex();
+
     private async Task TryForwardTaskOutcomeAsync(CodebaseTaskItem item, double score, string detail, CancellationToken ct)
     {
         if (Context.ClassOf("ai.decision-gate") is null && Context.ClassOf("ai.resonance") is null)

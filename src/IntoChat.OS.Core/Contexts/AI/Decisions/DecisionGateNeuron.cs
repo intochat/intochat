@@ -635,7 +635,11 @@ internal sealed class DecisionGateNeuron(
             cases: caseList,
             abstentionThreshold: abstentionThreshold);
 
-        var dto = ToDto(compiled);
+        var matchingSkillId = (State.SkillHeads ?? [])
+            .FirstOrDefault(s => string.Equals(s.SkillId, normalizedDomain, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.SkillDomainKey, normalizedDomain, StringComparison.OrdinalIgnoreCase))
+            ?.SkillId;
+        var dto = ToDto(compiled) with { OwnerSkillId = matchingSkillId };
 
         var heads = (State.Heads ?? [])
             .Where(h => !string.Equals(h.Domain, normalizedDomain, StringComparison.OrdinalIgnoreCase))
@@ -665,7 +669,7 @@ internal sealed class DecisionGateNeuron(
         var personal = State.Heads ?? [];
         var activeSkillHeads = (State.SkillHeads ?? [])
             .Where(static s => !s.Inhibited)
-            .Select(static s => s.Head)
+            .Select(static s => string.IsNullOrWhiteSpace(s.Head.OwnerSkillId) ? s.Head with { OwnerSkillId = s.SkillId } : s.Head)
             .ToArray();
         return Task.FromResult(activeSkillHeads.Length == 0 ? personal : [.. personal, .. activeSkillHeads]);
     }
@@ -684,7 +688,7 @@ internal sealed class DecisionGateNeuron(
 
         var cleanSkillId = skillId.Trim();
         var cleanDomain = NormalizeDomain(head.Domain);
-        var normalizedHead = head with { Domain = cleanDomain };
+        var normalizedHead = head with { Domain = cleanDomain, OwnerSkillId = cleanSkillId };
 
         var vectors = prototypeVectors is { Length: > 0 } ? (float[])prototypeVectors.Clone() : [];
         var actions = prototypeActions is { Length: > 0 } ? (string[])prototypeActions.Clone() : [];

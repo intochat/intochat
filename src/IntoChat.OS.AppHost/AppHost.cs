@@ -13,11 +13,18 @@ var qdrant = builder.AddQdrant("qdrant").WithExplicitStart();
 var livekit = builder.AddLiveKit("livekit").WithExplicitStart();
 var orchestrator = builder.AddDevContainerOrchestrator();
 
-var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis)
-    .WithFast(KnownModels.DeepSeekV41Flash)
-    .WithBalanced(KnownModels.DeepSeekV41Flash)
-    .WithReasoning(KnownModels.DeepSeekV41Flash)
-    .WithCompass(KnownModels.TextEmbedding3Small);
+var isLocalTopology = string.Equals(
+    builder.Configuration["IntoChatOS:Topology"],
+    "local",
+    StringComparison.OrdinalIgnoreCase);
+
+var brain = isLocalTopology
+    ? builder.AddDigitalBrain("os", AIProfile.SovereignJarvis)
+    : builder.AddDigitalBrain("os", AIProfile.SovereignJarvis)
+        .WithFast(KnownModels.DeepSeekV41Flash)
+        .WithBalanced(KnownModels.DeepSeekV41Flash)
+        .WithReasoning(KnownModels.DeepSeekV41Flash)
+        .WithCompass(KnownModels.TextEmbedding3Small);
 
 var replicas = !string.IsNullOrWhiteSpace(builder.Configuration[AspireModuleHosting.KernelReplicasKey])
     || builder.Configuration.GetSection(AspireModuleHosting.KernelReplicasKey).GetChildren().Any()

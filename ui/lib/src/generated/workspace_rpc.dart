@@ -407,3 +407,72 @@ final class PostsRpc {
   Future<Map<String, dynamic>?> comment(String postId, String text) =>
       callNeuron(contract, key, 'Comment', [postId, text]);
 }
+
+/// Typed RPC senders for `codebase.session` at key `default`.
+final class CodebaseSessionRpc {
+  const CodebaseSessionRpc(this.callNeuron);
+
+  final NeuronCaller callNeuron;
+
+  static const String contract = 'codebase.session';
+  static const String key = 'default';
+
+  Future<Map<String, dynamic>?> open(
+    String repository, {
+    String? solutionPath,
+  }) => callNeuron(contract, key, 'Open', [repository, solutionPath]);
+
+  Future<Map<String, dynamic>?> state() => callNeuron(contract, key, 'State', []);
+
+  Future<Map<String, dynamic>?> select(
+    String kind, {
+    String? path,
+    int? line,
+    int? column,
+    String? symbolId,
+    String? symbol,
+    String? detail,
+  }) =>
+      callNeuron(contract, key, 'Select', [kind, path, line, column, symbolId, symbol, detail]);
+
+  Future<Map<String, dynamic>?> expand(String path, bool isExpanded) =>
+      callNeuron(contract, key, 'Expand', [path, isExpanded]);
+
+  Future<Map<String, dynamic>?> search(String query, {int limit = 25}) =>
+      callNeuron(contract, key, 'Search', [query, limit]);
+
+  Future<Map<String, dynamic>?> refreshTasks() => callNeuron(contract, key, 'RefreshTasks', []);
+
+  Future<Map<String, dynamic>?> readLines({int? aroundLine, int radius = 20}) =>
+      callNeuron(contract, key, 'ReadLines', [aroundLine, radius]);
+
+  Future<Map<String, dynamic>?> cancelTask(String workId, {String? reason}) =>
+      callNeuron(contract, key, 'CancelTask', [workId, reason]);
+
+  Future<Map<String, dynamic>?> completeTask(String workId) =>
+      callNeuron(contract, key, 'CompleteTask', [workId]);
+
+  Future<Map<String, dynamic>?> requestTrash({String? path}) =>
+      callNeuron(contract, key, 'RequestTrash', [path]);
+
+  Future<Map<String, dynamic>?> attachGiReceipt(Object receipt) =>
+      callNeuron(contract, key, 'AttachGiReceipt', [receipt]);
+
+  Future<Map<String, dynamic>?> recordTurnOutcome(
+    String domain,
+    String contextText,
+    String action,
+    double outcomeScore, {
+    String? turnId,
+  }) =>
+      callNeuron(contract, key, 'RecordTurnOutcome', [domain, contextText, action, outcomeScore, turnId]);
+
+  Future<Map<String, dynamic>?> verifyBuildOracle({
+    String? targetProjectOrSolution,
+    String? turnId,
+  }) =>
+      callNeuron(contract, key, 'VerifyBuildOracle', [targetProjectOrSolution, turnId]);
+
+  Future<Map<String, dynamic>?> buildAtlas({String? focusPath}) =>
+      callNeuron(contract, key, 'BuildAtlas', [focusPath]);
+}

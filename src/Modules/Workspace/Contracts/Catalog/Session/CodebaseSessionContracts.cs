@@ -237,6 +237,97 @@ public interface ICodebaseSession
         string? turnId = null,
         CancellationToken cancellationToken = default)
         => Task.FromResult(new DecisionOutcomeResult(domain, 0, 0, false, null, 0));
+
+    [Description("Run the real dotnet build + Roslyn analyzer (DB0050/DB0053/IL2026/CS*) + git diff oracle on the open repository and automatically record +1.0/-1.0 feedback into DecisionGate and Graph B.")]
+    Task<CodebaseBuildOracleReport> VerifyBuildOracle(
+        string? targetProjectOrSolution = null,
+        string? turnId = null,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult(new CodebaseBuildOracleReport(false, -1, [], string.Empty, "Build oracle not implemented in this stub.", null));
+
+    [ReadOnlyCall, Interleaves, Description("Build a 3-tier Codebase Architecture Atlas (Bounded Contexts/Layers -> Modules/Aggregates -> Hotspot Files & Call Graph) enriched with active IWork tasks and Graph B Zettels/inhibitions.")]
+    Task<CodebaseAtlasSnapshot> BuildAtlas(
+        string? focusPath = null,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult(new CodebaseAtlasSnapshot());
+}
+
+/// <summary>One node in the 3-tier Codebase Architecture Atlas (Tier 0 = Layer/Bounded Context, Tier 1 = Module/Slice, Tier 2 = Hotspot File/Symbol).</summary>
+[GenerateSerializer, Alias("codebase.atlas-node")]
+public sealed record CodebaseAtlasNode(
+    [property: Id(0)] string Id = "",
+    [property: Id(1)] string Label = "",
+    [property: Id(2)] string Subtitle = "",
+    [property: Id(3)] int Tier = 0,
+    [property: Id(4)] string Kind = "module",
+    [property: Id(5)] string ParentId = "",
+    [property: Id(6)] string RelativePath = "",
+    [property: Id(7)] int FileCount = 0,
+    [property: Id(8)] int LineCount = 0,
+    [property: Id(9)] int CallerCount = 0,
+    [property: Id(10)] int ActiveTaskCount = 0,
+    [property: Id(11)] int InhibitionCount = 0,
+    [property: Id(12)] bool IsHotspot = false,
+    [property: Id(13)] string[] RelatedTests = null!,
+    [property: Id(14)] string[] ZettelSummaries = null!)
+{
+    public CodebaseAtlasNode()
+        : this("", "", "", 0, "module", "", "", 0, 0, 0, 0, 0, false, [], [])
+    {
+    }
+}
+
+/// <summary>One dependency, containment, or call edge in the Codebase Architecture Atlas.</summary>
+[GenerateSerializer, Alias("codebase.atlas-edge")]
+public sealed record CodebaseAtlasEdge(
+    [property: Id(0)] string Id = "",
+    [property: Id(1)] string FromId = "",
+    [property: Id(2)] string ToId = "",
+    [property: Id(3)] string Kind = "depends",
+    [property: Id(4)] string Label = "",
+    [property: Id(5)] int Weight = 1,
+    [property: Id(6)] bool IsViolation = false)
+{
+    public CodebaseAtlasEdge()
+        : this("", "", "", "depends", "", 1, false)
+    {
+    }
+}
+
+/// <summary>Complete 3-tier Codebase Architecture Atlas snapshot for the open repository.</summary>
+[GenerateSerializer, Alias("codebase.atlas-snapshot")]
+public sealed record CodebaseAtlasSnapshot(
+    [property: Id(0)] string Repository = "",
+    [property: Id(1)] string? SolutionPath = null,
+    [property: Id(2)] int TotalFiles = 0,
+    [property: Id(3)] int TotalLines = 0,
+    [property: Id(4)] int TestFiles = 0,
+    [property: Id(5)] int TestLines = 0,
+    [property: Id(6)] CodebaseAtlasNode[] Nodes = null!,
+    [property: Id(7)] CodebaseAtlasEdge[] Edges = null!,
+    [property: Id(8)] CodebaseTaskItem[] ActiveTasks = null!,
+    [property: Id(9)] GiTurnReceipt[] RecentGiReceipts = null!)
+{
+    public CodebaseAtlasSnapshot()
+        : this("", null, 0, 0, 0, 0, [], [], [], [])
+    {
+    }
+}
+
+/// <summary>Result of running the real compiler/analyzer + git diff oracle against the open codebase session.</summary>
+[GenerateSerializer, Alias("codebase.build-oracle-report")]
+public sealed record CodebaseBuildOracleReport(
+    [property: Id(0)] bool Succeeded = false,
+    [property: Id(1)] int ExitCode = 0,
+    [property: Id(2)] string[] DiagnosticCodes = null!,
+    [property: Id(3)] string DiffSummary = "",
+    [property: Id(4)] string OutputExcerpt = "",
+    [property: Id(5)] DecisionOutcomeResult? RecordedOutcome = null)
+{
+    public CodebaseBuildOracleReport()
+        : this(false, 0, [], string.Empty, string.Empty, null)
+    {
+    }
 }
 
 /// <summary>A trash plan the session raised for a path and is waiting for the person to answer.</summary>

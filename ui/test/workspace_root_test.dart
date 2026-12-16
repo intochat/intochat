@@ -127,9 +127,9 @@ void main() {
     await fixture.dispose();
   });
 
-  // The desktop root learns the window's width: narrow below 900 logical px, again on each crossing.
+  // LiveDesktopShell handles narrow/wide layout responsively on the client without spamming POST /act on removed apps/desktop.
   testWidgets(
-    'desktop root sends its narrow width hint on mount and on crossing',
+    'desktop root adapts responsively on resize without sending dead /act desktop.narrow RPCs',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1280, 800);
@@ -137,22 +137,18 @@ void main() {
       final server = DesktopServer()
         ..root = {'kind': 'view', 'name': 'brain-1/apps/desktop/view'};
       final fixture = await ApplicationFixture.start(tester, server: server);
-      List<String?> hints() => [
-        for (final r in server.requestsTo('/brains/brain-1/act'))
-          if (r.body['neuron'] == 'brain-1/apps/desktop' &&
-              r.body['signal'] == 'desktop.narrow')
-            (r.body['args'] as Map?)?['narrow'] as String?,
-      ];
-      expect(hints(), ['false']);
       expect(
-        server.requestsTo('/brains/brain-1/apps/desktop/request'),
+        server
+            .requestsTo('/brains/brain-1/act')
+            .where((r) => r.body['signal'] == 'desktop.narrow'),
         isEmpty,
       );
       tester.view.physicalSize = const Size(700, 800);
       await tester.pumpAndSettle();
-      expect(hints(), ['false', 'true']);
       expect(
-        server.requestsTo('/brains/brain-1/apps/desktop/request'),
+        server
+            .requestsTo('/brains/brain-1/act')
+            .where((r) => r.body['signal'] == 'desktop.narrow'),
         isEmpty,
       );
       await fixture.dispose();

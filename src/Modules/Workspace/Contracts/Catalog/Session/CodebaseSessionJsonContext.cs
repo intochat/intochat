@@ -21,4 +21,10 @@ namespace IntoChat.OS.Modules.Apps.Session;
 [JsonSerializable(typeof(GiTurnReceipt))]
 [JsonSerializable(typeof(GiTurnReceipt[]))]
 [JsonSerializable(typeof(DecisionOutcomeResult))]
+[JsonSerializable(typeof(CodebaseBuildOracleReport))]
+[JsonSerializable(typeof(CodebaseAtlasNode))]
+[JsonSerializable(typeof(CodebaseAtlasNode[]))]
+[JsonSerializable(typeof(CodebaseAtlasEdge))]
+[JsonSerializable(typeof(CodebaseAtlasEdge[]))]
+[JsonSerializable(typeof(CodebaseAtlasSnapshot))]
 public sealed partial class CodebaseSessionJsonContext : JsonSerializerContext;

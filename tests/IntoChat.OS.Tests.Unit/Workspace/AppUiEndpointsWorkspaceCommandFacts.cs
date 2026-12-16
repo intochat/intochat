@@ -242,4 +242,112 @@ public sealed class AppUiEndpointsWorkspaceCommandFacts
         Assert.Equal(afterFirstClose.Revision, staleRetryState.Revision);
         Assert.DoesNotContain($"{Scope}/apps/calculator", staleRetryState.Open);
     }
+
+    [Fact]
+    public async Task ExecuteWorkspaceCommand_close_app_unknown_app_returns_200_idempotently_without_bumping_revision()
+    {
+        await using var os = TestOS.Local().Register(typeof(FlutterModule).Assembly);
+        var brainId = new BrainId(Scope);
+        var caller = os.Edge.Person(Scope, Scope, brainId);
+        using var _ = os.Edge.Enter(caller);
+
+        var proxies = new TestOSProxies(os);
+        var ws = os.Get<IWorkspace>(new NeuronId(brainId, IWorkspace.Type, IWorkspace.DefaultKey));
+        var before = await ws.Read();
+
+        var result = await AppUiEndpoints.ExecuteWorkspaceCommand(
+            new WorkspaceCommandRequest("desktop.close-app", AppId: "nonexistent-unknown-app"),
+            proxies,
+            Scope,
+            Ct,
+            caller);
+
+        Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        var after = await ws.Read();
+        Assert.Equal(before.Revision, after.Revision);
+    }
+
+    [Fact]
+    public async Task ExecuteWorkspaceCommand_close_app_and_open_race_recovers_on_single_conflict_and_returns_409_on_two_conflicts()
+    {
+        await using var os = TestOS.Local().Register(typeof(FlutterModule).Assembly);
+        var brainId = new BrainId(Scope);
+        var caller = os.Edge.Person(Scope, Scope, brainId);
+        using var _ = os.Edge.Enter(caller);
+
+        var realWs = os.Get<IWorkspace>(new NeuronId(brainId, IWorkspace.Type, IWorkspace.DefaultKey));
+        await realWs.OpenWindow("calculator");
+
+        // 1. Boundary: 1 concurrent OpenWindow between Read() and Close() causes 1 RevisionConflictException -> retry recovers 200.
+        var singleConflictWs = new RacingWorkspace(realWs, conflictsToInject: 1, raceAppId: "settings");
+        var singleResult = await AppUiEndpoints.ExecuteWorkspaceCommand(
+            new WorkspaceCommandRequest("desktop.close-app", AppId: "calculator"),
+            new StubBrain(singleConflictWs),
+            Scope,
+            Ct,
+            caller);
+
+        Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(singleResult).StatusCode);
+        Assert.Equal(2, singleConflictWs.CloseAttempts);
+
+        var stateAfterSingle = await realWs.Read();
+        Assert.DoesNotContain($"{Scope}/apps/calculator", stateAfterSingle.Open);
+        Assert.Contains($"{Scope}/apps/settings", stateAfterSingle.Open);
+
+        // 2. Boundary: 2 consecutive concurrent OpenWindow conflicts exhaust the retry budget -> 409 Conflict.
+        await realWs.OpenWindow("calculator");
+        var doubleConflictWs = new RacingWorkspace(realWs, conflictsToInject: 2, raceAppId: "marketplace");
+        var doubleResult = await AppUiEndpoints.ExecuteWorkspaceCommand(
+            new WorkspaceCommandRequest("desktop.close-app", AppId: "calculator"),
+            new StubBrain(doubleConflictWs),
+            Scope,
+            Ct,
+            caller);
+
+        Assert.Equal(StatusCodes.Status409Conflict, Assert.IsAssignableFrom<IStatusCodeHttpResult>(doubleResult).StatusCode);
+        Assert.Equal(2, doubleConflictWs.CloseAttempts);
+        var stateAfterDouble = await realWs.Read();
+        Assert.Contains($"{Scope}/apps/calculator", stateAfterDouble.Open);
+        Assert.Contains($"{Scope}/apps/marketplace", stateAfterDouble.Open);
+    }
+
+    private sealed class RacingWorkspace(IWorkspace inner, int conflictsToInject, string raceAppId) : IWorkspace
+    {
+        private int _remainingConflicts = conflictsToInject;
+        public int CloseAttempts { get; private set; }
+
+        public Task<WorkspaceState> Apply(WorkspaceUpdate next, string operationId, long expectedRevision)
+            => inner.Apply(next, operationId, expectedRevision);
+
+        public Task<WorkspaceState> Show(string app, string operationId, long expectedRevision)
+            => inner.Show(app, operationId, expectedRevision);
+
+        public Task<WorkspaceState> Back(string operationId, long expectedRevision)
+            => inner.Back(operationId, expectedRevision);
+
+        public Task<WorkspaceState> Home(string operationId, long expectedRevision)
+            => inner.Home(operationId, expectedRevision);
+
+        public async Task<WorkspaceState> Close(string app, string operationId, long expectedRevision)
+        {
+            CloseAttempts++;
+            if (_remainingConflicts > 0)
+            {
+                _remainingConflicts--;
+                // Simulate concurrent open winning the grain turn after Read() captured expectedRevision.
+                await inner.OpenWindow(raceAppId);
+            }
+
+            return await inner.Close(app, operationId, expectedRevision);
+        }
+
+        public Task<WorkspaceState> OpenWindow(string appId) => inner.OpenWindow(appId);
+        public Task<WorkspaceState> FocusWindow(string windowId) => inner.FocusWindow(windowId);
+        public Task<WorkspaceState> CloseWindow(string target) => inner.CloseWindow(target);
+        public Task<WorkspaceState> SelectTab(string windowId, int tabIndex) => inner.SelectTab(windowId, tabIndex);
+        public Task<WorkspaceState> NewTab(string? windowId = null, string appId = "ino") => inner.NewTab(windowId, appId);
+        public Task<WorkspaceState> SetPinned(string appId, bool pinned) => inner.SetPinned(appId, pinned);
+        public Task<WorkspaceState> ToggleFavourite(string windowId) => inner.ToggleFavourite(windowId);
+        public Task<WorkspaceState> Read() => inner.Read();
+    }
 }

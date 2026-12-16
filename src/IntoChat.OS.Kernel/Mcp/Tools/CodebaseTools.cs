@@ -27,6 +27,8 @@ internal sealed class CodebaseTools(INeuronProxies brain, McpCaller caller, ILog
     private const string TasksName = "codebase_tasks";
     private const string TrashName = "codebase_trash";
     private const string RecordOutcomeName = "codebase_record_outcome";
+    private const string VerifyBuildName = "codebase_verify_build_oracle";
+    private const string AtlasName = "codebase_atlas";
 
     private ICodebaseSession Session(string tool)
     {
@@ -130,5 +132,28 @@ internal sealed class CodebaseTools(INeuronProxies brain, McpCaller caller, ILog
                 .RecordTurnOutcome(domain, contextText, action, outcomeScore, turnId, cancellationToken)
                 .ConfigureAwait(false);
             return McpToolResults.Json(result, CodebaseSessionJsonContext.Default.DecisionOutcomeResult);
+        }, _logger);
+
+    [McpServerTool(Name = VerifyBuildName), Description("Run the real dotnet build + Roslyn analyzer (DB0050/DB0053/IL2026/CS*) + git diff oracle on the open repository and record automatic +1.0/-1.0 feedback into DecisionGate and Graph B.")]
+    public Task<CallToolResult> VerifyBuildOracle(
+        [Description("Optional relative .csproj or .slnx path (defaults to the session's SolutionPath).")] string? target = null,
+        [Description("Optional GiTurnReceipt TurnId to bind the compiler verdict to.")] string? turnId = null,
+        CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<CodebaseTools>(async () =>
+        {
+            var report = await Session(VerifyBuildName)
+                .VerifyBuildOracle(target, turnId, cancellationToken)
+                .ConfigureAwait(false);
+            return McpToolResults.Json(report, CodebaseSessionJsonContext.Default.CodebaseBuildOracleReport);
+        }, _logger);
+
+    [McpServerTool(Name = AtlasName), Description("Build the 3-tier Codebase Architecture Atlas (Bounded Contexts/Layers -> Modules/Slices -> Hotspot Files & Callers) enriched with active IWork tasks and GI receipts.")]
+    public Task<CallToolResult> Atlas(
+        [Description("Optional relative directory prefix to zoom Tier-2 file hotspots into.")] string? focusPath = null,
+        CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<CodebaseTools>(async () =>
+        {
+            var atlas = await Session(AtlasName).BuildAtlas(focusPath, cancellationToken).ConfigureAwait(false);
+            return McpToolResults.Json(atlas, CodebaseSessionJsonContext.Default.CodebaseAtlasSnapshot);
         }, _logger);
 }

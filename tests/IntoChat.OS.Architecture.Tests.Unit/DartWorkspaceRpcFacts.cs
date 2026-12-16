@@ -3,6 +3,7 @@ using System.Text;
 using DigitalBrain;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Identity.Contracts;
 using static IntoChat.OS.Architecture.Tests.Unit.NodeSchema;
@@ -26,6 +27,7 @@ public sealed partial class DartWorkspaceRpcFacts
         (typeof(IProfile), "ProfileRpc", "os.profile", "profile"),
         (typeof(IFilesBrowser), "FilesBrowserRpc", FilesBrowserDefaults.TypeName, FilesBrowserDefaults.DefaultKey),
         (typeof(IPosts), "PostsRpc", "social.posts", IPosts.DefaultKey),
+        (typeof(ICodebaseSession), "CodebaseSessionRpc", "codebase.session", ICodebaseSession.DefaultKey),
     ];
 
     [Fact]
@@ -45,7 +47,8 @@ public sealed partial class DartWorkspaceRpcFacts
             dart.Append("  final NeuronCaller callNeuron;\n\n");
             dart.Append($"  static const String contract = '{contract}';\n");
             dart.Append($"  static const String key = '{key}';\n\n");
-            foreach (var method in contractInterface.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            foreach (var method in contractInterface.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(static m => !m.IsStatic && !m.IsSpecialName))
             {
                 dart.Append(Method(method));
             }

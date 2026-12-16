@@ -252,6 +252,8 @@ internal static class AppUiEndpoints
                         "pin" or "desktop.pin" => await ws.SetPinned(input.AppId ?? string.Empty, input.Pinned ?? true).WaitAsync(ct),
                         "unpin" or "desktop.unpin" => await ws.SetPinned(input.AppId ?? string.Empty, false).WaitAsync(ct),
                         "favourite" or "desktop.favourite" => await ws.ToggleFavourite(input.WindowId ?? string.Empty).WaitAsync(ct),
+                        "narrow" or "desktop.narrow" or "widget-open" or "desktop.widget-open" or "widget-close" or "desktop.widget-close" or "auto-arrange" or "desktop.auto-arrange"
+                            => await ws.Read().WaitAsync(ct),
                         _ => await ws.Read().WaitAsync(ct),
                     };
                     return OkJson(state, ShellUiJsonContext.Default.WorkspaceState);

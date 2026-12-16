@@ -271,6 +271,76 @@ public sealed class MarketplaceViewRendererFacts
     }
 
     [Fact]
+    public void Render_DeduplicatesWhitespaceAndMixedCaseSkillAndExperienceCollisions_InBothUiListAndFallbackModes()
+    {
+        var guardian = IntoChat.OS.Apps.Skills.CodebaseGuardianSkill.Bundle.Manifest;
+        var baseSample = SampleState();
+
+        var state = baseSample with
+        {
+            Skills =
+            [
+                guardian with { SkillId = "  intochat/Codebase-Guardian  " },
+                guardian with { SkillId = "intochat/codebase-guardian" },
+                guardian with { SkillId = "exp:intochat/Codebase-Guardian" },
+                IntoChat.CreativeStudio.CreativeStudioSkill.Bundle.Manifest with { SkillId = "  exp:CreativeStudio  " },
+                IntoChat.CreativeStudio.CreativeStudioSkill.Bundle.Manifest with { SkillId = "CREATIVE-STUDIO" },
+            ],
+            Experiences =
+            [
+                baseSample.Experiences![0] with { ExperienceId = "  Alice/Standup-Digest  " },
+                baseSample.Experiences[0] with { ExperienceId = "exp:alice/standup-digest" },
+                baseSample.Experiences[1],
+            ],
+            InstalledExperiences =
+            [
+                new InstalledExperienceRecord(
+                    ExperienceId: "alice/standup-digest",
+                    Publisher: "alice",
+                    Version: "1.0.0",
+                    Title: "Standup Digest",
+                    Sha256: "abc123",
+                    MountedScripts: [],
+                    ActivatedScreens: [],
+                    SeededRuleIds: [],
+                    InstalledAt: DateTimeOffset.UtcNow),
+            ],
+        };
+
+        var fallbackRendered = MarketplaceViewRenderer.Render(state);
+        var fallbackRows = RowKeys(fallbackRendered);
+        Assert.Equal(fallbackRows.Length, fallbackRows.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Single(fallbackRows, static k => k.Equals("marketplace:skill:intochat/codebase-guardian", StringComparison.OrdinalIgnoreCase));
+        Assert.Single(fallbackRows, static k => k.Equals("marketplace:skill:intochat/creative-studio", StringComparison.OrdinalIgnoreCase));
+        Assert.Single(fallbackRows, static k => k.Equals("marketplace:exp:alice/standup-digest", StringComparison.OrdinalIgnoreCase));
+        var standupItem = AllNodes(fallbackRendered).OfType<NavItemNode>().Single(static n => n.Key.Contains("standup-digest", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("Installed", standupItem.Badge);
+
+        ListBoxProps? capturedListBox = null;
+        TabStripProps? capturedTabs = null;
+        var kit = new IntoChat.OS.Modules.UI.Controls.ScreenControlKit((_, key, props) =>
+        {
+            if (key == "marketplace:catalog" && props is ListBoxProps lb)
+            {
+                capturedListBox = lb;
+            }
+            else if (key == "marketplace:tabs" && props is TabStripProps ts)
+            {
+                capturedTabs = ts;
+            }
+
+            return new NeuronRef("control.mock", key);
+        });
+
+        _ = MarketplaceViewRenderer.Render(state, kit);
+        Assert.NotNull(capturedListBox);
+        var listBoxIds = capturedListBox!.Items.Select(static i => i.Id).ToArray();
+        Assert.Equal(listBoxIds.Length, listBoxIds.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Single(listBoxIds, static id => id.Equals("marketplace:skill:intochat/codebase-guardian", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("1", capturedTabs!.Items.Single(static t => t.Id == "skills").Badge);
+    }
+
+    [Fact]
     public void Render_SkillDetail_RendersUnifiedCapabilityPackWithEvalCertificateScriptsFeaturesAndOwnerRules()
     {
         var bundle = IntoChat.CreativeStudio.CreativeStudioSkill.Bundle;

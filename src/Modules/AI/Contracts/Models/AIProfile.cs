@@ -64,6 +64,7 @@ public sealed record AIProfile
         [(Where.Device, ModelRole.Chat)] = KnownModels.Qwen25Coder14BUncensored,
         [(Where.Device, ModelRole.Think)] = KnownModels.Qwen25Coder14BUncensored,
         [(Where.Device, ModelRole.Fast)] = KnownModels.Qwen25Coder14BUncensored,
+        [(Where.Device, ModelRole.Embed)] = KnownModels.EmbeddingGemma,
         [(Where.Device, ModelRole.Hear)] = KnownModels.WhisperSmall,
         [(Where.Device, ModelRole.Speak)] = KnownModels.Kokoro82M,
         [(Where.Cloud, ModelRole.Chat)] = KnownModels.DeepSeekV41Flash,

@@ -215,34 +215,9 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         _activeSkillIds = DeriveActiveSkillIds(heads);
         _autoCompileVersion = DeriveMaxHeadVersion(heads);
 
-        var candidateDomain = SelectDecisionDomain(query, isImageTurn, sdks, fanOut, heads, out var candidates);
-        if (gate is not null && !string.IsNullOrWhiteSpace(candidateDomain))
+        if (gate is not null && heads.Length > 0)
         {
-            _decisionGateDomain = candidateDomain;
-            try
-            {
-                var gateRes = await gate.EvaluateAsync(
-                    new DecisionStimulus(
-                        Domain: candidateDomain,
-                        ContextText: query,
-                        CandidateActions: candidates,
-                        FeatureVector: perception.Vector,
-                        VectorRepresentation: perception.Representation),
-                    cancellationToken).ConfigureAwait(false);
-
-                if (!gateRes.Abstained && !string.IsNullOrWhiteSpace(gateRes.ChosenAction))
-                {
-                    _decisionGateMode = MapGateSource(gateRes.Source);
-                    _selectedRoute = gateRes.ChosenAction!;
-                    _confidence = gateRes.Confidence;
-                    _activeVennHeadId = ResolveHeadLabel(candidateDomain, heads);
-                    _autoCompileVersion = Math.Max(_autoCompileVersion, DeriveAutoCompileVersion(candidateDomain, _activeVennHeadId, heads));
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Trace.TraceInformation($"DecisionGate EvaluateAsync skipped: {ex.Message}");
-            }
+            await EvaluateMountedHeadsDataDrivenAsync(gate, query, perception, heads, cancellationToken).ConfigureAwait(false);
         }
 
         // Apply architecture-plan preflight when coding tasks involve detected SDKs or high file fan-out
@@ -250,9 +225,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         {
             var planAction = !string.IsNullOrWhiteSpace(_selectedRoute) && string.Equals(_decisionGateDomain, "swe.architecture-gate", StringComparison.OrdinalIgnoreCase)
                 ? _selectedRoute
-                : (fanOut <= 2 || query.Contains("OwnedPaths", StringComparison.OrdinalIgnoreCase)
-                    ? "instant-edit"
-                    : "architect-plan-required");
+                : (fanOut <= 2 ? "instant-edit" : "architect-plan-required");
 
             if (string.Equals(_decisionGateMode, "Abstain", StringComparison.Ordinal))
             {
@@ -615,6 +588,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
 
     private async Task<EntityPerceptionVector> InspectPerceptionAsync(string query, bool isImageTurn, CancellationToken ct)
     {
+        var workspacePath = isImageTurn ? string.Empty : await ResolveOpenWorkspaceRepositoryAsync(ct).ConfigureAwait(false);
         var grain = _turn?.EntityPerception ?? ResolveOptionalGrain<IEntityPerception>("ai.perception", IEntityPerception.DefaultKey);
         if (grain is not null)
         {
@@ -622,7 +596,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
             {
                 return isImageTurn
                     ? await grain.InspectImageAsync(query, ct).ConfigureAwait(false)
-                    : await grain.InspectCodeTaskAsync(string.Empty, query, ct).ConfigureAwait(false);
+                    : await grain.InspectCodeTaskAsync(workspacePath, query, ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -632,7 +606,27 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
 
         return isImageTurn
             ? await _localPerception.InspectImageAsync(query, ct).ConfigureAwait(false)
-            : await _localPerception.InspectCodeTaskAsync(string.Empty, query, ct).ConfigureAwait(false);
+            : await _localPerception.InspectCodeTaskAsync(workspacePath, query, ct).ConfigureAwait(false);
+    }
+
+    private async Task<string> ResolveOpenWorkspaceRepositoryAsync(CancellationToken ct)
+    {
+        var codebaseView = ResolveOptionalGrain<IntoChat.OS.Modules.Apps.Session.ICodebaseSessionView>(
+            "codebase.view",
+            IntoChat.OS.Modules.Apps.Session.ICodebaseSessionView.DefaultKey);
+        if (codebaseView is null)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            return (await codebaseView.Repository(ct).ConfigureAwait(false)) ?? string.Empty;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return string.Empty;
+        }
     }
 
     private IDecisionGate? ResolveDecisionGate()
@@ -696,79 +690,78 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         }
     }
 
-    private static string SelectDecisionDomain(
+    private async Task EvaluateMountedHeadsDataDrivenAsync(
+        IDecisionGate gate,
         string query,
-        bool isImageTurn,
-        string[] sdks,
-        int fanOut,
+        EntityPerceptionVector perception,
         CompiledDecisionHeadDto[] heads,
-        out string[] candidates)
+        CancellationToken ct)
     {
-        if (isImageTurn)
+        // Group mounted & personal heads by domain, prioritizing personal recompiled heads over static overlays.
+        var candidateHeads = new List<CompiledDecisionHeadDto>(heads.Length);
+        var seenDomains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var h in heads.OrderByDescending(static x => x.HeadId.Contains(":compiled:v", StringComparison.OrdinalIgnoreCase)))
         {
-            candidates = ["fast-white-mask", "neural-matting"];
-            return "photocraft.remove-bg.strategy";
+            if (string.IsNullOrWhiteSpace(h.Domain) || !seenDomains.Add(h.Domain))
+            {
+                continue;
+            }
+
+            var sameRep = string.IsNullOrWhiteSpace(h.Representation)
+                || string.Equals(h.Representation, perception.Representation, StringComparison.Ordinal)
+                || string.Equals(h.Representation, "aligned-384", StringComparison.Ordinal);
+            if (sameRep)
+            {
+                candidateHeads.Add(h);
+            }
         }
 
-        var hasReviewHead = heads.Any(static h => string.Equals(h.Domain, "csharp.review-and-antipattern-gate", StringComparison.OrdinalIgnoreCase));
-        var hasIdiomHead = heads.Any(static h => string.Equals(h.Domain, "csharp.idiom-and-pattern-selector", StringComparison.OrdinalIgnoreCase));
+        DecisionGateResult? bestResult = null;
+        CompiledDecisionHeadDto? bestHead = null;
 
-        var looksLikeReview = query.Contains("review", StringComparison.OrdinalIgnoreCase)
-            || query.Contains("diff", StringComparison.OrdinalIgnoreCase)
-            || query.Contains("catch", StringComparison.OrdinalIgnoreCase)
-            || query.Contains("antipattern", StringComparison.OrdinalIgnoreCase)
-            || query.Contains("configureawait(false)", StringComparison.OrdinalIgnoreCase);
-
-        if (hasReviewHead && looksLikeReview)
+        foreach (var h in candidateHeads)
         {
-            candidates =
-            [
-                "reject-swallow-catch",
-                "reject-db0050-or-grain-hazard",
-                "reject-aot-reflection-hazard",
-                "reject-anemic-or-primitive-obsession",
-                "approve-clean-ddd-csharp",
-            ];
-            return "csharp.review-and-antipattern-gate";
+            try
+            {
+                var usePerceptionVector = string.Equals(h.Representation, perception.Representation, StringComparison.Ordinal)
+                    && (h.Dimensions <= 0 || h.Dimensions == perception.Vector.Length);
+                var stimulus = new DecisionStimulus(
+                    Domain: h.Domain,
+                    ContextText: query,
+                    CandidateActions: h.Actions ?? [],
+                    FeatureVector: usePerceptionVector ? perception.Vector : null,
+                    VectorRepresentation: usePerceptionVector ? perception.Representation : null);
+
+                var res = await gate.EvaluateAsync(stimulus, ct).ConfigureAwait(false);
+                if (!res.Abstained
+                    && !string.IsNullOrWhiteSpace(res.ChosenAction)
+                    && (bestResult is null
+                        || (h.HeadId.Contains(":compiled:v", StringComparison.OrdinalIgnoreCase)
+                            && !(bestHead?.HeadId.Contains(":compiled:v", StringComparison.OrdinalIgnoreCase) ?? false))
+                        || res.Confidence > bestResult.Confidence))
+                {
+                    bestResult = res;
+                    bestHead = h;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Trace.TraceInformation($"DecisionGate EvaluateAsync skipped for domain '{h.Domain}': {ex.Message}");
+            }
         }
 
-        var looksLikeCsharp = sdks.Length > 0
-            || query.Contains("c#", StringComparison.OrdinalIgnoreCase)
-            || query.Contains("csharp", StringComparison.OrdinalIgnoreCase)
-            || query.Contains("orleans", StringComparison.OrdinalIgnoreCase)
-            || query.Contains("span", StringComparison.OrdinalIgnoreCase)
-            || query.Contains("aot", StringComparison.OrdinalIgnoreCase)
-            || query.Contains("grain", StringComparison.OrdinalIgnoreCase)
-            || query.Contains("neuron", StringComparison.OrdinalIgnoreCase);
-
-        if (hasIdiomHead && looksLikeCsharp)
+        if (bestResult is not null && bestHead is not null && !string.IsNullOrWhiteSpace(bestResult.ChosenAction))
         {
-            candidates =
-            [
-                "use-span-tensor-zero-alloc",
-                "use-orleans-grain-single-writer",
-                "use-sourcegen-native-aot",
-                "use-ddd-aggregate-and-signal",
-            ];
-            return "csharp.idiom-and-pattern-selector";
+            _decisionGateDomain = bestHead.Domain;
+            _decisionGateMode = MapGateSource(bestResult.Source);
+            _selectedRoute = bestResult.ChosenAction!;
+            _confidence = bestResult.Confidence;
+            _activeVennHeadId = !string.IsNullOrWhiteSpace(bestHead.OwnerSkillId)
+                ? bestHead.OwnerSkillId
+                : bestHead.HeadId;
+            _autoCompileVersion = Math.Max(_autoCompileVersion, DeriveAutoCompileVersion(bestHead.Domain, _activeVennHeadId, heads));
         }
-
-        var guardianHead = heads.FirstOrDefault(static h =>
-            h.Domain.Contains("codebase-guardian", StringComparison.OrdinalIgnoreCase));
-        if (guardianHead is not null && (looksLikeReview || looksLikeCsharp))
-        {
-            candidates = guardianHead.Actions ?? [];
-            return guardianHead.Domain;
-        }
-
-        if (sdks.Length > 0 || fanOut > 2 || heads.Any(static h => string.Equals(h.Domain, "swe.architecture-gate", StringComparison.OrdinalIgnoreCase)))
-        {
-            candidates = ["instant-edit", "architect-plan-required"];
-            return "swe.architecture-gate";
-        }
-
-        candidates = [];
-        return string.Empty;
     }
 
     private static string MapGateSource(string? source) => source switch
@@ -779,28 +772,10 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         _ => "Abstain",
     };
 
-    private static string? ResolveHeadLabel(string domain, CompiledDecisionHeadDto[] heads)
-    {
-        if (domain.StartsWith("csharp.", StringComparison.OrdinalIgnoreCase)
-            || domain.Contains("codebase-guardian", StringComparison.OrdinalIgnoreCase))
-        {
-            return "intochat/codebase-guardian";
-        }
-
-        var head = heads.FirstOrDefault(h => string.Equals(h.Domain, domain, StringComparison.OrdinalIgnoreCase));
-        return head?.HeadId ?? domain;
-    }
-
     private static string? ResolveFeedbackDomain(string? decisionGateDomain, string? activeVennHeadId)
-    {
-        if (!string.IsNullOrWhiteSpace(activeVennHeadId)
-            && activeVennHeadId.Contains("codebase-guardian", StringComparison.OrdinalIgnoreCase))
-        {
-            return "intochat/codebase-guardian";
-        }
-
-        return decisionGateDomain;
-    }
+        => !string.IsNullOrWhiteSpace(activeVennHeadId) && activeVennHeadId.Contains('/', StringComparison.Ordinal)
+            ? activeVennHeadId
+            : decisionGateDomain;
 
     private static int DeriveAutoCompileVersion(string? domain, string? activeVennHeadId, CompiledDecisionHeadDto[] heads)
     {
@@ -810,6 +785,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
             var matchesDomain = (!string.IsNullOrWhiteSpace(domain) && string.Equals(h.Domain, domain, StringComparison.OrdinalIgnoreCase))
                 || (!string.IsNullOrWhiteSpace(activeVennHeadId)
                     && (string.Equals(h.Domain, activeVennHeadId, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(h.OwnerSkillId, activeVennHeadId, StringComparison.OrdinalIgnoreCase)
                         || h.HeadId.Contains(activeVennHeadId, StringComparison.OrdinalIgnoreCase)));
             if (!matchesDomain)
             {
@@ -831,19 +807,13 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         var skills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var h in heads)
         {
-            if (h.Domain.StartsWith("csharp.", StringComparison.OrdinalIgnoreCase)
-                || h.HeadId.Contains("codebase-guardian", StringComparison.OrdinalIgnoreCase)
-                || h.Domain.Contains("codebase-guardian", StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrWhiteSpace(h.OwnerSkillId))
             {
-                skills.Add("intochat/codebase-guardian");
+                skills.Add(h.OwnerSkillId!);
             }
-            else if (h.HeadId.Contains("senior-csharp-ddd", StringComparison.OrdinalIgnoreCase))
+            else if (h.Domain.Contains('/', StringComparison.Ordinal))
             {
-                skills.Add("intochat/senior-csharp-ddd-architect");
-            }
-            else if (h.Domain.StartsWith("photocraft.", StringComparison.OrdinalIgnoreCase))
-            {
-                skills.Add("intochat/smart-remove-background");
+                skills.Add(h.Domain);
             }
         }
 
