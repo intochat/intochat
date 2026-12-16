@@ -369,8 +369,8 @@ internal sealed class BrainMindNeuron(
     public Task<string> ExportSkillBundleJson()
         => SerializedAsync(async ct =>
         {
-            _ = ct;
-            return JsonSerializer.Serialize(await ExportSkillBundle().ConfigureAwait(true), ResonanceCheckpointJsonContext.Default.PromotedSkillMeshBundle);
+            await Mind.EnsureHydratedAsync(ct).ConfigureAwait(true);
+            return JsonSerializer.Serialize(Mind.ExportSkillBundle(), ResonanceCheckpointJsonContext.Default.PromotedSkillMeshBundle);
         }, CancellationToken.None).AsTask();
 
     public Task<int> ImportSkillBundleJson(string bundleJson)
@@ -389,7 +389,7 @@ internal sealed class BrainMindNeuron(
         var request = JsonSerializer.Deserialize(xrayRequestJson, ResonanceCheckpointJsonContext.Default.BrainMindXRayRequest)!;
         return SerializedAsync(async ct =>
         {
-            await EnsureHydratedAsync(ct).ConfigureAwait(true);
+            await Mind.EnsureHydratedAsync(ct).ConfigureAwait(true);
             var outcome = await ProjectXRayPipeline.ExecuteSkeletonPassAsync(
                 new BrainMindSelfHost(this),
                 Id.Brain,
