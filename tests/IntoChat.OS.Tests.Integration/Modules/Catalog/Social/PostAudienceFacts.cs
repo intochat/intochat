@@ -279,7 +279,7 @@ public sealed class PostAudienceFacts
         Assert.Equal([1L, 2L, 3L], (await ada.Get<IPosts>(store).Since(0, Ct)).Posts.Select(static post => post.Sequence));
     }
 
-    // tests/IntoChat.OS.Tests.Unit/Modules/Catalog/Friends/Golden/PostsState.before-audience.json, as pinned by 84b289787.
+    // Stored posts payload from before audiences were added.
     private const string FirstVersionPosts = """{"posts":[{"id":"p1","author":"ada","text":"Hello Ben","audienceAccounts":["ben"],"reactions":[{"account":"ben","kind":"like","at":"2026-01-02T03:05:05+00:00"}],"comments":[{"id":"c1","author":"ben","text":"Nice","at":"2026-01-02T03:06:05+00:00"}],"sequence":1,"createdAt":"2026-01-02T03:04:05+00:00","sharedApp":null},{"id":"p2","author":"ada","text":"My app","audienceAccounts":["ben","eve"],"reactions":[],"comments":[],"sequence":2,"createdAt":"2026-01-02T04:04:05+00:00","sharedApp":{"appId":"customer-notes","title":"Customer Notes","files":[{"path":"App.cs","content":"// unit source"}]}}],"nextSequence":2}""";
 
     private sealed class Switch

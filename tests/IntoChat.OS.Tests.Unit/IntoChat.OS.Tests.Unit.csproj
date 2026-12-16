@@ -15,12 +15,6 @@
     <AdditionalFiles Include="../../eng/BannedTimeSymbols.txt" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="LocalSetup/fixtures/*.json" CopyToOutputDirectory="PreserveNewest" Link="fixtures/%(Filename)%(Extension)" />
-    <Content Include="../../tests/fixtures/wire/*.json" Link="wire/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Modules/Infrastructure/Windows/hostile-paths.json" Link="hostile-paths.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="AspireHosting/Snapshots/*.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="Components/Aspire/Golden/*" CopyToOutputDirectory="PreserveNewest" Link="AspireGolden/%(Filename)%(Extension)" />
-    <None Include="Modules/Workspace/Friends/Golden/*" CopyToOutputDirectory="PreserveNewest" Link="FriendsGolden/%(Filename)%(Extension)" />
     <None Include="Modules/Workspace/Authoring/StoredBuild/*" CopyToOutputDirectory="PreserveNewest" Link="StoredBuild/%(Filename)%(Extension)" />
     <Content Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -5,6 +5,7 @@ using IntoChat.OS.Modules.AI.Models;
 
 var builder = DistributedApplication.CreateBuilder(args);
 builder.AddIntoChatOSPipelines();
+builder.AddCodeGraphAutoSync();
 
 // Zero-Docker Native by default: EmbeddedSovereign SQLite WAL + RelateDB + SIMD Vector Slab + Direct /ai/talk voice!
 // Optional heavy containers (Qdrant, LiveKit, DevContainer Orchestrator) are registered with .WithExplicitStart() so they never block cold boot
