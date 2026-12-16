@@ -854,18 +854,31 @@ internal sealed class DecisionGateNeuron(
             centroidSlab.Add(centroid, action, 1.0, head.Tag);
         }
 
-        var minProtoSim = float.MaxValue;
-        for (var i = 0; i < prototypeActions.Length; i++)
+        var baseFloor = d <= 64 ? 0.45f : 0.14f;
+        if (prototypeActions.Length <= grouped.Count)
         {
-            var row = prototypeVectors.AsSpan(i * d, d);
-            var hits = centroidSlab.ScoreTopK(row, topK: 1);
-            if (hits.Length > 0 && hits[0].Similarity < minProtoSim)
+            return (centroidSlab, baseFloor);
+        }
+
+        var minProtoSim = float.MaxValue;
+        foreach (var (_, indices) in grouped)
+        {
+            if (indices.Count <= 1)
             {
-                minProtoSim = hits[0].Similarity;
+                continue;
+            }
+
+            foreach (var i in indices)
+            {
+                var row = prototypeVectors.AsSpan(i * d, d);
+                var hits = centroidSlab.ScoreTopK(row, topK: 1);
+                if (hits.Length > 0 && hits[0].Similarity < minProtoSim)
+                {
+                    minProtoSim = hits[0].Similarity;
+                }
             }
         }
 
-        var baseFloor = d <= 64 ? 0.50f : 0.16f;
         var oodFloor = minProtoSim < float.MaxValue
             ? Math.Clamp(MathF.Max(baseFloor, minProtoSim * 0.55f), 0.12f, 0.72f)
             : baseFloor;
