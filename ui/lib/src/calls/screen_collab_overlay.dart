@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -105,12 +106,17 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
       focusNode: _focusNode,
       autofocus: ctrl.isRemoteControlling,
       onKeyEvent: (node, event) {
-        // Emergency kill switch: Escape immediately revokes remote control.
+        // Emergency kill switch: Escape immediately revokes remote control or cancels Ino action.
         if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape &&
-            (ctrl.remoteControlGrantedTo != null || ctrl.isRemoteControlling)) {
-          unawaited(ctrl.revokeRemoteControl());
-          return KeyEventResult.handled;
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          if (ctrl.pendingInoAction != null) {
+            unawaited(ctrl.respondToInoAction(false));
+            return KeyEventResult.handled;
+          }
+          if (ctrl.remoteControlGrantedTo != null || ctrl.isRemoteControlling) {
+            unawaited(ctrl.revokeRemoteControl());
+            return KeyEventResult.handled;
+          }
         }
         if (!ctrl.isRemoteControlling) return KeyEventResult.ignored;
         final vk = _mapLogicalKeyToWin32Vk(event.logicalKey);
@@ -351,11 +357,94 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
                               ),
                             ),
                           ),
+                        // Ino visual action approval ring (Skydive mode)
+                        if (ctrl.pendingInoAction case final action?)
+                          Positioned(
+                            left: (action.nx * size.width - 24).clamp(8.0, math.max(8.0, size.width - 260)),
+                            top: (action.ny * size.height - 24).clamp(8.0, math.max(8.0, size.height - 96)),
+                            child: _InoApprovalCard(
+                              label: action.label,
+                              onApprove: () => unawaited(ctrl.respondToInoAction(true)),
+                              onCancel: () => unawaited(ctrl.respondToInoAction(false)),
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 );
               },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InoApprovalCard extends StatelessWidget {
+  const _InoApprovalCard({
+    required this.label,
+    required this.onApprove,
+    required this.onCancel,
+  });
+
+  final String label;
+  final VoidCallback onApprove;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: c.accent, width: 3),
+              color: c.accent.withValues(alpha: 0.25),
+            ),
+            child: Icon(LucideIcons.sparkles, size: 16, color: c.accent),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: c.accent, width: 1.5),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 160),
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.strong,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: onCancel,
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 4),
+                FilledButton(
+                  onPressed: onApprove,
+                  child: const Text('Allow'),
+                ),
+              ],
             ),
           ),
         ],

@@ -56,6 +56,20 @@ class CollabPing {
   final DateTime createdAt;
 }
 
+class InoActionProposal {
+  const InoActionProposal({
+    required this.actionId,
+    required this.label,
+    required this.nx,
+    required this.ny,
+  });
+
+  final String actionId;
+  final String label;
+  final double nx;
+  final double ny;
+}
+
 /// DataChannel topic used by the `ino-voice` worker for live events.
 const String kInoCallEventsTopic = 'ino.call.events';
 
@@ -147,6 +161,21 @@ class LiveKitCallController extends ChangeNotifier
   String? _remoteControlGrantedTo; // Sharer side: identity allowed to control us
   String? _remoteControlHostIdentity; // Viewer side: sharer who granted us control
   bool _remoteControlRequestedByMe = false;
+  InoActionProposal? _pendingInoAction;
+
+  InoActionProposal? get pendingInoAction => _pendingInoAction;
+
+  Future<void> respondToInoAction(bool approved) async {
+    final proposal = _pendingInoAction;
+    if (proposal == null) return;
+    _pendingInoAction = null;
+    _safeNotify();
+    await _publishJson(kCollabTopic, {
+      'type': 'ino_action_decision',
+      'actionId': proposal.actionId,
+      'approved': approved,
+    });
+  }
 
   bool get isScreenSharing => _screenShareEnabled;
   bool get isScreenShareAudioEnabled => _screenShareAudioEnabled;
@@ -340,6 +369,7 @@ class LiveKitCallController extends ChangeNotifier
     _remoteControlGrantedTo = null;
     _remoteControlHostIdentity = null;
     _remoteControlRequestedByMe = false;
+    _pendingInoAction = null;
     _remoteControlRequestFrom = null;
     _remoteControlRequestName = null;
     _safeNotify();
@@ -1518,6 +1548,18 @@ class LiveKitCallController extends ChangeNotifier
           createdAt: DateTime.now(),
         ));
         _safeNotify();
+      } else if (type == 'ino_action_proposal') {
+        final actionId = (decoded['actionId'] as String?)?.trim() ?? '';
+        final label = (decoded['label'] as String?)?.trim() ?? 'Ino action';
+        if (actionId.isNotEmpty) {
+          _pendingInoAction = InoActionProposal(
+            actionId: actionId,
+            label: label,
+            nx: nx.clamp(0.0, 1.0),
+            ny: ny.clamp(0.0, 1.0),
+          );
+          _safeNotify();
+        }
       }
     } catch (_) {}
   }
@@ -1611,6 +1653,7 @@ class LiveKitCallController extends ChangeNotifier
     _remoteControlGrantedTo = null;
     _remoteControlHostIdentity = null;
     _remoteControlRequestedByMe = false;
+    _pendingInoAction = null;
     final listener = _listener;
     _listener = null;
     final room = _room;
