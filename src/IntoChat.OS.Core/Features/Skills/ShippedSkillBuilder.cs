@@ -168,7 +168,7 @@ internal static class ShippedSkillBuilder
         }
 
         return new GiExportedRule(
-            RuleId: rule.RuleId,
+            RuleId: $"rule:{clusterSignature}",
             CSharpExpressionSource: rule.CSharpExpressionSource,
             SupportCount: Math.Max(2, episodes.Length),
             ContextBindings: rule.ContextBindings is null

@@ -85,9 +85,10 @@ internal static class SalesIcpQualifierSkill
                         ? decision.ChosenAction!
                         : "nurture-tier2";
 
+                    var leadHash = StableFnv1a(leadSummary);
                     await Brain.Get<IResonanceField>().Observe(
                         new KnotObservation(
-                            PrimaryKnotId: $"zettel:sales-icp:{Math.Abs(leadSummary.GetHashCode()):x8}",
+                            PrimaryKnotId: $"zettel:sales-icp:{leadHash:x8}",
                             Modality: KnotModality.StablePattern,
                             ContentCasSha256: null,
                             EnvironmentAnchor: "skill:intochat/sales-icp-qualifier",
@@ -99,6 +100,13 @@ internal static class SalesIcpQualifierSkill
                     await Brain.Publish(
                         new DecisionMade("sales.icp-qualifier", verdict, decision.Abstained ? 0.80 : decision.Confidence, "skill:sales-icp-qualifier", decision.ElapsedMs),
                         ct);
+                }
+
+                static uint StableFnv1a(string text)
+                {
+                    var h = 2166136261u;
+                    foreach (var ch in text) { h ^= ch; h *= 16777619u; }
+                    return h;
                 }
                 """),
         ];

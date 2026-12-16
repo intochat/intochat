@@ -381,6 +381,19 @@ internal sealed partial class CapabilityActivationProjection(
                 }
             }
 
+            var gate = Resolve<IntoChat.OS.Modules.AI.Decisions.IDecisionGate>(scope, "ai.decision-gate", IntoChat.OS.Modules.AI.Decisions.IDecisionGate.DefaultKey);
+            if (gate is not null)
+            {
+                try
+                {
+                    await gate.RemoveSkillHeadAsync(id.Key, ct).WaitAsync(ct).ConfigureAwait(true);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    Warn_Failed_to_unmount_script_during_Expe(logger, error);
+                }
+            }
+
             var resonance = Resolve<IResonanceField>(scope, "ai.resonance", IResonanceField.DefaultKey);
             if (resonance is not null && candidateKnots.Count > 0)
             {

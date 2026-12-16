@@ -96,9 +96,10 @@ internal static class MeetingZettelkastenSkill
                         ? decision.ChosenAction!
                         : "Decision";
 
+                    var quoteHash = StableFnv1a(quote);
                     await Brain.Get<IResonanceField>().Observe(
                         new KnotObservation(
-                            PrimaryKnotId: $"zettel:meeting:{memType.ToLowerInvariant()}:{Math.Abs(quote.GetHashCode()):x8}",
+                            PrimaryKnotId: $"zettel:meeting:{memType.ToLowerInvariant()}:{quoteHash:x8}",
                             Modality: KnotModality.StablePattern,
                             ContentCasSha256: null,
                             EnvironmentAnchor: "skill:intochat/meeting-zettelkasten",
@@ -110,6 +111,13 @@ internal static class MeetingZettelkastenSkill
                     await Brain.Publish(
                         new DecisionMade("meeting.zettel-classifier", memType, decision.Abstained ? 0.80 : decision.Confidence, "skill:meeting-zettelkasten", decision.ElapsedMs),
                         ct);
+                }
+
+                static uint StableFnv1a(string text)
+                {
+                    var h = 2166136261u;
+                    foreach (var ch in text) { h ^= ch; h *= 16777619u; }
+                    return h;
                 }
                 """),
         ];

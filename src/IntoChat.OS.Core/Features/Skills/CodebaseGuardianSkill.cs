@@ -143,10 +143,11 @@ internal static class CodebaseGuardianSkill
                         ? decision.ChosenAction!
                         : "use-ddd-aggregate-and-signal";
 
+                    var promptHash = StableFnv1a(prompt);
                     var docHits = await Brain.Get<IDocumentationEntity>().SearchOfficialDocsAsync(chosen, maxResults: 2, ct);
                     await Brain.Get<IResonanceField>().Observe(
                         new KnotObservation(
-                            PrimaryKnotId: $"zettel:guardian-idiom:{Math.Abs(prompt.GetHashCode()):x8}",
+                            PrimaryKnotId: $"zettel:guardian-idiom:{promptHash:x8}",
                             Modality: KnotModality.StablePattern,
                             ContentCasSha256: null,
                             EnvironmentAnchor: "skill:intochat/codebase-guardian",
@@ -158,6 +159,13 @@ internal static class CodebaseGuardianSkill
                     await Brain.Publish(
                         new DecisionMade("csharp.idiom-and-pattern-selector", chosen, decision.Abstained ? 0.85 : decision.Confidence, "skill:codebase-guardian", perception.ElapsedMs),
                         ct);
+                }
+
+                static uint StableFnv1a(string text)
+                {
+                    var h = 2166136261u;
+                    foreach (var ch in text) { h ^= ch; h *= 16777619u; }
+                    return h;
                 }
                 """),
             new(
@@ -219,9 +227,10 @@ internal static class CodebaseGuardianSkill
                         _ = await Brain.Get<IDocumentationEntity>().SearchOfficialDocsAsync(verdict, maxResults: 1, ct);
                     }
 
+                    var combinedHash = StableFnv1a(combined);
                     await Brain.Get<IResonanceField>().Observe(
                         new KnotObservation(
-                            PrimaryKnotId: $"zettel:guardian-review:{Math.Abs(combined.GetHashCode()):x8}",
+                            PrimaryKnotId: $"zettel:guardian-review:{combinedHash:x8}",
                             Modality: KnotModality.StablePattern,
                             ContentCasSha256: null,
                             EnvironmentAnchor: "skill:intochat/codebase-guardian",
@@ -233,6 +242,13 @@ internal static class CodebaseGuardianSkill
                     await Brain.Publish(
                         new DecisionMade("csharp.review-and-antipattern-gate", verdict, decision.Abstained ? 0.85 : decision.Confidence, "skill:codebase-guardian", perception.ElapsedMs),
                         ct);
+                }
+
+                static uint StableFnv1a(string text)
+                {
+                    var h = 2166136261u;
+                    foreach (var ch in text) { h ^= ch; h *= 16777619u; }
+                    return h;
                 }
                 """),
         ];

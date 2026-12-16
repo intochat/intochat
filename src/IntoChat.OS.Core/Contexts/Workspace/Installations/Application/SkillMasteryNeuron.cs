@@ -74,9 +74,28 @@ internal sealed partial class SkillMasteryNeuron(
 
         var existing = (State.Overlays ?? []).FirstOrDefault(o =>
             string.Equals(o.SkillId, changed.Id.Key, StringComparison.OrdinalIgnoreCase));
+
+        if (Context.ClassOf("ai.decision-gate") is not null)
+        {
+            var gate = Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey);
+            await gate.RemoveSkillHeadAsync(changed.Id.Key, CancellationToken.None).ConfigureAwait(true);
+        }
+
         if (existing is null)
         {
             return;
+        }
+
+        if (Context.ClassOf("behavior.host") is not null)
+        {
+            var host = Brain.Get<IBehaviorHost>(IBehaviorHost.DefaultKey);
+            foreach (var scriptId in existing.ScriptIds)
+            {
+                if (!string.IsNullOrWhiteSpace(scriptId))
+                {
+                    _ = await host.Unmount(scriptId, CancellationToken.None).ConfigureAwait(true);
+                }
+            }
         }
 
         var remaining = (State.Overlays ?? [])
@@ -268,7 +287,17 @@ internal sealed partial class SkillMasteryNeuron(
             var resonance = Brain.Get<IResonanceField>(IResonanceField.DefaultKey);
             if (bundle.Expertise is not null)
             {
-                _ = await resonance.ImportExperienceExpertise(bundle.Expertise, experienceAnchor: overlayAnchor, ct).ConfigureAwait(true);
+                var anchoredPack = bundle.Expertise with
+                {
+                    Rules = [.. (bundle.Expertise.Rules ?? []).Select(r =>
+                    {
+                        var anchors = r.KnotAnchors ?? [];
+                        return anchors.Contains(overlayAnchor, StringComparer.OrdinalIgnoreCase)
+                            ? r
+                            : r with { KnotAnchors = [.. anchors, overlayAnchor] };
+                    })],
+                };
+                _ = await resonance.ImportExperienceExpertise(anchoredPack, experienceAnchor: overlayAnchor, ct).ConfigureAwait(true);
                 foreach (var z in bundle.Expertise.Zettels ?? [])
                 {
                     if (!string.IsNullOrWhiteSpace(z.KnotId))
@@ -333,7 +362,7 @@ internal sealed partial class SkillMasteryNeuron(
                     targetDomain = head.Domain;
                 }
 
-                await SeedDecisionGateHeadAsync(gate, targetDomain, head, ct).ConfigureAwait(true);
+                await MountDecisionGateHeadAsync(gate, skillId, targetDomain, head, ct).ConfigureAwait(true);
                 mountedHeadDomains.Add(targetDomain);
             }
         }
@@ -505,6 +534,13 @@ internal sealed partial class SkillMasteryNeuron(
             }
         }
 
+        // 1-turn -1.0f DecisionGate skill head inhibition
+        if (Context.ClassOf("ai.decision-gate") is not null)
+        {
+            var gate = Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey);
+            await gate.InhibitSkillHeadAsync(normalizedId, true, ct).ConfigureAwait(true);
+        }
+
         // 1-turn -1.0f KnotInhibition in Graph B
         if (Context.ClassOf("ai.resonance") is not null)
         {
@@ -611,7 +647,7 @@ internal sealed partial class SkillMasteryNeuron(
     private bool IsLocallyBoundEntityOrNeuron(string contract)
         => contract switch
         {
-            "entity.docs.official" => Context.ClassOf("ai.entity.docs") is not null || Context.ClassOf("ai.decisions") is not null || services is not null,
+            "entity.docs.official" => Context.ClassOf("ai.entity.docs") is not null || Context.ClassOf("ai.decisions") is not null,
             "entity.vcs" => Context.ClassOf("workspace.entity.vcs") is not null || services?.GetService<IntoChat.OS.Modules.Apps.DevBox.ICompartmentSlotPool>() is not null,
             "entity.canvas.raster" => Context.ClassOf("workspace.entity.canvas") is not null || Context.ClassOf("artcraft.studio") is not null,
             _ => Context.ClassOf(contract) is not null,
@@ -720,6 +756,9 @@ internal sealed partial class SkillMasteryNeuron(
         var bridge = roslynBridge ?? services?.GetService<IRoslynSandboxBridge>() ?? IRoslynSandboxBridge.TestDefault;
         var canUseBridge = bridge is not null && bridge is not UnconfiguredRoslynSandboxBridge;
         var scripts = bundle.Scripts ?? [];
+        ExperienceBehaviorScript[] scriptsToVerify = scripts.Length > 0
+            ? scripts
+            : [new ExperienceBehaviorScript(bundle.Manifest.SkillId, "await Task.CompletedTask;")];
 
         foreach (var feature in features)
         {
@@ -730,25 +769,27 @@ internal sealed partial class SkillMasteryNeuron(
 
             if (canUseBridge)
             {
-                var matchingScript = scripts.Length > 0 ? scripts[0] : null;
-                try
+                foreach (var script in scriptsToVerify)
                 {
-                    var wire = await bridge!.VerifySkillAsync(
-                        new VerifySkillWireRequest(
-                            ScriptId: matchingScript?.ScriptId ?? bundle.Manifest.SkillId,
-                            CSharpSource: matchingScript?.Source ?? "await Task.CompletedTask;",
-                            FeatureText: feature.Content ?? string.Empty),
-                        ct).ConfigureAwait(true);
-
-                    if (!wire.Passed || wire.FailedCount > 0)
+                    try
                     {
-                        return (false, $"Sandbox BDD dry-run failed for '{feature.Path}': {wire.Summary}");
+                        var wire = await bridge!.VerifySkillAsync(
+                            new VerifySkillWireRequest(
+                                ScriptId: string.IsNullOrWhiteSpace(script.ScriptId) ? bundle.Manifest.SkillId : script.ScriptId,
+                                CSharpSource: string.IsNullOrWhiteSpace(script.Source) ? "await Task.CompletedTask;" : script.Source,
+                                FeatureText: feature.Content ?? string.Empty),
+                            ct).ConfigureAwait(true);
+
+                        if (!wire.Passed || wire.FailedCount > 0)
+                        {
+                            return (false, $"Sandbox BDD dry-run failed for '{feature.Path}' ({script.ScriptId}): {wire.Summary}");
+                        }
                     }
-                }
-                catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
-                {
-                    // Fallback to structural check verified above
-                    Log_Optional_bdd_dryrun_fallback(_logger, ex, feature.Path);
+                    catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
+                    {
+                        // Fallback to structural check verified above
+                        Log_Optional_bdd_dryrun_fallback(_logger, ex, feature.Path);
+                    }
                 }
             }
         }
@@ -756,8 +797,9 @@ internal sealed partial class SkillMasteryNeuron(
         return (true, null);
     }
 
-    private static async Task SeedDecisionGateHeadAsync(
+    private static async Task MountDecisionGateHeadAsync(
         IDecisionGate gate,
+        string skillId,
         string targetDomain,
         CompiledDecisionHead head,
         CancellationToken ct)
@@ -769,96 +811,19 @@ internal sealed partial class SkillMasteryNeuron(
 
         var dim = head.Tag.Dimensions;
         var aCount = head.Actions.Length;
-        var prototypes = ExtractActionPrototypes(head, dim, aCount);
-        var basis = BuildOrthonormalBasis(prototypes, dim);
-        var samplesPerAction = aCount >= 2 ? Math.Max(12, (64 + aCount - 1) / aCount) : 4;
-        var baseAlpha = dim <= 64 ? 0.76f : 0.30f;
+        var mountedHead = string.Equals(targetDomain, head.Domain, StringComparison.Ordinal)
+            ? head
+            : head with { Domain = targetDomain };
+        var headDto = SkillWeightSerializer.ToDto(mountedHead);
 
-        for (var s = 0; s < samplesPerAction; s++)
+        var prototypes = ExtractActionPrototypes(mountedHead, dim, aCount);
+        var prototypeVectors = new float[aCount * dim];
+        for (var a = 0; a < aCount; a++)
         {
-            var alpha = dim <= 64
-                ? baseAlpha + (0.04f * ((s % 3) - 1))
-                : baseAlpha + (0.03f * ((s % 3) - 1));
-            var beta = MathF.Sqrt(Math.Max(0.01f, 1f - (alpha * alpha)));
-
-            for (var a = 0; a < aCount; a++)
-            {
-                var vec = new float[dim];
-                var orthNoise = BuildOrthogonalUnitNoise(basis, dim, a, s);
-                for (var d = 0; d < dim; d++)
-                {
-                    vec[d] = (alpha * prototypes[a][d]) + (beta * orthNoise[d]);
-                }
-
-                SimdOutcomeSlab.NormalizeInPlace(vec);
-
-                await gate.RecordOutcomeAsync(
-                    new DecisionOutcome(
-                        Domain: targetDomain,
-                        ContextText: $"skill-overlay:{head.HeadId}:{head.Actions[a]}:{s}",
-                        Action: head.Actions[a],
-                        OutcomeScore: 1.0,
-                        FeatureVector: vec,
-                        VectorRepresentation: head.Tag.Representation),
-                    ct).ConfigureAwait(true);
-            }
+            Array.Copy(prototypes[a], 0, prototypeVectors, a * dim, dim);
         }
 
-        _ = await gate.CompileHeadAsync(targetDomain, ct).ConfigureAwait(true);
-    }
-
-    private static List<float[]> BuildOrthonormalBasis(float[][] prototypes, int dim)
-    {
-        var basis = new List<float[]>(prototypes.Length);
-        for (var i = 0; i < prototypes.Length; i++)
-        {
-            var v = new float[dim];
-            Array.Copy(prototypes[i], v, dim);
-
-            foreach (var b in basis)
-            {
-                var dot = SimdOutcomeSlab.Dot(v, b);
-                for (var d = 0; d < dim; d++)
-                {
-                    v[d] -= dot * b[d];
-                }
-            }
-
-            var normSq = SimdOutcomeSlab.Dot(v, v);
-            if (normSq > 1e-6f)
-            {
-                SimdOutcomeSlab.NormalizeInPlace(v);
-                basis.Add(v);
-            }
-        }
-
-        return basis;
-    }
-
-    private static float[] BuildOrthogonalUnitNoise(List<float[]> basis, int dim, int actionIdx, int sampleIdx)
-    {
-        var noise = new float[dim];
-        var state = ((ulong)(actionIdx + 1) * 0x9E3779B97F4A7C15UL) ^ ((ulong)(sampleIdx + 7) * 0xBF58476D1CE4E5B9UL);
-        for (var d = 0; d < dim; d++)
-        {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            var signed = ((state & 1UL) == 0UL ? 1f : -1f) * (0.25f + (((state >> 8) & 0xFFUL) / 255f));
-            noise[d] = signed;
-        }
-
-        foreach (var b in basis)
-        {
-            var dot = SimdOutcomeSlab.Dot(noise, b);
-            for (var d = 0; d < dim; d++)
-            {
-                noise[d] -= dot * b[d];
-            }
-        }
-
-        SimdOutcomeSlab.NormalizeInPlace(noise);
-        return noise;
+        await gate.MountSkillHeadAsync(skillId, headDto, prototypeVectors, mountedHead.Actions, ct).ConfigureAwait(true);
     }
 
     private static float[][] ExtractActionPrototypes(CompiledDecisionHead head, int dim, int aCount)

@@ -18,10 +18,25 @@ namespace IntoChat.OS.Modules.Apps;
 internal static class SkillWeightSerializer
 {
     private const uint Magic = 0x48574349; // "ICWH"
-    private const byte FormatVersion = 1;
+    private const byte FormatVersionLegacy = 1;
+    private const byte FormatVersion = 2;
     private const byte PrecisionFp32 = 0;
     private const byte PrecisionFp16 = 1;
     private const int HeaderBytes = 16;
+    private const int MetadataDigestBytes = 32;
+
+    public static byte[] ComputeMetadataDigest(CompiledHeadBlobRef headRef)
+    {
+        ArgumentNullException.ThrowIfNull(headRef);
+        var sb = new StringBuilder();
+        sb.Append(CultureInfo.InvariantCulture, $"icwh-meta-v2|{headRef.HeadId}|{headRef.Domain}|{headRef.HeadKind}|{headRef.VectorTagProfile}|{headRef.ReaderRevision}|{headRef.Representation}|{headRef.Dimensions}|{headRef.Temperature:R}|{headRef.AbstentionThreshold:R}");
+        foreach (var action in headRef.Actions ?? [])
+        {
+            sb.Append('|').Append(action);
+        }
+
+        return SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
+    }
 
     public static (CompiledHeadBlobRef HeadRef, SkillWeightBlob Blob, byte[] RawBytes) Serialize(
         CompiledDecisionHead head,
@@ -32,7 +47,24 @@ internal static class SkillWeightSerializer
         var weights = head.Weights ?? [];
         var biases = head.Biases ?? [];
         var elemBytes = useFloat16 ? 2 : 4;
-        var totalBytes = HeaderBytes + ((weights.Length + biases.Length) * elemBytes);
+        var headRefUnsigned = new CompiledHeadBlobRef(
+            HeadId: head.HeadId,
+            Domain: head.Domain,
+            HeadKind: head.Kind.ToString(),
+            VectorTagProfile: head.Tag.Encoder,
+            ReaderRevision: head.Tag.ReaderRevision,
+            Representation: head.Tag.Representation,
+            Dimensions: head.Tag.Dimensions,
+            Actions: head.Actions ?? [],
+            Temperature: head.Temperature,
+            AbstentionThreshold: head.AbstentionThreshold,
+            ReportEce: head.ReportEce,
+            IsCalibrated: head.IsCalibrated,
+            WeightsCasSha256: string.Empty,
+            WeightsByteLength: 0L);
+
+        var metaDigest = ComputeMetadataDigest(headRefUnsigned);
+        var totalBytes = HeaderBytes + ((weights.Length + biases.Length) * elemBytes) + MetadataDigestBytes;
         var buffer = new byte[totalBytes];
         var span = buffer.AsSpan();
 
@@ -74,23 +106,15 @@ internal static class SkillWeightSerializer
             }
         }
 
+        metaDigest.CopyTo(span.Slice(offset, MetadataDigestBytes));
+
         var casSha = Convert.ToHexStringLower(SHA256.HashData(buffer));
         var blob = new SkillWeightBlob(casSha, Convert.ToBase64String(buffer));
-        var headRef = new CompiledHeadBlobRef(
-            HeadId: head.HeadId,
-            Domain: head.Domain,
-            HeadKind: head.Kind.ToString(),
-            VectorTagProfile: head.Tag.Encoder,
-            ReaderRevision: head.Tag.ReaderRevision,
-            Representation: head.Tag.Representation,
-            Dimensions: head.Tag.Dimensions,
-            Actions: head.Actions ?? [],
-            Temperature: head.Temperature,
-            AbstentionThreshold: head.AbstentionThreshold,
-            ReportEce: head.ReportEce,
-            IsCalibrated: head.IsCalibrated,
-            WeightsCasSha256: casSha,
-            WeightsByteLength: buffer.LongLength);
+        var headRef = headRefUnsigned with
+        {
+            WeightsCasSha256 = casSha,
+            WeightsByteLength = buffer.LongLength,
+        };
 
         return (headRef, blob, buffer);
     }
@@ -120,7 +144,8 @@ internal static class SkillWeightSerializer
 
         var span = raw.AsSpan();
         var magic = BinaryPrimitives.ReadUInt32LittleEndian(span[0..4]);
-        if (magic != Magic || span[4] != FormatVersion)
+        var version = span[4];
+        if (magic != Magic || (version != FormatVersion && version != FormatVersionLegacy))
         {
             throw new InvalidDataException($"Unsupported weight blob format for head '{headRef.HeadId}'.");
         }
@@ -140,10 +165,21 @@ internal static class SkillWeightSerializer
             _ => throw new InvalidDataException($"Unknown precision tag {precision} in head '{headRef.HeadId}'."),
         };
 
-        var expectedLength = HeaderBytes + ((long)(weightCount + biasCount) * elemBytes);
+        var payloadBytes = (long)(weightCount + biasCount) * elemBytes;
+        var expectedLength = HeaderBytes + payloadBytes + (version >= FormatVersion ? MetadataDigestBytes : 0L);
         if (raw.Length != expectedLength)
         {
             throw new InvalidDataException($"Corrupt weight blob payload length for head '{headRef.HeadId}'.");
+        }
+
+        if (version >= FormatVersion)
+        {
+            var expectedMeta = ComputeMetadataDigest(headRef);
+            var actualMeta = span.Slice((int)(HeaderBytes + payloadBytes), MetadataDigestBytes);
+            if (!CryptographicOperations.FixedTimeEquals(expectedMeta, actualMeta))
+            {
+                throw new InvalidDataException($"CompiledHead metadata digest mismatch for head '{headRef.HeadId}'.");
+            }
         }
 
         var weights = new float[weightCount];

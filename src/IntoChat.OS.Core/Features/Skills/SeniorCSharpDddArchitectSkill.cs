@@ -123,9 +123,10 @@ internal static class SeniorCSharpDddArchitectSkill
 
                     _ = await Brain.Get<ISourceControlEntity>().ListChangedFilesAsync("/work", ct);
 
+                    var promptHash = StableFnv1a(prompt);
                     await Brain.Get<IResonanceField>().Observe(
                         new KnotObservation(
-                            PrimaryKnotId: $"zettel:architect-gate:{Math.Abs(prompt.GetHashCode()):x8}",
+                            PrimaryKnotId: $"zettel:architect-gate:{promptHash:x8}",
                             Modality: KnotModality.StablePattern,
                             ContentCasSha256: null,
                             EnvironmentAnchor: "skill:intochat/senior-csharp-ddd-architect",
@@ -137,6 +138,13 @@ internal static class SeniorCSharpDddArchitectSkill
                     await Brain.Publish(
                         new DecisionMade("swe.architecture-gate", chosen, decision.Abstained ? 0.85 : decision.Confidence, "skill:senior-csharp-ddd-architect", perception.ElapsedMs),
                         ct);
+                }
+
+                static uint StableFnv1a(string text)
+                {
+                    var h = 2166136261u;
+                    foreach (var ch in text) { h ^= ch; h *= 16777619u; }
+                    return h;
                 }
                 """),
         ];

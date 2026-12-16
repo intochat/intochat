@@ -51,25 +51,36 @@ internal sealed partial class SkillPackagerNeuron(
         var (normalizedSkillId, publisher, slug) = NormalizeSkillIdentity(skillId, defaultPublisher);
         var cleanVersion = string.IsNullOrWhiteSpace(version) ? "1.0.0" : version.Trim();
 
-        // 1. Slice Graph B expertise (Zettel-Knots & counterfactual RuleExpressions)
+        // 1. Collect matching C# scripts & .feature files from IBehaviorHost and ISkill first
+        //    so script domain references and namespace prefixes inform Graph B & DecisionGate scoping.
+        var (scripts, features, title, summary, requiredEntities) = await CollectScriptsAndFeaturesAsync(normalizedSkillId, slug, ct).ConfigureAwait(true);
+
+        // 2. Slice Graph B expertise (Zettel-Knots & counterfactual RuleExpressions) scoped strictly to this skill
+        var skillPrefixes = CollectSkillPrefixes(slug, scripts);
         GiExportedExpertisePack? expertise = null;
         if (Context.ClassOf("ai.resonance") is not null)
         {
             var resonance = Brain.Get<IResonanceField>(IResonanceField.DefaultKey);
-            expertise = await resonance.ExportExperienceExpertise(domainPrefix: slug, minQualityScore: 0.90f, ct: ct).ConfigureAwait(true);
-            if (expertise.Zettels.Length == 0 && expertise.Rules.Length == 0)
-            {
-                expertise = await resonance.ExportExperienceExpertise(domainPrefix: null, minQualityScore: 0.90f, ct: ct).ConfigureAwait(true);
-            }
+            var fullPack = await resonance.ExportExperienceExpertise(domainPrefix: null, minQualityScore: 0.90f, ct: ct).ConfigureAwait(true);
+            var scopedZettels = (fullPack.Zettels ?? [])
+                .Where(z => MatchesSkillZettel(z, normalizedSkillId, slug, skillPrefixes))
+                .ToArray();
+            var scopedRules = (fullPack.Rules ?? [])
+                .Where(r => MatchesSkillRule(r, normalizedSkillId, slug, skillPrefixes))
+                .ToArray();
 
-            expertise = expertise with { SourceTag = normalizedSkillId };
+            expertise = new GiExportedExpertisePack(
+                SourceTag: normalizedSkillId,
+                ExportedAtUnixMs: fullPack.ExportedAtUnixMs,
+                Zettels: scopedZettels,
+                Rules: scopedRules);
         }
         else
         {
             expertise = new GiExportedExpertisePack(normalizedSkillId, _clock.GetUtcNow().ToUnixTimeMilliseconds(), [], []);
         }
 
-        // 2. Export calibrated Venn heads + serialize FP32/FP16 weight blobs to CAS
+        // 3. Export calibrated Venn heads scoped strictly to this skill + serialize FP32/FP16 weight blobs to CAS
         var headRefs = new List<CompiledHeadBlobRef>();
         var weightBlobs = new List<SkillWeightBlob>();
         var casStore = ResolveCas();
@@ -79,12 +90,8 @@ internal sealed partial class SkillPackagerNeuron(
             var gate = Brain.Get<IDecisionGate>(IDecisionGate.DefaultKey);
             var allHeads = await gate.ReadHeadsAsync(ct).ConfigureAwait(true);
             var matchedHeads = allHeads
-                .Where(h => MatchesSlug(h.Domain, slug) || MatchesSlug(h.HeadId, slug))
+                .Where(h => MatchesSkillHead(h, normalizedSkillId, slug, skillPrefixes, scripts))
                 .ToArray();
-            if (matchedHeads.Length == 0)
-            {
-                matchedHeads = allHeads;
-            }
 
             foreach (var dto in matchedHeads)
             {
@@ -94,9 +101,6 @@ internal sealed partial class SkillPackagerNeuron(
                 weightBlobs.Add(blob);
             }
         }
-
-        // 3. Collect matching C# scripts & .feature files from IBehaviorHost and ISkill
-        var (scripts, features, title, summary, requiredEntities) = await CollectScriptsAndFeaturesAsync(normalizedSkillId, slug, ct).ConfigureAwait(true);
 
         // 4. Verify scripts + BDD .feature specs (fail-closed!)
         var (bddPassed, bddTotal, bddErrors, compiledPeBlobs) = await RunBddAndScriptVerificationAsync(scripts, features, ct).ConfigureAwait(true);
@@ -253,7 +257,12 @@ internal sealed partial class SkillPackagerNeuron(
             var mounted = await host.ListMounted(ct).ConfigureAwait(true);
             foreach (var item in mounted)
             {
-                if (!MatchesSlug(item.ScriptId, slug) && !string.Equals(item.ExperienceId, normalizedSkillId, StringComparison.OrdinalIgnoreCase))
+                var matchesExperience = string.Equals(item.ExperienceId, normalizedSkillId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(item.ExperienceId, $"skill:{normalizedSkillId}", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(item.ExperienceId, slug, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(item.ExperienceId, $"skill:{slug}", StringComparison.OrdinalIgnoreCase);
+
+                if (!matchesExperience && !MatchesSlug(item.ScriptId, slug))
                 {
                     continue;
                 }
@@ -292,19 +301,23 @@ internal sealed partial class SkillPackagerNeuron(
                     title ??= string.IsNullOrWhiteSpace(snap.Title) ? null : snap.Title.Trim();
                     summary ??= string.IsNullOrWhiteSpace(snap.Summary) ? null : snap.Summary.Trim();
 
-                    if (!string.IsNullOrWhiteSpace(snap.CSharpSource)
-                        && scripts.All(x => !string.Equals(x.ScriptId, snap.SkillId, StringComparison.OrdinalIgnoreCase)))
+                    if (!string.IsNullOrWhiteSpace(snap.CSharpSource))
                     {
-                        scripts.Add(new ExperienceBehaviorScript(
-                            string.IsNullOrWhiteSpace(snap.SkillId) ? cid : snap.SkillId,
-                            snap.CSharpSource,
-                            BehaviorScriptCompilation.ComputeSha256(snap.CSharpSource)));
+                        var resolvedId = string.IsNullOrWhiteSpace(snap.SkillId) ? cid : snap.SkillId;
+                        var snapSha = BehaviorScriptCompilation.ComputeSha256(snap.CSharpSource);
+                        if (scripts.All(x => !string.Equals(x.ScriptId, resolvedId, StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(x.Sha256, snapSha, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            scripts.Add(new ExperienceBehaviorScript(resolvedId, snap.CSharpSource, snapSha));
+                        }
                     }
 
                     if (!string.IsNullOrWhiteSpace(snap.FeatureText))
                     {
                         var featurePath = $"{SanitizeFilePart(cid)}.feature";
-                        if (features.All(f => !string.Equals(f.Path, featurePath, StringComparison.OrdinalIgnoreCase)))
+                        var trimmedFeature = snap.FeatureText.Trim();
+                        if (features.All(f => !string.Equals(f.Path, featurePath, StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals((f.Content ?? string.Empty).Trim(), trimmedFeature, StringComparison.Ordinal)))
                         {
                             features.Add(new ExperienceFeatureFile(featurePath, snap.FeatureText));
                         }
@@ -507,6 +520,117 @@ internal sealed partial class SkillPackagerNeuron(
         => !string.IsNullOrWhiteSpace(value)
             && (string.Equals(value.Trim(), slug, StringComparison.OrdinalIgnoreCase)
                 || value.Contains(slug, StringComparison.OrdinalIgnoreCase));
+
+    private static HashSet<string> CollectSkillPrefixes(string slug, ExperienceBehaviorScript[] scripts)
+    {
+        var prefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { slug };
+        foreach (var part in slug.Split(['-', '_', '.'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.Length >= 6)
+            {
+                prefixes.Add(part);
+            }
+        }
+
+        foreach (var s in scripts)
+        {
+            if (!string.IsNullOrWhiteSpace(s.ScriptId))
+            {
+                var slash = s.ScriptId.IndexOf('/', StringComparison.Ordinal);
+                if (slash > 0)
+                {
+                    prefixes.Add(s.ScriptId[..slash].Trim());
+                }
+            }
+        }
+
+        return prefixes;
+    }
+
+    private static bool MatchesSkillAnchorOrToken(string? value, string normalizedSkillId, string slug, HashSet<string> prefixes)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var v = value.Trim();
+        if (string.Equals(v, normalizedSkillId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(v, $"skill:{normalizedSkillId}", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(v, slug, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(v, $"skill:{slug}", StringComparison.OrdinalIgnoreCase)
+            || v.Contains(normalizedSkillId, StringComparison.OrdinalIgnoreCase)
+            || v.Contains(slug, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (var prefix in prefixes)
+        {
+            if (v.StartsWith($"zettel:{prefix}-", StringComparison.OrdinalIgnoreCase)
+                || v.StartsWith($"zettel:{prefix}:", StringComparison.OrdinalIgnoreCase)
+                || v.StartsWith($"{prefix}-", StringComparison.OrdinalIgnoreCase)
+                || v.StartsWith($"{prefix}:", StringComparison.OrdinalIgnoreCase)
+                || v.StartsWith($"rule:{prefix}-", StringComparison.OrdinalIgnoreCase)
+                || v.StartsWith($"skill:{prefix}", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool MatchesSkillZettel(GiExportedZettel zettel, string normalizedSkillId, string slug, HashSet<string> prefixes)
+        => MatchesSkillAnchorOrToken(zettel.EnvironmentAnchor, normalizedSkillId, slug, prefixes)
+            || MatchesSkillAnchorOrToken(zettel.KnotId, normalizedSkillId, slug, prefixes)
+            || (zettel.TiedKnotIds ?? []).Any(t =>
+                !string.IsNullOrWhiteSpace(t)
+                && t.StartsWith("skill:", StringComparison.OrdinalIgnoreCase)
+                && MatchesSkillAnchorOrToken(t, normalizedSkillId, slug, prefixes));
+
+    private static bool MatchesSkillRule(GiExportedRule rule, string normalizedSkillId, string slug, HashSet<string> prefixes)
+        => MatchesSkillAnchorOrToken(rule.RuleId, normalizedSkillId, slug, prefixes)
+            || (rule.KnotAnchors ?? []).Any(a => MatchesSkillAnchorOrToken(a, normalizedSkillId, slug, prefixes));
+
+    private static bool MatchesSkillHead(
+        CompiledDecisionHeadDto head,
+        string normalizedSkillId,
+        string slug,
+        HashSet<string> prefixes,
+        ExperienceBehaviorScript[] scripts)
+    {
+        if (MatchesSlug(head.Domain, slug)
+            || MatchesSlug(head.HeadId, slug)
+            || MatchesSlug(head.Domain, normalizedSkillId)
+            || MatchesSlug(head.HeadId, normalizedSkillId))
+        {
+            return true;
+        }
+
+        foreach (var prefix in prefixes)
+        {
+            if ((!string.IsNullOrWhiteSpace(head.HeadId) && head.HeadId.StartsWith($"{prefix}:", StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(head.Domain) && head.Domain.StartsWith($"{prefix}.", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(head.Domain))
+        {
+            foreach (var script in scripts)
+            {
+                if (!string.IsNullOrWhiteSpace(script.Source)
+                    && script.Source.Contains(head.Domain, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     private static ExperienceBehaviorScript? MatchScriptForFeature(ExperienceBehaviorScript[] scripts, string featurePath)
     {

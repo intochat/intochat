@@ -66,6 +66,184 @@ public sealed class SkillPackagerAndMasteryFacts
 
         var tamperedBlob = fp16Blob with { CasSha256 = new string('0', 64) };
         Assert.Throws<InvalidDataException>(() => SkillWeightSerializer.Deserialize(fp16Ref, tamperedBlob));
+
+        var tamperedMetaRef = fp16Ref with { Actions = ["forged-action-a", "forged-action-b"] };
+        Assert.Throws<InvalidDataException>(() => SkillWeightSerializer.Deserialize(tamperedMetaRef, fp16Blob));
+    }
+
+    [Fact]
+    public async Task TamperingHeadActionsOrRuleBindings_FailsDigestSignatureAndMastery()
+    {
+        var guardian = CodebaseGuardianSkill.Bundle;
+
+        // 1. Tamper CompiledHeads[0].Actions
+        var tamperedHeadRef = guardian.CompiledHeads[0] with
+        {
+            Actions = [.. guardian.CompiledHeads[0].Actions.Reverse()],
+        };
+        var tamperedHeadBundle = guardian with
+        {
+            CompiledHeads = [tamperedHeadRef, .. guardian.CompiledHeads.Skip(1)],
+        };
+        var tamperedHeadDigest = SkillBundle.ComputeDigest(
+            tamperedHeadBundle.Manifest,
+            tamperedHeadBundle.CompiledHeads,
+            tamperedHeadBundle.WeightBlobs,
+            tamperedHeadBundle.Expertise,
+            tamperedHeadBundle.Scripts,
+            tamperedHeadBundle.FeatureFiles);
+        Assert.NotEqual(guardian.Sha256, tamperedHeadDigest);
+        Assert.False(SkillBundleSigning.VerifyBundleSignature(tamperedHeadBundle, out _));
+        Assert.False(BundlePrivacyAndSafetyScanner.Scan(tamperedHeadBundle, requireSigned: true).Passed);
+
+        // 2. Tamper Expertise.Rules[0].ContextBindings
+        var origRule = guardian.Expertise!.Rules[0];
+        var tamperedBindings = (origRule.ContextBindings ?? [])
+            .Append(new GiExportedRuleBinding("tamperedKey", "tamperedVal"))
+            .ToArray();
+        var tamperedRuleBundle = guardian with
+        {
+            Expertise = guardian.Expertise with
+            {
+                Rules = [origRule with { ContextBindings = tamperedBindings }, .. guardian.Expertise.Rules.Skip(1)],
+            },
+        };
+        var tamperedRuleDigest = SkillBundle.ComputeDigest(
+            tamperedRuleBundle.Manifest,
+            tamperedRuleBundle.CompiledHeads,
+            tamperedRuleBundle.WeightBlobs,
+            tamperedRuleBundle.Expertise,
+            tamperedRuleBundle.Scripts,
+            tamperedRuleBundle.FeatureFiles);
+        Assert.NotEqual(guardian.Sha256, tamperedRuleDigest);
+        Assert.False(SkillBundleSigning.VerifyBundleSignature(tamperedRuleBundle, out _));
+
+        // MasterAsync MUST reject both tampered bundles
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<ICapabilityCas, MemoryCapabilityCas>()
+            .AddSingleton<ICapabilitySatisfaction>(new StubCapabilitySatisfaction(satisfied: true))
+            .BuildServiceProvider();
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = ColdBrainB;
+            o.Services = services;
+        });
+        os.Register<SkillMasteryNeuron>();
+        using var person = os.Edge.Enter(os.Edge.Person("bob", "acct-bob", ColdBrainB));
+        var mastery = os.Brain.Get<ISkillMastery>();
+
+        var headReport = await mastery.MasterAsync(tamperedHeadBundle, guardian.Sha256, Ct);
+        Assert.False(headReport.Succeeded);
+        Assert.False(headReport.SignatureVerified);
+
+        var ruleReport = await mastery.MasterAsync(tamperedRuleBundle, guardian.Sha256, Ct);
+        Assert.False(ruleReport.Succeeded);
+        Assert.False(ruleReport.SignatureVerified);
+    }
+
+    [Fact]
+    public async Task UnboundEntityDocsOfficial_RefusesMasteryEvenWithNonNullServices()
+    {
+        // Deliberately omit ICapabilitySatisfaction, ai.entity.docs, and ai.decisions
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<ICapabilityCas, MemoryCapabilityCas>()
+            .BuildServiceProvider();
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = ColdBrainB;
+            o.Services = services;
+        });
+        os.Register<SkillMasteryNeuron>();
+        using var person = os.Edge.Enter(os.Edge.Person("bob", "acct-bob", ColdBrainB));
+
+        var guardian = CodebaseGuardianSkill.Bundle;
+        var report = await os.Brain.Get<ISkillMastery>().MasterAsync(guardian, guardian.Sha256, Ct);
+        Assert.False(report.Succeeded);
+        Assert.False(report.EntitiesBound);
+        Assert.Contains("entity.docs.official", report.MissingEntities);
+    }
+
+    [Fact]
+    public async Task SkillPackagerNeuron_ReExportPreservesAllGuardianScriptsRulesHeads_AndExcludesUnrelatedBrainState()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton(new BrainResonanceCoordinator())
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<ICapabilityCas, MemoryCapabilityCas>()
+            .AddSingleton<ICapabilitySatisfaction>(new StubCapabilitySatisfaction(satisfied: true))
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<BrainMindNeuron>();
+        os.Register<ResonanceFieldNeuron>();
+        os.Register<TestOverlayDecisionGateNeuron>();
+        os.Register<InstallationLedgerNeuron>();
+        os.Register<InstallationActivationProjection>();
+        os.Register<SkillMasteryNeuron>();
+        os.Register<SkillPackagerNeuron>();
+        os.Register<StubSkillNeuron>();
+        os.Register<StubBehaviorHostNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("alice", "acct-alice", OwnerBrain));
+
+        // Seed unrelated brain-wide head, Zettel, and mounted script BEFORE mastering Codebase Guardian
+        var gate = os.Brain.Get<IDecisionGate>();
+        await gate.MountSkillHeadAsync(
+            "acct-alice/unrelated-brain-skill",
+            new CompiledDecisionHeadDto("unrelated:v1", "unrelated.private.domain", nameof(HeadKind.CosineAbstention), "aligned-384", 1, "aligned-384", 4, ["x"], [1f, 0f, 0f, 0f], [0f], 1f, 0.5f, 0.01, true, "sha"),
+            ct: Ct);
+
+        var resonance = os.Brain.Get<IResonanceField>();
+        _ = await resonance.Observe(
+            new KnotObservation(
+                PrimaryKnotId: "zettel:unrelated-brain-hobby",
+                Modality: KnotModality.StablePattern,
+                ContentCasSha256: null,
+                EnvironmentAnchor: "skill:acct-alice/unrelated-hobby",
+                TiedKnotIds: ["knot:hobby"],
+                OutcomeScore: 1.15f,
+                Summary: "Weekend woodworking and lathe tuning hobby notes."),
+            Ct);
+
+        // Master CodebaseGuardianSkill onto Brain A, sync feature to ISkill, and re-pack
+        var guardian = CodebaseGuardianSkill.Bundle;
+        var masterRes = await os.Brain.Get<ISkillMastery>().MasterAsync(guardian, guardian.Sha256, Ct);
+        Assert.True(masterRes.Succeeded, masterRes.Error);
+
+        var skill = os.Brain.Get<ISkill>(IScriptCursor.Name("codebase-guardian"));
+        await skill.SyncInstalled(
+            new SkillInstalledSeed(
+                Title: guardian.Manifest.Title,
+                Summary: guardian.Manifest.Summary,
+                CSharpSource: guardian.Scripts[0].Source,
+                FeatureText: guardian.FeatureFiles[0].Content,
+                Sha256: guardian.Scripts[0].Sha256 ?? string.Empty,
+                ConsentedContracts: guardian.Manifest.RequiredEntityContracts),
+            Ct);
+
+        var repacked = await os.Brain.Get<ISkillPackager>().PackAsync(guardian.Manifest.SkillId, guardian.Manifest.Version, ct: Ct);
+        Assert.True(repacked.Succeeded, repacked.Error);
+        var bundle = repacked.Bundle!;
+
+        Assert.Equal(2, bundle.Scripts.Length);
+        Assert.Contains("entity.docs.official", bundle.Manifest.RequiredEntityContracts);
+        Assert.Contains("entity.vcs", bundle.Manifest.RequiredEntityContracts);
+        Assert.Equal(2, bundle.CompiledHeads.Length);
+        Assert.DoesNotContain(bundle.CompiledHeads, static h => h.Domain == "unrelated.private.domain");
+        Assert.True(bundle.Expertise!.Zettels.Length >= 5);
+        Assert.DoesNotContain(bundle.Expertise.Zettels, static z => z.KnotId == "zettel:unrelated-brain-hobby");
+        Assert.True(bundle.Expertise.Rules.Length >= 3);
+        Assert.Equal(2, bundle.EvalCertificate.BddPassedCount);
+        Assert.Equal(2, bundle.EvalCertificate.BddTotalCount);
     }
 
     [Theory]
@@ -251,7 +429,7 @@ public sealed class SkillPackagerAndMasteryFacts
         });
         os.Register<BrainMindNeuron>();
         os.Register<ResonanceFieldNeuron>();
-        os.Register<DecisionGateNeuron>();
+        os.Register<TestOverlayDecisionGateNeuron>();
         os.Register<InstallationLedgerNeuron>();
         os.Register<InstallationActivationProjection>();
         os.Register<SkillMasteryNeuron>();
@@ -303,15 +481,31 @@ public sealed class SkillPackagerAndMasteryFacts
         Assert.Equal(384, alignedHead.Dimensions);
         Assert.Equal("aligned-384", alignedHead.Representation);
 
-        // 1-turn -1.0f KnotInhibition inhibits the skill cleanly
+        // Mounted foreign head fires before inhibition
+        var probeVec = new ProcrustesCompassAligner(384).Project("foreign-128", [.. Enumerable.Repeat(0f, 128).Select((_, i) => i == 3 ? 1f : 0f)]);
+        var preInhibitEval = await gate.EvaluateAsync(new DecisionStimulus("foreign.custom.domain", "probe", ["route-fast", "route-deep"], probeVec, "aligned-384"), Ct);
+        Assert.False(preInhibitEval.Abstained);
+
+        // 1-turn -1.0f KnotInhibition inhibits the skill cleanly -> 0 residual firing
+        Assert.True(await mastery.InhibitAsync(foreignBundle.Manifest.SkillId, Ct));
+        var postInhibitEval = await gate.EvaluateAsync(new DecisionStimulus("foreign.custom.domain", "probe", ["route-fast", "route-deep"], probeVec, "aligned-384"), Ct);
+        Assert.True(postInhibitEval.Abstained);
+
+        // Also inhibit architect skill
         var inhibited = await mastery.InhibitAsync(architectBundle.Manifest.SkillId, Ct);
         Assert.True(inhibited);
 
-        // Clean uninstall via InstallationLedgerNeuron leaves 0 residual scripts/installations
+        // Clean uninstall via InstallationLedgerNeuron leaves 0 residual scripts/installations/heads
         var ledger = os.Get<IInstallationStore>(new NeuronId(ColdBrainB, "apps.installations", "main"));
         Assert.NotNull(await ledger.Read(CapabilityRef.Parse(architectBundle.Manifest.SkillId), Ct));
         Assert.True(await ledger.Remove(CapabilityRef.Parse(architectBundle.Manifest.SkillId), Ct));
+        Assert.True(await ledger.Remove(CapabilityRef.Parse(foreignBundle.Manifest.SkillId), Ct));
         Assert.Null(await ledger.Read(CapabilityRef.Parse(architectBundle.Manifest.SkillId), Ct));
+
+        var remainingHeads = await gate.ReadHeadsAsync(Ct);
+        Assert.DoesNotContain(remainingHeads, static h => h.Domain == "foreign.custom.domain");
+        Assert.DoesNotContain(remainingHeads, static h => h.Domain == "skill:intochat/senior-csharp-ddd-architect:swe.architecture-gate");
+        Assert.Contains(remainingHeads, static h => h.Domain == "swe.architecture-gate");
 
         var host = os.Brain.Get<IBehaviorHost>(IBehaviorHost.DefaultKey);
         var mounted = await host.ListMounted(Ct);
@@ -581,6 +775,95 @@ public sealed class SkillPackagerAndMasteryFacts
             public Task ClearStateAsync() { State = new(); RecordExists = false; return Task.CompletedTask; }
             public Task ReadStateAsync() => Task.CompletedTask;
             public Task WriteStateAsync() { RecordExists = true; return Task.CompletedTask; }
+        }
+    }
+
+    [Neuron("ai.decision-gate")]
+    private sealed class TestOverlayDecisionGateNeuron : Neuron, IDecisionGate
+    {
+        private readonly Dictionary<string, (string SkillId, CompiledDecisionHeadDto Head, bool Inhibited)> _overlays = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, CompiledDecisionHeadDto> _personal = new(StringComparer.Ordinal);
+        private readonly List<DecisionOutcome> _outcomes = [];
+
+        public Task<DecisionGateResult> EvaluateAsync(DecisionStimulus stimulus, CancellationToken ct = default)
+        {
+            CompiledDecisionHeadDto? dto = null;
+            if (_personal.TryGetValue(stimulus.Domain, out var personal))
+            {
+                dto = personal;
+            }
+            else if (_overlays.TryGetValue(stimulus.Domain, out var overlay) && !overlay.Inhibited)
+            {
+                dto = overlay.Head;
+            }
+
+            if (dto is null || stimulus.FeatureVector is null || stimulus.FeatureVector.Length != dto.Dimensions)
+            {
+                return Task.FromResult(new DecisionGateResult(true, null, 0d, "abstain", 0.05d, false));
+            }
+
+            var res = SkillWeightSerializer.FromDto(dto).Evaluate(stimulus.FeatureVector, candidateActions: stimulus.CandidateActions);
+            return Task.FromResult(new DecisionGateResult(
+                res.Abstained,
+                res.ChosenAction,
+                res.Confidence,
+                res.Abstained ? "abstain" : "venn-head",
+                0.05d,
+                dto.IsCalibrated));
+        }
+
+        public Task RecordOutcomeAsync(DecisionOutcome outcome, CancellationToken ct = default)
+        {
+            _outcomes.Add(outcome);
+            return Task.CompletedTask;
+        }
+
+        public Task<CompiledDecisionHeadDto> CompileHeadAsync(string domain, CancellationToken ct = default)
+        {
+            var matching = _outcomes.Where(o => string.Equals(o.Domain, domain, StringComparison.Ordinal) && o.FeatureVector is { Length: > 0 }).ToArray();
+            var rep = matching[^1].VectorRepresentation ?? "aligned-384";
+            var dim = matching[^1].FeatureVector!.Length;
+            var tag = new VectorTag(rep, 1, rep, dim, ["context"]);
+            var cases = matching.Select(o => new DecisionTrainingCase(o.Action, o.FeatureVector!, o.OutcomeScore, tag)).ToArray();
+            var compiled = VennHeadCompiler.Compile($"{domain}:personal:v1", domain, HeadKind.CosineAbstention, tag, cases);
+            var dto = SkillWeightSerializer.ToDto(compiled);
+            _personal[domain] = dto;
+            return Task.FromResult(dto);
+        }
+
+        public Task<CompiledDecisionHeadDto[]> ReadHeadsAsync(CancellationToken ct = default)
+            => Task.FromResult<CompiledDecisionHeadDto[]>([.. _personal.Values, .. _overlays.Values.Where(static v => !v.Inhibited).Select(static v => v.Head)]);
+
+        public Task MountSkillHeadAsync(
+            string skillId,
+            CompiledDecisionHeadDto head,
+            float[]? prototypeVectors = null,
+            string[]? prototypeActions = null,
+            CancellationToken ct = default)
+        {
+            _overlays[head.Domain] = (skillId, head, false);
+            return Task.CompletedTask;
+        }
+
+        public Task RemoveSkillHeadAsync(string skillId, CancellationToken ct = default)
+        {
+            foreach (var key in _overlays.Where(kv => string.Equals(kv.Value.SkillId, skillId, StringComparison.OrdinalIgnoreCase)).Select(static kv => kv.Key).ToArray())
+            {
+                _overlays.Remove(key);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task InhibitSkillHeadAsync(string skillId, bool inhibited, CancellationToken ct = default)
+        {
+            foreach (var key in _overlays.Where(kv => string.Equals(kv.Value.SkillId, skillId, StringComparison.OrdinalIgnoreCase)).Select(static kv => kv.Key).ToArray())
+            {
+                var entry = _overlays[key];
+                _overlays[key] = (entry.SkillId, entry.Head, inhibited);
+            }
+
+            return Task.CompletedTask;
         }
     }
 }

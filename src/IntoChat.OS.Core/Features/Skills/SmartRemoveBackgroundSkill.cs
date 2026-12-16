@@ -108,9 +108,10 @@ internal static class SmartRemoveBackgroundSkill
                         $"{{\"strategy\":\"{strategy}\"}}",
                         ct);
 
+                    var targetHash = StableFnv1a(imageTarget);
                     await Brain.Get<IResonanceField>().Observe(
                         new KnotObservation(
-                            PrimaryKnotId: $"zettel:rmbg:{Math.Abs(imageTarget.GetHashCode()):x8}",
+                            PrimaryKnotId: $"zettel:rmbg:{targetHash:x8}",
                             Modality: KnotModality.Image,
                             ContentCasSha256: null,
                             EnvironmentAnchor: "skill:intochat/smart-remove-background",
@@ -122,6 +123,13 @@ internal static class SmartRemoveBackgroundSkill
                     await Brain.Publish(
                         new DecisionMade("photocraft.remove-bg.strategy", strategy, decision.Abstained ? 0.85 : decision.Confidence, "skill:smart-remove-background", perception.ElapsedMs),
                         ct);
+                }
+
+                static uint StableFnv1a(string text)
+                {
+                    var h = 2166136261u;
+                    foreach (var ch in text) { h ^= ch; h *= 16777619u; }
+                    return h;
                 }
                 """),
         ];
