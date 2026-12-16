@@ -38,6 +38,30 @@ switch (args)
 
     case ["ensure-local-models", .. var ensureModelArgs]:
         return await IntoChat.OS.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync(ensureModelArgs, Console.Out, CancellationToken.None);
+
+    case ["skill", .. var skillArgs]:
+        return await IntoChat.OS.Modules.Apps.SkillCliBootstrap.RunAsync(
+            skillArgs,
+            Console.Out,
+            Console.Error,
+            static async (endpoint, payloadUtf8, bearerToken, ct) =>
+            {
+                using var http = new HttpClient();
+                using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
+                {
+                    Content = new ByteArrayContent(payloadUtf8),
+                };
+                req.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+                if (!string.IsNullOrWhiteSpace(bearerToken))
+                {
+                    req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearerToken);
+                }
+
+                using var resp = await http.SendAsync(req, ct);
+                var body = await resp.Content.ReadAsStringAsync(ct);
+                return ((int)resp.StatusCode, body);
+            },
+            CancellationToken.None);
 }
 var command = LauncherCommand.Parse(args);
 if (command.ImmediateExitCode is { } immediate) { Console.Error.WriteLine(command.Error); return immediate; }
