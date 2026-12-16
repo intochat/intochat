@@ -440,6 +440,18 @@
         }
       }
     },
+    "/ai/models/readiness": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/ai/speech": {
       "post": {
         "tags": [

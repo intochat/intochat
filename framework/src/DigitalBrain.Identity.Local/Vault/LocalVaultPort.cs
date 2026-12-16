@@ -127,8 +127,9 @@ public sealed class LocalVaultPort(
         }
 
         var reference = secret.Reference ?? "";
-        if (reference.StartsWith("op://", StringComparison.OrdinalIgnoreCase)
-            || reference.StartsWith("bw://", StringComparison.OrdinalIgnoreCase))
+        var schemeSeparator = reference.IndexOf("://", StringComparison.Ordinal);
+        if (schemeSeparator > 0
+            && !reference.StartsWith(SecretScheme, StringComparison.OrdinalIgnoreCase))
         {
             var extOwner = VaultPolicy.VaultOwner(caller);
             if (extOwner is null
