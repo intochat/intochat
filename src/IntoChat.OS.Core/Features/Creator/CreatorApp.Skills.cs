@@ -147,6 +147,88 @@ public sealed partial class CreatorApp
         return Show(CreatorSkillsDomain.SearchSkills(State, request));
     }
 
+    [DigitalBrain.Neurons.On]
+    public async Task RefreshObservatory(CreatorRefreshObservatory request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var nextObservatory = await ReadObservatorySummaryAsync(State.Observatory, State.ProjectedTopology);
+        await Show(State with { Observatory = nextObservatory });
+    }
+
+    [DigitalBrain.Neurons.On]
+    public async Task PackSkill(CreatorPackSkill request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var targetId = Blank(request.SkillId)
+            ?? Blank(State.ActiveBehavior?.ExperienceId)
+            ?? Blank(State.ActiveBehavior?.ScriptId)
+            ?? "intochat/studio-skill";
+        var version = Blank(request.Version) ?? "1.0.0";
+
+        var packager = SkillPackager;
+        if (packager is null)
+        {
+            var nextObs = State.Observatory with { ExportedBundleStatus = $"Packager unavailable for {targetId}" };
+            await Show(State with
+            {
+                Observatory = nextObs,
+                Status = "Skill packager is unavailable in this brain.",
+            });
+            return;
+        }
+
+        try
+        {
+            var result = await packager.PackAsync(targetId, version);
+            if (!result.Succeeded || result.Bundle is not { } bundle)
+            {
+                var err = result.Error ?? "Verification failed.";
+                await Show(State with
+                {
+                    Observatory = State.Observatory with { ExportedBundleStatus = $"Blocked: {err}" },
+                    Status = $"Could not export {targetId}: {err}",
+                });
+                return;
+            }
+
+            var publishNote = string.Empty;
+            if (request.PublishToMarketplace && Marketplace is { } marketplace)
+            {
+                await marketplace.UpsertSkill(bundle);
+                publishNote = " · published";
+            }
+
+            var eval = bundle.EvalCertificate;
+            var evalPassed = eval.BddTotalCount > 0 && eval.BddPassedCount >= eval.BddTotalCount && eval.FoilFalsePositives == 0;
+            var nextObs = State.Observatory with
+            {
+                LatestEvalSkillId = bundle.Manifest.SkillId,
+                LatestEvalPassAt1 = eval.HeldOutPassAt1,
+                LatestEvalBaselinePassAt1 = eval.BaselinePassAt1,
+                LatestEvalEce = eval.ExpectedCalibrationError,
+                LatestEvalOffloadRatio = eval.OffloadRatio,
+                LatestEvalPassed = evalPassed,
+                ExportedBundleStatus = string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"Packed {bundle.Manifest.SkillId} ({eval.HeldOutPassAt1:P0} Pass@1, ECE {eval.ExpectedCalibrationError:0.000}){publishNote}"),
+            };
+            await Show(State with
+            {
+                Observatory = nextObs,
+                Status = nextObs.ExportedBundleStatus!,
+            });
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Warn_Observatory_pack_failed(_logger, error, targetId);
+            await Show(State with
+            {
+                Observatory = State.Observatory with { ExportedBundleStatus = $"Failed: {error.Message}" },
+                Status = $"Could not pack {targetId}: {error.Message}",
+            });
+        }
+    }
+
     private async Task RefreshAsync()
     {
         var nextApprovals = State.ProjectedApprovals;
@@ -209,6 +291,7 @@ public sealed partial class CreatorApp
             ProjectedSynapses = nextSynapses,
             ProjectedDeployedUnits = nextDeployedUnits,
             ProjectedTopology = nextTopology,
+            Observatory = await ReadObservatorySummaryAsync(State.Observatory, nextTopology),
         };
 
         await Show(await CreatorSkillsDomain.RefreshBehaviorsAsync(SkillsContext(), projected));
@@ -238,6 +321,11 @@ public sealed partial class CreatorApp
     private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
     private IBehaviorHost? BehaviorHost => OptionalSingleton<IBehaviorHost>();
     private IntoChat.OS.Modules.Behaviors.ISkill? Skill(string skillId) => OptionalService<IntoChat.OS.Modules.Behaviors.ISkill>(skillId);
+    private ISkillPackager? SkillPackager =>
+        OptionalService<ISkillPackager>(ISkillPackager.DefaultKey)
+        ?? (TryBrainIdValue() is { Length: > 0 } bid
+            ? OptionalNeuron<ISkillPackager>(new NeuronId(new BrainId(bid), "apps.skill-packager", ISkillPackager.DefaultKey))
+            : null);
     private IConfirmationRequests? ConfirmationRequests => OptionalService<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey);
 
     private T? OptionalService<T>(string key) where T : class
@@ -355,4 +443,81 @@ public sealed partial class CreatorApp
     private static partial void Warn_Behavior_host_list_is_optional(ILogger logger, Exception exception);
     [LoggerMessage(Level = LogLevel.Warning, Message = "Topology read is optional.")]
     private static partial void Warn_Topology_read_is_optional(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Exporting .intochatskill for '{skillId}' failed.")]
+    private static partial void Warn_Observatory_pack_failed(ILogger logger, Exception exception, string skillId);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional Creator observatory read failed.")]
+    private static partial void Debug_Observatory_read_optional(ILogger logger, Exception exception);
+
+    private async Task<CreatorObservatorySummary> ReadObservatorySummaryAsync(
+        CreatorObservatorySummary current,
+        BrainTopology topology)
+    {
+        var s1 = current.System1OffloadPercent;
+        var fractal = current.FractalDimension;
+        var rules = current.PromotedRuleCount;
+        var knots = Math.Max(current.KnotCount, topology.Nodes.Count);
+
+        if (_resonance is { } resonance)
+        {
+            try
+            {
+                var brainValue = TryBrainIdValue();
+                var brain = BrainId.IsValid(brainValue) ? new BrainId(brainValue) : new BrainId("owner");
+                var scorecard = await resonance.HostFor(brain).GetReadinessScorecard(brain);
+                s1 = scorecard.System1OffloadPercent;
+                fractal = scorecard.FractalDimension;
+                rules = scorecard.PromotedRuleCount;
+                knots = scorecard.KnotCount;
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Debug_Observatory_read_optional(_logger, error);
+            }
+        }
+
+        var evalSkillId = current.LatestEvalSkillId;
+        var evalPassAt1 = current.LatestEvalPassAt1;
+        var evalBaseline = current.LatestEvalBaselinePassAt1;
+        var evalEce = current.LatestEvalEce;
+        var evalOffload = current.LatestEvalOffloadRatio;
+        var evalPassed = current.LatestEvalPassed;
+
+        if (evalSkillId is null && Marketplace is { } marketplace)
+        {
+            try
+            {
+                var skills = await marketplace.ListSkills();
+                var firstSkill = skills.FirstOrDefault();
+                if (firstSkill is not null && await marketplace.ReadSkill(firstSkill.SkillId) is { EvalCertificate: { } eval })
+                {
+                    evalSkillId = firstSkill.SkillId;
+                    evalPassAt1 = eval.HeldOutPassAt1;
+                    evalBaseline = eval.BaselinePassAt1;
+                    evalEce = eval.ExpectedCalibrationError;
+                    evalOffload = eval.OffloadRatio;
+                    evalPassed = eval.BddTotalCount > 0 && eval.BddPassedCount >= eval.BddTotalCount && eval.FoilFalsePositives == 0;
+                }
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Debug_Observatory_read_optional(_logger, error);
+            }
+        }
+
+        return current with
+        {
+            System1OffloadPercent = s1,
+            FractalDimension = fractal,
+            PromotedRuleCount = rules,
+            KnotCount = knots,
+            LatestEvalSkillId = evalSkillId,
+            LatestEvalPassAt1 = evalPassAt1,
+            LatestEvalBaselinePassAt1 = evalBaseline,
+            LatestEvalEce = evalEce,
+            LatestEvalOffloadRatio = evalOffload,
+            LatestEvalPassed = evalPassed,
+        };
+    }
 }

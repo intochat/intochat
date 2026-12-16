@@ -12,12 +12,16 @@ internal static class MarketplaceViewRenderer
     {
         ArgumentNullException.ThrowIfNull(state);
 
+        var skills = state.Skills ?? [];
         var experiences = state.Experiences ?? [];
         var installedExperiences = state.InstalledExperiences ?? [];
         var apps = (state.Apps ?? []).Where(static a => !string.Equals(a.Kind, "connection", StringComparison.OrdinalIgnoreCase)).ToArray();
 
         var installedMap = installedExperiences.ToDictionary(static e => e.ExperienceId, StringComparer.OrdinalIgnoreCase);
+        var installedSkillSet = new HashSet<string>(state.InstalledSkillIds ?? [], StringComparer.OrdinalIgnoreCase);
+        var inhibitedSkillSet = new HashSet<string>(state.InhibitedSkillIds ?? [], StringComparer.OrdinalIgnoreCase);
 
+        var filteredSkills = FilterSkills(skills, state.SearchQuery, state.Category);
         var filteredExperiences = FilterExperiences(experiences, state.SearchQuery, state.Category);
         var filteredApps = FilterApps(apps, state.SearchQuery, state.Category);
 
@@ -53,6 +57,7 @@ internal static class MarketplaceViewRenderer
         var tabItems = new TabStripItem[]
         {
             new("all", "All"),
+            new("skills", "Micro-Models", Icon: "cpu", Badge: $"{skills.Length}"),
             new("experiences", "Skills", Icon: "sparkles", Badge: $"{experiences.Length}"),
             new("apps", "Apps", Icon: "layout-grid", Badge: $"{apps.Length}"),
         };
@@ -61,11 +66,33 @@ internal static class MarketplaceViewRenderer
             ? uiTabs.Tabs("marketplace:tabs", tabItems, selectedId: state.Tab, onSelect: Sends(new MarketplaceSetTab()))
             : HStack(Space.Xs)[
                 TabPill("all", "All", state.Tab),
+                TabPill("skills", $"Micro-Models ({skills.Length})", state.Tab),
                 TabPill("experiences", $"Skills ({experiences.Length})", state.Tab),
                 TabPill("apps", $"Apps ({apps.Length})", state.Tab)
             ];
 
         var catalogItems = new List<ListBoxItem>();
+        if (state.Tab is "all" or "skills")
+        {
+            foreach (var skill in filteredSkills)
+            {
+                var isInstalled = installedSkillSet.Contains(skill.SkillId);
+                var isInhibited = inhibitedSkillSet.Contains(skill.SkillId);
+                var badgeText = isInhibited ? "Inhibited" : isInstalled ? "Installed" : $"v{skill.Version}";
+                var badgeTone = isInhibited ? "working" : isInstalled ? "done" : "accent";
+                var summary = $"{skill.CompiledHeadCount} head(s) · {skill.ZettelCount} zettel(s) · {FormatBundleSize(skill.TotalSizeBytes)}";
+
+                catalogItems.Add(new ListBoxItem(
+                    Id: $"marketplace:skill:{skill.SkillId}",
+                    Title: skill.Title,
+                    Subtitle: summary,
+                    Group: $"Micro-Models ({filteredSkills.Length})",
+                    Icon: string.IsNullOrWhiteSpace(skill.Icon) ? "cpu" : skill.Icon,
+                    Badge: badgeText,
+                    BadgeTone: badgeTone));
+            }
+        }
+
         if (state.Tab is "all" or "experiences")
         {
             foreach (var exp in filteredExperiences)
@@ -112,11 +139,13 @@ internal static class MarketplaceViewRenderer
             }
         }
 
-        var selectedCompositeId = string.Equals(state.SelectedKind, "experience", StringComparison.Ordinal) && !string.IsNullOrEmpty(state.SelectedId)
-            ? $"marketplace:exp:{state.SelectedId}"
-            : string.Equals(state.SelectedKind, "app", StringComparison.Ordinal) && !string.IsNullOrEmpty(state.SelectedId)
-                ? $"marketplace:app:{state.SelectedId}"
-                : null;
+        var selectedCompositeId = string.Equals(state.SelectedKind, "skill", StringComparison.Ordinal) && !string.IsNullOrEmpty(state.SelectedId)
+            ? $"marketplace:skill:{state.SelectedId}"
+            : string.Equals(state.SelectedKind, "experience", StringComparison.Ordinal) && !string.IsNullOrEmpty(state.SelectedId)
+                ? $"marketplace:exp:{state.SelectedId}"
+                : string.Equals(state.SelectedKind, "app", StringComparison.Ordinal) && !string.IsNullOrEmpty(state.SelectedId)
+                    ? $"marketplace:app:{state.SelectedId}"
+                    : null;
 
         Node catalogListNode = catalogItems.Count == 0
             ? Empty(
@@ -150,7 +179,7 @@ internal static class MarketplaceViewRenderer
             catalogListNode
         ];
 
-        var detailPane = RenderInspector(state, installedMap, controls);
+        var detailPane = RenderInspector(state, installedMap, installedSkillSet, inhibitedSkillSet, controls);
         Node? bannerStack = banners.Count switch
         {
             0 => null,
@@ -260,8 +289,15 @@ internal static class MarketplaceViewRenderer
     private static Node RenderInspector(
         MarketplaceAppState state,
         IReadOnlyDictionary<string, InstalledExperienceRecord> installedMap,
+        HashSet<string> installedSkillSet,
+        HashSet<string> inhibitedSkillSet,
         ScreenControlKit? controls)
     {
+        if (string.Equals(state.SelectedKind, "skill", StringComparison.Ordinal) && state.SelectedSkill is { } skillBundle)
+        {
+            return RenderSkillDetail(skillBundle, state, installedSkillSet, inhibitedSkillSet, controls);
+        }
+
         if (string.Equals(state.SelectedKind, "experience", StringComparison.Ordinal) && state.SelectedExperience is { } bundle)
         {
             return RenderExperienceDetail(bundle, state.SelectedFile, installedMap, controls);
@@ -273,8 +309,161 @@ internal static class MarketplaceViewRenderer
         }
 
         return Empty(
-            "Select a Skill or App",
-            "Choose any item on the left to inspect verified C# code, .feature BDD specs, and capability grants.");
+            "Select a Micro-Model, Skill, or App",
+            "Choose any item on the left to inspect calibrated Venn EvalCertificates, [EntityContract] compatibility, C# code, and .feature BDD specs.");
+    }
+
+    private static Node RenderSkillDetail(
+        SkillBundle bundle,
+        MarketplaceAppState state,
+        HashSet<string> installedSkillSet,
+        HashSet<string> inhibitedSkillSet,
+        ScreenControlKit? controls)
+    {
+        var manifest = bundle.Manifest;
+        var cert = bundle.EvalCertificate;
+        var isInstalled = installedSkillSet.Contains(manifest.SkillId);
+        var isInhibited = inhibitedSkillSet.Contains(manifest.SkillId);
+
+        var actions = new List<Node>();
+        if (!isInstalled)
+        {
+            actions.Add(PrimaryButton("Install Micro-Model", "download")
+                .Small()
+                .Key($"marketplace:install-skill:{manifest.SkillId}")
+                .Sends(new MarketplaceInstallSkill(manifest.SkillId, bundle.Sha256))
+                .ToNode());
+        }
+        else
+        {
+            if (!isInhibited)
+            {
+                actions.Add(GhostButton("Inhibit (-1.0f)", "pause-circle")
+                    .Small()
+                    .Key($"marketplace:inhibit-skill:{manifest.SkillId}")
+                    .Sends(new MarketplaceInhibitSkill(manifest.SkillId))
+                    .ToNode());
+            }
+
+            actions.Add(DangerButton("Uninstall", "trash-2")
+                .Small()
+                .Key($"marketplace:uninstall-skill:{manifest.SkillId}")
+                .Sends(new MarketplaceUninstallSkill(manifest.SkillId))
+                .ToNode());
+        }
+
+        actions.Add(GhostButton("Share via Mesh", "share-2")
+            .Small()
+            .Key($"marketplace:share-skill:{manifest.SkillId}")
+            .Sends(new MarketplaceShareSkill(manifest.SkillId, state.ShareTargetPeerId))
+            .ToNode());
+
+        actions.Add(GhostButton("Publish Skill", "upload")
+            .Small()
+            .Key("marketplace:publish-skill")
+            .Sends(new MarketplacePublishSkill(manifest.SkillId, manifest.Version))
+            .ToNode());
+
+        var statusKind = isInhibited ? StatusKind.Working : isInstalled ? StatusKind.Done : StatusKind.Idle;
+        var statusLabel = isInhibited ? "Inhibited (-1.0f)" : isInstalled ? $"Mastered · v{manifest.Version}" : $"Ready · v{manifest.Version}";
+        var passGainPp = (cert.HeldOutPassAt1 - cert.BaselinePassAt1) * 100.0;
+        var sizeLabel = FormatBundleSize(manifest.TotalSizeBytes);
+
+        var certBadges = HStack(Space.Xs)[
+            StatusWord(cert.HeldOutPassAt1 >= 0.80 ? StatusKind.Done : StatusKind.Working, $"Pass@1 {cert.HeldOutPassAt1:P0} (+{passGainPp:0}pp)"),
+            StatusWord(cert.ExpectedCalibrationError <= 0.08 ? StatusKind.Done : StatusKind.NeedsYou, $"ECE {cert.ExpectedCalibrationError:F3}"),
+            StatusWord(StatusKind.Idle, $"Offload {cert.OffloadRatio:P0}"),
+            StatusWord(cert.FoilFalsePositives == 0 ? StatusKind.Done : StatusKind.Error, $"Foils {cert.FoilFalsePositives} FP"),
+            StatusWord(cert.BddTotalCount > 0 && cert.BddPassedCount == cert.BddTotalCount ? StatusKind.Done : StatusKind.NeedsYou, $"BDD {cert.BddPassedCount}/{cert.BddTotalCount}"),
+            StatusWord(StatusKind.Idle, $"Size {sizeLabel}")
+        ];
+
+        var boundSet = new HashSet<string>(state.BoundEntities ?? [], StringComparer.OrdinalIgnoreCase);
+        var missingSet = new HashSet<string>(state.MissingEntities ?? [], StringComparer.OrdinalIgnoreCase);
+        var requiredContracts = manifest.RequiredEntityContracts ?? [];
+
+        Node entityRow = requiredContracts.Length == 0
+            ? StatusWord(StatusKind.Done, "[EntityContract] Local only (0 bindings required)")
+            : HStack(Space.Xs, [
+                .. requiredContracts.Select(contract =>
+                {
+                    var isBound = boundSet.Contains(contract) && !missingSet.Contains(contract);
+                    return StatusWord(
+                        isBound ? StatusKind.Done : StatusKind.Error,
+                        isBound ? $"Bound · {contract}" : $"Missing · {contract}");
+                }),
+            ]);
+
+        var nodes = new List<Node>
+        {
+            HeaderBar(manifest.Title, $"@{manifest.Publisher} · SHA {ShortSha(bundle.Sha256)}", [.. actions]),
+            HStack(Space.Sm)[
+                StatusWord(statusKind, statusLabel),
+                MutedText($"{bundle.CompiledHeads.Length} Venn head(s) · {manifest.ZettelCount} Zettel(s) · {manifest.RuleCount} rule(s)")
+            ],
+            certBadges,
+            entityRow,
+            Text(string.IsNullOrWhiteSpace(manifest.Summary) ? "No summary provided." : manifest.Summary),
+        };
+
+        var files = new List<(string Key, string Label, string Content, string Language)>();
+        foreach (var script in bundle.Scripts ?? [])
+        {
+            var shortName = script.ScriptId.Contains('/', StringComparison.Ordinal)
+                ? script.ScriptId[(script.ScriptId.LastIndexOf('/') + 1)..]
+                : script.ScriptId;
+            files.Add(($"cs:{script.ScriptId}", $"{shortName}.cs", script.Source, "csharp"));
+        }
+
+        foreach (var feature in bundle.FeatureFiles ?? [])
+        {
+            files.Add(($"feature:{feature.Path}", feature.Path, feature.Content, "gherkin"));
+        }
+
+        if (files.Count > 0)
+        {
+            var active = files.FirstOrDefault(f => string.Equals(f.Key, state.SelectedFile, StringComparison.Ordinal));
+            if (string.IsNullOrEmpty(active.Key))
+            {
+                active = files[0];
+            }
+
+            if (files.Count > 1)
+            {
+                var fileTabs = files
+                    .Select(f => new TabStripItem(f.Key, f.Label, Icon: f.Language == "csharp" ? "code" : Icons.FileText))
+                    .ToArray();
+                nodes.Add(controls is { } uiFileTabs
+                    ? uiFileTabs.Tabs("marketplace:files", fileTabs, selectedId: active.Key, onSelect: Sends(new MarketplaceSelectFile()))
+                    : HStack(Space.Xs, [
+                        .. files.Select(f =>
+                        {
+                            var isCurrent = string.Equals(f.Key, active.Key, StringComparison.Ordinal);
+                            return (isCurrent ? PrimaryButton(f.Label, "code") : GhostButton(f.Label, "code"))
+                                .Small()
+                                .Key($"marketplace:file:{f.Key}")
+                                .Sends(new MarketplaceSelectFile(f.Key))
+                                .ToNode();
+                        })
+                    ]));
+            }
+
+            nodes.Add(CodeBlock(active.Label, active.Content, language: active.Language, maxHeight: 420));
+        }
+
+        return VStack(Space.Md, [.. nodes]);
+    }
+
+    private static string FormatBundleSize(long bytes)
+    {
+        if (bytes <= 0)
+        {
+            return "0 KiB";
+        }
+
+        return bytes >= 1024L * 1024L
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024.0):F2} MB")
+            : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{bytes / 1024.0:F1} KiB");
     }
 
     private static Node RenderExperienceDetail(
@@ -471,6 +660,24 @@ internal static class MarketplaceViewRenderer
         return string.Equals(entry.Kind, "app", StringComparison.OrdinalIgnoreCase)
             ? "Apps"
             : entry.Kind.Trim();
+    }
+
+    private static SkillManifest[] FilterSkills(SkillManifest[] all, string query, string category)
+    {
+        var q = query?.Trim() ?? string.Empty;
+        var allCategories = string.IsNullOrWhiteSpace(category)
+            || string.Equals(category, "all", StringComparison.OrdinalIgnoreCase);
+        return
+        [
+            .. all.Where(s =>
+                (allCategories || string.Equals(s.Category, category, StringComparison.OrdinalIgnoreCase))
+                && (q.Length == 0
+                    || s.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || s.Summary.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || s.SkillId.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || s.Publisher.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || s.Category.Contains(q, StringComparison.OrdinalIgnoreCase))),
+        ];
     }
 
     private static ExperienceManifest[] FilterExperiences(ExperienceManifest[] all, string query, string category)

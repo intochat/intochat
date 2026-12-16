@@ -2,11 +2,12 @@
 # Marketplace
 Role: Shell
 Shipped: true
-Operations: open, refresh, search, set-tab, set-category, select-experience, select-file, select-app, open-experience-consent, close-consent, confirm-install-experience, uninstall-experience, install-app, update-app, uninstall-app
+Operations: open, refresh, search, set-tab, set-category, select-experience, select-skill, select-file, select-app, open-experience-consent, close-consent, confirm-install-experience, uninstall-experience, install-skill, inhibit-skill, uninstall-skill, publish-skill, share-skill, install-app, update-app, uninstall-app
 
-Marketplace screen for IntoChat OS: browse SHA-verified Experiences and workspace apps, inspect English .feature
-BDD specs, C# behavior scripts, and Twin rights, approve SHA-256-locked installs/updates, and uninstall cleanly.
+Marketplace screen for IntoChat OS: browse SHA-verified .intochatskill micro-models, Experiences, and workspace apps, inspect EvalCertificate metrics, [EntityContract] bindings, English .feature BDD specs, C# behavior scripts, and Twin rights, approve SHA-256-locked installs/updates, publish, share over :7443 Mesh, and uninstall cleanly.
 */
+using System.Security.Cryptography;
+using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
@@ -14,7 +15,9 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
+using IntoChat.Mesh;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,14 +28,15 @@ using Orleans;
 namespace IntoChat.OS.Apps.Marketplace;
 
 /// <summary>
-/// Marketplace screen (<c>app.marketplace</c>, also reachable from <c>apps</c> activation): browse Experiences and Apps,
-/// inspect English <c>.feature</c> BDD specs, C# behavior scripts, and Twin rights, approve SHA-256-locked installs/updates,
-/// and uninstall in one click.
+/// Marketplace screen (<c>app.marketplace</c>, also reachable from <c>apps</c> activation): browse <c>.intochatskill</c>
+/// micro-models, Experiences, and Apps, inspect <see cref="EvalCertificate"/> metrics, English <c>.feature</c> BDD specs,
+/// C# behavior scripts, and <c>[EntityContract]</c> bindings, approve SHA-256-locked installs/updates, publish, share over
+/// <c>:7443</c> Mesh, and uninstall/inhibit cleanly.
 /// </summary>
 [Neuron("app.marketplace")]
 [DigitalBrain.Access.OwnerSurface]
 [Screen("app.marketplace", Title = "Marketplace", Icon = "store", Category = "Workspace", Dock = 3)]
-public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavigatedTo<MarketplaceNavArgs>
+public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavigatedTo<MarketplaceNavArgs>
 {
     public const string AppName = "marketplace";
     public const string AliasName = "apps";
@@ -45,14 +49,25 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
 
     private readonly ILogger _logger;
     private readonly IGrainFactory? _grains;
+    private readonly ICapabilitySatisfaction? _satisfaction;
+    private readonly IEnumerable<ShippedSkillRegistration>? _shippedSkills;
+    private readonly TimeProvider _clock;
 
-    public MarketplaceApp() : this(null, null) { }
+    public MarketplaceApp() : this(null, null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public MarketplaceApp(ILogger<MarketplaceApp>? logger = null, IGrainFactory? grains = null)
+    public MarketplaceApp(
+        ILogger<MarketplaceApp>? logger = null,
+        IGrainFactory? grains = null,
+        ICapabilitySatisfaction? satisfaction = null,
+        IEnumerable<ShippedSkillRegistration>? shippedSkills = null,
+        TimeProvider? clock = null)
     {
         _logger = (ILogger?)logger ?? NullLogger<MarketplaceApp>.Instance;
         _grains = grains;
+        _satisfaction = satisfaction;
+        _shippedSkills = shippedSkills;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public static AppBundle Bundle => AppBundle.FromScreen<MarketplaceApp>(
@@ -74,6 +89,12 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
            ?? OptionalSystemNeuron<IMarketplace>("apps.marketplace", "main");
     private IAppStore? AppStore => OptionalBrainNeuron<IAppStore>(IAppStore.Relative);
     private IExperienceStore? ExperienceStore => OptionalBrainNeuron<IExperienceStore>(IExperienceStore.DefaultKey);
+    private ISkillMastery? SkillMastery => OptionalBrainNeuron<ISkillMastery>(ISkillMastery.DefaultKey);
+    private ISkillPackager? SkillPackager => OptionalBrainNeuron<ISkillPackager>(ISkillPackager.DefaultKey);
+    private IInstallationStore? Installations => Context.ClassOf("apps.installations") is not null
+        ? Brain.Get<IInstallationStore>(new NeuronId(Id.Brain, "apps.installations", "main"))
+        : null;
+    private IMesh? MeshDirectory => OptionalBrainNeuron<IMesh>(IMesh.DefaultKey);
 
     private T? OptionalBrainNeuron<T>(string key) where T : class
     {
@@ -116,7 +137,11 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
 
         next = await LoadCatalogAsync(next);
 
-        if (!string.IsNullOrWhiteSpace(args.ExperienceId))
+        if (!string.IsNullOrWhiteSpace(args.SkillId))
+        {
+            next = await SelectSkillCoreAsync(next, args.SkillId.Trim());
+        }
+        else if (!string.IsNullOrWhiteSpace(args.ExperienceId))
         {
             next = await SelectExperienceCoreAsync(next, args.ExperienceId.Trim(), openConsentSha256: args.Sha256);
         }
@@ -165,6 +190,14 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
             await Show(next);
             return;
         }
+        else if (token.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
+        {
+            var skillId = token["skill:".Length..].Trim();
+            next = await LoadCatalogAsync(next with { Tab = "skills" });
+            next = await SelectSkillCoreAsync(next, skillId);
+            await Show(next);
+            return;
+        }
         else if (token.StartsWith("experience:", StringComparison.OrdinalIgnoreCase))
         {
             var expId = token["experience:".Length..].Trim();
@@ -176,7 +209,9 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         else if (token.Contains('/', StringComparison.Ordinal))
         {
             next = await LoadCatalogAsync(next);
-            next = await SelectExperienceCoreAsync(next, token, openConsentSha256: null);
+            next = (next.Skills ?? []).Any(s => string.Equals(s.SkillId, token, StringComparison.OrdinalIgnoreCase))
+                ? await SelectSkillCoreAsync(next, token)
+                : await SelectExperienceCoreAsync(next, token, openConsentSha256: null);
             await Show(next);
             return;
         }
@@ -215,6 +250,14 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
             return;
         }
 
+        if (id.StartsWith("marketplace:skill:", StringComparison.OrdinalIgnoreCase))
+        {
+            var skillId = id["marketplace:skill:".Length..];
+            var next = await SelectSkillCoreAsync(State with { Error = null, ConsentSheet = null, SelectedFile = null }, skillId);
+            await Show(next);
+            return;
+        }
+
         if (id.StartsWith("marketplace:exp:", StringComparison.OrdinalIgnoreCase))
         {
             var expId = id["marketplace:exp:".Length..];
@@ -240,6 +283,19 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         ArgumentNullException.ThrowIfNull(request);
         var category = string.IsNullOrWhiteSpace(request.Category) ? "all" : request.Category.Trim();
         return Show(State with { Category = category, Error = null });
+    }
+
+    [On]
+    public async Task SelectSkill(MarketplaceSelectSkill request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.SkillId))
+        {
+            return;
+        }
+
+        var next = await SelectSkillCoreAsync(State with { Error = null, ConsentSheet = null, SelectedFile = null }, request.SkillId.Trim());
+        await Show(next);
     }
 
     [On]
@@ -377,6 +433,289 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         catch (Exception error) when (error is not OperationCanceledException)
         {
             _logger.LogWarning(error, "Experience uninstall failed for '{ExperienceId}'.", expId);
+            await Show(State with { Error = error.Message });
+        }
+    }
+
+    [PersonOnly("Installing a micro-model skill requires a signed-in person.")]
+    [On]
+    public async Task InstallSkill(MarketplaceInstallSkill request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        RequirePersonCaller();
+        var skillId = request.SkillId?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(skillId))
+        {
+            return;
+        }
+
+        var bundle = State.SelectedSkill is { Manifest: { } selectedManifest } && string.Equals(selectedManifest.SkillId, skillId, StringComparison.OrdinalIgnoreCase)
+            ? State.SelectedSkill
+            : await ReadSkillBundleAsync(skillId);
+        if (bundle is null)
+        {
+            await Show(State with { Error = $"Skill '{skillId}' was not found in the Marketplace." });
+            return;
+        }
+
+        var approvedSha = string.IsNullOrWhiteSpace(request.ApprovedSha256)
+            ? bundle.Sha256
+            : request.ApprovedSha256.Trim();
+
+        if (!string.Equals(approvedSha, bundle.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            await Show(State with { Error = $"SHA-256 mismatch for '{skillId}': expected '{bundle.Sha256}', got '{approvedSha}'." });
+            return;
+        }
+
+        if (SkillMastery is not { } mastery)
+        {
+            await Show(State with { Error = "SkillMastery neuron is unavailable in this brain." });
+            return;
+        }
+
+        try
+        {
+            var report = await mastery.MasterAsync(bundle, approvedSha);
+            if (!report.Succeeded)
+            {
+                await Show(State with
+                {
+                    Error = report.Error ?? $"Could not install micro-model '{skillId}'.",
+                    BoundEntities = report.BoundEntities,
+                    MissingEntities = report.MissingEntities,
+                });
+                return;
+            }
+
+            var refreshed = await LoadCatalogAsync(State with
+            {
+                ConsentSheet = null,
+                Error = null,
+                BoundEntities = report.BoundEntities,
+                MissingEntities = report.MissingEntities,
+                Status = $"Mastered '{skillId}' ({report.ActivatedHeads} head(s), {report.ActivatedZettels} zettel(s), {report.ActivatedRules} rule(s)).",
+            });
+            refreshed = await SelectSkillCoreAsync(refreshed, skillId);
+            await Show(refreshed);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Log_Skill_install_failed(_logger, error, skillId);
+            await Show(State with { Error = error.Message });
+        }
+    }
+
+    [PersonOnly("Inhibiting a micro-model skill requires a signed-in person.")]
+    [On]
+    public async Task InhibitSkill(MarketplaceInhibitSkill request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        RequirePersonCaller();
+        var skillId = request.SkillId?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(skillId))
+        {
+            return;
+        }
+
+        if (SkillMastery is not { } mastery)
+        {
+            await Show(State with { Error = "SkillMastery neuron is unavailable in this brain." });
+            return;
+        }
+
+        try
+        {
+            var inhibited = await mastery.InhibitAsync(skillId);
+            var refreshed = await LoadCatalogAsync(State with
+            {
+                Error = null,
+                Status = inhibited ? $"Inhibited '{skillId}' (-1.0f 1-turn overlay suppression)." : $"'{skillId}' was not active.",
+            });
+            refreshed = await SelectSkillCoreAsync(refreshed, skillId);
+            await Show(refreshed);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Log_Skill_inhibit_failed(_logger, error, skillId);
+            await Show(State with { Error = error.Message });
+        }
+    }
+
+    [PersonOnly("Uninstalling a micro-model skill requires a signed-in person.")]
+    [On]
+    public async Task UninstallSkill(MarketplaceUninstallSkill request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        RequirePersonCaller();
+        var skillId = request.SkillId?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(skillId))
+        {
+            return;
+        }
+
+        try
+        {
+            if (SkillMastery is { } mastery)
+            {
+                _ = await mastery.InhibitAsync(skillId);
+            }
+
+            var removed = Installations is { } store && await store.Remove(CapabilityRef.Parse(skillId));
+            var refreshed = await LoadCatalogAsync(State with
+            {
+                ConsentSheet = null,
+                Error = null,
+                Status = removed ? $"Uninstalled micro-model '{skillId}' (0 residual pollution)." : $"'{skillId}' was not installed.",
+            });
+            refreshed = await SelectSkillCoreAsync(refreshed, skillId);
+            await Show(refreshed);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Log_Skill_uninstall_failed(_logger, error, skillId);
+            await Show(State with { Error = error.Message });
+        }
+    }
+
+    [PersonOnly("Publishing a micro-model skill requires a signed-in person.")]
+    [On]
+    public async Task PublishSkill(MarketplacePublishSkill request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        RequirePersonCaller();
+        var skillId = request.SkillId?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(skillId))
+        {
+            return;
+        }
+
+        if (SkillPackager is not { } packager || MarketplaceDirectory is not { } dir)
+        {
+            await Show(State with { Error = "SkillPackager or Marketplace directory is unavailable in this brain." });
+            return;
+        }
+
+        try
+        {
+            var packed = await packager.PackAsync(skillId, string.IsNullOrWhiteSpace(request.Version) ? "1.0.0" : request.Version.Trim());
+            if (!packed.Succeeded || packed.Bundle is null)
+            {
+                await Show(State with { Error = packed.Error ?? $"Could not pack '{skillId}'." });
+                return;
+            }
+
+            await dir.UpsertSkill(packed.Bundle);
+            var refreshed = await LoadCatalogAsync(State with
+            {
+                Error = null,
+                Status = $"Published signed '{packed.Bundle.Manifest.SkillId}' ({packed.SafetyScan.InspectedBytes} bytes).",
+            });
+            refreshed = await SelectSkillCoreAsync(refreshed, packed.Bundle.Manifest.SkillId);
+            await Show(refreshed);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Log_Skill_publish_failed(_logger, error, skillId);
+            await Show(State with { Error = error.Message });
+        }
+    }
+
+    [PersonOnly("Sharing a micro-model skill requires a signed-in person.")]
+    [On]
+    public async Task ShareSkill(MarketplaceShareSkill request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        RequirePersonCaller();
+        var skillId = request.SkillId?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(skillId))
+        {
+            return;
+        }
+
+        var bundle = State.SelectedSkill is { Manifest: { } selectedManifest } && string.Equals(selectedManifest.SkillId, skillId, StringComparison.OrdinalIgnoreCase)
+            ? State.SelectedSkill
+            : await ReadSkillBundleAsync(skillId);
+        if (bundle is null)
+        {
+            await Show(State with { Error = $"Skill '{skillId}' was not found in the Marketplace." });
+            return;
+        }
+
+        try
+        {
+            var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(bundle, MarketplaceContractsJson.Default.SkillBundle);
+            var wireCas = Convert.ToHexStringLower(SHA256.HashData(payloadBytes));
+            var cert = bundle.EvalCertificate;
+            var peerId = string.IsNullOrWhiteSpace(request.PeerId)
+                ? (State.ShareTargetPeerId ?? "peer-dm")
+                : request.PeerId.Trim();
+
+            var card = new MeshSharedSkillCard(
+                SkillId: bundle.Manifest.SkillId,
+                Publisher: bundle.Manifest.Publisher,
+                Title: bundle.Manifest.Title,
+                Summary: bundle.Manifest.Summary,
+                Version: bundle.Manifest.Version,
+                Icon: bundle.Manifest.Icon,
+                CompiledHeadCount: bundle.Manifest.CompiledHeadCount,
+                ZettelCount: bundle.Manifest.ZettelCount,
+                RuleCount: bundle.Manifest.RuleCount,
+                HeldOutPassAt1: cert?.HeldOutPassAt1 ?? 0d,
+                ExpectedCalibrationError: cert?.ExpectedCalibrationError ?? 0d,
+                BundleSizeBytes: payloadBytes.LongLength,
+                RequiredEntityContracts: bundle.Manifest.RequiredEntityContracts ?? [],
+                Sha256: bundle.Sha256,
+                BundleCasHash: wireCas,
+                BundleJsonBase64: Convert.ToBase64String(payloadBytes),
+                SourcePeerId: Id.Brain.Value,
+                SharedAtUtc: _clock.GetUtcNow());
+
+            string statusMsg;
+            if (MeshDirectory is { } mesh)
+            {
+                var receipt = await mesh.ShareSkillToPeer(peerId, card);
+                statusMsg = receipt.DeliveredDirect
+                    ? $"Shared '{card.SkillId}' directly via :7443 Mesh to '{peerId}' ({receipt.Note})."
+                    : $"Prepared verified SkillSharePayload for '{card.SkillId}' -> '{peerId}' (SHA {ShortSha(card.Sha256)}).";
+            }
+            else
+            {
+                statusMsg = $"Prepared verified SkillSharePayload for '{card.SkillId}' -> '{peerId}' (SHA {ShortSha(card.Sha256)}).";
+            }
+
+            var sharePayload = new SkillSharePayload(
+                SkillId: bundle.Manifest.SkillId,
+                Publisher: bundle.Manifest.Publisher,
+                Title: bundle.Manifest.Title,
+                Summary: bundle.Manifest.Summary,
+                Version: bundle.Manifest.Version,
+                Icon: bundle.Manifest.Icon,
+                CompiledHeadCount: bundle.Manifest.CompiledHeadCount,
+                ZettelCount: bundle.Manifest.ZettelCount,
+                RuleCount: bundle.Manifest.RuleCount,
+                HeldOutPassAt1: cert?.HeldOutPassAt1 ?? 0d,
+                RequiredEntityContracts: bundle.Manifest.RequiredEntityContracts ?? [],
+                Sha256: bundle.Sha256);
+            _ = JsonSerializer.Serialize(sharePayload, MarketplaceContractsJson.Default.SkillSharePayload);
+
+            var updatedCards = (State.SharedSkillCards ?? [])
+                .Where(c => !string.Equals(c.SkillId, card.SkillId, StringComparison.OrdinalIgnoreCase))
+                .Prepend(card)
+                .ToArray();
+
+            var refreshed = await LoadCatalogAsync(State with
+            {
+                Error = null,
+                SharedSkillCards = updatedCards,
+                ShareTargetPeerId = peerId,
+                Status = statusMsg,
+            });
+            await Show(refreshed);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Log_Skill_share_failed(_logger, error, skillId);
             await Show(State with { Error = error.Message });
         }
     }
@@ -554,23 +893,56 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         ExperienceManifest[] experiences = basis.Experiences ?? [];
         InstalledExperienceRecord[] installedExperiences = basis.InstalledExperiences ?? [];
         GalleryEntry[] apps = basis.Apps ?? [];
+        SkillManifest[] skills = basis.Skills ?? [];
+        string[] installedSkillIds = basis.InstalledSkillIds ?? [];
+        string[] inhibitedSkillIds = basis.InhibitedSkillIds ?? [];
+        MeshSharedSkillCard[] sharedCards = basis.SharedSkillCards ?? [];
 
         if (MarketplaceDirectory is { } dir)
         {
             try { experiences = await dir.ListExperiences(); }
-            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Optional ListExperiences skipped."); }
+            catch (Exception error) when (error is not OperationCanceledException) { Log_Optional_load_skipped(_logger, error, "ListExperiences"); }
+
+            try { skills = await dir.ListSkills(); }
+            catch (Exception error) when (error is not OperationCanceledException) { Log_Optional_load_skipped(_logger, error, "ListSkills"); }
         }
+
+        if (skills.Length == 0 && _shippedSkills is not null)
+        {
+            skills = [.. _shippedSkills.Select(static s => s.Bundle.Manifest).Where(static m => m is not null)];
+        }
+
+        skills = OrderSkills(skills);
 
         if (ExperienceStore is { } expStore)
         {
             try { installedExperiences = await expStore.ListInstalled(); }
-            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Optional ListInstalled skipped."); }
+            catch (Exception error) when (error is not OperationCanceledException) { Log_Optional_load_skipped(_logger, error, "ListInstalled"); }
+        }
+
+        if (Installations is { } installStore)
+        {
+            try
+            {
+                var skillInstalls = (await installStore.List())
+                    .Where(static i => i.Kind == CapabilityKind.Skill)
+                    .ToArray();
+                installedSkillIds = [.. skillInstalls.Select(static i => i.Id.Key)];
+                inhibitedSkillIds = [.. skillInstalls.Where(static i => !i.Enabled).Select(static i => i.Id.Key)];
+            }
+            catch (Exception error) when (error is not OperationCanceledException) { Log_Optional_load_skipped(_logger, error, "Installations.List(Skill)"); }
+        }
+
+        if (MeshDirectory is { } mesh)
+        {
+            try { sharedCards = await mesh.ListSharedSkills(); }
+            catch (Exception error) when (error is not OperationCanceledException) { Log_Optional_load_skipped(_logger, error, "Mesh.ListSharedSkills"); }
         }
 
         if (AppStore is { } store)
         {
             try { apps = [.. await store.List()]; }
-            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Optional AppStore.List skipped."); }
+            catch (Exception error) when (error is not OperationCanceledException) { Log_Optional_load_skipped(_logger, error, "AppStore.List"); }
         }
 
         return basis with
@@ -578,8 +950,138 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
             Experiences = experiences,
             InstalledExperiences = installedExperiences,
             Apps = apps,
+            Skills = skills,
+            InstalledSkillIds = installedSkillIds,
+            InhibitedSkillIds = inhibitedSkillIds,
+            SharedSkillCards = sharedCards,
         };
     }
+
+    private async Task<SkillBundle?> ReadSkillBundleAsync(string skillId)
+    {
+        if (MarketplaceDirectory is { } dir)
+        {
+            try
+            {
+                var bundle = await dir.ReadSkill(skillId);
+                if (bundle is not null)
+                {
+                    return bundle;
+                }
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Log_Optional_load_skipped(_logger, error, "ReadSkill");
+            }
+        }
+
+        return _shippedSkills?
+            .Select(static r => r.Bundle)
+            .FirstOrDefault(b => b?.Manifest is not null && string.Equals(b.Manifest.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<MarketplaceAppState> SelectSkillCoreAsync(MarketplaceAppState basis, string skillId)
+    {
+        var bundle = await ReadSkillBundleAsync(skillId);
+        if (bundle is null)
+        {
+            return basis with
+            {
+                SelectedKind = "skill",
+                SelectedId = skillId,
+                SelectedSkill = null,
+                SelectedExperience = null,
+                SelectedApp = null,
+                BoundEntities = [],
+                MissingEntities = [],
+                Error = $"Skill '{skillId}' was not found in the Marketplace.",
+            };
+        }
+
+        var (bound, missing) = await CheckSkillEntityCompatibilityAsync(bundle.Manifest.RequiredEntityContracts ?? []);
+        return basis with
+        {
+            SelectedKind = "skill",
+            SelectedId = bundle.Manifest.SkillId,
+            SelectedSkill = bundle,
+            SelectedExperience = null,
+            SelectedApp = null,
+            BoundEntities = bound,
+            MissingEntities = missing,
+        };
+    }
+
+    private async Task<(string[] Bound, string[] Missing)> CheckSkillEntityCompatibilityAsync(string[] requiredContracts)
+    {
+        if (requiredContracts.Length == 0)
+        {
+            return ([], []);
+        }
+
+        var bound = new List<string>(requiredContracts.Length);
+        var missing = new List<string>();
+        foreach (var raw in requiredContracts)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var contract = raw.Trim();
+            var ok = false;
+            if (_satisfaction is not null)
+            {
+                try
+                {
+                    ok = await _satisfaction.Satisfied(Id.Brain.Value, contract, CancellationToken.None);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    Log_Optional_load_skipped(_logger, error, "CapabilitySatisfaction");
+                }
+            }
+
+            if (!ok)
+            {
+                ok = contract switch
+                {
+                    "entity.docs.official" => Context.ClassOf("ai.entity.docs") is not null || Context.ClassOf("ai.decisions") is not null,
+                    "entity.vcs" => Context.ClassOf("workspace.entity.vcs") is not null,
+                    "entity.canvas.raster" => Context.ClassOf("workspace.entity.canvas") is not null || Context.ClassOf("artcraft.studio") is not null,
+                    _ => Context.ClassOf(contract) is not null,
+                };
+            }
+
+            if (ok)
+            {
+                bound.Add(contract);
+            }
+            else
+            {
+                missing.Add(contract);
+            }
+        }
+
+        return ([.. bound], [.. missing]);
+    }
+
+    private static SkillManifest[] OrderSkills(SkillManifest[] skills)
+    {
+        static int Priority(string id) => id.ToLowerInvariant() switch
+        {
+            "intochat/codebase-guardian" => 0,
+            "intochat/senior-csharp-ddd-architect" => 1,
+            "intochat/smart-remove-background" => 2,
+            "intochat/meeting-zettelkasten" => 3,
+            "intochat/sales-icp-qualifier" => 4,
+            _ => 10,
+        };
+
+        return [.. skills.OrderBy(static s => Priority(s.SkillId)).ThenBy(static s => s.Title, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private static string ShortSha(string? sha)
+        => string.IsNullOrWhiteSpace(sha) ? "none" : (sha.Length <= 12 ? sha : sha[..12]);
 
     private async Task<MarketplaceAppState> SelectExperienceCoreAsync(
         MarketplaceAppState basis,
@@ -677,8 +1179,27 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
 
     private static string NormalizeTab(string? tab) => tab?.Trim().ToLowerInvariant() switch
     {
+        "skills" or "micro-models" => "skills",
         "experiences" => "experiences",
         "apps" => "apps",
         _ => "all",
     };
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional Marketplace query skipped for '{Operation}'.")]
+    private static partial void Log_Optional_load_skipped(ILogger logger, Exception error, string operation);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Micro-model skill install failed for '{SkillId}'.")]
+    private static partial void Log_Skill_install_failed(ILogger logger, Exception error, string skillId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Micro-model skill inhibit failed for '{SkillId}'.")]
+    private static partial void Log_Skill_inhibit_failed(ILogger logger, Exception error, string skillId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Micro-model skill uninstall failed for '{SkillId}'.")]
+    private static partial void Log_Skill_uninstall_failed(ILogger logger, Exception error, string skillId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Micro-model skill publish failed for '{SkillId}'.")]
+    private static partial void Log_Skill_publish_failed(ILogger logger, Exception error, string skillId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Micro-model skill share failed for '{SkillId}'.")]
+    private static partial void Log_Skill_share_failed(ILogger logger, Exception error, string skillId);
 }

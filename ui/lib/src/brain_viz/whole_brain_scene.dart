@@ -95,6 +95,7 @@ class WholeBrainSceneState extends State<WholeBrainScene>
   final Map<String, BrainVizEdge> _edgeById = {};
   final List<BrainSignalFlight> _flightHistory = [];
   int _revision = 0;
+  BrainVizObservatorySummary? _observatory;
 
   // Timeline scrubber state (`0.0` = Live, `-60.0 .. 0.0` = Replay offset in s).
   bool _isLive = true;
@@ -260,6 +261,9 @@ class WholeBrainSceneState extends State<WholeBrainScene>
       ..clear()
       ..addEntries(_edges.map((e) => MapEntry(e.id, e)));
     _revision = snapshot.revision;
+    if (snapshot.observatory != null) {
+      _observatory = snapshot.observatory;
+    }
     if (snapshot.timestampMs > _latestServerMs) {
       _latestServerMs = snapshot.timestampMs.toDouble();
     }
@@ -300,6 +304,9 @@ class WholeBrainSceneState extends State<WholeBrainScene>
     _nodes = List<BrainVizNode>.unmodifiable(_nodeById.values);
     _edges = List<BrainVizEdge>.unmodifiable(_edgeById.values);
     _revision = delta.revision;
+    if (delta.observatory != null) {
+      _observatory = delta.observatory;
+    }
     if (delta.timestampMs > _latestServerMs) {
       _latestServerMs = delta.timestampMs.toDouble();
     }
@@ -356,6 +363,7 @@ class WholeBrainSceneState extends State<WholeBrainScene>
             0.05,
           );
     _lastTickElapsed = elapsed;
+    _renderEngine.pulsePhase = (elapsed.inMilliseconds % 1600) / 1600.0;
 
     if (widget.autoRotate && !_rotationPausedByUser && _isPlaying) {
       _camera.orbit(deltaYaw: dtSec * 0.16);
@@ -533,7 +541,7 @@ class WholeBrainSceneState extends State<WholeBrainScene>
       lobeId: node?.lobeId ?? '',
       traceId: traceId,
       redactedStateJson:
-          '{\n  "id": "${hit.elementId}",\n  "kind": "${hit.elementKind}",\n  "status": "${node?.status ?? 'active'}"\n}',
+          '{\n  "id": "${hit.elementId}",\n  "kind": "${hit.elementKind}",\n  "status": "${node?.status ?? 'active'}",\n  "knotModality": "${node?.knotModality ?? ''}",\n  "isStablePattern": ${node?.isStablePattern ?? false}\n}',
       signalPayloadJson:
           matching.isNotEmpty && matching.last.payloadPreview.isNotEmpty
           ? matching.last.payloadPreview
@@ -664,6 +672,45 @@ class WholeBrainSceneState extends State<WholeBrainScene>
                       tone: TagTone.done,
                       icon: LucideIcons.sparkles,
                     ),
+                  if (_observatory case final obs?) ...[
+                    TagPill(
+                      key: const ValueKey('observatory-hud-scorecard'),
+                      label:
+                          'S1 ${obs.system1OffloadPercent.toStringAsFixed(0)}% · D_B ${obs.fractalDimension.toStringAsFixed(2)} · ${obs.promotedRuleCount} RULES · ${obs.knotCount} KNOTS',
+                      tone: obs.promotedRuleCount > 0 || obs.knotCount > 0
+                          ? TagTone.done
+                          : TagTone.neutral,
+                      icon: LucideIcons.sparkles,
+                    ),
+                    TagPill(
+                      key: const ValueKey('observatory-hud-pin-vault'),
+                      label: 'PIN-VAULT ${obs.pinVaultStatus.toUpperCase()}',
+                      tone: switch (obs.pinVaultStatus.toLowerCase()) {
+                        'unlocked' => TagTone.done,
+                        'locked' => TagTone.working,
+                        _ => TagTone.neutral,
+                      },
+                      icon: LucideIcons.shieldCheck,
+                    ),
+                    TagPill(
+                      key: const ValueKey('observatory-hud-pool'),
+                      label: obs.poolRamLimitMb > 0
+                          ? 'POOL ${obs.activeCompartments}/${obs.parkedCompartments} · ${obs.poolRamUsedMb.toStringAsFixed(0)}/${obs.poolRamLimitMb.toStringAsFixed(0)}MB'
+                          : 'POOL ${obs.activeCompartments}/${obs.parkedCompartments} · ${obs.poolRamUsedMb.toStringAsFixed(0)}MB',
+                      tone: obs.activeCompartments > 0
+                          ? TagTone.working
+                          : TagTone.neutral,
+                      icon: LucideIcons.cpu,
+                    ),
+                    TagPill(
+                      key: const ValueKey('observatory-hud-replicas'),
+                      label: obs.replicaStatus.isNotEmpty
+                          ? '${obs.activeReplica.toUpperCase()} · ${obs.replicaStatus.toUpperCase()}'
+                          : obs.activeReplica.toUpperCase(),
+                      tone: TagTone.accent,
+                      icon: LucideIcons.server,
+                    ),
+                  ],
                   if (_highlightedTraceId != null &&
                       _highlightedTraceId!.isNotEmpty)
                     TagPill(

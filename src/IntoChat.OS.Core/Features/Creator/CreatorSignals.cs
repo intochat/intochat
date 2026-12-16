@@ -30,3 +30,12 @@ public sealed record CreatorReject(string? ApprovalId = null) : DigitalBrain.Sig
 [DigitalBrain.Signal("creator.revoke-script")]
 public sealed record CreatorRevokeScript(string? Name = null) : DigitalBrain.Signal;
 
+[DigitalBrain.Signal("creator.pack-skill")]
+public sealed record CreatorPackSkill(
+    string? SkillId = null,
+    string? Version = null,
+    bool PublishToMarketplace = false) : DigitalBrain.Signal;
+
+[DigitalBrain.Signal("creator.refresh-observatory")]
+public sealed record CreatorRefreshObservatory : DigitalBrain.Signal;
+

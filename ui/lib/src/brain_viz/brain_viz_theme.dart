@@ -125,6 +125,11 @@ final class BrainVizPalette {
     if (node.status == 'needsYou' || node.status == 'warning') {
       return confirmationAmber;
     }
+    if (node.knotModality.isNotEmpty) {
+      if (colorForKnotModality(node.knotModality) case final modalityColor?) {
+        return modalityColor;
+      }
+    }
     return switch (node.kind) {
       BrainVizNodeKind.lobe => lobeColor(node.id),
       BrainVizNodeKind.twin => twinNode,
@@ -135,6 +140,21 @@ final class BrainVizPalette {
       BrainVizNodeKind.memoryEpisode => invokeViolet,
       BrainVizNodeKind.relateNode => relateTeal,
       BrainVizNodeKind.unknown => colors.textMuted,
+    };
+  }
+
+  /// Resolves theme-token color coding for a Zettel-Knot's `KnotModality`.
+  Color? colorForKnotModality(String modality) {
+    final key = modality.trim().toLowerCase().replaceAll('_', '');
+    return switch (key) {
+      'image' || 'raster' || 'visual' => memoryMagenta,
+      'audio' || 'speech' => signalCyan,
+      'video' => invokeViolet,
+      'code' || 'structuralref' || 'csharp' => relateTeal,
+      'toolbinding' || 'tool' => scriptNode,
+      'stablepattern' || 'abstraction' || 'pattern' => confirmationAmber,
+      'text' || 'semantic' || 'fact' => memoryMint,
+      _ => null,
     };
   }
 

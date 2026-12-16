@@ -295,6 +295,8 @@ class BrainVizNode {
     this.appId,
     this.initialPosition,
     this.metadata = const {},
+    this.knotModality = '',
+    this.isStablePattern = false,
   }) : contract = contract ?? contractOrType ?? '',
        status = status ?? (active ? 'active' : 'idle');
 
@@ -315,6 +317,8 @@ class BrainVizNode {
   final String? appId;
   final (double x, double y, double z)? initialPosition;
   final Map<String, String> metadata;
+  final String knotModality;
+  final bool isStablePattern;
 
   String get contractOrType => contract;
   BrainVizTier get tierKind => BrainVizTier.fromInt(tier);
@@ -337,6 +341,8 @@ class BrainVizNode {
     String? appId,
     (double x, double y, double z)? initialPosition,
     Map<String, String>? metadata,
+    String? knotModality,
+    bool? isStablePattern,
   }) => BrainVizNode(
     id: id ?? this.id,
     label: label ?? this.label,
@@ -355,6 +361,8 @@ class BrainVizNode {
     appId: appId ?? this.appId,
     initialPosition: initialPosition ?? this.initialPosition,
     metadata: metadata ?? this.metadata,
+    knotModality: knotModality ?? this.knotModality,
+    isStablePattern: isStablePattern ?? this.isStablePattern,
   );
 }
 
@@ -382,6 +390,38 @@ class BrainVizEdge {
   final bool active;
 }
 
+/// Sovereign OS cognitive & runtime telemetry summary streamed on snapshot/delta frames.
+@immutable
+class BrainVizObservatorySummary {
+  const BrainVizObservatorySummary({
+    this.system1OffloadPercent = 0.0,
+    this.fractalDimension = 0.0,
+    this.promotedRuleCount = 0,
+    this.knotCount = 0,
+    this.meanGateLatencyMs = 0.0,
+    this.pinVaultStatus = 'Unavailable',
+    this.activeCompartments = 0,
+    this.parkedCompartments = 0,
+    this.poolRamUsedMb = 0.0,
+    this.poolRamLimitMb = 0.0,
+    this.replicaStatus = '',
+    this.activeReplica = 'os-a',
+  });
+
+  final double system1OffloadPercent;
+  final double fractalDimension;
+  final int promotedRuleCount;
+  final int knotCount;
+  final double meanGateLatencyMs;
+  final String pinVaultStatus;
+  final int activeCompartments;
+  final int parkedCompartments;
+  final double poolRamUsedMb;
+  final double poolRamLimitMb;
+  final String replicaStatus;
+  final String activeReplica;
+}
+
 /// Initial or full topological snapshot of the Whole-Brain graph.
 @immutable
 class BrainVizSnapshot {
@@ -392,6 +432,7 @@ class BrainVizSnapshot {
     this.nodes = const [],
     this.edges = const [],
     this.recentFlights = const [],
+    this.observatory,
   });
 
   final String brainId;
@@ -400,6 +441,7 @@ class BrainVizSnapshot {
   final List<BrainVizNode> nodes;
   final List<BrainVizEdge> edges;
   final List<BrainSignalFlight> recentFlights;
+  final BrainVizObservatorySummary? observatory;
 
   /// Adapts legacy [BrainNode3D] / [BrainSynapse3D] topology into a
   /// [BrainVizSnapshot] so compact popovers and desktop views share one engine.
@@ -469,6 +511,7 @@ class BrainVizTopologyDelta {
     List<BrainVizEdge>? addedEdges,
     List<BrainVizEdge>? upsertedEdges,
     this.removedEdgeIds = const [],
+    this.observatory,
   }) : updatedNodes = updatedNodes ?? upsertedNodes ?? const [],
        addedEdges = addedEdges ?? upsertedEdges ?? const [];
 
@@ -479,6 +522,7 @@ class BrainVizTopologyDelta {
   final List<String> removedNodeIds;
   final List<BrainVizEdge> addedEdges;
   final List<String> removedEdgeIds;
+  final BrainVizObservatorySummary? observatory;
 
   List<BrainVizNode> get upsertedNodes => updatedNodes;
   List<BrainVizEdge> get upsertedEdges => addedEdges;
@@ -730,6 +774,7 @@ class InMemoryBrainTelemetryDataSource implements BrainTelemetryDataSource {
           nodes: filteredNodes,
           edges: filteredEdges,
           recentFlights: replay,
+          observatory: snap.observatory,
         ),
         serverTimeMs: DateTime.now().millisecondsSinceEpoch,
       );

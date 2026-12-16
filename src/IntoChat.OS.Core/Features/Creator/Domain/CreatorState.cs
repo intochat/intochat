@@ -59,6 +59,9 @@ public sealed record CreatorWorkspaceState(
     public DeployedSource[] ProjectedDeployedUnits { get; init; } = [];
 
     [JsonIgnore]
+    public CreatorObservatorySummary Observatory { get; init; } = CreatorObservatorySummary.Empty;
+
+    [JsonIgnore]
     public TraceHop[] ActiveTimelineHops => Inspection.Hops;
 
     [JsonIgnore]
@@ -637,3 +640,19 @@ public sealed record CreatorSynapseDefinition(
     string Description,
     int Runs,
     string? LastRun);
+
+public sealed record CreatorObservatorySummary(
+    double System1OffloadPercent = 0.0,
+    double FractalDimension = 0.0,
+    int PromotedRuleCount = 0,
+    int KnotCount = 0,
+    string? LatestEvalSkillId = null,
+    double? LatestEvalPassAt1 = null,
+    double? LatestEvalBaselinePassAt1 = null,
+    double? LatestEvalEce = null,
+    double? LatestEvalOffloadRatio = null,
+    bool LatestEvalPassed = false,
+    string? ExportedBundleStatus = null)
+{
+    public static readonly CreatorObservatorySummary Empty = new();
+}

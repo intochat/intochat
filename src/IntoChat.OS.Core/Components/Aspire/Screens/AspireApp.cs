@@ -2,17 +2,25 @@
 # .NET Aspire Dashboard
 Role: Operator
 Shipped: true
-Operations: open, select-section, focus-trace, connect, reload, ui.navigate-to, ui.navigate-from
+Operations: open, select-section, focus-trace, connect, reload, open-external, roll-kernel, refresh-observatory, ui.navigate-to, ui.navigate-from
 
 Built-in full-bleed WebBrowser operator surface (`app.aspire`) targeting the live .NET Aspire Dashboard
-for resources, distributed traces (`traces/detail/{traceId}`), structured logs, console logs, and metrics.
+for resources, distributed traces (`traces/detail/{traceId}`), structured logs, console logs, metrics,
+and the integrated Sovereign OS Telemetry Observatory (`BrainIntelligenceScorecard`, `os-a`/`os-b` replicas,
+`pin-vault` presence, and `devcontainer-orchestrator` `operator_pool` gauges).
 */
 using System.Diagnostics;
+using System.Globalization;
 using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using IntoChat.OS.Host.Custody.PinVault;
+using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,9 +57,15 @@ public sealed record AspireReload : Signal;
 [Signal("aspire.open-external")]
 public sealed record AspireOpenExternal : Signal;
 
+[Signal("aspire.roll-kernel")]
+public sealed record AspireRollKernel(string? Resource = null) : Signal;
+
+[Signal("aspire.refresh-observatory")]
+public sealed record AspireRefreshObservatory : Signal;
+
 [Neuron("app.aspire")]
 [Screen("app.aspire", Title = ".NET Aspire", Icon = "activity", Category = "Developer", Launch = AppLaunch.Maximized)]
-public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<BrowserNavArgs>, INavigatedFrom
+public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<BrowserNavArgs>, INavigatedFrom
 {
     public const string AppName = "aspire";
 
@@ -59,19 +73,37 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
 
     private IConfiguration? Configuration { get; }
 
-    public AspireApp() : this(null, null) { }
+    private PinVaultStatusReader? PinVaultReader { get; }
+
+    private ICompartmentSlotPool? CompartmentPool { get; }
+
+    private BrainResonanceCoordinator? Resonance { get; }
+
+    private TimeProvider Clock { get; }
+
+    public AspireApp() : this(null, null, null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public AspireApp(IConfiguration? configuration = null, ILogger<AspireApp>? logger = null)
+    public AspireApp(
+        IConfiguration? configuration = null,
+        ILogger<AspireApp>? logger = null,
+        PinVaultStatusReader? pinVaultReader = null,
+        ICompartmentSlotPool? compartmentPool = null,
+        BrainResonanceCoordinator? resonance = null,
+        TimeProvider? time = null)
     {
         Configuration = configuration;
         Log = (ILogger?)logger ?? NullLogger<AspireApp>.Instance;
+        PinVaultReader = pinVaultReader;
+        CompartmentPool = compartmentPool;
+        Resonance = resonance;
+        Clock = time ?? TimeProvider.System;
     }
 
     public static AppBundle Bundle => AppBundle.FromScreen<AspireApp>(
         AppName,
         "1.0.0",
-        description: "Built-in .NET Aspire operator dashboard for resources, distributed traces, structured logs, console logs, and metrics.",
+        description: "Built-in .NET Aspire operator dashboard for resources, distributed traces, structured logs, console logs, metrics, and Sovereign OS telemetry.",
         operations:
         [
             new("open", "Open the .NET Aspire Dashboard on a section or trace deep-link."),
@@ -80,6 +112,8 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
             new("connect", "Connect to a live http/https .NET Aspire Dashboard endpoint."),
             new("reload", "Reload the active .NET Aspire Dashboard frame."),
             new("open-external", "Open the active .NET Aspire Dashboard URL in the system browser."),
+            new("roll-kernel", "Owner-gated blue/green kernel roll via IAspire.Execute(\"os-b\", \"roll-kernel\")."),
+            new("refresh-observatory", "Refresh Sovereign OS Observatory telemetry (GI scorecard, pin-vault, operator_pool, replicas)."),
             new(UiNavigateTo.SignalAlias, "Navigate into Aspire with typed BrowserNavArgs."),
             new(UiNavigateFrom.SignalAlias, "Evaluate departure rules before leaving Aspire."),
         ]);
@@ -91,8 +125,8 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        Log.LogDebug("Activated AspireApp screen ({Alias}).", SafeScreenLabel());
-        var hydrated = HydrateEndpointFromConfiguration(State);
+        Debug_ActivatedScreen(Log, SafeScreenLabel());
+        var hydrated = await RefreshObservatoryStateAsync(HydrateEndpointFromConfiguration(State), cancellationToken);
         if (hydrated != State)
         {
             await Show(hydrated);
@@ -102,7 +136,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
     public async Task OnNavigatedTo(NavigationArrival<BrowserNavArgs> arrival, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(arrival);
-        var basis = HydrateEndpointFromConfiguration(State);
+        var basis = await RefreshObservatoryStateAsync(HydrateEndpointFromConfiguration(State), cancellationToken);
         var decision = basis.ApplyNavigation(arrival.Args, arrival.Transition);
         if (decision.IsAccepted && basis != State && decision.Next == basis)
         {
@@ -131,7 +165,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
     public async Task Open(AspireOpen request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var basis = HydrateEndpointFromConfiguration(State);
+        var basis = await RefreshObservatoryStateAsync(HydrateEndpointFromConfiguration(State), CancellationToken.None);
         var requestedSection = !string.IsNullOrWhiteSpace(request.Section) ? request.Section : request.View;
         if (string.IsNullOrWhiteSpace(requestedSection)
             && string.IsNullOrWhiteSpace(request.TraceId)
@@ -179,10 +213,56 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
     }
 
     [On]
-    public Task Reload(AspireReload request)
+    public async Task Reload(AspireReload request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Store(State.Reload());
+        var refreshed = await RefreshObservatoryStateAsync(State.Reload(), CancellationToken.None);
+        await Store(refreshed);
+    }
+
+    [On]
+    public async Task RefreshObservatory(AspireRefreshObservatory request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var refreshed = await RefreshObservatoryStateAsync(State, CancellationToken.None);
+        await Store(refreshed);
+    }
+
+    [On]
+    public async Task RollKernel(AspireRollKernel request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!IsOwnerAuthorized())
+        {
+            var denied = State with { LastRollKernelStatus = "Denied: roll-kernel requires Owner standing." };
+            await Store(denied);
+            return;
+        }
+
+        var target = string.IsNullOrWhiteSpace(request.Resource) ? "os-b" : request.Resource.Trim();
+        var aspire = OptionalAspire();
+        if (aspire is null)
+        {
+            await Store(State with { LastRollKernelStatus = $"Unavailable: IAspire control plane is not registered for {target}." });
+            return;
+        }
+
+        try
+        {
+            var result = await aspire.Execute(target, "roll-kernel");
+            var rollStatus = result.Accepted
+                ? $"Rolled {result.Resource}: {result.Message ?? "accepted"}"
+                : $"Refused {result.Resource}: {result.Reason ?? result.Message ?? "rejected"}";
+            var updated = await RefreshObservatoryStateAsync(
+                State with { LastRollKernelStatus = rollStatus },
+                CancellationToken.None);
+            await Store(updated);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Warn_RollKernelFailed(Log, target, ex);
+            await Store(State with { LastRollKernelStatus = $"Failed rolling {target}: {ex.Message}" });
+        }
     }
 
     [On]
@@ -265,10 +345,50 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
                 .Small()
                 .Sends(new AspireReload()));
 
+        var obs = state.Observatory;
+        var (osAState, osBState) = AspireObservatorySnapshot.ParseReplicaPair(obs.ReplicaStatus, obs.ActiveReplica);
+        var observatoryBar = HStack(
+            Space.Xs,
+            StatusPill(
+                obs.PromotedRuleCount > 0 || obs.KnotCount > 0 ? StatusKind.Done : StatusKind.Idle,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"GI · S1 {obs.System1OffloadPercent:0.#}% · D_B {obs.FractalDimension:0.##} · {obs.PromotedRuleCount} rules · {obs.KnotCount} knots")),
+            StatusPill(
+                ReplicaStatusKind(osAState),
+                $"os-a: {osAState}"),
+            StatusPill(
+                ReplicaStatusKind(osBState),
+                $"os-b: {osBState}"),
+            StatusPill(
+                PinVaultStatusKind(obs.PinVaultStatus),
+                obs.PinVaultTotalCount > 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"pin-vault: {obs.PinVaultStatus} ({obs.PinVaultUnlockedCount}/{obs.PinVaultTotalCount})")
+                    : $"pin-vault: {obs.PinVaultStatus}"),
+            StatusPill(
+                obs.PoolConnected ? (obs.ActiveCompartments > 0 ? StatusKind.Working : StatusKind.Done) : StatusKind.Idle,
+                obs.PoolLimitFormatted()),
+            FlexSpacer(),
+            state.LastRollKernelStatus is { Length: > 0 } rollStatus
+                ? StatusPill(
+                    rollStatus.StartsWith("Rolled", StringComparison.Ordinal) ? StatusKind.Done
+                        : (rollStatus.StartsWith("Denied", StringComparison.Ordinal) || rollStatus.StartsWith("Failed", StringComparison.Ordinal) ? StatusKind.Error : StatusKind.Working),
+                    rollStatus)
+                : null,
+            GhostButton("Refresh Stats", Icons.Sparkles)
+                .Key("aspire:refresh-observatory")
+                .Small()
+                .Sends(new AspireRefreshObservatory()),
+            Button("roll-kernel", Icons.RefreshCw)
+                .Key("aspire:roll-kernel")
+                .Small()
+                .Sends(new AspireRollKernel("os-b")));
+
         Node toolbar = state.ShowConnectBar
             ? VStack(
                 Space.Xs,
                 toolbarRow,
+                observatoryBar,
                 HStack(
                     Space.Sm,
                     TextField("Aspire Dashboard URL", AspireAppState.DefaultBaseUrl)
@@ -279,7 +399,10 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
                         .Key("aspire:close-connect")
                         .Small()
                         .Sends(new AspireToggleConnect())))
-            : toolbarRow;
+            : VStack(
+                Space.Xs,
+                toolbarRow,
+                observatoryBar);
 
         var browser = WebBrowser(
             state.CurrentUrl,
@@ -319,8 +442,225 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
         }
         catch (InvalidOperationException ex)
         {
-            Log.LogDebug(ex, "AspireApp neuron ID unavailable during standalone activation.");
+            Debug_NeuronIdUnavailable(Log, ex);
             return "app.aspire";
         }
     }
+
+    private async Task<AspireAppState> RefreshObservatoryStateAsync(AspireAppState current, CancellationToken ct)
+    {
+        double s1 = current.Observatory.System1OffloadPercent;
+        double fractalDimension = current.Observatory.FractalDimension;
+        int rules = current.Observatory.PromotedRuleCount;
+        int knots = current.Observatory.KnotCount;
+        double gateLatencyMs = current.Observatory.MeanGateLatencyMs;
+
+        if (Resonance is { } resonance)
+        {
+            try
+            {
+                var brain = TryBrainId() ?? new BrainId("owner");
+                var scorecard = await resonance.HostFor(brain).GetReadinessScorecard(brain);
+                s1 = scorecard.System1OffloadPercent;
+                fractalDimension = scorecard.FractalDimension;
+                rules = scorecard.PromotedRuleCount;
+                knots = scorecard.KnotCount;
+                gateLatencyMs = scorecard.LastFastPathLatencyMs;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Debug_ObservatoryReadOptional(Log, "scorecard", ex);
+            }
+        }
+
+        var pinVaultStatus = "Unavailable";
+        var pinUnlocked = 0;
+        var pinTotal = 0;
+        if (PinVaultReader is { } pinReader)
+        {
+            try
+            {
+                var snap = await pinReader.ReadAsync(ct);
+                pinTotal = snap.Entries.Length;
+                pinUnlocked = snap.Entries.Count(static e => e.UnlockedInRam);
+                pinVaultStatus = pinTotal == 0
+                    ? "Empty"
+                    : (pinUnlocked > 0 ? "Unlocked" : "Locked");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Debug_ObservatoryReadOptional(Log, "pin-vault", ex);
+            }
+        }
+
+        var activeCompartments = 0;
+        var parkedCompartments = 0;
+        var poolRamUsedMb = 0.0;
+        var poolRamLimitMb = 0.0;
+        var poolCpuLimitCores = 0.0;
+        var poolConnected = false;
+        if (CompartmentPool is { } slotPool)
+        {
+            try
+            {
+                var pool = await slotPool.GetPoolSnapshotAsync(ct: ct);
+                poolConnected = pool.Connected;
+                if (pool.Connected)
+                {
+                    activeCompartments = pool.ActiveSlots;
+                    parkedCompartments = pool.ParkedSlots;
+                    poolRamUsedMb = pool.LiveRamUsedBytes / 1048576.0;
+                    poolRamLimitMb = pool.PoolRamLimitBytes / 1048576.0;
+                    poolCpuLimitCores = pool.PoolCpuLimitCores ?? 0.0;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Debug_ObservatoryReadOptional(Log, "operator_pool", ex);
+            }
+        }
+
+        var (activeReplica, replicaStatus) = await ResolveReplicaTelemetryAsync();
+        var nextSnapshot = new AspireObservatorySnapshot(
+            System1OffloadPercent: s1,
+            FractalDimension: fractalDimension,
+            PromotedRuleCount: rules,
+            KnotCount: knots,
+            MeanGateLatencyMs: gateLatencyMs,
+            PinVaultStatus: pinVaultStatus,
+            PinVaultUnlockedCount: pinUnlocked,
+            PinVaultTotalCount: pinTotal,
+            ActiveCompartments: activeCompartments,
+            ParkedCompartments: parkedCompartments,
+            PoolRamUsedMb: poolRamUsedMb,
+            PoolRamLimitMb: poolRamLimitMb,
+            PoolCpuLimitCores: poolCpuLimitCores,
+            PoolConnected: poolConnected,
+            ActiveReplica: activeReplica,
+            ReplicaStatus: replicaStatus,
+            UpdatedAtUtc: Clock.GetUtcNow());
+
+        return current.WithObservatory(nextSnapshot);
+    }
+
+    private async Task<(string ActiveReplica, string ReplicaStatus)> ResolveReplicaTelemetryAsync()
+    {
+        var rawActive = Configuration?["IntoChatOS:Kernel:ReplicaId"]
+            ?? Configuration?["IntoChatOS:Kernel:Instance"]
+            ?? Environment.GetEnvironmentVariable("IntoChatOS__Kernel__Instance");
+        var activeReplica = string.IsNullOrWhiteSpace(rawActive) ? "os-a" : rawActive.Trim().ToLowerInvariant();
+        var configuredStatus = Configuration?["IntoChatOS:Kernel:ReplicaStatus"];
+        if (!string.IsNullOrWhiteSpace(configuredStatus))
+        {
+            return (activeReplica, configuredStatus.Trim());
+        }
+
+        var aspire = OptionalAspire();
+        if (aspire is not null)
+        {
+            try
+            {
+                var resources = await aspire.Resources();
+                if (resources.Connected && resources.Items.Length > 0)
+                {
+                    var parts = new List<string>(2);
+                    foreach (var r in resources.Items)
+                    {
+                        if (string.Equals(r.Name, "os-a", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(r.Name, "os-b", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var inst = r.Instances.FirstOrDefault();
+                            var label = inst?.Health ?? inst?.State ?? "Unknown";
+                            parts.Add($"{r.Name.ToLowerInvariant()}:{label}");
+                        }
+                    }
+
+                    if (parts.Count > 0)
+                    {
+                        return (activeReplica, string.Join(',', parts));
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Debug_ObservatoryReadOptional(Log, "aspire-resources", ex);
+            }
+        }
+
+        return (activeReplica, activeReplica == "os-b" ? "os-a:Standby,os-b:Healthy" : "os-a:Healthy,os-b:Standby");
+    }
+
+    private IAspire? OptionalAspire()
+    {
+        try
+        {
+            if (Context.ClassOf("aspire") is null)
+            {
+                return null;
+            }
+
+            return Brain.Get<IAspire>(IAspire.KeyPattern);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Debug_ObservatoryReadOptional(Log, "IAspire", ex);
+            return null;
+        }
+    }
+
+    private BrainId? TryBrainId()
+    {
+        try
+        {
+            return Id.Brain;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private bool IsOwnerAuthorized()
+    {
+        try
+        {
+            return Context.Caller is { Standing: Standing.Owner };
+        }
+        catch (InvalidOperationException ex)
+        {
+            Debug_ObservatoryReadOptional(Log, "Caller", ex);
+            return false;
+        }
+    }
+
+    private static StatusKind ReplicaStatusKind(string state)
+    {
+        return state.Trim().ToLowerInvariant() switch
+        {
+            "healthy" or "running" or "active" => StatusKind.Done,
+            "standby" or "starting" or "rolling" => StatusKind.Working,
+            "unhealthy" or "failed" or "degraded" => StatusKind.Error,
+            _ => StatusKind.Idle,
+        };
+    }
+
+    private static StatusKind PinVaultStatusKind(string status) => status switch
+    {
+        "Unlocked" => StatusKind.Done,
+        "Locked" => StatusKind.NeedsYou,
+        "Empty" => StatusKind.Idle,
+        _ => StatusKind.Idle,
+    };
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Activated AspireApp screen ({Alias}).")]
+    private static partial void Debug_ActivatedScreen(ILogger logger, string alias);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "AspireApp neuron ID unavailable during standalone activation.")]
+    private static partial void Debug_NeuronIdUnavailable(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional Sovereign Observatory source '{Source}' unavailable.")]
+    private static partial void Debug_ObservatoryReadOptional(ILogger logger, string source, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed executing roll-kernel against resource '{Resource}'.")]
+    private static partial void Warn_RollKernelFailed(ILogger logger, string resource, Exception exception);
 }

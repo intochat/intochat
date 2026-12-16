@@ -126,7 +126,7 @@ public static class CreatorView
                     : StatusWord(StatusKind.Idle, "Draft");
             var mountLabel = activeBehavior is { IsMounted: true } ? "Remount" : "Mount";
 
-            return HStack(Space.Sm)[
+            var studioRow = HStack(Space.Sm)[
                 lensSwitcher,
                 statusWord,
                 FlexSpacer(),
@@ -160,6 +160,7 @@ public static class CreatorView
                     .Small()
                     .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino").Arg)
             ];
+            return VStack(Space.Xs, studioRow, ObservatoryBar(state, behaviorId, activeBehavior?.ExperienceId));
         }
 
         var steps = ReplayScript.Steps(timelineHops);
@@ -232,7 +233,44 @@ public static class CreatorView
 
         // Extent index 9 gives the replay slider child a compact 144px inline width inside the single <=44px row.
         double[] extents = [0, 0, 0, 0, 0, 0, 0, 0, 0, 144, 0, 0, 0];
-        return new Row(items) { Gap = Space.Sm, Extents = extents };
+        var brainRow = new Row(items) { Gap = Space.Sm, Extents = extents };
+        return VStack(Space.Xs, brainRow, ObservatoryBar(state, state.ActiveBehavior?.ScriptId, state.ActiveBehavior?.ExperienceId));
+    }
+
+    private static Node ObservatoryBar(CreatorWorkspaceState state, string? scriptId, string? experienceId)
+    {
+        var obs = state.Observatory;
+        var targetSkillId = !string.IsNullOrWhiteSpace(experienceId)
+            ? experienceId
+            : (!string.IsNullOrWhiteSpace(scriptId) ? scriptId : obs.LatestEvalSkillId);
+        var evalLabel = obs.LatestEvalSkillId is { Length: > 0 } && obs.LatestEvalPassAt1 is { } passAt1
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"Eval · {obs.LatestEvalSkillId} {passAt1:P0} Pass@1 (ECE {obs.LatestEvalEce ?? 0.0:0.000}, S1 {obs.LatestEvalOffloadRatio ?? 0.0:P0})")
+            : "Eval · Ready to verify";
+
+        return HStack(
+            Space.Xs,
+            StatusPill(
+                obs.PromotedRuleCount > 0 || obs.KnotCount > 0 ? StatusKind.Done : StatusKind.Idle,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"GI · S1 {obs.System1OffloadPercent:0.#}% · D_B {obs.FractalDimension:0.##} · {obs.PromotedRuleCount} rules · {obs.KnotCount} knots")),
+            StatusPill(
+                obs.LatestEvalPassed ? StatusKind.Done : StatusKind.Idle,
+                evalLabel),
+            obs.ExportedBundleStatus is { Length: > 0 } exportStatus
+                ? StatusPill(StatusKind.Working, exportStatus)
+                : null,
+            FlexSpacer(),
+            GhostButton("Refresh Telemetry", Icons.Sparkles)
+                .Key("creator:obs:refresh")
+                .Small()
+                .Sends(new CreatorRefreshObservatory()),
+            SoftButton("Export .intochatskill", "package")
+                .Key("creator:obs:pack-skill")
+                .Small()
+                .Sends(new CreatorPackSkill(targetSkillId, PublishToMarketplace: true)));
     }
 
     // Creator owns the cursor: the slider draws it (step n of the timeline is value n) and signals where the person let go.

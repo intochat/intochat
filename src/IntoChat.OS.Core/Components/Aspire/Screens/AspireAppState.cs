@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using DigitalBrain.Rules;
 using IntoChat.OS.UI;
@@ -46,6 +47,20 @@ public sealed record AspireAppState(
         LastTransition: ViewTransition.None,
         Status: "Aspire Dashboard · Resources")
     { }
+
+    [JsonIgnore]
+    public AspireObservatorySnapshot Observatory { get; init; } = AspireObservatorySnapshot.Empty;
+
+    [JsonIgnore]
+    public string? LastRollKernelStatus { get; init; }
+
+    [IgnoreExplore]
+    public AspireAppState WithObservatory(AspireObservatorySnapshot snapshot, string? rollStatus = null)
+        => this with
+        {
+            Observatory = snapshot ?? AspireObservatorySnapshot.Empty,
+            LastRollKernelStatus = rollStatus ?? LastRollKernelStatus,
+        };
 
     // ── Domain Invariants ────────────────────────────────────────────────────
 
@@ -539,4 +554,90 @@ public sealed record AspireAppState(
 
     public override string ToString()
         => TraceId is { Length: > 0 } tid ? $"{Section}:{ShortTrace(tid)}" : Section;
+}
+
+/// <summary>
+/// Live Sovereign OS telemetry observatory snapshot surfaced in <see cref="AspireApp"/> alongside
+/// the .NET Aspire Dashboard: GI Resonance scorecard, <c>os-a</c>/<c>os-b</c> replica status,
+/// <c>pin-vault</c> RAM/lock presence, and <c>devcontainer-orchestrator</c> <c>operator_pool</c> gauges.
+/// </summary>
+public sealed record AspireObservatorySnapshot(
+    double System1OffloadPercent = 0.0,
+    double FractalDimension = 0.0,
+    int PromotedRuleCount = 0,
+    int KnotCount = 0,
+    double MeanGateLatencyMs = 0.0,
+    string PinVaultStatus = "Unavailable",
+    int PinVaultUnlockedCount = 0,
+    int PinVaultTotalCount = 0,
+    int ActiveCompartments = 0,
+    int ParkedCompartments = 0,
+    double PoolRamUsedMb = 0.0,
+    double PoolRamLimitMb = 0.0,
+    double PoolCpuLimitCores = 0.0,
+    bool PoolConnected = false,
+    string ActiveReplica = "os-a",
+    string ReplicaStatus = "os-a:Healthy,os-b:Standby",
+    DateTimeOffset? UpdatedAtUtc = null)
+{
+    public static readonly AspireObservatorySnapshot Empty = new();
+
+    public string PoolLimitFormatted()
+    {
+        if (!PoolConnected)
+        {
+            return "operator_pool: Disconnected";
+        }
+
+        var ramText = PoolRamLimitMb > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{PoolRamUsedMb:0.#}/{PoolRamLimitMb:0.#} MB")
+            : string.Create(CultureInfo.InvariantCulture, $"{PoolRamUsedMb:0.#} MB");
+        var cpuText = PoolCpuLimitCores > 0
+            ? string.Create(CultureInfo.InvariantCulture, $" · {PoolCpuLimitCores:0.#} CPU")
+            : string.Empty;
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"operator_pool: {ActiveCompartments} active / {ParkedCompartments} parked · {ramText}{cpuText}");
+    }
+
+    public static (string OsAStatus, string OsBStatus) ParseReplicaPair(string? replicaStatus, string? activeReplica)
+    {
+        var osA = string.Equals(activeReplica, "os-a", StringComparison.OrdinalIgnoreCase) ? "Active" : "Standby";
+        var osB = string.Equals(activeReplica, "os-b", StringComparison.OrdinalIgnoreCase) ? "Active" : "Standby";
+
+        if (string.IsNullOrWhiteSpace(replicaStatus))
+        {
+            return (osA, osB);
+        }
+
+        foreach (var entry in replicaStatus.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var sep = entry.IndexOfAny([':', '=']);
+            if (sep <= 0)
+            {
+                if (string.Equals(entry, "os-a", StringComparison.OrdinalIgnoreCase))
+                {
+                    osA = "Healthy";
+                }
+                if (string.Equals(entry, "os-b", StringComparison.OrdinalIgnoreCase))
+                {
+                    osB = "Healthy";
+                }
+                continue;
+            }
+
+            var name = entry[..sep].Trim();
+            var state = entry[(sep + 1)..].Trim();
+            if (string.Equals(name, "os-a", StringComparison.OrdinalIgnoreCase) && state.Length > 0)
+            {
+                osA = state;
+            }
+            else if (string.Equals(name, "os-b", StringComparison.OrdinalIgnoreCase) && state.Length > 0)
+            {
+                osB = state;
+            }
+        }
+
+        return (osA, osB);
+    }
 }

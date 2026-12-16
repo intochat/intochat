@@ -49,11 +49,12 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     private readonly IIdentityClient? _identity;
     private readonly IGrainFactory? _grains;
     private readonly IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? _roslynBridge;
+    private readonly IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator? _resonance;
     private readonly TimeSpan[] _scenarioBudget;
     private readonly Func<string, IReadOnlyDictionary<string, string>, string?, CancellationToken, Task<string>>[] _scenarioRunner;
     private readonly HashSet<string> _running = new(StringComparer.Ordinal);
 
-    public CreatorApp() : this(null, null, null, null, null) { }
+    public CreatorApp() : this(null, null, null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
     public CreatorApp(
@@ -61,13 +62,15 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         TimeProvider? time = null,
         IIdentityClient? identity = null,
         IGrainFactory? grains = null,
-        IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? roslynBridge = null)
+        IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? roslynBridge = null,
+        IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator? resonance = null)
     {
         _logger = (ILogger?)logger ?? NullLogger<CreatorApp>.Instance;
         _time = time;
         _identity = identity;
         _grains = grains;
         _roslynBridge = roslynBridge;
+        _resonance = resonance;
         _scenarioBudget = [TimeSpan.FromSeconds(30)];
         _scenarioRunner = [NoScenarioRuns];
     }
@@ -123,6 +126,8 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
             new("select-marketplace-skill", "Inspect a Marketplace skill package inside Creator."),
             new("install-marketplace-skill", "Review and install a Marketplace skill package into this brain."),
             new("uninstall-marketplace-skill", "Uninstall a Marketplace skill package from this brain."),
+            new("pack-skill", "Export a verified .intochatskill bundle and EvalCertificate via ISkillPackager."),
+            new("refresh-observatory", "Refresh BrainIntelligenceScorecard and EvalCertificate telemetry."),
         ],
         sideWidth: 340d);
 
