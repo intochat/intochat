@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using DigitalBrain;
+using DigitalBrain.Decisions;
 using DigitalBrain.Graph;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
@@ -300,5 +301,114 @@ public sealed class DecisionGateAndTrainingGymFacts
             activeFrontier: new Dictionary<string, float>(StringComparer.Ordinal) { [rule.RuleId] = -1.0f },
             arena: foilArena);
         Assert.True(inhibitedHit.Abstained, "Rule inhibited at -1.0f must abstain immediately in 1 turn.");
+    }
+
+    [Fact]
+    public async Task DecisionGate_SkillOverlay_MountsExactCalibratedHead_InhibitsImmediately_AndRemovesWithZeroPollution()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<CountingSystemOneNeuron>();
+        os.Register<DecisionGateNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+        var gate = os.Brain.Get<IDecisionGate>();
+
+        // 1. Seed a personal domain head first so we can verify SkillOverlay NEVER overwrites personal heads
+        const string personalDomain = "personal.domain";
+        for (var i = 0; i < 4; i++)
+        {
+            await gate.RecordOutcomeAsync(
+                new DecisionOutcome(personalDomain, $"personal sample {i}", i % 2 == 0 ? "keep" : "skip", 1.0),
+                Ct);
+        }
+
+        var personalHead = await gate.CompileHeadAsync(personalDomain, Ct);
+
+        // 2. Compile a calibrated external skill head independently (with zero retraining inside DecisionGateNeuron)
+        const int dim = 384;
+        const string skillDomain = "skill.overlay.triage";
+        var embedder = new HybridMemoryEmbedder();
+        var fastVec = HybridMemoryEmbedder.LocalDeterministicEmbed("triage urgent fast lane priority ticket");
+        var slowVec = HybridMemoryEmbedder.LocalDeterministicEmbed("triage deferred standard backlog maintenance");
+
+        var tag = new VectorTag("deterministic-384", 1, "aligned-384", dim, ["context"]);
+        var cases = new List<DecisionTrainingCase>(64);
+        for (var i = 0; i < 32; i++)
+        {
+            cases.Add(new DecisionTrainingCase("fast-lane", fastVec, 1.0, tag));
+            cases.Add(new DecisionTrainingCase("standard-lane", slowVec, 1.0, tag));
+        }
+
+        var compiled = VennHeadCompiler.Compile("skill-head-1", skillDomain, HeadKind.CosineAbstention, tag, cases, abstentionThreshold: 0.45f);
+        var dto = new CompiledDecisionHeadDto(
+            compiled.HeadId,
+            compiled.Domain,
+            compiled.Kind.ToString(),
+            compiled.Tag.Encoder,
+            compiled.Tag.ReaderRevision,
+            compiled.Tag.Representation,
+            compiled.Tag.Dimensions,
+            compiled.Actions,
+            compiled.Weights,
+            compiled.Biases,
+            compiled.Temperature,
+            compiled.AbstentionThreshold,
+            compiled.ReportEce,
+            compiled.IsCalibrated,
+            compiled.WeightsSha256);
+
+        var protoVectors = new float[2 * dim];
+        fastVec.CopyTo(protoVectors.AsSpan(0, dim));
+        slowVec.CopyTo(protoVectors.AsSpan(dim, dim));
+        string[] protoActions = ["fast-lane", "standard-lane"];
+
+        await gate.MountSkillHeadAsync("pkg/triage-skill", dto, protoVectors, protoActions, Ct);
+
+        // ReadHeadsAsync returns personal head + mounted active skill head with exact unmutated SHA256
+        var headsAfterMount = await gate.ReadHeadsAsync(Ct);
+        Assert.Equal(2, headsAfterMount.Length);
+        Assert.Contains(headsAfterMount, h => h.Domain == personalDomain && h.WeightsSha256 == personalHead.WeightsSha256);
+        Assert.Contains(headsAfterMount, h => h.Domain == skillDomain && h.WeightsSha256 == dto.WeightsSha256);
+
+        // Zero-shot evaluation hits mounted skill overlay via "venn-head" (< 0.5ms)
+        var hit = await gate.EvaluateAsync(new DecisionStimulus(skillDomain, "triage urgent fast lane priority ticket", [], fastVec, "aligned-384"), Ct);
+        Assert.False(hit.Abstained);
+        Assert.Equal("fast-lane", hit.ChosenAction);
+        Assert.Equal("venn-head", hit.Source);
+        Assert.True(hit.ElapsedMs < 0.5, $"Expected skill overlay Venn head < 0.5 ms, measured {hit.ElapsedMs:F4} ms.");
+
+        // 3. Inhibit skill head -> immediately stops firing and disappears from ReadHeadsAsync (personal head untouched)
+        await gate.InhibitSkillHeadAsync("pkg/triage-skill", inhibited: true, Ct);
+        var headsWhileInhibited = await gate.ReadHeadsAsync(Ct);
+        Assert.Single(headsWhileInhibited);
+        Assert.Equal(personalDomain, headsWhileInhibited[0].Domain);
+
+        var inhibitedEval = await gate.EvaluateAsync(new DecisionStimulus(skillDomain, "triage urgent fast lane priority ticket", [], fastVec, "aligned-384"), Ct);
+        Assert.True(inhibitedEval.Abstained, "Inhibited skill overlay head must abstain immediately.");
+
+        // Un-inhibit restores exact head firing
+        await gate.InhibitSkillHeadAsync("pkg/triage-skill", inhibited: false, Ct);
+        var restoredEval = await gate.EvaluateAsync(new DecisionStimulus(skillDomain, "triage urgent fast lane priority ticket", [], fastVec, "aligned-384"), Ct);
+        Assert.False(restoredEval.Abstained);
+        Assert.Equal("fast-lane", restoredEval.ChosenAction);
+
+        // 4. RemoveSkillHeadAsync leaves zero residual pollution while keeping personal head intact
+        await gate.RemoveSkillHeadAsync("pkg/triage-skill", Ct);
+        var headsAfterRemove = await gate.ReadHeadsAsync(Ct);
+        Assert.Single(headsAfterRemove);
+        Assert.Equal(personalDomain, headsAfterRemove[0].Domain);
+
+        var removedEval = await gate.EvaluateAsync(new DecisionStimulus(skillDomain, "triage urgent fast lane priority ticket", [], fastVec, "aligned-384"), Ct);
+        Assert.True(removedEval.Abstained, "Removed skill overlay head must leave zero residual pollution.");
+        _ = embedder;
     }
 }

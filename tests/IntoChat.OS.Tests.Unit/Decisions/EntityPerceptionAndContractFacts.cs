@@ -13,6 +13,7 @@ using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.Modules.Workspace.DevBox;
 using IntoChat.OS.Modules.Workspace.Entities;
 using IntoChat.SoftwareEngineering;
 using Microsoft.Extensions.DependencyInjection;
@@ -191,6 +192,54 @@ public sealed class EntityPerceptionAndContractFacts
         var perceptionGrain = os.Brain.Get<IEntityPerception>();
         var grainCodeVec = await perceptionGrain.InspectCodeTaskAsync(string.Empty, "Enable PublishAot and Orleans grains", Ct);
         Assert.Equal("code-stack-768", grainCodeVec.Representation);
+    }
+
+    [Fact]
+    public async Task SourceControlEntityRouter_FallsBackToLocalGit_WhenOrchestratorIpcThrows()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<ICompartmentSlotPool>(new ThrowingOrchestratorSlotPool())
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<SourceControlEntityRouterNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+        var vcs = os.Brain.Get<ISourceControlEntity>();
+
+        var diff = await vcs.ReadDiffAsync(Directory.GetCurrentDirectory(), Ct);
+        var changed = await vcs.ListChangedFilesAsync(Directory.GetCurrentDirectory(), Ct);
+        Assert.NotNull(diff);
+        Assert.NotNull(changed);
+    }
+
+    private sealed class ThrowingOrchestratorSlotPool : ICompartmentSlotPool
+    {
+        public Task<CompartmentPoolSnapshot> GetPoolSnapshotAsync(string? projectFilter = null, CancellationToken ct = default)
+            => Task.FromException<CompartmentPoolSnapshot>(new OrchestratorIpcException("daemon_unavailable", "Orchestrator daemon is not running."));
+
+        public Task<CompartmentSlotLease> AcquireAsync(string holder, string projectSlugOrPath, string? branchName = null, IReadOnlyList<string>? extraAllowedHosts = null, CancellationToken ct = default)
+            => throw new OrchestratorIpcException("daemon_unavailable", "Orchestrator daemon is not running.");
+
+        public Task<CompartmentExecResult> ExecAsync(string holder, string slotId, IReadOnlyList<string> command, string? workingDirectory = null, CancellationToken ct = default)
+            => throw new OrchestratorIpcException("daemon_unavailable", "Orchestrator daemon is not running.");
+
+        public Task<string> ReadReadOnlyMainFileAsync(string projectSlugOrPath, string relativePath, int? startLine = null, int? endLine = null, CancellationToken ct = default)
+            => throw new OrchestratorIpcException("daemon_unavailable", "Orchestrator daemon is not running.");
+
+        public Task<CompartmentSlotLease> ParkAsync(string holder, string slotId, CancellationToken ct = default)
+            => throw new OrchestratorIpcException("daemon_unavailable", "Orchestrator daemon is not running.");
+
+        public Task<CompartmentSlotLease> ResumeAsync(string holder, string slotId, CancellationToken ct = default)
+            => throw new OrchestratorIpcException("daemon_unavailable", "Orchestrator daemon is not running.");
+
+        public Task ReleaseAsync(string holder, string slotId, CancellationToken ct = default)
+            => Task.CompletedTask;
     }
 
     [Fact]

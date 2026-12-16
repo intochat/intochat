@@ -32,6 +32,18 @@ internal sealed record DomainRecompileCounter(
     public DomainRecompileCounter() : this("", 0) { }
 }
 
+[GenerateSerializer, Alias("ai.decision.skill-mounted-head")]
+internal sealed record SkillMountedHead(
+    [property: Id(0)] string SkillId,
+    [property: Id(1)] string SkillDomainKey,
+    [property: Id(2)] CompiledDecisionHeadDto Head,
+    [property: Id(3)] bool Inhibited,
+    [property: Id(4)] float[] PrototypeVectors,
+    [property: Id(5)] string[] PrototypeActions)
+{
+    public SkillMountedHead() : this("", "", new CompiledDecisionHeadDto(), false, [], []) { }
+}
+
 [Signal("ai.decision.gate-journaled")]
 internal sealed record DecisionGateJournaled(
     string Domain,
@@ -45,6 +57,7 @@ internal sealed record DecisionGateState
     [Id(1)] public CompiledDecisionHeadDto[] Heads { get; init; } = [];
     [Id(2)] public DecisionOutcomeRecord[] Outcomes { get; init; } = [];
     [Id(3)] public DomainRecompileCounter[] DomainCounts { get; init; } = [];
+    [Id(4)] public SkillMountedHead[] SkillHeads { get; init; } = [];
 }
 
 /// <summary>
@@ -70,12 +83,19 @@ internal sealed class DecisionGateNeuron(
     private const string DefaultEncoder = "deterministic-384";
     private const string DefaultRepresentation = "aligned-384";
 
+    private sealed record CompiledSkillOverlay(
+        string SkillId,
+        CompiledDecisionHead Head,
+        SimdOutcomeSlab? CentroidSlab,
+        float OodFloor);
+
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DecisionGateNeuron>.Instance;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, CompiledDecisionHead> _compiledCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SimdOutcomeSlab> _outcomeSlabs = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SimdOutcomeSlab> _centroidSlabs = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, float> _centroidOodFloors = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, List<CompiledSkillOverlay>> _skillOverlaysByDomain = new(StringComparer.Ordinal);
     private int _cacheVersion = -1;
 
     [On]
@@ -162,6 +182,68 @@ internal sealed class DecisionGateNeuron(
                             IsCalibrated: head.IsCalibrated);
                     }
                 }
+            }
+        }
+
+        // 1b. Active non-inhibited mounted skill overlay heads (< 0.5 ms)
+        if (_skillOverlaysByDomain.TryGetValue(domain, out var skillOverlays) && skillOverlays.Count > 0)
+        {
+            HeadEvaluationResult? bestOverlayEval = null;
+            CompiledSkillOverlay? bestOverlay = null;
+
+            foreach (var overlay in skillOverlays)
+            {
+                var overlayHead = overlay.Head;
+                if (hasExplicitVector)
+                {
+                    if (!string.IsNullOrWhiteSpace(stimulus.VectorRepresentation)
+                        && !string.Equals(overlayHead.Tag.Representation, stimulus.VectorRepresentation.Trim(), StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (featureVec.Length != overlayHead.Tag.Dimensions)
+                    {
+                        continue;
+                    }
+                }
+
+                if (featureVec.Length != overlayHead.Tag.Dimensions)
+                {
+                    continue;
+                }
+
+                if (overlay.CentroidSlab is { Count: > 0 } cSlab && cSlab.Dimensions == featureVec.Length)
+                {
+                    var oodHits = cSlab.ScoreTopK(featureVec, topK: 1);
+                    if (oodHits.Length == 0 || oodHits[0].Similarity < overlay.OodFloor)
+                    {
+                        continue;
+                    }
+                }
+
+                var eval = overlayHead.Evaluate(featureVec, candidateActions: stimulus.CandidateActions);
+                if (!eval.Abstained
+                    && !string.IsNullOrWhiteSpace(eval.ChosenAction)
+                    && (bestOverlayEval is null || eval.Confidence > bestOverlayEval.Confidence))
+                {
+                    bestOverlayEval = eval;
+                    bestOverlay = overlay;
+                }
+            }
+
+            if (bestOverlayEval is not null && bestOverlay is not null && !string.IsNullOrWhiteSpace(bestOverlayEval.ChosenAction))
+            {
+                sw.Stop();
+                var elapsed = sw.Elapsed.TotalMilliseconds;
+                await Publish(new DecisionMade(domain, bestOverlayEval.ChosenAction, bestOverlayEval.Confidence, "venn-head", elapsed));
+                return new DecisionGateResult(
+                    Abstained: false,
+                    ChosenAction: bestOverlayEval.ChosenAction,
+                    Confidence: bestOverlayEval.Confidence,
+                    Source: "venn-head",
+                    ElapsedMs: elapsed,
+                    IsCalibrated: bestOverlay.Head.IsCalibrated);
             }
         }
 
@@ -428,7 +510,134 @@ internal sealed class DecisionGateNeuron(
     public Task<CompiledDecisionHeadDto[]> ReadHeadsAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(State.Heads ?? []);
+        var personal = State.Heads ?? [];
+        var activeSkillHeads = (State.SkillHeads ?? [])
+            .Where(static s => !s.Inhibited)
+            .Select(static s => s.Head)
+            .ToArray();
+        return Task.FromResult(activeSkillHeads.Length == 0 ? personal : [.. personal, .. activeSkillHeads]);
+    }
+
+    public async Task MountSkillHeadAsync(
+        string skillId,
+        CompiledDecisionHeadDto head,
+        float[]? prototypeVectors = null,
+        string[]? prototypeActions = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(skillId);
+        ArgumentNullException.ThrowIfNull(head);
+        ArgumentException.ThrowIfNullOrWhiteSpace(head.Domain);
+        ct.ThrowIfCancellationRequested();
+
+        var cleanSkillId = skillId.Trim();
+        var cleanDomain = NormalizeDomain(head.Domain);
+        var normalizedHead = head with { Domain = cleanDomain };
+
+        var vectors = prototypeVectors is { Length: > 0 } ? (float[])prototypeVectors.Clone() : [];
+        var actions = prototypeActions is { Length: > 0 } ? (string[])prototypeActions.Clone() : [];
+
+        if (actions.Length > 0 && normalizedHead.Dimensions > 0 && vectors.Length != actions.Length * normalizedHead.Dimensions)
+        {
+            throw new ArgumentException(
+                $"Prototype vector length ({vectors.Length}) must equal prototypeActions.Length * head.Dimensions ({actions.Length * normalizedHead.Dimensions}).",
+                nameof(prototypeVectors));
+        }
+
+        var mounted = new SkillMountedHead(
+            SkillId: cleanSkillId,
+            SkillDomainKey: cleanDomain,
+            Head: normalizedHead,
+            Inhibited: false,
+            PrototypeVectors: vectors,
+            PrototypeActions: actions);
+
+        var updatedSkillHeads = (State.SkillHeads ?? [])
+            .Where(s => !(string.Equals(s.SkillId, cleanSkillId, StringComparison.Ordinal)
+                && string.Equals(s.SkillDomainKey, cleanDomain, StringComparison.Ordinal)))
+            .Append(mounted)
+            .ToArray();
+
+        var next = State with
+        {
+            Version = State.Version + 1,
+            SkillHeads = updatedSkillHeads,
+        };
+
+        await Save(next, new DecisionGateJournaled(cleanDomain, next.Version, $"mount-skill:{cleanSkillId}"));
+        InvalidateCaches();
+        EnsureCachesUpToDate();
+    }
+
+    public async Task RemoveSkillHeadAsync(
+        string skillId,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(skillId);
+        ct.ThrowIfCancellationRequested();
+
+        var cleanSkillId = skillId.Trim();
+        var existing = State.SkillHeads ?? [];
+        var remaining = existing
+            .Where(s => !string.Equals(s.SkillId, cleanSkillId, StringComparison.Ordinal))
+            .ToArray();
+
+        if (remaining.Length == existing.Length)
+        {
+            return;
+        }
+
+        var next = State with
+        {
+            Version = State.Version + 1,
+            SkillHeads = remaining,
+        };
+
+        await Save(next, new DecisionGateJournaled(cleanSkillId, next.Version, $"remove-skill:{cleanSkillId}"));
+        InvalidateCaches();
+        EnsureCachesUpToDate();
+    }
+
+    public async Task InhibitSkillHeadAsync(
+        string skillId,
+        bool inhibited,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(skillId);
+        ct.ThrowIfCancellationRequested();
+
+        var cleanSkillId = skillId.Trim();
+        var existing = State.SkillHeads ?? [];
+        var changed = false;
+        var updated = new SkillMountedHead[existing.Length];
+        for (var i = 0; i < existing.Length; i++)
+        {
+            var entry = existing[i];
+            if (string.Equals(entry.SkillId, cleanSkillId, StringComparison.Ordinal) && entry.Inhibited != inhibited)
+            {
+                updated[i] = entry with { Inhibited = inhibited };
+                changed = true;
+            }
+            else
+            {
+                updated[i] = entry;
+            }
+        }
+
+        if (!changed)
+        {
+            return;
+        }
+
+        var next = State with
+        {
+            Version = State.Version + 1,
+            SkillHeads = updated,
+        };
+
+        await Save(next, new DecisionGateJournaled(cleanSkillId, next.Version, $"inhibit-skill:{cleanSkillId}:{inhibited}"));
+        InvalidateCaches();
+        EnsureCachesUpToDate();
     }
 
     private async Task<(string? ChosenAction, double Confidence)?> TryEscalateToJevAsync(
@@ -496,10 +705,24 @@ internal sealed class DecisionGateNeuron(
         _outcomeSlabs.Clear();
         _centroidSlabs.Clear();
         _centroidOodFloors.Clear();
+        _skillOverlaysByDomain.Clear();
 
         foreach (var dto in State.Heads ?? [])
         {
             _compiledCache[dto.Domain] = FromDto(dto);
+        }
+
+        foreach (var skillEntry in State.SkillHeads ?? [])
+        {
+            if (skillEntry.Inhibited)
+            {
+                continue;
+            }
+
+            var compiledHead = FromDto(skillEntry.Head);
+            var (centroidSlab, oodFloor) = BuildSkillPrototypeOverlay(compiledHead, skillEntry.PrototypeVectors, skillEntry.PrototypeActions);
+            var list = _skillOverlaysByDomain.GetOrAdd(skillEntry.SkillDomainKey, static _ => []);
+            list.Add(new CompiledSkillOverlay(skillEntry.SkillId, compiledHead, centroidSlab, oodFloor));
         }
 
         foreach (var group in (State.Outcomes ?? []).GroupBy(static o => o.Domain, StringComparer.Ordinal))
@@ -578,6 +801,75 @@ internal sealed class DecisionGateNeuron(
         }
 
         _cacheVersion = State.Version;
+    }
+
+    private static (SimdOutcomeSlab? CentroidSlab, float OodFloor) BuildSkillPrototypeOverlay(
+        CompiledDecisionHead head,
+        float[] prototypeVectors,
+        string[] prototypeActions)
+    {
+        var d = head.Tag.Dimensions;
+        if (d <= 0 || prototypeActions.Length == 0 || prototypeVectors.Length != prototypeActions.Length * d)
+        {
+            return (null, head.Tag.Dimensions <= 64 ? 0.50f : 0.16f);
+        }
+
+        var grouped = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (var i = 0; i < prototypeActions.Length; i++)
+        {
+            var action = prototypeActions[i];
+            if (string.IsNullOrWhiteSpace(action))
+            {
+                continue;
+            }
+
+            if (!grouped.TryGetValue(action, out var list))
+            {
+                list = [];
+                grouped[action] = list;
+            }
+
+            list.Add(i);
+        }
+
+        if (grouped.Count == 0)
+        {
+            return (null, head.Tag.Dimensions <= 64 ? 0.50f : 0.16f);
+        }
+
+        var centroidSlab = new SimdOutcomeSlab(head.Tag, Math.Max(4, grouped.Count));
+        foreach (var (action, indices) in grouped)
+        {
+            var centroid = new float[d];
+            foreach (var rowIdx in indices)
+            {
+                var row = prototypeVectors.AsSpan(rowIdx * d, d);
+                for (var j = 0; j < d; j++)
+                {
+                    centroid[j] += row[j];
+                }
+            }
+
+            SimdOutcomeSlab.NormalizeInPlace(centroid);
+            centroidSlab.Add(centroid, action, 1.0, head.Tag);
+        }
+
+        var minProtoSim = float.MaxValue;
+        for (var i = 0; i < prototypeActions.Length; i++)
+        {
+            var row = prototypeVectors.AsSpan(i * d, d);
+            var hits = centroidSlab.ScoreTopK(row, topK: 1);
+            if (hits.Length > 0 && hits[0].Similarity < minProtoSim)
+            {
+                minProtoSim = hits[0].Similarity;
+            }
+        }
+
+        var baseFloor = d <= 64 ? 0.50f : 0.16f;
+        var oodFloor = minProtoSim < float.MaxValue
+            ? Math.Clamp(MathF.Max(baseFloor, minProtoSim * 0.55f), 0.12f, 0.72f)
+            : baseFloor;
+        return (centroidSlab, oodFloor);
     }
 
     private void InvalidateCaches() => _cacheVersion = -1;

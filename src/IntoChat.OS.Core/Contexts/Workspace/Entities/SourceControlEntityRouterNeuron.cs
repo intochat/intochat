@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Sockets;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Neurons;
@@ -6,6 +7,7 @@ using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Microsoft.GitHub;
+using IntoChat.OS.Modules.Workspace.DevBox;
 using IntoChat.OS.Modules.Workspace.Entities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -53,19 +55,26 @@ internal sealed class SourceControlEntityRouterNeuron(
         // 3. Compartment slot gh/git CLI
         if (slotPool is not null)
         {
-            var holder = $"brain/{Id.Brain.Value}";
-            var snapshot = await slotPool.GetPoolSnapshotAsync(ct: ct).ConfigureAwait(true);
-            var activeSlot = snapshot.Slots.FirstOrDefault(s => s.Holder.StartsWith(holder, StringComparison.Ordinal) && s.State == CompartmentSlotState.Active);
-            if (activeSlot is not null)
+            try
             {
-                string[] cmd = clean.Contains('#', StringComparison.Ordinal)
-                    ? ["gh", "pr", "diff", clean]
-                    : ["git", "diff", clean];
-                var exec = await slotPool.ExecAsync(activeSlot.Holder, activeSlot.SlotId, cmd, ct: ct).ConfigureAwait(true);
-                if (exec.Ok)
+                var holder = $"brain/{Id.Brain.Value}";
+                var snapshot = await slotPool.GetPoolSnapshotAsync(ct: ct).ConfigureAwait(true);
+                var activeSlot = snapshot.Slots.FirstOrDefault(s => s.Holder.StartsWith(holder, StringComparison.Ordinal) && s.State == CompartmentSlotState.Active);
+                if (activeSlot is not null)
                 {
-                    return exec.Stdout;
+                    string[] cmd = clean.Contains('#', StringComparison.Ordinal)
+                        ? ["gh", "pr", "diff", clean]
+                        : ["git", "diff", clean];
+                    var exec = await slotPool.ExecAsync(activeSlot.Holder, activeSlot.SlotId, cmd, ct: ct).ConfigureAwait(true);
+                    if (exec.Ok)
+                    {
+                        return exec.Stdout;
+                    }
                 }
+            }
+            catch (Exception ex) when (ex is OrchestratorIpcException or SocketException or IOException or TimeoutException)
+            {
+                _logger.LogDebug(ex, "Compartment slot VCS diff probe unavailable; falling back to local git.");
             }
         }
 
@@ -85,19 +94,26 @@ internal sealed class SourceControlEntityRouterNeuron(
 
         if (slotPool is not null)
         {
-            var holder = $"brain/{Id.Brain.Value}";
-            var snapshot = await slotPool.GetPoolSnapshotAsync(ct: ct).ConfigureAwait(true);
-            var activeSlot = snapshot.Slots.FirstOrDefault(s => s.Holder.StartsWith(holder, StringComparison.Ordinal) && s.State == CompartmentSlotState.Active);
-            if (activeSlot is not null)
+            try
             {
-                string[] cmd = clean.Contains('#', StringComparison.Ordinal)
-                    ? ["gh", "pr", "view", clean, "--json", "files", "--jq", ".files[].path"]
-                    : ["git", "diff", "--name-only", "HEAD"];
-                var exec = await slotPool.ExecAsync(activeSlot.Holder, activeSlot.SlotId, cmd, ct: ct).ConfigureAwait(true);
-                if (exec.Ok && !string.IsNullOrWhiteSpace(exec.Stdout))
+                var holder = $"brain/{Id.Brain.Value}";
+                var snapshot = await slotPool.GetPoolSnapshotAsync(ct: ct).ConfigureAwait(true);
+                var activeSlot = snapshot.Slots.FirstOrDefault(s => s.Holder.StartsWith(holder, StringComparison.Ordinal) && s.State == CompartmentSlotState.Active);
+                if (activeSlot is not null)
                 {
-                    return [.. exec.Stdout.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+                    string[] cmd = clean.Contains('#', StringComparison.Ordinal)
+                        ? ["gh", "pr", "view", clean, "--json", "files", "--jq", ".files[].path"]
+                        : ["git", "diff", "--name-only", "HEAD"];
+                    var exec = await slotPool.ExecAsync(activeSlot.Holder, activeSlot.SlotId, cmd, ct: ct).ConfigureAwait(true);
+                    if (exec.Ok && !string.IsNullOrWhiteSpace(exec.Stdout))
+                    {
+                        return [.. exec.Stdout.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+                    }
                 }
+            }
+            catch (Exception ex) when (ex is OrchestratorIpcException or SocketException or IOException or TimeoutException)
+            {
+                _logger.LogDebug(ex, "Compartment slot VCS list-changed-files probe unavailable; falling back to local git.");
             }
         }
 
@@ -155,19 +171,26 @@ internal sealed class SourceControlEntityRouterNeuron(
 
         if (slotPool is not null)
         {
-            var holder = $"brain/{Id.Brain.Value}";
-            var snapshot = await slotPool.GetPoolSnapshotAsync(ct: ct).ConfigureAwait(true);
-            var activeSlot = snapshot.Slots.FirstOrDefault(s => s.Holder.StartsWith(holder, StringComparison.Ordinal) && s.State == CompartmentSlotState.Active);
-            if (activeSlot is not null)
+            try
             {
-                string[] cmd = string.IsNullOrWhiteSpace(fromRef)
-                    ? ["git", "checkout", "-b", branchName.Trim()]
-                    : ["git", "checkout", "-b", branchName.Trim(), fromRef.Trim()];
-                var exec = await slotPool.ExecAsync(activeSlot.Holder, activeSlot.SlotId, cmd, ct: ct).ConfigureAwait(true);
-                if (exec.Ok)
+                var holder = $"brain/{Id.Brain.Value}";
+                var snapshot = await slotPool.GetPoolSnapshotAsync(ct: ct).ConfigureAwait(true);
+                var activeSlot = snapshot.Slots.FirstOrDefault(s => s.Holder.StartsWith(holder, StringComparison.Ordinal) && s.State == CompartmentSlotState.Active);
+                if (activeSlot is not null)
                 {
-                    return branchName.Trim();
+                    string[] cmd = string.IsNullOrWhiteSpace(fromRef)
+                        ? ["git", "checkout", "-b", branchName.Trim()]
+                        : ["git", "checkout", "-b", branchName.Trim(), fromRef.Trim()];
+                    var exec = await slotPool.ExecAsync(activeSlot.Holder, activeSlot.SlotId, cmd, ct: ct).ConfigureAwait(true);
+                    if (exec.Ok)
+                    {
+                        return branchName.Trim();
+                    }
                 }
+            }
+            catch (Exception ex) when (ex is OrchestratorIpcException or SocketException or IOException or TimeoutException)
+            {
+                _logger.LogDebug(ex, "Compartment slot VCS branch probe unavailable.");
             }
         }
 
