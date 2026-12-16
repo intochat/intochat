@@ -11,6 +11,12 @@ internal sealed class ModelPriceList : IPriceList
 
     private const decimal MillionTokens = 1_000_000m;
     private static readonly Lazy<Dictionary<string, long>> MicrosPerMillion = new(Load);
+    private readonly ModelsDevRegistry? _modelsDev;
+
+    public ModelPriceList(ModelsDevRegistry? modelsDev = null)
+    {
+        _modelsDev = modelsDev;
+    }
 
     public long? MicrosPerUnit(CostKind kind, string item)
     {
@@ -21,7 +27,29 @@ internal sealed class ModelPriceList : IPriceList
         }
 
         if (kind != CostKind.Model) { return null; }
-        return MicrosPerMillion.Value.TryGetValue(item, out var micros) ? micros : null;
+        if (MicrosPerMillion.Value.TryGetValue(item, out var micros))
+        {
+            return micros;
+        }
+
+        // Fallback to live cached models.dev registry for any newly released model.
+        if (_modelsDev is not null)
+        {
+            var sep = item.LastIndexOf(':');
+            if (sep > 0 && _modelsDev.TryGetPrice(item[..sep], out var price))
+            {
+                return item[(sep + 1)..] switch
+                {
+                    "input" => ToMicros(price.InputPerMTok),
+                    "cached" => ToMicros(price.CachedInputPerMTok ?? 0m),
+                    "reasoning" => ToMicros(price.ReasoningPerMTok ?? 0m),
+                    "output" => ToMicros(price.OutputPerMTok),
+                    _ => null,
+                };
+            }
+        }
+
+        return null;
     }
 
     private static Dictionary<string, long> Load()

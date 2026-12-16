@@ -134,6 +134,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 : new FixedAiCredentials());
         services.TryAddSingleton<BrainKeyAvailability>();
         services.TryAddSingleton<ProviderPublicEndpoints>();
+        services.TryAddSingleton<ModelsDevRegistry>();
         services.TryAddSingleton<IPriceList, ModelPriceList>();
         AIClients.Add(services);
         services.AddHttpClient();
