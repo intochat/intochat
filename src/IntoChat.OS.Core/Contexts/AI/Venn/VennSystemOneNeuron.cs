@@ -102,38 +102,11 @@ internal sealed class VennSystemOneNeuron(
         foreach (var group in precedents.GroupBy(static p => p.Action, StringComparer.Ordinal))
         {
             var items = group.ToList();
-            var dim = items[0].Embedding.Length;
-            var sum = new float[dim];
-            var totalWeight = 0.0;
-            var outcomeSum = 0.0;
-
-            foreach (var item in items)
+            var prototype = ComputeRewardWeightedPrototype(group.Key, items, items[0].Embedding.Length);
+            if (prototype is not null)
             {
-                if (item.Embedding.Length != dim)
-                {
-                    continue;
-                }
-
-                var weight = (float)Math.Max(0.1, item.OutcomeScore);
-                TensorPrimitives.MultiplyAdd(item.Embedding.AsSpan(), weight, sum.AsSpan(), sum.AsSpan());
-                totalWeight += weight;
-                outcomeSum += item.OutcomeScore;
+                prototypes.Add(prototype);
             }
-
-            if (totalWeight <= 0)
-            {
-                continue;
-            }
-
-            var invWeight = (float)(1.0 / totalWeight);
-            TensorPrimitives.Multiply(sum.AsSpan(), invWeight, sum.AsSpan());
-            SimdOutcomeSlab.NormalizeInPlace(sum);
-
-            prototypes.Add(new VennClassPrototype(
-                Action: group.Key,
-                Centroid: sum,
-                SampleCount: items.Count,
-                MeanOutcome: outcomeSum / items.Count));
         }
 
         var next = State with
@@ -228,11 +201,7 @@ internal sealed class VennSystemOneNeuron(
 
         var slab = EnsurePrecedentSlab(precedents);
         var sampleDim = slab.Dimensions;
-        var query = queryEmbedding.Length == sampleDim
-            ? Normalize(queryEmbedding)
-            : sampleDim == _aligner.TargetDimensions
-                ? Normalize(_aligner.Project(modelId: null, queryEmbedding))
-                : throw new InvalidOperationException($"VectorTag Dimensions mismatch: expected {sampleDim}, got {queryEmbedding.Length}.");
+        var query = AlignAndNormalizeQuery(queryEmbedding, sampleDim);
 
         var (weightedScore, maxSim, matchedCount) = slab.ScoreWeightedOutcome(query, minSimilarity: 0.2f, BuildTag(sampleDim));
         if (matchedCount == 0 || maxSim < State.AbstentionThreshold)
@@ -305,6 +274,50 @@ internal sealed class VennSystemOneNeuron(
         _prototypeSlab = slab;
         _cachedPrototypeVersion = State.CompiledVersion;
         return slab;
+    }
+
+    private float[] AlignAndNormalizeQuery(float[] queryEmbedding, int expectedDimensions)
+        => queryEmbedding.Length == expectedDimensions
+            ? Normalize(queryEmbedding)
+            : expectedDimensions == _aligner.TargetDimensions
+                ? Normalize(_aligner.Project(modelId: null, queryEmbedding))
+                : throw new InvalidOperationException($"VectorTag Dimensions mismatch: expected {expectedDimensions}, got {queryEmbedding.Length}.");
+
+    private static VennClassPrototype? ComputeRewardWeightedPrototype(
+        string action,
+        IReadOnlyList<VennPrecedent> precedents,
+        int dimensions)
+    {
+        var centroidSum = new float[dimensions];
+        var totalRewardWeight = 0.0;
+        var outcomeSum = 0.0;
+
+        foreach (var precedent in precedents)
+        {
+            if (precedent.Embedding.Length != dimensions)
+            {
+                continue;
+            }
+
+            var rewardWeight = (float)Math.Max(0.1, precedent.OutcomeScore);
+            TensorPrimitives.MultiplyAdd(precedent.Embedding.AsSpan(), rewardWeight, centroidSum.AsSpan(), centroidSum.AsSpan());
+            totalRewardWeight += rewardWeight;
+            outcomeSum += precedent.OutcomeScore;
+        }
+
+        if (totalRewardWeight <= 0)
+        {
+            return null;
+        }
+
+        TensorPrimitives.Multiply(centroidSum.AsSpan(), (float)(1.0 / totalRewardWeight), centroidSum.AsSpan());
+        SimdOutcomeSlab.NormalizeInPlace(centroidSum);
+
+        return new VennClassPrototype(
+            Action: action,
+            Centroid: centroidSum,
+            SampleCount: precedents.Count,
+            MeanOutcome: outcomeSum / precedents.Count);
     }
 
     private static VectorTag BuildTag(int dimensions)
