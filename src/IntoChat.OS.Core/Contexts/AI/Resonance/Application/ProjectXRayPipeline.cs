@@ -11,13 +11,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Application;
 
-/// <summary>
-/// Two-Speed Project X-Ray &amp; Portable Expertise Packager:
-/// <list type="number">
-///   <item><b>Stage 1 (&lt; 5s, 0 LLM tokens)</b>: Scans manifests (<c>*.slnx</c>, <c>*.csproj</c>, <c>package.json</c>, <c>pubspec.yaml</c>, <c>Cargo.toml</c>, <c>pyproject.toml</c>), architecture docs (<c>README.md</c>, <c>CLAUDE.md</c>), key public contracts/interfaces, and <c>.git/HEAD</c> to wire an immediate <c>project:&lt;slug&gt;</c> topological skeleton + <c>[Ref Previews]</c>.</item>
-///   <item><b>Stage 2 (Async <c>IWork</c>)</b>: Runs non-blocking deep file indexing &amp; System-2 Teacher STE-100 Zettel-Knot distillation outside the grain turn so Orleans 120s RPC limits are never hit.</item>
-/// </list>
-/// </summary>
 internal static class ProjectXRayPipeline
 {
     private static readonly HashSet<string> SkippedDirs = new(StringComparer.OrdinalIgnoreCase)
@@ -490,4 +483,3 @@ internal static class ProjectXRayPipeline
         return anchor;
     }
 }
-

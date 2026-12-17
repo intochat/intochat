@@ -19,10 +19,6 @@ internal sealed record CallAgentDispatchOptions(
     string? Voice = null,
     bool VideoEnabled = false);
 
-/// <summary>
-/// In-process pure-C# LiveKit agent participant host that joins call rooms as the default assistant
-/// using <see cref="VoiceClients"/>, per-brain Vault credentials, and curated tools directly inside the Kernel.
-/// </summary>
 internal interface IInoCallAgentHost
 {
     Task<AgentDispatchResult> EnsureJoinedAsync(
@@ -71,10 +67,6 @@ internal sealed record CallRoomStatus(
     bool VideoEnabled = false,
     string? HostBrain = null);
 
-/// <summary>
-/// Reads and mutates a call room. The port speaks the wire snapshot, never the domain aggregate: the
-/// aggregate stays inside the neuron, and authorization is one <see cref="CallAuthority"/> decision.
-/// </summary>
 internal interface ICallRoomRepository
 {
     Task<CallRoomSnapshot?> FindAsync(CallId callId, CancellationToken ct);
@@ -115,9 +107,6 @@ internal interface ICallRoomRepository
     Task<CallTranscriptLine[]> ReadTranscriptAsync(BrainId hostBrain, CallId callId, CancellationToken ct);
 }
 
-/// <summary>
-/// Transport-agnostic port for connecting a participant to a call (LiveKit SFU, Cloud, or future P2P).
-/// </summary>
 internal interface ICallTransport
 {
     Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct);
@@ -179,8 +168,6 @@ internal sealed class JoinCallHandler(
             inviteCode: null,
             ct).ConfigureAwait(false);
 
-        // Only the call host's kernel may run the agent: the agent acts as that brain's owner
-        // and spends that brain's voice credentials. A guest joining the room never dispatches it.
         var isHostJoin = callerBrain == resolvedHost;
         var shouldStartInProcessVoice = isHostJoin
             && (wasEmpty || !room.AgentDispatched || room.IncludeIno);
@@ -189,22 +176,14 @@ internal sealed class JoinCallHandler(
 
         if (shouldStartInProcessVoice)
         {
-            AgentDispatchResult dispatch;
-            if (room.IncludeIno && agentHost is not null)
-            {
-                // Idempotent: keeps a running assistant, replaces a caption-only session that served
-                // a room started without it, or joins a fresh room. A later join that enables the
-                // assistant must never leave a caption-only session in place.
-                dispatch = await agentHost.SummonAsync(
+            var dispatch = room.IncludeIno && agentHost is not null
+                ? await agentHost.SummonAsync(
                     resolvedHost,
                     callId,
                     conversationId,
                     room.Media == CallMediaKind.Video,
-                    ct).ConfigureAwait(false);
-            }
-            else
-            {
-                dispatch = await JoinInoAgentAsync(
+                    ct).ConfigureAwait(false)
+                : await JoinInoAgentAsync(
                     resolvedHost,
                     callId,
                     conversationId,
@@ -213,7 +192,6 @@ internal sealed class JoinCallHandler(
                     voice,
                     captionsOnly: !room.IncludeIno,
                     ct).ConfigureAwait(false);
-            }
 
             dispatched = dispatch.Dispatched;
             dispatchError = dispatch.Error;
@@ -231,16 +209,12 @@ internal sealed class JoinCallHandler(
             AgentDispatched = dispatched,
             AgentDispatchError = dispatchError,
             HostBrain = resolvedHost.Value,
-            // Any participant may ask the host's assistant to join a room that is not answering.
-            // The room repository decides the act and the host brain still runs and pays for it.
             CanSummonIno = true,
         };
     }
 
     public async Task<AgentDispatchResult> SummonInoAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
     {
-        // The repository checks the Summon act even when the room already includes the assistant, so
-        // a guest can never make the host's agent join or act.
         var room = await rooms.IncludeInoAsync(hostBrain, callId, ct).ConfigureAwait(false);
         if (agentHost is null)
         {
@@ -302,11 +276,6 @@ internal sealed class JoinCallHandler(
             ExpiresAtUtc: invite.ExpiresAtUtc);
     }
 
-    /// <summary>
-    /// A link a person can send is an absolute address on the deployment's public origin; a relative
-    /// path resolves against whatever origin the sender's client happens to run on (localhost on a
-    /// desktop build), which no third person can open. Configure <c>IntoChatOS:PublicUrl</c>.
-    /// </summary>
     private string JoinPathFor(string code)
     {
         var relative = $"/join/{code}";
@@ -366,9 +335,6 @@ internal sealed class JoinCallHandler(
                 ct).ConfigureAwait(false);
         }
 
-        // Security Gate (Finding S4): NEVER allow an unauthenticated / anonymous invite redeem
-        // to spawn or control the host owner's paid voice assistant. Only the call host's own
-        // authenticated session may dispatch its agent; a guest only joins the media room.
         var isHostRedeemer = authenticatedParticipantId is not null
             && string.Equals(authenticatedParticipantId.Value.Value, hostBrain.Value, StringComparison.Ordinal);
         var shouldDispatchOnInvite = isHostRedeemer
@@ -413,8 +379,6 @@ internal sealed class JoinCallHandler(
             AgentDispatched = dispatched,
             AgentDispatchError = dispatchError,
             HostBrain = hostBrain.Value,
-            // The invitee is now a participant, so the assistant control is theirs to ask for; the
-            // room repository still refuses a non-participant and the host brain executes the act.
             CanSummonIno = true,
         };
     }

@@ -15,14 +15,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Identity.Directory;
 
-/// <summary>
-/// Unified OS host directory implementation serving both <see cref="IIdentityDirectoryPort"/> (<c>identity@1</c>)
-/// and <see cref="IIdentityClient"/> over <see cref="IDirectory"/> (<see cref="DirectoryNeuron"/>) and
-/// <see cref="EphemeralBrainRegistry"/>:
-/// 1. Short-circuits RAM-only ephemeral guest brains without touching durable storage.
-/// 2. Enters the kernel caller for platform directory operations (leaving owner-gated operations under the stamped caller).
-/// 3. Notifies <see cref="IBrainBirths"/> when principals register through <see cref="IIdentityDirectoryPort"/>.
-/// </summary>
 public sealed class OsIdentityDirectory : IIdentityDirectoryPort, IIdentityClient
 {
     private readonly Func<IDirectory> _directory;
@@ -206,7 +198,6 @@ public sealed class OsIdentityDirectory : IIdentityDirectoryPort, IIdentityClien
 
     Task<Member?> IIdentityClient.Membership(string brainScopeId, string principalId) => Membership(brainScopeId, principalId, CancellationToken.None);
 
-    // Caller-decided owner operations: never enter kernel; preserve the stamped caller.
     public Task<Member?> EnsureMember(Member member, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(member);

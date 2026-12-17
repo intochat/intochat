@@ -114,7 +114,6 @@ internal sealed class VennSystemOneNeuron(
                     continue;
                 }
 
-                // Reward-weighted SIMD centroid: positive outcomes reinforce, negative outcomes repel.
                 var weight = (float)Math.Max(0.1, item.OutcomeScore);
                 TensorPrimitives.MultiplyAdd(item.Embedding.AsSpan(), weight, sum.AsSpan(), sum.AsSpan());
                 totalWeight += weight;

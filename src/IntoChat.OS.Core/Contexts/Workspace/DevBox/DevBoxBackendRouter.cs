@@ -52,8 +52,6 @@ internal sealed class DevBoxBackendRouter(IServiceProvider services)
             return new DevBoxPlacement(DevBoxPlacementKind.LocalDirect, WorkspaceRoot: workspaceRoot);
         }
 
-        // Auto-select once on first activation (sticky thereafter): PairedPc if online & eligible,
-        // else CloudContainer if configured, else OrchestratedSlot if explicitly enabled, else LocalDirect.
         if (services.GetService<IConnectedComputeRouter>() is { } autoRouter)
         {
             var nodes = await autoRouter.ListNodesAsync(brainId, ct).ConfigureAwait(false);
@@ -241,7 +239,6 @@ internal sealed class DevBoxBackendRouter(IServiceProvider services)
                 WorkspaceRoot: parked?.WorkspacePath ?? placement.WorkspaceRoot ?? DevContainerSlotPoolClient.DefaultWorkspacePath);
         }
 
-        // Read-only inspections without a mutable slot target read from @main --ro (never touching a CoW slot).
         if (string.Equals(request.Operation, "read-file", StringComparison.OrdinalIgnoreCase)
             && string.IsNullOrWhiteSpace(request.WorktreeId))
         {
