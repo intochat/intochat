@@ -200,6 +200,11 @@ public sealed class InoBehaviorScriptsFacts
             IntoChat.OS.Modules.AI.SystemOne.ConversationRouteRequest request,
             CancellationToken ct = default)
         {
+            Assert.Contains("architect", request.AvailableAgents);
+            Assert.Contains("software-engineering", request.AvailableAgents);
+            Assert.Contains("creative-director", request.AvailableAgents);
+            Assert.Contains("creative-studio", request.AvailableAgents);
+
             var isRule = request.UserMessage.Contains("under 3 bullets", StringComparison.OrdinalIgnoreCase);
             return Task.FromResult(isRule
                 ? new IntoChat.OS.Modules.AI.SystemOne.ConversationRouteDecision("StandingOwnerRule")

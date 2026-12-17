@@ -6,6 +6,8 @@ using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;
 
@@ -68,12 +70,29 @@ internal sealed class DevBoxBackendRouter(IServiceProvider services)
         }
 
         var config = services.GetService<IConfiguration>();
-        var configuredPlacement = config?["IntoChatOS:DevContainers:DefaultPlacement"]
-            ?? Environment.GetEnvironmentVariable("INTOCHAT_DEVBOX_PLACEMENT");
-        if (string.Equals(configuredPlacement?.Trim(), nameof(DevBoxPlacementKind.OrchestratedSlot), StringComparison.OrdinalIgnoreCase)
-            && services.GetService<ICompartmentSlotPool>() is not null)
+        var configuredPlacement = (config?["IntoChatOS:DevContainers:DefaultPlacement"]
+            ?? Environment.GetEnvironmentVariable("INTOCHAT_DEVBOX_PLACEMENT"))?.Trim();
+        if (!string.Equals(configuredPlacement, nameof(DevBoxPlacementKind.LocalDirect), StringComparison.OrdinalIgnoreCase)
+            && services.GetService<ICompartmentSlotPool>() is { } slotPool)
         {
-            return new DevBoxPlacement(DevBoxPlacementKind.OrchestratedSlot, WorkspaceRoot: workspaceRoot ?? spec?.RepoSlugOrUrl);
+            if (string.Equals(configuredPlacement, nameof(DevBoxPlacementKind.OrchestratedSlot), StringComparison.OrdinalIgnoreCase))
+            {
+                return new DevBoxPlacement(DevBoxPlacementKind.OrchestratedSlot, WorkspaceRoot: workspaceRoot ?? spec?.RepoSlugOrUrl);
+            }
+
+            try
+            {
+                var snapshot = await slotPool.GetPoolSnapshotAsync(ct: ct).ConfigureAwait(false);
+                if (snapshot.Connected)
+                {
+                    return new DevBoxPlacement(DevBoxPlacementKind.OrchestratedSlot, WorkspaceRoot: workspaceRoot ?? spec?.RepoSlugOrUrl);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                var logger = (ILogger?)services.GetService<ILogger<DevBoxBackendRouter>>() ?? NullLogger.Instance;
+                logger.LogDebug(ex, "OrchestratedSlot compartment pool probe failed; falling back to LocalDirect placement.");
+            }
         }
 
         return new DevBoxPlacement(DevBoxPlacementKind.LocalDirect, WorkspaceRoot: workspaceRoot);
