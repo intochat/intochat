@@ -91,7 +91,7 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
     final telemetry = BrainSessionScope.readOf(context)?.brainTelemetry;
     showDialog<void>(
       context: context,
-      barrierColor: Colors.transparent,
+      barrierColor: UiColors.transparent,
       builder: (_) => Dialog(
         child: AppBrainPopover(
           appId: w.appId,
@@ -320,7 +320,7 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               decoration: BoxDecoration(
-                color: widget.menuOpen ? c.surfaceSunk : Colors.transparent,
+                color: widget.menuOpen ? c.surfaceSunk : UiColors.transparent,
                 borderRadius: BorderRadius.circular(
                   UiTokens.of(context).button,
                 ),
@@ -461,7 +461,7 @@ class WindowTabStrip extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: t.selected ? c.surfaceSunk : Colors.transparent,
+                      color: t.selected ? c.surfaceSunk : UiColors.transparent,
                       borderRadius: BorderRadius.circular(
                         UiTokens.of(context).pill,
                       ),
@@ -572,7 +572,7 @@ class _WindowChromeActionButtonState extends State<WindowChromeActionButton> {
                   ? widget.color.withValues(alpha: 0.14)
                   : (_hover
                         ? (widget.hoverColor ?? c.surfaceSunk)
-                        : Colors.transparent),
+                        : UiColors.transparent),
               borderRadius: BorderRadius.circular(UiTokens.of(context).button),
             ),
             child: iconWidget,

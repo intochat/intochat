@@ -213,7 +213,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
               ? UiMixTokens.accentTint()
               : hovered
               ? UiMixTokens.recessed().withValues(alpha: 0.7)
-              : Colors.transparent;
+              : UiColors.transparent;
 
           return Opacity(
             opacity: enabled ? 1.0 : 0.45,
@@ -233,7 +233,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
                   .border(
                     BoxBorderMix.all(
                       BorderSideMix.color(
-                        focused ? UiMixTokens.focus() : Colors.transparent,
+                        focused ? UiMixTokens.focus() : UiColors.transparent,
                       ).width(1.5),
                     ),
                   )

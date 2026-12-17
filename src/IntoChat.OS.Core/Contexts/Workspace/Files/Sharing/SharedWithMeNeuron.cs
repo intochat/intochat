@@ -12,9 +12,6 @@ internal sealed partial class SharedWithMeRecord
     public SharedPointer[] Pointers { get; set; } = [];
 }
 
-// A person's side of the shares others made for them, at "{brain}/files/shared-with-me". The edge admits a person only
-// to their own brain, so their requests go through here to the owner's door. A pointer is a convenience: when the door
-// refuses, the pointer goes.
 [Neuron(SharedWithMeDefaults.TypeName)]
 internal sealed partial class SharedWithMeNeuron(IServiceProvider services, ILogger<SharedWithMeNeuron> logger) : Neuron<SharedWithMeRecord>, ISharedWithMe
 {
@@ -37,25 +34,31 @@ internal sealed partial class SharedWithMeNeuron(IServiceProvider services, ILog
         var pointers = new List<SharedPointer>();
         foreach (var friend in friends)
         {
-            // A friend whose door refuses shares nothing; one that cannot be reached keeps the pointers it had.
-            try
-            {
-                var shares = await Door(friend.Brain.Value).SharedWithCaller();
-                pointers.AddRange(shares.Select(share => new SharedPointer(friend.Brain.Value, friend.Account.Value, share.Id, share.Path, share.IsFolder, share.Role)));
-            }
-            catch (UnauthorizedAccessException refused) { await Faulted("shared-with-me.door", refused).ConfigureAwait(true); }
-            catch (Exception error) when (error is TimeoutException or IOException)
-            {
-                pointers.AddRange(State.Pointers.Where(pointer => pointer.OwnerBrain == friend.Brain.Value));
-            }
+            await CollectFriendSharesAsync(friend.Brain.Value, friend.Account.Value, pointers);
         }
 
         await Store(new SharedWithMeRecord { Pointers = [.. pointers] });
         return State.Pointers;
     }
 
-    // A friend's door refusing or a read failing is reported as an observable fault; the pointer list stays as before.
-    private async Task Faulted(string operation, Exception error)
+    private async Task CollectFriendSharesAsync(string friendBrain, string friendAccount, List<SharedPointer> pointers)
+    {
+        try
+        {
+            var shares = await Door(friendBrain).SharedWithCaller();
+            pointers.AddRange(shares.Select(share => new SharedPointer(friendBrain, friendAccount, share.Id, share.Path, share.IsFolder, share.Role)));
+        }
+        catch (UnauthorizedAccessException refused)
+        {
+            await PublishOperationFaultAsync("shared-with-me.door", refused).ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is TimeoutException or IOException)
+        {
+            pointers.AddRange(State.Pointers.Where(pointer => pointer.OwnerBrain == friendBrain));
+        }
+    }
+
+    private async Task PublishOperationFaultAsync(string operation, Exception error)
     {
         var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
         try
@@ -100,7 +103,6 @@ internal sealed partial class SharedWithMeNeuron(IServiceProvider services, ILog
         }
     }
 
-    // The owner of this brain, as a person.
     private async Task Person()
     {
         var (_, brain) = await PersonActs.Require(Context.Caller, Owners, logger);

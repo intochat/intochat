@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+import '../../src/core/models/domain_models.dart';
+
 class SessionTelemetrySnapshot {
   const SessionTelemetrySnapshot({
     required this.turns,
@@ -35,6 +37,57 @@ class SessionTelemetrySnapshot {
   final List<double> cacheHistory;
   final Duration modelTime;
   final Duration toolTime;
+
+  factory SessionTelemetrySnapshot.fromComputeSummary(
+    ComputeSummary? summary, {
+    required int tokensToday,
+  }) {
+    if (summary == null) {
+      return SessionTelemetrySnapshot(
+        turns: 0,
+        steps: 0,
+        modelName: 'local / auto',
+        totalTokens: tokensToday,
+        apiEquivalentUsd: 0.0,
+        avgTokPerSec: 0.0,
+        peakTokPerSec: 0.0,
+        latestTokPerSec: 0.0,
+        cacheHitRate: 0.0,
+        ttftSeconds: 0.0,
+        speedHistory: const [0, 0],
+        cacheHistory: const [0, 0],
+        modelTime: Duration.zero,
+        toolTime: Duration.zero,
+      );
+    }
+
+    final rows = summary.rows;
+    final totalCalls = rows.fold<int>(0, (sum, r) => sum + r.count);
+    final sortedBySpend = [...rows]..sort((a, b) => b.micros.compareTo(a.micros));
+    final primaryModel = sortedBySpend.isNotEmpty ? sortedBySpend.first.key : 'local / auto';
+    final effectiveMicros = summary.knownListPriceMicros ?? summary.spentMicros;
+    final usd = effectiveMicros / 1000000.0;
+    final history = rows.length >= 2
+        ? rows.map((r) => r.count.toDouble()).toList(growable: false)
+        : <double>[0, totalCalls.toDouble()];
+
+    return SessionTelemetrySnapshot(
+      turns: totalCalls,
+      steps: rows.length,
+      modelName: primaryModel,
+      totalTokens: tokensToday,
+      apiEquivalentUsd: usd,
+      avgTokPerSec: 0.0,
+      peakTokPerSec: 0.0,
+      latestTokPerSec: 0.0,
+      cacheHitRate: 0.0,
+      ttftSeconds: 0.0,
+      speedHistory: history,
+      cacheHistory: const [0, 0],
+      modelTime: Duration.zero,
+      toolTime: Duration.zero,
+    );
+  }
 }
 
 class SessionStatsPopover extends StatelessWidget {

@@ -2,8 +2,6 @@ using Microsoft.Agents.AI.Workflows;
 
 namespace IntoChat.OS.Kernel.DevUI;
 
-// The smallest workflow that waits for a person: shout the input, ask for approval through a request port, then finish. It is the
-// phase 4b spike's subject and DevUI's sample of a workflow entity in Development.
 internal static class ApprovalDemoWorkflow
 {
     public const string Name = "approval-demo";

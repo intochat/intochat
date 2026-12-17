@@ -18,9 +18,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Kernel.DevUI;
 
-// The ino agent over AG-UI for every client, and Microsoft Agent Framework DevUI on the kernel for local development only: /devui chats with the caller's current Ino
-// conversation through the OpenAI Responses and Conversations endpoints. It sits behind the kernel's own sign-in (the same
-// owner session as the shell) and DevUI's loopback check; it is never mapped outside Development or when switched off.
 public static class DevUIHosting
 {
     public const string EnabledKey = "IntoChatOS:DevUI:Enabled";
@@ -38,7 +35,6 @@ public static class DevUIHosting
 
     public static void AddDevUIForIno(this IHostApplicationBuilder builder)
     {
-        // The ino agent and its AG-UI endpoint serve every client (the Flutter shell among them), behind the kernel's sign-in.
         builder.AddAIAgent(InoAgent, (services, name) =>
         {
             var logger = services.GetService<ILoggerFactory>()?.CreateLogger(typeof(DevUIHosting));
@@ -57,7 +53,6 @@ public static class DevUIHosting
         builder.AddDevUI();
     }
 
-    // The caller's current Ino conversation and a watch on the caller's brain, resolved for each turn.
     internal static async Task<(IConversation Conversation, ISignalWatch Watch)> CurrentConversation(IServiceProvider services, ILogger? logger = null)
     {
         var log = logger ?? NullLogger.Instance;
@@ -67,15 +62,16 @@ public static class DevUIHosting
         return (SiloNeurons.Get<IConversation>(services, key), services.GetRequiredService<IIntoChatOSBrains>().Open(caller.Brain.Value));
     }
 
-    // The newest conversation Ino uses for this brain; "main" when the session list has none yet.
     internal static async Task<NeuronId> ConversationKey(BrainId brain, IThreadDirectory threads)
     {
-        var current = await threads.Current();
-        var id = !string.IsNullOrWhiteSpace(current) && ConversationId.TryParse(current, out var parsed)
+        var activeId = ResolveActiveConversationId(await threads.Current());
+        return new NeuronId(brain, IConversation.Type, IConversation.KeyOf(activeId));
+    }
+
+    private static ConversationId ResolveActiveConversationId(string? currentThreadId)
+        => !string.IsNullOrWhiteSpace(currentThreadId) && ConversationId.TryParse(currentThreadId, out var parsed)
             ? parsed
             : ConversationId.Parse("main");
-        return new NeuronId(brain, IConversation.Type, IConversation.KeyOf(id));
-    }
 
     public static void MapDevUIForIno(this WebApplication app)
     {

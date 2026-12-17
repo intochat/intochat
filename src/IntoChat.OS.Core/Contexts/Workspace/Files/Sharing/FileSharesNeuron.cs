@@ -14,16 +14,11 @@ namespace IntoChat.OS.Modules.Apps;
 internal sealed partial class FileSharesRecord
 {
     public WorkspaceShare[] Shares { get; set; } = [];
-    // The last save made through a share, per canonical path: who and when.
     public FileShareSave[] Saves { get; set; } = [];
 }
 
 internal sealed partial record FileShareSave(string Path, string Account, DateTimeOffset At);
 
-// The door of a brain's shared files, at "{brain}/files/shares". Its own list is the only authority: a removed share is
-// refused on the next call. A visitor is served only while the roster lists them as a friend: the door asks on every
-// visitor call, and drops a person's shares when the roster states that they were removed. It reads and writes the
-// workspace by exact path, as the brain's files module.
 [Neuron(FileSharesDefaults.TypeName)]
 internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogger<FileSharesNeuron> logger) : Neuron<FileSharesRecord>, IFileShares
 {
@@ -36,19 +31,25 @@ internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogge
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        // Only the roster's own fact is heard: a signal of the same name from another neuron never arrives here.
         await Context.Wires.Ensure<FriendRemoved>(FriendsDefaults.Id(Id.Brain.Value));
         if (State.Shares.Length == 0) { return; }
 
-        // Shares for a person removed while this door could not hear it (it was written before the fact existed) go now,
-        // so they cannot come back with a later friendship.
-        var gone = new List<string>();
+        await PruneRemovedFriendsAsync();
+        await SynchronizeShareOffersAsync(cancellationToken);
+    }
+
+    private async Task PruneRemovedFriendsAsync()
+    {
+        var removedAccounts = new List<string>();
         foreach (var account in State.Shares.Select(static s => s.Account).Distinct(StringComparer.Ordinal))
         {
-            if (!await Friends.IsFriend(new AccountId(account))) { gone.Add(account); }
+            if (!await Friends.IsFriend(new AccountId(account))) { removedAccounts.Add(account); }
         }
-        foreach (var account in gone) { await Remove(account); }
+        foreach (var account in removedAccounts) { await Remove(account); }
+    }
 
+    private async Task SynchronizeShareOffersAsync(CancellationToken cancellationToken)
+    {
         foreach (var group in State.Shares.GroupBy(static s => s.Account, StringComparer.Ordinal))
         {
             var desired = group.Any(static s => s.Role == ShareRole.Editor) ? Role.Editor : Role.Viewer;
@@ -61,13 +62,11 @@ internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogge
             }
             catch (UnauthorizedAccessException error)
             {
-                // Persisted share belongs to an ex-friend; leave without an offer, and report the refusal as a fault.
                 await Faulted("file-shares.offer", error).ConfigureAwait(true);
             }
         }
     }
 
-    // A refused or failed share operation is reported as an observable fault; the caller keeps its own outcome.
     private async Task Faulted(string operation, Exception error)
     {
         var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
@@ -111,7 +110,6 @@ internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogge
         await SyncOfferForAccountAsync(removed.Account, nextShares);
     }
 
-    // The roster removed a friend. Their shares go; until this turn runs, Admit refuses them.
     [On]
     public Task On(FriendRemoved removed)
     {

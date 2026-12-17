@@ -8,25 +8,14 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.DevUI;
 
-// Next to DevUI in Development: /runs/ lists mounted behaviors in the caller's brain from IBehaviorHost,
-// refreshed every two seconds, and /runs.json gives the same list. One behavior opens by id at /runs.json?id=...
 internal static class RunsPage
 {
     internal static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/runs.json", async (string? id, int? limit, IServiceProvider services, [FromServices] ILoggerFactory loggerFactory) =>
         {
-            var brain = ((services.GetService(typeof(DigitalBrain.Access.ICallerAmbient)) as DigitalBrain.Access.ICallerAmbient)?.Current ?? throw new UnauthorizedAccessException("The request carries no caller.")).Brain.Value;
-            BehaviorScriptManifest[] mounted;
-            try
-            {
-                mounted = await SiloNeurons.Get<IBehaviorHost>(services, new DigitalBrain.NeuronId(new DigitalBrain.BrainId(brain), "behavior.host", IBehaviorHost.DefaultKey)).ListMounted();
-            }
-            catch (Exception ex)
-            {
-                loggerFactory.CreateLogger(typeof(RunsPage)).LogDebug(ex, "IBehaviorHost unavailable on /runs.json.");
-                mounted = [];
-            }
+            var brain = RequireCallerBrainId(services);
+            var mounted = await LoadMountedBehaviorsAsync(services, brain, loggerFactory);
 
             if (id is { Length: > 0 })
             {
@@ -37,6 +26,27 @@ internal static class RunsPage
             return Results.Json(mounted.Take(limit ?? 100).ToArray(), BehaviorHostJsonContext.Default.BehaviorScriptManifestArray);
         });
         app.MapGet("/runs/", () => Results.Content(Html, "text/html"));
+    }
+
+    private static string RequireCallerBrainId(IServiceProvider services)
+        => ((services.GetService(typeof(DigitalBrain.Access.ICallerAmbient)) as DigitalBrain.Access.ICallerAmbient)?.Current
+            ?? throw new UnauthorizedAccessException("The request carries no caller.")).Brain.Value;
+
+    private static async Task<BehaviorScriptManifest[]> LoadMountedBehaviorsAsync(
+        IServiceProvider services,
+        string brainId,
+        ILoggerFactory loggerFactory)
+    {
+        try
+        {
+            var hostId = new DigitalBrain.NeuronId(new DigitalBrain.BrainId(brainId), "behavior.host", IBehaviorHost.DefaultKey);
+            return await SiloNeurons.Get<IBehaviorHost>(services, hostId).ListMounted();
+        }
+        catch (Exception ex)
+        {
+            loggerFactory.CreateLogger(typeof(RunsPage)).LogDebug(ex, "IBehaviorHost unavailable on /runs.json.");
+            return [];
+        }
     }
 
     private const string Html = """

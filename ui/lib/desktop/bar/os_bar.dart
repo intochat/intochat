@@ -239,24 +239,12 @@ class OsBar extends StatelessWidget {
                       onTap: () => showDialog<void>(
                         context: context,
                         builder: (_) => Dialog(
-                          backgroundColor: Colors.transparent,
+                          backgroundColor: UiColors.transparent,
                           elevation: 0,
                           child: SessionStatsPopover(
-                            snapshot: SessionTelemetrySnapshot(
-                              turns: 1,
-                              steps: 1,
-                              modelName: 'auto',
-                              totalTokens: tokensToday,
-                              apiEquivalentUsd: 0.0,
-                              avgTokPerSec: 0.0,
-                              peakTokPerSec: 0.0,
-                              latestTokPerSec: 0.0,
-                              cacheHitRate: 0.0,
-                              ttftSeconds: 0.0,
-                              speedHistory: const [0, 0],
-                              cacheHistory: const [0, 0],
-                              modelTime: Duration.zero,
-                              toolTime: Duration.zero,
+                            snapshot: SessionTelemetrySnapshot.fromComputeSummary(
+                              computeSummary,
+                              tokensToday: tokensToday,
                             ),
                           ),
                         ),
@@ -727,12 +715,12 @@ class _StatusTray extends StatelessWidget {
               height: 8,
               decoration: BoxDecoration(
                 color: switch (state.name) {
-                  'idle' => Colors.blueGrey.shade400,
-                  'working' || 'thinking' => Colors.blue.shade600,
-                  'acting' || 'speaking' => Colors.teal.shade600,
-                  'needsYou' || 'attention' => Colors.amber.shade700,
-                  'error' => Colors.red.shade600,
-                  _ => Colors.blueGrey.shade500,
+                  'idle' => c.muted,
+                  'working' || 'thinking' => c.accent,
+                  'acting' || 'speaking' => c.done,
+                  'needsYou' || 'attention' => c.accentHover,
+                  'error' => c.error,
+                  _ => c.muted,
                 },
                 shape: BoxShape.circle,
               ),
