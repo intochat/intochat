@@ -19,10 +19,18 @@ class VoiceDockBar extends StatelessWidget {
     super.key,
     required this.controller,
     this.liveKitController,
+    this.onSelectMic,
+    this.onSelectSpeaker,
+    this.onSelectCamera,
+    this.onSelectScreenSource,
   });
 
   final SpacesController controller;
   final LiveKitCallController? liveKitController;
+  final VoidCallback? onSelectMic;
+  final VoidCallback? onSelectSpeaker;
+  final VoidCallback? onSelectCamera;
+  final VoidCallback? onSelectScreenSource;
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +127,8 @@ class VoiceDockBar extends StatelessWidget {
                     }
                     controller.toggleVoiceMute();
                   },
+                  onChevronTap: onSelectMic ?? () {},
+                  chevronTooltip: 'Switch microphone',
                 ),
               ),
               SizedBox(width: tokens.p6),
@@ -135,6 +145,27 @@ class VoiceDockBar extends StatelessWidget {
                     }
                     controller.toggleVoiceDeafen();
                   },
+                  onChevronTap: onSelectSpeaker ?? () {},
+                  chevronTooltip: 'Switch speaker',
+                ),
+              ),
+              SizedBox(width: tokens.p6),
+              Expanded(
+                child: _DockToggleButton(
+                  key: const ValueKey('voice-dock-camera-btn'),
+                  icon: (lk?.isCameraEnabled ?? false)
+                      ? LucideIcons.video
+                      : LucideIcons.videoOff,
+                  label: 'Cam',
+                  active: lk?.isCameraEnabled ?? false,
+                  highlight: lk?.isCameraEnabled ?? false,
+                  onTap: () {
+                    if (lk != null) {
+                      unawaited(lk.toggleCamera());
+                    }
+                  },
+                  onChevronTap: onSelectCamera ?? () {},
+                  chevronTooltip: 'Switch camera',
                 ),
               ),
               SizedBox(width: tokens.p6),
@@ -142,7 +173,7 @@ class VoiceDockBar extends StatelessWidget {
                 child: _DockToggleButton(
                   key: const ValueKey('voice-dock-screen-btn'),
                   icon: LucideIcons.monitorUp,
-                  label: '60fps',
+                  label: 'Share',
                   active: sharing,
                   highlight: sharing,
                   onTap: () {
@@ -155,6 +186,8 @@ class VoiceDockBar extends StatelessWidget {
                     }
                     controller.toggleVoiceScreenShare60Fps();
                   },
+                  onChevronTap: onSelectScreenSource ?? () {},
+                  chevronTooltip: 'Choose screen or window',
                 ),
               ),
             ],
@@ -172,6 +205,8 @@ class _DockToggleButton extends StatelessWidget {
     required this.label,
     required this.active,
     required this.onTap,
+    this.onChevronTap,
+    this.chevronTooltip,
     this.danger = false,
     this.highlight = false,
   });
@@ -182,6 +217,8 @@ class _DockToggleButton extends StatelessWidget {
   final bool danger;
   final bool highlight;
   final VoidCallback onTap;
+  final VoidCallback? onChevronTap;
+  final String? chevronTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -191,39 +228,68 @@ class _DockToggleButton extends StatelessWidget {
     final fg = danger
         ? c.error
         : (highlight ? c.accent : (active ? c.textStrong : c.textMuted));
+    final borderColor =
+        danger ? c.error : (highlight ? c.accent : c.borderHairline);
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(tokens.sm),
-      child: Container(
-        height: 28,
-        padding: EdgeInsets.symmetric(horizontal: tokens.p6),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(tokens.sm),
-          border: Border.all(
-            color: danger ? c.error : (highlight ? c.accent : c.borderHairline),
+    return Container(
+      height: 28,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(tokens.sm),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.horizontal(
+                left: Radius.circular(tokens.sm),
+                right: onChevronTap == null
+                    ? Radius.circular(tokens.sm)
+                    : Radius.zero,
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: tokens.p4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 12.5, color: fg),
+                    SizedBox(width: tokens.p4),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: UiType.textStyle(
+                          11,
+                          weight: FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 13, color: fg),
-            SizedBox(width: tokens.p4),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: UiType.textStyle(
-                  11.5,
-                  weight: FontWeight.w600,
-                  color: fg,
+          if (onChevronTap != null) ...[
+            Container(width: 1, height: 16, color: borderColor),
+            Tooltip(
+              message: chevronTooltip ?? 'Select device',
+              child: InkWell(
+                onTap: onChevronTap,
+                borderRadius: BorderRadius.horizontal(
+                  right: Radius.circular(tokens.sm),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Icon(LucideIcons.chevronUp, size: 11, color: fg),
                 ),
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }

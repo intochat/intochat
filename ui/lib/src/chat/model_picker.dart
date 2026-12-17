@@ -23,6 +23,60 @@ enum _AbilityFilter {
   final WireModelAbility? ability;
 }
 
+enum _ModelSourceTab {
+  spark('Cloud Free Spark'),
+  local('Local Models'),
+  byok('BYOK');
+
+  const _ModelSourceTab(this.label);
+
+  final String label;
+}
+
+class _SuggestedLocalGguf {
+  const _SuggestedLocalGguf({
+    required this.id,
+    required this.label,
+    required this.sizeLabel,
+    required this.ramLabel,
+  });
+
+  final String id;
+  final String label;
+  final String sizeLabel;
+  final String ramLabel;
+}
+
+const _kSuggestedLocalGgufs = <_SuggestedLocalGguf>[
+  _SuggestedLocalGguf(
+    id: 'local/llama-3.2-3b-instruct-q4_k_m.gguf',
+    label: 'Llama 3.2 3B Instruct',
+    sizeLabel: '2.0 GB GGUF',
+    ramLabel: '4 GB RAM',
+  ),
+  _SuggestedLocalGguf(
+    id: 'local/gemma-3-4b-it-q4_k_m.gguf',
+    label: 'Gemma 3 4B',
+    sizeLabel: '2.6 GB GGUF',
+    ramLabel: '6 GB RAM',
+  ),
+  _SuggestedLocalGguf(
+    id: 'local/qwen2.5-7b-instruct-q4_k_m.gguf',
+    label: 'Qwen 2.5 7B Instruct',
+    sizeLabel: '4.7 GB GGUF',
+    ramLabel: '8 GB RAM',
+  ),
+];
+
+bool _isCloudSparkModel(ModelChoice choice) {
+  final id = choice.id.toLowerCase();
+  final label = choice.label.toLowerCase();
+  return id.contains('spark') ||
+      id.startsWith('intochat/') ||
+      label.contains('free spark') ||
+      label.contains('intochat cloud');
+}
+
 typedef ProviderKeySaver = Future<void> Function(
   String providerId,
   String apiKey,
@@ -44,6 +98,7 @@ class ModelPickerButton extends StatefulWidget {
     this.onPin,
     this.onSaveProviderKey,
     this.onOpenApiKeys,
+    this.onDownloadLocalModel,
     this.trigger,
   });
 
@@ -75,6 +130,9 @@ class ModelPickerButton extends StatefulWidget {
   /// Optional callback jumping directly to `Settings -> Vault & API keys`.
   final VoidCallback? onOpenApiKeys;
 
+  /// Optional callback to trigger a 1-click GGUF download for a local model.
+  final Future<void> Function(String modelId)? onDownloadLocalModel;
+
   @override
   State<ModelPickerButton> createState() => _ModelPickerButtonState();
 }
@@ -83,10 +141,7 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
   final _menu = MenuController();
   int _openEpoch = 0;
 
-  bool get _canOpen =>
-      widget.enabled &&
-      widget.models.isNotEmpty &&
-      (widget.onSelect != null || widget.onPin != null);
+  bool get _canOpen => widget.enabled;
 
   void _toggle() {
     if (!_canOpen) return;
@@ -189,6 +244,7 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
                   _menu.close();
                   widget.onOpenApiKeys!();
                 },
+          onDownloadLocalModel: widget.onDownloadLocalModel,
         ),
       ],
       builder: (context, controller, _) => Semantics(
@@ -340,6 +396,7 @@ class ModelPickerPopover extends StatefulWidget {
     this.onPin,
     this.onSaveProviderKey,
     this.onOpenApiKeys,
+    this.onDownloadLocalModel,
     this.trigger,
   });
 
@@ -352,17 +409,61 @@ class ModelPickerPopover extends StatefulWidget {
   final ValueChanged<String>? onPin;
   final ProviderKeySaver? onSaveProviderKey;
   final VoidCallback? onOpenApiKeys;
+  final Future<void> Function(String modelId)? onDownloadLocalModel;
 
   @override
   State<ModelPickerPopover> createState() => _ModelPickerPopoverState();
 }
 
 class _ModelPickerPopoverState extends State<ModelPickerPopover> {
+  _ModelSourceTab _tab = _ModelSourceTab.spark;
   _AbilityFilter _filter = _AbilityFilter.all;
   ModelChoice? _unlockingChoice;
   final TextEditingController _apiKeyCtrl = TextEditingController();
   bool _savingKey = false;
   String? _keyError;
+  final Set<String> _downloadingIds = <String>{};
+  final Set<String> _downloadedIds = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    final activeId = widget.activeModelId;
+    if (activeId != null) {
+      for (final m in widget.models) {
+        if (m.id == activeId) {
+          if (parseModelSection(m.section) == WireModelSection.local) {
+            _tab = _ModelSourceTab.local;
+          } else if (_isCloudSparkModel(m)) {
+            _tab = _ModelSourceTab.spark;
+          } else {
+            _tab = _ModelSourceTab.byok;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  Future<void> _downloadLocal(String modelId) async {
+    if (_downloadingIds.contains(modelId)) return;
+    setState(() => _downloadingIds.add(modelId));
+    try {
+      if (widget.onDownloadLocalModel != null) {
+        await widget.onDownloadLocalModel!(modelId);
+      }
+      if (mounted) {
+        setState(() {
+          _downloadingIds.remove(modelId);
+          _downloadedIds.add(modelId);
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _downloadingIds.remove(modelId));
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -424,13 +525,21 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
       for (final choice in widget.models)
         if (_matchesFilter(choice)) choice,
     ];
+    final sparkModels = [
+      for (final choice in filtered)
+        if (parseModelSection(choice.section) != WireModelSection.local &&
+            _isCloudSparkModel(choice))
+          choice,
+    ];
     final local = [
       for (final choice in filtered)
         if (parseModelSection(choice.section) == WireModelSection.local) choice,
     ];
-    final cloud = [
+    final byok = [
       for (final choice in filtered)
-        if (parseModelSection(choice.section) == WireModelSection.cloud) choice,
+        if (parseModelSection(choice.section) == WireModelSection.cloud &&
+            !_isCloudSparkModel(choice))
+          choice,
     ];
 
     if (_unlockingChoice case final ModelChoice target) {
@@ -579,6 +688,13 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+            child: _SourceTabBar(
+              selected: _tab,
+              onChanged: (next) => setState(() => _tab = next),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
             child: _AbilityFilterBar(
               selected: _filter,
               onChanged: (next) => setState(() => _filter = next),
@@ -588,9 +704,7 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Text(
-                widget.onPin != null
-                    ? 'Click a model to use for this chat, or set as default.'
-                    : 'Click a model to use for this chat.',
+                'Selecting a model saves it as your default.',
                 style: UiType.textStyle(11.5, color: c.textMuted),
               ),
             ),
@@ -604,55 +718,89 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (local.isEmpty && cloud.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 16,
-                      ),
-                      child: Text(
-                        'No matching models',
-                        style: UiType.textStyle(12.5, color: c.textMuted),
-                      ),
-                    ),
-                  if (local.isNotEmpty) ...[
-                    const _SectionHeader(title: 'Local'),
-                    for (final choice in local)
-                      _ModelChoiceRow(
-                        choice: choice,
-                        active: choice.id == widget.activeModelId,
-                        onSelect: widget.onSelect,
-                        onPin: widget.onPin,
-                        onUnlockKey:
-                            (widget.onSaveProviderKey != null &&
-                                resolveKeyedProviderId(choice) != null)
-                            ? () => setState(() {
-                                _unlockingChoice = choice;
-                                _apiKeyCtrl.clear();
-                                _keyError = null;
-                              })
-                            : widget.onOpenApiKeys,
+                  if (_tab == _ModelSourceTab.spark) ...[
+                    const _SectionHeader(title: 'IntoChat Cloud · Free Spark'),
+                    if (sparkModels.isNotEmpty)
+                      for (final choice in sparkModels)
+                        _ModelChoiceRow(
+                          choice: choice,
+                          active: choice.id == widget.activeModelId,
+                          onSelect: widget.onSelect,
+                          onPin: widget.onPin,
+                          onUnlockKey: null,
+                        )
+                    else
+                      _SparkZeroKeyCard(
+                        active: widget.activeModelId == 'intochat/spark-free',
+                        onUse: widget.onSelect == null
+                            ? null
+                            : () => widget.onSelect!('intochat/spark-free'),
                       ),
                   ],
-                  if (cloud.isNotEmpty) ...[
-                    if (local.isNotEmpty) const SizedBox(height: 6),
-                    const _SectionHeader(title: 'Cloud'),
-                    for (final choice in cloud)
-                      _ModelChoiceRow(
-                        choice: choice,
-                        active: choice.id == widget.activeModelId,
-                        onSelect: widget.onSelect,
-                        onPin: widget.onPin,
-                        onUnlockKey:
-                            (widget.onSaveProviderKey != null &&
-                                resolveKeyedProviderId(choice) != null)
-                            ? () => setState(() {
-                                _unlockingChoice = choice;
-                                _apiKeyCtrl.clear();
-                                _keyError = null;
-                              })
-                            : widget.onOpenApiKeys,
+                  if (_tab == _ModelSourceTab.local) ...[
+                    const _SectionHeader(title: 'Downloaded GGUF & Local'),
+                    if (local.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                        child: Text(
+                          'No local GGUF models detected yet. Download one below to run privately on-device.',
+                          style: UiType.textStyle(12, color: c.textMuted),
+                        ),
+                      )
+                    else
+                      for (final choice in local)
+                        _ModelChoiceRow(
+                          choice: choice,
+                          active: choice.id == widget.activeModelId,
+                          onSelect: widget.onSelect,
+                          onPin: widget.onPin,
+                          onUnlockKey: null,
+                        ),
+                    const SizedBox(height: 6),
+                    const _SectionHeader(title: '1-Click GGUF Downloads'),
+                    for (final gguf in _kSuggestedLocalGgufs)
+                      _LocalGgufDownloadRow(
+                        gguf: gguf,
+                        downloading: _downloadingIds.contains(gguf.id),
+                        downloaded:
+                            _downloadedIds.contains(gguf.id) ||
+                            local.any((m) => m.id == gguf.id),
+                        onDownload: () => _downloadLocal(gguf.id),
+                        onUse: widget.onSelect == null
+                            ? null
+                            : () => widget.onSelect!(gguf.id),
                       ),
+                  ],
+                  if (_tab == _ModelSourceTab.byok) ...[
+                    const _SectionHeader(title: 'Bring Your Own Key (BYOK)'),
+                    if (byok.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 14,
+                        ),
+                        child: Text(
+                          'No BYOK cloud models configured yet. Add an API key in Vault & API keys.',
+                          style: UiType.textStyle(12, color: c.textMuted),
+                        ),
+                      )
+                    else
+                      for (final choice in byok)
+                        _ModelChoiceRow(
+                          choice: choice,
+                          active: choice.id == widget.activeModelId,
+                          onSelect: widget.onSelect,
+                          onPin: widget.onPin,
+                          onUnlockKey:
+                              (widget.onSaveProviderKey != null &&
+                                  resolveKeyedProviderId(choice) != null)
+                              ? () => setState(() {
+                                  _unlockingChoice = choice;
+                                  _apiKeyCtrl.clear();
+                                  _keyError = null;
+                                })
+                              : widget.onOpenApiKeys,
+                        ),
                   ],
                 ],
               ),
@@ -1125,6 +1273,263 @@ class _ModelChoiceRowState extends State<_ModelChoiceRow> {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SourceTabBar extends StatelessWidget {
+  const _SourceTabBar({required this.selected, required this.onChanged});
+
+  final _ModelSourceTab selected;
+  final ValueChanged<_ModelSourceTab> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: c.surfaceSunk,
+        borderRadius: BorderRadius.circular(tokens.button),
+        border: Border.all(color: c.borderHairline),
+      ),
+      child: Row(
+        children: [
+          for (final tab in _ModelSourceTab.values)
+            Expanded(
+              child: GestureDetector(
+                key: ValueKey('model-picker-tab-${tab.name}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(tab),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: AnimatedContainer(
+                    duration: tokens.fast,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tab == selected
+                          ? c.surfaceCard
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(tokens.sm),
+                      border: tab == selected
+                          ? Border.all(color: c.borderHairline)
+                          : null,
+                    ),
+                    child: Text(
+                      tab.label,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiType.textStyle(
+                        11,
+                        weight: tab == selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        color: tab == selected ? c.textStrong : c.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SparkZeroKeyCard extends StatelessWidget {
+  const _SparkZeroKeyCard({required this.active, required this.onUse});
+
+  final bool active;
+  final VoidCallback? onUse;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: c.surfaceSunk,
+          borderRadius: BorderRadius.circular(tokens.button),
+          border: Border.all(
+            color: active ? c.accent : c.borderHairline,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(LucideIcons.sparkles, size: 15, color: c.accent),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'IntoChat Cloud · Free Spark',
+                    style: UiType.textStyle(
+                      12.5,
+                      weight: FontWeight.w600,
+                      color: c.textStrong,
+                    ),
+                  ),
+                ),
+                if (active)
+                  Icon(LucideIcons.check, size: 14, color: c.accent),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Zero-key cloud model included with your IntoChat session. Ready immediately.',
+              style: UiType.textStyle(11.5, color: c.textMuted),
+            ),
+            if (onUse != null) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  key: const ValueKey('model-picker-use-spark-btn'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: c.accent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: onUse,
+                  child: Text(
+                    active ? 'Active Default' : 'Use Free Spark',
+                    style: UiType.textStyle(
+                      12,
+                      weight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LocalGgufDownloadRow extends StatelessWidget {
+  const _LocalGgufDownloadRow({
+    required this.gguf,
+    required this.downloading,
+    required this.downloaded,
+    required this.onDownload,
+    required this.onUse,
+  });
+
+  final _SuggestedLocalGguf gguf;
+  final bool downloading;
+  final bool downloaded;
+  final VoidCallback onDownload;
+  final VoidCallback? onUse;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: c.surfaceSunk.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(tokens.sm),
+          border: Border.all(color: c.borderHairline),
+        ),
+        child: Row(
+          children: [
+            Icon(LucideIcons.hardDrive, size: 14, color: c.textMuted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    gguf.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: UiType.textStyle(
+                      12,
+                      weight: FontWeight.w600,
+                      color: c.textStrong,
+                    ),
+                  ),
+                  Text(
+                    '${gguf.sizeLabel} · ${gguf.ramLabel}',
+                    style: UiType.textStyle(11, color: c.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (downloaded && onUse != null)
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: onUse,
+                child: Text(
+                  'Use',
+                  style: UiType.textStyle(
+                    11.5,
+                    weight: FontWeight.w600,
+                    color: c.accent,
+                  ),
+                ),
+              )
+            else
+              OutlinedButton.icon(
+                key: ValueKey('model-picker-download-${gguf.id}'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  side: BorderSide(color: c.borderInput),
+                ),
+                onPressed: downloading ? null : onDownload,
+                icon: downloading
+                    ? SizedBox(
+                        width: 11,
+                        height: 11,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.6,
+                          color: c.accent,
+                        ),
+                      )
+                    : Icon(LucideIcons.download, size: 12, color: c.textStrong),
+                label: Text(
+                  downloading ? 'Downloading…' : 'Download',
+                  style: UiType.textStyle(
+                    11,
+                    weight: FontWeight.w600,
+                    color: c.textStrong,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

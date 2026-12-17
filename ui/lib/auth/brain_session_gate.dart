@@ -8,6 +8,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../onboarding/warm_paper_onboarding.dart';
 import 'credential_store.dart' as store;
 import 'login_screen.dart';
 import 'local_account.dart';
@@ -43,6 +44,8 @@ final class BrainSessionGate extends StatefulWidget {
     this.consumeWebPresenceToken = IntoChatOSHostEnv.consumeWebPresenceToken,
     this.isWebBrowser = kIsWeb,
     this.openRedirectUrl,
+    this.showOnboarding = false,
+    this.onOnboardingComplete,
   });
 
   final ShellBuilder builder;
@@ -59,6 +62,8 @@ final class BrainSessionGate extends StatefulWidget {
   final String? Function() consumeWebPresenceToken;
   final bool isWebBrowser;
   final Future<void> Function(Uri url)? openRedirectUrl;
+  final bool showOnboarding;
+  final ValueChanged<OnboardingResult>? onOnboardingComplete;
 
   @override
   State<BrainSessionGate> createState() => _BrainSessionGateState();
@@ -67,6 +72,7 @@ final class BrainSessionGate extends StatefulWidget {
 enum _Phase {
   probing,
   login,
+  onboarding,
   ready,
   logoutFailed,
   localFailed,
@@ -83,6 +89,7 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
   String? _pendingWebPresenceToken;
   AuthCapabilities _caps = const AuthCapabilities();
   bool _claimingGuestBrain = false;
+  bool _onboardingCompleted = false;
   CloudAuthStepResult? _pendingCloudChallenge;
 
   @override
@@ -234,7 +241,9 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
     setState(() {
       _claimingGuestBrain = false;
       _pendingCloudChallenge = null;
-      _phase = _Phase.ready;
+      _phase = (widget.showOnboarding && !_onboardingCompleted)
+          ? _Phase.onboarding
+          : _Phase.ready;
       _client = client;
       _statusMessage = statusMessage;
     });
@@ -474,6 +483,31 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
 
   @override
   Widget build(BuildContext context) {
+    if (_phase == _Phase.onboarding) {
+      return MaterialApp(
+        title: 'IntoChat',
+        debugShowCheckedModeBanner: false,
+        theme: UiTheme.light('intochat'),
+        home: WarmPaperOnboardingFlow(
+          onComplete: (result) {
+            widget.onOnboardingComplete?.call(result);
+            if (!mounted) return;
+            setState(() {
+              _onboardingCompleted = true;
+              _phase = _Phase.ready;
+            });
+          },
+          onSkipAll: () {
+            if (!mounted) return;
+            setState(() {
+              _onboardingCompleted = true;
+              _phase = _Phase.ready;
+            });
+          },
+        ),
+      );
+    }
+
     if (_phase == _Phase.ready) {
       if (widget.shellWithClaimBuilder != null) {
         return widget.shellWithClaimBuilder!(

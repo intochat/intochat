@@ -1505,9 +1505,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   ) {
     final ctrl = widget.controller;
     final busy = ctrl.isRunBusy;
-    final showModelPicker =
-        (thread == null || thread.kind != ChatThreadKind.dm) &&
-        (ctrl.availableModels.isNotEmpty || ctrl.activeModelLabel != null);
+    final showModelPicker = thread == null || thread.kind != ChatThreadKind.dm;
     final placeholder = thread == null || thread.kind == ChatThreadKind.ino
         ? 'Ask anything…'
         : 'Message ${thread.title}…';
@@ -1834,7 +1832,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                                   onSelect: (modelId) => unawaited(
                                     ctrl.selectModel(
                                       modelId,
-                                      makeDefault: false,
+                                      makeDefault: true,
                                     ),
                                   ),
                                   onPin: (modelId) => unawaited(
@@ -1843,6 +1841,17 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                                       makeDefault: true,
                                     ),
                                   ),
+                                  onDownloadLocalModel: widget.session != null
+                                      ? (modelId) async {
+                                          await widget.session!.callNeuron(
+                                            'ai.models',
+                                            'main',
+                                            'DownloadLocalModel',
+                                            [modelId],
+                                          );
+                                          await ctrl.refreshShelf(silent: true);
+                                        }
+                                      : null,
                                   onSaveProviderKey: widget.session != null
                                       ? (providerId, apiKey) async {
                                           await widget.session!.callNeuron(

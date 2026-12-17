@@ -20,6 +20,7 @@ import 'livekit_call_controller.dart';
 import 'media_device_controller.dart';
 import 'screen_collab_overlay.dart';
 import 'screen_share_picker_dialog.dart';
+import 'talk_call_session_controller.dart';
 
 part 'call_stage_panels.dart';
 part 'call_stage_controls.dart';
@@ -56,6 +57,8 @@ class CallStageView extends StatefulWidget {
     this.devices,
     this.onClose,
     this.onMinimize,
+    this.onSwitchModel,
+    this.onRetry,
   });
 
   final CallSessionController session;
@@ -65,6 +68,8 @@ class CallStageView extends StatefulWidget {
   final MediaDeviceController? devices;
   final VoidCallback? onClose;
   final VoidCallback? onMinimize;
+  final VoidCallback? onSwitchModel;
+  final VoidCallback? onRetry;
 
   @override
   State<CallStageView> createState() => _CallStageViewState();
@@ -658,6 +663,14 @@ class _CallStageViewState extends State<CallStageView> {
         phase: _session.inoPhase,
         isConnected: _session.isConnected,
         isConnecting: _session.isConnecting,
+        errorDetail: _session.inoError ?? _session.error,
+        onSwitchModel: widget.onSwitchModel,
+        onRetry: widget.onRetry ??
+            (_session is TalkCallSessionController
+                ? () => unawaited(
+                      (_session as TalkCallSessionController).reconnect(),
+                    )
+                : null),
         audioLevel: math.max(
           _session.localAudioLevel,
           _session.remoteAudioLevel,
@@ -1357,35 +1370,80 @@ class _CallStageViewState extends State<CallStageView> {
                   builder: (context) {
                     final lk = _session as LiveKitCallController;
                     final sharing = lk.isScreenSharing;
-                    return _ToggleControlPill(
+                    Future<void> pickAndShare() async {
+                      if (kIsWeb) {
+                        await lk.startScreenShare(captureAudio: true);
+                        return;
+                      }
+                      final sel = await ScreenSharePickerDialog.show(context);
+                      if (sel != null) {
+                        await lk.startScreenShare(
+                          sourceId: sel.sourceId,
+                          sourceName: sel.sourceName,
+                          captureAudio: sel.captureAudio,
+                          mediaMode: sel.mediaMode,
+                        );
+                      }
+                    }
+
+                    return _SplitDeviceControl(
                       key: const ValueKey('call-screen-share-control'),
                       icon: sharing
                           ? LucideIcons.monitorOff
                           : LucideIcons.monitorUp,
                       label: sharing ? 'Stop Share' : 'Share',
                       active: sharing,
-                      tooltip: sharing
-                          ? 'Stop sharing screen'
-                          : 'Share screen or window (with audio)',
-                      onTap: () async {
+                      alertWhenInactive: false,
+                      menuOpen: false,
+                      menuTooltip: 'Choose screen or window',
+                      onToggle: () async {
                         if (sharing) {
                           await lk.stopScreenShare();
                           return;
                         }
-                        if (kIsWeb) {
-                          await lk.startScreenShare(captureAudio: true);
+                        await pickAndShare();
+                      },
+                      onOpenMenu: () => unawaited(pickAndShare()),
+                    );
+                  },
+                )
+              else if (_session is TalkCallSessionController &&
+                  _session.isConnected)
+                Builder(
+                  builder: (context) {
+                    final talk = _session as TalkCallSessionController;
+                    final sharing = talk.isScreenSharing;
+                    Future<void> pickAndAttach() async {
+                      if (kIsWeb) {
+                        await talk.toggleScreenShare(sourceName: 'Browser Tab');
+                        return;
+                      }
+                      final sel = await ScreenSharePickerDialog.show(context);
+                      if (sel != null) {
+                        await talk.toggleScreenShare(
+                          sourceName: sel.sourceName,
+                        );
+                      }
+                    }
+
+                    return _SplitDeviceControl(
+                      key: const ValueKey('call-screen-share-control'),
+                      icon: sharing
+                          ? LucideIcons.monitorOff
+                          : LucideIcons.monitorUp,
+                      label: sharing ? 'Stop Share' : 'Share',
+                      active: sharing,
+                      alertWhenInactive: false,
+                      menuOpen: false,
+                      menuTooltip: 'Choose screen or window to share with Ino',
+                      onToggle: () async {
+                        if (sharing) {
+                          await talk.toggleScreenShare();
                           return;
                         }
-                        final sel = await ScreenSharePickerDialog.show(context);
-                        if (sel != null) {
-                          await lk.startScreenShare(
-                            sourceId: sel.sourceId,
-                            sourceName: sel.sourceName,
-                            captureAudio: sel.captureAudio,
-                            mediaMode: sel.mediaMode,
-                          );
-                        }
+                        await pickAndAttach();
                       },
+                      onOpenMenu: () => unawaited(pickAndAttach()),
                     );
                   },
                 ),
