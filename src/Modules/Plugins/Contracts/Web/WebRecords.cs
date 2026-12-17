@@ -3,6 +3,7 @@ namespace IntoChat.OS.Modules.Web;
 public enum SearchProvider
 {
     Off,
+    Free,
     Searxng,
     Brave,
     Tavily,

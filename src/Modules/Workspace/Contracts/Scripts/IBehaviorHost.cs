@@ -142,6 +142,11 @@ public interface IDefaultBehaviorSeeder
         IBehaviorHost host,
         CancellationToken ct = default,
         Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = null);
+
+    Task<string[]> GetMountedSpecialistHandlesAsync(
+        IBehaviorHost host,
+        CancellationToken ct = default)
+        => Task.FromResult<string[]>([]);
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]

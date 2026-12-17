@@ -53,6 +53,17 @@ public sealed record InoWorktreeCommitResult(
     public InoWorktreeCommitResult() : this(false, "", "", [], "", false, null, null) { }
 }
 
+[GenerateSerializer, Alias("ino.workbench.delegated-mission")]
+public sealed record InoDelegatedMissionResult(
+    [property: Id(0)] bool Routed,
+    [property: Id(1)] string TargetExperience,
+    [property: Id(2)] string ConversationId,
+    [property: Id(3)] string EntryId,
+    [property: Id(4)] string Summary)
+{
+    public InoDelegatedMissionResult() : this(false, "", "", "", "") { }
+}
+
 /// <summary>
 /// Owner-only full-stack software engineering &amp; design workbench for <c>@ino</c>.
 /// Combines isolated Git worktrees (<c>ino/...</c> feature branch creation, file read/edit, build/test execution, commit,
@@ -117,4 +128,13 @@ public interface IInoWorkbench
 
     [Description("Stage changes in an isolated 'ino/...' worktree, create a verified git commit, and optionally push the feature branch to the 'origin' remote.")]
     Task<InoWorktreeCommitResult> CommitAndPushWorktree(string worktreeId, string commitMessage, bool pushToRemote = true, CancellationToken ct = default);
+
+    [Description("Delegate a multi-file (>=3 files) software engineering feature, architectural refactor, or creative campaign to the mounted specialist pipeline ('software-engineering' / '@architect' -> '@scrum-master' -> '@developer' -> '@qa', or 'creative-studio' / '@creative-director') tracked durably by IWork.")]
+    [CoreTool]
+    Task<InoDelegatedMissionResult> DelegateMission(
+        string goal,
+        string targetExperience = "software-engineering",
+        string conversationId = "main",
+        CancellationToken ct = default)
+        => throw new NotSupportedException();
 }

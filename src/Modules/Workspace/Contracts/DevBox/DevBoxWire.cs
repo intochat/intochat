@@ -54,6 +54,7 @@ public static class DevBoxTunnelProtocol
 [JsonSerializable(typeof(InoDartOutlineItem))]
 [JsonSerializable(typeof(InoDartOutlineItem[]))]
 [JsonSerializable(typeof(InoWorktreeCommitResult))]
+[JsonSerializable(typeof(InoDelegatedMissionResult))]
 public sealed partial class DevBoxJson : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
@@ -100,6 +101,7 @@ public sealed partial class DevBoxJson : JsonSerializerContext;
 [JsonSerializable(typeof(InoDartOutlineItem))]
 [JsonSerializable(typeof(InoDartOutlineItem[]))]
 [JsonSerializable(typeof(InoWorktreeCommitResult))]
+[JsonSerializable(typeof(InoDelegatedMissionResult))]
 public sealed partial class DevBoxWireJson : JsonSerializerContext;
 
 [GenerateSerializer, Alias("devbox.wire.request")]
