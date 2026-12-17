@@ -6,7 +6,18 @@ on:
   pull_request:
     branches: [master, 'refactor/**']
   workflow_dispatch:
+    inputs:
+      use_self_hosted:
+        description: 'Run CI jobs on self-hosted-ci-runners (little / big / mega slot classes)'
+        required: false
+        type: boolean
+        default: false
   workflow_call:
+    inputs:
+      use_self_hosted:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,7 +31,7 @@ concurrency:
 jobs:
   changes:
     name: changes
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true) && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       dotnet: ${{ steps.filter.outputs.dotnet }}
@@ -77,6 +88,7 @@ jobs:
     uses: ./.github/workflows/_ci-dotnet.yaml
     with:
       packaging: ${{ needs.changes.outputs.packaging == 'true' }}
+      self-hosted: ${{ vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true }}
 
   flutter:
     name: flutter
@@ -85,18 +97,21 @@ jobs:
     uses: ./.github/workflows/_ci-flutter.yaml
     with:
       run-architecture: ${{ needs.changes.outputs.dotnet != 'true' && needs.changes.outputs.architecture == 'true' }}
+      self-hosted: ${{ vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true }}
 
   sovereign-os:
     name: sovereign-os
     needs: [changes]
     if: needs.changes.outputs.sovereign_os == 'true'
     uses: ./.github/workflows/_ci-sovereign-os.yaml
+    with:
+      self-hosted: ${{ vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true }}
 
   ci:
     name: ci
     needs: [changes, dotnet, flutter, sovereign-os]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true) && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Gate

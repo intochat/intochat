@@ -1,6 +1,7 @@
 using IntoChat.OS.LocalSetup.Checks;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
+using IntoChat.OS.Release.Distribution;
 
 namespace IntoChat.OS.LocalSetup;
 
@@ -98,6 +99,7 @@ public static class Preflight
         {
             // Best-effort bootstrap of local Speak (Kokoro-82M + Silero VAD), Compass (embeddinggemma), and Hear STT so /ai/talk works offline.
             _ = await LocalModelReadinessBootstrap.RunAsync([], output, cancellationToken).ConfigureAwait(false);
+            _ = await CompanionToolchainBootstrap.EnsureHostCompanionsAsync(Directory.GetCurrentDirectory(), output, cancellationToken).ConfigureAwait(false);
         }
         return new LocalLaunch(exitCode, exitCode == 0 ? command.LocalAppHostArguments(report.FlutterAvailable) : []);
     }

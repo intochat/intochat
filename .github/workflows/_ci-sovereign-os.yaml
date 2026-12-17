@@ -7,6 +7,10 @@ on:
         required: false
         type: boolean
         default: true
+      self-hosted:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,7 +24,7 @@ env:
 jobs:
   verify-sovereign-os:
     name: verify-sovereign-os
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "mega"]' || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7

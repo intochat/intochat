@@ -7,6 +7,10 @@ on:
         required: false
         type: boolean
         default: false
+      self-hosted:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,7 +23,7 @@ env:
 jobs:
   flutter:
     name: flutter
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -37,7 +41,7 @@ jobs:
   ui-only-architecture-guard:
     name: architecture-guard (ui-only PR)
     if: inputs.run-architecture
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7

@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Configuration;
 
@@ -41,7 +42,10 @@ public sealed class CiRunnerControlClient : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cliBinary);
         _processes = processes ?? new SystemProcessRunner();
-        _cliBinary = cliBinary.Trim();
+        var trimmedCli = cliBinary.Trim();
+        _cliBinary = string.Equals(trimmedCli, "ci-runners", StringComparison.OrdinalIgnoreCase)
+            ? (PinVaultBinaryResolver.ResolveCompanionExecutable("ci-runners", configuration) ?? trimmedCli)
+            : trimmedCli;
 
         var resolvedSocket = socketPath
             ?? configuration?[SocketPathConfigKey]
@@ -166,6 +170,8 @@ public sealed class CiRunnerControlClient : IDisposable
 
     public async Task<string> RunDoctorJsonAsync(CancellationToken ct = default)
     {
+        string primaryDetail;
+        var primaryExitCode = 127;
         try
         {
             var res = await _processes.RunAsync(
@@ -180,16 +186,41 @@ public sealed class CiRunnerControlClient : IDisposable
                 return res.Output.Trim();
             }
 
-            return JsonSerializer.Serialize(
-                new CiRunnerDoctorFallbackWire(Ok: false, ExitCode: res.ExitCode, Detail: res.Detail),
-                CiRunnerWireJsonContext.Default.CiRunnerDoctorFallbackWire);
+            primaryExitCode = res.ExitCode;
+            primaryDetail = res.Detail;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return JsonSerializer.Serialize(
-                new CiRunnerDoctorFallbackWire(Ok: false, ExitCode: 127, Detail: ex.Message),
-                CiRunnerWireJsonContext.Default.CiRunnerDoctorFallbackWire);
+            primaryDetail = ex.Message;
         }
+
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var dockerRes = await _processes.RunAsync(
+                    "docker",
+                    ["exec", "ci-runners", "ci-runners", "doctor", "--json"],
+                    AppContext.BaseDirectory,
+                    environment: null,
+                    ct).ConfigureAwait(false);
+
+                if (dockerRes.ExitCode == 0 && !string.IsNullOrWhiteSpace(dockerRes.Output))
+                {
+                    return dockerRes.Output.Trim();
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                primaryDetail = string.IsNullOrWhiteSpace(primaryDetail)
+                    ? ex.Message
+                    : $"{primaryDetail}; docker fallback: {ex.Message}";
+            }
+        }
+
+        return JsonSerializer.Serialize(
+            new CiRunnerDoctorFallbackWire(Ok: false, ExitCode: primaryExitCode, Detail: primaryDetail),
+            CiRunnerWireJsonContext.Default.CiRunnerDoctorFallbackWire);
     }
 
     public static CiRunnerPoolSnapshot ParseStatusJson(

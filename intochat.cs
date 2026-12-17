@@ -33,6 +33,9 @@ switch (args)
     case ["ensure-local-models", .. var ensureModelArgs]:
         return await IntoChat.OS.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync(ensureModelArgs, Console.Out, CancellationToken.None);
 
+    case ["ensure-companions", .. var compArgs]:
+        return await IntoChat.OS.Release.Distribution.CompanionToolchainBootstrap.RunCliAsync(root, compArgs, Console.Out, CancellationToken.None);
+
     case ["skill", .. var skillArgs]:
         return await IntoChat.OS.Modules.Apps.SkillCliBootstrap.RunAsync(
             skillArgs,
