@@ -222,6 +222,10 @@ public static class ReleasePipelineExtensions
             AzureSigningEndpoint = cfg["Release:AzureSigningEndpoint"] ?? Environment.GetEnvironmentVariable("AZURE_ARTIFACT_SIGNING_ENDPOINT"),
             AzureSigningAccount = cfg["Release:AzureSigningAccount"] ?? Environment.GetEnvironmentVariable("AZURE_ARTIFACT_SIGNING_ACCOUNT"),
             AzureSigningProfile = cfg["Release:AzureSigningProfile"] ?? Environment.GetEnvironmentVariable("AZURE_ARTIFACT_SIGNING_PROFILE"),
+            SignAppIdentity = cfg["Release:SignAppIdentity"] ?? Environment.GetEnvironmentVariable("APPLE_SIGN_APP_IDENTITY"),
+            SignInstallIdentity = cfg["Release:SignInstallIdentity"] ?? Environment.GetEnvironmentVariable("APPLE_SIGN_INSTALL_IDENTITY"),
+            EntitlementsPath = cfg["Release:EntitlementsPath"] ?? Environment.GetEnvironmentVariable("APPLE_SIGN_ENTITLEMENTS_PATH"),
+            NotaryProfile = cfg["Release:NotaryProfile"] ?? Environment.GetEnvironmentVariable("APPLE_NOTARY_PROFILE"),
         };
     }
 }

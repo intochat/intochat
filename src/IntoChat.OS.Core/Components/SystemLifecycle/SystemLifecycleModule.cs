@@ -3,7 +3,12 @@ using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Modules.Options;
+using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Strategies;
 using IntoChat.SystemLifecycle.Domain;
+using IntoChat.SystemLifecycle.Presentation;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -37,7 +42,7 @@ public sealed class SystemLifecycleOptions : IModuleOptions
 }
 
 [Module(ManifestName)]
-public sealed class SystemLifecycleModule : Module
+public sealed class SystemLifecycleModule : Module, IHttpModule
 {
     public const string ManifestName = ISystemUpdate.ModuleId;
 
@@ -49,6 +54,12 @@ public sealed class SystemLifecycleModule : Module
         Secrets: []);
 
     public static System.Reflection.Assembly? Contracts => typeof(ISystemUpdate).Assembly;
+
+    public void Configure(IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        SystemUpdateCacheEndpoints.Map(endpoints);
+    }
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -66,5 +77,24 @@ public sealed class SystemLifecycleModule : Module
         services.TryAddSingleton<PortablePartitionExpander>();
         services.TryAddSingleton<BareMetalNvmeInstaller>();
         services.TryAddSingleton<SovereignSiliconDiagnosticRunner>();
+
+        var isSovereign = IntoChatOSNames.IsSovereignTopology(configuration[IntoChatOSNames.TopologyKey]);
+        services.TryAddSingleton<ISystemUpdateApplier>(sp =>
+        {
+            var verifier = sp.GetRequiredService<Ed25519ReleaseVerifier>();
+            var slotWriter = sp.GetService<InactiveSlotBlockWriter>();
+            var payloadSource = sp.GetService<ISystemUpdatePayloadSource>();
+            if (isSovereign || slotWriter is not null || payloadSource is not null)
+            {
+                return new BareMetalAbSlotUpdateApplier(verifier, payloadSource, slotWriter);
+            }
+
+            var home = sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration);
+            return new VelopackDesktopUpdateApplier(
+                sp.GetRequiredService<IEgress>(),
+                home,
+                sp.GetService<SystemLifecycleOptions>(),
+                verifier);
+        });
     }
 }
