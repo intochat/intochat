@@ -5,16 +5,15 @@ using ClickHouse.Driver.ADO;
 using ClickHouse.Driver.ADO.Parameters;
 using IntoChat.OS.Modules.ClickHouse.Query;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using QueryConnection = IntoChat.OS.Modules.ClickHouse.Query.ClickHouseConnection;
 
 namespace IntoChat.OS.Modules.ClickHouse;
 
 // Every statement goes through ExecuteReaderAsync with the same server-side caps: readonly=2,
 // a bounded result, a bounded scan, a memory ceiling and a 15 second execution limit.
-internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, string database, ILogger<ClickHouseDriverProvider>? logger = null) : IClickHouseProvider
+internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, string database, ILogger<ClickHouseDriverProvider> logger) : IClickHouseProvider
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ClickHouseDriverProvider>.Instance;
+    private readonly ILogger _logger = logger;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PingTimeout = TimeSpan.FromSeconds(3);
     private const long MaxRowsToRead = 50_000_000;

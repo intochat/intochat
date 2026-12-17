@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.ClickHouse;
 
-internal sealed class IntegrationClickHouseProvider(IModuleIntegrations<ClickHouseModule> integrations, IHttpClientFactory clients, ILogger<ClickHouseDriverProvider>? logger = null) : IClickHouseProvider, IIntegrationStartup
+internal sealed class IntegrationClickHouseProvider(IModuleIntegrations<ClickHouseModule> integrations, IHttpClientFactory clients, ILogger<ClickHouseDriverProvider> logger) : IClickHouseProvider, IIntegrationStartup
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private ClickHouseDriverProvider? _current;

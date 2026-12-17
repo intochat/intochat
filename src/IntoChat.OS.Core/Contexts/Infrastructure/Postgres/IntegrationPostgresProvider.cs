@@ -4,7 +4,7 @@ namespace IntoChat.OS.Modules.Postgres;
 
 internal sealed class IntegrationPostgresProvider(
     IPostgresSourceRegistry sources,
-    ILogger<PostgresProvider>? logger = null) : IPostgresProvider
+    ILogger<PostgresProvider> logger) : IPostgresProvider
 {
     private async Task<PostgresProvider> Create(CancellationToken ct)
         => new(await sources.Get(Tables.TablePlacement.Shared, ct), logger);

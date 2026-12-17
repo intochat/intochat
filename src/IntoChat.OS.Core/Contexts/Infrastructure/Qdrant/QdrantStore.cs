@@ -6,7 +6,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
 
@@ -30,9 +29,9 @@ internal sealed class QdrantStore : IQdrant
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, QdrantPoint>> _inMemory = new(StringComparer.Ordinal);
 
-    public QdrantStore(IConfiguration? configuration = null, HttpClient? httpClient = null, ILogger<QdrantStore>? logger = null)
+    public QdrantStore(ILogger<QdrantStore> logger, IConfiguration? configuration = null, HttpClient? httpClient = null)
     {
-        _logger = (ILogger?)logger ?? NullLogger<QdrantStore>.Instance;
+        _logger = logger;
         _endpoint = ResolveEndpoint(configuration);
         _apiKey = ResolveApiKey(configuration);
         if (!string.IsNullOrWhiteSpace(_endpoint))

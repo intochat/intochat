@@ -28,8 +28,8 @@ public sealed class QdrantModule : DigitalBrain.Modules.Module
 
         services.AddLogging();
         services.TryAddSingleton<QdrantStore>(sp => new QdrantStore(
-            sp.GetService<IConfiguration>() ?? configuration,
-            logger: sp.GetRequiredService<ILogger<QdrantStore>>()));
+            sp.GetRequiredService<ILogger<QdrantStore>>(),
+            sp.GetService<IConfiguration>() ?? configuration));
         services.TryAddSingleton<IQdrant>(static sp => sp.GetRequiredService<QdrantStore>());
         services.AddHealthChecks().AddCheck<QdrantHealthCheck>("qdrant", tags: ["ready"]);
     }

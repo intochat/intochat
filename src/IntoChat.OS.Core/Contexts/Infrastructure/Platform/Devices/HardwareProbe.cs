@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32;
 
 namespace IntoChat.OS.Host.Devices;
@@ -18,9 +17,9 @@ public sealed partial class HardwareProbe : IHardwareProbe
     private readonly Lazy<Hardware> _cached;
     private int _npuDetected;
 
-    public HardwareProbe(ILogger<HardwareProbe>? logger = null)
+    public HardwareProbe(ILogger<HardwareProbe> logger)
     {
-        _logger = (ILogger?)logger ?? NullLogger<HardwareProbe>.Instance;
+        _logger = logger;
         _cached = new(() => ProbeOnce(_logger), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 

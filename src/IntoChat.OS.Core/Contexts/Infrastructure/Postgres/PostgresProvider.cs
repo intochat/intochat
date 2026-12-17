@@ -3,16 +3,15 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace IntoChat.OS.Modules.Postgres;
 
 internal sealed partial class PostgresProvider(
     [FromKeyedServices(PostgresHosting.DataSourceKey)] NpgsqlDataSource source,
-    ILogger<PostgresProvider>? logger = null) : IPostgresProvider
+    ILogger<PostgresProvider> logger) : IPostgresProvider
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<PostgresProvider>.Instance;
+    private readonly ILogger _logger = logger;
     public async Task<PostgresQueryResult> QueryAsync(string sql, int maxRows, IReadOnlyList<PostgresParameter> parameters, CancellationToken cancellationToken)
     {
         sql = PostgresQueryGuard.Normalize(sql);

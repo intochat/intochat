@@ -6,7 +6,7 @@ public sealed class SqliteFacts : IDisposable
 {
     private readonly string _tempDir;
     private readonly string _dbPath;
-    private readonly SqliteProvider _provider = new();
+    private readonly SqliteProvider _provider = new(global::Microsoft.Extensions.Logging.Abstractions.NullLogger<SqliteProvider>.Instance);
 
     public SqliteFacts()
     {

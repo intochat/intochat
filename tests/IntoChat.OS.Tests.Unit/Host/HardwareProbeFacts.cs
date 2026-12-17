@@ -56,7 +56,7 @@ public sealed class HardwareProbeFacts
     [Fact]
     public void CpuIsAlwaysListed()
     {
-        var hw = new HardwareProbe().Read();
+        var hw = new HardwareProbe(global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HardwareProbe>.Instance).Read();
         Assert.Contains(Accelerator.Cpu, hw.Accelerators);
         Assert.True(hw.RamBytes > 0);
     }

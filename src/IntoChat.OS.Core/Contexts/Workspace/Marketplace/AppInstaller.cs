@@ -14,7 +14,6 @@ using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Idn = DigitalBrain.Capabilities.Identity;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -25,9 +24,9 @@ namespace IntoChat.OS.Modules.Apps;
 // in the one per-brain ledger (InstallationLedgerNeuron) and projected to installed-apps tiles. Its public signatures stay
 // the same (AppsEndpoints, OsWorkspaceRoot, IAppStore and the integration facts call them).
 public sealed partial class AppInstaller(IServiceProvider plain, MarketplaceView marketplace, FeatureCatalog catalog, FeatureLoader loader,
-    ICapabilitySatisfaction capabilities, ICapabilityBroker? directory = null, ILogger<AppInstaller>? logger = null)
+    ICapabilitySatisfaction capabilities, ILogger<AppInstaller> logger, ICapabilityBroker? directory = null)
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AppInstaller>.Instance;
+    private readonly ILogger _logger = logger;
 
     // The caller the edge stamped for this install.
     internal DigitalBrain.Access.Caller? Caller => (plain.GetService(typeof(DigitalBrain.Access.ICallerAmbient)) as DigitalBrain.Access.ICallerAmbient)?.Current;

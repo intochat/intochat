@@ -3,12 +3,12 @@ using Npgsql;
 
 namespace IntoChat.OS.Modules.Postgres;
 
-internal sealed class ConnectionPostgresProviderFactory(ILogger<PostgresProvider>? logger = null) : IConnectionPostgresProviderFactory
+internal sealed class ConnectionPostgresProviderFactory(ILogger<PostgresProvider> logger) : IConnectionPostgresProviderFactory
 {
     public IPostgresProvider ForConnectionString(string connectionString) => new ConnectionPostgresProvider(connectionString, logger);
 }
 
-internal sealed class ConnectionPostgresProvider(string connectionString, ILogger<PostgresProvider>? logger = null) : IPostgresProvider
+internal sealed class ConnectionPostgresProvider(string connectionString, ILogger<PostgresProvider> logger) : IPostgresProvider
 {
     private async Task<T> Execute<T>(Func<PostgresProvider, Task<T>> operation)
     {

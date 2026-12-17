@@ -10,12 +10,11 @@ internal interface IClickHouseSourceFactory
     IClickHouseProvider ForConnectionString(string connectionString);
 }
 
-internal sealed class ClickHouseClientSourceFactory(IHttpClientFactory clients, ILogger<ClickHouseDriverProvider>? logger = null) : IClickHouseSourceFactory
+internal sealed class ClickHouseClientSourceFactory(IHttpClientFactory clients, ILogger<ClickHouseDriverProvider> logger) : IClickHouseSourceFactory
 {
     public IClickHouseProvider ForConnectionString(string connectionString) => new ConnectionStringClickHouseProvider(connectionString, clients, logger);
 
-    // One client per call, disposed with it: nothing outlives the grain turn that opened the value.
-    private sealed class ConnectionStringClickHouseProvider(string connectionString, IHttpClientFactory clients, ILogger<ClickHouseDriverProvider>? logger) : IClickHouseProvider
+    private sealed class ConnectionStringClickHouseProvider(string connectionString, IHttpClientFactory clients, ILogger<ClickHouseDriverProvider> logger) : IClickHouseProvider
     {
         public string ProviderName => ClickHouseModule.DriverProviderName;
 

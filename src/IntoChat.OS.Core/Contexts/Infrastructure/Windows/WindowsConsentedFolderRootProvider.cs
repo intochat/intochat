@@ -7,16 +7,15 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;
 
 internal sealed partial class WindowsConsentedFolderRootProvider(
     IServiceProvider services,
     MachineId thisMachine,
-    ILogger<WindowsConsentedFolderRootProvider>? logger = null) : IConsentedFolderRootProvider
+    ILogger<WindowsConsentedFolderRootProvider> logger) : IConsentedFolderRootProvider
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<WindowsConsentedFolderRootProvider>.Instance;
+    private readonly ILogger _logger = logger;
     public async Task<string[]> GetConsentedRootsAsync(string brainId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -7,15 +7,14 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
 // The one place the session cookie is issued. Claims are the identity-owned names (principal, account, brain, role).
 // When the host registered identity@1 sessions, the cookie's session id is the one that capability issued.
-internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<AccountSessionIssuer>? logger = null) : DigitalBrain.Runtime.Http.ISessionIssuer
+internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<AccountSessionIssuer> logger) : DigitalBrain.Runtime.Http.ISessionIssuer
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AccountSessionIssuer>.Instance;
+    private readonly ILogger _logger = logger;
     public async Task<SessionIssued> IssueAsync(HttpContext http, SessionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(http);

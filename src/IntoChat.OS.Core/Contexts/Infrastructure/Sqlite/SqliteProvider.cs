@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Sqlite;
 
@@ -15,9 +14,9 @@ internal interface ISqliteProvider
     Task<SqliteConnectionInfo> PingAsync(string databasePath, bool allowWrite, CancellationToken ct);
 }
 
-internal sealed class SqliteProvider(ILogger<SqliteProvider>? logger = null) : ISqliteProvider
+internal sealed class SqliteProvider(ILogger<SqliteProvider> logger) : ISqliteProvider
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<SqliteProvider>.Instance;
+    private readonly ILogger _logger = logger;
     public async Task<SqliteQueryResult> QueryAsync(
         string databasePath,
         string sql,
