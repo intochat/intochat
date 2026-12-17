@@ -893,8 +893,8 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                       ),
                     ),
 
-                    // Ino Presence Layer (positioned over desktop area)
-                    if (session.smart)
+                    // Ino Presence Layer (positioned over desktop area; suppressed in focusMode)
+                    if (session.smart && !focusMode)
                       Positioned(
                         left: 0,
                         top: topInset,

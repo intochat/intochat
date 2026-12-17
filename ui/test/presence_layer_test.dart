@@ -117,8 +117,9 @@ void main() {
     final h = Harness();
     await tester.pumpWidget(h.build(target: _target));
     await tester.pump(const Duration(milliseconds: 16));
-    final start = layer(tester).sphereCenter!;
     await emit(tester, h, presence(PresenceState.working, focus: _focus));
+    await tester.pump();
+    final start = layer(tester).sphereCenter!;
     final corner = [
       const Offset(300, 200),
       const Offset(500, 200),
@@ -147,7 +148,7 @@ void main() {
     final h = Harness();
     await tester.pumpWidget(h.build());
     await tester.pump(const Duration(milliseconds: 16));
-    await emit(tester, h, presence(PresenceState.paused));
+    await emit(tester, h, presence(PresenceState.working));
     await tester.tap(find.byKey(const ValueKey('presence-sphere')));
     expect(h.opened, 1);
   });
@@ -162,30 +163,20 @@ void main() {
     expect(h.actions.single.argument, 'files');
   });
 
-  testWidgets('pausedStopsIdleDrift', (tester) async {
+  testWidgets('idleAndPausedDoNotFloatOrRoam', (tester) async {
     final h = Harness();
     await tester.pumpWidget(h.build());
-    await tester.pump(const Duration(milliseconds: 16));
-    final before = layer(tester).sphereCenter;
     await tester.pump(const Duration(milliseconds: 500));
-    expect(layer(tester).sphereCenter, isNot(before), reason: 'idle drifts');
+    expect(layer(tester).sphereCenter, isNull);
+    expect(find.byKey(const ValueKey('presence-sphere')), findsNothing);
 
     await emit(tester, h, presence(PresenceState.paused));
-    final paused = layer(tester).sphereCenter;
-    await tester.pump(const Duration(seconds: 2));
-    expect(layer(tester).sphereCenter, paused);
-  });
+    await tester.pump(const Duration(seconds: 1));
+    expect(layer(tester).sphereCenter, isNull);
+    expect(find.byKey(const ValueKey('presence-sphere')), findsNothing);
 
-  testWidgets('idle drift skips points inside windows', (tester) async {
-    final h = Harness();
-    await tester.pumpWidget(h.build(target: 'window:files'));
-    for (var i = 0; i < 60; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-      final c = layer(tester).sphereCenter!;
-      expect(
-        const Rect.fromLTWH(300, 200, 200, 100).inflate(28).contains(c),
-        isFalse,
-      );
-    }
+    await emit(tester, h, presence(PresenceState.attention));
+    expect(layer(tester).sphereCenter, isNotNull);
+    expect(find.byKey(const ValueKey('presence-sphere')), findsOneWidget);
   });
 }

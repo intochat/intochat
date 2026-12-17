@@ -288,11 +288,14 @@ class _AllAppsLauncherCardState extends State<_AllAppsLauncherCard> {
               if (isGroup)
                 const IcAppFolderBadge(size: 38)
               else
-                IcAppIcon(
-                  appId: widget.spec.id,
-                  icon: widget.spec.icon,
-                  accentHex: widget.spec.accentHex,
-                  size: 38,
+                UiHeroShellWrapper(
+                  sharedElementKey: 'app-tile:${widget.spec.id}',
+                  child: IcAppIcon(
+                    appId: widget.spec.id,
+                    icon: widget.spec.icon,
+                    accentHex: widget.spec.accentHex,
+                    size: 38,
+                  ),
                 ),
               const SizedBox(width: 10),
               Expanded(
