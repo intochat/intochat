@@ -183,6 +183,22 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
                 icon: Icon(LucideIcons.arrowRight, size: 16, color: c.accent),
                 onPressed: () => unawaited(_navigate(_urlController.text.trim())),
               ),
+              const SizedBox(width: 4),
+              for (final (label, target) in const [
+                ('Linear', 'https://linear.app'),
+                ('GitHub', 'https://github.com'),
+                ('Local', 'http://127.0.0.1:5000'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: ActionChip(
+                    label: Text(label, style: TextStyle(color: c.strong, fontSize: 11.5)),
+                    backgroundColor: c.elevated,
+                    side: BorderSide(color: c.hairline),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => unawaited(_navigate(target)),
+                  ),
+                ),
             ],
           ),
         ),
