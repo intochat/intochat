@@ -291,6 +291,7 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
                     new RuntimeOptions { HomeKey = IntoChatOSNames.HomeKey, DefaultHomeDirectoryName = ".intochat" }).Path,
                 "models",
                 "llama-cpp");
-        return Directory.Exists(modelDir);
+        return Directory.Exists(modelDir)
+            && Directory.EnumerateFiles(modelDir, "*.gguf", SearchOption.AllDirectories).Any();
     }
 }

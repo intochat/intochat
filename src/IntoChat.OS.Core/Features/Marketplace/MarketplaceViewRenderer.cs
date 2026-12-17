@@ -447,8 +447,9 @@ internal static class MarketplaceViewRenderer
     {
         var manifest = bundle.Manifest;
         var cert = bundle.EvalCertificate;
-        var isInstalled = installedSkillSet.Contains(manifest.SkillId);
-        var isInhibited = inhibitedSkillSet.Contains(manifest.SkillId);
+        var normalizedSkillId = SkillIdentityMigration.NormalizeId(manifest.SkillId);
+        var isInstalled = installedSkillSet.Contains(normalizedSkillId);
+        var isInhibited = inhibitedSkillSet.Contains(normalizedSkillId);
 
         var isMicroModel = manifest.CompiledHeadCount > 0;
         var actions = new List<Node>();
@@ -697,7 +698,8 @@ internal static class MarketplaceViewRenderer
         ScreenControlKit? controls)
     {
         var manifest = bundle.Manifest;
-        var isInstalled = installedMap.TryGetValue(manifest.ExperienceId, out var installed);
+        var normalizedExperienceId = SkillIdentityMigration.NormalizeId(manifest.ExperienceId);
+        var isInstalled = installedMap.TryGetValue(normalizedExperienceId, out var installed);
         var hasUpdate = isInstalled && (!string.Equals(installed!.Sha256, bundle.Sha256, StringComparison.OrdinalIgnoreCase)
             || AppVersions.Compare(manifest.Version, installed.Version) > 0);
 
