@@ -6,7 +6,6 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -17,9 +16,9 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 /// widget tree and runtime errors, and hot reload while coding.
 /// </summary>
 [McpServerToolType]
-internal sealed class FlutterTools(INeuronProxies brain, McpCaller caller, ILogger<FlutterTools>? logger = null)
+internal sealed class FlutterTools(INeuronProxies brain, McpCaller caller, ILogger<FlutterTools> logger)
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<FlutterTools>.Instance;
+    private readonly ILogger _logger = logger;
 
     private const string WidgetTreeName = "flutter_widget_tree";
     private const string RuntimeErrorsName = "flutter_runtime_errors";

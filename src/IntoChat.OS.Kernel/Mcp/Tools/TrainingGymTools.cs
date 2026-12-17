@@ -12,7 +12,6 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Edge;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -28,8 +27,8 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 internal sealed class TrainingGymTools(
     INeuronProxies brain,
     McpCaller caller,
-    IHttpContextAccessor? httpContextAccessor = null,
-    ILogger<TrainingGymTools>? logger = null)
+    ILogger<TrainingGymTools> logger,
+    IHttpContextAccessor? httpContextAccessor = null)
 {
     internal const string RunEpochName = "gym_run_epoch";
     internal const string RecordVerdictName = "gym_record_verdict";
@@ -41,7 +40,7 @@ internal sealed class TrainingGymTools(
     private const int MinSlotCount = 1;
     private const int MaxSlotCount = 16;
 
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<TrainingGymTools>.Instance;
+    private readonly ILogger _logger = logger;
 
     private BrainId AuthorizeBrain(string tool)
     {

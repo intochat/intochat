@@ -8,7 +8,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.Aspire.Bridge;
 
@@ -19,12 +18,12 @@ internal sealed partial class AspireBridgeClient(
     AspireHostStore store,
     IConfiguration configuration,
     IServiceProvider services,
-    ILogger<AspireBridgeClient>? logger = null)
+    ILogger<AspireBridgeClient> logger)
     : BackgroundService, IAspireRuntimeBridge
 {
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(10);
 
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AspireBridgeClient>.Instance;
+    private readonly ILogger _logger = logger;
 
     private string? SocketPath => configuration[AspireBridgeProtocol.SocketPathKey];
 

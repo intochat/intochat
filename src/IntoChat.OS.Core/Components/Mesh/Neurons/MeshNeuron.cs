@@ -12,7 +12,6 @@ using IntoChat.Mesh.Domain;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Installations;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.Mesh;
 
@@ -30,13 +29,13 @@ internal sealed record MeshNeuronState(
 
 [Neuron(MeshModule.ManifestName)]
 internal sealed partial class MeshNeuron(
+    ILogger<MeshNeuron> logger,
     DynamicMeshTrustStore? trustStore = null,
     IEgress? egress = null,
-    TimeProvider? clock = null,
-    ILogger<MeshNeuron>? logger = null) : Neuron<MeshNeuronState>, IMesh
+    TimeProvider? clock = null) : Neuron<MeshNeuronState>, IMesh
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<MeshNeuron>.Instance;
+    private readonly ILogger _logger = logger;
 
     protected override Task OnActivate(CancellationToken cancellationToken)
     {

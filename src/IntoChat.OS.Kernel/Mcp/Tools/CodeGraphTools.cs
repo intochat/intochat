@@ -5,7 +5,6 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -16,9 +15,9 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 /// can index repositories, search symbols, inspect file outlines, and trace callers without external npx/MSBuild tooling.
 /// </summary>
 [McpServerToolType]
-internal sealed class CodeGraphTools(INeuronProxies brain, McpCaller caller, ILogger<CodeGraphTools>? logger = null)
+internal sealed class CodeGraphTools(INeuronProxies brain, McpCaller caller, ILogger<CodeGraphTools> logger)
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<CodeGraphTools>.Instance;
+    private readonly ILogger _logger = logger;
 
     private const string IndexName = "codegraph_index";
     private const string SearchName = "codegraph_search";

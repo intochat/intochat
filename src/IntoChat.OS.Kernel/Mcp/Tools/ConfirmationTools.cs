@@ -5,7 +5,6 @@ using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Neurons;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -18,12 +17,12 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 /// </summary>
 [McpServerToolType]
 [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods)]
-internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller, ILogger<ConfirmationTools>? logger = null)
+internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller, ILogger<ConfirmationTools> logger)
 {
     internal const string ListName = "confirmations_list";
     internal const string DecideName = "confirmations_decide";
 
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ConfirmationTools>.Instance;
+    private readonly ILogger _logger = logger;
 
     [McpServerTool(Name = ListName), Description("List pending confirmations in the authenticated owner brain's confirmation inbox.")]
     public Task<CallToolResult> List(CancellationToken cancellationToken = default)

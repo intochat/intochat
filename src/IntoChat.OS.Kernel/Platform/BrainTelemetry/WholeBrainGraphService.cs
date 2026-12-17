@@ -21,7 +21,6 @@ using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;
 
@@ -33,9 +32,9 @@ namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;
 public sealed partial class WholeBrainGraphService(
     IBrainObserver observer,
     IServiceProvider services,
+    ILogger<WholeBrainGraphService> logger,
     BrainActivityHub? activityHub = null,
-    TimeProvider? time = null,
-    ILogger<WholeBrainGraphService>? logger = null)
+    TimeProvider? time = null)
 {
     public const int MaxTier2MemoryItemsPerKind = 20;
     public const int MaxTier2MemoryEntities = 30;
@@ -53,7 +52,7 @@ public sealed partial class WholeBrainGraphService(
         ?? services.GetService<BrainActivityHub>()
         ?? services.GetService<IBrainActivityTap>() as BrainActivityHub;
     private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<WholeBrainGraphService>.Instance;
+    private readonly ILogger _logger = logger;
 
     private static readonly (string Id, string Label, string Contract)[] CoreLobes =
     [

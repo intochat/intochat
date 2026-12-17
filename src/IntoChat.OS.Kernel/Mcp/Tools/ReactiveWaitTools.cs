@@ -10,7 +10,6 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -52,7 +51,7 @@ internal sealed partial class ReactiveWaitTools(
     INeuronProxies brain,
     ISignalWatch watch,
     McpCaller caller,
-    ILogger<ReactiveWaitTools>? logger = null)
+    ILogger<ReactiveWaitTools> logger)
 {
     private const int MinTimeoutSeconds = 1;
     private const int MaxTimeoutSeconds = 1_800;
@@ -61,7 +60,7 @@ internal sealed partial class ReactiveWaitTools(
     public const string ChatWaitTurnName = "chat_wait_turn";
     public const string ChatAskAndWaitName = "chat_ask_and_wait";
 
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ReactiveWaitTools>.Instance;
+    private readonly ILogger _logger = logger;
 
     [McpServerTool(Name = WorkAwaitName), Description("Reactively await a durable IWork item until it reaches a terminal phase (completed, failed, cancelled) or becomes blocked, using zero-polling ISignalWatch over WorkChanged.")]
     public Task<CallToolResult> AwaitWork(

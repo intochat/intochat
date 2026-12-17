@@ -250,9 +250,9 @@ internal sealed class NeuronsGrpcService(
         return new WholeBrainGraphService(
             kernel,
             services,
+            graphLogger ?? services.GetRequiredService<ILogger<WholeBrainGraphService>>(),
             services.GetService<BrainActivityHub>() ?? services.GetService<IBrainActivityTap>() as BrainActivityHub,
-            services.GetService<TimeProvider>(),
-            graphLogger);
+            services.GetService<TimeProvider>());
     }
 
     private const int FollowPage = 256;

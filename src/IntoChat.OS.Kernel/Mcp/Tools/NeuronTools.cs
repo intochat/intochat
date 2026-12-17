@@ -3,7 +3,6 @@ using System.Text.Json;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Runtime.Http.Surface;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -14,9 +13,9 @@ using IntoChat.OS.Host.Kernel;
 namespace IntoChat.OS.Kernel.Mcp.Tools;
 
 [McpServerToolType]
-internal sealed class NeuronTools(NeuronSurface surface, McpCaller caller, ILogger<NeuronTools>? logger = null)
+internal sealed class NeuronTools(NeuronSurface surface, McpCaller caller, ILogger<NeuronTools> logger)
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<NeuronTools>.Instance;
+    private readonly ILogger _logger = logger;
     [McpServerTool(Name = NeuronSurfaceTools.ListName), Description(NeuronSurfaceTools.ListDescription)]
     public Task<IReadOnlyList<NeuronInstance>> List([Description("Optional full contract type name to list one type only.")] string? contract = null, CancellationToken cancellationToken = default)
     {

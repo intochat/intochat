@@ -94,6 +94,7 @@ public sealed class ArtCraftMcpToolsFacts
             var tools = new ArtCraftTools(
                 proxies,
                 CreateCaller(Owner, os),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ArtCraftTools>.Instance,
                 broker,
                 fakeOps,
                 Options.Create(new ArtCraftModuleOptions { Host = true, BaseUrl = "http://localhost:8000" }),
@@ -145,7 +146,7 @@ public sealed class ArtCraftMcpToolsFacts
     public async Task ArtCraftToolsRefusesGuestSessions()
     {
         await using var os = TestOS.Local();
-        var tools = new ArtCraftTools(new FakeNeuronProxies(), CreateCaller(Guest, os));
+        var tools = new ArtCraftTools(new FakeNeuronProxies(), CreateCaller(Guest, os), Microsoft.Extensions.Logging.Abstractions.NullLogger<ArtCraftTools>.Instance);
 
         var result = await tools.ListStudios(Ct);
 

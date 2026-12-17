@@ -1,7 +1,6 @@
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
@@ -9,10 +8,10 @@ namespace IntoChat.OS.Kernel.Sandbox;
 // (under 500 ms to learn it is not there). It runs scripts only; null hands the script to the local slot.
 internal sealed class PairedPcWorkspaceAdapter(
     HttpSandboxRuntimeBridge bridge,
-    IConnectedComputeRouter? router = null,
-    ILogger<PairedPcWorkspaceAdapter>? logger = null) : IWorkspaceSandbox
+    ILogger<PairedPcWorkspaceAdapter> logger,
+    IConnectedComputeRouter? router = null) : IWorkspaceSandbox
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<PairedPcWorkspaceAdapter>.Instance;
+    private readonly ILogger _logger = logger;
 
     public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.PairedPc;
 

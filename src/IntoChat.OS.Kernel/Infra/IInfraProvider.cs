@@ -3,7 +3,6 @@ using IntoChat.OS.Contracts.Infra;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace IntoChat.OS.Kernel.Infra;
@@ -78,12 +77,12 @@ public sealed class SovereignNativeInfraProvider(LocalSqliteInfraProvider sqlite
         => sqlite.CreateDatabaseAsync(name, cancellationToken);
 }
 
-public sealed class DockerInfraProvider(ILogger<DockerInfraProvider>? logger = null) : IInfraProvider
+public sealed class DockerInfraProvider(ILogger<DockerInfraProvider> logger) : IInfraProvider
 {
     private const string ContainerName = "intochat-postgres";
     private const string DefaultUser = "postgres";
 
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DockerInfraProvider>.Instance;
+    private readonly ILogger _logger = logger;
 
     public DatabaseEngine Engine => DatabaseEngine.Postgres;
 
@@ -168,11 +167,11 @@ public sealed class DockerInfraProvider(ILogger<DockerInfraProvider>? logger = n
 public sealed class AspireInfraProvider(
     IConfiguration configuration,
     DockerInfraProvider dockerFallback,
-    ILogger<AspireInfraProvider>? logger = null) : IInfraProvider
+    ILogger<AspireInfraProvider> logger) : IInfraProvider
 {
     private static readonly Regex SafeDatabaseName = new("^[a-z0-9_]+$", RegexOptions.CultureInvariant);
 
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AspireInfraProvider>.Instance;
+    private readonly ILogger _logger = logger;
 
     public DatabaseEngine Engine => DatabaseEngine.Postgres;
 

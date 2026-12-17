@@ -75,7 +75,8 @@ public sealed class RoslynSandboxBridgeFacts
             var mcpCaller = ActivatorUtilities.CreateInstance<McpCaller>(harness.KernelServices, httpAccessor);
             var mcpTools = new CodeGraphTools(
                 harness.KernelServices.GetRequiredService<DigitalBrain.Neurons.INeuronProxies>(),
-                mcpCaller);
+                mcpCaller,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<CodeGraphTools>.Instance);
             var mcpSearch = await mcpTools.Search("sample-repo", "ComputeTotal", limit: 10, Ct);
             Assert.NotEqual(true, mcpSearch.IsError);
 

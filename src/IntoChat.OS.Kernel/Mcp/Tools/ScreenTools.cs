@@ -5,7 +5,6 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.Runtime;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -23,10 +22,10 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 internal sealed class ScreenTools(
     INeuronProxies brain,
     McpCaller caller,
-    DigitalBrain.Brains.IBrainCapabilityPolicy? capabilityPolicy = null,
-    ILogger<ScreenTools>? logger = null)
+    ILogger<ScreenTools> logger,
+    DigitalBrain.Brains.IBrainCapabilityPolicy? capabilityPolicy = null)
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ScreenTools>.Instance;
+    private readonly ILogger _logger = logger;
 
     private const string ListName = "screen_list";
     private const string ReadName = "screen_read";

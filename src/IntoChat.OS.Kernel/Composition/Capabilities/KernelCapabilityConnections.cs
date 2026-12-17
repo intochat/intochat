@@ -14,7 +14,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using StorageV1 = DigitalBrain.Capabilities.Storage.IStorage;
 using IntoChat.OS.Host.Connections;
 
@@ -55,13 +54,13 @@ public static class KernelCapabilities
 
 // ICapabilityConnections over the brain's connection requests neuron: ConnectionSummary.Order is the Settings order, its Provides
 // the module's ModuleManifest.Provides; only the brain's own connection keys bind.
-public sealed class KernelCapabilityConnections(IServiceProvider plain, IServiceProvider services, ILogger<KernelCapabilityConnections>? logger = null)
+public sealed class KernelCapabilityConnections(IServiceProvider plain, IServiceProvider services, ILogger<KernelCapabilityConnections> logger)
     : ICapabilityConnections
 {
     public const string SandboxCredentialsBadge = "SANDBOX / TEST CREDENTIALS";
     public const string SandboxConnectionId = "sandbox-test";
 
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<KernelCapabilityConnections>.Instance;
+    private readonly ILogger _logger = logger;
 
     private static NeuronId LocalDiskId(BrainId brain) => new(brain, "local-disk", "main");
     private static string LocalDiskConnectionKey(BrainId brain) => LocalDiskId(brain).ToString();

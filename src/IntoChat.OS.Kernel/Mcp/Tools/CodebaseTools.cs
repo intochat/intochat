@@ -4,7 +4,6 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -16,9 +15,9 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 /// Reads are the same session Ino, voice and the screen use; destructive actions stay gated by the person confirmation.
 /// </summary>
 [McpServerToolType]
-internal sealed class CodebaseTools(INeuronProxies brain, McpCaller caller, ILogger<CodebaseTools>? logger = null)
+internal sealed class CodebaseTools(INeuronProxies brain, McpCaller caller, ILogger<CodebaseTools> logger)
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<CodebaseTools>.Instance;
+    private readonly ILogger _logger = logger;
 
     private const string ViewName = "codebase_view";
     private const string OpenName = "codebase_open";

@@ -14,7 +14,6 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -25,11 +24,11 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 internal sealed class ArtCraftTools(
     INeuronProxies brain,
     McpCaller caller,
+    ILogger<ArtCraftTools> logger,
     ICapabilityBroker? broker = null,
     IOperationsQuery? operations = null,
     IOptions<ArtCraftModuleOptions>? artCraftOptions = null,
-    IStudioDocumentNotifier? notifier = null,
-    ILogger<ArtCraftTools>? logger = null)
+    IStudioDocumentNotifier? notifier = null)
 {
     private const long MaxReadBytes = 16 * 1024 * 1024;
     private const string WorkspaceNeuronType = "local-cloud";
@@ -41,7 +40,7 @@ internal sealed class ArtCraftTools(
     internal const string WorkspaceWriteName = "artcraft_workspace_write";
     internal const string WorkspaceReadName = "artcraft_workspace_read";
 
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ArtCraftTools>.Instance;
+    private readonly ILogger _logger = logger;
 
     private Caller Stamp(string tool)
     {
