@@ -3,8 +3,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn;
 
-// Saves from the owner's editor, dotnet format or a git checkout reach the snapshot without a reload;
-// project-file changes only flag that a reload is needed (design 4.2).
 internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvider clock, ILogger<SolutionFileWatcher> logger) : IDisposable
 {
     private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(200);
@@ -39,8 +37,6 @@ internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvi
             _watcher.Created += (_, args) => Enqueue(args.FullPath);
             _watcher.Renamed += (_, args) =>
             {
-                // Both ends of a rename matter: the new path may be a document to fold, and the old one has
-                // just disappeared from the snapshot, which only a reload can reconcile.
                 Enqueue(args.OldFullPath);
                 Enqueue(args.FullPath);
             };
@@ -101,8 +97,6 @@ internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvi
 
                 foreach (var (path, seen) in _pending.ToArray())
                 {
-                    // A conditional remove: if a newer save re-stamped this path after the snapshot above,
-                    // the entry stays put for the next tick instead of being dropped underneath it.
                     if (clock.GetUtcNow() - seen < Settle || !_pending.TryRemove(new KeyValuePair<string, DateTimeOffset>(path, seen)))
                     {
                         continue;
@@ -136,8 +130,6 @@ internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvi
 
         if (!File.Exists(path))
         {
-            // A deleted or renamed-away document cannot be folded: the snapshot still has it, so only a
-            // reload can reconcile the file list.
             workspace.MarkReloadNeeded(path);
             return;
         }
@@ -147,14 +139,11 @@ internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvi
             var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
             if (!await workspace.FoldAsync(path.Replace('\\', '/'), text, cancellationToken).ConfigureAwait(false))
             {
-                // Unchanged text (our own commit's write coming back) or a path the snapshot does not carry
-                // as a document; either way the next save re-enqueues it, so this is a trace, not a warning.
                 logger.LogDebug("{Path} was not folded into the snapshot.", path);
             }
         }
         catch (IOException error)
         {
-            // The editor still holds the file; the next save re-enqueues it.
             logger.LogDebug(error, "Could not read {Path} after a save; waiting for the next one.", path);
         }
         catch (InvalidOperationException error)

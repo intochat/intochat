@@ -14,10 +14,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
-/// <summary>
-/// AOT-safe HTTP client for communicating with a remote or confined <c>IntoChat.OS.Sandbox</c> worker.
-/// Uses the shared source-generated <see cref="SandboxWireJsonContext"/> metadata for all request/response payloads.
-/// </summary>
 internal sealed class HttpSandboxWorkerClient(
     IHttpClientFactory httpClientFactory,
     IOptions<SandboxOptions> options,
@@ -141,9 +137,6 @@ internal sealed class HttpSandboxWorkerClient(
             return options.Value.KernelCallbackUrl.Trim().TrimEnd('/');
         }
 
-        // In external container mode, the container orchestrator (Aspire / compose) supplies
-        // SANDBOX_KERNEL_URL pointing to the container-reachable tunnel endpoint; overriding it
-        // with Kernel's internal loopback Kestrel address breaks callbacks from Linux containers.
         if (!string.IsNullOrWhiteSpace(options.Value.Url))
         {
             return null;

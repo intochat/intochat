@@ -12,9 +12,6 @@ namespace IntoChat.Aspire.Hosting;
 
 internal sealed record AspireBridgeEndpoint(string SocketPath);
 
-// Run-mode-only Unix Domain Socket bridge hosted inside the AppHost.
-// Opens zero TCP ports; streams typed ResourceNotificationService snapshots to connected kernels
-// and executes ResourceCommandService / ResourceLoggerService calls on demand.
 internal sealed class AspireBridgeServer(
     AspireBridgeEndpoint endpoint,
     ResourceNotificationService notifications,
@@ -30,8 +27,6 @@ internal sealed class AspireBridgeServer(
     private readonly ConcurrentDictionary<Guid, Channel<BridgeSnapshot>> _subscribers = new();
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AspireBridgeServer>.Instance;
 
-    // Fails closed: without the AppHost's secrets the bridge is never constructed, and if a secret source cannot be read it does
-    // not start (or drops that kernel's session) rather than send an unmasked line.
     private readonly AspireBridgeSecrets _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -107,7 +102,6 @@ internal sealed class AspireBridgeServer(
         {
             try
             {
-                // A token may appear after the bridge started (a token file written later): read the sources again.
                 _secrets.Resolve();
                 await using var stream = new NetworkStream(client, ownsSocket: false);
                 using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
@@ -178,7 +172,6 @@ internal sealed class AspireBridgeServer(
         }
     }
 
-    // The only write to the socket: every reply leaves as JSON with each literal secret this AppHost holds replaced.
     private Task SendAsync<T>(StreamWriter writer, T reply, CancellationToken ct)
     {
         var json = JsonSerializer.Serialize(reply, JsonOptions);
@@ -208,7 +201,6 @@ internal sealed class AspireBridgeServer(
         }
     }
 
-    // A console line is redacted before it leaves the AppHost: DCP's "Starting process" line echoes a resource's arguments.
     private async Task<string[]> ReadConsoleTailAsync(string instanceId, int tail, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(instanceId))

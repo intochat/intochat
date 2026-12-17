@@ -9,25 +9,11 @@ using RealtimeSessionOptions = Microsoft.Extensions.AI.RealtimeSessionOptions;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
-/// <summary>
-/// Richer control command contract for <see cref="IRealtimeClientSession"/> implementations
-/// supporting active response cancellation and exact played-audio item truncation on barge-in.
-/// </summary>
 internal interface IInterruptibleRealtimeSession
 {
     Task InterruptAndTruncateAsync(string? interruptedItemId, int playedAudioMs, CancellationToken ct);
 }
 
-/// <summary>
-/// Native <see cref="OpenAI.Realtime.RealtimeClient"/> adapter implementing <see cref="IRealtimeClient"/>
-/// directly over <see cref="RealtimeSessionClient"/> so OpenAI and Azure AI Foundry voice sessions get:
-/// <list type="bullet">
-/// <item>Official OpenAI <c>semantic_vad</c> turn detection (eliminates premature pause cutoffs &amp; long silence delays)</item>
-/// <item>Live <see cref="RealtimeServerUpdateInputAudioBufferSpeechStarted"/> vocal barge-in events (dropped by MEAI 11.0.1)</item>
-/// <item>True <c>response.cancel</c>, <c>output_audio_buffer.clear</c>, and <c>conversation.item.truncate</c> at exact played ms</item>
-/// <item>Pinned ISO-639-1 <c>input_audio_transcription.language</c> so Whisper never drifts into Spanish or Finnish</item>
-/// </list>
-/// </summary>
 internal sealed class NativeOpenAiRealtimeClient : IRealtimeClient
 {
     private readonly RealtimeClient _client;
@@ -411,7 +397,6 @@ internal sealed class NativeOpenAiRealtimeSession(
                     || string.Equals(code, "invalid_value", StringComparison.OrdinalIgnoreCase)
                         && (err.Error?.Message?.Contains("already shorter than", StringComparison.OrdinalIgnoreCase) == true))
                 {
-                    // Benign race when user barges in right as a response completes or before audio played.
                     return null;
                 }
 
