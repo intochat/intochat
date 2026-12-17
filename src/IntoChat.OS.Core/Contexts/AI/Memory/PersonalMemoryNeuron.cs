@@ -28,7 +28,7 @@ internal sealed partial class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalo
     {
         _logger = (ILogger?)logger ?? NullLogger<PersonalMemoryNeuron>.Instance;
         _index = index ?? new LocalHybridVectorMemoryIndex(logger: loggerFactory?.CreateLogger<LocalHybridVectorMemoryIndex>());
-        _pipeline = new EpisodeMemoryPipeline(_index, loggerFactory?.CreateLogger<EpisodeMemoryPipeline>());
+        _pipeline = new EpisodeMemoryPipeline(_index, (ILogger?)loggerFactory?.CreateLogger<EpisodeMemoryPipeline>() ?? _logger);
         _edgeAuthority = edgeAuthority;
     }
 

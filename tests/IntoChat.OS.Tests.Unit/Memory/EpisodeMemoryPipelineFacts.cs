@@ -71,7 +71,7 @@ public sealed class EpisodeMemoryPipelineFacts
     {
         var ct = TestContext.Current.CancellationToken;
         var index = new LocalHybridVectorMemoryIndex();
-        var pipeline = new EpisodeMemoryPipeline(index);
+        var pipeline = new EpisodeMemoryPipeline(index, global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         var vadymGraph = new RecordingRelateGraph();
         var alexGraph = new RecordingRelateGraph();
         var now = new DateTimeOffset(2026, 12, 8, 15, 0, 0, TimeSpan.Zero);
