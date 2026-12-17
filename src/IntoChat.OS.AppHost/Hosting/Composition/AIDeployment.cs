@@ -195,16 +195,18 @@ public sealed class AIDeployment
         McpModuleOptions? mcp = null;
         if (_web is not null)
         {
-            var provider = _web.SearXngEnabled && profile.UsesDevice && (hasDevice || !hasCloud)
+            var provider = _web.SearXngEnabled && profile.UsesDevice && (!_web.BraveEnabled || _web.BraveCloudOnly)
                 ? SearchProvider.Searxng
-                : _web.BraveEnabled && (!_web.BraveCloudOnly || profile.Cloud || !hasDevice)
+                : !profile.UsesDevice && _web.BraveEnabled
                     ? SearchProvider.Brave
-                    : SearchProvider.Off;
+                    : SearchProvider.Free;
 
             web = new WebModuleOptions
             {
                 Provider = provider,
-                SearxngUrl = provider == SearchProvider.Searxng ? new Uri("http://localhost:8080") : null,
+                SearxngUrl = provider is SearchProvider.Searxng or SearchProvider.Free
+                    ? new Uri("http://localhost:8080")
+                    : null,
             };
 
             mcp = new McpModuleOptions();

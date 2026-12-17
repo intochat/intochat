@@ -133,7 +133,7 @@ internal static class SettingsControls
     public static string ResolveWebSearchProvider(ModelsBillingSettingsState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return TryNormalizeSearchProvider(Var(state, WebSearchProviderVariable)) ?? TryNormalizeSearchProvider(state.WebSearchProvider) ?? nameof(SearchProvider.Off);
+        return TryNormalizeSearchProvider(Var(state, WebSearchProviderVariable)) ?? TryNormalizeSearchProvider(state.WebSearchProvider) ?? nameof(SearchProvider.Free);
     }
 
     public static string? TryNormalizeSearchProvider(string? raw)

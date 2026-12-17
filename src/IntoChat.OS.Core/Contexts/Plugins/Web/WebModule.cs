@@ -44,6 +44,7 @@ public sealed class WebModule : DigitalBrain.Modules.Module
             client.Timeout = TimeSpan.FromSeconds(15);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("IntoChatOS-WebSearch/1.0");
         });
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<SearchAdapterRegistration, FreeWebSearchRegistration>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<SearchAdapterRegistration, SearxngSearchRegistration>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<SearchAdapterRegistration, BraveSearchRegistration>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<SearchAdapterRegistration, TavilySearchRegistration>());

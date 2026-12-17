@@ -84,6 +84,40 @@ public sealed class WebModuleHostingFacts
     }
 
     [Fact]
+    public async Task LocalZeroDockerProfileUsesFreeProviderWithLocalSearxngFallbackUrlAndAddsNoContainer()
+    {
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = ["--IntoChatOS:Shell:Enabled=false"], DisableDashboard = true });
+        builder.Configuration[IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologyLocal;
+
+        var brain = builder.AddIntoChatOS("modules")
+            .WithAI(ai => ai.Web(w => w.MicrosoftLearn().Brave().SearXng()));
+
+        Assert.DoesNotContain(
+            builder.Resources.OfType<ContainerResource>(),
+            static r => r.Name.Contains(WebModuleHosting.SearxngResourceName, StringComparison.OrdinalIgnoreCase));
+
+        var silo = builder.AddExecutable("silo", "unused", ".").WithReference(brain);
+        var siloEnv = new Dictionary<string, object>();
+        var siloCtx = new EnvironmentCallbackContext(builder.ExecutionContext, silo.Resource, siloEnv, Ct);
+        foreach (var cb in silo.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
+        {
+            await cb.Callback(siloCtx);
+        }
+
+        Assert.Equal("Free", siloEnv["IntoChatOS__Modules__webtools__Options__Provider"]?.ToString());
+
+        var searxngPair = Assert.Single(siloEnv, static kv => string.Equals(kv.Key, "IntoChatOS__Modules__webtools__Options__SearxngUrl", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("http://localhost:8080/", (searxngPair.Value?.ToString() ?? string.Empty).TrimEnd('/') + "/");
+
+        var plan = new AIDeployment()
+            .Web(w => w.MicrosoftLearn().Brave().SearXng())
+            .Resolve(brain.Resource.Composition.Profile!, builder.Configuration);
+        Assert.NotNull(plan.Web);
+        Assert.Equal(SearchProvider.Free, plan.Web.Provider);
+        Assert.Equal(new Uri("http://localhost:8080"), plan.Web.SearxngUrl);
+    }
+
+    [Fact]
     public void SearxngConfigRemovesEveryGoogleEngine()
     {
         var configDir = WebModuleHosting.ResolveSearxngConfigDirectory();
