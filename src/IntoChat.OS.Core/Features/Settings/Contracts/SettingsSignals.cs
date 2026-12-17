@@ -110,23 +110,15 @@ public sealed record SettingsLookupHandle(string? Handle = null) : Signal;
 [Signal("settings.set-friend-permission")]
 public sealed record SettingsSetFriendPermission(string? Account = null, string? Permission = null, bool Allowed = true) : Signal;
 
-// Reads the enrolled devices again as the owner's own press (a command to Settings).
 [Signal("settings.refresh-devices")]
 public sealed record SettingsRefreshDevices : Signal;
 
-// What this PC lends the brain (a device consent key), as the owner's own press: the consent
-// switch carries this command (ToggleSwitchProps.OnChange), so its change runs on the screen in the same call with IsOn added, never
-// as a reaction to the switch's Toggled (which the device link refuses: a reaction is never the person in person).
 [Signal("settings.set-device-consent")]
 public sealed record SettingsSetDeviceConsent(string Key, bool IsOn) : Signal;
 
-// The manual pairing form's submit, as the owner's own press: the form carries this command (FormProps.OnSubmit), so its submit runs
-// on the devices screen in the same call with the typed values added.
 [Signal("settings.submit-pairing")]
 public sealed record SettingsSubmitPairing(IReadOnlyDictionary<string, string>? Values = null) : Signal;
 
-// Danger zone · Stop Ino. The first click arms a confirmation; Confirmed writes the owner's interrupt into the security posture,
-// with cancel-flows when CancelFlows (those flows stay cancelled after Resume).
 [Signal("settings.stop-ino")]
 public sealed record SettingsStopIno(bool CancelFlows = false, bool Confirmed = false) : Signal;
 
@@ -136,19 +128,15 @@ public sealed record SettingsDismissStopIno : Signal;
 [Signal("settings.resume-ino")]
 public sealed record SettingsResumeIno : Signal;
 
-// A change on an app's page under Settings > Apps: a toggle's new value, or an action pressed (On is null).
 [Signal("settings.app-setting")]
 public sealed record SettingsAppSettingApply(string App = "", string RowId = "", bool? On = null) : Signal;
 
-// What the person typed in an app page's tool search; the list filters as they type.
 [Signal("settings.app-filter")]
 public sealed record SettingsAppFilter(string? Value = null) : Signal;
 
-// Shows or hides one tool's input schema under its row.
 [Signal("settings.app-schema")]
 public sealed record SettingsAppToggleSchema(string RowId = "") : Signal;
 
-// What the person typed in Settings' own search; the sections filter as they type.
 [Signal("settings.filter")]
 public sealed record SettingsFilter(string? Value = null) : Signal;
 
@@ -206,18 +194,15 @@ public sealed record SettingsSetConflictPolicy(string Policy = "fail") : Signal;
 [Signal("settings.set-toggle")]
 public sealed record SettingsSetToggle(string Key = "", bool IsOn = false) : Signal;
 
-// A device/appearance pill (density, radius, motion, accent) that stays on the current Settings page.
 [Signal("settings.set-appearance")]
 public sealed record SettingsSetAppearance(string Key = "", string Value = "") : Signal;
 
-// Inline single-field save from Kit.InlineSaveField (Field value arrives as "value" on the payload).
 [Signal("settings.inline-save")]
 public sealed record SettingsInlineSave(string Field = "", string? Value = null) : Signal;
 
 [Signal("settings.submit-form")]
 public sealed record SettingsSubmitForm(string Form = "", IReadOnlyDictionary<string, string>? Values = null) : Signal;
 
-/// <summary>The outcome of a Settings command: a status line, a refusal, or a navigation target.</summary>
 public sealed record SettingsActionResult(
     string Status,
     Rejected? Rejection = null,

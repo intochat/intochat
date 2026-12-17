@@ -1,0 +1,189 @@
+part of 'os_bar.dart';
+
+class OsFloatingDock extends StatelessWidget {
+  const OsFloatingDock({
+    super.key,
+    required this.apps,
+    this.openAppIds = const {},
+    this.workingAppIds = const {},
+    this.focusedAppId,
+    this.onLaunchApp,
+    this.onSecondaryTapApp,
+    this.onHoverTooltip,
+  });
+
+  final List<SmartAppTileSpec> apps;
+  final Set<String> openAppIds;
+  final Set<String> workingAppIds;
+  final String? focusedAppId;
+  final ValueChanged<String>? onLaunchApp;
+  final void Function(String appId, Offset globalPos)? onSecondaryTapApp;
+  final void Function(String? label, double anchorX)? onHoverTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final activeApps = apps
+        .where((spec) => openAppIds.contains(spec.id))
+        .toList(growable: false);
+    if (activeApps.isEmpty) return const SizedBox.shrink();
+    final c = UiColors.of(context);
+    return RepaintBoundary(
+      key: const ValueKey('os-floating-dock'),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(UiTokens.of(context).pill),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: c.blurSigma > 0 ? c.blurSigma : 18,
+            sigmaY: c.blurSigma > 0 ? c.blurSigma : 18,
+          ),
+          child: Container(
+            height: kOsBarHeight - 4,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: c.chrome,
+              borderRadius: BorderRadius.circular(UiTokens.of(context).pill),
+              border: Border.all(
+                color: c.isGlass ? c.specularBorder : c.chromeBorder,
+              ),
+              boxShadow: UiShadows.md(c),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final spec in activeApps)
+                    _DockAppItem(
+                      key: ValueKey('dock-item-${spec.id}'),
+                      spec: spec,
+                      isOpen: openAppIds.contains(spec.id),
+                      isWorking: workingAppIds.contains(spec.id),
+                      isFocused: focusedAppId == spec.id,
+                      onTap: () => onLaunchApp?.call(spec.id),
+                      onSecondaryTapDown: (d) =>
+                          onSecondaryTapApp?.call(spec.id, d.globalPosition),
+                      onHoverChange: (hover, globalX) => onHoverTooltip?.call(
+                        hover ? '${spec.name} (${spec.neuronUri})' : null,
+                        globalX,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockAppItem extends StatefulWidget {
+  const _DockAppItem({
+    super.key,
+    required this.spec,
+    required this.isOpen,
+    required this.isWorking,
+    required this.isFocused,
+    required this.onTap,
+    this.onSecondaryTapDown,
+    this.onHoverChange,
+  });
+
+  final SmartAppTileSpec spec;
+  final bool isOpen;
+  final bool isWorking;
+  final bool isFocused;
+  final VoidCallback onTap;
+  final GestureTapDownCallback? onSecondaryTapDown;
+  final void Function(bool hover, double globalX)? onHoverChange;
+
+  @override
+  State<_DockAppItem> createState() => _DockAppItemState();
+}
+
+class _DockAppItemState extends State<_DockAppItem> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (e) {
+          setState(() => _hover = true);
+          widget.onHoverChange?.call(true, e.position.dx);
+        },
+        onExit: (e) {
+          setState(() => _hover = false);
+          widget.onHoverChange?.call(false, e.position.dx);
+        },
+        child: Tooltip(
+          message: '${widget.spec.name} (${widget.spec.neuronUri})',
+          child: GestureDetector(
+            onTap: widget.onTap,
+            onSecondaryTapDown: widget.onSecondaryTapDown,
+            child: AnimatedContainer(
+              duration: UiTokens.of(context).fast,
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: widget.isFocused
+                    ? c.accentTint
+                    : (_hover ? c.barHoverOverlay : UiColors.transparent),
+                borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  AnimatedScale(
+                    scale: _hover ? 1.15 : 1.0,
+                    duration: UiTokens.of(context).fast,
+                    curve: UiTokens.of(context).ease,
+                    child:
+                        CreativeStudioFolderCatalog.isCreativeStudioGroup(
+                          widget.spec.id,
+                        )
+                        ? const IcAppFolderBadge(size: 23)
+                        : IcAppIcon(
+                            appId: widget.spec.id,
+                            icon: widget.spec.icon,
+                            accentHex: widget.spec.accentHex,
+                            size: 22,
+                          ),
+                  ),
+                  if (widget.isWorking)
+                    Positioned(
+                      right: 2,
+                      top: 2,
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: c.working,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  if (widget.isOpen)
+                    Positioned(
+                      bottom: 1,
+                      child: Container(
+                        width: widget.isFocused ? 8 : 4,
+                        height: 2,
+                        decoration: BoxDecoration(
+                          color: widget.isFocused ? c.accent : c.textStrong,
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
