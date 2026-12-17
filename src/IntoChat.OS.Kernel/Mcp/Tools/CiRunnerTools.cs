@@ -1,13 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using System.Net;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
 using DigitalBrain.Neurons;
 using IntoChat.CiRunners;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Edge;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
@@ -59,54 +54,10 @@ internal sealed class CiRunnerTools(
     private readonly ILogger _logger = logger;
 
     private BrainId AuthorizeBrain(string tool)
-    {
-        var stamped = caller.Stamp(tool);
-        if (GuestSurface.Is(stamped)
-            || stamped.For is null
-            || stamped.RemoteVerified
-            || !BrainScope.IsValidId(stamped.Brain.Value))
-        {
-            throw new UnauthorizedAccessException($"'{tool}' requires an authenticated owner-scoped non-guest brain caller.");
-        }
-
-        var isOwnerStanding = stamped.Standing == Standing.Owner;
-        var isLocalPresenceCaller = !isOwnerStanding && IsValidLocalPresenceSession(httpContextAccessor?.HttpContext);
-        if (!isOwnerStanding && !isLocalPresenceCaller)
-        {
-            throw new UnauthorizedAccessException($"'{tool}' requires an authenticated owner-scoped non-guest brain caller.");
-        }
-
-        return stamped.Brain;
-    }
+        => LocalBrainToolAuth.AuthorizeBrain(caller, httpContextAccessor, tool);
 
     private ICiRunnerPool Pool(string tool)
         => brain.Get<ICiRunnerPool>(new NeuronId(AuthorizeBrain(tool), ICiRunnerPool.ModuleId, ICiRunnerPool.DefaultKey));
-
-    private static bool IsValidLocalPresenceSession(HttpContext? http)
-    {
-        if (http is null)
-        {
-            return false;
-        }
-
-        if (EdgeSession.Current(http) is not { Proof: var proof }
-            || !string.Equals(proof, CallerProofKinds.Presence, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (http.Request.Headers.ContainsKey("Forwarded") || http.Request.Headers.ContainsKey("CF-Connecting-IP"))
-        {
-            return false;
-        }
-
-        if (http.Connection.RemoteIpAddress is not { } ip)
-        {
-            return false;
-        }
-
-        return IPAddress.IsLoopback(ip) || (ip.IsIPv4MappedToIPv6 && IPAddress.IsLoopback(ip.MapToIPv4()));
-    }
 
     [McpServerTool(Name = StatusName), Description("Read IntoChat self-hosted CI runner pool status (little/big/mega slot budgets, active pods, memory, and optional doctor diagnostics).")]
     public Task<CallToolResult> Status(

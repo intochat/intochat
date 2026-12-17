@@ -139,7 +139,9 @@ internal sealed class DataSection : ISettingsSection
     private static string HumanizeMountLabel(string rawKey)
     {
         if (string.IsNullOrWhiteSpace(rawKey))
+        {
             return "Connected drive";
+        }
         var parts = rawKey.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length >= 3 && parts[0].Equals("owner", StringComparison.OrdinalIgnoreCase))
         {

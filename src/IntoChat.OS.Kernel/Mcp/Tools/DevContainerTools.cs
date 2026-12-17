@@ -1,12 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using System.Net;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
 using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Edge;
 using IntoChat.OS.Modules.Workspace.DevBox;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -83,51 +78,7 @@ internal sealed class DevContainerTools(
     private readonly ILogger _logger = logger;
 
     private BrainId AuthorizeBrain(string tool)
-    {
-        var stamped = caller.Stamp(tool);
-        if (GuestSurface.Is(stamped)
-            || stamped.For is null
-            || stamped.RemoteVerified
-            || !BrainScope.IsValidId(stamped.Brain.Value))
-        {
-            throw new UnauthorizedAccessException($"'{tool}' requires an authenticated owner-scoped non-guest brain caller.");
-        }
-
-        var isOwnerStanding = stamped.Standing == Standing.Owner;
-        var isLocalPresenceCaller = !isOwnerStanding && IsValidLocalPresenceSession(httpContextAccessor?.HttpContext);
-        if (!isOwnerStanding && !isLocalPresenceCaller)
-        {
-            throw new UnauthorizedAccessException($"'{tool}' requires an authenticated owner-scoped non-guest brain caller.");
-        }
-
-        return stamped.Brain;
-    }
-
-    private static bool IsValidLocalPresenceSession(HttpContext? http)
-    {
-        if (http is null)
-        {
-            return false;
-        }
-
-        if (EdgeSession.Current(http) is not { Proof: var proof }
-            || !string.Equals(proof, CallerProofKinds.Presence, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (http.Request.Headers.ContainsKey("Forwarded") || http.Request.Headers.ContainsKey("CF-Connecting-IP"))
-        {
-            return false;
-        }
-
-        if (http.Connection.RemoteIpAddress is not { } ip)
-        {
-            return false;
-        }
-
-        return IPAddress.IsLoopback(ip) || (ip.IsIPv4MappedToIPv6 && IPAddress.IsLoopback(ip.MapToIPv4()));
-    }
+        => LocalBrainToolAuth.AuthorizeBrain(caller, httpContextAccessor, tool);
 
     private ICompartmentSlotPool RequirePool()
         => slotPool ?? throw new InvalidOperationException("DevContainer slot pool is not registered in this host.");
@@ -212,9 +163,20 @@ internal sealed class DevContainerTools(
 
             var scopedHolder = BuildScopedHolder(brainId, holder);
             var pool = RequirePool();
-            var exec = env is { Count: > 0 } && pool is DevContainerSlotPoolClient concreteClient
-                ? await concreteClient.ExecAsync(scopedHolder, slotId, command, cwd, env, cancellationToken).ConfigureAwait(false)
-                : await pool.ExecAsync(scopedHolder, slotId, command, cwd, cancellationToken).ConfigureAwait(false);
+            CompartmentExecResult exec;
+            if (env is { Count: > 0 })
+            {
+                if (pool is not DevContainerSlotPoolClient concreteClient)
+                {
+                    throw new NotSupportedException("Custom environment variables require a DevContainerSlotPoolClient-backed slot pool.");
+                }
+
+                exec = await concreteClient.ExecAsync(scopedHolder, slotId, command, cwd, env, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                exec = await pool.ExecAsync(scopedHolder, slotId, command, cwd, cancellationToken).ConfigureAwait(false);
+            }
             var result = new DevContainerExecResult(
                 SlotId: slotId.Trim(),
                 Ok: exec.Ok,
@@ -235,17 +197,52 @@ internal sealed class DevContainerTools(
         [Description("Optional 1-based start line for read.")] int? startLine = null,
         [Description("Optional 1-based end line for read.")] int? endLine = null,
         [Description("Optional file content for write.")] string? content = null,
+        [Description("Optional holder suffix matching the acquire call.")] string? holder = null,
         CancellationToken cancellationToken = default)
         => McpToolResults.ExecuteAsync<DevContainerTools>(async () =>
         {
-            _ = AuthorizeBrain(FsName);
+            var brainId = AuthorizeBrain(FsName);
             ArgumentException.ThrowIfNullOrWhiteSpace(op);
             ArgumentException.ThrowIfNullOrWhiteSpace(target);
+
+            var normalizedOp = op.Trim();
+            var normalizedTarget = target.Trim();
+            var normalizedProject = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
+
+            if (string.Equals(normalizedTarget, "@main", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(normalizedOp, "write", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new UnauthorizedAccessException("Write operations are not permitted against '@main'.");
+                }
+            }
+            else
+            {
+                var scopedHolder = BuildScopedHolder(brainId, holder);
+                var brainPrefix = $"brain/{brainId.Value}/";
+                var ownsSlot = slotPool is DevContainerSlotPoolClient concretePool
+                    && concretePool.HasStoredLeaseToken(scopedHolder, normalizedTarget);
+
+                if (!ownsSlot)
+                {
+                    var snapshot = await RequirePool().GetPoolSnapshotAsync(normalizedProject, cancellationToken).ConfigureAwait(false);
+                    ownsSlot = snapshot.Slots.Any(s =>
+                        string.Equals(s.SlotId, normalizedTarget, StringComparison.Ordinal)
+                        && (string.Equals(s.Holder, scopedHolder, StringComparison.OrdinalIgnoreCase)
+                            || s.Holder.StartsWith(brainPrefix, StringComparison.OrdinalIgnoreCase)));
+                }
+
+                if (!ownsSlot)
+                {
+                    throw new UnauthorizedAccessException($"Slot '{normalizedTarget}' is not owned by brain '{brainId.Value}'.");
+                }
+            }
+
             var response = await RequireSlotOps().SlotFsAsync(
                 new OrchestratorSlotFsRequest(
-                    Op: op.Trim(),
-                    Target: target.Trim(),
-                    Project: string.IsNullOrWhiteSpace(project) ? null : project.Trim(),
+                    Op: normalizedOp,
+                    Target: normalizedTarget,
+                    Project: normalizedProject,
                     Path: string.IsNullOrWhiteSpace(path) ? null : path.Trim(),
                     Subdir: string.IsNullOrWhiteSpace(subdir) ? null : subdir.Trim(),
                     Pattern: string.IsNullOrWhiteSpace(pattern) ? null : pattern,

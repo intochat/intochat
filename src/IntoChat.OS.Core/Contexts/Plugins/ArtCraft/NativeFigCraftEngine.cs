@@ -179,6 +179,7 @@ public sealed class NativeFigCraftEngine
         if (!isVirtualWorkspace && Path.IsPathRooted(trimmed))
         {
             var full = Path.GetFullPath(trimmed);
+            EnsureAllowedHostPath(full, brain, workspaceMountRoot, allowExportExtensions: true);
             if (allowNonExistent || File.Exists(full))
             {
                 return full;
@@ -829,6 +830,40 @@ public sealed class NativeFigCraftEngine
                     summaryMessage = $"Instantiated component '{resolvedCompName}' as '{instanceName}' (id={nextId}) under parent {parentId}.";
                     break;
                 }
+            case "variable.set":
+                {
+                    var varName = GetString(prms, "name")
+                        ?? GetString(prms, "key")
+                        ?? throw new ArgumentException("variable.set requires 'name' or 'key'.");
+                    var variablesObj = docObj["variables"] as JsonObject ?? new JsonObject();
+                    docObj["variables"] = variablesObj;
+
+                    JsonNode? parsedValue = null;
+                    if (prms.ValueKind == JsonValueKind.Object && prms.TryGetProperty("value", out var valEl))
+                    {
+                        parsedValue = JsonNode.Parse(valEl.GetRawText());
+                    }
+
+                    var collection = GetString(prms, "collection");
+                    var varType = GetString(prms, "type");
+                    var mode = GetString(prms, "mode");
+                    if (!string.IsNullOrWhiteSpace(collection) || !string.IsNullOrWhiteSpace(varType) || !string.IsNullOrWhiteSpace(mode))
+                    {
+                        var entry = variablesObj[varName] as JsonObject ?? new JsonObject();
+                        entry["value"] = parsedValue;
+                        if (!string.IsNullOrWhiteSpace(collection)) { entry["collection"] = collection; }
+                        if (!string.IsNullOrWhiteSpace(varType)) { entry["type"] = varType; }
+                        if (!string.IsNullOrWhiteSpace(mode)) { entry["mode"] = mode; }
+                        variablesObj[varName] = entry;
+                    }
+                    else
+                    {
+                        variablesObj[varName] = parsedValue;
+                    }
+
+                    summaryMessage = $"Set variable '{varName}' in '{Path.GetFileName(outputPhysical)}'.";
+                    break;
+                }
             default:
                 {
                     // Generic metadata/comment stamp so standard ArtCraft EditDocument probes succeed cleanly without container.
@@ -928,6 +963,7 @@ public sealed class NativeFigCraftEngine
     {
         var winPathRaw = GetString(args, "windowsPath") ?? throw new ArgumentException("windowsPath is required.");
         var winFull = Path.GetFullPath(winPathRaw.Trim());
+        EnsureAllowedHostPath(winFull, brain, workspaceMountRoot, allowExportExtensions: false);
         var direction = (GetString(args, "direction") ?? "import").Trim().ToLowerInvariant();
         var wsRaw = GetString(args, "workspacePath") ?? $"/work/design/{Path.GetFileName(winFull)}";
         var stagedFull = ResolvePhysicalPath(brain, workspaceMountRoot, wsRaw, allowNonExistent: true);
@@ -996,10 +1032,64 @@ public sealed class NativeFigCraftEngine
         return ms.ToArray();
     }
 
+    private static readonly HashSet<string> AllowedExportExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".figcraft",
+        ".png",
+        ".svg",
+        ".json",
+        ".pdf",
+    };
+
+    private static void EnsureAllowedHostPath(string fullPath, BrainId brain, string workspaceMountRoot, bool allowExportExtensions)
+    {
+        var ext = Path.GetExtension(fullPath);
+        if (allowExportExtensions)
+        {
+            if (!AllowedExportExtensions.Contains(ext))
+            {
+                throw new UnauthorizedAccessException($"Path '{fullPath}' does not have an allowed FigCraft or export extension.");
+            }
+        }
+        else if (!string.Equals(ext, ".figcraft", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UnauthorizedAccessException($"SyncWindowsDesign only permits '.figcraft' files (got '{ext}').");
+        }
+
+        var allowedRoots = new List<string>
+        {
+            ResolveLocalStagingRoot(brain, workspaceMountRoot),
+        };
+
+        if (!string.IsNullOrWhiteSpace(workspaceMountRoot)
+            && !string.Equals(workspaceMountRoot.Replace('\\', '/'), "/workspaces", StringComparison.OrdinalIgnoreCase)
+            && Path.IsPathRooted(workspaceMountRoot))
+        {
+            allowedRoots.Add(Path.GetFullPath(workspaceMountRoot));
+        }
+
+        var defaultDesignDir = ResolveDefaultDesignDirectory();
+        if (!string.IsNullOrWhiteSpace(defaultDesignDir))
+        {
+            allowedRoots.Add(Path.GetFullPath(defaultDesignDir));
+        }
+
+        foreach (var root in allowedRoots)
+        {
+            var normalizedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (fullPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+        }
+
+        throw new UnauthorizedAccessException($"Host path '{fullPath}' is outside allowed FigCraft design/workspace roots.");
+    }
+
     private static void SaveFigCraftArchive(string outputPath, JsonObject docObj, byte[]? thumbnailPng)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
-        var tmp = outputPath + ".tmp";
+        var tmp = $"{outputPath}.{Guid.NewGuid():N}.tmp";
         using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
         using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
         {
