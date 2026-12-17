@@ -7,12 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.AI.Attachments;
 
-/// <summary>
-/// End-to-end encrypted attachment &amp; <c>VoiceClipCard</c> audio relay for <see cref="ThreadTrustPosture.CrossBrainShared"/>
-/// conversations over <c>/circle/v1/brains/blobs</c> (<c>X-IntoChat-Recipients</c> + <c>X-IntoChat-Content-Sha256</c>).
-/// Seals plaintext payloads with <see cref="BrainBlobSealer"/> before upload and verifies sender P-256 ECDSA signature,
-/// ciphertext SHA-256, plaintext SHA-256, and attachment safety rules before exposing decrypted bytes.
-/// </summary>
 internal sealed class SharedAttachmentRelay(IServiceProvider services)
 {
     private IBrainRelayClient? TryGetRelayClient()
@@ -23,11 +17,6 @@ internal sealed class SharedAttachmentRelay(IServiceProvider services)
         => TryGetRelayClient() is not null
             && services.GetService<IBrainKeySigner>() is not null;
 
-    /// <summary>
-    /// Reads <paramref name="localAttachment"/> from <paramref name="senderBrain"/>'s local <see cref="FileAttachmentStore"/>,
-    /// seals it with <see cref="BrainBlobSealer"/> for all <paramref name="recipients"/>, and uploads opaque ciphertext
-    /// via <see cref="IBrainRelayClient.UploadBlobAsync"/>.
-    /// </summary>
     public async Task<AttachmentRef> SealAndUploadAsync(
         BrainId senderBrain,
         AttachmentRef localAttachment,
@@ -80,12 +69,6 @@ internal sealed class SharedAttachmentRelay(IServiceProvider services)
         };
     }
 
-    /// <summary>
-    /// Downloads an opaque E2EE blob referenced by <paramref name="remoteAttachment"/> from <c>/circle/v1/brains/blobs</c>,
-    /// verifies the sender's P-256 ECDSA signature and SHA-256 digests fail-closed via <see cref="BrainBlobSealer.UnsealAsync"/>,
-    /// validates attachment content/magic bytes, and optionally persists the verified plaintext in <paramref name="recipientBrain"/>'s
-    /// local <see cref="FileAttachmentStore"/> so <c>VoiceClipCard</c> and image previews can play/render it directly.
-    /// </summary>
     public async Task<(AttachmentRef Attachment, byte[] Plaintext)> DownloadAndUnsealAsync(
         BrainId recipientBrain,
         AttachmentRef remoteAttachment,

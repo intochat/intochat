@@ -125,17 +125,6 @@ internal static class FlutterHostLaunch
                 $"under '{packageRoot}'. " +
                 $"Use {nameof(ShellHostingExtensions.RunDesktopApp)}() for Windows chrome.");
 
-        // Both web devices (web-server and chrome) honor the port/hostname flags, so the served
-        // address always matches the fixed Aspire endpoint ShellHostingExtensions registers.
-        //
-        // The headless web-server device must run --release: its debug build only executes
-        // main() through a one-shot DWDS handshake granted to the first browser instance that
-        // connects after the compile finishes -- a connection arriving mid-compile (the dev
-        // server answers "/" with 200 within seconds of launch, long before the build lands) or
-        // any second instance (a plain browser refresh) loads all scripts but never starts the
-        // app. Proven live against Flutter 3.44.8; a release build serves plain static script
-        // bootstrapping with none of that fragility. Debug + hot reload stays available through
-        // a browser-driving device target (e.g. "chrome" via the configure hook).
         var args = new List<string> { "run", "-d", deviceTarget };
         if (string.Equals(deviceTarget, ShellNames.DefaultWebDeviceTarget, StringComparison.OrdinalIgnoreCase))
         {

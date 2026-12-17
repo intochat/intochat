@@ -3,8 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.OS.Sandbox.Wire;
 
-// The one Kernel <-> Sandbox wire. Both processes serialize these records through the contexts below;
-// property names are the protocol, so renaming a positional parameter is a wire break.
 
 public sealed record SandboxCommandDescriptor(string Name, string Description);
 
@@ -54,7 +52,6 @@ public sealed record UnloadAppRequest(string BrainId, string AppKey);
 
 public sealed record UnloadAppResponse(bool Unloaded, string BrainId, string AppKey);
 
-// Edge callbacks the sandboxed app sends to the Kernel's /edge/sandbox gateway.
 public sealed record SandboxInvokeRequest(string Contract, string Method, string? Slot, string ArgsJson);
 
 public sealed record SandboxInvokeResponse(string? ResultJson, string? Error = null);
@@ -63,7 +60,6 @@ public sealed record SandboxSignalRequest(string SignalName, string PayloadJson)
 
 public sealed record SandboxLogRequest(string Message, DateTimeOffset TimestampUtc);
 
-// Out-of-process Roslyn C# behavior/package compilation wire (/compiler/compile inside IntoChat.OS.Sandbox).
 public sealed record SourceFileEntry(string Path, string Code);
 
 public sealed record CompileScriptWireRequest(
@@ -80,7 +76,6 @@ public sealed record CompileScriptWireResponse(
     string[] PersonOnlyCalls,
     string[] Errors);
 
-// Out-of-process Jailed Fractal RuleExpression compilation & cached execution wire (/rules/evaluate inside IntoChat.OS.Sandbox).
 public sealed record PlannedRuleCapabilityWire(string ToolOrContractName, string ArgumentsJson);
 
 public sealed record EvaluateRuleWireRequest(
@@ -104,7 +99,6 @@ public sealed record EvaluateRuleWireResponse(
     long AllocatedBytes,
     string[] Errors);
 
-// Out-of-process Reqnroll/Gherkin skill BDD verification wire (/skills/verify inside IntoChat.OS.Sandbox).
 public sealed record VerifySkillWireRequest(
     string ScriptId,
     string CSharpSource,
@@ -138,7 +132,6 @@ public sealed record VerifySkillWireResponse(
     string Summary,
     VerifySkillScenarioWire[] Scenarios);
 
-// NDJSON frame the host writes to the --unit-host worker's stdin (ops, and replies to its callbacks).
 public sealed record UnitHostFrameRequest(
     string Id,
     string Op,
@@ -150,7 +143,6 @@ public sealed record UnitHostFrameRequest(
     SandboxInvokeResponse? InvokeResult = null,
     string? Error = null);
 
-// NDJSON frame the --unit-host worker writes to stdout (op results, and edge callbacks to the host).
 public sealed record UnitHostFrameResponse(
     string Id,
     bool Ok,
@@ -168,7 +160,6 @@ public sealed record UnitHostFrameResponse(
     SandboxSignalRequest? Signal = null,
     SandboxLogRequest? Log = null);
 
-// HTTP wire (worker /apps/* and Kernel /edge/sandbox/*): Web defaults, nulls written.
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(DeployAppRequest))]
 [JsonSerializable(typeof(DeployAppResponse))]
@@ -192,7 +183,6 @@ public sealed record UnitHostFrameResponse(
 [JsonSerializable(typeof(VerifySkillWireResponse))]
 public sealed partial class SandboxWireJsonContext : JsonSerializerContext;
 
-// --unit-host stdio wire: Web defaults, nulls omitted.
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(UnitHostFrameRequest))]
 [JsonSerializable(typeof(UnitHostFrameResponse))]

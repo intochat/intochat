@@ -3,10 +3,6 @@ using System.Security.Cryptography;
 
 namespace IntoChat.OS.Host.Custody.StrongBox;
 
-/// <summary>
-/// Hardware-signed Android/Halium <c>HardwareAuthToken</c> (<c>android.hardware.security.keymint.HardwareAuthToken</c>)
-/// emitted by the dedicated fingerprint TEE/StrongBox sensor after matching an enrolled biometric template.
-/// </summary>
 public sealed record HardwareBiometricAuthToken(
     ulong Challenge,
     ulong UserId,
@@ -25,14 +21,6 @@ public enum BiometricGateDecision
     RefusedInvalidHardwareAuthToken = 5,
 }
 
-/// <summary>
-/// GrapheneOS-grade BFU/AFU hardware biometric unlock gate (#991):
-/// <list type="bullet">
-/// <item><b>Before First Unlock (<c>BFU</c>, cold boot)</b>: ALWAYS refuses fingerprint unlock — primary state decryption requires the Weaver-throttled Owner PIN/Passphrase via <see cref="StrongBoxMasterKeyCustody"/>.</item>
-/// <item><b>After First Unlock (<c>AFU</c>)</b>: Admits StrongBox-verified <see cref="HardwareBiometricAuthToken"/> strictly within 48 hours of the last full PIN entry and fewer than 3 consecutive failed touches.</item>
-/// <item><b>1-Tap Lockdown</b>: Owner can trigger <see cref="EngageLockdown"/> from the power sheet / Control Center to immediately revoke AFU biometric convenience and require the Weaver PIN.</item>
-/// </list>
-/// </summary>
 public sealed class StrongBoxBiometricGate
 {
     public const uint FingerprintAuthenticatorType = 2; // HW_AUTH_FINGERPRINT

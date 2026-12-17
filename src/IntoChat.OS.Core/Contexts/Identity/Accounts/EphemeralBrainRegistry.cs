@@ -10,11 +10,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
-/// <summary>
-/// Bounded pure in-memory registry of active Day-0 ephemeral brains.
-/// Zero orphan <c>try-*</c> accounts ever touch durable storage until promoted in-place via <see cref="BrainClaimService"/>.
-/// Auto-evicts brains after <see cref="BrainResidency.Ephemeral.IdleTtl"/> of inactivity or under count/RAM pressure.
-/// </summary>
 internal sealed class EphemeralBrainRegistry : IBrainResidencyRegistry
 {
     private readonly Lock gate = new();
@@ -55,10 +50,6 @@ internal sealed class EphemeralBrainRegistry : IBrainResidencyRegistry
         }
     }
 
-    /// <summary>
-    /// Mints (or returns existing, when <paramref name="brainScopeId"/> is supplied) an ephemeral brain purely in RAM.
-    /// Evicts expired or LRU entries if the active cap is reached.
-    /// </summary>
     public EphemeralBrainRecord Mint(string? brainScopeId = null, BrainResidency.Ephemeral? residency = null)
     {
         var opts = options.Value;
@@ -80,7 +71,6 @@ internal sealed class EphemeralBrainRegistry : IBrainResidencyRegistry
                 (toEvict ??= []).Add(brainScopeId);
             }
 
-            // Sweep expired entries before enforcing count/memory caps (never evict a brain mid-claim).
             foreach (var (id, rec) in records.ToArray())
             {
                 if (!rec.Claiming && now - rec.LastActivityAt >= rec.Residency.IdleTtl)
@@ -127,10 +117,6 @@ internal sealed class EphemeralBrainRegistry : IBrainResidencyRegistry
 
             List<Grant> initialGrants =
             [
-                // Allows the ephemeral visitor (stamped as Actor.App("guest")) to invoke desktop, assistant,
-                // gallery, and built-in/mini-app neurons inside its own RAM brain (strictly owner-scoped to brain:{idToUse}).
-                // Zero-token guard in GrantAccessAdmissionStage / CapabilityGrantPolicy blocks [Internal] and secret contracts,
-                // and IBrainCapabilityPolicy cleanly returns ClaimRequired for background automations / connectors / secrets.
                 Grant.Tuple($"brain:{idToUse}", $"app:{GuestSurface.AppId}", "*", GrantRelations.Run),
                 Grant.Tuple($"brain:{idToUse}", $"app:{GuestSurface.AppId}", "*", GrantRelations.View),
             ];
@@ -314,11 +300,6 @@ internal sealed class EphemeralBrainRegistry : IBrainResidencyRegistry
         }
     }
 
-    /// <summary>
-    /// Atomically verifies that <paramref name="brainScopeId"/> is live and pins it against background sweeper / LRU eviction
-    /// while <see cref="BrainClaimService.ClaimAsync"/> commits promotion into durable storage.
-    /// Returns <see langword="false"/> if the brain is missing, expired, or already being claimed.
-    /// </summary>
     public bool TryBeginClaim(string brainScopeId)
     {
         if (string.IsNullOrWhiteSpace(brainScopeId)) { return false; }
@@ -338,9 +319,6 @@ internal sealed class EphemeralBrainRegistry : IBrainResidencyRegistry
         }
     }
 
-    /// <summary>
-    /// Releases an in-flight claim pin on <paramref name="brainScopeId"/> if it has not already been promoted/removed.
-    /// </summary>
     public void EndClaim(string brainScopeId)
     {
         if (string.IsNullOrWhiteSpace(brainScopeId)) { return; }
@@ -360,14 +338,8 @@ internal sealed class EphemeralBrainRegistry : IBrainResidencyRegistry
         {
             records.Remove(brainScopeId);
         }
-        // Do NOT remove from AuthorityMirror here: IdentityDirectoryGrain.Commit already published the durable row.
     }
 
-    /// <summary>
-    /// Evicts idle-expired ephemeral brains and enforces both <see cref="EphemeralBrainOptions.MaxActiveBrains"/>
-    /// and <see cref="EphemeralBrainOptions.TotalMemoryBudgetBytes"/> via LRU eviction.
-    /// Brains pinned via <see cref="TryBeginClaim"/> are never evicted while promotion is in flight.
-    /// </summary>
     public async Task<int> SweepAsync(CancellationToken ct = default)
     {
         var opts = options.Value;
