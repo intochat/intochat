@@ -1,11 +1,17 @@
+using System.Formats.Tar;
+using System.IO.Compression;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using DigitalBrain;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.Aspire.Screens;
 using IntoChat.CiRunners;
+using IntoChat.CiRunners.Hosting;
 using IntoChat.ComputeFabric.Domain;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Tests.Unit;
@@ -16,6 +22,7 @@ using IntoChat.OS.Host.OciEngine;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.OS.Release.Distribution;
 using IntoChat.SoftwareEngineering;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -526,6 +533,258 @@ public sealed class PinVaultV4OciEngineAndCiRunnersFacts
         await os.Idle();
         var aspireWire = (await aspire.Read())!.View.GetRawText();
         Assert.Contains("ci_runners:", aspireWire, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CiRunnerHosting_UsesRealGhcrOrchestratorEgressAndRunnerImagesAndDaemonArgs()
+    {
+        Assert.Equal("ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator", CiRunnerHosting.DefaultImage);
+        Assert.Equal("ghcr.io/hanzhad/self-hosted-ci-runners/egress", CiRunnerHosting.DefaultEgressImage);
+        Assert.Equal("ghcr.io/hanzhad/self-hosted-ci-runners/runner", CiRunnerHosting.DefaultRunnerImage);
+
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
+        var resourceBuilder = builder.AddSelfHostedCiRunners(o =>
+        {
+            o.Tag = "v1.1.0";
+            o.HttpPort = 47291;
+        });
+
+        var container = resourceBuilder.Resource;
+        var image = Assert.Single(container.Annotations.OfType<ContainerImageAnnotation>());
+        Assert.Equal("ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator", image.Image);
+        Assert.Equal("v1.1.0", image.Tag);
+        Assert.Single(container.Annotations.OfType<ExplicitStartupAnnotation>());
+
+        var argObjects = new List<object>();
+        var argsCtx = new CommandLineArgsCallbackContext(argObjects, container, Ct);
+        foreach (var cb in container.Annotations.OfType<CommandLineArgsCallbackAnnotation>())
+        {
+            await cb.Callback(argsCtx);
+        }
+        Assert.Equal(["daemon", "--addr", "0.0.0.0:47291"], argObjects.Select(static x => x?.ToString() ?? string.Empty).ToArray());
+
+        var env = new Dictionary<string, object>(StringComparer.Ordinal);
+        var envCtx = new EnvironmentCallbackContext(builder.ExecutionContext, container, env, Ct);
+        foreach (var cb in container.Annotations.OfType<EnvironmentCallbackAnnotation>())
+        {
+            await cb.Callback(envCtx);
+        }
+        Assert.Equal("ghcr.io/hanzhad/self-hosted-ci-runners/runner:v1.1.0", env["CI_RUNNER_IMAGE"]?.ToString());
+        Assert.Equal("ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator:v1.1.0", env["CI_ORCHESTRATOR_IMAGE"]?.ToString());
+        Assert.Equal(CiRunnerControlClient.DefaultSocketPath, env["CI_RUNNERS_SOCKET"]?.ToString());
+
+        var runtimeArgs = new List<object>();
+        var runtimeArgsCtx = new ContainerRuntimeArgsCallbackContext(runtimeArgs, Ct);
+        foreach (var cb in container.Annotations.OfType<ContainerRuntimeArgsCallbackAnnotation>())
+        {
+            await cb.Callback(runtimeArgsCtx);
+        }
+
+        var renderedRuntimeArgs = runtimeArgs.Select(static x => x?.ToString() ?? string.Empty).ToArray();
+        Assert.Contains("--tmpfs", renderedRuntimeArgs);
+        Assert.Contains("/run/ci-runners:rw,noexec,nosuid,nodev,mode=0755", renderedRuntimeArgs);
+    }
+
+    [Fact]
+    public async Task CompanionToolchainBootstrap_VerifiesPinnedSha256_FailsClosedOnTamper_And_ExtractsArchives()
+    {
+        // 1. Pinned asset table verification across win-x64, osx-arm64, linux-x64, linux-arm64
+        var winAssets = CompanionToolchainBootstrap.GetPinnedAssets("win-x64");
+        var winPinVault = Assert.Single(winAssets, static a => a.ToolId == "pin-vault");
+        Assert.Equal("3acc657d332c8992a1d4140515344c03fa592d930eecce5d8c10b36ed8cbc1b7", winPinVault.ExpectedSha256);
+        Assert.Equal(CompanionArchiveKind.Zip, winPinVault.ArchiveKind);
+
+        var macAssets = CompanionToolchainBootstrap.GetPinnedAssets("osx-arm64");
+        Assert.Equal("56e9d69f615675006577546ef76c3862e18bcf444f4373fa87201d37a53f5f2f", macAssets.Single(static a => a.ToolId == "pin-vault").ExpectedSha256);
+        Assert.Equal("07bfd8f8d618797fe88050898e3db4c58265f52df7975c1a12c561e1508be5ad", macAssets.Single(static a => a.ToolId == "self-hosted-ci-runners").ExpectedSha256);
+
+        var linuxX64Assets = CompanionToolchainBootstrap.GetPinnedAssets("linux-x64");
+        Assert.Equal("bec47265ca7d84c6ef7cb6f3fb6c8f95062ae27dcc00cdcfd79acd1c8a44f628", linuxX64Assets.Single(static a => a.ToolId == "pin-vault").ExpectedSha256);
+        Assert.Equal("191aab7cda441238f476141728d350e5c840b118858268b1faa265e5fb92c368", linuxX64Assets.Single(static a => a.ToolId == "self-hosted-ci-runners").ExpectedSha256);
+
+        var linuxArm64Assets = CompanionToolchainBootstrap.GetPinnedAssets("linux-arm64");
+        Assert.Equal("299fa399d1548017b8262243ad4a074ebf5ba7d758020180a227c3c7e59f5efd", linuxArm64Assets.Single(static a => a.ToolId == "pin-vault").ExpectedSha256);
+        Assert.Equal("bdd079a86e8166e809ecc1636744ccdbc4eda27823e04af9c0a8b2aed9e614d5", linuxArm64Assets.Single(static a => a.ToolId == "self-hosted-ci-runners").ExpectedSha256);
+
+        var sums = CompanionToolchainBootstrap.ParseSha256Sums(
+            "3acc657d332c8992a1d4140515344c03fa592d930eecce5d8c10b36ed8cbc1b7  pin-vault-v2.1.0-x86_64-pc-windows-msvc.zip\n" +
+            "191aab7cda441238f476141728d350e5c840b118858268b1faa265e5fb92c368 *ci-runners-linux-amd64\n");
+        Assert.Equal("3acc657d332c8992a1d4140515344c03fa592d930eecce5d8c10b36ed8cbc1b7", sums["pin-vault-v2.1.0-x86_64-pc-windows-msvc.zip"]);
+        Assert.Equal("191aab7cda441238f476141728d350e5c840b118858268b1faa265e5fb92c368", sums["ci-runners-linux-amd64"]);
+
+        var temp = Directory.CreateTempSubdirectory("intochat-companion-facts-");
+        try
+        {
+            // 2. Tampered digest must fail closed and delete temporary payload
+            var tamperedFile = Path.Combine(temp.FullName, "tampered.bin");
+            await File.WriteAllBytesAsync(tamperedFile, "corrupted-payload"u8.ToArray(), Ct);
+            Assert.Throws<InvalidOperationException>(() =>
+                CompanionToolchainBootstrap.VerifySha256OrDeleteAndThrow(
+                    tamperedFile,
+                    "0000000000000000000000000000000000000000000000000000000000000000",
+                    "tampered.bin"));
+            Assert.False(File.Exists(tamperedFile));
+
+            // 3. Zip extraction verification (pin-vault.exe + pin-vault-gui.exe)
+            var zipBytes = BuildZipBytes(
+                ("pin-vault-v2.1.0/pin-vault.exe", "MZ-pin-vault"u8.ToArray()),
+                ("pin-vault-v2.1.0/pin-vault-gui.exe", "MZ-pin-vault-gui"u8.ToArray()));
+            var zipSha = Convert.ToHexStringLower(SHA256.HashData(zipBytes));
+            var zipAsset = new CompanionAssetDescriptor(
+                ToolId: "pin-vault",
+                Version: "v2.1.0",
+                Rid: "win-x64",
+                AssetFileName: "pin-vault-win.zip",
+                DownloadUrl: "https://example.test/pin-vault-win.zip",
+                ExpectedSha256: zipSha,
+                ArchiveKind: CompanionArchiveKind.Zip,
+                ExtractedBinaryNames: ["pin-vault.exe", "pin-vault-gui.exe"]);
+
+            // 4. Tar.Gz extraction verification (pin-vault + pin-vault-gui)
+            var tarGzBytes = await BuildTarGzBytesAsync(
+                [
+                    ("pin-vault-v2.1.0/pin-vault", "ELF-pin-vault"u8.ToArray()),
+                    ("pin-vault-v2.1.0/pin-vault-gui", "ELF-pin-vault-gui"u8.ToArray()),
+                ],
+                Ct);
+            var tarSha = Convert.ToHexStringLower(SHA256.HashData(tarGzBytes));
+            var tarAsset = new CompanionAssetDescriptor(
+                ToolId: "pin-vault",
+                Version: "v2.1.0",
+                Rid: "linux-x64",
+                AssetFileName: "pin-vault-linux.tar.gz",
+                DownloadUrl: "https://example.test/pin-vault-linux.tar.gz",
+                ExpectedSha256: tarSha,
+                ArchiveKind: CompanionArchiveKind.TarGz,
+                ExtractedBinaryNames: ["pin-vault", "pin-vault-gui"]);
+
+            using var stubHttp = new HttpClient(new StubHttpMessageHandler(req =>
+            {
+                var url = req.RequestUri!.ToString();
+                if (url == zipAsset.DownloadUrl)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zipBytes) };
+                }
+
+                if (url == tarAsset.DownloadUrl)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(tarGzBytes) };
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+
+            var winStage = Path.Combine(temp.FullName, "stage-win");
+            var extractedWin = await CompanionToolchainBootstrap.DownloadVerifyAndStageAssetAsync(stubHttp, zipAsset, winStage, Ct);
+            Assert.Equal(2, extractedWin.Length);
+            Assert.Equal("MZ-pin-vault", await File.ReadAllTextAsync(Path.Combine(winStage, "pin-vault.exe"), Ct));
+            Assert.Equal("MZ-pin-vault-gui", await File.ReadAllTextAsync(Path.Combine(winStage, "pin-vault-gui.exe"), Ct));
+
+            var linuxStage = Path.Combine(temp.FullName, "stage-linux");
+            var extractedLinux = await CompanionToolchainBootstrap.DownloadVerifyAndStageAssetAsync(stubHttp, tarAsset, linuxStage, Ct);
+            Assert.Equal(2, extractedLinux.Length);
+            Assert.Equal("ELF-pin-vault", await File.ReadAllTextAsync(Path.Combine(linuxStage, "pin-vault"), Ct));
+            Assert.Equal("ELF-pin-vault-gui", await File.ReadAllTextAsync(Path.Combine(linuxStage, "pin-vault-gui"), Ct));
+
+            // 5. PinVaultBinaryResolver resolves repo-staged artifacts/runtime-bin/<rid>/<exe>
+            var fakeRepo = Path.Combine(temp.FullName, "repo");
+            Directory.CreateDirectory(fakeRepo);
+            await File.WriteAllTextAsync(Path.Combine(fakeRepo, "Intochat.OS.slnx"), "<Solution />", Ct);
+            var winRepoBin = Path.Combine(fakeRepo, "artifacts", "runtime-bin", "win-x64");
+            Directory.CreateDirectory(winRepoBin);
+            var stagedCmd = Path.Combine(winRepoBin, "ci-runners.cmd");
+            await File.WriteAllTextAsync(stagedCmd, CompanionToolchainBootstrap.BuildWindowsCiRunnersWrapperCmd(), Ct);
+
+            var winCiCandidates = PinVaultBinaryResolver.GetCandidatePaths(
+                "ci-runners",
+                isWindows: true,
+                isMacOs: false,
+                appBaseDirectory: Path.Combine(fakeRepo, "artifacts", "bin", "AppHost"));
+            Assert.Contains(stagedCmd, winCiCandidates);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SelfHostedCiDogfoodWorkflows_And_EngCiRunnersConfigs_WireLittleBigMegaSlotsAndGhcrImages()
+    {
+        var repoRoot = DistributionOptions.FindRepoRoot();
+
+        var ciYaml = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "ci.yaml"));
+        var dotnetYaml = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "_ci-dotnet.yaml"));
+        var flutterYaml = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "_ci-flutter.yaml"));
+        var sovereignYaml = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "_ci-sovereign-os.yaml"));
+
+        Assert.Contains("INTOCHAT_SELF_HOSTED_CI", ciYaml, StringComparison.Ordinal);
+        Assert.Contains("use_self_hosted", ciYaml, StringComparison.Ordinal);
+        Assert.Contains("[\"self-hosted\", \"Linux\", \"X64\", \"little\"]", ciYaml, StringComparison.Ordinal);
+        Assert.Contains("\"ubuntu-latest\"", ciYaml, StringComparison.Ordinal);
+
+        Assert.Contains("[\"self-hosted\", \"Linux\", \"X64\", \"little\"]", dotnetYaml, StringComparison.Ordinal);
+        Assert.Contains("[\"self-hosted\", \"Linux\", \"X64\", \"big\"]", dotnetYaml, StringComparison.Ordinal);
+        Assert.Contains("\"ubuntu-latest\"", dotnetYaml, StringComparison.Ordinal);
+
+        Assert.Contains("[\"self-hosted\", \"Linux\", \"X64\", \"little\"]", flutterYaml, StringComparison.Ordinal);
+        Assert.Contains("\"ubuntu-latest\"", flutterYaml, StringComparison.Ordinal);
+
+        Assert.Contains("[\"self-hosted\", \"Linux\", \"X64\", \"mega\"]", sovereignYaml, StringComparison.Ordinal);
+        Assert.Contains("\"ubuntu-24.04\"", sovereignYaml, StringComparison.Ordinal);
+
+        var configYamlPath = Path.Combine(repoRoot, "eng", "ci-runners", "config.yaml");
+        var composeYamlPath = Path.Combine(repoRoot, "eng", "ci-runners", "docker-compose.intochat.yml");
+        Assert.True(File.Exists(configYamlPath));
+        Assert.True(File.Exists(composeYamlPath));
+
+        var configYaml = File.ReadAllText(configYamlPath);
+        Assert.Contains("memory_floor_mib: 2048", configYaml, StringComparison.Ordinal);
+        Assert.Contains("little:", configYaml, StringComparison.Ordinal);
+        Assert.Contains("big:", configYaml, StringComparison.Ordinal);
+        Assert.Contains("mega:", configYaml, StringComparison.Ordinal);
+        Assert.Contains("pin-vault", configYaml, StringComparison.Ordinal);
+
+        var composeYaml = File.ReadAllText(composeYamlPath);
+        Assert.Contains("ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator", composeYaml, StringComparison.Ordinal);
+        Assert.Contains("ghcr.io/hanzhad/self-hosted-ci-runners/egress", composeYaml, StringComparison.Ordinal);
+        Assert.Contains("ghcr.io/hanzhad/self-hosted-ci-runners/runner", composeYaml, StringComparison.Ordinal);
+        Assert.Contains("/run/ci-runners:rw,noexec,nosuid,nodev,mode=0755", composeYaml, StringComparison.Ordinal);
+    }
+
+    private static byte[] BuildZipBytes(params (string EntryName, byte[] Payload)[] entries)
+    {
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, payload) in entries)
+            {
+                var entry = zip.CreateEntry(name, CompressionLevel.Optimal);
+                using var es = entry.Open();
+                es.Write(payload);
+            }
+        }
+
+        return ms.ToArray();
+    }
+
+    private static async Task<byte[]> BuildTarGzBytesAsync((string EntryName, byte[] Payload)[] entries, CancellationToken ct)
+    {
+        await using var ms = new MemoryStream();
+        await using (var gz = new GZipStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+        await using (var tar = new TarWriter(gz, TarEntryFormat.Pax, leaveOpen: true))
+        {
+            foreach (var (name, payload) in entries)
+            {
+                var entry = new PaxTarEntry(TarEntryType.RegularFile, name)
+                {
+                    DataStream = new MemoryStream(payload, writable: false),
+                };
+                await tar.WriteEntryAsync(entry, ct);
+            }
+        }
+
+        return ms.ToArray();
     }
 
     private sealed class FakeProcessRunner(Func<string, string[], HostProcessResult> handler) : IProcessRunner

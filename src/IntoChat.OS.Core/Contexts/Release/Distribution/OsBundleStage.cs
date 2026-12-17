@@ -120,6 +120,20 @@ public static class OsBundleStage
             await BuildFlutterDesktopShellAsync(Path.Combine(options.RepoRoot, "ui"), layout, options.Platform, cancellationToken);
         }
 
+        if (!CompanionToolchainBootstrap.AreRequiredCompanionsStaged(options.RepoRoot, rid)
+            && !string.Equals(Environment.GetEnvironmentVariable(CompanionToolchainBootstrap.DisableAutoBootstrapEnvVar), "1", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(Environment.GetEnvironmentVariable(CompanionToolchainBootstrap.DisableAutoBootstrapEnvVar), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                _ = await CompanionToolchainBootstrap.EnsureStagedForRidAsync(options.RepoRoot, rid, Console.Out, cancellationToken);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                await Console.Out.WriteLineAsync($"[stage-os] Companion download skipped ({ex.Message}); proceeding with available local runtime binaries.".AsMemory(), cancellationToken);
+            }
+        }
+
         StageCompanionRuntimeBinariesIfPresent(options.RepoRoot, rid, layout);
         await EnsureRootLaunchersAndMainExecutableAsync(layout, cancellationToken);
 
@@ -261,7 +275,29 @@ public static class OsBundleStage
 
         foreach (var baseName in CompanionRuntimeBinaryNames)
         {
-            var fileName = isWindows ? $"{baseName}.exe" : baseName;
+            StageSingleCompanionBinaryIfPresent(baseName, isWindows, candidateDirs, layout.RuntimeBinDir);
+        }
+
+        foreach (var dir in candidateDirs)
+        {
+            var devContainersSrc = Path.Combine(dir, "devcontainers");
+            if (Directory.Exists(devContainersSrc))
+            {
+                CopyDirectoryManaged(devContainersSrc, Path.Combine(layout.RuntimeBinDir, "devcontainers"));
+                break;
+            }
+        }
+    }
+
+    private static void StageSingleCompanionBinaryIfPresent(
+        string baseName,
+        bool isWindows,
+        ReadOnlySpan<string> candidateDirs,
+        string runtimeBinDir)
+    {
+        string[] fileNames = isWindows ? [$"{baseName}.exe", $"{baseName}.cmd"] : [baseName];
+        foreach (var fileName in fileNames)
+        {
             foreach (var dir in candidateDirs)
             {
                 var source = Path.Combine(dir, fileName);
@@ -270,13 +306,14 @@ public static class OsBundleStage
                     continue;
                 }
 
-                var dest = Path.Combine(layout.RuntimeBinDir, fileName);
+                var dest = Path.Combine(runtimeBinDir, fileName);
                 File.Copy(source, dest, overwrite: true);
                 if (!isWindows)
                 {
                     SetExecutableIfPosix(dest);
                 }
-                break;
+
+                return;
             }
         }
     }
