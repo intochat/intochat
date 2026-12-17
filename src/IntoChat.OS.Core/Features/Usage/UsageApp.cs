@@ -51,7 +51,6 @@ public sealed partial record UsageAppState(
     [Invariant("BudgetExceeded flag is consistent with SpentMicros and MonthlyBudgetMicros."), JsonIgnore]
     public bool ConsistentBudgetFlag => BudgetExceeded == ComputeLimits.Exceeds(SpentMicros, MonthlyBudgetMicros);
 
-    // The rule id is kept from the published explorer graph; zero now means "inherit", so only a negative cap is refused.
     public Rule ValidBudgetCap(long budgetMicros) =>
         Decision.Rule("non_positive_budget", budgetMicros, static b => b < 0, "Monthly compute cap cannot be negative.");
 

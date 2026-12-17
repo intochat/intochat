@@ -7,6 +7,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../../src/browser/ino_browser_panel.dart';
 import '../../src/mesh/lan_peers_panel.dart';
+import 'session_stats_popover.dart';
 import 'sovereign_control_center_popover.dart';
 
 const double kOsBarHeight = 48.0;
@@ -230,6 +231,44 @@ class OsBar extends StatelessWidget {
                       selected: sovereignHardwareOpen,
                       onTap: onOpenSovereignHardware ?? () {},
                     ),
+                  Tooltip(
+                    message: 'Session Statistics & Telemetry',
+                    child: InkWell(
+                      key: const ValueKey('os-bar-session-stats-button'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (_) => Dialog(
+                          backgroundColor: Colors.transparent,
+                          elevation: 0,
+                          child: SessionStatsPopover(
+                            snapshot: SessionTelemetrySnapshot(
+                              turns: 1,
+                              steps: 1,
+                              modelName: 'auto',
+                              totalTokens: tokensToday,
+                              apiEquivalentUsd: 0.0,
+                              avgTokPerSec: 0.0,
+                              peakTokPerSec: 0.0,
+                              latestTokPerSec: 0.0,
+                              cacheHitRate: 0.0,
+                              ttftSeconds: 0.0,
+                              speedHistory: const [0, 0],
+                              cacheHistory: const [0, 0],
+                              modelTime: Duration.zero,
+                              toolTime: Duration.zero,
+                            ),
+                          ),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 6),
+                        child: Icon(LucideIcons.activity,
+                            size: 15, color: c.accent),
+                      ),
+                    ),
+                  ),
                   Tooltip(
                     message: 'Nearby LAN Brains',
                     child: InkWell(
