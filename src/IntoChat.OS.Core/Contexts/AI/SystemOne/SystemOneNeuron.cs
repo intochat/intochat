@@ -7,87 +7,38 @@ using IntoChat.OS.Modules.AI.SystemOne;
 using IntoChat.OS.Modules.AI.SystemOne.Signals;
 using IntoChat.OS.Modules.AI.Venn;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI;
 
 [Neuron("ai.systemone")]
 internal sealed class SystemOneNeuron(
+    ILogger<SystemOneNeuron> logger,
     HttpSystemOne? client = null,
     IServiceProvider? services = null,
     IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null,
     EdgeAuthority? edgeAuthority = null,
     Resonance.BrainResonanceCoordinator? resonance = null,
-    Memory.IMemoryEmbedder? embedder = null,
-    ILogger<SystemOneNeuron>? logger = null) : DigitalBrain.Neurons.Neuron, ISystemOne
+    Memory.IMemoryEmbedder? embedder = null) : DigitalBrain.Neurons.Neuron, ISystemOne
 {
     private const int MaxSummaryChars = 2000;
     private const double LearnConfidenceThreshold = 0.6;
     internal const string VennModelName = "venn-local";
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<SystemOneNeuron>.Instance;
+    private readonly ILogger _logger = logger;
 
     private IVennSystemOne Venn => Brain.Get<IVennSystemOne>(IVennSystemOne.DefaultKey(Id.Brain));
 
     public async Task<ConversationRouteDecision> RouteConversationAsync(ConversationRouteRequest request, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
         var text = request.UserMessage.Trim();
-
-        if (text.StartsWith('@') && request.AvailableAgents is { Length: > 0 })
+        if (ConversationRoutingPolicy.TryMatchExplicitMention(text, request.AvailableAgents) is { } mentionDecision)
         {
-            var token = text[1..].Split([' ', '\t', '\r', '\n', ':', ','], 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-            if (!string.IsNullOrWhiteSpace(token))
-            {
-                var match = request.AvailableAgents.FirstOrDefault(a => string.Equals(a, token, StringComparison.OrdinalIgnoreCase));
-                if (match is not null)
-                {
-                    return new ConversationRouteDecision("TargetAgent", TargetAgent: match, Confidence: 1.0, Model: "deterministic-mention");
-                }
-            }
+            return mentionDecision;
         }
 
-        var criteria = new Dictionary<string, string?>(StringComparer.Ordinal)
+        var criteria = ConversationRoutingPolicy.BuildCriteria(request.AvailableAgents);
+        if (await TryRouteViaDecisionGateAsync(text, criteria, ct).ConfigureAwait(true) is { } gateDecision)
         {
-            ["DirectInoTurn"] = "General conversation or task for the default assistant",
-            ["StandingOwnerRule"] = "Owner states a standing rule or preference to remember",
-        };
-        if (request.AvailableAgents is { Length: > 0 })
-        {
-            foreach (var agent in request.AvailableAgents)
-            {
-                criteria[$"TargetAgent:{agent}"] = $"Route directly to specialist agent {agent}";
-            }
-        }
-
-        if (Context.ClassOf("ai.decision-gate") is not null && !string.IsNullOrWhiteSpace(text))
-        {
-            try
-            {
-                var gateResult = await Brain.Get<IDecisionGate>().EvaluateAsync(
-                    new DecisionStimulus("ino.route", text, [.. criteria.Keys]),
-                    ct).ConfigureAwait(true);
-                if (!gateResult.Abstained && !string.IsNullOrWhiteSpace(gateResult.ChosenAction))
-                {
-                    if (gateResult.ChosenAction.StartsWith("TargetAgent:", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return new ConversationRouteDecision(
-                            "TargetAgent",
-                            TargetAgent: gateResult.ChosenAction["TargetAgent:".Length..],
-                            Confidence: gateResult.Confidence,
-                            Model: gateResult.Source);
-                    }
-
-                    return new ConversationRouteDecision(
-                        gateResult.ChosenAction,
-                        TargetAgent: null,
-                        Confidence: gateResult.Confidence,
-                        Model: gateResult.Source);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogDebug(ex, "SystemOneNeuron DecisionGate pre-check skipped.");
-            }
+            return gateDecision;
         }
 
         var result = await Ask(new SystemOneRequest(
@@ -99,16 +50,39 @@ internal sealed class SystemOneNeuron(
 
         if (result.Answers.TryGetValue("route", out var answer) && answer is SystemOneAnswer.Choice chosen && !string.IsNullOrWhiteSpace(chosen.Value))
         {
-            var label = chosen.Value;
-            if (label.StartsWith("TargetAgent:", StringComparison.OrdinalIgnoreCase))
-            {
-                return new ConversationRouteDecision("TargetAgent", TargetAgent: label["TargetAgent:".Length..], Confidence: chosen.Confidence, Model: result.Model);
-            }
-            return new ConversationRouteDecision(label, TargetAgent: null, Confidence: chosen.Confidence, Model: result.Model);
+            return ConversationRoutingPolicy.ParseDecision(chosen.Value, chosen.Confidence, result.Model);
         }
 
         var defaultAgent = (defaults ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
         return new ConversationRouteDecision("DirectInoTurn", TargetAgent: defaultAgent, Confidence: 0.5, Model: result.Model);
+    }
+
+    private async Task<ConversationRouteDecision?> TryRouteViaDecisionGateAsync(
+        string text,
+        Dictionary<string, string?> criteria,
+        CancellationToken ct)
+    {
+        if (Context.ClassOf("ai.decision-gate") is null || string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        try
+        {
+            var gateResult = await Brain.Get<IDecisionGate>().EvaluateAsync(
+                new DecisionStimulus("ino.route", text, [.. criteria.Keys]),
+                ct).ConfigureAwait(true);
+            if (!gateResult.Abstained && !string.IsNullOrWhiteSpace(gateResult.ChosenAction))
+            {
+                return ConversationRoutingPolicy.ParseDecision(gateResult.ChosenAction, gateResult.Confidence, gateResult.Source);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "SystemOneNeuron DecisionGate pre-check skipped.");
+        }
+
+        return null;
     }
 
     public async Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default)
