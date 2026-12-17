@@ -60,6 +60,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, IScreen, IN
     private AppsSettingsDomain Apps { get; }
     private DangerDomain Danger { get; } = new();
     private PinVaultStatusReader? PinVaultReader { get; }
+    private PinVaultProvisioner? PinVaultProvisioner { get; }
     private PinnedSecretReceiverVault? PinVaultReceiver { get; }
     private ILogger Log { get; }
 
@@ -87,7 +88,8 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, IScreen, IN
         IEnumerable<ICredentialVault>? credentialVaults = null,
         IOptions<WebModuleOptions>? webOptions = null,
         ILogger<SettingsApp>? logger = null,
-        PinVaultStatusReader? pinVaultStatusReader = null)
+        PinVaultStatusReader? pinVaultStatusReader = null,
+        PinVaultProvisioner? pinVaultProvisioner = null)
     {
         var vaultArray = credentialVaults?.ToArray() ?? [];
         Appearance = new AppearanceDomain(preferenceStore);
@@ -98,6 +100,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, IScreen, IN
         Apps = new AppsSettingsDomain();
         PinVaultReceiver = vaultArray.OfType<PinnedSecretReceiverVault>().FirstOrDefault();
         PinVaultReader = pinVaultStatusReader ?? (PinVaultReceiver is not null ? new PinVaultStatusReader(PinVaultReceiver, configuration) : null);
+        PinVaultProvisioner = pinVaultProvisioner ?? (PinVaultReader is not null ? new PinVaultProvisioner(configuration, statusReader: PinVaultReader) : null);
         Log = (ILogger?)logger ?? NullLogger<SettingsApp>.Instance;
     }
 
@@ -281,6 +284,36 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, IScreen, IN
     [On] public Task StageSystemUpdate(SettingsStageSystemUpdate _) => RunAsync(Devices.StageSystemUpdateAsync(Turn, State));
     [On] public Task RebootIntoUpdate(SettingsRebootIntoUpdate _) => RunAsync(Devices.RebootIntoUpdateAsync(Turn, State));
     [On] public Task RunSiliconSelfTest(SettingsRunSiliconSelfTest _) => RunAsync(Devices.RunSiliconSelfTestAsync(Turn, State));
+
+    [On]
+    public async Task UnlockPinVaultGui(SettingsUnlockPinVaultGui request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (PinVaultProvisioner is null)
+        {
+            await UpdateAsync(State with { Status = "PinVault provisioner is not configured in this host." });
+            return;
+        }
+
+        var result = await PinVaultProvisioner.UnlockWithGuiAsync(request.EntryName);
+        var refreshed = await SyncActiveSectionAsync(State);
+        await UpdateAsync(refreshed with { Status = result.Summary });
+    }
+
+    [On]
+    public async Task MigratePinVaultLegacy(SettingsMigratePinVaultLegacy request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (PinVaultProvisioner is null)
+        {
+            await UpdateAsync(State with { Status = "PinVault provisioner is not configured in this host." });
+            return;
+        }
+
+        var result = await PinVaultProvisioner.MigrateLegacyEntriesAsync(request.EntryName);
+        var refreshed = await SyncActiveSectionAsync(State);
+        await UpdateAsync(refreshed with { Status = result.Summary });
+    }
 
     [On] public Task RefreshConnections(SettingsRefreshConnections request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Connections.RefreshConnectionsAsync(Turn, State, request)); }
     [On] public Task StartDeviceFlow(SettingsStartDeviceFlow request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Connections.StartDeviceFlowAsync(Turn, State, request)); }

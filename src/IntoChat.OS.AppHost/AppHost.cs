@@ -1,4 +1,5 @@
 using IntoChat.Aspire.Hosting;
+using IntoChat.CiRunners.Hosting;
 using IntoChat.OS.AppHost;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Modules.AI.Models;
@@ -12,6 +13,7 @@ builder.AddIntoChatOSPipelines();
 var qdrant = builder.AddQdrant("qdrant").WithExplicitStart();
 var livekit = builder.AddLiveKit("livekit").WithExplicitStart();
 var orchestrator = builder.AddDevContainerOrchestrator();
+var ciRunners = builder.AddSelfHostedCiRunners();
 
 var isLocalTopology = string.Equals(
     builder.Configuration["IntoChatOS:Topology"],

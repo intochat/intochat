@@ -16,6 +16,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using IntoChat.CiRunners;
 using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Decisions;
@@ -65,6 +66,15 @@ public sealed record AspireRollKernel(string? Resource = null) : Signal;
 
 [Signal("aspire.refresh-observatory")]
 public sealed record AspireRefreshObservatory : Signal;
+
+[Signal("aspire.ci-runners.pause")]
+public sealed record AspirePauseCiRunners(string? Reason = null) : Signal;
+
+[Signal("aspire.ci-runners.resume")]
+public sealed record AspireResumeCiRunners : Signal;
+
+[Signal("aspire.ci-runners.unlock")]
+public sealed record AspireUnlockCiRunners : Signal;
 
 [Neuron("app.aspire")]
 [Screen("app.aspire", Title = ".NET Aspire", Icon = "activity", Category = "Developer", Launch = AppLaunch.Maximized)]
@@ -229,6 +239,45 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
         ArgumentNullException.ThrowIfNull(request);
         var refreshed = await RefreshObservatoryStateAsync(State, CancellationToken.None);
         await Store(refreshed);
+    }
+
+    [On]
+    public async Task PauseCiRunners(AspirePauseCiRunners request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (OptionalCiRunners() is { } pool)
+        {
+            try { _ = await pool.Pause(request.Reason); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "ci-runners.pause", ex); }
+        }
+
+        await Store(await RefreshObservatoryStateAsync(State, CancellationToken.None));
+    }
+
+    [On]
+    public async Task ResumeCiRunners(AspireResumeCiRunners request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (OptionalCiRunners() is { } pool)
+        {
+            try { _ = await pool.Resume(); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "ci-runners.resume", ex); }
+        }
+
+        await Store(await RefreshObservatoryStateAsync(State, CancellationToken.None));
+    }
+
+    [On]
+    public async Task UnlockCiRunners(AspireUnlockCiRunners request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (OptionalCiRunners() is { } pool)
+        {
+            try { _ = await pool.TriggerGuiUnlock(); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Debug_ObservatoryReadOptional(Log, "ci-runners.unlock", ex); }
+        }
+
+        await Store(await RefreshObservatoryStateAsync(State, CancellationToken.None));
     }
 
     [On]
@@ -403,6 +452,9 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
                 obs.PoolConnected ? (obs.ActiveCompartments > 0 ? StatusKind.Working : StatusKind.Done) : StatusKind.Idle,
                 obs.PoolLimitFormatted()),
             StatusPill(
+                obs.CiRunnersReachable ? (obs.CiRunnersPaused ? StatusKind.NeedsYou : (obs.CiRunnersActivePods > 0 ? StatusKind.Working : StatusKind.Done)) : StatusKind.Idle,
+                obs.CiRunnersFormatted()),
+            StatusPill(
                 obs.CompiledVennHeadCount > 0 ? StatusKind.Done : StatusKind.Idle,
                 string.Create(
                     CultureInfo.InvariantCulture,
@@ -421,13 +473,29 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
                         .Small()
                         .Sends(new AspireRefreshObservatory())
                         .ToNode(),
+                    obs.CiRunnersPaused
+                        ? GhostButton("Resume CI", "play")
+                            .Key("aspire:ci-resume")
+                            .Small()
+                            .Sends(new AspireResumeCiRunners())
+                            .ToNode()
+                        : GhostButton("Pause CI", "pause")
+                            .Key("aspire:ci-pause")
+                            .Small()
+                            .Sends(new AspirePauseCiRunners("operator_pause"))
+                            .ToNode(),
+                    GhostButton("Unlock CI (pin-vault)", Icons.KeyRound)
+                        .Key("aspire:ci-unlock")
+                        .Small()
+                        .Sends(new AspireUnlockCiRunners())
+                        .ToNode(),
                     Button("roll-kernel", Icons.RefreshCw)
                         .Key("aspire:roll-kernel")
                         .Small()
                         .Sends(new AspireRollKernel("os-b"))
                         .ToNode(),
                 ],
-                maxVisible: 2,
+                maxVisible: 4,
                 automationName: "Observatory actions"));
 
         Node toolbarStack = state.ShowConnectBar && state.IsConfiguredEndpoint
@@ -542,6 +610,7 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
                         new("Kernel Replicas", $"os-a: {osAState} · os-b: {osBState}"),
                         new("Pin Vault", pinSummary),
                         new("Operator Pool", obs.PoolLimitFormatted()),
+                        new("CI Runner Pool", obs.CiRunnersFormatted()),
                         new("Target View", targetSummary),
                     ]),
                 RecordCard(
@@ -654,6 +723,7 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
 
         var (activeReplica, replicaStatus) = await ResolveReplicaTelemetryAsync();
         var (compiledVennHeads, autoRecompileCount, latestAutoCompileVersion, recentReceipts) = await ResolveBrainGiObservatoryAsync(ct);
+        var (ciReachable, ciPaused, ciTokenUnlocked, ciActivePods, ciTiersSummary) = await ResolveCiRunnerObservatoryAsync(ct);
         var nextSnapshot = new AspireObservatorySnapshot(
             System1OffloadPercent: s1,
             FractalDimension: fractalDimension,
@@ -675,7 +745,12 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
             CompiledVennHeadCount: compiledVennHeads,
             AutoRecompileCount: autoRecompileCount,
             LatestAutoCompileVersion: latestAutoCompileVersion,
-            RecentGiReceipts: recentReceipts);
+            RecentGiReceipts: recentReceipts,
+            CiRunnersReachable: ciReachable,
+            CiRunnersPaused: ciPaused,
+            CiRunnersTokenUnlocked: ciTokenUnlocked,
+            CiRunnersActivePods: ciActivePods,
+            CiRunnersTiersSummary: ciTiersSummary);
 
         return current.WithObservatory(nextSnapshot);
     }
@@ -822,6 +897,46 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
         {
             Debug_ObservatoryReadOptional(Log, "IAspire", ex);
             return null;
+        }
+    }
+
+    private ICiRunnerPool? OptionalCiRunners()
+    {
+        try
+        {
+            if (Context.ClassOf(ICiRunnerPool.ModuleId) is null)
+            {
+                return null;
+            }
+
+            return Brain.Get<ICiRunnerPool>(ICiRunnerPool.DefaultKey);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Debug_ObservatoryReadOptional(Log, "ICiRunnerPool", ex);
+            return null;
+        }
+    }
+
+    private async Task<(bool Reachable, bool Paused, bool TokenUnlocked, int ActivePods, string TiersSummary)> ResolveCiRunnerObservatoryAsync(CancellationToken ct)
+    {
+        if (OptionalCiRunners() is not { } pool)
+        {
+            return (false, false, false, 0, "little:0/2 · big:0/1 · mega:0/1");
+        }
+
+        try
+        {
+            var snap = await pool.Status(ct);
+            var activePods = snap.Pods.Count(static p => p.State is CiRunnerPodState.RunningJob or CiRunnerPodState.Booting);
+            var tierParts = snap.Tiers.Select(static t =>
+                string.Create(CultureInfo.InvariantCulture, $"{t.Tier.ToString().ToLowerInvariant()}:{t.ActivePods}/{t.ConfiguredSlots}"));
+            return (snap.DaemonReachable, snap.Paused, snap.TokenUnlockedInRam, activePods, string.Join(" · ", tierParts));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Debug_ObservatoryReadOptional(Log, "ci-runners", ex);
+            return (false, false, false, 0, "little:0/2 · big:0/1 · mega:0/1");
         }
     }
 

@@ -21,6 +21,7 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using DigitalBrain.Units;
+using IntoChat.CiRunners;
 using IntoChat.OS.Apps;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
@@ -80,7 +81,8 @@ public sealed record EngineerState(
     [property: Id(11)] string? ArchitecturePreview = null,
     [property: Id(12)] EngineerStoryItem[] Stories = null!,
     [property: Id(13)] EngineerWorkItem[] WorkRuns = null!,
-    [property: Id(14)] string? Repository = null)
+    [property: Id(14)] string? Repository = null,
+    [property: Id(15)] CiRunnerPoolSnapshot? CiRunnerSnapshot = null)
 {
     public EngineerState()
         : this(
@@ -98,6 +100,7 @@ public sealed record EngineerState(
             null,
             [],
             [],
+            null,
             null)
     {
     }
@@ -146,6 +149,16 @@ public sealed record EngineerOpenRepo(
     [property: Id(0)] string? Repository = null,
     [property: Id(1)] string? Value = null) : Signal;
 
+[Signal("swe.engineer.ci-pause")]
+public sealed record EngineerPauseCiRunners(
+    [property: Id(0)] string? Reason = null) : Signal;
+
+[Signal("swe.engineer.ci-resume")]
+public sealed record EngineerResumeCiRunners : Signal;
+
+[Signal("swe.engineer.ci-unlock")]
+public sealed record EngineerUnlockCiRunners : Signal;
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(EngineerState))]
 [JsonSerializable(typeof(EngineerOpen))]
@@ -154,6 +167,9 @@ public sealed record EngineerOpenRepo(
 [JsonSerializable(typeof(ApproveEngineerRelease))]
 [JsonSerializable(typeof(AskEngineer))]
 [JsonSerializable(typeof(EngineerOpenRepo))]
+[JsonSerializable(typeof(EngineerPauseCiRunners))]
+[JsonSerializable(typeof(EngineerResumeCiRunners))]
+[JsonSerializable(typeof(EngineerUnlockCiRunners))]
 public sealed partial class EngineerJsonContext : JsonSerializerContext;
 
 /// <summary>
@@ -227,6 +243,9 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
         await FollowOptionalAsync<IWork, WorkChanged>(IWork.DefaultKey, _logger);
         await FollowOptionalAsync<ILinearTeam, LinearIssueCreated>(SweExperienceDefaults.DefaultLinearTeam, _logger);
         await FollowOptionalAsync<ILinearTeam, LinearIssueTransitioned>(SweExperienceDefaults.DefaultLinearTeam, _logger);
+        await FollowOptionalAsync<ICiRunnerPool, CiRunnerPoolStateChanged>(ICiRunnerPool.DefaultKey, _logger);
+        await FollowOptionalAsync<ICiRunnerPool, CiJobStarted>(ICiRunnerPool.DefaultKey, _logger);
+        await FollowOptionalAsync<ICiRunnerPool, CiJobCompleted>(ICiRunnerPool.DefaultKey, _logger);
 
         await RefreshFromTwinsAsync(State, cancellationToken);
     }
@@ -367,6 +386,67 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
     [On]
     public Task OnLinearIssueTransitioned(LinearIssueTransitioned? signal, CancellationToken ct = default)
         => signal is null ? Task.CompletedTask : RefreshFromTwinsAsync(State, ct);
+
+    [On]
+    public Task OnCiPoolStateChanged(CiRunnerPoolStateChanged? signal, CancellationToken ct = default)
+        => signal is null ? Task.CompletedTask : RefreshFromTwinsAsync(State, ct);
+
+    [On]
+    public Task OnCiJobStarted(CiJobStarted? signal, CancellationToken ct = default)
+        => signal is null ? Task.CompletedTask : RefreshFromTwinsAsync(State, ct);
+
+    [On]
+    public Task OnCiJobCompleted(CiJobCompleted? signal, CancellationToken ct = default)
+        => signal is null ? Task.CompletedTask : RefreshFromTwinsAsync(State, ct);
+
+    [On]
+    public async Task OnPauseCiRunners(EngineerPauseCiRunners command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (TryResolveTwin<ICiRunnerPool>(ICiRunnerPool.DefaultKey) is { } pool)
+        {
+            var snap = await pool.Pause(command.Reason, ct);
+            await Show(State with { CiRunnerSnapshot = snap, StatusBanner = "Paused self-hosted CI runner pool." });
+            return;
+        }
+
+        await Show(State with { StatusBanner = "Self-hosted CI runner pool is not connected." });
+    }
+
+    [On]
+    public async Task OnResumeCiRunners(EngineerResumeCiRunners command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (TryResolveTwin<ICiRunnerPool>(ICiRunnerPool.DefaultKey) is { } pool)
+        {
+            var snap = await pool.Resume(ct);
+            await Show(State with { CiRunnerSnapshot = snap, StatusBanner = "Resumed self-hosted CI runner pool." });
+            return;
+        }
+
+        await Show(State with { StatusBanner = "Self-hosted CI runner pool is not connected." });
+    }
+
+    [On]
+    public async Task OnUnlockCiRunners(EngineerUnlockCiRunners command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (TryResolveTwin<ICiRunnerPool>(ICiRunnerPool.DefaultKey) is { } pool)
+        {
+            var unlocked = await pool.TriggerGuiUnlock(ct);
+            await RefreshFromTwinsAsync(
+                State with
+                {
+                    StatusBanner = unlocked
+                        ? "Unlocked CI runner token via pin-vault."
+                        : "pin-vault GUI unlock did not complete.",
+                },
+                ct);
+            return;
+        }
+
+        await Show(State with { StatusBanner = "Self-hosted CI runner pool is not connected." });
+    }
 
     protected override Node Render(EngineerState state)
     {
@@ -529,6 +609,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
                     MetricTile("eng-qa-otel", "engineer", "OTel Errors", $"{state.OTelErrorSpans}", delta: state.OTelErrorSpans == 0 ? "Telemetry clean" : "Check traces", deltaTone: state.OTelErrorSpans == 0 ? "done" : "error"),
                     MetricTile("eng-qa-gate", "engineer", "Release Gate", state.IsApproved ? "Approved" : (string.IsNullOrWhiteSpace(state.ReleaseBranch) ? "Pending" : "Ready"), delta: state.ReleaseBranch is { Length: > 0 } ? state.ReleaseBranch : "No release branch", deltaTone: state.IsApproved ? "done" : "accent")
                 ],
+                BuildCiRunnerPoolCard(state.CiRunnerSnapshot),
                 LastRejection is { } rejection
                     ? ErrorBoundaryCard(
                         "Release action refused",
@@ -674,7 +755,80 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
             }
         }
 
+        if (TryResolveTwin<ICiRunnerPool>(ICiRunnerPool.DefaultKey) is { } ciPool)
+        {
+            try
+            {
+                var ciSnap = await ciPool.Status(ct);
+                next = next with { CiRunnerSnapshot = ciSnap };
+            }
+            catch (Exception error) when (error is InvalidOperationException or BindingException)
+            {
+                _logger.LogDebug(error, "ICiRunnerPool twin unavailable in standalone host.");
+            }
+        }
+
         await Show(next);
+    }
+
+    private static Node BuildCiRunnerPoolCard(CiRunnerPoolSnapshot? ci)
+    {
+        var tiers = ci?.Tiers is { Length: > 0 }
+            ? ci.Tiers
+            :
+            [
+                new(CiRunnerSlotTier.Little, 2, 0, 0, 4096),
+                new(CiRunnerSlotTier.Big, 1, 0, 0, 12288),
+                new(CiRunnerSlotTier.Mega, 1, 0, 0, 24576),
+            ];
+        var pods = ci?.Pods ?? [];
+        var activePods = pods.Count(static p => p.State is CiRunnerPodState.RunningJob or CiRunnerPodState.Booting);
+        var tierSummary = string.Join(
+            " · ",
+            tiers.Select(static t => string.Create(
+                CultureInfo.InvariantCulture,
+                $"{t.Tier.ToString().ToLowerInvariant()} {t.ActivePods}/{t.ConfiguredSlots}")));
+        var reachable = ci?.DaemonReachable ?? false;
+        var paused = ci?.Paused ?? false;
+        var unlocked = ci?.TokenUnlockedInRam ?? false;
+
+        var statusPill = StatusPill(
+            reachable ? (paused ? StatusKind.NeedsYou : (activePods > 0 ? StatusKind.Working : StatusKind.Done)) : StatusKind.Idle,
+            reachable ? (paused ? "Paused" : $"{activePods} pod(s) active") : "On-demand (Idle)");
+        var vaultPill = StatusPill(
+            unlocked ? StatusKind.Done : StatusKind.Idle,
+            unlocked ? "pin-vault unlocked" : "pin-vault locked");
+
+        var toggleBtn = paused
+            ? PrimaryButton("Resume Pool", "play")
+                .Key("engineer:ci:resume")
+                .Small()
+                .Sends(new EngineerResumeCiRunners())
+                .ToNode()
+            : SoftButton("Pause Pool", "pause")
+                .Key("engineer:ci:pause")
+                .Small()
+                .Sends(new EngineerPauseCiRunners("operator_pause"))
+                .ToNode();
+
+        var unlockBtn = SoftButton("Unlock via pin-vault", Icons.KeyRound)
+            .Key("engineer:ci:unlock")
+            .Small()
+            .Sends(new EngineerUnlockCiRunners())
+            .ToNode();
+
+        var subtitle = reachable
+            ? $"Shared Moby/{ci!.IsolationBackend} · Tiers: {tierSummary}"
+            : $"Zero-container idle · Tiers: {tierSummary}";
+
+        return Card("Self-Hosted CI Runner Pool", subtitle)[
+            HStack(
+                Space.Sm,
+                statusPill,
+                vaultPill,
+                FlexSpacer(),
+                OverflowSafeActionRow([toggleBtn, unlockBtn], maxVisible: 2, automationName: "CI Runner Pool actions"))
+        ].ToNode();
     }
 
     private static string ResolveDefaultWorkspacePath(IConfiguration? configuration)
