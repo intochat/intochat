@@ -16,6 +16,7 @@ You have a brain: one person's or team's workspace, with its data, apps and conn
 - [Self-hosting and .NET Aspire](self-hosting.md): container hosting, Aspire AppHost integration, and package distribution.
 - [Deployment and Pulumi IaC](deployment.md): universal environment deployment, sandbox modes, and Pulumi synthesis.
 - [Native AOT readiness](native-aot-readiness.md): Native AOT compilation, Roslyn DevKit boundary, and desktop packaging.
+- [Latest technical implementation (v1.0)](latest-technical-implementation.md): as-built reference for closed-loop `@Ino` triage, Day-0 `FreeWebSearch` (`SearXNG`), baked-in `hanzhad` toolchain (`pin-vault`, `agent-devcontainers-orchestrator`, `self-hosted-ci-runners`), macOS installer, `IntoChat Cloud` VFS, Spaces, and 16 standalone ArtCraft windows.
 
 ## The framework
 
