@@ -80,6 +80,85 @@ bool Function(String app) knowsAppIn(Set<String> known) => (app) {
 IcAppIconSpec iconSpecForKnownApp(String appId) =>
     IcAppIcon.resolveSpec(normalizeOsAppId(appId));
 
+/// The 16 standalone Craft Studios plus duplicate creative folder aliases.
+/// Hidden from the default consumer launcher; available via Ino on-demand or
+/// the Developer toggle.
+const Set<String> craftStudioAppIds = {
+  'creative-studio',
+  'artcraft',
+  'photocraft',
+  'filmcraft',
+  'vectorcraft',
+  'lightcraft',
+  'effectcraft',
+  'designcraft',
+  'pdfcraft',
+  'wordcraft',
+  'soundcraft',
+  'deckcraft',
+  'cadcraft',
+  'gridcraft',
+  'figcraft',
+  'texturecraft',
+  'materialcraft',
+  'solidcraft',
+  'blender',
+};
+
+/// Internal developer / QA tools hidden from the default consumer launcher
+/// behind the Developer toggle.
+const Set<String> developerHiddenAppIds = {
+  'devui',
+  'aspire',
+  'creator',
+  'engineer',
+  'uikit',
+  'installer',
+  'muncly',
+};
+
+/// The 4 calm top-level surfaces in the IntoChat OS launcher.
+const List<String> calmLauncherSurfaces = [
+  'Home',
+  'Spaces & Calls',
+  'Workspace',
+  'System',
+];
+
+/// Returns true if [appId] is a Craft Studio or internal developer tool that
+/// should stay hidden from the default consumer launcher unless Developer mode
+/// is enabled (or invoked on demand by Ino).
+bool isDeveloperOrOnDemandApp(String appId) {
+  final norm = normalizeOsAppId(appId);
+  return craftStudioAppIds.contains(norm) || developerHiddenAppIds.contains(norm);
+}
+
+/// Maps any OS app ID to one of the 4 calm launcher surfaces:
+/// `Home`, `Spaces & Calls`, `Workspace`, or `System`.
+String calmSurfaceForApp(String appId) {
+  final norm = normalizeOsAppId(appId);
+  return switch (norm) {
+    'ino' || 'home' || 'chat' || 'friends' => 'Spaces & Calls',
+    'files' ||
+    'gallery' ||
+    'media' ||
+    'tasks' ||
+    'codebase' ||
+    'data' ||
+    'markdraw' ||
+    'linear' => 'Workspace',
+    'settings' ||
+    'marketplace' ||
+    'usage' ||
+    'vault' ||
+    'devui' ||
+    'aspire' ||
+    'installer' ||
+    'uikit' => 'System',
+    _ => 'Home',
+  };
+}
+
 /// Canonical `ITransitions` transition token (`ViewTransition`) used when
 /// launching or focusing [appId].
 String transitionForKnownApp(String appId) => switch (normalizeOsAppId(appId)) {

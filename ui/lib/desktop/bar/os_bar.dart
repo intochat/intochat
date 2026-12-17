@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+import '../../src/widgets/ino/ino_orb_v2.dart';
 import 'sovereign_control_center_popover.dart';
 
 part 'os_bar_dock.dart';
@@ -36,6 +37,7 @@ class OsBar extends StatelessWidget {
     this.onToggleAllApps,
     this.onToggleShowDesktop,
     this.onLaunchApp,
+    this.onHoldToTalkChanged,
     this.onSecondaryTapApp,
     this.onHoverTooltip,
     this.onOpenNotifications,
@@ -72,6 +74,8 @@ class OsBar extends StatelessWidget {
   final VoidCallback? onToggleAllApps;
   final VoidCallback? onToggleShowDesktop;
   final ValueChanged<String>? onLaunchApp;
+  /// Fired when the user holds/releases the pinned Ino button for push-to-talk.
+  final ValueChanged<bool>? onHoldToTalkChanged;
   final void Function(String appId, Offset globalPos)? onSecondaryTapApp;
   final void Function(String? label, double anchorX)? onHoverTooltip;
   final VoidCallback? onOpenNotifications;
@@ -96,7 +100,7 @@ class OsBar extends StatelessWidget {
         barLayout == BarLayout.floatingGlass ||
         barLayout == BarLayout.compactPill;
     final activeApps = apps
-        .where((spec) => openAppIds.contains(spec.id))
+        .where((spec) => spec.id == 'ino' || openAppIds.contains(spec.id))
         .toList(growable: false);
 
     final innerRow = SizedBox(
@@ -109,6 +113,14 @@ class OsBar extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                _PinnedInoBarButton(
+                  key: const ValueKey('os-bar-pinned-ino'),
+                  presence: presence ?? PresenceState.idle,
+                  focused: focusedAppId == 'ino',
+                  onSummon: () => onLaunchApp?.call('ino'),
+                  onHoldToTalkChanged: onHoldToTalkChanged,
+                ),
+                const SizedBox(width: 4),
                 _BarButton(
                   key: const ValueKey('os-bar-palette'),
                   tooltip: 'Search or ask  ⌘K',

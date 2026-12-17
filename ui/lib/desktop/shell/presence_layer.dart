@@ -20,6 +20,7 @@ class PresenceLayer extends StatefulWidget {
     required this.enabled,
     required this.onAction,
     required this.onOpenIno,
+    this.onHoldToTalkChanged,
     this.registry,
   });
 
@@ -27,6 +28,7 @@ class PresenceLayer extends StatefulWidget {
   final bool enabled;
   final void Function(FocusAction) onAction;
   final VoidCallback onOpenIno;
+  final ValueChanged<bool>? onHoldToTalkChanged;
 
   /// Where focus targets resolve; [FocusRegistry.instance] when null.
   final FocusRegistry? registry;
@@ -57,6 +59,7 @@ class PresenceLayerState extends State<PresenceLayer>
   FocusTone _tone = FocusTone.info;
   String? _toast;
   Timer? _toastTimer;
+  bool _holdingToTalk = false;
 
   FocusRegistry get _registry => widget.registry ?? FocusRegistry.instance;
 
@@ -66,13 +69,8 @@ class PresenceLayerState extends State<PresenceLayer>
       : (_presence?.state ?? PresenceState.idle);
   String? get neuronKind => _presence?.neuronKind;
 
-  /// Floating orb is active only for intentional focus/work events, not idle/paused.
-  bool get _isFloatingActive =>
-      _ring != null ||
-      _flightTo != null ||
-      state == PresenceState.working ||
-      state == PresenceState.searching ||
-      state == PresenceState.attention;
+  /// Ino stays permanently pinned in the workspace (never vanishes on idle).
+  bool get _isFloatingActive => true;
 
   /// The sphere's centre in the layer's coordinates.
   Offset? get sphereCenter => _center.value;
@@ -83,8 +81,9 @@ class PresenceLayerState extends State<PresenceLayer>
       UiMotion.effectiveDuration(context, presenceFlight) == Duration.zero;
 
   Offset get _dockAnchor => Offset(
-    _size.width / 2,
-    (_size.height - sphereRadius - 12).clamp(0.0, _size.height),
+    (_size.width - sphereRadius - 20).clamp(sphereRadius, _size.width),
+    (_size.height - sphereRadius - IcFoundation.osBarHeight - 28)
+        .clamp(0.0, _size.height),
   );
 
   @override
@@ -316,12 +315,38 @@ class PresenceLayerState extends State<PresenceLayer>
                       height: sphereRadius * 2,
                       child: Semantics(
                         button: true,
-                        label: 'Ino, ${state.name}',
-                        child: GestureDetector(
-                          key: const ValueKey('presence-sphere'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: widget.onOpenIno,
-                          child: InoOrbV2(state: state, size: sphereRadius * 2),
+                        label: _holdingToTalk
+                            ? 'Ino, listening'
+                            : 'Ino, ${state.name}',
+                        child: Tooltip(
+                          message: _holdingToTalk
+                              ? 'Listening… release to send'
+                              : 'Ask Ino (click to open · hold to talk)',
+                          child: GestureDetector(
+                            key: const ValueKey('presence-sphere'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: widget.onOpenIno,
+                            onLongPressStart: (_) {
+                              setState(() => _holdingToTalk = true);
+                              widget.onHoldToTalkChanged?.call(true);
+                            },
+                            onLongPressEnd: (_) {
+                              setState(() => _holdingToTalk = false);
+                              widget.onHoldToTalkChanged?.call(false);
+                            },
+                            onLongPressCancel: () {
+                              if (_holdingToTalk) {
+                                setState(() => _holdingToTalk = false);
+                                widget.onHoldToTalkChanged?.call(false);
+                              }
+                            },
+                            child: InoOrbV2(
+                              state: _holdingToTalk
+                                  ? PresenceState.searching
+                                  : state,
+                              size: sphereRadius * 2,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -330,7 +355,7 @@ class PresenceLayerState extends State<PresenceLayer>
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: 72,
+                bottom: tokens.osBarHeight + 36,
                 child: IgnorePointer(
                   child: Center(
                     child: DecoratedBox(

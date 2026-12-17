@@ -418,7 +418,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final cols = constraints.maxWidth >= 920
+          final cols = constraints.maxWidth >= 1040
               ? 4
               : (constraints.maxWidth >= 560 ? 2 : 1);
           const gap = 10.0;
@@ -432,12 +432,12 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
                 child: UiMetricTile(
                   tileId: 'codebase-files',
                   appId: 'codebase',
-                  title: 'Indexed Files',
+                  title: 'Files',
                   value: '${_atlas.totalFiles}',
                   delta:
-                      '${(_atlas.totalLines / 1000).toStringAsFixed(1)}k LOC',
+                      '${(_atlas.totalLines / 1000).toStringAsFixed(1)}k lines',
                   statusLabel:
-                      '${_atlas.nodes.where((n) => n.tier == 0).length} contexts',
+                      '${_atlas.nodes.where((n) => n.tier == 0).length} areas',
                   statusTone: TagTone.accent,
                 ),
               ),
@@ -446,7 +446,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
                 child: UiMetricTile(
                   tileId: 'codebase-tests',
                   appId: 'codebase',
-                  title: 'Test Coverage Ratio',
+                  title: 'Tests',
                   value: '$testPct%',
                   delta: '${_atlas.testFiles} test files',
                   statusLabel: _atlas.testLineRatio >= 0.25 ? 'Healthy' : 'Low',
@@ -460,9 +460,9 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
                 child: UiMetricTile(
                   tileId: 'codebase-hotspots',
                   appId: 'codebase',
-                  title: 'Hotspots & Tasks',
+                  title: 'Hotspots',
                   value: '$hotspotCount',
-                  delta: '$activeTasks active tasks',
+                  delta: '$activeTasks open tasks',
                   statusLabel: hotspotCount > 0 ? 'Review' : 'Clear',
                   statusTone: hotspotCount > 0 ? TagTone.working : TagTone.done,
                 ),
@@ -472,9 +472,9 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
                 child: UiMetricTile(
                   tileId: 'codebase-inhibitions',
                   appId: 'codebase',
-                  title: 'GI Inhibitions',
+                  title: 'Issues',
                   value: '$inhibitionCount',
-                  statusLabel: inhibitionCount > 0 ? 'Inhibited' : 'Clean',
+                  statusLabel: inhibitionCount > 0 ? 'Attention' : 'Clean',
                   statusTone: inhibitionCount > 0
                       ? TagTone.error
                       : TagTone.done,
@@ -631,7 +631,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
                       (_AtlasStatusFilter.all, 'All'),
                       (_AtlasStatusFilter.hotspots, 'Hotspots'),
                       (_AtlasStatusFilter.activeTasks, 'Tasks'),
-                      (_AtlasStatusFilter.inhibited, 'Inhibited'),
+                      (_AtlasStatusFilter.inhibited, 'Issues'),
                     ])
                       _FilterPill(
                         label: entry.$2,

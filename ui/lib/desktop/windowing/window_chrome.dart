@@ -209,9 +209,7 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
         ),
         // Centre: app icon + title 13/600 (+ optional sandbox status pill)
         Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: w.bounds.width >= 460 ? 148 : 96,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 72),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -252,68 +250,161 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
             ],
           ),
         ),
-        // Right: Split workspace snap + OS tools overflow group
+        // Right: single clean overflow menu (Apple-minimal receding chrome)
         Align(
           alignment: Alignment.centerRight,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.canMove && w.bounds.width >= 460) ...[
-                WindowChromeActionButton(
-                  key: ValueKey('window-snap-left-btn-${w.id}'),
-                  tooltip: 'Split workspace left half',
-                  icon: LucideIcons.panelLeft,
-                  color: c.textMuted,
-                  onTap: () => _snapToHalf(left: true),
+          child: PopupMenuButton<String>(
+            key: ValueKey('window-settings-btn-${w.id}'),
+            tooltip: 'Window actions',
+            padding: EdgeInsets.zero,
+            splashRadius: 14,
+            color: c.chrome,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(UiTokens.of(context).card),
+              side: BorderSide(color: c.borderHairline),
+            ),
+            onSelected: (value) {
+              switch (value) {
+                case 'snap-left':
+                  _snapToHalf(left: true);
+                case 'snap-right':
+                  _snapToHalf(left: false);
+                case 'pin':
+                  widget.actions.togglePin();
+                case 'reload':
+                  _triggerReload(hard: false);
+                case 'hard-reload':
+                  _triggerReload(hard: true);
+                case 'brain':
+                  _showAppBrain(w);
+                case 'options':
+                  widget.onToggleMenu();
+              }
+            },
+            itemBuilder: (context) => [
+              if (widget.canMove) ...[
+                PopupMenuItem(
+                  value: 'snap-left',
+                  height: 34,
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.panelLeft, size: 14, color: c.textMuted),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Snap Left',
+                        style: UiType.textStyle(12.5, color: c.textStrong),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 2),
-                WindowChromeActionButton(
-                  key: ValueKey('window-snap-right-btn-${w.id}'),
-                  tooltip: 'Split workspace right half',
-                  icon: LucideIcons.panelRight,
-                  color: c.textMuted,
-                  onTap: () => _snapToHalf(left: false),
+                PopupMenuItem(
+                  value: 'snap-right',
+                  height: 34,
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.panelRight, size: 14, color: c.textMuted),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Snap Right',
+                        style: UiType.textStyle(12.5, color: c.textStrong),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 2),
+                const PopupMenuDivider(height: 8),
               ],
-              WindowChromeActionButton(
-                key: ValueKey('window-brain-btn-${w.id}'),
-                tooltip: 'Live brain of this app',
-                icon: LucideIcons.activity,
-                color: c.textMuted,
-                onTap: () => _showAppBrain(w),
+              PopupMenuItem(
+                value: 'pin',
+                height: 34,
+                child: Row(
+                  children: [
+                    Icon(
+                      w.isPinned ? LucideIcons.pinOff : LucideIcons.pin,
+                      size: 14,
+                      color: w.isPinned ? c.accent : c.textMuted,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      w.isPinned ? 'Unpin Window' : 'Pin on Top',
+                      style: UiType.textStyle(12.5, color: c.textStrong),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 2),
-              WindowChromeActionButton(
-                key: ValueKey('window-reload-btn-${w.id}'),
-                tooltip: 'Reload viewport (long-press for hard restart)',
-                icon: LucideIcons.rotateCw,
-                spinAnimation: _spinController,
-                color: c.textMuted,
-                onTap: () => _triggerReload(hard: false),
-                onLongPress: () => _triggerReload(hard: true),
+              PopupMenuItem(
+                value: 'reload',
+                height: 34,
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.rotateCw, size: 14, color: c.textMuted),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Reload',
+                      style: UiType.textStyle(12.5, color: c.textStrong),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 2),
-              WindowChromeActionButton(
-                key: ValueKey('window-pin-btn-${w.id}'),
-                tooltip: w.isPinned
-                    ? 'Unpin window'
-                    : 'Pin window (always on top)',
-                icon: w.isPinned ? LucideIcons.pinOff : LucideIcons.pin,
-                active: w.isPinned,
-                color: w.isPinned ? c.accent : c.textMuted,
-                onTap: widget.actions.togglePin,
+              PopupMenuItem(
+                value: 'hard-reload',
+                height: 34,
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.refreshCcw, size: 14, color: c.textMuted),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Hard Restart',
+                      style: UiType.textStyle(12.5, color: c.textStrong),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 2),
-              WindowChromeActionButton(
-                key: ValueKey('window-settings-btn-${w.id}'),
-                tooltip: 'Window & Sandbox options',
-                icon: LucideIcons.moreHorizontal,
-                active: widget.menuOpen,
-                color: widget.menuOpen ? c.accent : c.textMuted,
-                onTap: widget.onToggleMenu,
+              const PopupMenuDivider(height: 8),
+              PopupMenuItem(
+                value: 'brain',
+                height: 34,
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.activity, size: 14, color: c.textMuted),
+                    const SizedBox(width: 10),
+                    Text(
+                      'App Inspector',
+                      style: UiType.textStyle(12.5, color: c.textStrong),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'options',
+                height: 34,
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.slidersHorizontal, size: 14, color: c.textMuted),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Window Options…',
+                      style: UiType.textStyle(12.5, color: c.textStrong),
+                    ),
+                  ],
+                ),
               ),
             ],
+            child: Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: widget.menuOpen
+                    ? c.accent.withValues(alpha: 0.14)
+                    : UiColors.transparent,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Icon(
+                LucideIcons.moreHorizontal,
+                size: 14,
+                color: widget.menuOpen ? c.accent : c.textMuted,
+              ),
+            ),
           ),
         ),
       ],

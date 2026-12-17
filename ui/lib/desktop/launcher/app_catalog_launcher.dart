@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
+import 'package:intochat_os_flutter_shell/workspace/known_apps.dart';
 
 export 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
     show SmartAppTileSpec;
@@ -28,17 +29,12 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedCategory = 'All';
   bool _creativeFolderExpanded = false;
+  bool _showDeveloperTools = false;
 
-  List<String> _availableCategories() {
-    final categories = <String>['All'];
-    for (final spec in widget.apps) {
-      final cat = spec.category.trim();
-      if (cat.isNotEmpty && !categories.contains(cat)) {
-        categories.add(cat);
-      }
-    }
-    return categories;
-  }
+  List<String> _availableCategories() => const [
+    'All',
+    ...calmLauncherSurfaces,
+  ];
 
   @override
   void dispose() {
@@ -46,17 +42,42 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
     super.dispose();
   }
 
+  List<SmartAppTileSpec> _visibleCatalogApps() {
+    final seenIds = <String>{};
+    final result = <SmartAppTileSpec>[];
+    for (final spec in widget.apps) {
+      final norm = normalizeOsAppId(spec.id);
+      // Remove duplicate ArtCraft folder in favor of a single Creative Studio entry.
+      if (norm == 'artcraft') continue;
+      // Never dump the 16 individual Craft Studios at top level; they live inside
+      // Creative Studio (or are invoked on-demand by Ino).
+      if (craftStudioAppIds.contains(norm) && norm != 'creative-studio') {
+        continue;
+      }
+      if (!seenIds.add(norm)) continue;
+      if (!_showDeveloperTools && isDeveloperOrOnDemandApp(norm)) {
+        continue;
+      }
+      result.add(spec);
+    }
+    return result;
+  }
+
   List<SmartAppTileSpec> _filteredApps() {
     final q = _searchController.text.trim().toLowerCase();
-    return widget.apps.where((spec) {
-      if (_selectedCategory != 'All' && spec.category != _selectedCategory) {
+    final base = q.isNotEmpty
+        ? widget.apps.where((spec) => normalizeOsAppId(spec.id) != 'artcraft')
+        : _visibleCatalogApps();
+    return base.where((spec) {
+      final surface = calmSurfaceForApp(spec.id);
+      if (_selectedCategory != 'All' && surface != _selectedCategory) {
         return false;
       }
       if (q.isEmpty) return true;
       return spec.name.toLowerCase().contains(q) ||
           spec.id.toLowerCase().contains(q) ||
-          spec.category.toLowerCase().contains(q) ||
-          spec.neuronUri.toLowerCase().contains(q);
+          surface.toLowerCase().contains(q) ||
+          spec.category.toLowerCase().contains(q);
     }).toList();
   }
 
@@ -122,7 +143,7 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Applications (${widget.apps.length})',
+                                        'Applications (${filtered.length})',
                                         style: UiType.textStyle(
                                           15,
                                           weight: FontWeight.w700,
@@ -130,7 +151,9 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
                                         ),
                                       ),
                                       Text(
-                                        'Workspace apps, developer tools, and Creative Studio app group',
+                                        _showDeveloperTools
+                                            ? 'Showing all surfaces including Developer & Creative Studios'
+                                            : 'Ask Ino to open any specialized studio on demand',
                                         style: UiType.textStyle(
                                           12,
                                           color: c.textMuted,
@@ -139,16 +162,31 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
                                     ],
                                   ),
                                 ),
+                                UiMixButton(
+                                  key: const ValueKey(
+                                    'all-apps-developer-toggle',
+                                  ),
+                                  label: 'Developer',
+                                  preset: _showDeveloperTools
+                                      ? UiMixButtonStyle.primary
+                                      : UiMixButtonStyle.secondary,
+                                  compact: true,
+                                  iconData: LucideIcons.code2,
+                                  onPressed: () => setState(
+                                    () => _showDeveloperTools =
+                                        !_showDeveloperTools,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
                                 SizedBox(
-                                  width: 240,
+                                  width: 220,
                                   child: UiMixField(
                                     fieldKey: const ValueKey(
                                       'all-apps-search-input',
                                     ),
                                     label: '',
                                     controller: _searchController,
-                                    placeholder:
-                                        'Filter ${widget.apps.length} apps…',
+                                    placeholder: 'Search apps…',
                                     leadingIcon: 'search',
                                     clearable: true,
                                     autocorrect: false,

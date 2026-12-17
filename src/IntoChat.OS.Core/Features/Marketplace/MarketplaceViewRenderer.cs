@@ -524,27 +524,27 @@ internal static class MarketplaceViewRenderer
             MetricTile(
                 "skill-offload",
                 "marketplace",
-                "Offload",
+                "Speed",
                 $"{cert.OffloadRatio:P0}",
-                delta: isMicroModel ? $"{bundle.CompiledHeads.Length} Venn head(s)" : $"{bundle.Scripts?.Length ?? 0} script(s)",
+                delta: isMicroModel ? $"{bundle.CompiledHeads.Length} capability(s)" : $"{bundle.Scripts?.Length ?? 0} tool(s)",
                 deltaTone: "done",
-                statusLabel: isMicroModel ? "< 1ms recall" : "Sandboxed C#",
+                statusLabel: isMicroModel ? "Instant local" : "Sandboxed",
                 statusTone: "done"),
             MetricTile(
                 "skill-bdd",
                 "marketplace",
-                "BDD Proof",
+                "Quality Checks",
                 $"{cert.BddPassedCount}/{cert.BddTotalCount}",
-                delta: $"Foils {cert.FoilFalsePositives} FP",
+                delta: cert.FoilFalsePositives == 0 ? "All checks passed" : $"{cert.FoilFalsePositives} warning(s)",
                 deltaTone: cert.FoilFalsePositives == 0 ? "done" : "error",
                 statusLabel: cert.BddTotalCount > 0 && cert.BddPassedCount == cert.BddTotalCount ? "Verified" : "Pending",
                 statusTone: cert.BddTotalCount > 0 && cert.BddPassedCount == cert.BddTotalCount ? "done" : "working"),
             MetricTile(
                 "skill-size",
                 "marketplace",
-                "Bundle Size",
+                "Size",
                 sizeLabel,
-                delta: $"{manifest.ZettelCount} Zettel(s)",
+                delta: $"{manifest.ZettelCount} note(s)",
                 deltaTone: "neutral",
                 statusLabel: $"{manifest.RuleCount} rule(s)",
                 statusTone: "neutral")
@@ -555,7 +555,7 @@ internal static class MarketplaceViewRenderer
         var requiredContracts = manifest.RequiredEntityContracts ?? [];
 
         Node entityRow = requiredContracts.Length == 0
-            ? StatusWord(StatusKind.Done, "[EntityContract] Local only (0 bindings required)")
+            ? StatusWord(StatusKind.Done, "Runs locally · No extra permissions needed")
             : OverflowSafeActionRow(
                 [
                     .. requiredContracts.Select(contract =>
@@ -563,16 +563,16 @@ internal static class MarketplaceViewRenderer
                         var isBound = boundSet.Contains(contract) && !missingSet.Contains(contract);
                         return (Node)StatusWord(
                             isBound ? StatusKind.Done : StatusKind.Error,
-                            isBound ? $"Bound · {contract}" : $"Missing · {contract}");
+                            isBound ? $"Connected · {contract}" : $"Needs access · {contract}");
                     }),
                 ],
                 maxVisible: 4,
-                overflowLabel: "Contracts",
-                automationName: "Required EntityContracts");
+                overflowLabel: "Permissions",
+                automationName: "Required permissions");
 
         var metricsSummary = isMicroModel
-            ? $"{bundle.CompiledHeads.Length} Venn head(s) · {manifest.ZettelCount} Zettel(s) · {manifest.RuleCount} rule(s)"
-            : $"{bundle.Scripts?.Length ?? 0} script(s) · {bundle.FeatureFiles?.Length ?? 0} spec(s)"
+            ? $"{bundle.CompiledHeads.Length} capability(s) · {manifest.ZettelCount} note(s) · {manifest.RuleCount} rule(s)"
+            : $"{bundle.Scripts?.Length ?? 0} tool(s) · {bundle.FeatureFiles?.Length ?? 0} check(s)"
                 + (manifest.ScreenAppKeys is { Length: > 0 } keys ? $" · Screen(s): {string.Join(", ", keys)}" : string.Empty);
 
         var nodes = new List<Node>

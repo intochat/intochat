@@ -1,5 +1,102 @@
 part of 'os_bar.dart';
 
+class _PinnedInoBarButton extends StatefulWidget {
+  const _PinnedInoBarButton({
+    super.key,
+    required this.presence,
+    required this.focused,
+    required this.onSummon,
+    this.onHoldToTalkChanged,
+  });
+
+  final PresenceState presence;
+  final bool focused;
+  final VoidCallback onSummon;
+  final ValueChanged<bool>? onHoldToTalkChanged;
+
+  @override
+  State<_PinnedInoBarButton> createState() => _PinnedInoBarButtonState();
+}
+
+class _PinnedInoBarButtonState extends State<_PinnedInoBarButton> {
+  bool _hover = false;
+  bool _talking = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    final active = widget.focused || _talking;
+
+    return Tooltip(
+      message: _talking
+          ? 'Listening… release to send'
+          : 'Ask Ino (click to open · hold to talk)',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onSummon,
+          onLongPressStart: (_) {
+            setState(() => _talking = true);
+            widget.onHoldToTalkChanged?.call(true);
+          },
+          onLongPressEnd: (_) {
+            setState(() => _talking = false);
+            widget.onHoldToTalkChanged?.call(false);
+          },
+          onLongPressCancel: () {
+            if (_talking) {
+              setState(() => _talking = false);
+              widget.onHoldToTalkChanged?.call(false);
+            }
+          },
+          child: AnimatedContainer(
+            duration: UiMotion.effectiveDuration(context, tokens.fast),
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: _talking
+                  ? c.accent.withValues(alpha: 0.22)
+                  : active
+                  ? c.accentTint
+                  : _hover
+                  ? c.surfaceSunk
+                  : UiColors.transparent,
+              borderRadius: BorderRadius.circular(tokens.pill),
+              border: Border.all(
+                color: _talking || active
+                    ? c.accent.withValues(alpha: 0.55)
+                    : c.borderHairline,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InoOrbV2(
+                  state: _talking ? PresenceState.searching : widget.presence,
+                  size: 18,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _talking ? 'Listening…' : 'Ino',
+                  style: UiType.textStyle(
+                    12.5,
+                    weight: FontWeight.w600,
+                    color: _talking || active ? c.textStrong : c.textBody,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class OsFloatingDock extends StatelessWidget {
   const OsFloatingDock({
     super.key,
@@ -23,7 +120,7 @@ class OsFloatingDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final activeApps = apps
-        .where((spec) => openAppIds.contains(spec.id))
+        .where((spec) => spec.id == 'ino' || openAppIds.contains(spec.id))
         .toList(growable: false);
     if (activeApps.isEmpty) return const SizedBox.shrink();
     final c = UiColors.of(context);

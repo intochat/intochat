@@ -37,17 +37,32 @@ internal sealed class DataSection : ISettingsSection
         };
         rows.InsertRange(2, active.Select(connection => new SettingsRowModel(
             $"files:mount:{connection.Key}",
-            connection.Key,
+            HumanizeMountLabel(connection.Key),
             Control: _ => StatusPill(
                 connection.Status == DigitalBrain.Capabilities.Connections.ConnectionStatus.Connected ? StatusKind.Done : StatusKind.Idle,
                 connection.Status.ToString()))));
+
+        var modeLabel = activeMode switch
+        {
+            IntoChatCloudMode.PrivateMeshOnly => "Private devices",
+            IntoChatCloudMode.ProvisionedCloud => "Cloud sync",
+            IntoChatCloudMode.HybridMeshAndCloud => "Devices + Cloud",
+            _ => "Private devices",
+        };
+        var policyLabel = activePolicy switch
+        {
+            DeviceReplicaPolicy.FullReplica => "Keep all offline",
+            DeviceReplicaPolicy.SmartLruCache => "Smart cache",
+            DeviceReplicaPolicy.OnDemandStream => "Stream on demand",
+            _ => "Smart cache",
+        };
 
         var cloudVfsRows = new List<SettingsRowModel>
         {
             new(
                 "files:cloud-vfs:mode",
-                "IntoChat Cloud Virtual Filesystem",
-                $"Mode: {activeMode} · Replica policy: {activePolicy} · {cloud?.PairedMeshDeviceCount ?? 0} Mesh peer(s)" +
+                "Cloud sync & offline cache",
+                $"{modeLabel} · {policyLabel} · {cloud?.PairedMeshDeviceCount ?? 0} paired device(s)" +
                 (cloud?.ProjectedLocalFolder is { Length: > 0 } projected ? $" · {projected}" : " · ~/IntoChat Cloud"),
                 Control: _ => SoftButton("Sync now", "refresh-cw")
                     .Key("files:cloud-vfs:sync")
@@ -57,57 +72,57 @@ internal sealed class DataSection : ISettingsSection
                     OverflowSafeActionRow(
                     [
                         (activeMode == IntoChatCloudMode.PrivateMeshOnly
-                            ? PrimaryButton("Private Mesh Only", "shield-check")
-                            : SoftButton("Private Mesh Only", "shield-check"))
+                            ? PrimaryButton("Private devices", "shield-check")
+                            : SoftButton("Private devices", "shield-check"))
                             .Key("files:cloud-vfs:mode:private-mesh")
                             .Small()
                             .Sends(new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.PrivateMeshOnly, activePolicy))
                             .ToNode(),
                         (activeMode == IntoChatCloudMode.ProvisionedCloud
-                            ? PrimaryButton("Provisioned Cloud", "cloud")
-                            : SoftButton("Provisioned Cloud", "cloud"))
+                            ? PrimaryButton("Cloud sync", "cloud")
+                            : SoftButton("Cloud sync", "cloud"))
                             .Key("files:cloud-vfs:mode:provisioned-cloud")
                             .Small()
                             .Sends(new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.ProvisionedCloud, activePolicy))
                             .ToNode(),
                         (activeMode == IntoChatCloudMode.HybridMeshAndCloud
-                            ? PrimaryButton("Hybrid Mesh + Cloud", "layers")
-                            : SoftButton("Hybrid Mesh + Cloud", "layers"))
+                            ? PrimaryButton("Devices + Cloud", "layers")
+                            : SoftButton("Devices + Cloud", "layers"))
                             .Key("files:cloud-vfs:mode:hybrid")
                             .Small()
                             .Sends(new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.HybridMeshAndCloud, activePolicy))
                             .ToNode(),
-                    ], maxVisible: 3, automationName: "IntoChat Cloud VFS mode"),
+                    ], maxVisible: 3, automationName: "Sync mode"),
                     OverflowSafeActionRow(
                     [
                         (activePolicy == DeviceReplicaPolicy.FullReplica
-                            ? PrimaryButton("Full Replica", "hard-drive")
-                            : SoftButton("Full Replica", "hard-drive"))
+                            ? PrimaryButton("Keep all offline", "hard-drive")
+                            : SoftButton("Keep all offline", "hard-drive"))
                             .Key("files:cloud-vfs:policy:full")
                             .Small()
                             .Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.FullReplica))
                             .ToNode(),
                         (activePolicy == DeviceReplicaPolicy.SmartLruCache
-                            ? PrimaryButton("Smart LRU Cache", "zap")
-                            : SoftButton("Smart LRU Cache", "zap"))
+                            ? PrimaryButton("Smart cache", "zap")
+                            : SoftButton("Smart cache", "zap"))
                             .Key("files:cloud-vfs:policy:lru")
                             .Small()
                             .Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.SmartLruCache))
                             .ToNode(),
                         (activePolicy == DeviceReplicaPolicy.OnDemandStream
-                            ? PrimaryButton("On-Demand Stream", "radio")
-                            : SoftButton("On-Demand Stream", "radio"))
+                            ? PrimaryButton("Stream on demand", "radio")
+                            : SoftButton("Stream on demand", "radio"))
                             .Key("files:cloud-vfs:policy:stream")
                             .Small()
                             .Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.OnDemandStream))
                             .ToNode(),
-                    ], maxVisible: 3, automationName: "Device replica policy")
+                    ], maxVisible: 3, automationName: "Offline storage policy")
                 ]),
         };
 
         var summary = new SettingsCustomField(_ => Grid(2, Space.Sm)[
-            MetricTile("files-mounts-kpi", "settings", "Storage Locations", $"{2 + active.Length}", delta: "Local + connected mounts", deltaTone: "done", statusLabel: "Mounted", statusTone: "done"),
-            MetricTile("files-conflicts-kpi", "settings", "Conflict Resolution", "Policy active", delta: "Fail · Rename · Overwrite", deltaTone: "neutral", statusLabel: "Protected", statusTone: "accent")
+            MetricTile("files-mounts-kpi", "settings", "Locations", $"{2 + active.Length}", delta: "Local & connected", deltaTone: "done", statusLabel: "Ready", statusTone: "done"),
+            MetricTile("files-conflicts-kpi", "settings", "File safety", "Protected", delta: "Automatic conflict checks", deltaTone: "neutral", statusLabel: "Active", statusTone: "accent")
         ]);
 
         return new SettingsPageModel(
@@ -116,9 +131,22 @@ internal sealed class DataSection : ISettingsSection
             "Where your files live and how conflicts are handled.",
             [
                 new SettingsGroupModel("mounts", "Locations", rows),
-                new SettingsGroupModel("intochat-cloud-vfs", "IntoChat Cloud VFS", cloudVfsRows),
+                new SettingsGroupModel("intochat-cloud-vfs", "Advanced storage", cloudVfsRows),
             ],
             Leading: [summary]);
+    }
+
+    private static string HumanizeMountLabel(string rawKey)
+    {
+        if (string.IsNullOrWhiteSpace(rawKey))
+            return "Connected drive";
+        var parts = rawKey.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 3 && parts[0].Equals("owner", StringComparison.OrdinalIgnoreCase))
+        {
+            var platform = parts[2];
+            return char.ToUpperInvariant(platform[0]) + platform[1..] + " device";
+        }
+        return rawKey;
     }
 
     private static SettingsPageModel VariablesPage(SettingsContext context)
