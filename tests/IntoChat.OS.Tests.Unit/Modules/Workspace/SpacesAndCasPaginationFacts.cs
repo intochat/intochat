@@ -81,19 +81,26 @@ public sealed class SpacesAndCasPaginationFacts
     [Fact]
     public void SpaceInviteUri_GenerateParseVerifyExpiredTamperedAndOwnerGrantGuardHold()
     {
-        var uri = SpaceInviteUri.Generate("core-eng", OwnerBrain.Value, SpaceRole.Builder, T0, TimeSpan.FromHours(4));
+        var secret = new byte[32];
+        for (var i = 0; i < secret.Length; i++) { secret[i] = (byte)(i + 1); }
+
+        Assert.Throws<ArgumentException>(() =>
+            SpaceInviteUri.Generate("core-eng", OwnerBrain.Value, SpaceRole.Builder, T0, TimeSpan.FromHours(4)));
+
+        var uri = SpaceInviteUri.Generate("core-eng", OwnerBrain.Value, SpaceRole.Builder, T0, TimeSpan.FromHours(4), secret);
         Assert.StartsWith("intochat://space/v1?", uri, StringComparison.Ordinal);
 
         var parsed = SpaceInviteUri.Parse(uri);
         Assert.Equal(("core-eng", "owner", SpaceRole.Builder), (parsed.SpaceId, parsed.HostBrainId, parsed.GrantedRole));
-        Assert.True(SpaceInviteUri.Verify(parsed, T0.AddHours(1)));
-        Assert.False(SpaceInviteUri.Verify(parsed, T0.AddHours(5))); // Expired
+        Assert.True(SpaceInviteUri.Verify(parsed, T0.AddHours(1), secret));
+        Assert.False(SpaceInviteUri.Verify(parsed, T0.AddHours(1))); // Empty secret fails closed
+        Assert.False(SpaceInviteUri.Verify(parsed, T0.AddHours(5), secret)); // Expired
 
         var tampered = parsed with { Token = parsed.Token[..^2] + "ff" };
-        Assert.False(SpaceInviteUri.Verify(tampered, T0.AddMinutes(5)));
+        Assert.False(SpaceInviteUri.Verify(tampered, T0.AddMinutes(5), secret));
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            SpaceInviteUri.Generate("core-eng", OwnerBrain.Value, SpaceRole.Owner, T0, TimeSpan.FromHours(1)));
+            SpaceInviteUri.Generate("core-eng", OwnerBrain.Value, SpaceRole.Owner, T0, TimeSpan.FromHours(1), secret));
     }
 
     [Fact]

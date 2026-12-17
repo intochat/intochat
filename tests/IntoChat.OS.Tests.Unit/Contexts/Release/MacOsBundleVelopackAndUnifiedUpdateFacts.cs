@@ -384,10 +384,17 @@ public sealed class MacOsBundleVelopackAndUnifiedUpdateFacts
     {
         var repoRoot = RepoRoot();
         var installSh = File.ReadAllText(Path.Combine(repoRoot, "eng", "install", "install.sh"));
+        var installPs1 = File.ReadAllText(Path.Combine(repoRoot, "eng", "install", "install.ps1"));
+        var wingetYaml = File.ReadAllText(Path.Combine(repoRoot, "eng", "release", "winget", "IntoChat.OS.yaml"));
         var brewCask = File.ReadAllText(Path.Combine(repoRoot, "eng", "release", "homebrew", "intochat.rb"));
         var infoPlist = File.ReadAllText(Path.Combine(repoRoot, "ui", "macos", "Runner", "Info.plist"));
 
         Assert.DoesNotContain("IntoChat.OS.Desktop", installSh, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("IntoChat.OS.Desktop", installPs1, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("IntoChat.OS.Desktop", wingetYaml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("intochat_os_flutter.exe", installPs1, StringComparison.Ordinal);
+        Assert.Contains("IntoChat.OS.Kernel.exe", installPs1, StringComparison.Ordinal);
+        Assert.Contains("intochat_os_flutter.exe", wingetYaml, StringComparison.Ordinal);
         Assert.DoesNotContain("IntoChat.OS.Desktop", brewCask, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("IntoChat OS.app", brewCask, StringComparison.Ordinal);
         Assert.Contains("<string>intochat</string>", infoPlist, StringComparison.Ordinal);

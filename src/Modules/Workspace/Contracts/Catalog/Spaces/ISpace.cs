@@ -144,8 +144,10 @@ public interface ISpace
 
     Task RemoveMember(AccountId account, CancellationToken ct = default);
 
-    [ReadOnlyCall, Interleaves]
     Task<string> CreateInviteUri(SpaceRole grantedRole = SpaceRole.Member, TimeSpan? ttl = null, CancellationToken ct = default);
+
+    [Shared, ReadOnlyCall]
+    Task<SpaceSnapshotDto> RedeemInvite(string inviteUri, string? displayName = null, CancellationToken ct = default);
 
     Task<CrystallizedThreadSkillDto> CrystallizeThreadSkill(string channelId, string title, string? summary = null, CancellationToken ct = default);
 }

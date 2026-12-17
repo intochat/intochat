@@ -37,6 +37,10 @@ internal static class SpaceInviteUri
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(spaceId);
         ArgumentException.ThrowIfNullOrWhiteSpace(hostBrainId);
+        if (signingSecret.IsEmpty)
+        {
+            throw new ArgumentException("A non-empty per-space signing secret is required.", nameof(signingSecret));
+        }
         if (grantedRole == SpaceRole.Owner)
         {
             throw new ArgumentOutOfRangeException(nameof(grantedRole), "Invite URIs cannot grant Owner role.");
@@ -95,7 +99,7 @@ internal static class SpaceInviteUri
     public static bool Verify(ParsedInvite invite, DateTimeOffset now, ReadOnlySpan<byte> signingSecret = default)
     {
         ArgumentNullException.ThrowIfNull(invite);
-        if (invite.GrantedRole == SpaceRole.Owner || invite.IsExpired(now))
+        if (signingSecret.IsEmpty || invite.GrantedRole == SpaceRole.Owner || invite.IsExpired(now))
         {
             return false;
         }
@@ -111,21 +115,19 @@ internal static class SpaceInviteUri
         string hostBrainId,
         SpaceRole role,
         long expUnix,
-        ReadOnlySpan<byte> signingSecret = default)
+        ReadOnlySpan<byte> signingSecret)
     {
+        if (signingSecret.IsEmpty)
+        {
+            throw new ArgumentException("A non-empty per-space signing secret is required.", nameof(signingSecret));
+        }
+
         var canonical = string.Create(
             CultureInfo.InvariantCulture,
             $"intochat-space-v1|{spaceId}|{hostBrainId}|{role}|{expUnix}");
         var payload = Encoding.UTF8.GetBytes(canonical);
         Span<byte> keyBuf = stackalloc byte[32];
-        if (signingSecret.IsEmpty)
-        {
-            SHA256.HashData(Encoding.UTF8.GetBytes($"space-host-key:{hostBrainId}:{spaceId}"), keyBuf);
-        }
-        else
-        {
-            SHA256.HashData(signingSecret, keyBuf);
-        }
+        SHA256.HashData(signingSecret, keyBuf);
 
         Span<byte> mac = stackalloc byte[32];
         HMACSHA256.HashData(keyBuf, payload, mac);

@@ -359,16 +359,14 @@ internal sealed class ArtCraftTools(
                 }
             }
 
-            Item? created = null;
-            for (var attempt = 0; attempt < 40; attempt++)
+            var created = await FindChildAsync(storage, current.Id, segment, ct).ConfigureAwait(false);
+            if (created is not { Kind: ItemKind.Folder } && operations is null)
             {
-                created = await FindChildAsync(storage, current.Id, segment, ct).ConfigureAwait(false);
-                if (created is { Kind: ItemKind.Folder })
+                for (var attempt = 0; attempt < 5 && created is not { Kind: ItemKind.Folder }; attempt++)
                 {
-                    break;
+                    await Task.Delay(TimeSpan.FromMilliseconds(25 * (attempt + 1)), ct).ConfigureAwait(false);
+                    created = await FindChildAsync(storage, current.Id, segment, ct).ConfigureAwait(false);
                 }
-
-                await Task.Delay(TimeSpan.FromMilliseconds(25), ct).ConfigureAwait(false);
             }
 
             current = created is { Kind: ItemKind.Folder }

@@ -150,6 +150,12 @@ public sealed partial class PinVaultReceiverServer : IHostedService, IAsyncDispo
             listener = candidate;
             return true;
         }
+        catch (SocketException ex) when (_retryOnLiveContention)
+        {
+            candidate.Dispose();
+            _logger.LogDebug(ex, "PinVault receiver socket '{SocketPath}' bind contended; retrying.", _endpoint.Address);
+            return false;
+        }
         catch
         {
             candidate.Dispose();
@@ -193,9 +199,9 @@ public sealed partial class PinVaultReceiverServer : IHostedService, IAsyncDispo
                     continue;
                 }
 
-                await using var stream = new NetworkStream(client, ownsSocket: true);
+                var stream = new NetworkStream(client, ownsSocket: true);
                 client = null;
-                await HandleConnectionAsync(stream, ct).ConfigureAwait(false);
+                _ = HandleAcceptedConnectionBoundedAsync(stream, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -225,7 +231,9 @@ public sealed partial class PinVaultReceiverServer : IHostedService, IAsyncDispo
             {
                 server = CreateOwnerOnlyPipeServer(_endpoint.Address);
                 await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
-                await HandleConnectionAsync(server, ct).ConfigureAwait(false);
+                var accepted = server;
+                server = null;
+                _ = HandleAcceptedConnectionBoundedAsync(accepted, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -241,6 +249,27 @@ public sealed partial class PinVaultReceiverServer : IHostedService, IAsyncDispo
                 {
                     await server.DisposeAsync().ConfigureAwait(false);
                 }
+            }
+        }
+    }
+
+    private async Task HandleAcceptedConnectionBoundedAsync(Stream stream, CancellationToken ct)
+    {
+        await using (stream.ConfigureAwait(false))
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                await HandleConnectionAsync(stream, timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogDebug("PinVault receiver connection timed out after 5s.");
+            }
+            catch (Exception ex) when (ex is SocketException or IOException or UnauthorizedAccessException)
+            {
+                _logger.LogDebug(ex, "PinVault receiver connection failed.");
             }
         }
     }

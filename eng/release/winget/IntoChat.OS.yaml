@@ -27,7 +27,7 @@ Installers:
     InstallerType: zip
     NestedInstallerType: portable
     NestedInstallerFiles:
-      - RelativeFilePath: IntoChat.OS.Desktop.exe
+      - RelativeFilePath: intochat_os_flutter.exe
         PortableCommandAlias: intochat
     InstallerUrl: https://releases.intochat.io/PENDING_RELEASE_CHANNEL/PENDING_RELEASE_VERSION/intochat-PENDING_RELEASE_VERSION-win-x64.zip
     InstallerSha256: PENDING_RELEASE_SHA256_WIN_X64
@@ -35,7 +35,7 @@ Installers:
     InstallerType: zip
     NestedInstallerType: portable
     NestedInstallerFiles:
-      - RelativeFilePath: IntoChat.OS.Desktop.exe
+      - RelativeFilePath: intochat_os_flutter.exe
         PortableCommandAlias: intochat
     InstallerUrl: https://releases.intochat.io/PENDING_RELEASE_CHANNEL/PENDING_RELEASE_VERSION/intochat-PENDING_RELEASE_VERSION-win-arm64.zip
     InstallerSha256: PENDING_RELEASE_SHA256_WIN_ARM64

@@ -59,7 +59,10 @@ public sealed class CloudMeshShardVfsBackend : ICloudVfsBackend
 
     public bool IsConnected => true;
 
-    public async Task PutChunkAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
+    public Task PutChunkAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
+        => PutChunkWithCidAsync(chunkSha256, bytes, ct);
+
+    public async Task<string?> PutChunkWithCidAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
     {
         var idx = Math.Abs(BitConverter.ToInt64(Convert.FromHexString(chunkSha256[..16]), 0));
         var (cid, cipher) = ZeroKnowledgeShardSealer.SealShard(_encryptionKey32, _brainId, idx, bytes.Span);
@@ -73,7 +76,7 @@ public sealed class CloudMeshShardVfsBackend : ICloudVfsBackend
             using var headResp = await client.SendAsync(headReq, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (headResp.IsSuccessStatusCode)
             {
-                return;
+                return cid.Value;
             }
         }
 
@@ -82,11 +85,17 @@ public sealed class CloudMeshShardVfsBackend : ICloudVfsBackend
         putReq.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         using var putResp = await client.SendAsync(putReq, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         putResp.EnsureSuccessStatusCode();
+        return cid.Value;
     }
 
-    public async Task<byte[]?> GetChunkAsync(string chunkSha256, ByteRange? range = null, CancellationToken ct = default)
+    public Task<byte[]?> GetChunkAsync(string chunkSha256, ByteRange? range = null, CancellationToken ct = default)
+        => GetChunkAsync(chunkSha256, range, cipherCid: null, ct);
+
+    public async Task<byte[]?> GetChunkAsync(string chunkSha256, ByteRange? range, string? cipherCid, CancellationToken ct = default)
     {
-        var cidHex = _chunkToCid.GetValueOrDefault(chunkSha256.ToLowerInvariant()) ?? chunkSha256.ToLowerInvariant();
+        var cidHex = !string.IsNullOrWhiteSpace(cipherCid)
+            ? cipherCid.Trim().ToLowerInvariant()
+            : (_chunkToCid.GetValueOrDefault(chunkSha256.ToLowerInvariant()) ?? chunkSha256.ToLowerInvariant());
         var shardUri = new Uri(_cloudBaseUri.AbsoluteUri.TrimEnd('/') + $"/mesh/v1/shards/{cidHex}", UriKind.Absolute);
         var client = _httpClientFactory();
 

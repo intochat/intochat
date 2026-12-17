@@ -137,11 +137,10 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
             Context, Id, next.Channels, account.Value.Trim(), SpaceRole.Guest, revoke: true, logger, ct);
     }
 
-    [ReadOnlyCall, Interleaves]
-    public Task<string> CreateInviteUri(SpaceRole grantedRole = SpaceRole.Member, TimeSpan? ttl = null, CancellationToken ct = default)
+    public async Task<string> CreateInviteUri(SpaceRole grantedRole = SpaceRole.Member, TimeSpan? ttl = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        var current = CurrentOrBootstrapped();
+        var current = await EnsureStoredBootstrapAsync();
         RequireCaller();
         var actorRole = SpaceAggregate.ResolveRole(current, CallerAccount, IsHostOwner);
         SpaceAggregate.RequirePermission(current, CallerAccount, IsHostOwner, SpaceRole.Builder, nameof(CreateInviteUri));
@@ -149,7 +148,52 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
         {
             throw new UnauthorizedAccessException($"Role '{actorRole}' cannot mint an invite granting '{grantedRole}'.");
         }
-        return Task.FromResult(SpaceInviteUri.Generate(current.SpaceId, Id.Brain.Value, grantedRole, Context.Time.GetUtcNow(), ttl));
+        return SpaceInviteUri.Generate(
+            current.SpaceId, Id.Brain.Value, grantedRole, Context.Time.GetUtcNow(), ttl, current.InviteSigningSecret);
+    }
+
+    [Shared, ReadOnlyCall]
+    public async Task<SpaceSnapshotDto> RedeemInvite(string inviteUri, string? displayName = null, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var current = await EnsureStoredBootstrapAsync();
+        RequireCaller();
+        var parsed = SpaceInviteUri.Parse(inviteUri);
+        if (!string.Equals(parsed.SpaceId, current.SpaceId, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(parsed.HostBrainId, Id.Brain.Value, StringComparison.OrdinalIgnoreCase)
+            || !SpaceInviteUri.Verify(parsed, Context.Time.GetUtcNow(), current.InviteSigningSecret))
+        {
+            throw new UnauthorizedAccessException("Space invite URI is expired or carries an invalid token.");
+        }
+
+        if (IsHostOwner)
+        {
+            return SpaceAggregate.ToSnapshot(current);
+        }
+
+        var existing = current.Members.FirstOrDefault(m =>
+            string.Equals(m.Account.Value, CallerAccount, StringComparison.OrdinalIgnoreCase));
+        var effectiveRole = existing is not null && existing.Role > parsed.GrantedRole
+            ? existing.Role
+            : parsed.GrantedRole;
+        var resolvedName = string.IsNullOrWhiteSpace(displayName)
+            ? (existing?.DisplayName ?? CallerAccount)
+            : displayName.Trim();
+
+        var (next, member) = SpaceAggregate.UpsertMember(
+            current,
+            new AccountId(CallerAccount),
+            resolvedName,
+            effectiveRole,
+            isAgent: false,
+            actorRole: SpaceRole.Owner,
+            Context.Time.GetUtcNow());
+        await CommitAsync(next, "invite-redeemed");
+
+        using var own = EnterOwnModuleIfForeign();
+        await SpaceBackingCoordinator.SyncMemberOffersAsync(
+            Context, Id, next.Channels, member.Account.Value, member.Role, revoke: false, logger, ct);
+        return SpaceAggregate.ToSnapshot(next);
     }
 
     public async Task<CrystallizedThreadSkillDto> CrystallizeThreadSkill(
@@ -186,8 +230,9 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
 
     private async Task<SpaceState> EnsureStoredBootstrapAsync()
     {
-        if (State.Bootstrapped) { return State; }
-        var bootstrapped = CurrentOrBootstrapped();
+        if (State.Bootstrapped && State.InviteSigningSecret.Length >= 32) { return State; }
+        var bootstrapped = SpaceAggregate.EnsureBootstrapped(
+            State, Id.Key, Id.Brain.Value, CallerAccount, CallerAccount, Context.Time.GetUtcNow());
         await Store(bootstrapped);
         return bootstrapped;
     }
@@ -199,8 +244,7 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
     }
 
     private IDisposable? EnterOwnModuleIfForeign()
-        => IsSameBrainCaller()
-            ? null
-            : (services?.GetService(typeof(EdgeAuthority)) as EdgeAuthority)?.Enter(
-                ((EdgeAuthority)services!.GetService(typeof(EdgeAuthority))!).Module(ISpace.TypeName, Id.Brain));
+        => !IsSameBrainCaller() && services?.GetService(typeof(EdgeAuthority)) is EdgeAuthority auth
+            ? auth.Enter(auth.Module(ISpace.TypeName, Id.Brain))
+            : null;
 }

@@ -14,7 +14,10 @@ public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandb
         "System.IO",
         "System.Net",
         "System.Diagnostics.Process",
-        "System.Reflection.Emit",
+        "System.Reflection",
+        "Activator",
+        "Assembly.",
+        "Type.GetType",
         "DllImport",
         "LibraryImport",
         "unsafe ",
@@ -40,7 +43,7 @@ public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandb
         var bridge = sandboxBridge ?? IRoslynSandboxBridge.TestDefault;
         if (bridge is null)
         {
-            return (true, GenerativeSkillPlanMatcher.ComputeSourceSha256(rule.CSharpExpressionSource), []);
+            return (false, null, ["IRoslynSandboxBridge is required to validate non-declarative C# RuleExpressions."]);
         }
 
         var wrapped = BuildVerificationHarnessSource(rule.CSharpExpressionSource);
@@ -84,27 +87,46 @@ public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandb
             : new Dictionary<string, float>(activeFrontier, StringComparer.Ordinal);
 
         var bridge = sandboxBridge ?? IRoslynSandboxBridge.TestDefault;
-        if (bridge is not null)
+        if (bridge is null)
         {
-            try
-            {
-                return await bridge.EvaluateRuleAsync(
-                    new EvaluateRuleWireRequest(
-                        rule.RuleId,
-                        rule.CSharpExpressionSource,
-                        rule.Seed,
-                        merged,
-                        utterance,
-                        frontierDict,
-                        TimeoutMs: timeoutMs),
-                    ct).ConfigureAwait(false);
-            }
-            catch (NotSupportedException)
-            {
-            }
+            return new EvaluateRuleWireResponse(
+                false,
+                Abstained: true,
+                string.Empty,
+                null,
+                null,
+                [],
+                0,
+                0,
+                ["IRoslynSandboxBridge is required to evaluate non-declarative C# RuleExpressions."]);
         }
 
-        return GenerativeSkillPlanMatcher.EvaluateDeclarative(rule, merged, utterance ?? string.Empty);
+        try
+        {
+            return await bridge.EvaluateRuleAsync(
+                new EvaluateRuleWireRequest(
+                    rule.RuleId,
+                    rule.CSharpExpressionSource,
+                    rule.Seed,
+                    merged,
+                    utterance,
+                    frontierDict,
+                    TimeoutMs: timeoutMs),
+                ct).ConfigureAwait(false);
+        }
+        catch (NotSupportedException ex)
+        {
+            return new EvaluateRuleWireResponse(
+                false,
+                Abstained: true,
+                string.Empty,
+                null,
+                null,
+                [],
+                0,
+                0,
+                [ex.Message]);
+        }
     }
 
     public async ValueTask<object?> EvaluateAsync(
