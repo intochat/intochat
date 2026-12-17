@@ -4,11 +4,6 @@ using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 
 namespace IntoChat.OS.Host.Custody.PinVault;
 
-/// <summary>
-/// Process-wide weak-reference registry of active <see cref="PinnedSecretReceiverVault"/> instances so
-/// suspend-to-idle (<c>SuspendSecurityCoordinator</c>) and USB-yank (<c>UsbYankEmergencyKillSwitch</c>)
-/// synchronously zeroize every unlocked PinVault RAM buffer without retaining disposed instances.
-/// </summary>
 internal static class PinVaultZeroizationRegistry
 {
     private sealed class Bucket
@@ -82,12 +77,6 @@ internal static class PinVaultZeroizationRegistry
     }
 }
 
-/// <summary>
-/// <see cref="ICredentialVault"/> (<see cref="CredentialVaultProvider.PinVault"/>) backed exclusively by
-/// locked, non-dumpable <see cref="PinnedSecretBuffer"/> pages (<c>mlock</c>/<c>MADV_DONTDUMP</c> on Linux,
-/// <c>VirtualLock</c> on Windows). Secrets arrive only via <see cref="StoreSecret"/> from the local-owner
-/// <c>intochat-pin-receiver</c> pipe/UDS and are wiped synchronously on suspend or USB-yank.
-/// </summary>
 public sealed class PinnedSecretReceiverVault : ICredentialVault, IDisposable
 {
     public const int MaxSecretBytes = 65536;

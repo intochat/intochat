@@ -10,8 +10,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
-// Full-duplex realtime audio/event bridge between a TalkWebSocketTransport and an IRealtimeClientSession,
-// backed by ConversationFloor so barge-in epochs, tool cancellation, and played-audio truncation stay consistent.
 internal sealed partial class TalkSessionBridge(
     TalkWebSocketTransport transport,
     IRealtimeClientSession session,

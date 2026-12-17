@@ -10,32 +10,6 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace IntoChat.OS.Modules.Postgres.Tables;
 
-/// <summary>Marks the primary-key property of a row type used with <see cref="TypedTable{TRow}"/>.</summary>
-[AttributeUsage(AttributeTargets.Property)]
-public sealed class TableKeyAttribute : Attribute;
-
-/// <summary>Typed wrapper over <see cref="ITable"/> mapping a record or class to table columns via JSON.</summary>
-public interface ITable<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] TRow> where TRow : class
-{
-    TableDefinition Definition { get; }
-    Task<AcceptedTable> Define();
-    Task<bool> Upsert(TRow row);
-    Task<TRow?> Read(string key);
-    Task<bool> Delete(string key);
-    Task<IReadOnlyList<TRow>> Page(int skip = 0, int take = 50);
-}
-
-/// <summary>Extension helpers for wrapping an <see cref="ITable"/> as <see cref="ITable{TRow}"/>.</summary>
-public static class TypedTableExtensions
-{
-    public static ITable<TRow> Typed<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] TRow>(
-        this ITable table,
-        JsonSerializerOptions? jsonOptions = null)
-        where TRow : class
-        => new TypedTable<TRow>(table, jsonOptions);
-}
-
-/// <summary>Typed wrapper over <see cref="ITable"/> backed by <see cref="System.Text.Json"/>.</summary>
 public sealed class TypedTable<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] TRow> : ITable<TRow> where TRow : class
 {
     private static readonly ConcurrentDictionary<Type, RowSchema> Schemas = new();
