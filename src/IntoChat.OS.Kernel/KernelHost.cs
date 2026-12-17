@@ -285,7 +285,13 @@ public static class KernelHost
         }
 #endif
         var section = builder.Configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName));
+        var rawEnabled = section["Enabled"];
         var meshOpts = section.Get<MeshOptions>();
+        if (rawEnabled is null)
+        {
+            meshOpts = MeshOptions.ResolveDesktopAware(meshOpts, builder.Configuration[IntoChatOSNames.TopologyKey]);
+        }
+
         if (meshOpts is not { Enabled: true })
         {
             return;

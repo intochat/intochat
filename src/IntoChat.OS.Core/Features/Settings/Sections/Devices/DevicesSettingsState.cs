@@ -53,6 +53,10 @@ public sealed record DevicesSettingsState(
     [JsonIgnore] public MeshStatusSnapshot? MeshStatus { get; init; }
     [JsonIgnore] public SystemUpdateSnapshot? SystemUpdate { get; init; }
     [JsonIgnore] public SiliconValidationReport? SiliconSelfTest { get; init; }
+    [JsonIgnore] public string? SovereignPeerInviteUri { get; init; }
+    [JsonIgnore] public string? SovereignPeerInviteQrSvg { get; init; }
+    [JsonIgnore] public IntoChat.Mesh.Domain.MeshTunnelSupervisorStatus? MeshTunnelStatus { get; init; }
+    [JsonIgnore] public IntoChat.OS.Modules.Infrastructure.Cloud.IntoChatCloudSnapshot? IntoChatCloud { get; init; }
 
     public DevicesSettingsState ToggleManualPairing() => this with
     {

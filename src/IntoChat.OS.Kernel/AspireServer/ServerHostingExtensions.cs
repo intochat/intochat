@@ -247,7 +247,15 @@ public static partial class ServerHostingExtensions
 
         // CRITICAL ISOLATION INVARIANT (#908): UseMeshPortIsolation MUST execute FIRST before SandboxEdge, Day0EphemeralBootstrap,
         // static files, or auth so a peer hitting :7443 on any non-/mesh/v1/* path receives 404 immediately!
+        var meshSection = app.Configuration.GetSection(DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(IntoChat.Mesh.MeshModule.ManifestName));
         var meshOptions = app.Services.GetService<IntoChat.Mesh.MeshOptions>();
+        if (meshSection["Enabled"] is null)
+        {
+            meshOptions = IntoChat.Mesh.MeshOptions.ResolveDesktopAware(
+                meshOptions,
+                app.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]);
+        }
+
         if (meshOptions is { Enabled: true })
         {
             DigitalBrain.Runtime.Http.Mesh.MeshHttpEndpoints.UseMeshPortIsolation(
@@ -287,6 +295,10 @@ public static partial class ServerHostingExtensions
                 DigitalBrain.Runtime.Http.Mesh.MeshHttpEndpoints.DefaultPrefix,
                 meshClock,
                 meshOptions.MaxShardBytes);
+            IntoChat.Mesh.Presentation.MeshOwnerEdgeEndpoints.MapOwnerEdge(
+                app,
+                DigitalBrain.Runtime.Http.Mesh.MeshHttpEndpoints.DefaultPrefix,
+                meshClock);
             MeshSkillEndpoints.Map(app, meshClock, meshOptions.MaxShardBytes);
         }
         app.MapIntoChatOSModules();
