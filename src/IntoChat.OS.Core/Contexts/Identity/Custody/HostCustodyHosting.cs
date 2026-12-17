@@ -5,6 +5,7 @@ using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Custody.Ephemeral;
+using IntoChat.OS.Host.Custody.MacOs;
 using IntoChat.OS.Host.Custody.Portable;
 using IntoChat.OS.Host.Custody.Tpm2;
 using IntoChat.OS.Host.Strategies;
@@ -64,6 +65,10 @@ public static class HostCustodyHosting
             {
                 RegisterWindowsTpmCustody(services);
             }
+            else if (OperatingSystem.IsMacOS())
+            {
+                RegisterMacOsKeychainCustody(services);
+            }
             else if (OperatingSystem.IsLinux())
             {
                 services.RemoveAll<IMasterKeyCustody>();
@@ -71,6 +76,12 @@ public static class HostCustodyHosting
                     ? new LinuxTpm2MasterKeyCustody()
                     : throw new InvalidOperationException("Linux TPM 2.0 Resource Manager (/dev/tpmrm0) is not available on this machine."));
             }
+        }
+        else if (requestedKind is null
+            && OperatingSystem.IsMacOS()
+            && string.IsNullOrWhiteSpace(configuration[IntoChatOSNames.MasterKeyConfigurationKey]))
+        {
+            RegisterMacOsKeychainCustody(services);
         }
         else if (requestedKind == MasterKeyCustodyKind.PortableFido2)
         {
@@ -145,6 +156,7 @@ public static class HostCustodyHosting
             FileMasterKeyCustody => MasterKeyCustodyKind.File,
             ConfiguredMasterKeyCustody => MasterKeyCustodyKind.Configured,
             LinuxTpm2MasterKeyCustody => MasterKeyCustodyKind.Tpm,
+            MacOsKeychainMasterKeyCustody => MasterKeyCustodyKind.Tpm,
             EphemeralRamMasterKeyCustody => MasterKeyCustodyKind.EphemeralRam,
             Portable.PortableFido2Argon2Custody => MasterKeyCustodyKind.PortableFido2,
             StrongBox.StrongBoxMasterKeyCustody => MasterKeyCustodyKind.StrongBox,
@@ -188,5 +200,14 @@ public static class HostCustodyHosting
         services.AddSingleton<IMasterKeyCustody>(static _ => WindowsCngTpmMasterKeyCustody.IsAvailable()
             ? new WindowsCngTpmMasterKeyCustody()
             : throw new InvalidOperationException("The Microsoft Platform Crypto Provider (TPM) is not available on this machine."));
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+    private static void RegisterMacOsKeychainCustody(IServiceCollection services)
+    {
+        services.RemoveAll<IMasterKeyCustody>();
+        services.AddSingleton<IMasterKeyCustody>(static _ => MacOsKeychainMasterKeyCustody.IsAvailable()
+            ? new MacOsKeychainMasterKeyCustody()
+            : throw new InvalidOperationException("Apple Security.framework Keychain custody is only available on macOS."));
     }
 }

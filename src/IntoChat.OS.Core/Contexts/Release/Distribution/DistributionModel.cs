@@ -14,6 +14,9 @@ public enum ClientPlatform
     Ios,
     SovereignX64,
     SovereignArm64,
+    WinArm64,
+    LinuxArm64,
+    OsxX64,
 }
 
 /// <summary>
@@ -23,6 +26,8 @@ public static class ClientPlatformTargets
 {
     public const string PackId = "IntoChatOS";
     public const string MacBundleId = "io.intochat.os";
+    public const string MacAppBundleFolderName = "IntoChat OS.app";
+    public const string FlutterDesktopBinaryBaseName = "intochat_os_flutter";
     public const string AppTitle = "IntoChat OS";
     public const string AppAuthors = "IntoChat";
     public const string DefaultPublicDomain = "intochat.io";
@@ -34,28 +39,42 @@ public static class ClientPlatformTargets
         return token switch
         {
             "win-x64" or "windows" => ClientPlatform.WinX64,
+            "win-arm64" => ClientPlatform.WinArm64,
             "linux-x64" or "linux" => ClientPlatform.LinuxX64,
+            "linux-arm64" => ClientPlatform.LinuxArm64,
             "osx-arm64" or "macos" => ClientPlatform.OsxArm64,
+            "osx-x64" => ClientPlatform.OsxX64,
             "android" => ClientPlatform.Android,
             "ios" => ClientPlatform.Ios,
             "sovereign-x64" => ClientPlatform.SovereignX64,
             "sovereign-arm64" => ClientPlatform.SovereignArm64,
-            _ => throw new ArgumentException($"Unsupported client platform '{raw}'. Expected one of: win-x64, linux-x64, osx-arm64, android, ios, sovereign-x64, sovereign-arm64.", nameof(raw)),
+            _ => throw new ArgumentException($"Unsupported client platform '{raw}'. Expected one of: win-x64, win-arm64, linux-x64, linux-arm64, osx-arm64, osx-x64, android, ios, sovereign-x64, sovereign-arm64.", nameof(raw)),
         };
     }
 
     public static string DefaultHostToken()
     {
-        if (OperatingSystem.IsWindows()) { return "win-x64"; }
-        if (OperatingSystem.IsMacOS()) { return "osx-arm64"; }
-        return "linux-x64";
+        if (OperatingSystem.IsWindows())
+        {
+            return RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64";
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return RuntimeInformation.OSArchitecture == Architecture.X64 ? "osx-x64" : "osx-arm64";
+        }
+
+        return RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "linux-arm64" : "linux-x64";
     }
 
     public static string ToToken(this ClientPlatform platform) => platform switch
     {
         ClientPlatform.WinX64 => "win-x64",
+        ClientPlatform.WinArm64 => "win-arm64",
         ClientPlatform.LinuxX64 => "linux-x64",
+        ClientPlatform.LinuxArm64 => "linux-arm64",
         ClientPlatform.OsxArm64 => "osx-arm64",
+        ClientPlatform.OsxX64 => "osx-x64",
         ClientPlatform.Android => "android",
         ClientPlatform.Ios => "ios",
         ClientPlatform.SovereignX64 => "sovereign-x64",
@@ -63,8 +82,17 @@ public static class ClientPlatformTargets
         _ => throw new ArgumentOutOfRangeException(nameof(platform)),
     };
 
+    public static bool IsWindowsDesktop(this ClientPlatform platform)
+        => platform is ClientPlatform.WinX64 or ClientPlatform.WinArm64;
+
+    public static bool IsLinuxDesktop(this ClientPlatform platform)
+        => platform is ClientPlatform.LinuxX64 or ClientPlatform.LinuxArm64;
+
+    public static bool IsMacOsDesktop(this ClientPlatform platform)
+        => platform is ClientPlatform.OsxArm64 or ClientPlatform.OsxX64;
+
     public static bool IsDesktop(this ClientPlatform platform)
-        => platform is ClientPlatform.WinX64 or ClientPlatform.LinuxX64 or ClientPlatform.OsxArm64;
+        => platform.IsWindowsDesktop() || platform.IsLinuxDesktop() || platform.IsMacOsDesktop();
 
     public static bool IsSovereignOs(this ClientPlatform platform)
         => platform is ClientPlatform.SovereignX64 or ClientPlatform.SovereignArm64;
@@ -76,16 +104,22 @@ public static class ClientPlatformTargets
         _ => platform.ToToken(),
     };
 
-    public static string VelopackChannel(this ClientPlatform platform) => platform switch
+    public static string VelopackChannel(this ClientPlatform platform)
     {
-        ClientPlatform.WinX64 => "win",
-        ClientPlatform.LinuxX64 => "linux",
-        ClientPlatform.OsxArm64 => "osx",
-        _ => throw new InvalidOperationException($"Platform '{platform}' is not a Velopack desktop target."),
-    };
+        if (platform.IsWindowsDesktop()) { return "win"; }
+        if (platform.IsLinuxDesktop()) { return "linux"; }
+        if (platform.IsMacOsDesktop()) { return "osx"; }
+        throw new InvalidOperationException($"Platform '{platform}' is not a Velopack desktop target.");
+    }
+
+    public static string FlutterExecutableName(this ClientPlatform platform)
+        => platform.IsWindowsDesktop() ? $"{FlutterDesktopBinaryBaseName}.exe" : FlutterDesktopBinaryBaseName;
+
+    public static string KernelExecutableName(this ClientPlatform platform)
+        => platform.IsWindowsDesktop() ? "IntoChat.OS.Kernel.exe" : "IntoChat.OS.Kernel";
 
     public static string MainExecutableName(this ClientPlatform platform)
-        => platform == ClientPlatform.WinX64 ? "IntoChat.OS.Kernel.exe" : "IntoChat.OS.Kernel";
+        => platform.IsMacOsDesktop() ? FlutterDesktopBinaryBaseName : platform.KernelExecutableName();
 }
 
 /// <summary>
@@ -120,14 +154,43 @@ public sealed record ReleaseStamp
 }
 
 /// <summary>
-/// Versionless filesystem layout of a staged desktop OS composite bundle
-/// (<c>Desktop</c> supervisor + <c>os/Kernel</c> + <c>unithost/Sandbox</c> + <c>shell/Flutter</c>).
+/// Versionless filesystem layout of a staged desktop OS composite bundle.
+/// On macOS, stages a canonical <c>IntoChat OS.app</c> bundle (<c>Contents/MacOS</c> + <c>Contents/Resources/runtime/{os,unithost,bin}</c> + <c>Contents/Resources/cli/intochat</c>).
+/// On Windows and Linux, stages a flat Velopack pack root with a real root executable alongside <c>os/</c>, <c>unithost/</c>, <c>runtime/bin/</c>, and <c>shell/</c>.
 /// </summary>
 public sealed record OsBundleLayout(string RootDir, ClientPlatform Platform)
 {
-    public string KernelDir => Path.Combine(RootDir, "os");
-    public string UnitHostDir => Path.Combine(RootDir, "unithost");
-    public string ShellDir => Path.Combine(RootDir, "shell");
+    public bool IsMacAppBundle => Platform.IsMacOsDesktop();
+
+    public string MacAppBundleDir => Path.Combine(RootDir, ClientPlatformTargets.MacAppBundleFolderName);
+
+    public string MacContentsDir => Path.Combine(MacAppBundleDir, "Contents");
+
+    public string MacOsExecutablesDir => Path.Combine(MacContentsDir, "MacOS");
+
+    public string MacResourcesDir => Path.Combine(MacContentsDir, "Resources");
+
+    public string VelopackPackDir => IsMacAppBundle ? MacAppBundleDir : RootDir;
+
+    public string KernelDir => IsMacAppBundle
+        ? Path.Combine(MacResourcesDir, "runtime", "os")
+        : Path.Combine(RootDir, "os");
+
+    public string UnitHostDir => IsMacAppBundle
+        ? Path.Combine(MacResourcesDir, "runtime", "unithost")
+        : Path.Combine(RootDir, "unithost");
+
+    public string RuntimeBinDir => IsMacAppBundle
+        ? Path.Combine(MacResourcesDir, "runtime", "bin")
+        : Path.Combine(RootDir, "runtime", "bin");
+
+    public string CliDir => IsMacAppBundle
+        ? Path.Combine(MacResourcesDir, "cli")
+        : RootDir;
+
+    public string ShellDir => IsMacAppBundle
+        ? MacAppBundleDir
+        : Path.Combine(RootDir, "shell");
 }
 
 /// <summary>
@@ -146,6 +209,10 @@ public sealed record DistributionOptions
     public string? AzureSigningEndpoint { get; init; }
     public string? AzureSigningAccount { get; init; }
     public string? AzureSigningProfile { get; init; }
+    public string? SignAppIdentity { get; init; }
+    public string? SignInstallIdentity { get; init; }
+    public string? EntitlementsPath { get; init; }
+    public string? NotaryProfile { get; init; }
     public string? Commit { get; init; }
     public string? OsImage { get; init; }
     public string? SandboxImage { get; init; }
@@ -156,6 +223,18 @@ public sealed record DistributionOptions
         !string.IsNullOrWhiteSpace(AzureSigningEndpoint)
         && !string.IsNullOrWhiteSpace(AzureSigningAccount)
         && !string.IsNullOrWhiteSpace(AzureSigningProfile);
+
+    public string? EffectiveSignAppIdentity
+        => FirstNonEmpty(SignAppIdentity, Environment.GetEnvironmentVariable("APPLE_SIGN_APP_IDENTITY"));
+
+    public string? EffectiveSignInstallIdentity
+        => FirstNonEmpty(SignInstallIdentity, Environment.GetEnvironmentVariable("APPLE_SIGN_INSTALL_IDENTITY"));
+
+    public string? EffectiveEntitlementsPath
+        => FirstNonEmpty(EntitlementsPath, Environment.GetEnvironmentVariable("APPLE_SIGN_ENTITLEMENTS_PATH"));
+
+    public string? EffectiveNotaryProfile
+        => FirstNonEmpty(NotaryProfile, Environment.GetEnvironmentVariable("APPLE_NOTARY_PROFILE"));
 
     public string ResolveBundleDir()
         => !string.IsNullOrWhiteSpace(BundleDir)
@@ -185,4 +264,9 @@ public sealed record DistributionOptions
 
         throw new InvalidOperationException("Could not locate Intochat.OS.slnx in parent directories.");
     }
+
+    private static string? FirstNonEmpty(string? primary, string? fallback)
+        => !string.IsNullOrWhiteSpace(primary)
+            ? primary.Trim()
+            : (!string.IsNullOrWhiteSpace(fallback) ? fallback.Trim() : null);
 }

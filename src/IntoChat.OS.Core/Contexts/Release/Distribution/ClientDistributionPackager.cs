@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Release.Distribution;
 
@@ -31,13 +30,11 @@ public static class ClientDistributionPackager
         var outputDir = options.ResolveOutputDir();
         Directory.CreateDirectory(outputDir);
 
-        var version = options.Stamp.Version;
         var channel = options.Platform.VelopackChannel();
-
         await TryDownloadPriorVelopackFeedAsync(options.RepoRoot, outputDir, channel, cancellationToken);
 
         string? trustedSignMetadata = null;
-        if (options.Platform == ClientPlatform.WinX64 && options.HasAzureTrustedSigning)
+        if (options.Platform.IsWindowsDesktop() && options.HasAzureTrustedSigning)
         {
             var metadata = new JsonObject
             {
@@ -57,7 +54,7 @@ public static class ClientDistributionPackager
                 vpkArgs,
                 options.RepoRoot,
                 cancellationToken,
-                forwardEnv: ChildEnvironmentPolicy.CloudCliVariables);
+                forwardEnv: ChildEnvironmentPolicyForwardList());
         }
         finally
         {
@@ -69,19 +66,21 @@ public static class ClientDistributionPackager
 
         var checksums = new List<(string FileName, string Sha256)>();
 
-        switch (options.Platform)
+        if (options.Platform.IsWindowsDesktop())
         {
-            case ClientPlatform.WinX64:
-                await EmitWindowsDistributionAliasesAsync(options, bundleDir, outputDir, checksums, cancellationToken);
-                break;
-            case ClientPlatform.OsxArm64:
-                await EmitMacOsDistributionAliasesAsync(options, bundleDir, outputDir, checksums, cancellationToken);
-                break;
-            case ClientPlatform.LinuxX64:
-                await EmitLinuxDistributionAliasesAsync(options, bundleDir, outputDir, checksums, cancellationToken);
-                break;
-            default:
-                throw new InvalidOperationException($"Unsupported desktop target '{options.Platform}'.");
+            await EmitWindowsDistributionAliasesAsync(options, bundleDir, outputDir, checksums, cancellationToken);
+        }
+        else if (options.Platform.IsMacOsDesktop())
+        {
+            await EmitMacOsDistributionAliasesAsync(options, bundleDir, outputDir, checksums, cancellationToken);
+        }
+        else if (options.Platform.IsLinuxDesktop())
+        {
+            await EmitLinuxDistributionAliasesAsync(options, bundleDir, outputDir, checksums, cancellationToken);
+        }
+        else
+        {
+            throw new InvalidOperationException($"Unsupported desktop target '{options.Platform}'.");
         }
 
         foreach (var vpkAsset in Directory.GetFiles(outputDir))
@@ -171,6 +170,28 @@ public static class ClientDistributionPackager
         await WriteSha256SumsAsync(Path.Combine(outputDir, $"SHA256SUMS.{options.Platform.ToToken()}"), checksums, cancellationToken);
     }
 
+    public static (string PackDir, string MainExe) ResolveVelopackPackTarget(ClientPlatform platform, string bundleDir)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(bundleDir);
+        var layout = new OsBundleLayout(bundleDir, platform);
+
+        if (platform.IsMacOsDesktop())
+        {
+            var appDir = Directory.Exists(layout.MacAppBundleDir) ? layout.MacAppBundleDir : bundleDir;
+            var macMain = ResolveMacMainExecutable(appDir);
+            return (appDir, macMain);
+        }
+
+        var flutterExe = platform.FlutterExecutableName();
+        if (File.Exists(Path.Combine(bundleDir, flutterExe)))
+        {
+            return (bundleDir, flutterExe);
+        }
+
+        var kernelExe = platform.KernelExecutableName();
+        return (bundleDir, kernelExe);
+    }
+
     internal static List<string> BuildVelopackArguments(
         DistributionOptions options,
         string bundleDir,
@@ -178,6 +199,9 @@ public static class ClientDistributionPackager
         string channel,
         string? trustedSignMetadataPath = null)
     {
+        ArgumentNullException.ThrowIfNull(options);
+        var (packDir, mainExe) = ResolveVelopackPackTarget(options.Platform, bundleDir);
+
         List<string> args =
         [
             "tool", "run", "vpk", "--",
@@ -188,13 +212,13 @@ public static class ClientDistributionPackager
             "--packTitle", ClientPlatformTargets.AppTitle,
             "--packAuthors", ClientPlatformTargets.AppAuthors,
             "--packVersion", options.Stamp.Version,
-            "--packDir", bundleDir,
-            "--mainExe", options.Platform.MainExecutableName(),
+            "--packDir", packDir,
+            "--mainExe", mainExe,
             "--channel", channel,
             "--outputDir", outputDir,
         ];
 
-        if (options.Platform == ClientPlatform.WinX64)
+        if (options.Platform.IsWindowsDesktop())
         {
             var ico = Path.Combine(options.RepoRoot, "ui", "windows", "runner", "resources", "app_icon.ico");
             if (File.Exists(ico))
@@ -209,18 +233,43 @@ public static class ClientDistributionPackager
                 args.Add(trustedSignMetadataPath);
             }
         }
-        else if (options.Platform == ClientPlatform.OsxArm64)
+        else if (options.Platform.IsMacOsDesktop())
         {
             args.Add("--bundleId");
             args.Add(ClientPlatformTargets.MacBundleId);
-            var icns = Path.Combine(bundleDir, "shell", "intochat_os_flutter.app", "Contents", "Resources", "AppIcon.icns");
+
+            var icns = Path.Combine(packDir, "Contents", "Resources", "AppIcon.icns");
             if (File.Exists(icns))
             {
                 args.Add("--icon");
                 args.Add(icns);
             }
+
+            if (options.EffectiveSignAppIdentity is { } signAppIdentity)
+            {
+                args.Add("--signAppIdentity");
+                args.Add(signAppIdentity);
+            }
+
+            if (options.EffectiveSignInstallIdentity is { } signInstallIdentity)
+            {
+                args.Add("--signInstallIdentity");
+                args.Add(signInstallIdentity);
+            }
+
+            if (options.EffectiveEntitlementsPath is { } entitlementsPath)
+            {
+                args.Add("--signEntitlements");
+                args.Add(entitlementsPath);
+            }
+
+            if (options.EffectiveNotaryProfile is { } notaryProfile)
+            {
+                args.Add("--notaryProfile");
+                args.Add(notaryProfile);
+            }
         }
-        else if (options.Platform == ClientPlatform.LinuxX64)
+        else if (options.Platform.IsLinuxDesktop())
         {
             var png = Path.Combine(options.RepoRoot, "ui", "web", "icons", "Icon-512.png");
             if (File.Exists(png))
@@ -234,6 +283,38 @@ public static class ClientDistributionPackager
 
         return args;
     }
+
+    private static string ResolveMacMainExecutable(string appBundleDir)
+    {
+        var macOsDir = Path.Combine(appBundleDir, "Contents", "MacOS");
+        var defaultExe = ClientPlatformTargets.FlutterDesktopBinaryBaseName;
+        if (File.Exists(Path.Combine(macOsDir, defaultExe)))
+        {
+            return defaultExe;
+        }
+
+        if (Directory.Exists(macOsDir))
+        {
+            var firstBin = Directory.GetFiles(macOsDir)
+                .Select(Path.GetFileName)
+                .FirstOrDefault(static name => !string.IsNullOrWhiteSpace(name) && !string.Equals(name, "UpdateMac", StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(firstBin))
+            {
+                return firstBin;
+            }
+        }
+
+        return defaultExe;
+    }
+
+    private static IReadOnlyList<string> ChildEnvironmentPolicyForwardList() =>
+    [
+        .. IntoChat.OS.Boot.Contracts.ChildEnvironmentPolicy.CloudCliVariables,
+        "APPLE_SIGN_APP_IDENTITY",
+        "APPLE_SIGN_INSTALL_IDENTITY",
+        "APPLE_SIGN_ENTITLEMENTS_PATH",
+        "APPLE_NOTARY_PROFILE",
+    ];
 
     private static async Task TryDownloadPriorVelopackFeedAsync(
         string repoRoot,
@@ -267,23 +348,24 @@ public static class ClientDistributionPackager
         CancellationToken cancellationToken)
     {
         var version = options.Stamp.Version;
+        var rid = options.Platform.ToToken();
         var vpkSetup = FirstExisting(outputDir, $"{ClientPlatformTargets.PackId}-win-Setup.exe", $"{ClientPlatformTargets.PackId}-Setup.exe")
             ?? throw new InvalidOperationException($"Velopack did not produce a Windows Setup.exe in '{outputDir}'.");
 
-        var stableSetup = CopyToOutput(vpkSetup, outputDir, "IntoChat-Setup-win-x64.exe");
-        var versionedSetup = CopyToOutput(vpkSetup, outputDir, $"IntoChat-Setup-{version}-win-x64.exe");
+        var stableSetup = CopyToOutput(vpkSetup, outputDir, $"IntoChat-Setup-{rid}.exe");
+        var versionedSetup = CopyToOutput(vpkSetup, outputDir, $"IntoChat-Setup-{version}-{rid}.exe");
 
-        var versionedZipName = $"intochat-{version}-win-x64.zip";
+        var versionedZipName = $"intochat-{version}-{rid}.zip";
         var versionedZipPath = Path.Combine(outputDir, versionedZipName);
         if (File.Exists(versionedZipPath)) { File.Delete(versionedZipPath); }
         ZipFile.CreateFromDirectory(bundleDir, versionedZipPath, CompressionLevel.Optimal, includeBaseDirectory: false);
-        var stableZipPath = CopyToOutput(versionedZipPath, outputDir, "intochat-win-x64.zip");
+        var stableZipPath = CopyToOutput(versionedZipPath, outputDir, $"intochat-{rid}.zip");
 
         var zipSha = ComputeSha256(versionedZipPath);
-        checksums.Add(("IntoChat-Setup-win-x64.exe", ComputeSha256(stableSetup)));
-        checksums.Add(($"IntoChat-Setup-{version}-win-x64.exe", ComputeSha256(versionedSetup)));
+        checksums.Add(($"IntoChat-Setup-{rid}.exe", ComputeSha256(stableSetup)));
+        checksums.Add(($"IntoChat-Setup-{version}-{rid}.exe", ComputeSha256(versionedSetup)));
         checksums.Add((versionedZipName, zipSha));
-        checksums.Add(("intochat-win-x64.zip", ComputeSha256(stableZipPath)));
+        checksums.Add(($"intochat-{rid}.zip", ComputeSha256(stableZipPath)));
 
         await File.WriteAllTextAsync(Path.Combine(outputDir, "VERSION"), $"{version}\n", Utf8NoBom, cancellationToken);
         var latest = new JsonObject
@@ -292,7 +374,7 @@ public static class ClientDistributionPackager
             ["channel"] = options.Stamp.Channel,
             ["assets"] = new JsonObject
             {
-                ["win-x64"] = new JsonObject
+                [rid] = new JsonObject
                 {
                     ["url"] = $"https://releases.{options.Stamp.PublicDomain}/{options.Stamp.Channel}/{version}/{versionedZipName}",
                     ["sha256"] = zipSha,
@@ -303,11 +385,14 @@ public static class ClientDistributionPackager
         await File.WriteAllTextAsync(Path.Combine(outputDir, "latest.json"), latestText, Utf8NoBom, cancellationToken);
         await WriteSha256SumsAsync(Path.Combine(outputDir, "SHA256SUMS"), checksums, cancellationToken);
 
+        var shaToken = options.Platform == ClientPlatform.WinArm64
+            ? "PENDING_RELEASE_SHA256_WIN_ARM64"
+            : "PENDING_RELEASE_SHA256_WIN_X64";
         await StampTemplateIfPresentAsync(
             Path.Combine(options.RepoRoot, "eng", "release", "winget", "IntoChat.OS.yaml"),
             Path.Combine(outputDir, "winget", "IntoChat.OS.yaml"),
             options.Stamp,
-            ("PENDING_RELEASE_SHA256_WIN_X64", zipSha),
+            (shaToken, zipSha),
             cancellationToken);
     }
 
@@ -319,20 +404,22 @@ public static class ClientDistributionPackager
         CancellationToken cancellationToken)
     {
         var version = options.Stamp.Version;
-        var versionedTarName = $"intochat-{version}-osx-arm64.tar.gz";
+        var rid = options.Platform.ToToken();
+        var archSuffix = options.Platform == ClientPlatform.OsxX64 ? "x64" : "arm64";
+        var versionedTarName = $"intochat-{version}-{rid}.tar.gz";
         var versionedTarPath = Path.Combine(outputDir, versionedTarName);
         await CreateTarGzAsync(bundleDir, versionedTarPath, cancellationToken);
-        var stableTarPath = CopyToOutput(versionedTarPath, outputDir, "intochat-osx-arm64.tar.gz");
+        var stableTarPath = CopyToOutput(versionedTarPath, outputDir, $"intochat-{rid}.tar.gz");
         var tarSha = ComputeSha256(versionedTarPath);
 
         checksums.Add((versionedTarName, tarSha));
-        checksums.Add(("intochat-osx-arm64.tar.gz", ComputeSha256(stableTarPath)));
+        checksums.Add(($"intochat-{rid}.tar.gz", ComputeSha256(stableTarPath)));
 
         var vpkPkg = Directory.GetFiles(outputDir, "*.pkg").FirstOrDefault();
         if (vpkPkg is not null)
         {
-            var stablePkg = CopyToOutput(vpkPkg, outputDir, "IntoChat-macos-arm64.pkg");
-            checksums.Add(("IntoChat-macos-arm64.pkg", ComputeSha256(stablePkg)));
+            var stablePkg = CopyToOutput(vpkPkg, outputDir, $"IntoChat-macos-{archSuffix}.pkg");
+            checksums.Add(($"IntoChat-macos-{archSuffix}.pkg", ComputeSha256(stablePkg)));
 
             if (OperatingSystem.IsMacOS())
             {
@@ -340,15 +427,27 @@ public static class ClientDistributionPackager
                 Directory.CreateDirectory(dmgStage);
                 try
                 {
-                    File.Copy(vpkPkg, Path.Combine(dmgStage, "Install IntoChat OS.pkg"));
-                    var stableDmg = Path.Combine(outputDir, "IntoChat-macos-arm64.dmg");
+                    var layout = new OsBundleLayout(bundleDir, options.Platform);
+                    if (Directory.Exists(layout.MacAppBundleDir))
+                    {
+                        OsBundleStage.CopyDirectoryPreservingLinks(
+                            layout.MacAppBundleDir,
+                            Path.Combine(dmgStage, ClientPlatformTargets.MacAppBundleFolderName));
+                        File.CreateSymbolicLink(Path.Combine(dmgStage, "Applications"), "/Applications");
+                    }
+                    else
+                    {
+                        File.Copy(vpkPkg, Path.Combine(dmgStage, "Install IntoChat OS.pkg"));
+                    }
+
+                    var stableDmg = Path.Combine(outputDir, $"IntoChat-macos-{archSuffix}.dmg");
                     if (File.Exists(stableDmg)) { File.Delete(stableDmg); }
                     await OsBundleStage.RunCheckedAsync("hdiutil", [
                         "create", "-volname", ClientPlatformTargets.AppTitle, "-srcfolder", dmgStage, "-ov", "-format", "UDZO", stableDmg,
                     ], options.RepoRoot, cancellationToken);
-                    var versionedDmg = CopyToOutput(stableDmg, outputDir, $"IntoChat-{version}-macos-arm64.dmg");
-                    checksums.Add(("IntoChat-macos-arm64.dmg", ComputeSha256(stableDmg)));
-                    checksums.Add(($"IntoChat-{version}-macos-arm64.dmg", ComputeSha256(versionedDmg)));
+                    var versionedDmg = CopyToOutput(stableDmg, outputDir, $"IntoChat-{version}-macos-{archSuffix}.dmg");
+                    checksums.Add(($"IntoChat-macos-{archSuffix}.dmg", ComputeSha256(stableDmg)));
+                    checksums.Add(($"IntoChat-{version}-macos-{archSuffix}.dmg", ComputeSha256(versionedDmg)));
                 }
                 finally
                 {
@@ -357,11 +456,14 @@ public static class ClientDistributionPackager
             }
         }
 
+        var shaToken = options.Platform == ClientPlatform.OsxX64
+            ? "PENDING_RELEASE_SHA256_OSX_X64"
+            : "PENDING_RELEASE_SHA256_OSX_ARM64";
         await StampTemplateIfPresentAsync(
             Path.Combine(options.RepoRoot, "eng", "release", "homebrew", "intochat.rb"),
             Path.Combine(outputDir, "homebrew", "intochat.rb"),
             options.Stamp,
-            ("PENDING_RELEASE_SHA256_OSX_ARM64", tarSha),
+            (shaToken, tarSha),
             cancellationToken);
     }
 
@@ -373,20 +475,22 @@ public static class ClientDistributionPackager
         CancellationToken cancellationToken)
     {
         var version = options.Stamp.Version;
+        var rid = options.Platform.ToToken();
+        var archAlias = options.Platform == ClientPlatform.LinuxArm64 ? "aarch64" : "x86_64";
         var vpkAppImage = Directory.GetFiles(outputDir, "*.AppImage").FirstOrDefault()
             ?? throw new InvalidOperationException($"Velopack did not produce a Linux .AppImage in '{outputDir}'.");
 
-        var stableAppImage = CopyToOutput(vpkAppImage, outputDir, "IntoChat-linux-x86_64.AppImage");
+        var stableAppImage = CopyToOutput(vpkAppImage, outputDir, $"IntoChat-linux-{archAlias}.AppImage");
         OsBundleStage.SetExecutableIfPosix(stableAppImage);
-        checksums.Add(("IntoChat-linux-x86_64.AppImage", ComputeSha256(stableAppImage)));
+        checksums.Add(($"IntoChat-linux-{archAlias}.AppImage", ComputeSha256(stableAppImage)));
 
-        var versionedTarName = $"intochat-{version}-linux-x64.tar.gz";
+        var versionedTarName = $"intochat-{version}-{rid}.tar.gz";
         var versionedTarPath = Path.Combine(outputDir, versionedTarName);
         await CreateTarGzAsync(bundleDir, versionedTarPath, cancellationToken);
-        var stableTarPath = CopyToOutput(versionedTarPath, outputDir, "intochat-linux-x64.tar.gz");
+        var stableTarPath = CopyToOutput(versionedTarPath, outputDir, $"intochat-{rid}.tar.gz");
 
         checksums.Add((versionedTarName, ComputeSha256(versionedTarPath)));
-        checksums.Add(("intochat-linux-x64.tar.gz", ComputeSha256(stableTarPath)));
+        checksums.Add(($"intochat-{rid}.tar.gz", ComputeSha256(stableTarPath)));
     }
 
     private static async Task CreateTarGzAsync(string sourceDir, string targetPath, CancellationToken cancellationToken)

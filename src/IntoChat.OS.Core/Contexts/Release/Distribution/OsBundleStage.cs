@@ -6,6 +6,7 @@ namespace IntoChat.OS.Release.Distribution;
 public static class OsBundleStage
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly string[] CompanionRuntimeBinaryNames = ["pin-vault", "pin-vault-gui", "ci-runners", "wg-socks"];
 
     public static string[] AssertInputs(string repoRoot, ClientPlatform platform, bool skipFlutter)
     {
@@ -18,11 +19,11 @@ public static class OsBundleStage
             inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.OS.Kernel", "IntoChat.OS.Kernel.csproj"));
             inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.OS.Sandbox", "IntoChat.OS.Sandbox.csproj"));
 
-            if (platform == ClientPlatform.WinX64)
+            if (platform.IsWindowsDesktop())
             {
                 inputs.Add(Path.Combine(repoRoot, "eng", "release", "winget", "IntoChat.OS.yaml"));
             }
-            else if (platform == ClientPlatform.OsxArm64)
+            else if (platform.IsMacOsDesktop())
             {
                 var brew = Path.Combine(repoRoot, "eng", "release", "homebrew", "intochat.rb");
                 if (File.Exists(brew)) { inputs.Add(brew); }
@@ -31,13 +32,18 @@ public static class OsBundleStage
             if (!skipFlutter)
             {
                 inputs.Add(Path.Combine(uiDir, "pubspec.yaml"));
-                inputs.Add(platform switch
+                if (platform.IsWindowsDesktop())
                 {
-                    ClientPlatform.WinX64 => Path.Combine(uiDir, "windows", "CMakeLists.txt"),
-                    ClientPlatform.LinuxX64 => Path.Combine(uiDir, "linux", "CMakeLists.txt"),
-                    ClientPlatform.OsxArm64 => Path.Combine(uiDir, "macos", "Runner.xcodeproj", "project.pbxproj"),
-                    _ => throw new ArgumentOutOfRangeException(nameof(platform)),
-                });
+                    inputs.Add(Path.Combine(uiDir, "windows", "CMakeLists.txt"));
+                }
+                else if (platform.IsLinuxDesktop())
+                {
+                    inputs.Add(Path.Combine(uiDir, "linux", "CMakeLists.txt"));
+                }
+                else if (platform.IsMacOsDesktop())
+                {
+                    inputs.Add(Path.Combine(uiDir, "macos", "Runner.xcodeproj", "project.pbxproj"));
+                }
             }
         }
         else if (platform == ClientPlatform.Android)
@@ -81,51 +87,221 @@ public static class OsBundleStage
         _ = AssertInputs(options.RepoRoot, options.Platform, options.SkipFlutter);
 
         var rid = options.Platform.ToToken();
-        var isWindows = options.Platform == ClientPlatform.WinX64;
         var bundleRoot = options.ResolveBundleDir();
         if (Directory.Exists(bundleRoot))
         {
             Directory.Delete(bundleRoot, recursive: true);
         }
 
-        var layout = new OsBundleLayout(bundleRoot, options.Platform);
-        Directory.CreateDirectory(layout.RootDir);
+        var layout = PrepareLayoutSkeleton(bundleRoot, options.Platform, options.RepoRoot);
+
+        // On macOS, stage the Flutter .app bundle first so Contents/Resources/runtime/* is populated directly inside IntoChat OS.app.
+        if (options.Platform.IsMacOsDesktop() && !options.SkipFlutter)
+        {
+            await BuildFlutterDesktopShellAsync(Path.Combine(options.RepoRoot, "ui"), layout, options.Platform, cancellationToken);
+        }
+
         Directory.CreateDirectory(layout.KernelDir);
         Directory.CreateDirectory(layout.UnitHostDir);
-        Directory.CreateDirectory(layout.ShellDir);
+        Directory.CreateDirectory(layout.RuntimeBinDir);
+        Directory.CreateDirectory(layout.CliDir);
 
         var kernelProj = Path.Combine(options.RepoRoot, "src", "IntoChat.OS.Kernel", "IntoChat.OS.Kernel.csproj");
         var sandboxProj = Path.Combine(options.RepoRoot, "src", "IntoChat.OS.Sandbox", "IntoChat.OS.Sandbox.csproj");
 
-        if (isWindows)
+        await PublishDotnetAsync(kernelProj, options.Configuration, rid, layout.KernelDir, options.RepoRoot, cancellationToken, "--self-contained", "-p:PublishReadyToRun=true");
+        SetExecutableIfPosix(Path.Combine(layout.KernelDir, options.Platform.KernelExecutableName()));
+
+        await PublishDotnetAsync(sandboxProj, options.Configuration, rid, layout.UnitHostDir, options.RepoRoot, cancellationToken, "--self-contained", "-p:PublishReadyToRun=true");
+        await StageUnitHostShimAsync(layout, cancellationToken);
+
+        if (!options.Platform.IsMacOsDesktop() && !options.SkipFlutter)
         {
-            await WriteShimAsync(Path.Combine(layout.RootDir, "intochat.cmd"), "@echo off\r\n\"%~dp0os\\IntoChat.OS.Kernel.exe\" %*\r\n", Encoding.ASCII, isWindows: true, cancellationToken);
+            await BuildFlutterDesktopShellAsync(Path.Combine(options.RepoRoot, "ui"), layout, options.Platform, cancellationToken);
+        }
+
+        StageCompanionRuntimeBinariesIfPresent(options.RepoRoot, rid, layout);
+        await EnsureRootLaunchersAndMainExecutableAsync(layout, cancellationToken);
+
+        return layout;
+    }
+
+    /// <summary>
+    /// Creates the deterministic directory structure for <paramref name="platform"/> under <paramref name="bundleRoot"/>.
+    /// Exposed for fast unit-test verification of macOS <c>.app</c> and Windows/Linux Velopack root executable layouts.
+    /// </summary>
+    public static OsBundleLayout PrepareLayoutSkeleton(string bundleRoot, ClientPlatform platform, string? repoRoot = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(bundleRoot);
+        if (!platform.IsDesktop())
+        {
+            throw new ArgumentException($"Platform '{platform}' is not a desktop bundle target.", nameof(platform));
+        }
+
+        var layout = new OsBundleLayout(bundleRoot, platform);
+        Directory.CreateDirectory(layout.RootDir);
+
+        if (layout.IsMacAppBundle)
+        {
+            Directory.CreateDirectory(layout.MacOsExecutablesDir);
+            Directory.CreateDirectory(Path.Combine(layout.MacContentsDir, "Frameworks"));
+            Directory.CreateDirectory(layout.MacResourcesDir);
+
+            if (!string.IsNullOrWhiteSpace(repoRoot))
+            {
+                var infoPlist = Path.Combine(repoRoot, "ui", "macos", "Runner", "Info.plist");
+                var targetPlist = Path.Combine(layout.MacContentsDir, "Info.plist");
+                if (File.Exists(infoPlist) && !File.Exists(targetPlist))
+                {
+                    File.Copy(infoPlist, targetPlist, overwrite: true);
+                }
+            }
         }
         else
         {
-            await WriteShimAsync(Path.Combine(layout.RootDir, "intochat"), "#!/bin/sh\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nexec \"$SCRIPT_DIR/os/IntoChat.OS.Kernel\" \"$@\"\n", Utf8NoBom, isWindows: false, cancellationToken);
+            Directory.CreateDirectory(layout.ShellDir);
         }
 
-        await PublishDotnetAsync(kernelProj, options.Configuration, rid, layout.KernelDir, options.RepoRoot, cancellationToken, "--self-contained", "-p:PublishReadyToRun=true");
-        SetExecutableIfPosix(Path.Combine(layout.KernelDir, "IntoChat.OS.Kernel"));
+        Directory.CreateDirectory(layout.KernelDir);
+        Directory.CreateDirectory(layout.UnitHostDir);
+        Directory.CreateDirectory(layout.RuntimeBinDir);
+        Directory.CreateDirectory(layout.CliDir);
+        return layout;
+    }
 
-        await PublishDotnetAsync(sandboxProj, options.Configuration, rid, layout.UnitHostDir, options.RepoRoot, cancellationToken, "--self-contained", "-p:PublishReadyToRun=true");
-        if (isWindows)
+    public static async Task EnsureRootLaunchersAndMainExecutableAsync(OsBundleLayout layout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+
+        if (layout.IsMacAppBundle)
         {
-            await WriteShimAsync(Path.Combine(layout.UnitHostDir, "IntoChat.OS.UnitHost.cmd"), "@echo off\r\n\"%~dp0IntoChat.OS.Sandbox.exe\" --unit-host %*\r\n", Encoding.ASCII, isWindows: true, cancellationToken);
+            Directory.CreateDirectory(layout.CliDir);
+            Directory.CreateDirectory(layout.RootDir);
+
+            const string macCliScript = """
+                #!/bin/sh
+                set -eu
+                SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+                APP_CONTENTS="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)"
+                if [ "${1:-}" = "--kernel-only" ] || [ "${1:-}" = "--custody-wrap" ] || [ "${1:-}" = "--pin-receiver" ]; then
+                    exec "$APP_CONTENTS/Resources/runtime/os/IntoChat.OS.Kernel" "$@"
+                fi
+                exec "$APP_CONTENTS/MacOS/intochat_os_flutter" "$@"
+                """;
+            await WriteShimAsync(Path.Combine(layout.CliDir, "intochat"), macCliScript.Replace("\r\n", "\n", StringComparison.Ordinal) + "\n", Utf8NoBom, isWindows: false, cancellationToken);
+
+            const string rootShim = """
+                #!/bin/sh
+                set -eu
+                SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+                exec "$SCRIPT_DIR/IntoChat OS.app/Contents/Resources/cli/intochat" "$@"
+                """;
+            await WriteShimAsync(Path.Combine(layout.RootDir, "intochat"), rootShim.Replace("\r\n", "\n", StringComparison.Ordinal) + "\n", Utf8NoBom, isWindows: false, cancellationToken);
+            return;
+        }
+
+        if (layout.Platform.IsWindowsDesktop())
+        {
+            await WriteShimAsync(
+                Path.Combine(layout.RootDir, "intochat.cmd"),
+                "@echo off\r\nif exist \"%~dp0intochat_os_flutter.exe\" (\r\n  \"%~dp0intochat_os_flutter.exe\" %*\r\n) else (\r\n  \"%~dp0IntoChat.OS.Kernel.exe\" %*\r\n)\r\n",
+                Encoding.ASCII,
+                isWindows: true,
+                cancellationToken);
+        }
+        else
+        {
+            await WriteShimAsync(
+                Path.Combine(layout.RootDir, "intochat"),
+                "#!/bin/sh\nset -eu\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nif [ -x \"$SCRIPT_DIR/intochat_os_flutter\" ] && [ \"${1:-}\" != \"--kernel-only\" ]; then\n  exec \"$SCRIPT_DIR/intochat_os_flutter\" \"$@\"\nfi\nexec \"$SCRIPT_DIR/IntoChat.OS.Kernel\" \"$@\"\n",
+                Utf8NoBom,
+                isWindows: false,
+                cancellationToken);
+        }
+
+        // Ensure Velopack --mainExe resolves to a real root executable inside layout.VelopackPackDir.
+        // If Flutter shell was built into shell/, promote its root runtime payload so intochat_os_flutter[.exe]
+        // (and on --skip-flutter builds, IntoChat.OS.Kernel[.exe]) exists directly in RootDir.
+        var shellFlutterExe = Path.Combine(layout.ShellDir, layout.Platform.FlutterExecutableName());
+        if (File.Exists(shellFlutterExe))
+        {
+            CopyDirectoryManaged(layout.ShellDir, layout.RootDir);
+            if (!layout.Platform.IsWindowsDesktop())
+            {
+                SetExecutableIfPosix(Path.Combine(layout.RootDir, layout.Platform.FlutterExecutableName()));
+            }
+        }
+
+        var stagedKernelExe = Path.Combine(layout.KernelDir, layout.Platform.KernelExecutableName());
+        var rootKernelExe = Path.Combine(layout.RootDir, layout.Platform.KernelExecutableName());
+        if (File.Exists(stagedKernelExe) && !File.Exists(rootKernelExe))
+        {
+            CopyDirectoryManaged(layout.KernelDir, layout.RootDir);
+            if (!layout.Platform.IsWindowsDesktop())
+            {
+                SetExecutableIfPosix(rootKernelExe);
+            }
+        }
+    }
+
+    public static void StageCompanionRuntimeBinariesIfPresent(string repoRoot, string rid, OsBundleLayout layout)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rid);
+        ArgumentNullException.ThrowIfNull(layout);
+
+        Directory.CreateDirectory(layout.RuntimeBinDir);
+        var isWindows = layout.Platform.IsWindowsDesktop();
+        string[] candidateDirs =
+        [
+            Path.Combine(repoRoot, "artifacts", "runtime-bin", rid),
+            Path.Combine(repoRoot, "eng", "runtime", rid, "bin"),
+            Path.Combine(repoRoot, "tools", "bin", rid),
+        ];
+
+        foreach (var baseName in CompanionRuntimeBinaryNames)
+        {
+            var fileName = isWindows ? $"{baseName}.exe" : baseName;
+            foreach (var dir in candidateDirs)
+            {
+                var source = Path.Combine(dir, fileName);
+                if (!File.Exists(source))
+                {
+                    continue;
+                }
+
+                var dest = Path.Combine(layout.RuntimeBinDir, fileName);
+                File.Copy(source, dest, overwrite: true);
+                if (!isWindows)
+                {
+                    SetExecutableIfPosix(dest);
+                }
+                break;
+            }
+        }
+    }
+
+    private static async Task StageUnitHostShimAsync(OsBundleLayout layout, CancellationToken cancellationToken)
+    {
+        if (layout.Platform.IsWindowsDesktop())
+        {
+            await WriteShimAsync(
+                Path.Combine(layout.UnitHostDir, "IntoChat.OS.UnitHost.cmd"),
+                "@echo off\r\n\"%~dp0IntoChat.OS.Sandbox.exe\" --unit-host %*\r\n",
+                Encoding.ASCII,
+                isWindows: true,
+                cancellationToken);
         }
         else
         {
             SetExecutableIfPosix(Path.Combine(layout.UnitHostDir, "IntoChat.OS.Sandbox"));
-            await WriteShimAsync(Path.Combine(layout.UnitHostDir, "IntoChat.OS.UnitHost"), "#!/bin/sh\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nexec \"$SCRIPT_DIR/IntoChat.OS.Sandbox\" --unit-host \"$@\"\n", Utf8NoBom, isWindows: false, cancellationToken);
+            await WriteShimAsync(
+                Path.Combine(layout.UnitHostDir, "IntoChat.OS.UnitHost"),
+                "#!/bin/sh\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nexec \"$SCRIPT_DIR/IntoChat.OS.Sandbox\" --unit-host \"$@\"\n",
+                Utf8NoBom,
+                isWindows: false,
+                cancellationToken);
         }
-
-        if (!options.SkipFlutter)
-        {
-            await BuildFlutterDesktopShellAsync(Path.Combine(options.RepoRoot, "ui"), layout.ShellDir, options.Platform, cancellationToken);
-        }
-
-        return layout;
     }
 
     private static Task PublishDotnetAsync(string project, string configuration, string rid, string outputDir, string repoRoot, CancellationToken ct, params ReadOnlySpan<string> extraArgs)
@@ -133,36 +309,35 @@ public static class OsBundleStage
 
     private static async Task WriteShimAsync(string path, string content, Encoding encoding, bool isWindows, CancellationToken ct)
     {
+        var parent = Path.GetDirectoryName(path);
+        if (!string.IsNullOrWhiteSpace(parent))
+        {
+            Directory.CreateDirectory(parent);
+        }
+
         await File.WriteAllTextAsync(path, content, encoding, ct);
         if (!isWindows) { SetExecutableIfPosix(path); }
     }
 
-    private static async Task BuildFlutterDesktopShellAsync(string uiDir, string shellDir, ClientPlatform platform, CancellationToken cancellationToken)
+    private static async Task BuildFlutterDesktopShellAsync(string uiDir, OsBundleLayout layout, ClientPlatform platform, CancellationToken cancellationToken)
     {
         var toolchain = new FlutterToolchain(uiDir);
-        switch (platform)
+        if (platform.IsWindowsDesktop())
         {
-            case ClientPlatform.WinX64:
-                {
-                    var outDir = await toolchain.BuildWindowsDesktopAsync(release: true, cancellationToken);
-                    CopyDirectoryPreservingLinks(outDir, shellDir);
-                    break;
-                }
-            case ClientPlatform.LinuxX64:
-                {
-                    var outDir = await toolchain.BuildLinuxDesktopAsync(release: true, cancellationToken);
-                    CopyDirectoryPreservingLinks(outDir, shellDir);
-                    SetExecutableIfPosix(Path.Combine(shellDir, "intochat_os_flutter"));
-                    break;
-                }
-            case ClientPlatform.OsxArm64:
-                {
-                    var appBundle = await toolchain.BuildMacOsDesktopAsync(release: true, cancellationToken);
-                    var destApp = Path.Combine(shellDir, "intochat_os_flutter.app");
-                    CopyDirectoryPreservingLinks(appBundle, destApp);
-                    SetExecutableIfPosix(Path.Combine(destApp, "Contents", "MacOS", "intochat_os_flutter"));
-                    break;
-                }
+            var outDir = await toolchain.BuildWindowsDesktopAsync(release: true, cancellationToken);
+            CopyDirectoryPreservingLinks(outDir, layout.ShellDir);
+        }
+        else if (platform.IsLinuxDesktop())
+        {
+            var outDir = await toolchain.BuildLinuxDesktopAsync(release: true, cancellationToken);
+            CopyDirectoryPreservingLinks(outDir, layout.ShellDir);
+            SetExecutableIfPosix(Path.Combine(layout.ShellDir, ClientPlatformTargets.FlutterDesktopBinaryBaseName));
+        }
+        else if (platform.IsMacOsDesktop())
+        {
+            var appBundle = await toolchain.BuildMacOsDesktopAsync(release: true, cancellationToken);
+            CopyDirectoryPreservingLinks(appBundle, layout.MacAppBundleDir);
+            SetExecutableIfPosix(Path.Combine(layout.MacOsExecutablesDir, ClientPlatformTargets.FlutterDesktopBinaryBaseName));
         }
     }
 
@@ -203,7 +378,7 @@ public static class OsBundleStage
             if (info.LinkTarget is { Length: > 0 } linkTarget)
             {
                 if (Directory.Exists(dest)) { Directory.Delete(dest, recursive: true); }
-                Directory.CreateSymbolicLink(dest, linkTarget);
+                File.CreateSymbolicLink(dest, linkTarget);
             }
             else
             {
