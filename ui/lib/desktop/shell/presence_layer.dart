@@ -38,7 +38,6 @@ class PresenceLayer extends StatefulWidget {
 class PresenceLayerState extends State<PresenceLayer>
     with SingleTickerProviderStateMixin {
   static const double sphereRadius = 28;
-  static const double _phaseShift = math.pi / 2;
 
   StreamSubscription<Presence>? _sub;
   Presence? _presence;
@@ -48,7 +47,6 @@ class PresenceLayerState extends State<PresenceLayer>
 
   final ValueNotifier<Offset?> _center = ValueNotifier(null);
   Size _size = Size.zero;
-  double _tau = 0;
   double _clock = 0;
   Offset? _anchor;
 
@@ -68,6 +66,14 @@ class PresenceLayerState extends State<PresenceLayer>
       : (_presence?.state ?? PresenceState.idle);
   String? get neuronKind => _presence?.neuronKind;
 
+  /// Floating orb is active only for intentional focus/work events, not idle/paused.
+  bool get _isFloatingActive =>
+      _ring != null ||
+      _flightTo != null ||
+      state == PresenceState.working ||
+      state == PresenceState.searching ||
+      state == PresenceState.attention;
+
   /// The sphere's centre in the layer's coordinates.
   Offset? get sphereCenter => _center.value;
 
@@ -76,11 +82,30 @@ class PresenceLayerState extends State<PresenceLayer>
   bool get reducedMotion =>
       UiMotion.effectiveDuration(context, presenceFlight) == Duration.zero;
 
+  Offset get _dockAnchor => Offset(
+    _size.width / 2,
+    (_size.height - sphereRadius - 12).clamp(0.0, _size.height),
+  );
+
   @override
   void initState() {
     super.initState();
     _listen();
-    _ticker.start();
+  }
+
+  void _syncTicker() {
+    final needsTick =
+        !reducedMotion &&
+        (_flightTo != null ||
+            (_ring == null && state == PresenceState.searching));
+    if (needsTick) {
+      if (!_ticker.isActive) {
+        _lastTick = Duration.zero;
+        _ticker.start();
+      }
+    } else if (_ticker.isActive) {
+      _ticker.stop();
+    }
   }
 
   @override
@@ -113,6 +138,13 @@ class PresenceLayerState extends State<PresenceLayer>
       _presence = next;
       _dropped = false;
     });
+    if (!_isFloatingActive) {
+      _anchor = null;
+      _center.value = null;
+    } else if (_center.value == null && !_size.isEmpty) {
+      _center.value = _dockAnchor;
+    }
+    _syncTicker();
     if (focusChanged || next.focus == null) {
       // The target's rect exists only after layout.
       SchedulerBinding.instance.addPostFrameCallback((_) => _focus(next.focus));
@@ -126,15 +158,18 @@ class PresenceLayerState extends State<PresenceLayer>
         _ring = null;
         _flightFrom = _flightTo = null;
       });
+      if (!_isFloatingActive) _center.value = null;
+      _syncTicker();
       return;
     }
     final rect = _resolve(focus.target);
     if (rect == null) {
       setState(() => _ring = null);
       _showToast(focus.reason);
+      _syncTicker();
       return;
     }
-    final from = _center.value ?? rect.center;
+    final from = _center.value ?? (_size.isEmpty ? rect.center : _dockAnchor);
     final corner = _nearestCorner(rect, from);
     setState(() {
       _ring = rect;
@@ -148,6 +183,7 @@ class PresenceLayerState extends State<PresenceLayer>
       _flightTo = corner;
       _flightElapsed = 0;
     }
+    _syncTicker();
   }
 
   /// The target's rect in layer coordinates: the target itself, else its app's window when the target's name
@@ -188,42 +224,11 @@ class PresenceLayerState extends State<PresenceLayer>
     });
   }
 
-  Offset _lissajous(double tau) {
-    final c = _size.center(Offset.zero);
-    return c +
-        Offset(
-          _size.width * 0.35 * math.sin(3 * tau + _phaseShift),
-          _size.height * 0.3 * math.sin(2 * tau),
-        );
-  }
-
-  List<Rect> _windows() => [
-    for (final target in _registry.targets.toList())
-      if (target.startsWith('window:'))
-        if (_local(_registry.resolve(target)) case final rect?)
-          rect.inflate(sphereRadius),
-  ];
-
-  /// The next idle point on the curve; points inside a window are skipped.
-  Offset _drift(double tau) {
-    final windows = _windows();
-    var point = _lissajous(tau);
-    for (var i = 0; i < 120 && windows.any((w) => w.contains(point)); i++) {
-      _tau += 0.05;
-      point = _lissajous(_tau);
-    }
-    return point;
-  }
-
   void _tick(Duration elapsed) {
     final dt = (elapsed - _lastTick).inMicroseconds / 1e6;
     _lastTick = elapsed;
     if (!mounted || _size.isEmpty) return;
     _clock += dt;
-    if (_center.value == null) {
-      _center.value = _drift(_tau);
-      return;
-    }
     if (_flightFrom != null && _flightTo != null) {
       _flightElapsed += dt;
       final t = (_flightElapsed / (presenceFlight.inMicroseconds / 1e6)).clamp(
@@ -235,20 +240,22 @@ class PresenceLayerState extends State<PresenceLayer>
         _flightTo,
         Curves.easeOutCubic.transform(t),
       );
-      if (t >= 1) _flightFrom = _flightTo = null;
+      if (t >= 1) {
+        _flightFrom = _flightTo = null;
+        _syncTicker();
+      }
       return;
     }
-    if (_ring != null || reducedMotion) return;
-    switch (state) {
-      case PresenceState.idle:
-        _anchor = null;
-        _tau += dt * 0.15;
-        _center.value = _drift(_tau);
-      case PresenceState.searching:
-        _anchor ??= _center.value;
-        _center.value = _anchor! + Offset(math.sin(_clock * 0.8) * 14, 0);
-      default:
-        _anchor = null;
+    if (_ring != null || reducedMotion) {
+      _syncTicker();
+      return;
+    }
+    if (state == PresenceState.searching) {
+      _anchor ??= _center.value ?? _dockAnchor;
+      _center.value = _anchor! + Offset(math.sin(_clock * 0.8) * 14, 0);
+    } else {
+      _anchor = null;
+      _syncTicker();
     }
   }
 

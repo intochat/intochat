@@ -193,18 +193,21 @@ class OsBar extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final spec in activeApps)
-                    _DockAppItem(
-                      key: ValueKey('dock-item-${spec.id}'),
-                      spec: spec,
-                      isOpen: openAppIds.contains(spec.id),
-                      isWorking: workingAppIds.contains(spec.id),
-                      isFocused: focusedAppId == spec.id,
-                      onTap: () => onLaunchApp?.call(spec.id),
-                      onSecondaryTapDown: (d) =>
-                          onSecondaryTapApp?.call(spec.id, d.globalPosition),
-                      onHoverChange: (hover, globalX) => onHoverTooltip?.call(
-                        hover ? '${spec.name} (${spec.neuronUri})' : null,
-                        globalX,
+                    UiHeroShellWrapper(
+                      sharedElementKey: 'app-tile:${spec.id}',
+                      child: _DockAppItem(
+                        key: ValueKey('dock-item-${spec.id}'),
+                        spec: spec,
+                        isOpen: openAppIds.contains(spec.id),
+                        isWorking: workingAppIds.contains(spec.id),
+                        isFocused: focusedAppId == spec.id,
+                        onTap: () => onLaunchApp?.call(spec.id),
+                        onSecondaryTapDown: (d) =>
+                            onSecondaryTapApp?.call(spec.id, d.globalPosition),
+                        onHoverChange: (hover, globalX) => onHoverTooltip?.call(
+                          hover ? '${spec.name} (${spec.neuronUri})' : null,
+                          globalX,
+                        ),
                       ),
                     ),
                 ],

@@ -238,10 +238,13 @@ class _CommandPaletteState extends State<CommandPalette> {
                         padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
                         child: Row(
                           children: [
-                            Icon(
-                              LucideIcons.search,
-                              size: 18,
-                              color: c.textMuted,
+                            UiHeroShellWrapper(
+                              sharedElementKey: 'ino:composer-orb',
+                              child: Icon(
+                                LucideIcons.search,
+                                size: 18,
+                                color: c.textMuted,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(

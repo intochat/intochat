@@ -29,6 +29,10 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.byType(InoOrbV2), findsOneWidget);
+      final asset = InoOrbV2.defaultAssetFor(state);
+      expect(asset, startsWith('assets/lottie/ino_'));
+      expect(asset, endsWith('.json'));
+      expect(InoOrbV2.fallbackIconFor(state), isNotEmpty);
     }
 
     await tester.tap(find.byType(InoOrbV2));

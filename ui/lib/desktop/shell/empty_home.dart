@@ -3,9 +3,10 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../launcher/desktop_brain_topology.dart';
 
-/// The home is empty on purpose: interactive 3D brain backdrop on the chosen
-/// desktop tone, `"Press [/] to search or ask anything"`, and one line to Ino.
-final class EmptyHome extends StatelessWidget {
+/// The home is calm by default: Ino ambient crest (`ino_idle.json`),
+/// `"Press [/] to search or ask anything"`, and one line to Ino.
+/// `WholeBrainScene` is opt-in via the `"Explore Brain Topology"` toggle.
+final class EmptyHome extends StatefulWidget {
   const EmptyHome({
     super.key,
     required this.onAsk,
@@ -27,8 +28,16 @@ final class EmptyHome extends StatelessWidget {
   final DesktopTone desktopTone;
   final DateTime? clock;
 
+  @override
+  State<EmptyHome> createState() => _EmptyHomeState();
+}
+
+class _EmptyHomeState extends State<EmptyHome> {
+  bool _showBrainTopology = false;
+
   bool get _isDarkTone =>
-      desktopTone == DesktopTone.ink || desktopTone == DesktopTone.peat;
+      widget.desktopTone == DesktopTone.ink ||
+      widget.desktopTone == DesktopTone.peat;
 
   @override
   Widget build(BuildContext context) {
@@ -41,12 +50,16 @@ final class EmptyHome extends StatelessWidget {
         ? c.onInk.withValues(alpha: 0.35)
         : c.borderInput;
 
-    final topology = apps.isNotEmpty
-        ? desktopBrainTopology(apps, open: openAppIds, working: workingAppIds)
+    final topology = _showBrainTopology && widget.apps.isNotEmpty
+        ? desktopBrainTopology(
+            widget.apps,
+            open: widget.openAppIds,
+            working: widget.workingAppIds,
+          )
         : null;
 
     return ColoredBox(
-      color: c.desktopTone(desktopTone),
+      color: c.desktopTone(widget.desktopTone),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -74,25 +87,28 @@ final class EmptyHome extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const UiLottie(
-                      asset: 'assets/lottie/empty_brain.json',
-                      width: 68,
-                      height: 68,
-                      fallbackIcon: 'brain-circuit',
-                      semanticsLabel: 'DigitalBrain ambient crest',
+                    const UiHeroShellWrapper(
+                      sharedElementKey: 'ino:composer-orb',
+                      child: UiLottie(
+                        asset: 'assets/lottie/ino_idle.json',
+                        width: 72,
+                        height: 72,
+                        fallbackIcon: 'sparkles',
+                        semanticsLabel: 'Ino ambient crest',
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      _greeting(clock ?? DateTime.now()),
+                      _greeting(widget.clock ?? DateTime.now()),
                       style: UiType.textStyle(13, color: hintMuted),
                     ),
                     const SizedBox(height: 8),
                     GestureDetector(
                       key: const ValueKey('home-shortcut-hint'),
                       behavior: HitTestBehavior.opaque,
-                      onTap: onTogglePalette,
+                      onTap: widget.onTogglePalette,
                       child: MouseRegion(
-                        cursor: onTogglePalette != null
+                        cursor: widget.onTogglePalette != null
                             ? SystemMouseCursors.click
                             : SystemMouseCursors.basic,
                         child: Wrap(
@@ -153,15 +169,35 @@ final class EmptyHome extends StatelessWidget {
                         padding: EdgeInsets.only(right: 6),
                         child: UiKeyCap.flat('⌘K'),
                       ),
-                      onSubmitted: onAsk,
+                      onSubmitted: widget.onAsk,
                     ),
                     const SizedBox(height: 14),
-                    UiMixButton.preset(
-                      label: 'All apps',
-                      style: UiMixButtonStyle.ghost,
-                      iconData: LucideIcons.layoutGrid,
-                      compact: true,
-                      onPressed: onOpenApps,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        UiMixButton.preset(
+                          label: 'All apps',
+                          style: UiMixButtonStyle.ghost,
+                          iconData: LucideIcons.layoutGrid,
+                          compact: true,
+                          onPressed: widget.onOpenApps,
+                        ),
+                        if (widget.apps.isNotEmpty)
+                          UiMixButton.preset(
+                            key: const ValueKey('home-brain-topology-toggle'),
+                            label: _showBrainTopology
+                                ? 'Hide Brain Topology'
+                                : 'Explore Brain Topology',
+                            style: UiMixButtonStyle.ghost,
+                            iconData: LucideIcons.brainCircuit,
+                            compact: true,
+                            onPressed: () => setState(
+                              () => _showBrainTopology = !_showBrainTopology,
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),

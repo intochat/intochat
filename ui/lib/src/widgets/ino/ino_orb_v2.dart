@@ -1,17 +1,17 @@
 import 'dart:math' as math;
 
-import 'package:dotlottie_loader/dotlottie_loader.dart';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
-import 'package:lottie/lottie.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import '../../primitives/core/transition_primitives.dart';
+import '../../primitives/feedback/ui_lottie.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/scene_palette.dart';
 import '../../theme/mix/ui_theme.dart';
-import '../../primitives/core/transition_primitives.dart';
+import '../../theme/tokens/ui_tokens.dart';
 
-/// S10 — Ino Orb v2: stateful 3D Lottie sphere (`assets/lottie/orbit.lottie`)
+/// S10 — Ino Orb v2: stateful Lottie companion orb (`ino_*.json`)
 /// that reacts to [PresenceState] and live voice [audioLevel] (0..1) with
 /// transparent background, spring scale, and ambient halo glow.
 final class InoOrbV2 extends StatefulWidget {
@@ -20,7 +20,7 @@ final class InoOrbV2 extends StatefulWidget {
     this.state = PresenceState.idle,
     this.size = 84,
     this.audioLevel = 0.0,
-    this.assetPath = 'assets/lottie/orbit.lottie',
+    this.assetPath,
     this.onTap,
     this.onLongPress,
     this.semanticsId = 'ino:orb-v2',
@@ -31,18 +31,31 @@ final class InoOrbV2 extends StatefulWidget {
 
   /// Normalized voice / mic amplitude in `0.0..1.0` for live listening/speaking pulse.
   final double audioLevel;
-  final String assetPath;
+  final String? assetPath;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final String semanticsId;
 
   static String defaultAssetFor(PresenceState state) => switch (state) {
+    PresenceState.idle ||
+    PresenceState.paused ||
+    PresenceState.disconnected => 'assets/lottie/ino_idle.json',
     PresenceState.listening => 'assets/lottie/ino_listening.json',
     PresenceState.working ||
     PresenceState.searching => 'assets/lottie/ino_thinking.json',
     PresenceState.waiting ||
     PresenceState.attention => 'assets/lottie/ino_speaking.json',
-    _ => 'assets/lottie/orbit.lottie',
+  };
+
+  static String fallbackIconFor(PresenceState state) => switch (state) {
+    PresenceState.idle => 'sparkles',
+    PresenceState.listening => 'mic',
+    PresenceState.working => 'loader-circle',
+    PresenceState.searching => 'search',
+    PresenceState.waiting => 'hand',
+    PresenceState.attention => 'triangle-alert',
+    PresenceState.paused => 'pause',
+    PresenceState.disconnected => 'wifi-off',
   };
 
   static Color haloColorFor(PresenceState state) => switch (state) {
@@ -191,34 +204,30 @@ class _InoOrbV2State extends State<InoOrbV2>
               fit: StackFit.expand,
               children: [
                 _FallbackSphereBackdrop(color: halo, state: widget.state),
-                DotLottieLoader.fromAsset(
-                  widget.assetPath,
-                  frameBuilder: (context, dotlottie) {
-                    if (dotlottie != null && dotlottie.animations.isNotEmpty) {
-                      return ColorFiltered(
-                        colorFilter: ColorFilter.mode(
-                          halo.withValues(alpha: 0.22),
-                          BlendMode.srcATop,
-                        ),
-                        child: Lottie.memory(
-                          dotlottie.animations.values.first,
-                          fit: BoxFit.cover,
-                          imageProviderFactory: (asset) {
-                            final bytes = dotlottie.images[asset.fileName];
-                            return bytes != null ? MemoryImage(bytes) : null;
-                          },
-                          repeat:
-                              widget.state != PresenceState.paused &&
-                              widget.state != PresenceState.disconnected,
-                          animate:
-                              widget.state != PresenceState.paused &&
-                              widget.state != PresenceState.disconnected,
-                        ),
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                AnimatedSwitcher(
+                  duration: UiMotion.effectiveDuration(
+                    context,
+                    UiTokens.defaults.fast,
+                  ),
+                  child: UiLottie(
+                    key: ValueKey(
+                      '${widget.state.name}:${widget.assetPath ?? InoOrbV2.defaultAssetFor(widget.state)}',
+                    ),
+                    asset:
+                        widget.assetPath ??
+                        InoOrbV2.defaultAssetFor(widget.state),
+                    width: widget.size,
+                    height: widget.size,
+                    loop:
+                        widget.state != PresenceState.paused &&
+                        widget.state != PresenceState.disconnected,
+                    autoplay:
+                        widget.state != PresenceState.paused &&
+                        widget.state != PresenceState.disconnected,
+                    speed: widget.state == PresenceState.searching ? 1.25 : 1.0,
+                    fallbackIcon: InoOrbV2.fallbackIconFor(widget.state),
+                    fallbackColor: UiColors.of(context).onAccent,
+                  ),
                 ),
               ],
             ),
