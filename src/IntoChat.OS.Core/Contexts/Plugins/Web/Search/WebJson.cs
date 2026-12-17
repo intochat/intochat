@@ -34,11 +34,22 @@ internal sealed record TavilyItem(
     [property: JsonPropertyName("url")] string? Url,
     [property: JsonPropertyName("content")] string? Content);
 
+internal sealed record WikipediaSearchResponse(
+    [property: JsonPropertyName("query")] WikipediaQuerySection? Query);
+
+internal sealed record WikipediaQuerySection(
+    [property: JsonPropertyName("search")] WikipediaSearchItem[]? Search);
+
+internal sealed record WikipediaSearchItem(
+    [property: JsonPropertyName("title")] string? Title,
+    [property: JsonPropertyName("snippet")] string? Snippet);
+
 [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(SearxngResponse))]
 [JsonSerializable(typeof(BraveResponse))]
 [JsonSerializable(typeof(TavilyRequest))]
 [JsonSerializable(typeof(TavilyResponse))]
+[JsonSerializable(typeof(WikipediaSearchResponse))]
 internal sealed partial class WebJson : JsonSerializerContext;
 
 internal static class SearchResults

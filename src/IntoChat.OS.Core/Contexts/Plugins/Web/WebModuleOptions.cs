@@ -6,7 +6,7 @@ namespace IntoChat.OS.Modules.Web;
 public sealed class WebModuleOptions : IModuleOptions
 {
     [Setting]
-    public SearchProvider Provider { get; set; } = SearchProvider.Off;
+    public SearchProvider Provider { get; set; } = SearchProvider.Free;
 
     [Setting]
     public Uri? SearxngUrl { get; set; }

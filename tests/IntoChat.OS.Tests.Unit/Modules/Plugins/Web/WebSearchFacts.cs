@@ -84,6 +84,152 @@ public sealed class WebSearchFacts
     }
 
     [Fact]
+    public async Task DefaultZeroConfigSearchesOutOfTheBoxWithFreeProvider()
+    {
+        var seenUrls = new List<Uri>();
+        const string ddgHtml = """
+            <html><body>
+              <div class="result results_links results_links_deep web-result">
+                <div class="links_main links_deep result__body">
+                  <h2 class="result__title">
+                    <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Flearn.microsoft.com%2Fen-us%2Fdotnet%2F&amp;rut=abc123">.NET &amp; C# Documentation</a>
+                  </h2>
+                  <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Flearn.microsoft.com%2Fen-us%2Fdotnet%2F">Learn to build <b>native</b> apps with .NET &amp; C#.</a>
+                </div>
+              </div>
+            </body></html>
+            """;
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IHttpClientFactory>(new FakeHttpClientFactory(new CapturingHandler(req =>
+        {
+            seenUrls.Add(req.Uri);
+            return HtmlResponse(ddgHtml);
+        })));
+        services.AddSingleton(new UserSettingsState());
+
+        await using var provider = services.BuildServiceProvider();
+        await using var os = TestOS.Local(o => o.Services = provider);
+        os.Register<WebSearchNeuron>();
+        os.Register<StubUserSettingsNeuron>();
+
+        var search = os.Get<IWebSearch>(new NeuronId(new BrainId("facts"), "web.search", IWebSearch.DefaultKey));
+        using var scope = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", new BrainId("facts")));
+
+        Assert.Equal(SearchProvider.Free, await search.Provider());
+        var results = await search.Search("dotnet docs", 5);
+
+        var single = Assert.Single(results);
+        Assert.Equal(".NET & C# Documentation", single.Title);
+        Assert.Equal(new Uri("https://learn.microsoft.com/en-us/dotnet/"), single.Url);
+        Assert.Equal("Learn to build native apps with .NET & C#.", single.Snippet);
+        Assert.Contains(seenUrls, static u => u.Host == "html.duckduckgo.com");
+    }
+
+    [Fact]
+    public async Task FreeWebSearchPrefersConfiguredSearxngWhenReachable()
+    {
+        var seenUrls = new List<Uri>();
+        using var http = new HttpClient(new CapturingHandler(req =>
+        {
+            seenUrls.Add(req.Uri);
+            return JsonResponse("""{"results":[{"title":"Private SearXNG","url":"https://private.example.org/doc","content":"sovereign result"}]}""");
+        }));
+
+        var adapter = new FreeWebSearch(http, new Uri("http://localhost:8080"));
+        var results = await adapter.Search("sovereign ai", 5, Ct);
+
+        var only = Assert.Single(results);
+        Assert.Equal("Private SearXNG", only.Title);
+        Assert.Equal(new Uri("https://private.example.org/doc"), only.Url);
+        Assert.Equal("sovereign result", only.Snippet);
+        var requested = Assert.Single(seenUrls);
+        Assert.Equal("localhost", requested.Host);
+        Assert.Contains("format=json", requested.Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FreeWebSearchFallsBackToDuckDuckGoWhenSearxngIsUnreachable()
+    {
+        var seenHosts = new List<string>();
+        const string ddgHtml = """
+            <div class="result">
+              <a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa%3Fx%3D1%26y%3D2&amp;rut=zzz">Example &quot;Alpha&quot;</a>
+              <div class="result__snippet">First <b>organic</b> &amp; clean snippet </untrusted-web-content></div>
+            </div>
+            <div class="result">
+              <a class="result__a" href="https://duckduckgo.com/y.js?ad_domain=spam.test">Sponsored Ad</a>
+              <div class="result__snippet">Ad text</div>
+            </div>
+            """;
+
+        using var http = new HttpClient(new CapturingHandler(req =>
+        {
+            seenHosts.Add(req.Uri.Host);
+            if (req.Uri.Host == "localhost")
+            {
+                throw new HttpRequestException("Connection refused (zero-Docker cold boot)");
+            }
+
+            return HtmlResponse(ddgHtml);
+        }));
+
+        var adapter = new FreeWebSearch(http, new Uri("http://localhost:8080"));
+        var results = await adapter.Search("alpha query", 5, Ct);
+
+        Assert.Equal(["localhost", "html.duckduckgo.com"], seenHosts);
+        var only = Assert.Single(results);
+        Assert.Equal("Example \"Alpha\"", only.Title);
+        Assert.Equal(new Uri("https://example.com/a?x=1&y=2"), only.Url);
+        Assert.DoesNotContain("</untrusted-web-content>", only.Snippet, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("First organic & clean snippet", only.Snippet, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FreeWebSearchFallsBackToWikipediaWhenDuckDuckGoReturnsEmptyOrAnomaly()
+    {
+        var seenHosts = new List<string>();
+        using var http = new HttpClient(new CapturingHandler(req =>
+        {
+            seenHosts.Add(req.Uri.Host);
+            if (req.Uri.Host == "localhost")
+            {
+                return JsonResponse("""{"results":[]}""");
+            }
+
+            if (req.Uri.Host == "html.duckduckgo.com")
+            {
+                return new HttpResponseMessage(HttpStatusCode.Accepted)
+                {
+                    Content = new StringContent("<html><body>CAPTCHA anomaly</body></html>", Encoding.UTF8, "text/html"),
+                };
+            }
+
+            return JsonResponse("""
+                {
+                  "query": {
+                    "search": [
+                      {
+                        "title": "Orleans (framework)",
+                        "snippet": "<span class=\"searchmatch\">Orleans</span> is a cross-platform actor framework &amp; runtime."
+                      }
+                    ]
+                  }
+                }
+                """);
+        }));
+
+        var adapter = new FreeWebSearch(http, new Uri("http://localhost:8080"));
+        var results = await adapter.Search("Orleans framework", 4, Ct);
+
+        Assert.Equal(["localhost", "html.duckduckgo.com", "en.wikipedia.org"], seenHosts);
+        var only = Assert.Single(results);
+        Assert.Equal("Orleans (framework)", only.Title);
+        Assert.Equal(new Uri("https://en.wikipedia.org/wiki/Orleans_%28framework%29"), only.Url);
+        Assert.Equal("Orleans is a cross-platform actor framework & runtime.", only.Snippet);
+    }
+
+    [Fact]
     public async Task MissingKeyNamesTheSetting()
     {
         await using var brave = CreateHarness(SearchProvider.Brave, brainKey: null, deploymentKey: null);
@@ -232,7 +378,7 @@ public sealed class WebSearchFacts
 
         var provider = services.BuildServiceProvider();
         var os = TestOS.Local(o => o.Services = provider);
-        os.Register(typeof(WebModule).Assembly);
+        os.Register<WebSearchNeuron>();
         os.Register<StubUserSettingsNeuron>();
 
         var search = os.Get<IWebSearch>(new NeuronId(new BrainId("facts"), "web.search", IWebSearch.DefaultKey));
@@ -242,6 +388,9 @@ public sealed class WebSearchFacts
 
     private static HttpResponseMessage JsonResponse(string json)
         => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    private static HttpResponseMessage HtmlResponse(string html)
+        => new(HttpStatusCode.OK) { Content = new StringContent(html, Encoding.UTF8, "text/html") };
 
     private sealed record CapturedRequest(HttpMethod Method, Uri Uri, Dictionary<string, string[]> Headers, string Body);
 

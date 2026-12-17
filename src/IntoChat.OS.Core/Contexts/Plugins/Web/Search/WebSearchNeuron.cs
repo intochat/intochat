@@ -77,6 +77,7 @@ internal sealed partial class WebSearchNeuron(
 
     private SearchAdapterRegistration? DefaultRegistration(SearchProvider provider) => provider switch
     {
+        SearchProvider.Free => new FreeWebSearchRegistration(clients),
         SearchProvider.Searxng => new SearxngSearchRegistration(clients),
         SearchProvider.Brave => new BraveSearchRegistration(clients),
         SearchProvider.Tavily => new TavilySearchRegistration(clients),
@@ -86,7 +87,7 @@ internal sealed partial class WebSearchNeuron(
     private async Task<(SearchProvider Provider, Uri? SearxngUrl)> ResolveConfigurationAsync()
     {
         var configured = options?.Value;
-        var provider = configured?.Provider ?? SearchProvider.Off;
+        var provider = configured?.Provider ?? SearchProvider.Free;
         var searxngUrl = configured?.SearxngUrl;
 
         try

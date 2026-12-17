@@ -348,6 +348,7 @@ internal sealed class AiSection : ISettingsSection
                 Below: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.WebSearchProvider, "Web search provider", selectedProvider,
                 [
                     new ComboBoxOption(nameof(SearchProvider.Off), "Off"),
+                    new ComboBoxOption(nameof(SearchProvider.Free), "Free (SearXNG / DuckDuckGo) — built-in, zero key"),
                     new ComboBoxOption(nameof(SearchProvider.Searxng), "SearXNG — free"),
                     new ComboBoxOption(nameof(SearchProvider.Brave), "Brave — ≈ $5 / 1k"),
                     new ComboBoxOption(nameof(SearchProvider.Tavily), "Tavily — 1k free / month"),
