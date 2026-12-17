@@ -2,12 +2,11 @@ using DigitalBrain.UI;
 
 namespace IntoChat.OS.UI;
 
-/// <summary>Stateless helper to project concrete screen types without calling their constructors directly in tests.</summary>
 public static class ScreenPreview
 {
     public static TResult With<TScreen, TResult>(Func<TScreen, TResult> action) where TScreen : class, new()
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        return action(Activator.CreateInstance<TScreen>());
-    }
+        => action(Activator.CreateInstance<TScreen>());
+
+    public static TResult With<TScreen, TResult>(TScreen screen, Func<TScreen, TResult> action) where TScreen : class
+        => action(screen);
 }

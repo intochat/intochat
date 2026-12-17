@@ -23,7 +23,6 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using CardMoved = DigitalBrain.UI.Commands.CardMoved;
 using RowSelected = DigitalBrain.UI.Commands.RowSelected;
 using SelectionChanged = DigitalBrain.UI.Commands.SelectionChanged;
@@ -115,12 +114,10 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     private readonly ILogger _logger;
     private readonly TimeProvider? _injectedTime;
 
-    public TasksApp() : this(null, null) { }
-
     [ActivatorUtilitiesConstructor]
-    public TasksApp(ILogger<TasksApp>? logger = null, TimeProvider? time = null)
+    public TasksApp(ILogger<TasksApp> logger, TimeProvider? time = null)
     {
-        _logger = (ILogger?)logger ?? NullLogger<TasksApp>.Instance;
+        _logger = logger;
         _injectedTime = time;
     }
 

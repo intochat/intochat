@@ -25,7 +25,6 @@ using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Codebase;
@@ -139,12 +138,10 @@ public sealed partial class CodebaseSessionScreen : AggregateScreen<CodebaseScre
 
     static CodebaseSessionScreen() => RuntimeProtocol.Register(CodebaseScreenJsonContext.Default);
 
-    public CodebaseSessionScreen() : this(null, null) { }
-
     [ActivatorUtilitiesConstructor]
-    public CodebaseSessionScreen(ILogger<CodebaseSessionScreen>? logger = null, IConfiguration? configuration = null)
+    public CodebaseSessionScreen(ILogger<CodebaseSessionScreen> logger, IConfiguration? configuration = null)
     {
-        _logger = (ILogger?)logger ?? NullLogger<CodebaseSessionScreen>.Instance;
+        _logger = logger;
         _configuration = configuration;
     }
 

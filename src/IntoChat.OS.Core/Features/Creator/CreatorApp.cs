@@ -26,7 +26,6 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 
 namespace IntoChat.OS.Apps.Creator;
@@ -54,18 +53,16 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     private readonly Func<string, IReadOnlyDictionary<string, string>, string?, CancellationToken, Task<string>>[] _scenarioRunner;
     private readonly HashSet<string> _running = new(StringComparer.Ordinal);
 
-    public CreatorApp() : this(null, null, null, null, null, null) { }
-
     [ActivatorUtilitiesConstructor]
     public CreatorApp(
-        ILogger<CreatorApp>? logger = null,
+        ILogger<CreatorApp> logger,
         TimeProvider? time = null,
         IIdentityClient? identity = null,
         IGrainFactory? grains = null,
         IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge? roslynBridge = null,
         IntoChat.OS.Modules.AI.Resonance.BrainResonanceCoordinator? resonance = null)
     {
-        _logger = (ILogger?)logger ?? NullLogger<CreatorApp>.Instance;
+        _logger = logger;
         _time = time;
         _identity = identity;
         _grains = grains;

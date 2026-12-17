@@ -33,7 +33,6 @@ using IntoChat.SoftwareEngineering.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.SoftwareEngineering;
@@ -195,12 +194,10 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
         RuntimeProtocol.Register(EngineerJsonContext.Default);
     }
 
-    public EngineerScreen() : this(null, null) { }
-
     [ActivatorUtilitiesConstructor]
-    public EngineerScreen(ILogger<EngineerScreen>? logger = null, IConfiguration? configuration = null)
+    public EngineerScreen(ILogger<EngineerScreen> logger, IConfiguration? configuration = null)
     {
-        _logger = (ILogger?)logger ?? NullLogger<EngineerScreen>.Instance;
+        _logger = logger;
         _configuration = configuration;
     }
 

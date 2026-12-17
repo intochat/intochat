@@ -22,7 +22,6 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 
 namespace IntoChat.OS.Apps.Marketplace;
@@ -53,17 +52,15 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
     private readonly IEnumerable<ShippedSkillRegistration>? _shippedSkills;
     private readonly TimeProvider _clock;
 
-    public MarketplaceApp() : this(null, null, null, null, null) { }
-
     [ActivatorUtilitiesConstructor]
     public MarketplaceApp(
-        ILogger<MarketplaceApp>? logger = null,
+        ILogger<MarketplaceApp> logger,
         IGrainFactory? grains = null,
         ICapabilitySatisfaction? satisfaction = null,
         IEnumerable<ShippedSkillRegistration>? shippedSkills = null,
         TimeProvider? clock = null)
     {
-        _logger = (ILogger?)logger ?? NullLogger<MarketplaceApp>.Instance;
+        _logger = logger;
         _grains = grains;
         _satisfaction = satisfaction;
         _shippedSkills = shippedSkills;

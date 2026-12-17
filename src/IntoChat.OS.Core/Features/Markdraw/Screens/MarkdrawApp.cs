@@ -78,8 +78,7 @@ public sealed partial class MarkdrawApp : AggregateScreen<MarkdrawAppState>
     private int _lastSyncedCanvasRevision;
 
     [ActivatorUtilitiesConstructor]
-    public MarkdrawApp(ILogger<MarkdrawApp> logger)
-        => _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    public MarkdrawApp(ILogger<MarkdrawApp> logger) => _logger = logger;
 
     private IWorkspaceFiles? WorkspaceFiles
     {

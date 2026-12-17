@@ -21,7 +21,6 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.CreativeStudio.Screens;
 
@@ -61,15 +60,13 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     private readonly IEgress? _egress;
     private readonly IArtCraftWebBundleStore? _bundleStore;
 
-    public CreativeStudioApp() : this(null, null, null) { }
-
     [ActivatorUtilitiesConstructor]
     public CreativeStudioApp(
-        ILogger<CreativeStudioApp>? logger = null,
+        ILogger<CreativeStudioApp> logger,
         IEgress? egress = null,
         IArtCraftWebBundleStore? bundleStore = null)
     {
-        _logger = (ILogger?)logger ?? NullLogger<CreativeStudioApp>.Instance;
+        _logger = logger;
         _egress = egress;
         _bundleStore = bundleStore;
     }

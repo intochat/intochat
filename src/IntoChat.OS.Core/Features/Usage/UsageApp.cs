@@ -73,8 +73,7 @@ public sealed partial class UsageApp : AggregateScreen<UsageAppState>
     private readonly ILogger _logger;
 
     [ActivatorUtilitiesConstructor]
-    public UsageApp(ILogger<UsageApp> logger)
-        => _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    public UsageApp(ILogger<UsageApp> logger) => _logger = logger;
 
     private ICompute? Compute => Context.ClassOf("ui.compute") is not null ? Brain.Get<ICompute>("compute") : null;
     public static AppBundle Bundle => AppBundle.FromScreen<UsageApp>(

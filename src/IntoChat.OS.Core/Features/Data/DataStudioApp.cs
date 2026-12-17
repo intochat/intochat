@@ -20,7 +20,6 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Apps.Data;
 
@@ -105,11 +104,8 @@ public sealed partial class DataStudioApp : AggregateScreen<DataStudioAppState>
 
     private readonly ILogger _logger;
 
-    public DataStudioApp() : this(null) { }
-
     [ActivatorUtilitiesConstructor]
-    public DataStudioApp(ILogger<DataStudioApp>? logger = null)
-        => _logger = (ILogger?)logger ?? NullLogger<DataStudioApp>.Instance;
+    public DataStudioApp(ILogger<DataStudioApp> logger) => _logger = logger;
 
     private T? OptionalNeuron<T>(string key) where T : class
     {

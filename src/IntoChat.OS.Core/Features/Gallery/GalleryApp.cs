@@ -38,10 +38,7 @@ public sealed partial class GalleryApp : AggregateScreen<GalleryState>
     private string _brain = "preview";
 
     [ActivatorUtilitiesConstructor]
-    public GalleryApp(ILogger<GalleryApp> logger)
-    {
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    }
+    public GalleryApp(ILogger<GalleryApp> logger) => _logger = logger;
 
     public static AppBundle Bundle => AppBundle.FromScreen<GalleryApp>(
         AppName,

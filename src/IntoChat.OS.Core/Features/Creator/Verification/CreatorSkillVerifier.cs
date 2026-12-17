@@ -3,7 +3,6 @@ using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Apps.Creator;
 
@@ -17,16 +16,12 @@ public sealed class CreatorSkillVerifier : ISkillVerifier
     private readonly ILogger _logger;
     private readonly IRoslynSandboxBridge? _roslynBridge;
 
-    public CreatorSkillVerifier() : this(null, null) { }
-
-    public CreatorSkillVerifier(ILogger<CreatorSkillVerifier>? logger) : this(logger, null) { }
-
     [ActivatorUtilitiesConstructor]
     public CreatorSkillVerifier(
-        ILogger<CreatorSkillVerifier>? logger = null,
+        ILogger<CreatorSkillVerifier> logger,
         IRoslynSandboxBridge? roslynBridge = null)
     {
-        _logger = (ILogger?)logger ?? NullLogger<CreatorSkillVerifier>.Instance;
+        _logger = logger;
         _roslynBridge = roslynBridge;
     }
 

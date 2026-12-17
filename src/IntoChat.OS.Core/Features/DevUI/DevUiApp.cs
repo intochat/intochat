@@ -474,7 +474,7 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
         IConfiguration? configuration = null,
         IHostEnvironment? environment = null)
     {
-        Log = logger ?? throw new ArgumentNullException(nameof(logger));
+        Log = logger;
         Configuration = configuration;
         Environment = environment;
     }

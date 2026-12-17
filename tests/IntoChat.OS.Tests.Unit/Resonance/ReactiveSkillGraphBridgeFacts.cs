@@ -203,7 +203,7 @@ public sealed class ReactiveSkillGraphBridgeFacts
         services.RemoveAll<ISecretRedactor>();
         services.AddSingleton<ISecretRedactor>(NoopRedactor.Instance);
         services.AddSingleton<ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
-        services.AddSingleton<ISkillVerifier>(new CreatorSkillVerifier());
+        services.AddSingleton<ISkillVerifier, CreatorSkillVerifier>();
         if (teacher is not null)
         {
             services.RemoveAll<IChatClient>();
