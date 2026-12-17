@@ -47,6 +47,14 @@ public sealed partial class CloudModule : Module
             StateHome.Resolve(sp.GetService<IConfiguration>() ?? configuration, sp.GetService<RuntimeOptions>() ?? runtime).Path,
             Path.GetTempPath()));
         services.TryAddSingleton<ConfinedDiskCoordinator>();
+        DigitalBrain.Capabilities.Http.Egress.AddEgressClient(
+            services,
+            IntoChat.OS.Modules.Infrastructure.Cloud.Vfs.DefaultCloudVfsBackendResolver.CloudVfsEgressName,
+            DigitalBrain.Capabilities.Http.EgressPolicy.Public);
+        services.TryAddSingleton(sp => new IntoChat.OS.Modules.Infrastructure.Cloud.Vfs.LocalVfsProjectionService(
+            (sp.GetService<IConfiguration>() ?? configuration)?["IntoChatOS:CloudVfs:ProjectedFolder"]));
+        services.TryAddSingleton<IntoChat.OS.Modules.Infrastructure.Cloud.Vfs.ICloudVfsBackendResolver, IntoChat.OS.Modules.Infrastructure.Cloud.Vfs.DefaultCloudVfsBackendResolver>();
+        services.AddTransient<IntoChat.OS.Modules.Infrastructure.Cloud.Vfs.IntoChatCloudVfsNeuron>();
     }
 }
 

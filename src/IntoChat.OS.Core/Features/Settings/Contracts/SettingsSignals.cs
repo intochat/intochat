@@ -250,3 +250,18 @@ public sealed record SettingsUnlockPinVaultGui(string? EntryName = null) : Signa
 
 [Signal("settings.pinvault.migrate-legacy")]
 public sealed record SettingsMigratePinVaultLegacy(string? EntryName = null) : Signal;
+
+[Signal("settings.mesh.generate-invite")]
+public sealed record SettingsGenerateSovereignMeshInvite(string DisplayName = "") : Signal;
+
+[Signal("settings.mesh.accept-invite")]
+public sealed record SettingsAcceptSovereignMeshInvite(string InviteUri = "") : Signal;
+
+[Signal("settings.cloud-vfs.configure-mode")]
+public sealed record SettingsConfigureIntoChatCloudMode(
+    IntoChat.OS.Modules.Infrastructure.Cloud.IntoChatCloudMode Mode = IntoChat.OS.Modules.Infrastructure.Cloud.IntoChatCloudMode.PrivateMeshOnly,
+    IntoChat.OS.Modules.Infrastructure.Cloud.DeviceReplicaPolicy ReplicaPolicy = IntoChat.OS.Modules.Infrastructure.Cloud.DeviceReplicaPolicy.SmartLruCache,
+    long? CacheLimitBytes = null) : Signal;
+
+[Signal("settings.cloud-vfs.sync-now")]
+public sealed record SettingsSyncIntoChatCloud(string? BackendId = null) : Signal;

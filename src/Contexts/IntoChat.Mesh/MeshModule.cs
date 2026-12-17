@@ -80,6 +80,9 @@ public sealed class MeshModule : Module
         });
 
         services.TryAddSingleton(sp => new MeshPeerClient(sp.GetRequiredService<IEgress>()));
+        services.TryAddSingleton<StunHolePuncher>();
+        services.TryAddSingleton<BlindMeshRelay>();
+        services.TryAddSingleton<UserspaceWireGuardTunnelSupervisor>();
         services.TryAddSingleton<MeshBrainReplicator>();
         services.TryAddSingleton<ContinuousMeshBackupCoordinator>();
         services.TryAddSingleton<MeshDirectEnvelopeTransport>();

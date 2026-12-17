@@ -4,6 +4,7 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.ComputeFabric;
 using IntoChat.ComputeFabric.Screens;
+using IntoChat.Mesh.Domain;
 using IntoChat.SystemLifecycle;
 using IntoChat.SystemLifecycle.Screens;
 using IntoChat.OS.Apps.Settings.Fields;
@@ -12,6 +13,7 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
+using IntoChat.OS.Modules.Infrastructure.Cloud;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -143,9 +145,10 @@ internal sealed class DevicesSection : ISettingsSection
         return new SettingsPageModel(
             "devices",
             "Connect this PC to IntoChat Cloud",
-            "Manage Sovereign ComputeFabric GPUs, personal NVIDIA PAIR clusters, Mesh GPU lending, and optional IntoChat Cloud PC access.",
+            "Manage Sovereign ComputeFabric GPUs, personal NVIDIA PAIR clusters, Tailscale-free Sovereign Mesh pairing, and IntoChat Cloud VFS.",
             [
                 BuildSovereignSystemUpdateGroup(state),
+                BuildSovereignMeshAndCloudVfsGroup(state),
                 BuildSovereignComputeFabricGroup(state),
                 new SettingsGroupModel("cloud-pairing", "IntoChat Cloud Relay (Optional)", pairingRows),
                 new SettingsGroupModel("pc-access", "PC resource access",
@@ -284,10 +287,18 @@ internal sealed class DevicesSection : ISettingsSection
 
         foreach (var peer in state.MeshStatus?.Peers ?? [])
         {
+            var routeMode = state.MeshTunnelStatus?.Routes.FirstOrDefault(r => string.Equals(r.PeerId, peer.PeerId, StringComparison.Ordinal))?.Mode;
+            var transportTag = routeMode switch
+            {
+                MeshTunnelTransportMode.UserspaceWireGuard => "Userspace WireGuard",
+                MeshTunnelTransportMode.DirectTls7443 => ":7443 Direct mTLS",
+                MeshTunnelTransportMode.BlindRelayFallback => "BlindMeshRelay",
+                _ => !string.IsNullOrWhiteSpace(peer.WireGuardEndpointHint) ? "WireGuard / :7443" : ":7443 Direct mTLS",
+            };
             rows.Add(new SettingsRowModel(
                 $"devices:mesh-peer:{peer.PeerId}",
                 $"Mesh peer · {peer.PeerId}",
-                $"{peer.EndpointUri} · {peer.MaxRequestsPerMinute} req/min",
+                $"{peer.EndpointUri} · {transportTag} · {peer.MaxRequestsPerMinute} req/min",
                 Control: _ => DangerButton("Revoke", Icons.Trash2)
                     .Key($"settings:compute:revoke-mesh:{peer.PeerId}")
                     .Small()
@@ -295,6 +306,126 @@ internal sealed class DevicesSection : ISettingsSection
         }
 
         return new SettingsGroupModel("sovereign-compute-fabric", "Sovereign ComputeFabric & NVIDIA PAIR", rows);
+    }
+
+    private static SettingsGroupModel BuildSovereignMeshAndCloudVfsGroup(DevicesSettingsState state)
+    {
+        var tunnel = state.MeshTunnelStatus;
+        var peers = state.MeshStatus?.Peers ?? [];
+        var cloud = state.IntoChatCloud;
+        var activeMode = cloud?.Mode ?? IntoChatCloudMode.PrivateMeshOnly;
+        var activePolicy = cloud?.ReplicaPolicy ?? DeviceReplicaPolicy.SmartLruCache;
+
+        var transportSummary = tunnel?.ActiveMode switch
+        {
+            MeshTunnelTransportMode.UserspaceWireGuard => $"Userspace WireGuard ({tunnel.ActiveSocks5ProxyUri ?? "wg-socks"}) · {peers.Length} peer(s)",
+            MeshTunnelTransportMode.DirectTls7443 => $"Direct :7443 TLS 1.3 mTLS · {peers.Length} peer(s)",
+            MeshTunnelTransportMode.BlindRelayFallback => $"BlindMeshRelay UDP forwarder · {peers.Length} peer(s)",
+            _ => peers.Length == 0 ? "0 open WAN ports (idle until a Sovereign Mesh peer is paired)" : $":7443 TLS 1.3 mTLS · {peers.Length} peer(s)",
+        };
+
+        var rows = new List<SettingsRowModel>
+        {
+            new(
+                "devices:sovereign-mesh-status",
+                "Tailscale-Free Sovereign Mesh Edge",
+                transportSummary,
+                Control: _ => StatusPill(
+                    peers.Length > 0 ? StatusKind.Done : StatusKind.Idle,
+                    peers.Length > 0 ? $"{peers.Length} paired" : "0 WAN ports"),
+                Below: _ => OverflowSafeActionRow(
+                [
+                    PrimaryButton("Generate Peer Invite / QR", Icons.KeyRound)
+                        .Key("settings:mesh:generate-invite")
+                        .Small()
+                        .Sends(new SettingsGenerateSovereignMeshInvite(Environment.MachineName))
+                        .ToNode(),
+                    .. !string.IsNullOrWhiteSpace(state.SovereignPeerInviteUri)
+                        ?
+                        [
+                            SoftButton("Copy intochat://peer/v1 link", "copy")
+                                .Key("settings:mesh:copy-invite")
+                                .Small()
+                                .WithIntent(IntentKind.Copy, state.SovereignPeerInviteUri!)
+                                .ToNode()
+                        ]
+                        : Array.Empty<Node>(),
+                ], maxVisible: 3, automationName: "Sovereign Mesh pairing actions")),
+            new(
+                "devices:sovereign-mesh-accept",
+                "Pair via intochat://peer/v1 URI",
+                "Paste a Sovereign Mesh invite link from your MacBook, Windows PC, or Phone (zero Tailscale / zero coordinator).",
+                Below: _ => InlineSaveField("Sovereign Peer URI", "intochat://peer/v1?…", state: "idle", saveLabel: "Pair peer")
+                    .Key("inline:sovereign-mesh-invite")
+                    .NoLabel()
+                    .AutomationName("Accept Sovereign Mesh invite URI")
+                    .Sends(new SettingsInlineSave("sovereign-mesh-invite"))
+                    .ToNode()),
+            new(
+                "devices:intochat-cloud-mode",
+                "IntoChat Cloud VFS Mode",
+                $"Mode: {activeMode} · Replica policy: {activePolicy}" + (cloud?.ProjectedLocalFolder is { Length: > 0 } folder ? $" · Folder: {folder}" : string.Empty),
+                Below: _ => VStack(Space.Xs)[
+                    OverflowSafeActionRow(
+                    [
+                        (activeMode == IntoChatCloudMode.PrivateMeshOnly
+                            ? PrimaryButton("Private Mesh Only", "shield-check")
+                            : SoftButton("Private Mesh Only", "shield-check"))
+                            .Key("settings:cloud-vfs:mode:private-mesh")
+                            .Small()
+                            .Sends(new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.PrivateMeshOnly, activePolicy))
+                            .ToNode(),
+                        (activeMode == IntoChatCloudMode.ProvisionedCloud
+                            ? PrimaryButton("Provisioned Cloud", "cloud")
+                            : SoftButton("Provisioned Cloud", "cloud"))
+                            .Key("settings:cloud-vfs:mode:provisioned-cloud")
+                            .Small()
+                            .Sends(new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.ProvisionedCloud, activePolicy))
+                            .ToNode(),
+                        (activeMode == IntoChatCloudMode.HybridMeshAndCloud
+                            ? PrimaryButton("Hybrid Mesh + Cloud", "layers")
+                            : SoftButton("Hybrid Mesh + Cloud", "layers"))
+                            .Key("settings:cloud-vfs:mode:hybrid")
+                            .Small()
+                            .Sends(new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.HybridMeshAndCloud, activePolicy))
+                            .ToNode(),
+                    ], maxVisible: 3, automationName: "IntoChat Cloud VFS mode"),
+                    OverflowSafeActionRow(
+                    [
+                        (activePolicy == DeviceReplicaPolicy.FullReplica
+                            ? PrimaryButton("Full Replica", "hard-drive")
+                            : SoftButton("Full Replica", "hard-drive"))
+                            .Key("settings:cloud-vfs:policy:full")
+                            .Small()
+                            .Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.FullReplica))
+                            .ToNode(),
+                        (activePolicy == DeviceReplicaPolicy.SmartLruCache
+                            ? PrimaryButton("Smart LRU Cache", "zap")
+                            : SoftButton("Smart LRU Cache", "zap"))
+                            .Key("settings:cloud-vfs:policy:lru")
+                            .Small()
+                            .Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.SmartLruCache))
+                            .ToNode(),
+                        (activePolicy == DeviceReplicaPolicy.OnDemandStream
+                            ? PrimaryButton("On-Demand Stream", "radio")
+                            : SoftButton("On-Demand Stream", "radio"))
+                            .Key("settings:cloud-vfs:policy:stream")
+                            .Small()
+                            .Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.OnDemandStream))
+                            .ToNode(),
+                    ], maxVisible: 3, automationName: "Device replica policy")
+                ]),
+        };
+
+        if (!string.IsNullOrWhiteSpace(state.SovereignPeerInviteUri))
+        {
+            rows.Insert(1, new SettingsRowModel(
+                "devices:sovereign-mesh-invite-preview",
+                "Active Sovereign Peer Pairing Link",
+                state.SovereignPeerInviteUri));
+        }
+
+        return new SettingsGroupModel("sovereign-mesh-edge", "Sovereign Mesh & IntoChat Cloud VFS", rows);
     }
 
     private static SettingsPageModel ConnectedDevicesPage(DevicesSettingsState state)

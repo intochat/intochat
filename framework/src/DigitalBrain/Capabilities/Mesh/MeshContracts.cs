@@ -78,6 +78,7 @@ public static class MeshScopes
     public const string EnvelopeRelay = "mesh.envelope.relay";
     public const string ComputeEmbed = "mesh.compute.embed";
     public const string ComputeLlm = "mesh.compute.llm";
+    public const string OwnerEdgeTunnel = "mesh.owner.edge";
 }
 
 /// <summary>

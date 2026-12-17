@@ -4,6 +4,7 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
+using IntoChat.Mesh.Domain;
 using IntoChat.SystemLifecycle;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Contracts;
@@ -11,6 +12,7 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
+using IntoChat.OS.Modules.Infrastructure.Cloud;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -27,7 +29,10 @@ public sealed class DevicesSettingsDomain(
     IClientCodeSandboxConsent? codeSandboxConsent = null,
     IClientResourceConsent? resourceConsent = null,
     IClientEngineeringConsent? engineeringConsent = null,
-    Action<Uri>? openBrowser = null)
+    Action<Uri>? openBrowser = null,
+    DynamicMeshTrustStore? meshTrustStore = null,
+    UserspaceWireGuardTunnelSupervisor? tunnelSupervisor = null,
+    StunHolePuncher? stunPuncher = null)
 {
     internal const string ConsentRefused = "Only the brain's owner, signed in on this PC, can change what this PC lends the brain.";
     internal static Rejected ConsentRefusal => new("settings.set-device-consent", ["device-link.owner-only"], [ConsentRefused]);
@@ -66,8 +71,28 @@ public sealed class DevicesSettingsDomain(
 
         if (!isCloud && turn.OptionalNeuron<IMesh>(IMesh.DefaultKey) is { } mesh)
         {
-            try { next = next with { MeshStatus = await mesh.Status() }; }
+            try
+            {
+                var meshSnap = await mesh.Status();
+                next = next with
+                {
+                    MeshStatus = meshSnap,
+                    MeshTunnelStatus = tunnelSupervisor is not null
+                        ? await tunnelSupervisor.ReconcilePeersAsync(meshSnap.Peers, probeStun: false)
+                        : next.MeshTunnelStatus,
+                };
+            }
             catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Skipping IMesh.Status."); }
+        }
+        else if (tunnelSupervisor is not null)
+        {
+            next = next with { MeshTunnelStatus = tunnelSupervisor.GetStatus() };
+        }
+
+        if (turn.OptionalNeuron<IIntoChatCloud>(IIntoChatCloud.DefaultKey) is { } cloudVfs)
+        {
+            try { next = next with { IntoChatCloud = await cloudVfs.Status() }; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Skipping IIntoChatCloud.Status."); }
         }
 
         if (!isCloud && turn.OptionalNeuron<ISystemUpdate>(ISystemUpdate.DefaultKey) is { } sysUpdate)
@@ -554,6 +579,176 @@ public sealed class DevicesSettingsDomain(
                 new SettingsActionResult($"Silicon self-test passed ({report.OpenWanTcpPortsCount} open WAN TCP ports, {report.PanelRefreshRateHz}Hz)."));
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> GenerateSovereignMeshInviteAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        SettingsGenerateSovereignMeshInvite request)
+    {
+        try
+        {
+            var brainId = turn.BrainId is { Value.Length: > 0 } b ? b.Value : IntoChatOSNames.DefaultOwnerBrainId;
+            using var signingKey = meshTrustStore?.ExportLocalSigningKeyCopy()
+                ?? System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+            var wgPubBase64 = tunnelSupervisor?.LocalWireGuardPublicKeyBase64
+                ?? Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+
+            var hints = new List<string> { "https://127.0.0.1:7443" };
+            if (stunPuncher is not null)
+            {
+                var reflexive = await stunPuncher.DiscoverReflexiveEndpointAsync(timeout: TimeSpan.FromMilliseconds(500));
+                if (reflexive is not null)
+                {
+                    hints.Insert(0, $"https://{reflexive.Address}:7443");
+                    hints.Add($"wg://{reflexive}");
+                }
+            }
+
+            var displayName = string.IsNullOrWhiteSpace(request.DisplayName) ? Environment.MachineName : request.DisplayName.Trim();
+            var card = new SovereignPeerCard(
+                BrainId: brainId,
+                DisplayName: displayName,
+                PeerSigningSpkiBase64: Convert.ToBase64String(signingKey.ExportSubjectPublicKeyInfo()),
+                WireGuardCurve25519PublicKeyBase64: wgPubBase64,
+                EndpointHints: [.. hints],
+                IssuedAtUtc: turn.Time.GetUtcNow());
+
+            var uri = SovereignPeerInviteUri.Encode(card, signingKey);
+            var qrSvg = SovereignPeerInviteUri.RenderQrSvg(uri, pixelsPerModule: 4);
+            var nextDevices = state.Devices with
+            {
+                SovereignPeerInviteUri = uri,
+                SovereignPeerInviteQrSvg = qrSvg,
+                DevicePairingFeedback = "Generated Tailscale-free Sovereign Mesh pairing invite (intochat://peer/v1).",
+                DevicePairingFeedbackIsError = false,
+            };
+            return (state with { Devices = nextDevices }, new SettingsActionResult("Generated Sovereign Mesh pairing invite."));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> AcceptSovereignMeshInviteAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        SettingsAcceptSovereignMeshInvite request)
+    {
+        if (!SovereignPeerInviteUri.TryDecodeAndVerify(request.InviteUri, out var card) || card is null)
+        {
+            return FailPairing(state, "Invalid or tampered Sovereign Mesh invite URI (expected intochat://peer/v1?…).");
+        }
+
+        if (turn.OptionalNeuron<IMesh>(IMesh.DefaultKey) is not { } mesh)
+        {
+            return FailPairing(state, "Sovereign Mesh neuron is unavailable in this host.");
+        }
+
+        try
+        {
+            var httpsHint = card.EndpointHints
+                .FirstOrDefault(static h => Uri.TryCreate(h, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps)
+                ?? "https://127.0.0.1:7443";
+            var wgHint = card.EndpointHints
+                .FirstOrDefault(static h => h.StartsWith("wg://", StringComparison.OrdinalIgnoreCase))?["wg://".Length..];
+
+            var target = new MeshPeerTarget(
+                PeerId: card.BrainId,
+                EndpointUri: httpsHint,
+                PeerSigningSpkiBase64: card.PeerSigningSpkiBase64,
+                AllowedScopes:
+                [
+                    DigitalBrain.Capabilities.Mesh.MeshScopes.ShardReadWrite,
+                    DigitalBrain.Capabilities.Mesh.MeshScopes.ShardRead,
+                    DigitalBrain.Capabilities.Mesh.MeshScopes.EnvelopeRelay,
+                    DigitalBrain.Capabilities.Mesh.MeshScopes.OwnerEdgeTunnel,
+                ],
+                MaxStorageBytes: 10L * 1024 * 1024 * 1024,
+                MaxRequestsPerMinute: 240,
+                WireGuardPublicKeyBase64: card.WireGuardCurve25519PublicKeyBase64,
+                WireGuardEndpointHint: wgHint);
+
+            var snap = await mesh.RegisterPeer(target);
+            var tunnelSnap = tunnelSupervisor is not null
+                ? await tunnelSupervisor.ReconcilePeersAsync(snap.Peers, probeStun: false)
+                : state.Devices.MeshTunnelStatus;
+
+            var nextDevices = state.Devices with
+            {
+                MeshStatus = snap,
+                MeshTunnelStatus = tunnelSnap,
+                DevicePairingFeedback = $"Paired Sovereign Mesh peer '{card.DisplayName}' ({card.BrainId}) without Tailscale.",
+                DevicePairingFeedbackIsError = false,
+            };
+            return (state with { Devices = nextDevices }, new SettingsActionResult($"Paired Sovereign Mesh peer '{card.BrainId}'."));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ConfigureIntoChatCloudModeAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        SettingsConfigureIntoChatCloudMode request)
+    {
+        if (turn.OptionalNeuron<IIntoChatCloud>(IIntoChatCloud.DefaultKey) is not { } cloudVfs)
+        {
+            var fallbackSnap = (state.Devices.IntoChatCloud ?? new IntoChatCloudSnapshot(
+                request.Mode,
+                request.ReplicaPolicy,
+                LocalUsedBytes: 0,
+                LocalQuotaBytes: 1024L * 1024 * 1024,
+                IndexedItemCount: 0,
+                PairedMeshDeviceCount: state.Devices.MeshStatus?.Peers.Length ?? 0,
+                Backends: [])) with
+            {
+                Mode = request.Mode,
+                ReplicaPolicy = request.ReplicaPolicy,
+            };
+            return (
+                state with { Devices = state.Devices with { IntoChatCloud = fallbackSnap } },
+                new SettingsActionResult($"Configured IntoChat Cloud VFS: {request.Mode} ({request.ReplicaPolicy})."));
+        }
+
+        try
+        {
+            var snapshot = await cloudVfs.ConfigureMode(request.Mode, request.ReplicaPolicy, request.CacheLimitBytes);
+            return (
+                state with { Devices = state.Devices with { IntoChatCloud = snapshot } },
+                new SettingsActionResult($"Configured IntoChat Cloud VFS: {snapshot.Mode} ({snapshot.ReplicaPolicy})."));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return FailPairing(state, ex.Message);
+        }
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> SyncIntoChatCloudAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        SettingsSyncIntoChatCloud request)
+    {
+        if (turn.OptionalNeuron<IIntoChatCloud>(IIntoChatCloud.DefaultKey) is not { } cloudVfs)
+        {
+            return (state, new SettingsActionResult("IntoChat Cloud VFS neuron is unavailable in this host."));
+        }
+
+        try
+        {
+            var synced = await cloudVfs.SyncNow(request.BackendId);
+            var snapshot = await cloudVfs.Status();
+            return (
+                state with { Devices = state.Devices with { IntoChatCloud = snapshot } },
+                new SettingsActionResult($"Synced {synced} item(s) across IntoChat Cloud VFS."));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException or IOException)
         {
             return FailPairing(state, ex.Message);
         }

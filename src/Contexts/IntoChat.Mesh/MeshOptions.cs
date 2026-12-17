@@ -35,6 +35,33 @@ public sealed class MeshOptions : IModuleOptions
     [Setting("UDP port used for local LAN peer auto-discovery beacons.")]
     public int LanDiscoveryPort { get; set; } = Domain.LanMeshBeacon.DefaultPort;
 
+    [Setting("RFC 5389 STUN server URI used to discover direct NAT reflexive endpoint hints when pairing peers.")]
+    public string StunServerUri { get; set; } = Domain.StunHolePuncher.DefaultStunServer;
+
+    public static MeshOptions ResolveDesktopAware(MeshOptions? configured, string? topology = null)
+    {
+        var opts = configured ?? new MeshOptions();
+        if (!opts.Enabled && IntoChat.OS.Host.Configuration.IntoChatOSNames.UsesLocalModuleDefaults(topology))
+        {
+            return new MeshOptions
+            {
+                Enabled = true,
+                MeshPort = opts.MeshPort,
+                BindAddress = string.IsNullOrWhiteSpace(opts.BindAddress) ? "127.0.0.1" : opts.BindAddress,
+                Socks5ProxyUri = opts.Socks5ProxyUri,
+                ShardStorageDirectory = opts.ShardStorageDirectory,
+                MaxHostedBytesPerPeer = opts.MaxHostedBytesPerPeer,
+                MaxShardBytes = opts.MaxShardBytes,
+                Tls13Only = opts.Tls13Only,
+                EnableLanDiscovery = opts.EnableLanDiscovery,
+                LanDiscoveryPort = opts.LanDiscoveryPort,
+                StunServerUri = opts.StunServerUri,
+            };
+        }
+
+        return opts;
+    }
+
     public void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(MeshPort, 0);

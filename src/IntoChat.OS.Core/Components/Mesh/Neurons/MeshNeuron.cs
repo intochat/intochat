@@ -31,6 +31,7 @@ internal sealed record MeshNeuronState(
 internal sealed partial class MeshNeuron(
     ILogger<MeshNeuron> logger,
     DynamicMeshTrustStore? trustStore = null,
+    UserspaceWireGuardTunnelSupervisor? tunnelSupervisor = null,
     IEgress? egress = null,
     TimeProvider? clock = null) : Neuron<MeshNeuronState>, IMesh
 {
@@ -399,6 +400,11 @@ internal sealed partial class MeshNeuron(
         if (trustStore is not null && !Id.Brain.IsSystem && !string.IsNullOrWhiteSpace(Id.Brain.Value))
         {
             trustStore.UpdateMeshStateOnly(Id.Brain, ToSnapshot(state));
+        }
+
+        if (tunnelSupervisor is not null && !Id.Brain.IsSystem)
+        {
+            _ = tunnelSupervisor.ReconcilePeersAsync(state.Peers, probeStun: false);
         }
     }
 

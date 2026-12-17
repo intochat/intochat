@@ -17,11 +17,14 @@ Options:
 | --- | --- | --- | --- |
 | `BindAddress` | `String` | unset | no |
 | `Enabled` | `Boolean` | `False` | no |
+| `EnableLanDiscovery` | `Boolean` | `True` | no |
+| `LanDiscoveryPort` | `Int32` | `41973` | no |
 | `MaxHostedBytesPerPeer` | `Int64` | `10737418240` | no |
 | `MaxShardBytes` | `Int64` | `67108864` | no |
 | `MeshPort` | `Int32` | `7443` | no |
 | `ShardStorageDirectory` | `String` | unset | no |
 | `Socks5ProxyUri` | `String` | unset | no |
+| `StunServerUri` | `String` | `stun:stun.cloudflare.com:3478` | no |
 | `Tls13Only` | `Boolean` | `True` | no |
 
 Secrets (names only; values are sealed per brain, never configuration):

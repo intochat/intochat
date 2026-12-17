@@ -89,11 +89,14 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, IScreen, IN
         IOptions<WebModuleOptions>? webOptions = null,
         ILogger<SettingsApp>? logger = null,
         PinVaultStatusReader? pinVaultStatusReader = null,
-        PinVaultProvisioner? pinVaultProvisioner = null)
+        PinVaultProvisioner? pinVaultProvisioner = null,
+        IntoChat.Mesh.Domain.DynamicMeshTrustStore? meshTrustStore = null,
+        IntoChat.Mesh.Domain.UserspaceWireGuardTunnelSupervisor? tunnelSupervisor = null,
+        IntoChat.Mesh.Domain.StunHolePuncher? stunPuncher = null)
     {
         var vaultArray = credentialVaults?.ToArray() ?? [];
         Appearance = new AppearanceDomain(preferenceStore);
-        Devices = new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser);
+        Devices = new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser, meshTrustStore, tunnelSupervisor, stunPuncher);
         Connections = new ConnectionsSettingsDomain(tunnel, brainOwners, connectionCommands, deviceFlow, secretBinder, connectorDefinitions);
         Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, vaultArray, webOptions, configuration, secretBinder);
         Workspace = new WorkspaceSettingsDomain();
@@ -284,6 +287,10 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, IScreen, IN
     [On] public Task StageSystemUpdate(SettingsStageSystemUpdate _) => RunAsync(Devices.StageSystemUpdateAsync(Turn, State));
     [On] public Task RebootIntoUpdate(SettingsRebootIntoUpdate _) => RunAsync(Devices.RebootIntoUpdateAsync(Turn, State));
     [On] public Task RunSiliconSelfTest(SettingsRunSiliconSelfTest _) => RunAsync(Devices.RunSiliconSelfTestAsync(Turn, State));
+    [On] public Task GenerateSovereignMeshInvite(SettingsGenerateSovereignMeshInvite request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.GenerateSovereignMeshInviteAsync(Turn, State, request)); }
+    [On] public Task AcceptSovereignMeshInvite(SettingsAcceptSovereignMeshInvite request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.AcceptSovereignMeshInviteAsync(Turn, State, request)); }
+    [On] public Task ConfigureIntoChatCloudMode(SettingsConfigureIntoChatCloudMode request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.ConfigureIntoChatCloudModeAsync(Turn, State, request)); }
+    [On] public Task SyncIntoChatCloud(SettingsSyncIntoChatCloud request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Devices.SyncIntoChatCloudAsync(Turn, State, request)); }
 
     [On]
     public async Task UnlockPinVaultGui(SettingsUnlockPinVaultGui request)
@@ -416,6 +423,9 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, IScreen, IN
                 return;
             case "ollama-endpoint":
                 await OnSubmitSheet(new SettingsSubmitSheet("ollama-config", new Dictionary<string, string> { ["endpoint"] = val }));
+                return;
+            case "sovereign-mesh-invite":
+                await AcceptSovereignMeshInvite(new SettingsAcceptSovereignMeshInvite(val));
                 return;
         }
     }
