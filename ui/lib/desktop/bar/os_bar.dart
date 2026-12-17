@@ -6,6 +6,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../../src/browser/ino_browser_panel.dart';
+import '../../src/mesh/lan_peers_panel.dart';
 import 'sovereign_control_center_popover.dart';
 
 const double kOsBarHeight = 48.0;
@@ -229,6 +230,37 @@ class OsBar extends StatelessWidget {
                       selected: sovereignHardwareOpen,
                       onTap: onOpenSovereignHardware ?? () {},
                     ),
+                  Tooltip(
+                    message: 'Nearby LAN Brains',
+                    child: InkWell(
+                      key: const ValueKey('os-bar-lan-peers-button'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (dialogCtx) => Dialog(
+                          backgroundColor: c.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(color: c.hairline),
+                          ),
+                          child: SizedBox(
+                            width: 420,
+                            child: LanPeersPanel(
+                              apiBaseUrl: Uri.base.hasAuthority
+                                  ? Uri.base.origin
+                                  : 'http://127.0.0.1:5000',
+                            ),
+                          ),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 6),
+                        child: Icon(LucideIcons.radar,
+                            size: 15, color: c.accent),
+                      ),
+                    ),
+                  ),
                   Tooltip(
                     message: 'Ino Built-In Browser',
                     child: InkWell(

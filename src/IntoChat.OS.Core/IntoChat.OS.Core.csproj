@@ -55,6 +55,7 @@
     <ProjectReference Include="../Components/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />
     <ProjectReference Include="../Components/Mesh/Contracts/IntoChat.Mesh.Contracts.csproj" />
     <ProjectReference Include="..\Contexts\IntoChat.Mesh\IntoChat.Mesh.csproj" />
+    <ProjectReference Include="..\Contexts\IntoChat.Roslyn\IntoChat.Roslyn.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
