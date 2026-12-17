@@ -41,7 +41,7 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
     {
         try
         {
-            var gate = await Brain.Get<IDecisionGate>().EvaluateAsync(new DecisionStimulus("ino.route", trimmed, ["DirectInoTurn", "StandingOwnerRule"]), ct);
+            var gate = await Brain.Get<IDecisionGate>().EvaluateAsync(new DecisionStimulus("ino.route", trimmed, ["DirectInoTurn", "StandingOwnerRule", "TargetAgent:architect", "TargetAgent:creative-director"]), ct);
             if (!gate.Abstained && !string.IsNullOrWhiteSpace(gate.ChosenAction))
             {
                 route = gate.ChosenAction.StartsWith("TargetAgent:", StringComparison.OrdinalIgnoreCase)
@@ -52,7 +52,7 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
         catch (Exception ex) when (ex is not OperationCanceledException) { route = null; }
         if (route is null)
         {
-            try { route = await Brain.Get<ISystemOne>().RouteConversationAsync(new ConversationRouteRequest(conversationKey, trimmed, []), ct); }
+            try { route = await Brain.Get<ISystemOne>().RouteConversationAsync(new ConversationRouteRequest(conversationKey, trimmed, ["architect", "software-engineering", "creative-director", "creative-studio"]), ct); }
             catch (Exception ex) when (ex is not OperationCanceledException) { route = new("DirectInoTurn", TargetAgent: "ino"); }
         }
     }

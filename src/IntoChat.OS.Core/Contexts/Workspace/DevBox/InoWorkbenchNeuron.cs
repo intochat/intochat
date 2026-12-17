@@ -13,7 +13,11 @@ using DigitalBrain.State;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.OS.Modules.Behaviors;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -38,7 +42,8 @@ internal sealed partial class InoWorkbenchNeuron(
     ICompartmentSlotPool? slotPool = null,
     OrchestratedSlotIdleTracker? idleTracker = null,
     IOrchestratorSlotOperations? slotOps = null,
-    SlotProxyAuthBridge? proxyBridge = null) : Neuron<InoWorkbenchState>, IInoWorkbench
+    SlotProxyAuthBridge? proxyBridge = null,
+    IServiceProvider? services = null) : Neuron<InoWorkbenchState>, IInoWorkbench
 {
     private const int MaxGrainSubprocessSeconds = 100;
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -60,7 +65,7 @@ internal sealed partial class InoWorkbenchNeuron(
         RequireOwnerOrTrustedInoCaller();
         ArgumentException.ThrowIfNullOrWhiteSpace(goal);
 
-        if (IsOrchestratedSlotEnabled())
+        if (await ShouldUseOrchestratedSlotAsync(ct).ConfigureAwait(true))
         {
             return await PrepareOrchestratedSlotWorktreeAsync(goal, repositoryPath, baseRef, ct).ConfigureAwait(true);
         }
@@ -199,7 +204,7 @@ internal sealed partial class InoWorkbenchNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         var rel = NormalizeRelative(relativePath);
 
-        if (string.IsNullOrWhiteSpace(worktreeId) && IsOrchestratedSlotEnabled())
+        if (string.IsNullOrWhiteSpace(worktreeId) && await ShouldUseOrchestratedSlotAsync(ct).ConfigureAwait(true))
         {
             var project = ResolveOrchestratedProject(null);
             return await slotPool!.ReadReadOnlyMainFileAsync(project, rel, ct: ct).ConfigureAwait(true);
@@ -592,7 +597,7 @@ internal sealed partial class InoWorkbenchNeuron(
             return await RunSlotCommandAsync(slotSession!, executable, args, workingSubdir, worktreeId, ct).ConfigureAwait(true);
         }
 
-        if (string.IsNullOrWhiteSpace(worktreeId) && IsOrchestratedSlotEnabled())
+        if (string.IsNullOrWhiteSpace(worktreeId) && await ShouldUseOrchestratedSlotAsync(ct).ConfigureAwait(true))
         {
             var latestSlot = State.Worktrees.LastOrDefault(IsSlotSession);
             if (latestSlot is null)
@@ -862,6 +867,87 @@ internal sealed partial class InoWorkbenchNeuron(
             detail);
     }
 
+    public async Task<InoDelegatedMissionResult> DelegateMission(
+        string goal,
+        string targetExperience = "software-engineering",
+        string conversationId = "main",
+        CancellationToken ct = default)
+    {
+        RequireOwnerOrTrustedInoCaller();
+        ArgumentException.ThrowIfNullOrWhiteSpace(goal);
+
+        var normalizedTarget = NormalizeTargetExperience(targetExperience);
+        var cleanConvId = NormalizeConversationId(conversationId);
+        var convId = ConversationId.TryParse(cleanConvId, out var parsed)
+            ? parsed
+            : ConversationId.Parse("main");
+        var entryId = new EntryId($"delegated-{Guid.NewGuid():N}"[..22]);
+
+        if (Context.ClassOf("behavior.host") is not null
+            && services?.GetService<IDefaultBehaviorSeeder>() is { } seeder)
+        {
+            try
+            {
+                var host = Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey));
+                Func<string, ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
+                    ? skillId => Brain.Get<ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId)))
+                    : null;
+                await seeder.EnsureMountedAsync(host, ct, skillResolver).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Best-effort shipped behavior seeding skipped during DelegateMission.");
+            }
+        }
+
+        await Publish(new ExperienceRequestRouted(convId, entryId, normalizedTarget, goal.Trim())).ConfigureAwait(true);
+
+        return new InoDelegatedMissionResult(
+            true,
+            normalizedTarget,
+            convId.Value,
+            entryId.Value,
+            $"Delegated mission to @{normalizedTarget} on conversation '{convId.Value}'.");
+    }
+
+    private static string NormalizeTargetExperience(string? rawTarget)
+    {
+        if (string.IsNullOrWhiteSpace(rawTarget))
+        {
+            return "software-engineering";
+        }
+
+        var trimmed = rawTarget.Trim().TrimStart('@').ToLowerInvariant();
+        if (trimmed.Length == 0)
+        {
+            return "software-engineering";
+        }
+
+        return trimmed switch
+        {
+            "intochat/software-engineering" or "into-chat/software-engineering" => "software-engineering",
+            "intochat/creative-studio" or "into-chat/creative-studio" => "creative-studio",
+            _ => trimmed,
+        };
+    }
+
+    private static string NormalizeConversationId(string? rawConversationId)
+    {
+        if (string.IsNullOrWhiteSpace(rawConversationId))
+        {
+            return "main";
+        }
+
+        var trimmed = rawConversationId.Trim().TrimStart('/');
+        const string prefix = "conversations/";
+        if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = trimmed[prefix.Length..].Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(trimmed) ? "main" : trimmed.Replace('/', '-');
+    }
+
     private static string FormatCommandTitle(string executable, string[] args)
     {
         var joined = args.Length == 0 ? executable.Trim() : $"{executable.Trim()} {string.Join(' ', args)}";
@@ -997,17 +1083,36 @@ internal sealed partial class InoWorkbenchNeuron(
     private static bool IsSlotSession(InoWorktreeSession session)
         => session.WorktreePath.StartsWith(SlotPathPrefix, StringComparison.Ordinal);
 
-    private bool IsOrchestratedSlotEnabled()
+    private async ValueTask<bool> ShouldUseOrchestratedSlotAsync(CancellationToken ct)
     {
         if (slotPool is null)
         {
             return false;
         }
 
-        var configured = configuration?["IntoChatOS:DevContainers:DefaultPlacement"]
-            ?? Environment.GetEnvironmentVariable("INTOCHAT_DEVBOX_PLACEMENT");
-        return string.Equals(configured?.Trim(), nameof(DevBoxPlacementKind.OrchestratedSlot), StringComparison.OrdinalIgnoreCase)
-            || State.Worktrees.Any(IsSlotSession);
+        var configured = (configuration?["IntoChatOS:DevContainers:DefaultPlacement"]
+            ?? Environment.GetEnvironmentVariable("INTOCHAT_DEVBOX_PLACEMENT"))?.Trim();
+        if (string.Equals(configured, nameof(DevBoxPlacementKind.LocalDirect), StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (string.Equals(configured, nameof(DevBoxPlacementKind.OrchestratedSlot), StringComparison.OrdinalIgnoreCase)
+            || State.Worktrees.Any(IsSlotSession))
+        {
+            return true;
+        }
+
+        try
+        {
+            var snapshot = await slotPool.GetPoolSnapshotAsync(ct: ct).ConfigureAwait(true);
+            return snapshot.Connected;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "OrchestratedSlot pool probe unavailable; falling back to local git worktrees.");
+            return false;
+        }
     }
 
     private bool TryFindSlotSession(string? worktreeId, out InoWorktreeSession? session)
