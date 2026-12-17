@@ -1,0 +1,412 @@
+part of 'call_stage_view.dart';
+
+class _AudioOrbStage extends StatelessWidget {
+  const _AudioOrbStage({
+    required this.title,
+    required this.includeIno,
+    required this.phase,
+    required this.isConnected,
+    required this.isConnecting,
+    required this.audioLevel,
+    required this.elapsedMs,
+    this.onInterrupt,
+  });
+
+  final String title;
+  final bool includeIno;
+  final CallAgentPhase phase;
+  final bool isConnected;
+  final bool isConnecting;
+  final double audioLevel;
+  final int elapsedMs;
+  final VoidCallback? onInterrupt;
+
+  String get _phaseCaption {
+    if (isConnecting) return 'Connecting…';
+    if (!includeIno) {
+      return isConnected
+          ? 'Voice call connected'
+          : 'Waiting for others to join';
+    }
+    return switch (phase) {
+      CallAgentPhase.connecting => 'Connecting…',
+      CallAgentPhase.waiting => 'Waiting for Ino…',
+      CallAgentPhase.listening => 'Listening',
+      CallAgentPhase.thinking => 'Thinking',
+      CallAgentPhase.speaking =>
+        onInterrupt != null ? 'Speaking · Tap to interrupt' : 'Speaking',
+      CallAgentPhase.failed => 'Ino unavailable',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final level = audioLevel.clamp(0.0, 1.0);
+    final phaseColor = switch (phase) {
+      CallAgentPhase.speaking => c.accent,
+      CallAgentPhase.thinking => c.working,
+      CallAgentPhase.failed => c.error,
+      _ => c.done,
+    };
+
+    return Center(
+      key: const ValueKey('call-audio-stage'),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GestureDetector(
+                key: const ValueKey('call-orb-tap-target'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onInterrupt,
+                child: MouseRegion(
+                  cursor: onInterrupt != null
+                      ? SystemMouseCursors.click
+                      : MouseCursor.defer,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: [
+                        BoxShadow(
+                          color: phaseColor.withValues(
+                            alpha: 0.18 + level * 0.18,
+                          ),
+                          spreadRadius: 5 + level * 12,
+                          blurRadius: 12,
+                        ),
+                      ],
+                    ),
+                    child: includeIno
+                        ? const UiInoTile(size: 88)
+                        : Container(
+                            width: 88,
+                            height: 88,
+                            decoration: BoxDecoration(
+                              color: c.surfaceSunk,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: phaseColor, width: 1.5),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              title.isNotEmpty ? title[0].toUpperCase() : '?',
+                              style: UiType.displayStyle(
+                                30,
+                                color: c.textStrong,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                _phaseCaption,
+                style: UiType.textStyle(
+                  14,
+                  weight: FontWeight.w500,
+                  color: phase == CallAgentPhase.speaking
+                      ? c.textStrong
+                      : c.textMuted,
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 40,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < 14; i++)
+                      Container(
+                        width: 4,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        height:
+                            6 +
+                            30 *
+                                (0.12 + level) *
+                                (0.5 +
+                                        0.5 *
+                                            math.sin(elapsedMs / 140 + i * 0.9))
+                                    .abs(),
+                        decoration: BoxDecoration(
+                          color: phaseColor,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TranscriptRail extends StatelessWidget {
+  const _TranscriptRail({
+    required this.captions,
+    required this.onClose,
+    this.tools = const <CallToolActivity>[],
+    this.compact = false,
+  });
+
+  final List<CallCaptionEntry> captions;
+  final List<CallToolActivity> tools;
+  final VoidCallback onClose;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final isEmpty = captions.isEmpty && tools.isEmpty;
+    return Container(
+      key: const ValueKey('call-transcript-rail'),
+      decoration: BoxDecoration(
+        color: c.surfaceCard,
+        border: compact
+            ? Border(top: BorderSide(color: c.borderHairline))
+            : Border(left: BorderSide(color: c.borderHairline)),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                'TRANSCRIPT',
+                style: UiType.textStyle(
+                  11.5,
+                  weight: FontWeight.w700,
+                  color: c.textMuted,
+                  letterSpacing: 0.6,
+                ),
+              ),
+              const Spacer(),
+              Tooltip(
+                message: 'Close transcript',
+                child: InkWell(
+                  onTap: onClose,
+                  borderRadius: BorderRadius.circular(UiRadius.sm),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(LucideIcons.x, size: 14, color: c.textMuted),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: isEmpty
+                ? Center(
+                    child: Text(
+                      'Live transcript will appear here.',
+                      style: UiType.textStyle(12.5, color: c.textMuted),
+                    ),
+                  )
+                : ListView(
+                    children: [
+                      for (var i = 0; i < captions.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 10),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              captions[i].speaker,
+                              style: UiType.textStyle(
+                                11.5,
+                                weight: FontWeight.w600,
+                                color: captions[i].speaker == 'You'
+                                    ? c.textMuted
+                                    : c.accent,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              captions[i].text,
+                              style: UiType.textStyle(
+                                13,
+                                color: captions[i].isFinal
+                                    ? c.textStrong
+                                    : c.textMuted,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (tools.isNotEmpty) ...[
+                        if (captions.isNotEmpty) const SizedBox(height: 10),
+                        for (final tool in tools)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  switch (tool.status) {
+                                    'done' => LucideIcons.check,
+                                    'failed' => LucideIcons.circleAlert,
+                                    _ => LucideIcons.loaderCircle,
+                                  },
+                                  size: 12,
+                                  color: switch (tool.status) {
+                                    'done' => c.done,
+                                    'failed' => c.error,
+                                    _ => c.accent,
+                                  },
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    tool.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: UiType.textStyle(
+                                      11.5,
+                                      color: c.textMuted,
+                                      weight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+class _ParticipantCard extends StatelessWidget {
+  const _ParticipantCard({
+    required this.participant,
+    this.mirror = false,
+    this.compact = false,
+  });
+
+  final Participant participant;
+  final bool mirror;
+  final bool compact;
+
+  VideoTrack? _activeVideoTrack() {
+    for (final pub in participant.videoTrackPublications) {
+      if (pub.track is VideoTrack && !pub.muted) {
+        return pub.track as VideoTrack;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final track = _activeVideoTrack();
+    final label = participant.name.isNotEmpty
+        ? participant.name
+        : participant.identity;
+    final speaking = participant.isSpeaking;
+    final micMuted = isParticipantAudioMuted(participant);
+
+    return AnimatedContainer(
+      duration: UiMotionTokens.fast,
+      decoration: BoxDecoration(
+        color: c.surfaceCard,
+        borderRadius: BorderRadius.circular(UiRadius.card),
+        border: Border.all(
+          color: speaking ? c.accent : c.borderHairline,
+          width: speaking ? 2 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (track != null)
+            VideoTrackRenderer(
+              track,
+              fit: VideoViewFit.cover,
+              mirrorMode: mirror
+                  ? VideoViewMirrorMode.mirror
+                  : VideoViewMirrorMode.off,
+            )
+          else
+            Center(
+              child: Container(
+                width: compact ? 52 : 84,
+                height: compact ? 52 : 84,
+                decoration: BoxDecoration(
+                  color: c.surfaceSunk,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: speaking ? c.accent : c.borderHairline,
+                    width: speaking ? 2 : 1,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  label.isNotEmpty ? label[0].toUpperCase() : '?',
+                  style: UiType.displayStyle(
+                    compact ? 20 : 30,
+                    color: c.textStrong,
+                    weight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: c.surfacePage.withValues(alpha: 0.78),
+                  borderRadius: BorderRadius.circular(UiRadius.sm),
+                  border: Border.all(color: c.borderHairline),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (micMuted) ...[
+                      Icon(LucideIcons.micOff, color: c.error, size: 12),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: UiType.textStyle(
+                          12,
+                          color: c.textStrong,
+                          weight: FontWeight.w500,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -6,9 +6,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
-// Bounded WebSocket frame I/O, serialized TalkJson event/binary sends, and safe close handling.
-// SendLockedAsync binds ws.SendAsync exclusively to sessionCt so per-tool/per-turn cancellation
-// (e.g. mid-tool barge-in) can never abort the underlying WebSocket connection.
 internal sealed partial class TalkWebSocketTransport(WebSocket ws, CancellationToken sessionCt = default, ILogger? logger = null) : IDisposable
 {
     internal const int MaxBinaryFrameBytes = 1024 * 1024;

@@ -22,24 +22,13 @@ internal enum ScreenResolutionKind
     NotLoaded,
 }
 
-/// <summary>
-/// Discriminated result of resolving a brain-scoped screen, view, unit, or confirmation address.
-/// </summary>
 internal sealed partial record ResolvedScreen(
     ScreenResolutionKind Kind,
     NeuronId? ScreenId = null,
     bool IsAgentApp = false);
 
-/// <summary>
-/// Single server-side screen/view resolution collaborator shared by <see cref="AppUiEndpoints"/>
-/// and <see cref="ScreenDirectoryNeuron"/>, built on <see cref="IScreenTargetResolver"/>.
-/// </summary>
 internal static partial class ScreenViewResolver
 {
-    /// <summary>
-    /// Resolves a brain-scoped address (app ref, screen alias, unit address, or bare app name)
-    /// to a discriminated <see cref="ResolvedScreen"/> target.
-    /// </summary>
     public static async Task<ResolvedScreen?> ResolveAsync(
         BrainId brainId,
         string address,
@@ -130,9 +119,6 @@ internal static partial class ScreenViewResolver
         return null;
     }
 
-    /// <summary>
-    /// Pre-checks whether the compiled screen class is available to activate in the current runtime.
-    /// </summary>
     internal static bool AreRequiredSlotsHosted(NeuronId screenId, IHostedNeuronTypes? hostedNeurons)
     {
         if (hostedNeurons is null)
@@ -146,9 +132,6 @@ internal static partial class ScreenViewResolver
         return AppAvailability.Evaluate(screenClass, hostedNeurons.IsHosted, hostedNeurons.IsContractHosted) is AppAvailability.Ready;
     }
 
-    /// <summary>
-    /// Reads a synapse unit's published view via <see cref="IViewReader"/>, falling back to <see cref="IScreen"/>.
-    /// </summary>
     public static async Task<PublishedView?> ReadUnitViewAsync(
         INeuronProxies brain,
         BrainId brainId,
@@ -172,9 +155,6 @@ internal static partial class ScreenViewResolver
         }
     }
 
-    /// <summary>
-    /// Attempts to read a screen's published view, swallowing binding/missing-neuron errors and logging them.
-    /// </summary>
     public static async Task<PublishedView?> TryReadScreenAsync(
         INeuronProxies brain,
         NeuronId screenId,
@@ -198,9 +178,6 @@ internal static partial class ScreenViewResolver
         }
     }
 
-    /// <summary>
-    /// Attempts to read a unit's published view via <see cref="IViewReader"/>, swallowing binding/missing-neuron errors.
-    /// </summary>
     public static async Task<PublishedView?> TryReadUnitReaderAsync(
         INeuronProxies brain,
         BrainId brainId,
@@ -220,9 +197,6 @@ internal static partial class ScreenViewResolver
         }
     }
 
-    /// <summary>
-    /// Returns the ordered candidate <see cref="NeuronId"/>s for acting on a screen via <see cref="ScreenDirectoryNeuron"/>.
-    /// </summary>
     public static async Task<NeuronId[]> ScreenCandidatesAsync(
         BrainId brainId,
         string appId,
@@ -255,7 +229,6 @@ internal static partial class ScreenViewResolver
             : [view, unit];
     }
 
-    // The view's owning app, {scope}/apps/{name}.
     public static string? AppOf(string scope, string view)
     {
         if (!BrainId.IsValid(scope)) { return null; }
@@ -282,8 +255,6 @@ internal static partial class ScreenViewResolver
         return AppAliases.ScreenAlias(app.Name);
     }
 
-    // A unit's view is named {scope}/{alias}: one segment, a state alias rather than an app area,
-    // or {scope}/units/{alias}, optionally ending in /view.
     public static string? UnitAlias(string scope, string name) =>
         name.StartsWith(scope + "/", StringComparison.Ordinal)
         && BrainId.IsValid(scope)
@@ -291,7 +262,6 @@ internal static partial class ScreenViewResolver
             ? alias.Value
             : null;
 
-    // The alias's state neuron, {scope}/{alias}/default.
     public static NeuronId UnitState(BrainId brainId, string alias) =>
         HostUnitAlias.TryParse(alias, out var unit)
             ? unit.StateNeuron(brainId)

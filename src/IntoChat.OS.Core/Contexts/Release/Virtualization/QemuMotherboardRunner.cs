@@ -19,11 +19,6 @@ public sealed record QemuVmSpec(
     string? TelemetrySerialLogPath = null,
     string Architecture = "x86_64");
 
-/// <summary>
-/// Cross-platform QEMU virtual motherboard runner (KVM on Linux / WHPX on Windows / HVF on macOS) with
-/// enrolled <c>OVMF</c> UEFI Secure Boot PK/KEK/db, <c>swtpm</c> TPM 2.0, PCIe NVMe, <c>i6300esb</c> hardware watchdog,
-/// <c>virtio-gpu-gl</c>, and VFIO PCIe secondary-RTX GPU passthrough preflight guards (#964, #970).
-/// </summary>
 public static partial class QemuMotherboardRunner
 {
     [GeneratedRegex(@"^(?:[0-9a-fA-F]{4}:)?[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$", RegexOptions.CultureInvariant)]
@@ -49,10 +44,6 @@ public static partial class QemuMotherboardRunner
         return "tcg";
     }
 
-    /// <summary>
-    /// Validates IOMMU isolation and <c>vfio-pci</c> driver binding before attaching <c>-device vfio-pci,host=&lt;bdf&gt;</c>
-    /// so <c>boot-vm --gpu-passthrough</c> never detaches the developer's active primary console GPU (#970).
-    /// </summary>
     public static void ValidateVfioPassthroughPreflight(
         string pciBdf,
         string sysBusPciDevicesRoot = "/sys/bus/pci/devices")
@@ -72,7 +63,6 @@ public static partial class QemuMotherboardRunner
             throw new InvalidOperationException($"PCIe device '{fullBdf}' was not found under '{sysBusPciDevicesRoot}'.");
         }
 
-        // 1. Refuse primary active boot_vga == 1 console GPU!
         var bootVgaPath = Path.Combine(devDir, "boot_vga");
         if (File.Exists(bootVgaPath) && File.ReadAllText(bootVgaPath).Trim() == "1")
         {
@@ -80,7 +70,6 @@ public static partial class QemuMotherboardRunner
                 $"SAFETY REFUSAL: PCIe GPU '{fullBdf}' is the host's primary boot_vga console adapter. Only secondary GPUs may be passed through.");
         }
 
-        // 2. Require vfio-pci driver binding (refuse nvidia / nouveau / amdgpu host binding)
         var driverBindingFile = Path.Combine(devDir, "driver_name");
         var driverLink = Path.Combine(devDir, "driver");
         string? boundDriver = null;
@@ -100,7 +89,6 @@ public static partial class QemuMotherboardRunner
                 $"PCIe GPU '{fullBdf}' is bound to '{boundDriver ?? "unbound"}' instead of 'vfio-pci'. Bind the secondary GPU to vfio-pci before using --gpu-passthrough.");
         }
 
-        // 3. Require IOMMU group presence
         var iommuMarker = Path.Combine(devDir, "iommu_group");
         if (!Directory.Exists(iommuMarker) && !File.Exists(iommuMarker))
         {
@@ -161,18 +149,14 @@ public static partial class QemuMotherboardRunner
         args.AddRange([
             "-drive", $"if=pflash,format=raw,unit=0,file={spec.OvmfCodePath},readonly=on",
             "-drive", $"if=pflash,format=raw,unit=1,file={spec.EnrolledOvmfVarsPath}",
-            // Hardware TPM 2.0 via swtpm socket
             "-chardev", $"socket,id=chrtpm,path={swtpmSocketPath}",
             "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
             "-device", tpmDevice,
-            // Hardware 30s watchdog (resets into fallback Slot A on hang)
             "-device", "i6300esb",
             "-watchdog-action", "reset",
-            // Removable USB 3.0 boot medium (supports QMP device_del USB-yank test!)
             "-device", "qemu-xhci,id=xhci0",
             "-drive", $"if=none,id=usbstick0,format=raw,file={spec.OsImagePath}",
             "-device", "usb-storage,bus=xhci0.0,drive=usbstick0,id=usb-boot-drive,bootindex=1",
-            // Locked-down user NAT with ZERO hostfwd inbound TCP rules
             "-netdev", "user,id=wan0,restrict=off",
             "-device", "virtio-net-pci,netdev=wan0",
         ]);

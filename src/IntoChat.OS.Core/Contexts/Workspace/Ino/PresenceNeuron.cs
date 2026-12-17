@@ -15,10 +15,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// The sphere's fold. It holds brain-wide synapses on conversation changes, session changes, legacy agent turn signals,
-// context changes, and the confirmation inbox, and derives one Presence with a fixed precedence:
-// a trusted interrupt pauses; an approval Ino waits on; a tool in flight (searching for search/read tools); a turn
-// under 2 s old with no tool listens; else idle.
 [DigitalBrain.Neurons.Neuron("ino.presence")]
 internal sealed class PresenceNeuron(
     ISignalHistory history,
@@ -58,7 +54,6 @@ internal sealed class PresenceNeuron(
 
     protected override Task OnReminder(string name, CancellationToken cancellationToken) => name == WindowTimer ? Recompute() : Task.CompletedTask;
 
-    // Re-reads what the fold keeps in memory: the current conversation's active run, blocked flag, contexts and approvals; then recomputes.
     private async Task Rebuild()
     {
         _run = null;
@@ -167,7 +162,6 @@ internal sealed class PresenceNeuron(
         await Recompute();
     }
 
-    // Reads every entry of a context of this brain (keys "{brain}/{key}").
     private async Task ReadContextEntries(string contextId)
     {
         var prefix = Id.Brain.Value + "/";
@@ -176,7 +170,6 @@ internal sealed class PresenceNeuron(
         foreach (var entry in snapshot.Entries) { Keep(contextId, entry.Name, entry); }
     }
 
-    // Reads one entry of a context of this brain and keeps it when it is a trusted interrupt or the ui.focus.
     private async Task ReadContext(string contextId, string name)
     {
         var prefix = Id.Brain.Value + "/";
@@ -197,7 +190,6 @@ internal sealed class PresenceNeuron(
         else if (_focusAt == at) { _focus = null; _focusAt = null; }
     }
 
-    // The first open approval Ino waits on: a staged synapse.
     private async Task ReadApprovals()
     {
         var pending = await Get<IApprovals>(IApprovals.Key(Id.Brain.Value)).Pending();
@@ -235,7 +227,6 @@ internal sealed class PresenceNeuron(
         await Save(next with { Revision = revision }, new PresenceChanged(revision));
     }
 
-    // Schedules a recompute for when the listening window closes.
     private void Arm(PresenceState state, DateTimeOffset now)
     {
         DateTimeOffset? closes = state == PresenceState.Listening && _run is { } run ? run.Started + ListeningWindow : null;
@@ -243,7 +234,6 @@ internal sealed class PresenceNeuron(
         else { Context.Timers.Stop(WindowTimer); }
     }
 
-    // A search or read tool, by its name or, for a contract call, by the method it calls.
     private static bool IsSearch(Run run)
     {
         static bool Reads(string? name) => name is not null
@@ -262,7 +252,6 @@ internal sealed class PresenceNeuron(
         catch (JsonException) { return false; }
     }
 
-    // The kind of the neuron that last published on the trace, other than this one and turn/conversation signals.
     private async Task<string?> NeuronKindOn(string traceId)
     {
         try

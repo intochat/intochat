@@ -22,9 +22,6 @@ internal sealed record WindowsConnectionState : ConnectionState
     [Id(0)] public string[] Roots { get; set; } = [];
 }
 
-// The connection to one Windows PC. Its key names the machine; only a silo whose machine id matches serves it,
-// and connecting proves the device value is this very machine. As storage, every location is confined
-// to the allowed roots, read fresh on every call.
 [DigitalBrain.Neurons.Neuron("windows", State = "windows")]
 internal sealed class WindowsNeuron(
     MachineId thisMachine, ConfinedDiskCoordinator coordinator, IOperations operations,
@@ -63,8 +60,6 @@ internal sealed class WindowsNeuron(
         });
     }
 
-    // Which folders of this PC a brain may reach is its owner's choice (in person in this brain, not through an app, an agent or
-    // another brain, and not a member it was shared with) or the host's (a module or the kernel of this brain), as for the local disk.
     private void RequireRootsChanger()
     {
         static UnauthorizedAccessException Refused() => new("Only the owner of this brain, in person, or the host changes the folders of this PC it may reach.");
@@ -78,7 +73,6 @@ internal sealed class WindowsNeuron(
         if (!allowed) { throw Refused(); }
     }
 
-    // storage@1: the same allowed roots, read fresh on every call, through ConfinedDiskStorage.
     private ConfinedDiskStorage Storage => _storage ??= new(
         () => [.. Snapshot.Roots.Select(LocalRoot.FromPath)],
         operations,
@@ -134,7 +128,6 @@ internal sealed class WindowsNeuron(
         { throw new ServiceUnavailableException($"Windows machine '{Key.Connection}' is not this silo's machine."); }
     }
 
-    // An activation for another machine fails before any call (Facts, Connect, Probe) reaches the neuron.
     protected override Task Activated(CancellationToken cancellationToken)
     {
         RequireThisMachine();
