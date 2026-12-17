@@ -11,11 +11,6 @@ using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 
-/// <summary>
-/// Registers explicit-start Flutter client targets under <c>flutter</c>
-/// (<c>flutter-windows</c>, <c>flutter-linux</c>, <c>flutter-macos</c>, <c>flutter-android</c>, <c>flutter-ios</c>, <c>flutter-web</c>)
-/// for local development so every platform appears in the Aspire Dashboard with native Start, Stop, and Console Logs.
-/// </summary>
 internal static class FlutterClientTargets
 {
     public static string WindowsResourceName => ShellNames.WindowsResourceName;
@@ -27,14 +22,12 @@ internal static class FlutterClientTargets
 
     private const int DefaultKernelPort = 5080;
 
-    // Returns the explicit-start web target when this call registered one, so the kernel can admit its origin.
     internal static IResourceBuilder<ExecutableResource>? AddExplicitClientTargets(
         IDistributedApplicationBuilder appHost,
         string uiDir,
         IResource parentResource,
         string? primaryResourceName = null,
         FlutterHostOptions? options = null,
-        // The --dart-define-from-file argument naming the presence defines file; never the token itself.
         string? presenceDefines = null,
         Func<EndpointReference?>? getKernelEndpoint = null)
     {
@@ -195,11 +188,6 @@ internal static class FlutterClientTargets
         return web;
     }
 
-    // A browser reads no process environment, so the web target gets what RunWebApp gives its host: a fixed
-    // Aspire endpoint the server binds, and web/config.json carrying the kernel URL, written before each start.
-    // The kernel's CORS origin for this endpoint is added by ShellHostingExtensions. It never gets the presence defines: a
-    // web build compiles every define into main.dart.js, which any local process can read from the loopback port. The
-    // person signs in through the kernel instead, as on any browser.
     private static IResourceBuilder<ExecutableResource> AddWebClientTarget(
         IDistributedApplicationBuilder appHost,
         string uiDir,
@@ -232,7 +220,6 @@ internal static class FlutterClientTargets
                 context.Args.Add("run");
                 context.Args.Add("-d");
                 context.Args.Add(ShellNames.DefaultWebDeviceTarget);
-                // The headless web-server device runs --release; see FlutterHostLaunch.ResolveWeb.
                 context.Args.Add("--release");
                 context.Args.Add($"--web-hostname={ShellNames.FlutterWebHostname}");
                 context.Args.Add(ReferenceExpression.Create($"--web-port={endpoint.Property(EndpointProperty.TargetPort)}"));

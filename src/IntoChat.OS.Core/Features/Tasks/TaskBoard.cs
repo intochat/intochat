@@ -5,15 +5,10 @@ using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
 
 namespace IntoChat.OS.Apps.Tasks;
 
-/// <summary>
-/// The Tasks board: a projection of the one task ledger (<see cref="ITasks"/>).
-/// Nothing here is stored; a change goes to the ledger and the board is projected again from what the ledger then holds.
-/// </summary>
 public sealed record TaskBoard(TaskWorkItem[] Items)
 {
     public static readonly TaskBoard Empty = new([]);
 
-    /// <summary>Projects ledger tasks onto board items.</summary>
     public static TaskBoard Project(TaskRecord[] tasks)
     {
         ArgumentNullException.ThrowIfNull(tasks);
@@ -31,7 +26,6 @@ public sealed record TaskBoard(TaskWorkItem[] Items)
         ]);
     }
 
-    /// <summary>The column each ledger status sits in. Every status has one, and a column never rewrites the status.</summary>
     public static string StageOf(TaskStatus status) => status switch
     {
         TaskStatus.Queued => "backlog",
@@ -41,10 +35,6 @@ public sealed record TaskBoard(TaskWorkItem[] Items)
         _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown task status."),
     };
 
-    /// <summary>
-    /// The status a move of <paramref name="item"/> to <paramref name="stage"/> asks the ledger for, or null when the card is already in
-    /// that column: a NeedsYou card stays NeedsYou in Review and a Failed card stays Failed in Done.
-    /// </summary>
     public static TaskStatus? StatusForMove(TaskWorkItem item, string stage)
     {
         ArgumentNullException.ThrowIfNull(item);
@@ -52,7 +42,6 @@ public sealed record TaskBoard(TaskWorkItem[] Items)
         return string.Equals(item.Stage, normalized, StringComparison.Ordinal) ? null : StatusOfColumn(normalized);
     }
 
-    /// <summary>The status a task takes when it is put into <paramref name="stage"/> from another column.</summary>
     public static TaskStatus StatusOfColumn(string? stage) => TasksWorkspaceState.NormalizeStage(stage) switch
     {
         "in-progress" => TaskStatus.InProgress,
@@ -61,7 +50,6 @@ public sealed record TaskBoard(TaskWorkItem[] Items)
         _ => TaskStatus.Queued,
     };
 
-    /// <summary>What a card's pill says: its ledger status where the column alone would hide it, otherwise the column.</summary>
     public static string StatusTitle(TaskWorkItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
@@ -77,7 +65,6 @@ public sealed record TaskBoard(TaskWorkItem[] Items)
         ? Items.FirstOrDefault(t => string.Equals(t.Id, id.Trim(), StringComparison.Ordinal))
         : null;
 
-    /// <summary>The flow or task target a selection points at.</summary>
     public string? FlowIdOf(string? selectedId) => Find(selectedId)?.FlowId ?? selectedId;
 
     public TaskWorkItem[] Visible(TaskFilterQuery query)
@@ -116,7 +103,6 @@ public sealed record TaskBoard(TaskWorkItem[] Items)
         ];
     }
 
-    // ── Rules a board action is judged by before it reaches the ledger ──────
 
     public static Rule ValidStageColumn(string? stage) => Decision.Rule(
         "invalid_stage",
