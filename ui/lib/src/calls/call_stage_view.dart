@@ -156,6 +156,7 @@ class _CallStageViewState extends State<CallStageView> {
   /// equality means the rendered tree would be identical.
   String _renderSnapshot() {
     final session = _session;
+    final talkSession = session is TalkCallSessionController ? session : null;
     final caps = session.capabilities;
     final connectedAt = session.connectedAt;
     return [
@@ -168,6 +169,8 @@ class _CallStageViewState extends State<CallStageView> {
       session.isMicEnabled,
       session.isSpeakerMuted,
       session.isCameraEnabled,
+      talkSession?.isScreenSharing,
+      talkSession?.screenShareSourceName,
       session.canPlaybackAudio,
       session.includeIno,
       session.agentDispatchError,

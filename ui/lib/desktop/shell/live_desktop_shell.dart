@@ -964,6 +964,15 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                           });
                           _launchOrFocusApp(appId);
                         },
+                        onHoldToTalkChanged: (holding) {
+                          if (holding) {
+                            setState(() {
+                              _popover = DesktopPopoverKind.none;
+                              _allAppsOpen = false;
+                            });
+                            _launchOrFocusApp('ino');
+                          }
+                        },
                         onSecondaryTapApp: (appId, globalPos) => _togglePopover(
                           DesktopPopoverKind.dockMenu,
                           anchorX: globalPos.dx,

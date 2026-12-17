@@ -397,11 +397,7 @@ class ModelPickerPopover extends StatefulWidget {
     this.onSaveProviderKey,
     this.onOpenApiKeys,
     this.onDownloadLocalModel,
-    this.trigger,
   });
-
-  /// Draws what opens the picker (a header "…" button) instead of the model chip.
-  final Widget Function(BuildContext context, bool open)? trigger;
 
   final List<ModelChoice> models;
   final String? activeModelId;
@@ -446,12 +442,11 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
   }
 
   Future<void> _downloadLocal(String modelId) async {
-    if (_downloadingIds.contains(modelId)) return;
+    final downloader = widget.onDownloadLocalModel;
+    if (downloader == null || _downloadingIds.contains(modelId)) return;
     setState(() => _downloadingIds.add(modelId));
     try {
-      if (widget.onDownloadLocalModel != null) {
-        await widget.onDownloadLocalModel!(modelId);
-      }
+      await downloader(modelId);
       if (mounted) {
         setState(() {
           _downloadingIds.remove(modelId);
@@ -758,18 +753,27 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
                         ),
                     const SizedBox(height: 6),
                     const _SectionHeader(title: '1-Click GGUF Downloads'),
-                    for (final gguf in _kSuggestedLocalGgufs)
-                      _LocalGgufDownloadRow(
-                        gguf: gguf,
-                        downloading: _downloadingIds.contains(gguf.id),
-                        downloaded:
-                            _downloadedIds.contains(gguf.id) ||
-                            local.any((m) => m.id == gguf.id),
-                        onDownload: () => _downloadLocal(gguf.id),
-                        onUse: widget.onSelect == null
-                            ? null
-                            : () => widget.onSelect!(gguf.id),
-                      ),
+                    if (widget.onDownloadLocalModel == null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                        child: Text(
+                          'Local model downloads are managed from Settings → Local Models.',
+                          style: UiType.textStyle(12, color: c.textMuted),
+                        ),
+                      )
+                    else
+                      for (final gguf in _kSuggestedLocalGgufs)
+                        _LocalGgufDownloadRow(
+                          gguf: gguf,
+                          downloading: _downloadingIds.contains(gguf.id),
+                          downloaded:
+                              _downloadedIds.contains(gguf.id) ||
+                              local.any((m) => m.id == gguf.id),
+                          onDownload: () => _downloadLocal(gguf.id),
+                          onUse: widget.onSelect == null
+                              ? null
+                              : () => widget.onSelect!(gguf.id),
+                        ),
                   ],
                   if (_tab == _ModelSourceTab.byok) ...[
                     const _SectionHeader(title: 'Bring Your Own Key (BYOK)'),

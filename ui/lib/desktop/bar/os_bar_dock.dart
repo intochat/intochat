@@ -76,7 +76,7 @@ class _PinnedInoBarButtonState extends State<_PinnedInoBarButton> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 InoOrbV2(
-                  state: _talking ? PresenceState.searching : widget.presence,
+                  state: _talking ? PresenceState.listening : widget.presence,
                   size: 18,
                 ),
                 const SizedBox(width: 6),
@@ -161,7 +161,7 @@ class OsFloatingDock extends StatelessWidget {
                       onSecondaryTapDown: (d) =>
                           onSecondaryTapApp?.call(spec.id, d.globalPosition),
                       onHoverChange: (hover, globalX) => onHoverTooltip?.call(
-                        hover ? '${spec.name} (${spec.neuronUri})' : null,
+                        hover ? spec.name : null,
                         globalX,
                       ),
                     ),
@@ -223,7 +223,7 @@ class _DockAppItemState extends State<_DockAppItem> {
         },
         child: Tooltip(
           waitDuration: Duration.zero,
-          message: '${widget.spec.name} (${widget.spec.neuronUri})',
+          message: widget.spec.name,
           child: GestureDetector(
             onTap: widget.onTap,
             onSecondaryTapDown: widget.onSecondaryTapDown,

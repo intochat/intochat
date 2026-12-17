@@ -127,7 +127,7 @@ class VoiceDockBar extends StatelessWidget {
                     }
                     controller.toggleVoiceMute();
                   },
-                  onChevronTap: onSelectMic ?? () {},
+                  onChevronTap: onSelectMic,
                   chevronTooltip: 'Switch microphone',
                 ),
               ),
@@ -145,7 +145,7 @@ class VoiceDockBar extends StatelessWidget {
                     }
                     controller.toggleVoiceDeafen();
                   },
-                  onChevronTap: onSelectSpeaker ?? () {},
+                  onChevronTap: onSelectSpeaker,
                   chevronTooltip: 'Switch speaker',
                 ),
               ),
@@ -164,7 +164,7 @@ class VoiceDockBar extends StatelessWidget {
                       unawaited(lk.toggleCamera());
                     }
                   },
-                  onChevronTap: onSelectCamera ?? () {},
+                  onChevronTap: onSelectCamera,
                   chevronTooltip: 'Switch camera',
                 ),
               ),
@@ -186,7 +186,7 @@ class VoiceDockBar extends StatelessWidget {
                     }
                     controller.toggleVoiceScreenShare60Fps();
                   },
-                  onChevronTap: onSelectScreenSource ?? () {},
+                  onChevronTap: onSelectScreenSource,
                   chevronTooltip: 'Choose screen or window',
                 ),
               ),

@@ -65,9 +65,17 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
 
   List<SmartAppTileSpec> _filteredApps() {
     final q = _searchController.text.trim().toLowerCase();
-    final base = q.isNotEmpty
-        ? widget.apps.where((spec) => normalizeOsAppId(spec.id) != 'artcraft')
-        : _visibleCatalogApps();
+    final Iterable<SmartAppTileSpec> base;
+    if (q.isNotEmpty) {
+      final seenIds = <String>{};
+      base = widget.apps.where((spec) {
+        final norm = normalizeOsAppId(spec.id);
+        if (norm == 'artcraft') return false;
+        return seenIds.add(norm);
+      });
+    } else {
+      base = _visibleCatalogApps();
+    }
     return base.where((spec) {
       final surface = calmSurfaceForApp(spec.id);
       if (_selectedCategory != 'All' && surface != _selectedCategory) {

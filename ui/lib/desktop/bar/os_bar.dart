@@ -100,7 +100,7 @@ class OsBar extends StatelessWidget {
         barLayout == BarLayout.floatingGlass ||
         barLayout == BarLayout.compactPill;
     final activeApps = apps
-        .where((spec) => spec.id == 'ino' || openAppIds.contains(spec.id))
+        .where((spec) => spec.id != 'ino' && openAppIds.contains(spec.id))
         .toList(growable: false);
 
     final innerRow = SizedBox(
@@ -217,7 +217,7 @@ class OsBar extends StatelessWidget {
                         onSecondaryTapDown: (d) =>
                             onSecondaryTapApp?.call(spec.id, d.globalPosition),
                         onHoverChange: (hover, globalX) => onHoverTooltip?.call(
-                          hover ? '${spec.name} (${spec.neuronUri})' : null,
+                          hover ? spec.name : null,
                           globalX,
                         ),
                       ),

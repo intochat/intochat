@@ -219,7 +219,7 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
             title: 'Local Models (On-Device)',
             badge: 'Private',
             description:
-                'Run GGUF models privately on your machine with LlamaCpp or Ollama.',
+                'Run AI models privately on your own machine, offline and under your control.',
             selected: _brainChoice == OnboardingBrainChoice.localModels,
             onTap: () => setState(
               () => _brainChoice = OnboardingBrainChoice.localModels,
@@ -330,7 +330,7 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
       eyebrow: 'STEP 3 OF 4 · DEVICE PAIRING',
       title: 'Connect your other devices',
       subtitle:
-          'Sign in on your phone or laptop to auto-mesh over encrypted WireGuard—no port forwarding needed.',
+          'Sign in on your phone or laptop to sync securely across your devices—no network setup needed.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -371,6 +371,10 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
           const SizedBox(height: 24),
           _buildNavRow(
             primaryLabel: 'Continue',
+            onPrimary: () {
+              _pairingSkipped = false;
+              _nextStep();
+            },
             secondaryLabel: 'Skip pairing',
             onSecondary: () {
               _pairingSkipped = true;
@@ -438,6 +442,7 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
 
   Widget _buildNavRow({
     required String primaryLabel,
+    VoidCallback? onPrimary,
     String? secondaryLabel,
     VoidCallback? onSecondary,
     bool showBack = false,
@@ -476,7 +481,7 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          onPressed: _nextStep,
+          onPressed: onPrimary ?? _nextStep,
           child: Text(
             primaryLabel,
             style: const TextStyle(fontWeight: FontWeight.w600),
