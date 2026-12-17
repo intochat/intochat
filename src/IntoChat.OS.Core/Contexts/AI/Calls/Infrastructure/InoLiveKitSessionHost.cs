@@ -347,7 +347,7 @@ internal sealed class InoLiveKitSessionHost(
                 }
             }
 
-            var convKey = CallsEndpoints.NormalizeConversationKey(conversationId, hostBrain.Value);
+            var convKey = CallTargetResolver.NormalizeConversationKey(conversationId, hostBrain.Value);
             var rawConvShort = convKey.StartsWith("conversations/", StringComparison.OrdinalIgnoreCase)
                 ? convKey["conversations/".Length..]
                 : convKey;
