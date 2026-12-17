@@ -23,4 +23,7 @@ namespace IntoChat.OS.Modules.AI.Conversations;
 [JsonSerializable(typeof(ReplyRequested))]
 [JsonSerializable(typeof(DirectAssistantReplyRequested))]
 [JsonSerializable(typeof(ExperienceRequestRouted))]
+[JsonSerializable(typeof(ConversationLogPage))]
+[JsonSerializable(typeof(ConversationLogPageRef))]
+[JsonSerializable(typeof(ConversationLogPageRef[]))]
 internal sealed partial class ConversationJsonContext : JsonSerializerContext;

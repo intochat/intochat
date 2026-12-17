@@ -191,7 +191,8 @@ internal sealed class ConversationNeuron(
             finally { _writeGate.Release(); }
         }
         var blocked = State.Blocked || (IsSameBrainCaller() && await Sup.ActiveInterruptReasonAsync(State) is not null);
-        return Sup.ToContractState(State, ConvId, _presence, _replies) with { Blocked = blocked };
+        var combinedLog = await ConversationCasPageStore.LoadCombinedLogAsync(State, Id.Brain, Sup.CasStore, ct: ct);
+        return Sup.ToContractState(State, ConvId, _presence, _replies, combinedLog) with { Blocked = blocked };
     }
 
     public async Task<ConversationView> Read(long? sinceRevision = null)
@@ -1097,7 +1098,7 @@ internal sealed class ConversationNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(emoji);
         var clean = emoji.Trim();
         if (clean.Length > ConversationEdits.MaxEmojiCharacters) { throw new ArgumentException($"Reaction emoji cannot exceed {ConversationEdits.MaxEmojiCharacters} characters.", nameof(emoji)); }
-        await CommitLogEditAsync(account => ConversationEdits.React(State.Log, State.Revision + 1, target, clean, account, remove));
+        await CommitEntryMutationAsync(target, (said, account) => ConversationEdits.ApplyReactionToSaid(said, clean, account, remove));
     }
 
     public async Task Edit(EntryId target, string text)
@@ -1106,11 +1107,11 @@ internal sealed class ConversationNeuron(
         var trimmed = text.Trim();
         if (trimmed.Length > MaxSayCharacters) { throw new ArgumentOutOfRangeException(nameof(text), $"Message exceeds the {MaxSayCharacters}-character limit."); }
         var masked = await Sup.Mask(trimmed);
-        await CommitLogEditAsync(account => ConversationEdits.Edit(State.Log, State.Revision + 1, target, masked, account, Clock.GetUtcNow()));
+        await CommitEntryMutationAsync(target, (said, account) => ConversationEdits.ApplyEditToSaid(said, masked, account, Clock.GetUtcNow()));
     }
 
     public Task Delete(EntryId target)
-        => CommitLogEditAsync(account => ConversationEdits.Delete(State.Log, State.Revision + 1, target, account, IsSameBrainCaller(), Clock.GetUtcNow()));
+        => CommitEntryMutationAsync(target, (said, account) => ConversationEdits.ApplyDeleteToSaid(said, account, IsSameBrainCaller(), Clock.GetUtcNow()));
 
     public async Task NotifyCallActivity(string roomId, bool active, bool videoEnabled = false, string? hostBrain = null, CancellationToken ct = default)
     {
@@ -1137,11 +1138,21 @@ internal sealed class ConversationNeuron(
         finally { _writeGate.Release(); }
     }
 
-    private async Task CommitLogEditAsync(Func<string, LoggedEntry[]> transform)
+    private async Task CommitEntryMutationAsync(EntryId target, Func<Said, string, Said> transform)
     {
         var account = await Sup.RequireSeat(State, requireEditor: true);
         await _writeGate.WaitAsync();
-        try { await CommitAsync(State with { Log = transform(account) }, announce: true); }
+        try
+        {
+            var (mutated, _) = await ConversationCasPageStore.MutateEntryAcrossPagesAsync(
+                State,
+                Id.Brain,
+                Sup.CasStore,
+                target,
+                State.Revision + 1,
+                said => transform(said, account));
+            await CommitAsync(mutated, announce: true);
+        }
         finally { _writeGate.Release(); }
         if (State.TrustPosture == ThreadTrustPosture.CrossBrainShared) { await Sup.NudgeDirectoriesAsync(State); }
     }
@@ -1330,6 +1341,7 @@ internal sealed class ConversationNeuron(
     {
         using var _ = Sup.OwnModuleIfForeign();
         var committed = next with { Revision = announce ? State.Revision + 1 : State.Revision };
+        committed = await ConversationCasPageStore.SealOverflowIfNeededAsync(committed, Id.Brain, Sup.CasStore);
         await Store(committed);
         if (!announce) { return; }
         string? latest = committed.ActiveRun is null && ConversationSupport.LatestPreview(committed) is var line && !string.Equals(line, _announcedLine ?? "", StringComparison.Ordinal) ? (_announcedLine = line) : null;

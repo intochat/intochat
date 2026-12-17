@@ -8,48 +8,54 @@ internal static class ConversationEdits
     public const int MaxEmojiCharacters = 32;
 
     public static LoggedEntry[] React(LoggedEntry[] log, long revision, EntryId target, string emoji, string account, bool remove)
-        => ConversationLog.Replace(log, target, revision, said =>
+        => ConversationLog.Replace(log, target, revision, said => ApplyReactionToSaid(said, emoji, account, remove));
+
+    public static Said ApplyReactionToSaid(Said said, string emoji, string account, bool remove)
+    {
+        if (said.Deleted)
         {
-            if (said.Deleted)
-            {
-                throw new InvalidOperationException("Cannot react to a deleted message.");
-            }
-            var updated = ApplyReaction(said.Reactions ?? [], emoji, account, remove);
-            return said with { Reactions = updated.Length > 0 ? updated : null };
-        });
+            throw new InvalidOperationException("Cannot react to a deleted message.");
+        }
+        var updated = ApplyReaction(said.Reactions ?? [], emoji, account, remove);
+        return said with { Reactions = updated.Length > 0 ? updated : null };
+    }
 
     public static LoggedEntry[] Edit(LoggedEntry[] log, long revision, EntryId target, string maskedText, string account, DateTimeOffset now)
-        => ConversationLog.Replace(log, target, revision, said =>
+        => ConversationLog.Replace(log, target, revision, said => ApplyEditToSaid(said, maskedText, account, now));
+
+    public static Said ApplyEditToSaid(Said said, string maskedText, string account, DateTimeOffset now)
+    {
+        if (said.Deleted)
         {
-            if (said.Deleted)
-            {
-                throw new InvalidOperationException("Cannot edit a deleted message.");
-            }
-            if (said.By is not Participant.Human human || !string.Equals(human.Account.Value, account, StringComparison.Ordinal))
-            {
-                throw new UnauthorizedAccessException("Only the original author may edit a message.");
-            }
-            return said with { Text = maskedText, EditedAt = now };
-        });
+            throw new InvalidOperationException("Cannot edit a deleted message.");
+        }
+        if (said.By is not Participant.Human human || !string.Equals(human.Account.Value, account, StringComparison.Ordinal))
+        {
+            throw new UnauthorizedAccessException("Only the original author may edit a message.");
+        }
+        return said with { Text = maskedText, EditedAt = now };
+    }
 
     public static LoggedEntry[] Delete(LoggedEntry[] log, long revision, EntryId target, string account, bool isOwner, DateTimeOffset now)
-        => ConversationLog.Replace(log, target, revision, said =>
+        => ConversationLog.Replace(log, target, revision, said => ApplyDeleteToSaid(said, account, isOwner, now));
+
+    public static Said ApplyDeleteToSaid(Said said, string account, bool isOwner, DateTimeOffset now)
+    {
+        var isAuthor = said.By is Participant.Human human
+            && string.Equals(human.Account.Value, account, StringComparison.Ordinal);
+        if (!isAuthor && !isOwner)
         {
-            var isAuthor = said.By is Participant.Human human
-                && string.Equals(human.Account.Value, account, StringComparison.Ordinal);
-            if (!isAuthor && !isOwner)
-            {
-                throw new UnauthorizedAccessException("Only the message author or thread owner may delete a message.");
-            }
-            return said with
-            {
-                Text = string.Empty,
-                Attachments = null,
-                Reactions = null,
-                EditedAt = now,
-                Deleted = true,
-            };
-        });
+            throw new UnauthorizedAccessException("Only the message author or thread owner may delete a message.");
+        }
+        return said with
+        {
+            Text = string.Empty,
+            Attachments = null,
+            Reactions = null,
+            EditedAt = now,
+            Deleted = true,
+        };
+    }
 
     internal static MessageReaction[] ApplyReaction(MessageReaction[] existing, string emoji, string account, bool remove)
     {

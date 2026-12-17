@@ -57,6 +57,8 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Invocation.RuntimeProtocol.Register(WorkspaceAppsJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Modules.Flutter.ShellUiJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(HandleLandingJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(Spaces.SpaceHttpJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(Spaces.SpaceSkillBundleJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IIncomingGrainCallFilter, MarketplaceWriteGuard>();
         if (!services.Any(static d => d.ServiceType == typeof(CompiledAppsRegistration) && d.ImplementationInstance is CompiledAppsRegistration reg && reg.Assembly == typeof(AppsModule).Assembly))
@@ -117,5 +119,6 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(endpoints);
         AppsEndpoints.Map(endpoints);
         ArtCraftWebEndpoints.Map(endpoints);
+        Spaces.SpaceEndpoints.Map(endpoints);
     }
 }

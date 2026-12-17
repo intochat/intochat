@@ -40,6 +40,7 @@ internal sealed partial class ConversationSupport(
     public string Scope => BrainKey.ScopeOf(id.FullKey()) ?? id.Brain.Value;
     public IConversationMigrationService? MigrationService => services?.GetService<IConversationMigrationService>();
     public INeuronProxies? Proxies => services?.GetService<INeuronProxies>();
+    public DigitalBrain.State.IBrainCasStore? CasStore => services?.GetService<DigitalBrain.State.IBrainCasStore>();
 
     public Memory.IPersonalMemory? PersonalMemory(BrainId targetBrain)
         => targetBrain == id.Brain
@@ -62,7 +63,7 @@ internal sealed partial class ConversationSupport(
     }
 
     public static bool IsPostureLocked(ConversationState s) =>
-        s.PostureLocked || s.Log.Length > 0 || s.Agents.Length > 0 || s.Participants.Length > 0 || s.Members.Length > 0 || s.PinnedScreens.Length > 0;
+        s.PostureLocked || s.Log.Length > 0 || s.ArchivedPages.Length > 0 || s.Agents.Length > 0 || s.Participants.Length > 0 || s.Members.Length > 0 || s.PinnedScreens.Length > 0;
 
     public static void ValidateKindMatchesPosture(ThreadTrustPosture posture, ThreadKind kind)
     {
@@ -287,7 +288,8 @@ internal sealed partial class ConversationSupport(
         ConversationState s,
         ConversationId convId,
         Dictionary<string, DateTimeOffset> presence,
-        IReadOnlyDictionary<string, ReplyBuffer>? replies = null)
+        IReadOnlyDictionary<string, ReplyBuffer>? replies = null,
+        LoggedEntry[]? hydratedLog = null)
     {
         var activeRun = s.ActiveRun is { } active
             && replies is not null
@@ -296,11 +298,12 @@ internal sealed partial class ConversationSupport(
             ? active with { Reply = liveBuf.Visible }
             : s.ActiveRun;
 
+        var effectiveLog = hydratedLog ?? s.Log;
         return new(
             convId,
             s.Revision,
             [.. s.Participants],
-            [.. s.Log.Select(static l => l.Entry)],
+            [.. effectiveLog.Select(static l => l.Entry)],
             activeRun,
             [.. s.Runs],
             s.Blocked,
@@ -620,8 +623,9 @@ internal sealed partial class ConversationSupport(
     {
         var viewerAccount = isOwner ? ownerAccount : await RequireSeat(state, requireEditor: false);
         var blocked = state.Blocked || (isOwner && await ActiveInterruptReasonAsync(state) is not null);
-        var contract = ToContractState(state, convId, presence, replies) with { Blocked = blocked };
-        var entries = ConversationLog.Visible(state.Log, sinceRevision, owner: isOwner);
+        var combinedLog = await ConversationCasPageStore.LoadCombinedLogAsync(state, id.Brain, CasStore, sinceRevision);
+        var contract = ToContractState(state, convId, presence, replies, combinedLog) with { Blocked = blocked };
+        var entries = ConversationLog.Visible(combinedLog, sinceRevision, owner: isOwner);
         entries = [.. entries.Select(e => ResolveSenderForViewer(e, viewerAccount))];
         var view = contract.ToView(entries);
         return isOwner ? view : view with { Active = null, Runs = [], Blocked = false, Contexts = [] };
