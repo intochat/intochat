@@ -3,12 +3,6 @@ using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Release.Distribution;
 
-/// <summary>
-/// Version-independent composite desktop OS bundle assembler.
-/// Publishes <c>IntoChat.OS.Desktop</c> (Native AOT on Windows, SingleFile on POSIX),
-/// <c>os/IntoChat.OS.Kernel</c>, <c>unithost/IntoChat.OS.Sandbox</c>, and <c>shell/</c> (Flutter desktop)
-/// without any release version coupling.
-/// </summary>
 public static class OsBundleStage
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
@@ -58,8 +52,6 @@ public static class OsBundleStage
         }
         else if (platform.IsSovereignOs())
         {
-            // Sovereign OS boots IntoChat.OS.Kernel directly as PID 1 (/sbin/init) paired with ui/drm/intochat_drm_shell;
-            // it never stages IntoChat.OS.Desktop or Velopack.
             inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.OS.Kernel", "IntoChat.OS.Kernel.csproj"));
             inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.OS.Sandbox", "IntoChat.OS.Sandbox.csproj"));
             if (!skipFlutter)

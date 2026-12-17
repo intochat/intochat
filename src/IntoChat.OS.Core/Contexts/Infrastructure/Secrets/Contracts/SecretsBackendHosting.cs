@@ -11,15 +11,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Infrastructure.Secrets;
 
-/// <summary>
-/// Registers the configured pluggable <see cref="ISecretStoreBackend"/> with fail-closed startup validation.
-/// Supported values for <c>IntoChatOS:Secrets:Backend</c>:
-/// <list type="bullet">
-/// <item><c>Default</c> / empty: built-in Orleans grain state (<c>mydata.state</c>).</item>
-/// <item><c>AzureKeyVault</c>: <c>AzureKeyVaultSecretStoreBackend</c>.</item>
-/// </list>
-/// Any unknown backend name fails closed at startup.
-/// </summary>
 public static class SecretsBackendHosting
 {
     public const string BackendConfigKey = "IntoChatOS:Secrets:Backend";
@@ -66,10 +57,6 @@ public static class SecretsBackendHosting
             $"Unknown secrets backend '{backend}' in {BackendConfigKey}. Supported values: Default, AzureKeyVault.");
     }
 
-    /// <summary>
-    /// Registers <see cref="ICredentialVault"/> backed by a self-hosted 1Password Connect Server
-    /// when <c>IntoChatOS:Secrets:OnePassword:Host</c> is configured.
-    /// </summary>
     public static IServiceCollection AddOnePasswordCredentialVault(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -95,10 +82,6 @@ public static class SecretsBackendHosting
         return services;
     }
 
-    /// <summary>
-    /// Registers <see cref="ICredentialVault"/> backed by a 100% self-hosted Vaultwarden instance
-    /// when <c>IntoChatOS:Secrets:Vaultwarden:Host</c> is configured.
-    /// </summary>
     public static IServiceCollection AddVaultwardenCredentialVault(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -124,11 +107,6 @@ public static class SecretsBackendHosting
         return services;
     }
 
-    /// <summary>
-    /// Registers <c>PinnedSecretReceiverVault</c> as <see cref="ICredentialVault"/>
-    /// (<see cref="CredentialVaultProvider.PinVault"/>), <see cref="ExternalSecretResolver"/>,
-    /// <c>PinVaultStatusReader</c>, and the confined local-owner receiver listener.
-    /// </summary>
     public static IServiceCollection AddPinVaultCredentialVault(
         this IServiceCollection services,
         IConfiguration? configuration = null)

@@ -12,12 +12,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>
-/// The neuron-side projection of the installation ledger (<c>apps.activation</c>): applies every enabled installation on
-/// activation (so a restarted silo or a migrated ledger converges to the runtime) and follows
-/// <see cref="InstallationChanged"/>. The runtime effects live in <see cref="CapabilityActivationProjection"/>; this neuron
-/// only routes them and publishes <see cref="InstallationFaulted"/> when a projection refuses.
-/// </summary>
 [Neuron("apps.activation")]
 [OwnerSurface]
 internal sealed partial class InstallationActivationProjection(
@@ -110,8 +104,6 @@ internal sealed partial class InstallationActivationProjection(
 
     private const string LegacyExperiencesMigrationKey = "apps.experiences:legacy";
 
-    // A legacy apps.experiences record that was never folded into the ledger is imported once (the old record is left as a
-    // rollback copy). Once marked in InstallationState.Migrated, it is never re-installed after an explicit uninstall.
     private async Task MigrateLegacyExperiencesAsync(InstallationService service, CancellationToken ct)
     {
         var migratedSet = new HashSet<string>(await service.ListMigratedAsync(ct).ConfigureAwait(true), StringComparer.OrdinalIgnoreCase);

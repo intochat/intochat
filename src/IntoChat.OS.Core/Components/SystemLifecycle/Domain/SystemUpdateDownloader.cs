@@ -7,16 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.SystemLifecycle.Domain;
 
-/// <summary>
-/// Resumable HTTP <c>Range</c> + Peer-to-Peer <c>:7443</c> LAN/Mesh OS image downloader (#953).
-/// <para>
-/// Trust-nothing transport: whether chunks arrive from a paired personal <c>:7443</c> Mesh peer
-/// (<c>/mesh/v1/os-image/{sha256}</c>) or the public CDN over <see cref="IEgress"/>,
-/// <see cref="InactiveSlotBlockWriter"/> verifies the offline Ed25519 Release Root signature,
-/// monotonic <c>SecurityEpoch</c>, full payload SHA-256, and <c>dm-verity</c> Merkle root before
-/// writing <c>intochat-{slot}+3-0.efi</c>!
-/// </para>
-/// </summary>
 public sealed class SystemUpdateDownloader
 {
     public const string PublicUpdateEgressClient = "system-lifecycle.public-update";
@@ -50,10 +40,6 @@ public sealed class SystemUpdateDownloader
             ct).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Downloads an OS image payload with byte-offset <c>Range</c> resume support, preferring a paired
-    /// LAN/Mesh peer cache (<paramref name="peerCacheUris"/>) before falling back to <paramref name="publicCdnUri"/>.
-    /// </summary>
     public async Task DownloadResumableToFileAsync(
         string stagingFilePath,
         long expectedTotalBytes,
@@ -69,7 +55,6 @@ public sealed class SystemUpdateDownloader
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(stagingFilePath))!);
 
-        // 1. Try paired LAN/Mesh :7443 peer caches first (if available)
         if (peerCacheUris is { Count: > 0 } && peerMtlsInvoker is not null)
         {
             foreach (var peerUri in peerCacheUris)
@@ -95,7 +80,6 @@ public sealed class SystemUpdateDownloader
             }
         }
 
-        // 2. Fall back to public HTTPS CDN via EgressPolicy.PublicOnly with Range resume
         using var publicClient = _egress.Client(PublicUpdateEgressClient);
         var ok = await TryStreamWithResumeAsync(
             stagingFilePath,

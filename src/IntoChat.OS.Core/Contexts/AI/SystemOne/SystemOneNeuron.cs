@@ -11,9 +11,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI;
 
-// Day-1 System One: tries in-process VENN (<1ms, 0 VRAM) first, escalates only abstained
-// questions to hosted TypeSafe (if configured) or the brain's local System 2 chat model,
-// and feeds high-confidence escalations back into VENN so recurring decisions self-accelerate.
 [Neuron("ai.systemone")]
 internal sealed class SystemOneNeuron(
     HttpSystemOne? client = null,
@@ -36,7 +33,6 @@ internal sealed class SystemOneNeuron(
         ArgumentNullException.ThrowIfNull(request);
         var text = request.UserMessage.Trim();
 
-        // 1. Deterministic <1ms @mention routing when explicitly addressed.
         if (text.StartsWith('@') && request.AvailableAgents is { Length: > 0 })
         {
             var token = text[1..].Split([' ', '\t', '\r', '\n', ':', ','], 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
@@ -50,7 +46,6 @@ internal sealed class SystemOneNeuron(
             }
         }
 
-        // 2. Fast System-1 classification (VENN <1ms -> Jev -> local fallback).
         var criteria = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["DirectInoTurn"] = "General conversation or task for the default assistant",
@@ -64,7 +59,6 @@ internal sealed class SystemOneNeuron(
             }
         }
 
-        // Fast unified DecisionGate (<0.5ms Venn head -> outcome store -> Jev) when registered.
         if (Context.ClassOf("ai.decision-gate") is not null && !string.IsNullOrWhiteSpace(text))
         {
             try
@@ -126,10 +120,8 @@ internal sealed class SystemOneNeuron(
         var abstained = new Dictionary<string, SystemOneQuestion>(StringComparer.Ordinal);
         var venn = Venn;
 
-        // Enrich closed-world decision state with active 3-hop Graph B personal context when available
         var enrichedState = await EnrichStateWithResonanceAsync(request.State, ct).ConfigureAwait(true);
 
-        // 1. Fast path: in-process VENN (<1ms, zero external dependencies).
         if (!string.IsNullOrWhiteSpace(enrichedState))
         {
             foreach (var (key, question) in request.Questions)
@@ -157,7 +149,6 @@ internal sealed class SystemOneNeuron(
         var inputTokens = 0;
         var outputTokens = 0;
 
-        // 2. Escalate only abstained questions (hosted TypeSafe if ready, else local LocalJev / Fast device or System 2 model).
         if (abstained.Count > 0)
         {
             using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
@@ -310,8 +301,6 @@ internal sealed class SystemOneNeuron(
 
         try
         {
-            // Publish asynchronously rather than invoking IDecisionGate synchronously to prevent
-            // Orleans non-reentrant activation deadlocks when DecisionGateNeuron escalates to SystemOne.
             switch (answer)
             {
                 case SystemOneAnswer.Choice choice when choice.Confidence >= LearnConfidenceThreshold && !string.IsNullOrWhiteSpace(choice.Value):
