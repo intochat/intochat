@@ -27,7 +27,7 @@ jobs:
   changes:
     name: changes
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       browser: ${{ steps.filter.outputs.browser }}
@@ -43,7 +43,7 @@ jobs:
     name: Item #350 Playwright E2E Journeys
     needs: [changes]
     if: ${{ always() && (github.event_name != 'pull_request' || needs.changes.outputs.browser == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "mega"]' || '"ubuntu-latest"') }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7

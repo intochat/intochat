@@ -8,6 +8,7 @@ using DigitalBrain.Confirmation;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
+using IntoChat.CiRunners;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.Auth;
 using IntoChat.OS.Kernel.Mcp.Tools;
@@ -146,4 +147,18 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(IntoChat.Mesh.MeshSharedSkillCard))]
 [JsonSerializable(typeof(IntoChat.Mesh.MeshSharedSkillCard[]))]
 [JsonSerializable(typeof(IntoChat.Mesh.MeshSharedSkillReceipt))]
+[JsonSerializable(typeof(DevContainerSlotResult))]
+[JsonSerializable(typeof(DevContainerSlotResult[]))]
+[JsonSerializable(typeof(DevContainerStatusResult))]
+[JsonSerializable(typeof(DevContainerExecResult))]
+[JsonSerializable(typeof(DevContainerFsResult))]
+[JsonSerializable(typeof(DevContainerReleaseResult))]
+[JsonSerializable(typeof(CiRunnerPoolSnapshot))]
+[JsonSerializable(typeof(CiRunnerTierBudget))]
+[JsonSerializable(typeof(CiRunnerTierBudget[]))]
+[JsonSerializable(typeof(CiRunnerPodStatus))]
+[JsonSerializable(typeof(CiRunnerPodStatus[]))]
+[JsonSerializable(typeof(CiRunnerStatusResult))]
+[JsonSerializable(typeof(CiRunnerLogsResult))]
+[JsonSerializable(typeof(CiRunnerDispatchResult))]
 internal sealed partial class KernelMcpJsonContext : JsonSerializerContext;

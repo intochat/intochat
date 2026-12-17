@@ -30,7 +30,7 @@ jobs:
   gate:
     name: release-gate
     if: inputs.rollback_tag == '' || inputs.rollback_tag == null
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       version: ${{ steps.gate.outputs.version }}
@@ -82,7 +82,7 @@ jobs:
     name: build-and-verify-sovereign-os
     needs: [gate]
     if: ${{ !inputs.release_tag && !inputs.skip_clients }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "mega"]' || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -127,7 +127,7 @@ jobs:
     name: publish-sovereign-os
     needs: [gate, build-and-verify-sovereign-os]
     if: ${{ !inputs.release_tag && !inputs.skip_clients && needs.gate.outputs.tag != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "mega"]' || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -164,7 +164,7 @@ jobs:
   deploy-cloud:
     name: trigger-cloud-release
     needs: [gate, containers, packages]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Publish matching intochat/cloud release (1:1 version lockstep)
