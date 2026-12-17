@@ -11,12 +11,10 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 
-// Non-secret persisted state of the PC's cloud link; tokens and the P-256 key live only in DeviceCredentials.
 [ExportableState]
 internal sealed class DeviceLinkRecord
 {
@@ -32,20 +30,16 @@ internal sealed class DeviceLinkRecord
     public bool AllowConnectedEngineering { get; set; }
 }
 
-// Plain neuron at "{brain}/device-link" on the PC.
 [Neuron("devices.link")]
 internal sealed class DeviceLinkNeuron(
     IServiceProvider services,
     MachineId thisMachine,
     DeviceCredentials credentials,
     CloudClient cloud,
-    ILogger<DeviceLinkNeuron>? logger = null) : Neuron<DeviceLinkRecord>, IDeviceLink
+    ILogger<DeviceLinkNeuron> logger) : Neuron<DeviceLinkRecord>, IDeviceLink
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DeviceLinkNeuron>.Instance;
-
     public async Task<LinkStatus> Join(Uri server, Code code)
     {
-        ArgumentNullException.ThrowIfNull(server);
         if (!server.IsAbsoluteUri
             || (server.Scheme != Uri.UriSchemeHttps && !(server.Scheme == Uri.UriSchemeHttp && server.IsLoopback)))
         {
@@ -55,18 +49,8 @@ internal sealed class DeviceLinkNeuron(
         await RequireOwnerAsPersonAsync();
 
         var deviceName = DefaultDeviceName();
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var spki = key.ExportSubjectPublicKeyInfo();
-        var pkcs8 = key.ExportPkcs8PrivateKey();
-
-        var request = new EnrollRequest(
-            code.Value,
-            Base64Url.EncodeToString(spki),
-            thisMachine.Value,
-            deviceName,
-            RuntimeInformation.OSDescription);
-
-        var enrolled = await cloud.EnrollAsync(server, request, pkcs8);
+        var enrollment = DeviceKeyEnrollment.Create(code, thisMachine.Value, deviceName);
+        var enrolled = await cloud.EnrollAsync(server, enrollment.Request, enrollment.Pkcs8);
 
         var now = Context.Time.GetUtcNow();
         var allowClientCodeSandbox = ResolveAllowClientCodeSandbox(State);
@@ -84,14 +68,19 @@ internal sealed class DeviceLinkNeuron(
             AllowConnectedEngineering = State.AllowConnectedEngineering,
         };
         await Store(next);
-        services.GetService<IClientCodeSandboxConsent>()?.Set(allowClientCodeSandbox);
-        var resourceConsent = services.GetService<IClientResourceConsent>();
-        resourceConsent?.SetAllowWindowsFolderGateway(next.AllowWindowsFolderGateway);
-        resourceConsent?.SetAllowConsole(next.AllowConsole);
-        services.GetService<IClientEngineeringConsent>()?.SetAllowConnectedEngineering(next.AllowConnectedEngineering);
-        await SyncLocalComputeRouterAsync(next, DeviceKeys.Thumbprint(spki), now).ConfigureAwait(true);
+        PushConsents(next, allowClientCodeSandbox);
+        await SyncLocalComputeRouterAsync(next, enrollment.Thumbprint, now).ConfigureAwait(true);
         services.GetService<DeviceWorker>()?.NotifyLinkChanged();
         return ToStatus(next);
+    }
+
+    private void PushConsents(DeviceLinkRecord record, bool allowClientCodeSandbox)
+    {
+        services.GetService<IClientCodeSandboxConsent>()?.Set(allowClientCodeSandbox);
+        var resourceConsent = services.GetService<IClientResourceConsent>();
+        resourceConsent?.SetAllowWindowsFolderGateway(record.AllowWindowsFolderGateway);
+        resourceConsent?.SetAllowConsole(record.AllowConsole);
+        services.GetService<IClientEngineeringConsent>()?.SetAllowConnectedEngineering(record.AllowConnectedEngineering);
     }
 
     public async Task<LinkStatus> Status()
@@ -144,7 +133,7 @@ internal sealed class DeviceLinkNeuron(
         }
         catch (DeviceLinkRevokedException error)
         {
-            _logger.LogInformation(error, "Device link was revoked by the cloud.");
+            logger.LogInformation(error, "Device link was revoked by the cloud.");
             await credentials.Revoke();
             var revoked = WithState(LinkState.Revoked, State.LastContactedAt);
             await Store(revoked);
@@ -153,7 +142,7 @@ internal sealed class DeviceLinkNeuron(
         }
         catch (HttpRequestException error)
         {
-            _logger.LogWarning(error, "Device link status check failed; marking offline.");
+            logger.LogWarning(error, "Device link status check failed; marking offline.");
             var offline = WithState(LinkState.Offline, State.LastContactedAt);
             await Store(offline);
             await MarkComputeOfflineBestEffortAsync().ConfigureAwait(true);
@@ -161,7 +150,7 @@ internal sealed class DeviceLinkNeuron(
         }
         catch (TaskCanceledException error)
         {
-            _logger.LogWarning(error, "Device link status check timed out; marking offline.");
+            logger.LogWarning(error, "Device link status check timed out; marking offline.");
             var offline = WithState(LinkState.Offline, State.LastContactedAt);
             await Store(offline);
             await MarkComputeOfflineBestEffortAsync().ConfigureAwait(true);
@@ -248,7 +237,7 @@ internal sealed class DeviceLinkNeuron(
         }
         catch (DeviceLinkRevokedException error)
         {
-            _logger.LogInformation(error, "Device link was revoked while updating compute capabilities.");
+            logger.LogInformation(error, "Device link was revoked while updating compute capabilities.");
             await credentials.Revoke();
             var revoked = new DeviceLinkRecord
             {
@@ -269,11 +258,11 @@ internal sealed class DeviceLinkNeuron(
         }
         catch (HttpRequestException error)
         {
-            _logger.LogWarning(error, "Could not push capability update to cloud; local consent persisted and will reconcile on next heartbeat.");
+            logger.LogWarning(error, "Could not push capability update to cloud; local consent persisted and will reconcile on next heartbeat.");
         }
         catch (TaskCanceledException error)
         {
-            _logger.LogWarning(error, "Timed out pushing capability update to cloud; local consent persisted and will reconcile on next heartbeat.");
+            logger.LogWarning(error, "Timed out pushing capability update to cloud; local consent persisted and will reconcile on next heartbeat.");
         }
 
         await SyncLocalComputeRouterAsync(next, thumbprint, now).ConfigureAwait(true);
@@ -292,15 +281,15 @@ internal sealed class DeviceLinkNeuron(
             }
             catch (DeviceLinkRevokedException error)
             {
-                _logger.LogInformation(error, "Device link was already revoked when leaving.");
+                logger.LogInformation(error, "Device link was already revoked when leaving.");
             }
             catch (HttpRequestException error)
             {
-                _logger.LogWarning(error, "Could not reach cloud while leaving; clearing local credentials.");
+                logger.LogWarning(error, "Could not reach cloud while leaving; clearing local credentials.");
             }
             catch (TaskCanceledException error)
             {
-                _logger.LogWarning(error, "Timed out notifying cloud while leaving; clearing local credentials.");
+                logger.LogWarning(error, "Timed out notifying cloud while leaving; clearing local credentials.");
             }
         }
 

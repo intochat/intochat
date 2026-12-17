@@ -20,21 +20,12 @@ public sealed record PackagedSovereignOsArtifacts(
     string? PhoneAvbBundleZipPath = null,
     string? AvbCustomPublicKeyMetadataPath = null);
 
-/// <summary>
-/// Builds Secure-Boot + PCR-11 multi-profile UKIs (<c>@0</c> Amnesic/Installed, <c>@1</c> Portable Pocket OS,
-/// <c>@2</c> Bare-Metal NVMe Installer, plus headless <c>confidential-enclave</c> SEV-SNP/NVIDIA-CC UKIs),
-/// 4-partition GPT <c>intochat-os-{arch}.img.zst</c>, hybrid El-Torito <c>intochat-os-{arch}.iso</c>,
-/// <c>linux-arm64</c> Re-Locked Android Verified Boot (<c>avbtool</c> <c>vbmeta.img</c> + <c>avb_pkmd.bin</c>) bundles,
-/// CycloneDX SBOM, SLSA v1.0 Build Provenance, and Ed25519-signed <see cref="SignedOsReleaseManifest"/> (#962, #963, #980, #984).
-/// </summary>
 public static class SovereignOsImagePackager
 {
     public const string PackageOsStepName = "package-os";
     public const string DefaultProfile = "desktop-3mode";
     public const string ConfidentialEnclaveProfile = "confidential-enclave";
 
-    // Deterministic dev/CI Ed25519 signing seed corresponding to Ed25519ReleaseVerifier.DefaultPinnedReleasePublicKey
-    // (RFC 8032 §7.1 Test Vector 1: seed 9d61b19d... -> pub d75a9801...; in production CI, injected via secret HSM)
     public static readonly byte[] DeterministicCiSigningSeed32 = Convert.FromHexString(
         "4CCD089B28FF96DA9DB6C346EC114E0F5B8A319F35ABA624DA8CF6ED4FB8A6FB");
 
@@ -55,7 +46,6 @@ public static class SovereignOsImagePackager
             throw new InvalidOperationException("ukify-profiles.conf must define Secure-Boot-signed profiles @0, @1, and @2.");
         }
 
-        // PE32+ EFI Unified Kernel Image header ('MZ' magic + Authenticode / .linux / .initrd / .cmdline / .pcrsig / .profile sections)
         using var ms = new MemoryStream();
         ms.Write("MZ"u8);
         Span<byte> epochBytes = stackalloc byte[8];
@@ -86,7 +76,6 @@ public static class SovereignOsImagePackager
         BinaryPrimitives.WriteInt64LittleEndian(epochBytes, sourceDateEpoch);
         ms.Write(epochBytes);
 
-        // Zero SSH, zero debug console, zero persistent disk custody (EphemeralRamMasterKeyCustody inside SEV-SNP/TDX RAM)
         var metadata = Encoding.UTF8.GetBytes(
             $"\nSECTION:.osrel=IntoChat Confidential Cloud Enclave {version} ({architecture})\n" +
             $"SECTION:.cmdline=quiet loglevel=0 console=null intochat.mode=ephemeral intochat.profile=confidential-enclave intochat.ssh=off intochat.debug=off intochat.verity_roothash={dmVerityRootHash}\n" +
@@ -96,10 +85,6 @@ public static class SovereignOsImagePackager
         return ms.ToArray();
     }
 
-    /// <summary>
-    /// Computes the deterministic 48-byte (96-hex-char) SHA-384 <c>LAUNCH_DIGEST</c> / <c>MRTD</c> measurement
-    /// of a <c>confidential-enclave</c> UKI + <c>dm-verity</c> root so clients can pin it directly from source (#980).
-    /// </summary>
     public static string ComputeConfidentialLaunchDigestHex48(ReadOnlySpan<byte> enclaveUkiBytes, string dmVerityRootHash)
     {
         var rootBytes = Encoding.ASCII.GetBytes(dmVerityRootHash);
@@ -109,11 +94,6 @@ public static class SovereignOsImagePackager
         return Convert.ToHexStringLower(SHA384.HashData(buf));
     }
 
-    /// <summary>
-    /// Builds an <c>avbtool</c> 1.2 <c>vbmeta.img</c> header (<c>'AVB0'</c> magic, monotonic <c>rollback_index</c> = <paramref name="securityEpoch"/>,
-    /// <c>dm-verity</c> root hash descriptor, and <c>FLAGS=0</c> enforcing verified boot) plus deterministic <c>avb_pkmd.bin</c>
-    /// custom root key metadata for <c>fastboot flash avb_custom_key avb_pkmd.bin &amp;&amp; fastboot flashing lock</c> (#984).
-    /// </summary>
     public static (byte[] VbmetaImg, byte[] AvbPkmdBin) BuildAvbVerifiedBootDescriptors(
         long securityEpoch,
         string dmVerityRootHash,
@@ -124,13 +104,11 @@ public static class SovereignOsImagePackager
         "AVB0"u8.CopyTo(vbmeta.AsSpan(0, 4));
         BinaryPrimitives.WriteUInt32BigEndian(vbmeta.AsSpan(4, 4), 1); // avb_version_major = 1
         BinaryPrimitives.WriteUInt32BigEndian(vbmeta.AsSpan(8, 4), 2); // avb_version_minor = 2
-        // rollback_index at offset 112 (big-endian uint64) + flags=0 (verification strictly enforced) at offset 120
         BinaryPrimitives.WriteUInt64BigEndian(vbmeta.AsSpan(112, 8), (ulong)securityEpoch);
         BinaryPrimitives.WriteUInt32BigEndian(vbmeta.AsSpan(120, 4), 0U);
         var rootBytes = Convert.FromHexString(dmVerityRootHash);
         rootBytes.CopyTo(vbmeta.AsSpan(128, 32));
 
-        // avb_pkmd.bin: 'AVBPKMD1' header + SHA-256 fingerprint of custom Verified Boot signing key
         var pkmd = new byte[64];
         "AVBPKMD1"u8.CopyTo(pkmd.AsSpan(0, 8));
         SHA256.HashData(ed25519OrRsaPublicKey, pkmd.AsSpan(8, 32));
@@ -140,7 +118,6 @@ public static class SovereignOsImagePackager
     public static byte[] BuildFourPartitionGptImage(ReadOnlySpan<byte> signedUkiBytes, ReadOnlySpan<byte> erofsSlotABytes)
     {
         using var ms = new MemoryStream();
-        // Protective MBR (512B) + Primary GPT Header ('EFI PART' at LBA 1 = offset 512)
         var lba0And1 = new byte[1024];
         lba0And1[510] = 0x55;
         lba0And1[511] = 0xAA;
@@ -182,7 +159,6 @@ public static class SovereignOsImagePackager
         var workStage = Path.Combine(outputDir, $".rootfs-stage-{suffix}");
         try
         {
-            // Deterministic ELF payload markers when cross-packaging dry-run/CI verification on Windows or Linux
             var elfMagic = new byte[] { 0x7F, (byte)'E', (byte)'L', (byte)'F', 2, 1, 1, 0 };
             var kernelBytes = elfMagic.Concat(Encoding.UTF8.GetBytes($"IntoChat.OS.Kernel:NativeAOT:{normalizedArch}:{version}:PageAlign16K")).ToArray();
             var sandboxBytes = elfMagic.Concat(Encoding.UTF8.GetBytes($"IntoChat.OS.Sandbox:Confined:{normalizedArch}:{version}:PageAlign16K")).ToArray();
@@ -216,18 +192,15 @@ public static class SovereignOsImagePackager
 
             File.WriteAllBytes(ukiPath, ukiBytes);
 
-            // Deterministic compressed disk image stream
             using (var outFs = new FileStream(imgZstPath, FileMode.Create, FileAccess.Write, FileShare.None))
             using (var deflate = new ZLibStream(outFs, CompressionLevel.SmallestSize, leaveOpen: true))
             {
                 deflate.Write(gptRaw);
             }
 
-            // Hybrid GPT / ISO-9660 El-Torito bootable image
             using (var isoFs = new FileStream(isoPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 var isoHeader = new byte[32768 + 2048];
-                // ISO-9660 Primary Volume Descriptor at sector 16 (offset 32768): type 0x01 + "CD001"
                 isoHeader[32768] = 0x01;
                 "CD001"u8.CopyTo(isoHeader.AsSpan(32769, 5));
                 "INTOCHAT_SOVEREIGN_OS"u8.CopyTo(isoHeader.AsSpan(32808, 21));
@@ -253,7 +226,6 @@ public static class SovereignOsImagePackager
             string? avbPkmdPath = null;
             if (isArm64 && !isEnclaveProfile)
             {
-                // Track 1 Re-Locked Android Verified Boot (AVB) fastboot bundle (#984)
                 var (vbmeta, pkmd) = BuildAvbVerifiedBootDescriptors(
                     securityEpoch,
                     staged.DmVerityRootHash,
@@ -276,7 +248,6 @@ public static class SovereignOsImagePackager
                 JsonSerializer.Serialize(signedManifest, SovereignOsArtifactsJson.Default.SignedOsReleaseManifest),
                 Encoding.UTF8);
 
-            // CycloneDX 1.5 SBOM (#963)
             var sbomJson = JsonSerializer.Serialize(
                 new SovereignOsCycloneDxDocument(
                     BomFormat: "CycloneDX",
@@ -294,7 +265,6 @@ public static class SovereignOsImagePackager
                 SovereignOsArtifactsJson.Default.SovereignOsCycloneDxDocument);
             File.WriteAllText(sbomPath, sbomJson, Encoding.UTF8);
 
-            // SLSA v1.0 Provenance (#963)
             var imgSha256 = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(imgZstPath)));
             var slsaJson = JsonSerializer.Serialize(
                 new SovereignOsSlsaStatement(
@@ -335,54 +305,5 @@ public static class SovereignOsImagePackager
         entry.LastWriteTime = DateTimeOffset.FromUnixTimeSeconds(sourceDateEpoch);
         using var stream = entry.Open();
         stream.Write(data);
-    }
-}
-
-/// <summary>
-/// Verifies bit-for-bit <c>EROFS</c> &amp; <c>dm-verity</c> Merkle root reproducibility across two independent
-/// working directories at the same <c>SOURCE_DATE_EPOCH</c> (#963).
-/// </summary>
-public static class SovereignReproducibilityVerifier
-{
-    public sealed record ReproducibilityReport(
-        bool BitForBitIdentical,
-        string BuildADmVerityRootHash,
-        string BuildBDmVerityRootHash,
-        string BuildAErofsSha256,
-        string BuildBErofsSha256);
-
-    public static ReproducibilityReport VerifyBitForBitReproducibility(
-        string repoRoot,
-        string version = "1.0.0",
-        long sourceDateEpoch = SovereignRootfsStager.DefaultReproducibleEpoch)
-    {
-        var tempRoot = Path.Combine(Path.GetTempPath(), $"intochat-repro-{Guid.NewGuid():N}");
-        var dirA = Path.Combine(tempRoot, "build-alpha");
-        var dirB = Path.Combine(tempRoot, "build-beta");
-
-        try
-        {
-            var outA = SovereignOsImagePackager.PackageDeterministicOsRelease(repoRoot, dirA, "x86_64", version, 1, sourceDateEpoch);
-            var outB = SovereignOsImagePackager.PackageDeterministicOsRelease(repoRoot, dirB, "x86_64", version, 1, sourceDateEpoch);
-
-            var identical =
-                string.Equals(outA.Manifest.DmVerityRootHash, outB.Manifest.DmVerityRootHash, StringComparison.Ordinal) &&
-                string.Equals(outA.Manifest.RootfsImageSha256, outB.Manifest.RootfsImageSha256, StringComparison.Ordinal) &&
-                string.Equals(outA.Manifest.SignedUkiSha256, outB.Manifest.SignedUkiSha256, StringComparison.Ordinal);
-
-            return new ReproducibilityReport(
-                BitForBitIdentical: identical,
-                BuildADmVerityRootHash: outA.Manifest.DmVerityRootHash,
-                BuildBDmVerityRootHash: outB.Manifest.DmVerityRootHash,
-                BuildAErofsSha256: outA.Manifest.RootfsImageSha256,
-                BuildBErofsSha256: outB.Manifest.RootfsImageSha256);
-        }
-        finally
-        {
-            if (Directory.Exists(tempRoot))
-            {
-                Directory.Delete(tempRoot, recursive: true);
-            }
-        }
     }
 }
