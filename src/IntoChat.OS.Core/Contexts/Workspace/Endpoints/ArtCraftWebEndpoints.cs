@@ -43,27 +43,27 @@ internal static partial class ArtCraftWebEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
 
         endpoints.MapGet("/artcraft/catalog.json", static () =>
-            Results.Ok(ArtCraftCatalog.All.Select(static d => new
-            {
-                id = d.Id,
-                title = d.Title,
-                subtitle = d.Subtitle,
-                category = d.Category,
-                accentHex = d.AccentHex,
-                icon = d.Icon,
-                staticWebPath = d.StaticWebPath,
-                webReleaseVersion = d.WebReleaseVersion,
-                webReleaseZipUrl = d.WebReleaseZipUrl,
-                defaultWebPort = d.DefaultWebPort,
-                defaultMcpPort = d.DefaultMcpPort,
-                cliBinary = d.CliBinary,
-                defaultDocument = d.DefaultDocument,
-                defaultOutputDocument = d.DefaultOutputDocument,
-                defaultCommandId = d.DefaultCommandId,
-                defaultCommandTitle = d.DefaultCommandTitle,
-                supportedExtensions = d.SupportedExtensions,
-                defaultLayersOrTracks = d.DefaultLayersOrTracks,
-            })))
+            Results.Json(
+                ArtCraftCatalog.All.Select(static d => new ArtCraftCatalogItemWire(
+                    Id: d.Id,
+                    Title: d.Title,
+                    Subtitle: d.Subtitle,
+                    Category: d.Category,
+                    AccentHex: d.AccentHex,
+                    Icon: d.Icon,
+                    StaticWebPath: d.StaticWebPath,
+                    WebReleaseVersion: d.WebReleaseVersion,
+                    WebReleaseZipUrl: d.WebReleaseZipUrl,
+                    DefaultWebPort: d.DefaultWebPort,
+                    DefaultMcpPort: d.DefaultMcpPort,
+                    CliBinary: d.CliBinary,
+                    DefaultDocument: d.DefaultDocument,
+                    DefaultOutputDocument: d.DefaultOutputDocument,
+                    DefaultCommandId: d.DefaultCommandId,
+                    DefaultCommandTitle: d.DefaultCommandTitle,
+                    SupportedExtensions: d.SupportedExtensions,
+                    DefaultLayersOrTracks: d.DefaultLayersOrTracks)).ToArray(),
+                WorkspaceFocusJsonContext.Default.ArtCraftCatalogItemWireArray))
             .AllowAnonymous()
             .WithOrder(-100);
 
@@ -84,7 +84,7 @@ internal static partial class ArtCraftWebEndpoints
             var normalized = ArtCraftCatalog.NormalizeAppId(appId);
             if (!ArtCraftCatalog.TryGet(normalized, out var descriptor))
             {
-                return Results.NotFound(new { error = $"Unknown ArtCraft studio '{appId}'." });
+                return Results.Json(new WorkspaceErrorResponse($"Unknown ArtCraft studio '{appId}'."), WorkspaceAppsJsonContext.Default.WorkspaceErrorResponse, statusCode: StatusCodes.Status404NotFound);
             }
 
             var result = await ArtCraftWasmBundleManager.EnsureInstalledAsync(
@@ -92,7 +92,7 @@ internal static partial class ArtCraftWebEndpoints
                 ct: ct,
                 logger: loggerFactory.CreateLogger(typeof(ArtCraftWebEndpoints))).ConfigureAwait(false);
             return result.Installed
-                ? Results.Ok(new { installed = true, appId = descriptor.Id, path = descriptor.StaticWebPath })
+                ? Results.Json(new ArtCraftInstallResultWire(true, descriptor.Id, descriptor.StaticWebPath), WorkspaceFocusJsonContext.Default.ArtCraftInstallResultWire)
                 : Results.Problem(detail: result.Error, statusCode: StatusCodes.Status502BadGateway);
         }).AllowAnonymous().WithOrder(-100);
 

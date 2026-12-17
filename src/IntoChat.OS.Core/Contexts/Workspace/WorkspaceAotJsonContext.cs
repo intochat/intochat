@@ -40,6 +40,28 @@ internal sealed record FlutterJsonRpcParamsWire(
 [JsonSerializable(typeof(LivePoint), TypeInfoPropertyName = "UiLivePoint")]
 internal sealed partial class WorkspacePascalJsonContext : JsonSerializerContext;
 
+internal sealed record ArtCraftCatalogItemWire(
+    string Id,
+    string Title,
+    string Subtitle,
+    string Category,
+    string AccentHex,
+    string Icon,
+    string StaticWebPath,
+    string? WebReleaseVersion,
+    string? WebReleaseZipUrl,
+    int DefaultWebPort,
+    int DefaultMcpPort,
+    string CliBinary,
+    string DefaultDocument,
+    string DefaultOutputDocument,
+    string DefaultCommandId,
+    string DefaultCommandTitle,
+    string[] SupportedExtensions,
+    string[] DefaultLayersOrTracks);
+
+internal sealed record ArtCraftInstallResultWire(bool Installed, string AppId, string Path);
+
 [JsonSourceGenerationOptions(
     JsonSerializerDefaults.Web,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -48,6 +70,9 @@ internal sealed partial class WorkspacePascalJsonContext : JsonSerializerContext
 [JsonSerializable(typeof(GiTurnReceipt))]
 [JsonSerializable(typeof(GiTurnReceipt[]))]
 [JsonSerializable(typeof(DecisionOutcomeResult))]
+[JsonSerializable(typeof(ArtCraftCatalogItemWire))]
+[JsonSerializable(typeof(ArtCraftCatalogItemWire[]))]
+[JsonSerializable(typeof(ArtCraftInstallResultWire))]
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Spaces.SpaceSnapshotDto))]
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Spaces.SpaceSummaryDto[]))]
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Spaces.RichEmbedDto[]))]
