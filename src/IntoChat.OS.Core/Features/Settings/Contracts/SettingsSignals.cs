@@ -244,3 +244,9 @@ public sealed record SettingsRebootIntoUpdate : Signal;
 
 [Signal("settings.system-update.selftest")]
 public sealed record SettingsRunSiliconSelfTest : Signal;
+
+[Signal("settings.pinvault.unlock-gui")]
+public sealed record SettingsUnlockPinVaultGui(string? EntryName = null) : Signal;
+
+[Signal("settings.pinvault.migrate-legacy")]
+public sealed record SettingsMigratePinVaultLegacy(string? EntryName = null) : Signal;

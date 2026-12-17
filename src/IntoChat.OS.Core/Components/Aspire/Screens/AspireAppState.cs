@@ -583,9 +583,26 @@ public sealed record AspireObservatorySnapshot(
     int CompiledVennHeadCount = 0,
     int AutoRecompileCount = 0,
     int LatestAutoCompileVersion = 0,
-    GiTurnReceipt[]? RecentGiReceipts = null)
+    GiTurnReceipt[]? RecentGiReceipts = null,
+    bool CiRunnersReachable = false,
+    bool CiRunnersPaused = false,
+    bool CiRunnersTokenUnlocked = false,
+    int CiRunnersActivePods = 0,
+    string CiRunnersTiersSummary = "0/0")
 {
     public static readonly AspireObservatorySnapshot Empty = new();
+
+    public string CiRunnersFormatted()
+    {
+        if (!CiRunnersReachable)
+        {
+            return CiRunnersPaused ? "ci_runners: Paused (Offline)" : "ci_runners: Offline";
+        }
+
+        var state = CiRunnersPaused ? "Paused" : $"{CiRunnersActivePods} active";
+        var token = CiRunnersTokenUnlocked ? "unlocked" : "locked";
+        return string.Create(CultureInfo.InvariantCulture, $"ci_runners: {state} · {CiRunnersTiersSummary} · {token}");
+    }
 
     public string PoolLimitFormatted()
     {

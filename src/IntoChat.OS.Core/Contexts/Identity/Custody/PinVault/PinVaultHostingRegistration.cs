@@ -27,10 +27,16 @@ internal static class PinVaultHostingRegistration
         services.TryAddSingleton<PinnedSecretReceiverVault>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICredentialVault, PinnedSecretReceiverVault>(
             static sp => sp.GetRequiredService<PinnedSecretReceiverVault>()));
+        services.TryAddSingleton<IPinVaultOuterEnvStrategy>(_ => PinVaultStatusReader.SelectDefaultOuterStrategy());
         services.TryAddSingleton(sp => new PinVaultStatusReader(
             sp.GetRequiredService<PinnedSecretReceiverVault>(),
             sp.GetService<IConfiguration>() ?? configuration,
-            timeProvider: sp.GetService<TimeProvider>()));
+            timeProvider: sp.GetService<TimeProvider>(),
+            outerEnvStrategy: sp.GetService<IPinVaultOuterEnvStrategy>()));
+        services.TryAddSingleton(sp => new PinVaultProvisioner(
+            sp.GetService<IConfiguration>() ?? configuration,
+            sp.GetService<IPinVaultOuterEnvStrategy>(),
+            sp.GetService<PinVaultStatusReader>()));
         services.TryAddSingleton(sp =>
         {
             var cfg = sp.GetService<IConfiguration>() ?? configuration;

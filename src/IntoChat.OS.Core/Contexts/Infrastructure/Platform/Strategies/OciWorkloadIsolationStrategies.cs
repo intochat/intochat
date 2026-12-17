@@ -1,4 +1,5 @@
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Host.OciEngine;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -7,22 +8,47 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Host.Strategies;
 
 /// <summary>
-/// Tier-3 Rootless OCI Container Isolation Strategy (<c>podman</c> / <c>crun</c> user-namespace confinement)
-/// exposing a Docker-compatible CLI/socket surface on Installed Main OS without any root daemon (`dockerd`).
+/// Tier-3 Shared On-Demand Moby/Kata OCI Container Isolation Strategy.
+/// Delegates engine startup to <see cref="IOciEngineSupervisor"/> so <c>agent-devcontainers-orchestrator</c>,
+/// <c>self-hosted-ci-runners</c>, and <c>Sculta</c> share strictly ONE Moby <c>dockerd</c> + <c>containerd</c>
+/// (<c>kata</c>/<c>sysbox</c>) socket while keeping normal daily OS boot at 0 containers and 0 VMs.
 /// </summary>
-public sealed class RootlessOciIsolationStrategy(ILoggerFactory? loggerFactory = null) : IIsolationStrategy
+public sealed class SharedMobyOciIsolationStrategy(
+    IOciEngineSupervisor? engineSupervisor = null,
+    IProcessRunner? processRunner = null,
+    ILoggerFactory? loggerFactory = null) : IIsolationStrategy
 {
+    private readonly IOciEngineSupervisor _supervisor = engineSupervisor ?? CreatePlatformSupervisor(processRunner);
+    private readonly IProcessRunner _processes = processRunner ?? new SystemProcessRunner();
     private readonly IConfinedProcessRunner _microRunner = ConfinedProcessRunners.ForCurrentPlatform(loggerFactory);
 
-    public string Name => "RootlessOci";
+    public string Name => "SharedMobyOci";
 
-    public bool SupportsLocalOciContainers => DetectLocalRootlessRuntime() is not null;
+    public IOciEngineSupervisor EngineSupervisor => _supervisor;
+
+    public bool SupportsLocalOciContainers => true;
 
     public bool OffloadsOciToMesh => false;
+
+    public static IOciEngineSupervisor CreatePlatformSupervisor(IProcessRunner? processRunner = null)
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            return new MacOsLimaEngineSupervisor(processRunner);
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return new WindowsWsl2EngineSupervisor(processRunner);
+        }
+
+        return new SovereignKvmMobyEngineSupervisor(processRunner);
+    }
 
     public void Register(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton(_supervisor);
         services.TryAddSingleton<IIsolationStrategy>(this);
     }
 
@@ -30,32 +56,14 @@ public sealed class RootlessOciIsolationStrategy(ILoggerFactory? loggerFactory =
     {
         WorkloadIsolationTier.CoreNative => true,
         WorkloadIsolationTier.MicroSandbox => true,
-        WorkloadIsolationTier.OciContainer => DetectLocalRootlessRuntime() is not null,
+        WorkloadIsolationTier.OciContainer => true,
         _ => false,
     };
 
-    public static string? DetectLocalRootlessRuntime()
-    {
-        var xdgRuntime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-        if (!string.IsNullOrWhiteSpace(xdgRuntime) && File.Exists(Path.Combine(xdgRuntime, "podman", "podman.sock")))
-        {
-            return "podman";
-        }
-
-        foreach (var candidate in (string[])["podman", "crun", "docker"])
-        {
-            if (IsExecutableOnPath(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return null;
-    }
-
-    public static IReadOnlyList<string> BuildRootlessOciRunArguments(
+    public static IReadOnlyList<string> BuildSharedMobyRunArguments(
         string imageOrRootfs,
         IReadOnlyList<string> commandArgs,
+        string? isolationRuntime = null,
         string? workspaceMountPath = null,
         bool allowNetwork = false)
     {
@@ -66,10 +74,15 @@ public sealed class RootlessOciIsolationStrategy(ILoggerFactory? loggerFactory =
         {
             "run",
             "--rm",
-            "--userns=keep-id",
             "--security-opt=no-new-privileges",
             "--cap-drop=ALL",
         };
+
+        if (!string.IsNullOrWhiteSpace(isolationRuntime)
+            && !string.Equals(isolationRuntime, "wsl2-moby", StringComparison.OrdinalIgnoreCase))
+        {
+            args.Add($"--runtime={isolationRuntime.Trim()}");
+        }
 
         if (!allowNetwork)
         {
@@ -79,7 +92,7 @@ public sealed class RootlessOciIsolationStrategy(ILoggerFactory? loggerFactory =
         if (!string.IsNullOrWhiteSpace(workspaceMountPath))
         {
             args.Add("-v");
-            args.Add($"{Path.GetFullPath(workspaceMountPath)}:/workspace:Z");
+            args.Add($"{Path.GetFullPath(workspaceMountPath)}:/workspace");
             args.Add("-w");
             args.Add("/workspace");
         }
@@ -101,14 +114,29 @@ public sealed class RootlessOciIsolationStrategy(ILoggerFactory? loggerFactory =
 
         if (tier == WorkloadIsolationTier.OciContainer)
         {
-            var runtime = DetectLocalRootlessRuntime()
-                ?? throw new InvalidOperationException("No rootless OCI runtime (podman/crun) is available on this host.");
-            var ociArgs = BuildRootlessOciRunArguments(executableOrImage, arguments);
-            var res = await HostProcess.RunAsync(new HostProcessRequest(runtime, ociArgs)
+            var status = await _supervisor.EnsureStartedAsync(ct).ConfigureAwait(false);
+            if (!status.Running)
             {
-                Environment = environment,
-                KillWithParent = true,
-            }, ct).ConfigureAwait(false);
+                throw new InvalidOperationException(
+                    $"Shared Moby/Kata OCI engine ({status.Posture}) could not be started: {status.Details ?? "daemon unreachable"}");
+            }
+
+            var ociArgs = BuildSharedMobyRunArguments(executableOrImage, arguments, status.IsolationRuntime);
+            var env = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (environment is not null)
+            {
+                foreach (var (k, v) in environment)
+                {
+                    env[k] = v;
+                }
+            }
+
+            if (!status.DockerSocketUri.StartsWith("wsl://", StringComparison.OrdinalIgnoreCase))
+            {
+                env["DOCKER_HOST"] = status.DockerSocketUri;
+            }
+
+            var res = await _processes.RunAsync("docker", [.. ociArgs], AppContext.BaseDirectory, env, ct).ConfigureAwait(false);
             return res.ExitCode;
         }
 
@@ -121,33 +149,6 @@ public sealed class RootlessOciIsolationStrategy(ILoggerFactory? loggerFactory =
             ReadWritePaths: [],
             CleanEnvironment: environment ?? new Dictionary<string, string>(StringComparer.Ordinal)), ct).ConfigureAwait(false);
         return confined.ExitCode;
-    }
-
-    private static bool IsExecutableOnPath(string name)
-    {
-        var pathEnv = Environment.GetEnvironmentVariable("PATH");
-        if (string.IsNullOrWhiteSpace(pathEnv))
-        {
-            return false;
-        }
-
-        var ext = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
-        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            try
-            {
-                if (File.Exists(Path.Combine(dir, name + ext)))
-                {
-                    return true;
-                }
-            }
-            catch (ArgumentException)
-            {
-                // Ignore malformed PATH entries.
-            }
-        }
-
-        return false;
     }
 }
 
