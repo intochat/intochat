@@ -60,7 +60,7 @@ public sealed class NativeFigCraftEngine
         new(
             "run_command",
             "Execute FigCraft Scene Mutation Command",
-            "Mutate a .figcraft document natively (commands: 'node.rename', 'text.set', 'node.resize', 'frame.create', 'variable.set') and repackage the .figcraft ZIP.",
+            "Mutate a .figcraft document natively (commands: 'node.rename', 'text.set', 'node.resize', 'frame.create', 'frame.clone', 'layout.set', 'style.set', 'component.instantiate', 'variable.set') and repackage the .figcraft ZIP.",
             """{"type":"object","properties":{"command":{"type":"string"},"params":{"type":"object"},"path":{"type":"string"},"outputPath":{"type":"string"}},"required":["command"]}""",
             ReadOnly: false),
         new(
@@ -546,6 +546,7 @@ public sealed class NativeFigCraftEngine
 
         var prms = args.TryGetProperty("params", out var pEl) && pEl.ValueKind == JsonValueKind.Object ? pEl : args;
         string summaryMessage;
+        int? createdNodeId = null;
 
         switch (command.ToLowerInvariant())
         {
@@ -583,12 +584,7 @@ public sealed class NativeFigCraftEngine
             case "frame.create":
             case "node.create_frame":
                 {
-                    var nextId = docObj["next_id"]?.GetValue<int>() ?? (nodesObj.Count + 10);
-                    while (nodesObj.ContainsKey(nextId.ToString(CultureInfo.InvariantCulture)))
-                    {
-                        nextId++;
-                    }
-
+                    var nextId = AllocateNextId(docObj, nodesObj);
                     var pages = docObj["pages"] as JsonArray;
                     var defaultParent = pages is { Count: > 0 } ? (pages[0]?.GetValue<int>() ?? 1) : 1;
                     var parentId = GetInt(prms, "parentId") ?? GetInt(prms, "pageId") ?? defaultParent;
@@ -617,11 +613,220 @@ public sealed class NativeFigCraftEngine
                     };
 
                     nodesObj[nextId.ToString(CultureInfo.InvariantCulture)] = newFrame;
-                    var childrenArr = parentNode["children"] as JsonArray ?? [];
-                    childrenArr.Add((JsonNode)JsonValue.Create(nextId));
-                    parentNode["children"] = childrenArr;
-                    docObj["next_id"] = nextId + 1;
+                    AppendChildId(parentNode, nextId);
+                    createdNodeId = nextId;
                     summaryMessage = $"Created frame '{frameName}' (id={nextId}, {width}x{height}) under parent {parentId}.";
+                    break;
+                }
+            case "frame.clone":
+                {
+                    var sourceId = GetInt(prms, "nodeId") ?? GetInt(prms, "sourceNodeId") ?? GetInt(prms, "id")
+                        ?? throw new ArgumentException("frame.clone requires nodeId.");
+                    var sourceNode = RequireNode(nodesObj, sourceId);
+                    var defaultParentId = sourceNode["parent"]?.GetValue<int>()
+                        ?? (docObj["pages"] is JsonArray { Count: > 0 } pgs ? pgs[0]?.GetValue<int>() ?? 1 : 1);
+                    var targetParentId = GetInt(prms, "parentId") ?? GetInt(prms, "pageId") ?? defaultParentId;
+                    var targetParent = RequireNode(nodesObj, targetParentId);
+
+                    var clonedRootId = CloneSubtree(docObj, nodesObj, sourceId, targetParentId);
+                    var clonedRoot = RequireNode(nodesObj, clonedRootId);
+                    var cloneName = GetString(prms, "name") ?? $"{sourceNode["name"]?.GetValue<string>() ?? "Frame"} Copy";
+                    clonedRoot["name"] = cloneName;
+                    var offsetX = GetDouble(prms, "offsetX") ?? 40.0;
+                    var offsetY = GetDouble(prms, "offsetY") ?? 0.0;
+                    if (clonedRoot["x"] is not null || offsetX != 0.0)
+                    {
+                        clonedRoot["x"] = (clonedRoot["x"]?.GetValue<double>() ?? 0.0) + offsetX;
+                    }
+                    if (clonedRoot["y"] is not null || offsetY != 0.0)
+                    {
+                        clonedRoot["y"] = (clonedRoot["y"]?.GetValue<double>() ?? 0.0) + offsetY;
+                    }
+
+                    AppendChildId(targetParent, clonedRootId);
+                    createdNodeId = clonedRootId;
+                    summaryMessage = $"Cloned node {sourceId} to '{cloneName}' (id={clonedRootId}) under parent {targetParentId}.";
+                    break;
+                }
+            case "layout.set":
+                {
+                    var id = GetInt(prms, "nodeId") ?? GetInt(prms, "id") ?? throw new ArgumentException("layout.set requires nodeId.");
+                    var node = RequireNode(nodesObj, id);
+
+                    var direction = GetString(prms, "direction") ?? GetString(prms, "layoutMode");
+                    if (!string.IsNullOrWhiteSpace(direction))
+                    {
+                        node["layoutMode"] = direction.Trim().ToLowerInvariant() switch
+                        {
+                            "horizontal" or "row" => "HORIZONTAL",
+                            "vertical" or "column" => "VERTICAL",
+                            "none" => "NONE",
+                            _ => direction.Trim().ToUpperInvariant(),
+                        };
+                    }
+
+                    if ((GetDouble(prms, "gap") ?? GetDouble(prms, "itemSpacing")) is { } gap)
+                    {
+                        node["itemSpacing"] = gap;
+                    }
+
+                    var uniformPadding = GetDouble(prms, "padding");
+                    if ((GetDouble(prms, "paddingTop") ?? uniformPadding) is { } pt) { node["paddingTop"] = pt; }
+                    if ((GetDouble(prms, "paddingRight") ?? uniformPadding) is { } pr) { node["paddingRight"] = pr; }
+                    if ((GetDouble(prms, "paddingBottom") ?? uniformPadding) is { } pb) { node["paddingBottom"] = pb; }
+                    if ((GetDouble(prms, "paddingLeft") ?? uniformPadding) is { } pl) { node["paddingLeft"] = pl; }
+
+                    if ((GetString(prms, "primaryAxisAlignItems") ?? GetString(prms, "mainAlign")) is { Length: > 0 } mainAlign)
+                    {
+                        node["primaryAxisAlignItems"] = mainAlign.Trim().ToUpperInvariant();
+                    }
+
+                    if ((GetString(prms, "counterAxisAlignItems") ?? GetString(prms, "crossAlign")) is { Length: > 0 } crossAlign)
+                    {
+                        node["counterAxisAlignItems"] = crossAlign.Trim().ToUpperInvariant();
+                    }
+
+                    if (prms.ValueKind == JsonValueKind.Object && prms.TryGetProperty("wrap", out var wrapEl) && (wrapEl.ValueKind == JsonValueKind.True || wrapEl.ValueKind == JsonValueKind.False))
+                    {
+                        node["layoutWrap"] = wrapEl.GetBoolean() ? "WRAP" : "NO_WRAP";
+                    }
+
+                    summaryMessage = $"Updated auto-layout on node {id}.";
+                    break;
+                }
+            case "style.set":
+                {
+                    var id = GetInt(prms, "nodeId") ?? GetInt(prms, "id") ?? throw new ArgumentException("style.set requires nodeId.");
+                    var node = RequireNode(nodesObj, id);
+
+                    var fillHex = GetString(prms, "fill") ?? GetString(prms, "fillColor");
+                    if (!string.IsNullOrWhiteSpace(fillHex))
+                    {
+                        var colorObj = ParseHexColor(fillHex);
+                        node["fills"] = new JsonArray((JsonNode)new JsonObject
+                        {
+                            ["type"] = "solid",
+                            ["color"] = colorObj,
+                            ["opacity"] = 1.0,
+                            ["visible"] = true,
+                            ["blend"] = "normal",
+                        });
+                    }
+
+                    if ((GetString(prms, "fillToken") ?? GetString(prms, "fillStyleId")) is { Length: > 0 } fillToken)
+                    {
+                        node["fillStyleId"] = fillToken;
+                        SetBoundVariable(node, "fills", fillToken);
+                    }
+
+                    var strokeHex = GetString(prms, "stroke") ?? GetString(prms, "strokeColor");
+                    if (!string.IsNullOrWhiteSpace(strokeHex))
+                    {
+                        var colorObj = ParseHexColor(strokeHex);
+                        node["strokes"] = new JsonArray((JsonNode)new JsonObject
+                        {
+                            ["type"] = "solid",
+                            ["color"] = colorObj,
+                            ["opacity"] = 1.0,
+                            ["visible"] = true,
+                        });
+                    }
+
+                    if (GetDouble(prms, "strokeWeight") is { } sw) { node["strokeWeight"] = sw; }
+                    if ((GetString(prms, "strokeToken") ?? GetString(prms, "strokeStyleId")) is { Length: > 0 } strokeToken)
+                    {
+                        node["strokeStyleId"] = strokeToken;
+                        SetBoundVariable(node, "strokes", strokeToken);
+                    }
+
+                    if ((GetDouble(prms, "cornerRadius") ?? GetDouble(prms, "radius")) is { } radius)
+                    {
+                        node["cornerRadius"] = radius;
+                    }
+
+                    if (GetDouble(prms, "opacity") is { } opacity)
+                    {
+                        node["opacity"] = Math.Clamp(opacity, 0.0, 1.0);
+                    }
+
+                    if ((GetString(prms, "textStyleId") ?? GetString(prms, "typographyToken")) is { Length: > 0 } textStyle)
+                    {
+                        node["textStyleId"] = textStyle;
+                        SetBoundVariable(node, "typography", textStyle);
+                    }
+
+                    if (GetDouble(prms, "fontSize") is { } fontSize) { node["fontSize"] = fontSize; }
+                    if (GetString(prms, "fontFamily") is { Length: > 0 } fontFamily) { node["fontFamily"] = fontFamily; }
+                    if (GetInt(prms, "fontWeight") is { } fontWeight) { node["fontWeight"] = fontWeight; }
+
+                    summaryMessage = $"Updated style on node {id}.";
+                    break;
+                }
+            case "component.instantiate":
+                {
+                    var pages = docObj["pages"] as JsonArray;
+                    var defaultParent = pages is { Count: > 0 } ? (pages[0]?.GetValue<int>() ?? 1) : 1;
+                    var parentId = GetInt(prms, "parentId") ?? GetInt(prms, "pageId") ?? defaultParent;
+                    var parentNode = RequireNode(nodesObj, parentId);
+
+                    var compId = GetInt(prms, "componentId");
+                    var compName = GetString(prms, "componentName") ?? GetString(prms, "component");
+                    JsonObject? sourceComp = null;
+
+                    if (compId is { } cid && nodesObj[cid.ToString(CultureInfo.InvariantCulture)] is JsonObject foundById)
+                    {
+                        sourceComp = foundById;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(compName))
+                    {
+                        foreach (var (_, nv) in nodesObj)
+                        {
+                            if (nv is JsonObject candidate
+                                && candidate["type"]?.GetValue<string>() is "component" or "componentSet"
+                                && string.Equals(candidate["name"]?.GetValue<string>(), compName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                sourceComp = candidate;
+                                compId = candidate["id"]?.GetValue<int>();
+                                break;
+                            }
+                        }
+                    }
+
+                    if (sourceComp is null && string.IsNullOrWhiteSpace(compName) && compId is null)
+                    {
+                        throw new ArgumentException("component.instantiate requires componentId or componentName.");
+                    }
+
+                    var nextId = AllocateNextId(docObj, nodesObj);
+                    var resolvedCompName = sourceComp?["name"]?.GetValue<string>() ?? compName ?? $"Component {compId}";
+                    var instanceName = GetString(prms, "name") ?? resolvedCompName;
+                    var width = GetDouble(prms, "width") ?? sourceComp?["width"]?.GetValue<double>() ?? 200.0;
+                    var height = GetDouble(prms, "height") ?? sourceComp?["height"]?.GetValue<double>() ?? 40.0;
+
+                    var instance = new JsonObject
+                    {
+                        ["id"] = nextId,
+                        ["name"] = instanceName,
+                        ["type"] = "instance",
+                        ["parent"] = parentId,
+                        ["componentId"] = compId,
+                        ["componentName"] = resolvedCompName,
+                        ["children"] = new JsonArray(),
+                        ["width"] = width,
+                        ["height"] = height,
+                    };
+
+                    if (GetDouble(prms, "x") is { } ix) { instance["x"] = ix; }
+                    if (GetDouble(prms, "y") is { } iy) { instance["y"] = iy; }
+                    if (prms.ValueKind == JsonValueKind.Object && prms.TryGetProperty("overrides", out var ovEl) && ovEl.ValueKind == JsonValueKind.Object)
+                    {
+                        instance["overrides"] = JsonNode.Parse(ovEl.GetRawText());
+                    }
+
+                    nodesObj[nextId.ToString(CultureInfo.InvariantCulture)] = instance;
+                    AppendChildId(parentNode, nextId);
+                    createdNodeId = nextId;
+                    summaryMessage = $"Instantiated component '{resolvedCompName}' as '{instanceName}' (id={nextId}) under parent {parentId}.";
                     break;
                 }
             default:
@@ -647,6 +852,10 @@ public sealed class NativeFigCraftEngine
             ["outputPath"] = outputPhysical,
             ["summary"] = summaryMessage,
         };
+        if (createdNodeId is { } cidOut)
+        {
+            res["nodeId"] = cidOut;
+        }
         return new ToolResult(false, SerializeNode(res), []);
     }
 
@@ -838,6 +1047,83 @@ public sealed class NativeFigCraftEngine
     private static JsonObject RequireNode(JsonObject nodes, int id)
         => nodes[id.ToString(CultureInfo.InvariantCulture)] as JsonObject
            ?? throw new KeyNotFoundException($"Node {id} does not exist in document.");
+
+    private static int AllocateNextId(JsonObject docObj, JsonObject nodesObj)
+    {
+        var nextId = docObj["next_id"]?.GetValue<int>() ?? (nodesObj.Count + 10);
+        while (nodesObj.ContainsKey(nextId.ToString(CultureInfo.InvariantCulture)))
+        {
+            nextId++;
+        }
+
+        docObj["next_id"] = nextId + 1;
+        return nextId;
+    }
+
+    private static void AppendChildId(JsonObject parentNode, int childId)
+    {
+        var childrenArr = parentNode["children"] as JsonArray ?? [];
+        childrenArr.Add((JsonNode)JsonValue.Create(childId));
+        parentNode["children"] = childrenArr;
+    }
+
+    private static int CloneSubtree(JsonObject docObj, JsonObject nodesObj, int sourceId, int newParentId)
+    {
+        var sourceNode = RequireNode(nodesObj, sourceId);
+        var newId = AllocateNextId(docObj, nodesObj);
+        var cloned = (JsonObject)sourceNode.DeepClone();
+        cloned["id"] = newId;
+        cloned["parent"] = newParentId;
+
+        var newChildren = new JsonArray();
+        if (sourceNode["children"] is JsonArray sourceChildren)
+        {
+            foreach (var ch in sourceChildren)
+            {
+                if (ch is null) { continue; }
+                var childId = ch.GetValue<int>();
+                if (nodesObj.ContainsKey(childId.ToString(CultureInfo.InvariantCulture)))
+                {
+                    var clonedChildId = CloneSubtree(docObj, nodesObj, childId, newId);
+                    newChildren.Add((JsonNode)JsonValue.Create(clonedChildId));
+                }
+            }
+        }
+
+        cloned["children"] = newChildren;
+        nodesObj[newId.ToString(CultureInfo.InvariantCulture)] = cloned;
+        return newId;
+    }
+
+    private static void SetBoundVariable(JsonObject node, string slot, string tokenName)
+    {
+        var bound = node["boundVariables"] as JsonObject ?? new JsonObject();
+        bound[slot] = tokenName;
+        node["boundVariables"] = bound;
+    }
+
+    private static JsonObject ParseHexColor(string hex)
+    {
+        var raw = hex.Trim().TrimStart('#');
+        if (raw.Length is 6 or 8
+            && int.TryParse(raw[..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var r)
+            && int.TryParse(raw[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var g)
+            && int.TryParse(raw[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b))
+        {
+            var a = raw.Length == 8 && int.TryParse(raw[6..8], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var av)
+                ? av / 255.0
+                : 1.0;
+            return new JsonObject
+            {
+                ["r"] = Math.Round(r / 255.0, 4),
+                ["g"] = Math.Round(g / 255.0, 4),
+                ["b"] = Math.Round(b / 255.0, 4),
+                ["a"] = Math.Round(a, 4),
+            };
+        }
+
+        throw new ArgumentException($"Invalid hex color '{hex}'. Expected #RRGGBB or #RRGGBBAA.");
+    }
 
     private static string RenderPageSvgPreview(JsonObject docObj, int? requestedPageId)
     {
