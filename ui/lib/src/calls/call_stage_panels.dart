@@ -10,6 +10,9 @@ class _AudioOrbStage extends StatelessWidget {
     required this.audioLevel,
     required this.elapsedMs,
     this.onInterrupt,
+    this.errorDetail,
+    this.onSwitchModel,
+    this.onRetry,
   });
 
   final String title;
@@ -20,6 +23,9 @@ class _AudioOrbStage extends StatelessWidget {
   final double audioLevel;
   final int elapsedMs;
   final VoidCallback? onInterrupt;
+  final String? errorDetail;
+  final VoidCallback? onSwitchModel;
+  final VoidCallback? onRetry;
 
   String get _phaseCaption {
     if (isConnecting) return 'Connecting…';
@@ -61,116 +67,194 @@ class _AudioOrbStage extends StatelessWidget {
       _ => 'messagesSquare',
     };
 
+    final isFailed = phase == CallAgentPhase.failed;
+    final hasQuotaError =
+        errorDetail != null &&
+        (errorDetail!.contains('402') ||
+            errorDetail!.toLowerCase().contains('credit') ||
+            errorDetail!.toLowerCase().contains('quota') ||
+            errorDetail!.toLowerCase().contains('unavailable'));
+
     return Center(
       key: const ValueKey('call-audio-stage'),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GestureDetector(
-                key: const ValueKey('call-orb-tap-target'),
-                behavior: HitTestBehavior.opaque,
-                onTap: onInterrupt,
-                child: MouseRegion(
-                  cursor: onInterrupt != null
-                      ? SystemMouseCursors.click
-                      : MouseCursor.defer,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(28),
-                      boxShadow: [
-                        BoxShadow(
-                          color: phaseColor.withValues(
-                            alpha: 0.18 + level * 0.18,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Container(
+          key: const ValueKey('call-floating-card'),
+          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+          decoration: BoxDecoration(
+            color: c.surfaceCard,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: isFailed
+                  ? c.error.withValues(alpha: 0.45)
+                  : c.borderHairline,
+            ),
+            boxShadow: UiShadows.lg(c),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GestureDetector(
+                  key: const ValueKey('call-orb-tap-target'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onInterrupt,
+                  child: MouseRegion(
+                    cursor: onInterrupt != null
+                        ? SystemMouseCursors.click
+                        : MouseCursor.defer,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: phaseColor.withValues(
+                              alpha: 0.16 + level * 0.2,
+                            ),
+                            spreadRadius: 4 + level * 10,
+                            blurRadius: 16,
                           ),
-                          spreadRadius: 5 + level * 12,
-                          blurRadius: 12,
-                        ),
-                      ],
+                        ],
+                      ),
+                      child: includeIno
+                          ? Container(
+                              width: 80,
+                              height: 80,
+                              decoration: BoxDecoration(
+                                color: c.surfaceInk,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: phaseColor.withValues(alpha: 0.75),
+                                  width: 1.5,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: UiLottie(
+                                asset: lottieAsset,
+                                width: 52,
+                                height: 52,
+                                fallbackIcon: fallbackIconName,
+                                fallbackColor: c.onInk,
+                              ),
+                            )
+                          : Container(
+                              width: 80,
+                              height: 80,
+                              decoration: BoxDecoration(
+                                color: c.surfaceSunk,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: phaseColor, width: 1.5),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                title.isNotEmpty ? title[0].toUpperCase() : '?',
+                                style: UiType.displayStyle(
+                                  28,
+                                  color: c.textStrong,
+                                  weight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
                     ),
-                    child: includeIno
-                        ? Container(
-                            width: 88,
-                            height: 88,
-                            decoration: BoxDecoration(
-                              color: c.surfaceInk,
-                              borderRadius: BorderRadius.circular(25),
-                              border: Border.all(
-                                color: phaseColor.withValues(alpha: 0.7),
-                                width: 1.5,
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: UiLottie(
-                              asset: lottieAsset,
-                              width: 56,
-                              height: 56,
-                              fallbackIcon: fallbackIconName,
-                              fallbackColor: c.onInk,
-                            ),
-                          )
-                        : Container(
-                            width: 88,
-                            height: 88,
-                            decoration: BoxDecoration(
-                              color: c.surfaceSunk,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: phaseColor, width: 1.5),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              title.isNotEmpty ? title[0].toUpperCase() : '?',
-                              style: UiType.displayStyle(
-                                30,
-                                color: c.textStrong,
-                                weight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                _phaseCaption,
-                style: UiType.textStyle(
-                  14,
-                  weight: FontWeight.w500,
-                  color: phase == CallAgentPhase.speaking
-                      ? c.textStrong
-                      : c.textMuted,
+                const SizedBox(height: 14),
+                Text(
+                  title,
+                  style: UiType.textStyle(
+                    15,
+                    weight: FontWeight.w600,
+                    color: c.textStrong,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                height: 40,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < 14; i++)
-                      Container(
-                        width: 4,
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        height:
-                            6 +
-                            30 *
-                                (0.12 + level) *
-                                (0.5 +
-                                        0.5 *
-                                            math.sin(elapsedMs / 140 + i * 0.9))
-                                    .abs(),
-                        decoration: BoxDecoration(
-                          color: phaseColor,
-                          borderRadius: BorderRadius.circular(2),
+                const SizedBox(height: 4),
+                Text(
+                  _phaseCaption,
+                  style: UiType.textStyle(
+                    13,
+                    weight: FontWeight.w500,
+                    color: isFailed
+                        ? c.error
+                        : (phase == CallAgentPhase.speaking
+                              ? c.accent
+                              : c.textMuted),
+                  ),
+                ),
+                if (isFailed) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: 340,
+                    child: Text(
+                      hasQuotaError
+                          ? 'Your current model returned an account/quota error (HTTP 402). Switch to Free Spark or a local model, or retry.'
+                          : (errorDetail ?? 'Voice session interrupted.'),
+                      textAlign: TextAlign.center,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiType.textStyle(12, color: c.textMuted),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      if (onSwitchModel != null)
+                        UiMixButton.preset(
+                          key: const ValueKey('call-recovery-switch-model-btn'),
+                          label: 'Switch Model',
+                          iconData: LucideIcons.sparkles,
+                          style: UiMixButtonStyle.primary,
+                          compact: true,
+                          onPressed: onSwitchModel,
                         ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+                      if (onRetry != null)
+                        UiMixButton.preset(
+                          key: const ValueKey('call-recovery-retry-btn'),
+                          label: 'Retry',
+                          iconData: LucideIcons.refreshCw,
+                          style: UiMixButtonStyle.secondary,
+                          compact: true,
+                          onPressed: onRetry,
+                        ),
+                    ],
+                  ),
+                ] else ...[
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 36,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < 14; i++)
+                          Container(
+                            width: 4,
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
+                            height:
+                                6 +
+                                28 *
+                                    (0.12 + level) *
+                                    (0.5 +
+                                            0.5 *
+                                                math.sin(
+                                                  elapsedMs / 140 + i * 0.9,
+                                                ))
+                                        .abs(),
+                            decoration: BoxDecoration(
+                              color: phaseColor,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

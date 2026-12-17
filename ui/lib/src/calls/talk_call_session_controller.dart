@@ -49,6 +49,9 @@ class TalkCallSessionController extends ChangeNotifier
   bool _tornDown = false;
   bool _micEnabled = true;
   bool _speakerMuted = false;
+  bool _cameraEnabled = false;
+  bool _screenSharing = false;
+  String? _screenShareSourceName;
   double _localAudioLevel = 0.0;
   double _remoteAudioLevel = 0.0;
   TalkPhase _phase = TalkPhase.listening;
@@ -90,7 +93,11 @@ class TalkCallSessionController extends ChangeNotifier
   bool get isSpeakerMuted => _speakerMuted;
 
   @override
-  bool get isCameraEnabled => false;
+  bool get isCameraEnabled => _cameraEnabled;
+
+  bool get isScreenSharing => _screenSharing;
+
+  String? get screenShareSourceName => _screenShareSourceName;
 
   @override
   bool get canPlaybackAudio => true;
@@ -148,10 +155,10 @@ class TalkCallSessionController extends ChangeNotifier
 
   @override
   CallDeviceCapabilities get capabilities => const CallDeviceCapabilities(
-    canSelectMic: false,
-    canSelectSpeaker: false,
-    canSelectCamera: false,
-    canToggleVideo: false,
+    canSelectMic: true,
+    canSelectSpeaker: true,
+    canSelectCamera: true,
+    canToggleVideo: true,
     canInvite: false,
     canPushToAsk: false,
     canInterrupt: true,
@@ -317,6 +324,14 @@ class TalkCallSessionController extends ChangeNotifier
         _safeNotify();
       case TalkErrorEvent(:final message):
         out.flush();
+        final lower = message.toLowerCase();
+        if (lower.contains('stopped by caller') ||
+            lower.contains('cancelled by caller') ||
+            lower.contains('canceled by caller')) {
+          _remoteAudioLevel = 0.0;
+          _safeNotify();
+          return;
+        }
         _error = message;
         _remoteAudioLevel = 0.0;
         _safeNotify();
@@ -325,8 +340,12 @@ class TalkCallSessionController extends ChangeNotifier
 
   void _onError(Object error) {
     if (_disposed || _tornDown) return;
+    final msg = '$error';
+    if (msg.toLowerCase().contains('stopped by caller')) {
+      return;
+    }
     out.flush();
-    _error = '$error';
+    _error = msg;
     _safeNotify();
   }
 
@@ -389,7 +408,30 @@ class TalkCallSessionController extends ChangeNotifier
 
   @override
   Future<void> toggleCamera() async {
-    // Offline /ai/talk WebSocket pipeline is audio-only.
+    if (_disposed) return;
+    _cameraEnabled = !_cameraEnabled;
+    _safeNotify();
+  }
+
+  Future<void> toggleScreenShare({String? sourceName}) async {
+    if (_disposed) return;
+    if (_screenSharing &&
+        (sourceName == null || sourceName == _screenShareSourceName)) {
+      _screenSharing = false;
+      _screenShareSourceName = null;
+    } else {
+      _screenSharing = true;
+      _screenShareSourceName = sourceName ?? 'Entire Screen';
+    }
+    _safeNotify();
+  }
+
+  Future<void> reconnect() async {
+    if (_disposed) return;
+    await _teardown();
+    _tornDown = false;
+    _error = null;
+    await connect();
   }
 
   @override
