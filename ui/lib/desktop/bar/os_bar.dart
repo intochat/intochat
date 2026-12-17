@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+import '../../src/browser/ino_browser_panel.dart';
 import 'sovereign_control_center_popover.dart';
 
 const double kOsBarHeight = 48.0;
@@ -228,6 +229,43 @@ class OsBar extends StatelessWidget {
                       selected: sovereignHardwareOpen,
                       onTap: onOpenSovereignHardware ?? () {},
                     ),
+                  Tooltip(
+                    message: 'Ino Built-In Browser',
+                    child: InkWell(
+                      key: const ValueKey('os-bar-browser-button'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (dialogCtx) => Dialog(
+                          backgroundColor: c.surface,
+                          insetPadding: const EdgeInsets.all(24),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(color: c.hairline),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: SizedBox(
+                              width: 1100,
+                              height: 760,
+                              child: InoBrowserPanel(
+                                apiBaseUrl: Uri.base.hasAuthority
+                                    ? Uri.base.origin
+                                    : 'http://127.0.0.1:5000',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 6),
+                        child: Icon(LucideIcons.globe,
+                            size: 15, color: c.accent),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
                   _StatusTray(
                     notifications: notifications,
                     presence: presence,
