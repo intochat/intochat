@@ -72,11 +72,11 @@ internal static class IntoChatSelfModelConstitution
             [
                 "knot:aot", "knot:desktop", "knot:bootstrap", "knot:kernel", "knot:machinekeyfile", "knot:custody",
                 "ref:src/IntoChat.OS.Bootstrap/IntoChat.OS.Bootstrap.csproj",
-                "ref:src/IntoChat.OS.Desktop/IntoChat.OS.Desktop.csproj",
+                "ref:src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj",
                 "ref:framework/src/DigitalBrain.Identity.Local/Custody/MachineKeyFile.cs",
             ],
             OutcomeScore: 1.15f,
-            Summary: "IntoChat.OS.Kernel, IntoChat.OS.Desktop, and IntoChat.OS.Bootstrap enforce zero-Roslyn, zero-JIT Native AOT boundaries. IntoChat.OS.Desktop references IntoChat.OS.Bootstrap and DigitalBrain.Identity.Local.Custody directly with zero Orleans dependencies and zero cross-project Compile links."),
+            Summary: "IntoChat.OS.Kernel and IntoChat.OS.Bootstrap enforce zero-Roslyn, zero-JIT Native AOT boundaries, paired with the Flutter desktop shell (intochat_os_flutter) and DigitalBrain.Identity.Local.Custody with zero cross-project Compile links."),
 
         new(
             PrimaryKnotId: "zettel:arch-expertise-vs-archive",
