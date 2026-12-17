@@ -6,15 +6,12 @@ using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 
 namespace IntoChat.OS.Modules.Infrastructure.Secrets;
 
-/// <summary>Configuration options for <see cref="VaultwardenCredentialVault"/> (self-hosted Vaultwarden / Bitwarden API).</summary>
 public sealed class VaultwardenOptions
 {
     public const string SectionName = "IntoChatOS:Secrets:Vaultwarden";
 
-    /// <summary>Base URI of the self-hosted Vaultwarden instance (e.g. <c>http://localhost:8085</c>).</summary>
     public Uri? Host { get; set; }
 
-    /// <summary>Bearer access token for the Vaultwarden / Bitwarden API.</summary>
     public string ApiToken { get; set; } = string.Empty;
 
     public void Validate()
@@ -33,10 +30,6 @@ public sealed class VaultwardenOptions
     }
 }
 
-/// <summary>
-/// <see cref="ICredentialVault"/> backed by a 100% self-hosted Vaultwarden (Bitwarden-compatible) server.
-/// Resolves <c>bw://item/field</c> references (<c>username</c>, <c>password</c>, <c>notes</c>, or custom field names like <c>pat</c>).
-/// </summary>
 internal sealed class VaultwardenCredentialVault : ICredentialVault
 {
     public const string HttpClientName = "IntoChat.Vaultwarden";
@@ -63,7 +56,6 @@ internal sealed class VaultwardenCredentialVault : ICredentialVault
             throw new ArgumentException($"Unsupported secret reference '{reference}'. Expected 'bw://item/field'.", nameof(reference));
         }
 
-        // Fast path: if itemName is already a UUID or present in the lightweight header index, fetch ONLY that single cipher.
         string? targetId = Guid.TryParse(itemName, out _) ? itemName : null;
         if (targetId is null)
         {
@@ -156,7 +148,6 @@ internal sealed class VaultwardenCredentialVault : ICredentialVault
             idMap.TryAdd(cipher.Name, cipher.Id);
         }
 
-        // Only retain non-secret metadata (IDs & titles) in memory — never cache plaintext logins or notes.
         _cachedSummaries = summaries;
         _idByTitle = idMap;
         _indexExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2);

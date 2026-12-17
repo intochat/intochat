@@ -7,15 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Workspace.Session;
 
-/// <summary>
-/// Builds a live 3-tier <see cref="CodebaseAtlasSnapshot"/> for an open repository:
-/// <list type="bullet">
-///   <item><b>Tier 0</b>: Architectural Layers &amp; Bounded Contexts (<c>Contexts/AI</c>, <c>Contexts/Workspace</c>, <c>Contexts/Identity</c>, <c>Features/*</c>, <c>Framework</c>, <c>Flutter UI</c>, <c>Kernel/AppHost</c>, <c>Sandbox</c>, <c>Tests</c>).</item>
-///   <item><b>Tier 1</b>: Modules, Slices, and Subsystems inside each Tier-0 layer.</item>
-///   <item><b>Tier 2</b>: Top Hotspot Source Files (ranked by LOC &amp; complexity) + live caller counts via <see cref="ICodeGraph"/> + coupled test files.</item>
-/// </list>
-/// Enriches nodes with active <see cref="CodebaseTaskItem"/> tasks and negative <see cref="GiTurnReceipt"/> / Graph B Zettels.
-/// </summary>
 internal static partial class CodebaseAtlasBuilder
 {
     private static readonly HashSet<string> IgnoredDirs = new(StringComparer.OrdinalIgnoreCase)
@@ -28,7 +19,6 @@ internal static partial class CodebaseAtlasBuilder
         ".cs", ".dart", ".ts", ".tsx", ".js", ".py", ".rs", ".go",
     };
 
-    // Allowed ContextBoundaryAnalyzer DB0053 DAG edges inside IntoChat.OS.Core/Contexts
     private static readonly Dictionary<string, HashSet<string>> AllowedContextEdges = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Infrastructure"] = new(StringComparer.OrdinalIgnoreCase),
@@ -111,11 +101,9 @@ internal static partial class CodebaseAtlasBuilder
             }
         }
 
-        // Overlay active tasks & negative GI receipts onto matching paths/modules
         var activeTasks = (tasks ?? []).Where(static t => t.IsActive).ToArray();
         var negativeReceipts = (receipts ?? []).Where(static r => string.Equals(r.OutcomeStatus, "Negative", StringComparison.OrdinalIgnoreCase)).ToArray();
 
-        // Select top hotspot Tier-2 files (either inside focusPath or top 36 largest non-generated files across the repo)
         var cleanFocus = string.IsNullOrWhiteSpace(focusPath) ? null : focusPath.Trim().Replace('\\', '/').Trim('/');
         var candidateHotspots = allFiles
             .Where(f => !f.RelativePath.Contains("/generated/", StringComparison.OrdinalIgnoreCase)
@@ -242,7 +230,6 @@ internal static partial class CodebaseAtlasBuilder
                 Weight: Math.Max(1, file.LineCount / 250)));
         }
 
-        // Add architectural Tier-0 bounded-context & layer dependency edges
         AddArchitecturalEdges(tier0Agg.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), edges);
 
         return new CodebaseAtlasSnapshot(
@@ -384,7 +371,6 @@ internal static partial class CodebaseAtlasBuilder
             || rel.EndsWith("Facts.cs", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith("_test.dart", StringComparison.OrdinalIgnoreCase);
 
-        // 1. Core Bounded Contexts: src/IntoChat.OS.Core/Contexts/<Context>/<Slice>/...
         if (parts.Length >= 4
             && parts[0].Equals("src", StringComparison.OrdinalIgnoreCase)
             && parts[1].Equals("IntoChat.OS.Core", StringComparison.OrdinalIgnoreCase)
@@ -406,7 +392,6 @@ internal static partial class CodebaseAtlasBuilder
                 Tier1Path: slice == "Root" ? $"src/IntoChat.OS.Core/Contexts/{ctx}" : $"src/IntoChat.OS.Core/Contexts/{ctx}/{slice}");
         }
 
-        // 2. Core Features: src/IntoChat.OS.Core/Features/<Feature>/...
         if (parts.Length >= 4
             && parts[0].Equals("src", StringComparison.OrdinalIgnoreCase)
             && parts[1].Equals("IntoChat.OS.Core", StringComparison.OrdinalIgnoreCase)
@@ -427,7 +412,6 @@ internal static partial class CodebaseAtlasBuilder
                 Tier1Path: $"src/IntoChat.OS.Core/Features/{feat}");
         }
 
-        // 3. Sandbox
         if (parts.Length >= 2 && parts[0].Equals("src", StringComparison.OrdinalIgnoreCase) && parts[1].Contains("Sandbox", StringComparison.OrdinalIgnoreCase))
         {
             var sub = parts.Length >= 3 && !parts[2].EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? parts[2] : "Host";
@@ -445,7 +429,6 @@ internal static partial class CodebaseAtlasBuilder
                 Tier1Path: sub == "Host" ? "src/IntoChat.OS.Sandbox" : $"src/IntoChat.OS.Sandbox/{sub}");
         }
 
-        // 4. Kernel, AppHost & Contracts under src/
         if (parts[0].Equals("src", StringComparison.OrdinalIgnoreCase))
         {
             var proj = parts.Length >= 2 ? parts[1] : "src";
@@ -464,7 +447,6 @@ internal static partial class CodebaseAtlasBuilder
                 Tier1Path: $"src/{sub}");
         }
 
-        // 5. Flutter UI
         if (parts[0].Equals("ui", StringComparison.OrdinalIgnoreCase))
         {
             if (isTest)
@@ -502,7 +484,6 @@ internal static partial class CodebaseAtlasBuilder
                 Tier1Path: $"ui/lib/{area}");
         }
 
-        // 6. DigitalBrain Framework
         if (parts[0].Equals("framework", StringComparison.OrdinalIgnoreCase))
         {
             if (isTest)
@@ -536,7 +517,6 @@ internal static partial class CodebaseAtlasBuilder
                 Tier1Path: $"framework/src/{pkg}");
         }
 
-        // 7. Tests
         if (isTest)
         {
             var suite = parts.Length >= 2 ? parts[1] : "Unit";
@@ -554,7 +534,6 @@ internal static partial class CodebaseAtlasBuilder
                 Tier1Path: $"tests/{suite}");
         }
 
-        // 8. Root / Tooling
         return new ScannedFile(
             rel,
             lines,

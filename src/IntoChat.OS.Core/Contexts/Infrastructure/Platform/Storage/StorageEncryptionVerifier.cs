@@ -3,10 +3,6 @@ using IntoChat.OS.Host.Boot;
 
 namespace IntoChat.OS.Host.Custody;
 
-/// <summary>
-/// Verifies that durable Sovereign OS state roots (<c>/var/lib/intochat</c>, <c>relate.rl</c>, Orleans grain journals)
-/// never reside on unencrypted block devices and that zero unencrypted physical disk swap entries exist in <c>/proc/swaps</c>.
-/// </summary>
 public static class StorageEncryptionVerifier
 {
     public static void AssertLiveSystemEncryptedStateMount(string stateDirectory, SovereignBootMode bootMode)
@@ -39,10 +35,8 @@ public static class StorageEncryptionVerifier
             return;
         }
 
-        // 1. Verify zero physical disk swap in /proc/swaps (only empty swap table or /dev/zram* compressed RAM swap is permitted).
         AssertZeroPhysicalDiskSwap(procSwapsText);
 
-        // 2. Resolve the longest-prefix mountpoint covering stateDirectory in /proc/mounts.
         var normalizedTarget = NormalizeUnixPath(stateDirectory);
         var mounts = ParseProcMounts(procMountsText);
         if (mounts.Count == 0)
@@ -90,7 +84,6 @@ public static class StorageEncryptionVerifier
             return;
         }
 
-        // SovereignBootMode.Installed or SovereignBootMode.Portable: must be backed by dm-crypt LUKS2 (CRYPT-LUKS2-*).
         var dmUuid = readDmUuid(covering.Device)?.Trim();
         if (string.IsNullOrWhiteSpace(dmUuid) || !dmUuid.StartsWith("CRYPT-LUKS2-", StringComparison.OrdinalIgnoreCase))
         {
@@ -153,7 +146,6 @@ public static class StorageEncryptionVerifier
             return null;
         }
 
-        // Resolve /dev/mapper/<name> symlink -> /dev/dm-N -> /sys/block/dm-N/dm/uuid
         try
         {
             var resolved = devicePath;
@@ -173,7 +165,6 @@ public static class StorageEncryptionVerifier
                 }
             }
 
-            // Fallback: scan /sys/block/dm-*/dm/name matching mapper name
             if (devicePath.StartsWith("/dev/mapper/", StringComparison.Ordinal))
             {
                 var mapperName = devicePath["/dev/mapper/".Length..];

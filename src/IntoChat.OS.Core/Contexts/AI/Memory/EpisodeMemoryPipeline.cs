@@ -8,14 +8,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
-/// <summary>
-/// Unified Day-0 personal memory ingestion &amp; time-aware recall pipeline writing every conversation
-/// (1:1 assistant chat, friend DMs/rooms, 1:1 &amp; multi-party LiveKit calls) into the owning user's
-/// tenant-isolated Qdrant (<c>brain_episodic_summaries</c> + <c>brain_transcript_chunks</c>) and
-/// RelateDB Cypher 25 graph (<c>:Person</c>, <c>:Episode</c>, <c>:Decision</c>, <c>:ActionItem</c>, <c>:Preference</c>).
-/// Enforces strict trust boundaries so non-owner participant speech is recorded as attributed episodic
-/// facts and NEVER mutates <see cref="MemoryTrustLevel.OwnerDirect"/> preferences.
-/// </summary>
 internal sealed partial class EpisodeMemoryPipeline(
     IVectorMemoryIndex vectorIndex,
     ILogger<EpisodeMemoryPipeline>? logger = null)
@@ -124,7 +116,6 @@ internal sealed partial class EpisodeMemoryPipeline(
 
         var decisions = ExtractDecisions(episode.Chunks);
         var actions = ExtractActions(episode.Chunks);
-        // Trust invariant: ONLY owner-authored utterances may extract personal preferences!
         var ownerPreferences = ExtractOwnerPreferences(episode.Chunks);
 
         var summaryText = BuildStructuredSummary(episode, participants, decisions, actions);
@@ -154,10 +145,6 @@ internal sealed partial class EpisodeMemoryPipeline(
             LearnedOwnerPreferences: ownerPreferences);
     }
 
-    /// <summary>
-    /// Time-aware pre-turn recall combining Qdrant hybrid episodic/chunk search (honoring temporal cues like
-    /// "today", "yesterday", "this week", "сегодня", "вчера") with RelateDB Cypher 25 graph context.
-    /// </summary>
     public async Task<PersonalTurnContext> BuildTurnContextAsync(
         string brainId,
         string userQuery,
@@ -182,7 +169,6 @@ internal sealed partial class EpisodeMemoryPipeline(
                 Limit: Math.Clamp(limit, 1, 20)),
             ct).ConfigureAwait(false);
 
-        // If a temporal window yielded zero hits on a broad question, fall back once without the strict date bound.
         if (hits.Length == 0 && from is not null && !string.IsNullOrWhiteSpace(effectiveQuery))
         {
             hits = await vectorIndex.SearchAsync(
@@ -235,7 +221,6 @@ internal sealed partial class EpisodeMemoryPipeline(
     {
         if (string.IsNullOrWhiteSpace(query)) { return string.Empty; }
         if (!isTemporal) { return query.Trim(); }
-        // When the user asks a pure temporal meta-question ("what did we talk about today?"), ensure broad episodic terms match.
         return query.Trim() + " call conversation summary discussed";
     }
 

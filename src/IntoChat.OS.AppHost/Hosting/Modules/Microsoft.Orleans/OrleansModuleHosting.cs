@@ -23,8 +23,6 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
         ArgumentNullException.ThrowIfNull(brain);
         var configuration = brain.GetModuleConfiguration("orleans");
         var options = configuration.GetModuleOptions<OrleansOptions>("orleans");
-        // One source for the silo: the orleans module option. A deployment that did not choose one
-        // explicitly carries its identity's container (a revision runs in its own copy).
         if (!HostConfiguration.IsModuleOptionSet(configuration, "orleans", nameof(OrleansOptions.GrainStateContainer)))
         { brain.AddProjection(new GrainStateContainer(brain.GrainStateContainer)); }
         if (!options.Azurite.Enabled) { return; }
@@ -53,9 +51,6 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
         var clustering = storage.AddTables(brain.ResourceName(IntoChatOSNames.Clustering));
         var reminders = storage.AddTables(brain.ResourceName(IntoChatOSNames.Reminders));
         var grainState = storage.AddBlobs(brain.ResourceName(IntoChatOSNames.GrainState));
-        // The Aspire Orleans resource keeps development clustering: storage on it would project
-        // Orleans__* provider keys into the silo, whose clustering the cloud topology configures instead.
-        // Orleans clients find the tables through the builder's Clustering (WithReference(client)).
         brain.Storage = storage;
         brain.GrainState = grainState;
         brain.Clustering = clustering;
@@ -66,17 +61,10 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
         var accountConnectionString = EmulatorAccountConnectionString(storage.Resource, grainState.Resource);
         if (isCloud)
         {
-            // Azurite is the cloud topology's storage account: the silo runs Topology=cloud over it (03-12), and the emulator
-            // connection string names its blob, queue and table endpoints. There is no Key Vault emulator, so a vault the AppHost
-            // configuration names is passed through; without one the silo stops naming IntoChatOS:Cloud:KeyVault.
             brain.AddProjection(new CloudTopology(accountConnectionString, HostConfiguration.HostKey(builder.Configuration, IntoChatOSNames.CloudKeyVaultConfigurationKey)));
         }
     }
 
-    // Aspire's per-service AzureBlobStorageResource.ConnectionStringExpression includes ONLY BlobEndpoint; passing that single
-    // string as IntoChatOS:Cloud:Storage leaves QueueEndpoint and TableEndpoint unset, causing Azure.Data.Tables / Azure.Storage.Queues
-    // to fall back to https://devstoreaccount1.table.core.windows.net (returning 403 AuthenticationFailed from live Azure!).
-    // Compose all three emulator endpoints (Blob, Queue, Table) when storage.IsEmulator is true.
     internal static ReferenceExpression EmulatorAccountConnectionString(
         AzureStorageResource storage,
         IResourceWithConnectionString fallbackBlobAccount)
@@ -89,8 +77,6 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
         var blob = storage.GetEndpoint("blob");
         var queue = storage.GetEndpoint("queue");
         var table = storage.GetEndpoint("table");
-        // Use 127.0.0.1 rather than EndpointProperty.Host ("localhost"): Azure.Storage.Blobs treats "localhost:<port>"
-        // as virtual-hosted / product-style and drops the "/devstoreaccount1" account prefix unless the host is an IP literal!
         return ReferenceExpression.Create(
             $"DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint={blob.Property(EndpointProperty.Scheme)}://127.0.0.1:{blob.Property(EndpointProperty.Port)}/devstoreaccount1;QueueEndpoint={queue.Property(EndpointProperty.Scheme)}://127.0.0.1:{queue.Property(EndpointProperty.Port)}/devstoreaccount1;TableEndpoint={table.Property(EndpointProperty.Scheme)}://127.0.0.1:{table.Property(EndpointProperty.Port)}/devstoreaccount1;");
     }

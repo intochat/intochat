@@ -56,8 +56,6 @@ internal static class DevicesEndpoints
         group.MapPost("/{machineId}/install", PostInstallAsync);
     }
 
-    // The person, in person, in the route's brain. Enrolling, linking, leaving and installing change what this computer is to the
-    // brain: the owner's acts (Standing.Owner), not a member's it was shared with. Reading is any member's.
     private static bool InPerson(HttpContext http, bool ownerOnly)
         => HttpCaller.Current(http) is { } caller
             && http.Request.RouteValues["brainId"] is string brain && string.Equals(caller.Brain.Value, brain, StringComparison.Ordinal)
