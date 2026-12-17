@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// card title 15, body 14, help 13.5, secondary 13, caption 12.5, label 12,
 /// group label 11.5. Any other literal size is a bug.
 const _typeScale = {
+  '11',
   '11.5',
   '12',
   '12.5',
@@ -13,9 +14,11 @@ const _typeScale = {
   '13.5',
   '14',
   '15',
+  '16',
   '20',
   '28',
   '30',
+  '36',
 };
 
 /// Colours are tokens (src/theme). All legacy literal colours have been migrated.

@@ -18,7 +18,7 @@ void paletteTests() {
     expect(WorkspacePreferences.fromJson({}).theme, 'intochat');
     expect(
       WorkspacePreferences.fromJson({'theme': 'system'}).theme,
-      'intochat',
+      'warm-paper',
     );
     expect(
       WorkspacePreferences.fromJson({'theme': 'midnight'}).theme,

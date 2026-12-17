@@ -1,25 +1,16 @@
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Focus;
 import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-import '../../src/browser/ino_browser_panel.dart';
-import '../../src/mesh/lan_peers_panel.dart';
-import 'session_stats_popover.dart';
 import 'sovereign_control_center_popover.dart';
 
 part 'os_bar_dock.dart';
 part 'os_bar_tray.dart';
 
 const double kOsBarHeight = IcFoundation.osBarHeight;
-
-String _resolveApiBaseUrl(BuildContext context) {
-  final clientUri = BrainSessionScope.readOf(context)?.client?.baseUri;
-  return resolveHttpOrigin(clientUri ?? (kIsWeb ? Uri.base : null));
-}
 
 class OsBar extends StatelessWidget {
   const OsBar({
@@ -242,79 +233,6 @@ class OsBar extends StatelessWidget {
                       selected: sovereignHardwareOpen,
                       onTap: onOpenSovereignHardware ?? () {},
                     ),
-                  _BarButton(
-                    key: const ValueKey('os-bar-session-stats-button'),
-                    tooltip: 'Session Statistics & Telemetry',
-                    onTap: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => Dialog(
-                        backgroundColor: UiColors.transparent,
-                        elevation: 0,
-                        child: SessionStatsPopover(
-                          snapshot: SessionTelemetrySnapshot.fromComputeSummary(
-                            computeSummary,
-                            tokensToday: tokensToday,
-                          ),
-                        ),
-                      ),
-                    ),
-                    child: Icon(
-                      LucideIcons.activity,
-                      size: 16,
-                      color: c.accent,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  _BarButton(
-                    key: const ValueKey('os-bar-lan-peers-button'),
-                    tooltip: 'Nearby LAN Brains',
-                    onTap: () {
-                      final apiBase = _resolveApiBaseUrl(context);
-                      showDialog<void>(
-                        context: context,
-                        builder: (dialogCtx) => Dialog(
-                          backgroundColor: c.surface,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(tokens.card),
-                            side: BorderSide(color: c.hairline),
-                          ),
-                          child: SizedBox(
-                            width: 420,
-                            child: LanPeersPanel(apiBaseUrl: apiBase),
-                          ),
-                        ),
-                      );
-                    },
-                    child: Icon(LucideIcons.radar, size: 16, color: c.accent),
-                  ),
-                  const SizedBox(width: 2),
-                  _BarButton(
-                    key: const ValueKey('os-bar-browser-button'),
-                    tooltip: 'Ino Built-In Browser',
-                    onTap: () {
-                      final apiBase = _resolveApiBaseUrl(context);
-                      showDialog<void>(
-                        context: context,
-                        builder: (dialogCtx) => Dialog(
-                          backgroundColor: c.surface,
-                          insetPadding: const EdgeInsets.all(24),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(tokens.card),
-                            side: BorderSide(color: c.hairline),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(tokens.card),
-                            child: SizedBox(
-                              width: 1100,
-                              height: 760,
-                              child: InoBrowserPanel(apiBaseUrl: apiBase),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                    child: Icon(LucideIcons.globe, size: 16, color: c.accent),
-                  ),
                   const SizedBox(width: 4),
                   _StatusTray(
                     notifications: notifications,

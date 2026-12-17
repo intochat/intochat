@@ -75,13 +75,13 @@ abstract final class UiType {
 
   static const tabular = [FontFeature.tabularFigures()];
 
-  /// IntoChat display/heading treatment: `InterDisplay`, w700–w800, -0.4
-  /// letter-spacing, 1.15 line height (`>= 17px`).
+  /// IntoChat display/heading treatment: `InterDisplay`, w600–w700, -0.35
+  /// letter-spacing, 1.15 line height (`>= 20px`).
   static TextStyle intochatHeading(TextStyle style) => style.copyWith(
     fontFamily: display,
-    fontWeight: style.fontWeight ?? FontWeight.w700,
-    letterSpacing: -0.4,
-    height: 1.15,
+    fontWeight: style.fontWeight ?? FontWeight.w600,
+    letterSpacing: style.letterSpacing ?? -0.35,
+    height: style.height ?? 1.15,
   );
 
   /// Pins the variable font's `wght` axis to [TextStyle.fontWeight] (default
@@ -209,27 +209,29 @@ abstract final class UiType {
 final _pageTitle = TextStyle(
   fontFamily: UiType.display,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 30,
-  fontWeight: FontWeight.w800,
-  letterSpacing: -0.4,
-  height: 1.15,
+  fontSize: 36,
+  fontWeight: FontWeight.w600,
+  letterSpacing: -0.45,
+  height: 1.10,
   color: UiColors.intochatDark.strong,
 );
 
 final _help = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 13.5,
+  fontSize: 13,
   fontWeight: FontWeight.w400,
+  height: 1.40,
   color: UiColors.intochatDark.muted,
 );
 
 final _title = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 15,
+  fontSize: 16,
   fontWeight: FontWeight.w600,
-  letterSpacing: -0.2,
+  letterSpacing: -0.18,
+  height: 1.30,
   color: UiColors.intochatDark.strong,
 );
 
@@ -237,8 +239,8 @@ final _heading = TextStyle(
   fontFamily: UiType.display,
   fontFamilyFallback: UiType.bodyFallback,
   fontSize: 28,
-  fontWeight: FontWeight.w800,
-  letterSpacing: -0.4,
+  fontWeight: FontWeight.w600,
+  letterSpacing: -0.35,
   height: 1.15,
   color: UiColors.intochatDark.strong,
 );
@@ -246,18 +248,20 @@ final _heading = TextStyle(
 final _cardTitle = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 15,
+  fontSize: 16,
   fontWeight: FontWeight.w600,
-  letterSpacing: -0.15,
+  letterSpacing: -0.18,
+  height: 1.30,
   color: UiColors.intochatDark.strong,
 );
 
 final _metric = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 15,
+  fontSize: 16,
   fontWeight: FontWeight.w600,
-  letterSpacing: -0.2,
+  letterSpacing: -0.18,
+  height: 1.30,
   fontFeatures: UiType.tabular,
   color: UiColors.intochatDark.strong,
 );
@@ -265,8 +269,10 @@ final _metric = TextStyle(
 final _body = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 14,
-  height: 1.5,
+  fontSize: 15,
+  fontWeight: FontWeight.w400,
+  letterSpacing: -0.10,
+  height: 1.47,
   color: UiColors.intochatDark.body,
 );
 
@@ -274,16 +280,18 @@ final _bodyMuted = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
   fontSize: 13,
-  height: 1.45,
+  fontWeight: FontWeight.w400,
+  height: 1.40,
   color: UiColors.intochatDark.muted,
 );
 
 final _meta = TextStyle(
   fontFamily: UiType.mono,
   fontFamilyFallback: UiType.monoFallback,
-  fontSize: 12.5,
+  fontSize: 13,
   fontWeight: FontWeight.w400,
   letterSpacing: 0,
+  height: 1.40,
   fontFeatures: UiType.tabular,
   color: UiColors.intochatDark.muted,
 );
@@ -294,6 +302,7 @@ final _metaStrong = TextStyle(
   fontSize: 12,
   fontWeight: FontWeight.w600,
   letterSpacing: 0,
+  height: 1.25,
   fontFeatures: UiType.tabular,
   color: UiColors.intochatDark.strong,
 );
@@ -302,42 +311,46 @@ final _empty = TextStyle(
   fontFamily: UiType.display,
   fontFamilyFallback: UiType.bodyFallback,
   fontSize: 20,
-  fontWeight: FontWeight.w700,
-  letterSpacing: -0.4,
-  height: 1.15,
+  fontWeight: FontWeight.w600,
+  letterSpacing: -0.25,
+  height: 1.20,
   color: UiColors.intochatDark.strong,
 );
 
 final _control = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 13,
+  fontSize: 14,
   fontWeight: FontWeight.w600,
+  height: 1.35,
   color: UiColors.intochatDark.strong,
 );
 
 final _fieldLabel = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 13,
+  fontSize: 14,
   fontWeight: FontWeight.w600,
+  height: 1.35,
   color: UiColors.intochatDark.strong,
 );
 
 final _menuItem = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 13,
+  fontSize: 14,
   fontWeight: FontWeight.w500,
+  height: 1.35,
   color: UiColors.intochatDark.strong,
 );
 
 final _menuLabel = TextStyle(
   fontFamily: UiType.mono,
   fontFamilyFallback: UiType.monoFallback,
-  fontSize: 11.5,
+  fontSize: 11,
   fontWeight: FontWeight.w700,
-  letterSpacing: 0.6,
+  letterSpacing: 0.60,
+  height: 1.20,
   fontFeatures: UiType.tabular,
   color: UiColors.intochatDark.strong,
 );
@@ -345,23 +358,26 @@ final _menuLabel = TextStyle(
 final _rowTitle = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 13,
+  fontSize: 14,
   fontWeight: FontWeight.w500,
+  height: 1.35,
   color: UiColors.intochatDark.strong,
 );
 
 final _caption = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 12.5,
+  fontSize: 13,
   fontWeight: FontWeight.w400,
+  height: 1.40,
   color: UiColors.intochatDark.body,
 );
 
 final _toast = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 13,
+  fontSize: 14,
   fontWeight: FontWeight.w500,
+  height: 1.35,
   color: UiColors.intochatDark.strong,
 );

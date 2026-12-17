@@ -310,7 +310,7 @@ void main() {
           comfortable.iconButtonSize,
           spacious.iconButtonSize,
         ],
-        [24, 28, 32],
+        [24, 28, 44],
       );
       expect(
         [

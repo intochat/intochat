@@ -10,11 +10,11 @@ export '../tokens/ui_type.dart';
 
 abstract final class UiTheme {
   static const palettes = [
+    'warm-paper',
     'intochat',
     'fluent-acrylic',
     'spatial-glass',
     'cyber-synaptic',
-    'warm-paper',
     'fluent-warm-mica',
     'linear-carbon',
     'nordic-tactical',
@@ -32,7 +32,7 @@ abstract final class UiTheme {
     'fluent-warm-mica' => 'fluent-warm-mica',
     'linear-carbon' => 'linear-carbon',
     'nordic-tactical' => 'nordic-tactical',
-    _ => 'intochat',
+    _ => 'warm-paper',
   };
 
   static ThemeMode modeFor(String? stored) => switch (stored) {

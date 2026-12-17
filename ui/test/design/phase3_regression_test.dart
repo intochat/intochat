@@ -141,18 +141,15 @@ void main() {
           ),
         );
         await tester.pump();
-
-        await tester.tap(find.byKey(const ValueKey('os-bar-lan-peers-button')));
-        await tester.pump();
         expect(tester.takeException(), isNull);
-
-        // Dismiss dialog and verify browser button as well.
-        Navigator.of(tester.element(find.byType(Dialog))).pop();
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.byKey(const ValueKey('os-bar-browser-button')));
-        await tester.pump();
-        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const ValueKey('os-bar-lan-peers-button')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('os-bar-browser-button')),
+          findsNothing,
+        );
       },
     );
   });

@@ -124,15 +124,15 @@ void main() {
         ),
       ),
     );
-    expect(t.control.fontSize, 13);
+    expect(t.control.fontSize, 14);
     expect(t.control.fontWeight, FontWeight.w600);
     expect(t.fieldLabel.fontWeight, FontWeight.w600);
     expect(t.menuItem.fontWeight, FontWeight.w500);
-    expect(t.menuLabel.fontSize, 11.5);
+    expect(t.menuLabel.fontSize, 11);
     expect(t.menuLabel.fontWeight, FontWeight.w700);
     expect(t.menuLabel.letterSpacing, closeTo(0.6, 0.001));
     expect(t.menuLabel.fontFamily, UiType.mono);
-    expect(t.toast.fontSize, 13);
+    expect(t.toast.fontSize, 14);
     expect(t.toast.fontWeight, FontWeight.w500);
   });
 }

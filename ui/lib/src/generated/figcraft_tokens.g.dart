@@ -642,7 +642,7 @@ abstract final class IcDensitySpacious {
   static const double controlHeightSm = 34;
   static const double controlHeightMd = 40;
   static const double controlHeightLg = 44;
-  static const double controlIconBtn = 32;
+  static const double controlIconBtn = 44;
   static const double controlIconBtnSm = 28;
   static const double rowHeight = 36;
   static const double rowTableHeight = 50;

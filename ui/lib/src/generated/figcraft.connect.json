@@ -169,7 +169,7 @@
       "template": "// C# Kit: MasterDetail(\"catalog\", \"Marketplace\", masterNode, detailNode, subtitle: \"Verified skills\")\nUiMasterDetail(title: \"{Title}\", subtitle: \"{Subtitle}\", master: master, detail: detail)"
     },
     {
-      "component": "Layout/OverflowSafeActionRow",
+      "component": "Actions/OverflowSafeActionRow",
       "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
       "language": "flutter",
       "name": "UiOverflowSafeActionRow",
@@ -183,7 +183,7 @@
       "template": "// C# Kit: SplitPane(leading, trailing, leadingExtent: 280, sidebarCollapsible: true, minLeadingExtent: 220, maxLeadingExtent: 420)\nUiSplitPane(leading: leading, trailing: trailing, leadingExtent: {LeadingExtent}, sidebarCollapsible: {SidebarCollapsible})"
     },
     {
-      "component": "Media/Lottie",
+      "component": "Media/LottieMotionSlot",
       "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
       "language": "flutter",
       "name": "UiLottie",
