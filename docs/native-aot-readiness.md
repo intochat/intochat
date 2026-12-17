@@ -98,9 +98,8 @@ Bringing an Orleans + DigitalBrain + ASP.NET Core Minimal API + MCP server runti
 
 ### Q2: Is there already an Installer / Desktop Launcher for Native AOT?
 **Yes — both the Native AOT Desktop Supervisor and Velopack Aspire Distribution Pipeline are built in!**
-1. **Desktop Launcher (`IntoChat.OS.Desktop`)**:
-   - Located at [IntoChat.OS.Desktop.csproj](../src/IntoChat.OS.Desktop/IntoChat.OS.Desktop.csproj) and [IntoChat.OS.Desktop.cs](../src/IntoChat.OS.Desktop/IntoChat.OS.Desktop.cs).
-   - It is a **Native AOT executable (`<PublishAot>true</PublishAot>`)** integrated with **Velopack** (`VelopackApp.Build().Run()` and `intochat --update` delta updates) that supervises and launches `os/IntoChat.OS.Kernel.exe` and the Flutter desktop shell (`shell/intochat_os_flutter.exe`) **in parallel** (`<1.5s` cold start), manages `~/.intochat/secrets/master.key` (DPAPI-protected), and tracks `~/.intochat/run/kernel.pid`.
+1. **Desktop Shell & Native AOT Kernel (`intochat_os_flutter.exe` + `IntoChat.OS.Kernel.exe`)**:
+   - The Flutter desktop shell (`ui/`, packaged as `intochat_os_flutter.exe` on Windows / `IntoChat.app` on macOS) launches and supervises the Native AOT kernel (`src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj`, `<PublishAot>true</PublishAot>` when `IntoChatOSAot=true`), integrates with **Velopack** delta updates (`ClientDistributionPackager.ResolveVelopackPackTarget`), and uses `IMasterKeyCustody` / `pin-vault4` for `~/.intochat/secrets/master.key`.
 2. **Zero-Signing Windows One-Line Installer (`eng/install/install.ps1`)**:
    - Portable CLI install path (`irm https://github.com/intochat/intochat/releases/latest/download/install.ps1 | iex`): verifies SHA-256, clears Mark-of-the-Web (`Unblock-File`) on staged files under `~/.intochat/bin`, registers User `PATH`, creates the Start Menu shortcut (`IntoChat OS.lnk`), and provides clean `-Uninstall` while strictly preserving `~/.intochat/secrets` (`master.key`) and `~/.intochat/state`.
 3. **Aspire Distribution Pipeline (`stage-os` + `package-desktop` via Velopack `vpk`)**:

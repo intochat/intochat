@@ -119,7 +119,7 @@ Once running, open `http://localhost:5080` (and `/relate/` on the local kernel e
 ## Where the data lives
 
 - **Inspectable persistent sample store in this repo**: [`examples/relate/demo-memory.rl`](examples/relate/demo-memory.rl) (documented in [`examples/relate/README.md`](examples/relate/README.md) and queried by [`examples/relate/inspect-demo.cs`](examples/relate/inspect-demo.cs)).
-- **Runtime persistent store per user brain**: `~/.intochat/brains/{brainId}/relate.rl` on local runs (managed by [`RelateGraphs.cs`](src/Modules/Infrastructure/RelateDb/RelateGraphs.cs)), checkpointed automatically when dirty to `relate-graphs/{brainId}/relate.rl` in Azure Blob Storage / Azurite.
+- **Runtime persistent store per user brain**: `~/.intochat/brains/{brainId}/relate.rl` on local runs (managed by [`RelateGraphs.cs`](src/IntoChat.OS.Core/Contexts/Infrastructure/RelateDb/RelateGraphs.cs)), checkpointed automatically when dirty to `relate-graphs/{brainId}/relate.rl` in Azure Blob Storage / Azurite.
 
 ---
 
@@ -127,10 +127,10 @@ Once running, open `http://localhost:5080` (and `/relate/` on the local kernel e
 
 | Layer | Path | What Lives Here |
 | :--- | :--- | :--- |
-| **RelateDB Engine &amp; Studio** | [`src/Modules/Infrastructure/RelateDb`](src/Modules/Infrastructure/RelateDb) | Embedded `Ambystech.Relate` Cypher 25 store, read-rollback guardrails, Blob sync &amp; `/relate/` Studio |
-| **Connected Memory &amp; Voice** | [`src/Modules/AI/Memory`](src/Modules/AI/Memory), [`src/Modules/AI/Calls`](src/Modules/AI/Calls) | Calendar &amp; Plaud SQLite importers, `MemoryGraphOntology`, live call indexer &amp; voice-to-voice turn recall |
+| **RelateDB Engine &amp; Studio** | [`src/IntoChat.OS.Core/Contexts/Infrastructure/RelateDb`](src/IntoChat.OS.Core/Contexts/Infrastructure/RelateDb) | Embedded `Ambystech.Relate` Cypher 25 store, read-rollback guardrails, Blob sync &amp; `/relate/` Studio |
+| **Connected Memory &amp; Voice** | [`src/IntoChat.OS.Core/Contexts/AI/Memory`](src/IntoChat.OS.Core/Contexts/AI/Memory), [`src/IntoChat.OS.Core/Contexts/AI/Calls`](src/IntoChat.OS.Core/Contexts/AI/Calls) | Calendar &amp; Plaud SQLite importers, `MemoryGraphOntology`, live call indexer &amp; voice-to-voice turn recall |
 | **Kernel &amp; Aspire Host** | [`src/IntoChat.OS.Kernel`](src/IntoChat.OS.Kernel), [`src/IntoChat.OS.AppHost`](src/IntoChat.OS.AppHost) | Sovereign brain host, isolated Roslyn app sandbox, and `.NET Aspire` orchestration |
 | **Cross-Platform Shell** | [`ui/`](ui), [`src/IntoChat.OS.Apps`](src/IntoChat.OS.Apps) | Flutter desktop/web/mobile shell and built-in Ino, Creator, Settings &amp; Tasks apps |
 | **DigitalBrain Framework** | [`framework/`](framework/README.md) | Event-sourced Neurons, Signals, Synapses &amp; `1 Folder = 1 Module` runtime |
 
-- **[Getting Started](docs/getting-started.md)** · **[Ino, Memory &amp; Voice](docs/ino-and-memory.md)** · **[Self-Hosting &amp; Aspire](docs/self-hosting.md)** · **[Module Guide](docs/modules.md)** · **[Releases](https://github.com/intochat/intochat/releases/latest)** · **[Contributing](CONTRIBUTING.md)** · **[License](LICENSE)**
+- **[Getting Started](docs/getting-started.md)** · **[Security Architecture](ARCHITECTURE-SECURITY.md)** · **[Ino, Memory &amp; Voice](docs/ino-and-memory.md)** · **[Self-Hosting &amp; Aspire](docs/self-hosting.md)** · **[Module Guide](docs/modules.md)** · **[Releases](https://github.com/intochat/intochat/releases/latest)** · **[Contributing](CONTRIBUTING.md)** · **[License](LICENSE)**
