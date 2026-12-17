@@ -38,15 +38,25 @@ public sealed class MeshOptions : IModuleOptions
     [Setting("RFC 5389 STUN server URI used to discover direct NAT reflexive endpoint hints when pairing peers.")]
     public string StunServerUri { get; set; } = Domain.StunHolePuncher.DefaultStunServer;
 
-    public static MeshOptions ResolveDesktopAware(MeshOptions? configured, string? topology = null)
+    public static MeshOptions ResolveDesktopAware(
+        MeshOptions? configured,
+        string? topology = null,
+        string? instanceName = null,
+        bool isCandidate = false)
     {
         var opts = configured ?? new MeshOptions();
+        if (isCandidate)
+        {
+            return opts;
+        }
+
+        var replicaOffset = ResolveClusterReplicaOffset(instanceName);
         if (!opts.Enabled && IntoChat.OS.Host.Configuration.IntoChatOSNames.UsesLocalModuleDefaults(topology))
         {
             return new MeshOptions
             {
                 Enabled = true,
-                MeshPort = opts.MeshPort,
+                MeshPort = opts.MeshPort + replicaOffset,
                 BindAddress = string.IsNullOrWhiteSpace(opts.BindAddress) ? "127.0.0.1" : opts.BindAddress,
                 Socks5ProxyUri = opts.Socks5ProxyUri,
                 ShardStorageDirectory = opts.ShardStorageDirectory,
@@ -60,6 +70,31 @@ public sealed class MeshOptions : IModuleOptions
         }
 
         return opts;
+    }
+
+    /// <summary>
+    /// Computes a deterministic port offset for multi-replica local kernel clusters (<c>os-a</c> -&gt; 0, <c>os-b</c> -&gt; 1, ...),
+    /// ensuring sibling silos on the same host never collide on <c>127.0.0.1:7443</c>.
+    /// </summary>
+    public static int ResolveClusterReplicaOffset(string? instanceName)
+    {
+        if (string.IsNullOrWhiteSpace(instanceName))
+        {
+            return 0;
+        }
+
+        var trimmed = instanceName.Trim();
+        var dash = trimmed.LastIndexOf('-');
+        if (dash >= 0 && dash == trimmed.Length - 2)
+        {
+            var suffix = char.ToLowerInvariant(trimmed[^1]);
+            if (suffix is >= 'a' and <= 'z')
+            {
+                return suffix - 'a';
+            }
+        }
+
+        return 0;
     }
 
     public void Validate()

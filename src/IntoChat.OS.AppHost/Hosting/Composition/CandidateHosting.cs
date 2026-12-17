@@ -48,7 +48,7 @@ public static class CandidateHosting
             .WithHttpIdentity();
         candidateOs.Profile = profile;
         // The candidate is headless and runs no heavy local containers; it reads the real owner state never (its own home).
-        foreach (var module in new[] { "flutter", "shell", "devices", "artcraft", "playwright", "sandbox", "roslyn", "webtools" })
+        foreach (var module in new[] { "flutter", "shell", "devices", "artcraft", "playwright", "sandbox", "roslyn", "webtools", "mesh" })
         {
             candidateOs.SetDefaultSetting(LocalRunDefaults.EnabledKey(module), "false");
         }

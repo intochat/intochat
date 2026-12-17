@@ -284,12 +284,28 @@ public static class KernelHost
             return;
         }
 #endif
-        var section = builder.Configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName));
+        var sectionName = ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName);
+        var section = builder.Configuration.GetSection(sectionName);
         var rawEnabled = section["Enabled"];
+        var rawMeshPort = section["MeshPort"];
+        var isCandidate = builder.Configuration.GetValue<bool>("IntoChatOS:Candidate");
+        var instanceName = builder.Configuration["IntoChatOS:Kernel:Instance"];
         var meshOpts = section.Get<MeshOptions>();
         if (rawEnabled is null)
         {
-            meshOpts = MeshOptions.ResolveDesktopAware(meshOpts, builder.Configuration[IntoChatOSNames.TopologyKey]);
+            meshOpts = MeshOptions.ResolveDesktopAware(
+                meshOpts,
+                builder.Configuration[IntoChatOSNames.TopologyKey],
+                instanceName,
+                isCandidate);
+        }
+        else if (meshOpts is { Enabled: true } && rawMeshPort is null)
+        {
+            var replicaOffset = MeshOptions.ResolveClusterReplicaOffset(instanceName);
+            if (replicaOffset > 0)
+            {
+                meshOpts.MeshPort += replicaOffset;
+            }
         }
 
         if (meshOpts is not { Enabled: true })
@@ -302,36 +318,121 @@ public static class KernelHost
             ? IPAddress.Parse(meshOpts.BindAddress.Trim())
             : IPAddress.Loopback;
 
+        // Propagate the resolved desktop/cluster-aware MeshOptions into configuration so MeshModule (DI),
+        // LanMeshBeacon, and MapIntoChatOSServer (UseMeshPortIsolation) observe the exact same MeshPort.
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"{sectionName}:Enabled"] = "true",
+            [$"{sectionName}:MeshPort"] = meshOpts.MeshPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [$"{sectionName}:BindAddress"] = bindIp.ToString(),
+        });
+
+        var effectiveMeshPort = meshOpts.MeshPort;
+        var tls13Only = meshOpts.Tls13Only;
         builder.WebHost.ConfigureKestrel((context, kestrel) =>
         {
             var sp = kestrel.ApplicationServices;
             var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
             var validator = sp.GetRequiredService<PinnedPeerCertificateValidator>();
             kestrel.ConfigureMeshMtlsEndpoint(
-                meshOpts.MeshPort,
+                effectiveMeshPort,
                 trust.EnsureLocalCertificate,
                 validator,
                 bindIp,
-                meshOpts.Tls13Only);
+                tls13Only);
 
-            // Preserve primary HTTP/HTTPS urls (--urls / ASPNETCORE_URLS) alongside the dedicated :7443 Mesh mTLS listener!
-            var configuredUrls = context.Configuration["urls"]
-                ?? context.Configuration["ASPNETCORE_URLS"];
-            if (!string.IsNullOrWhiteSpace(configuredUrls))
+            // Calling ConfigureKestrel(kestrel.Listen*) switches Kestrel to code-configured endpoints mode, so we must
+            // explicitly bind ALL primary HTTP and HTTPS urls (--urls / ASPNETCORE_URLS / HTTP_PORTS / HTTPS_PORTS)
+            // alongside the dedicated Mesh mTLS listener — including https://localhost:<port> used by Aspire DCP & YARP!
+            BindConfiguredPrimaryKestrelEndpoints(context.Configuration, kestrel, effectiveMeshPort);
+        });
+    }
+
+    private static void BindConfiguredPrimaryKestrelEndpoints(
+        IConfiguration configuration,
+        KestrelServerOptions kestrel,
+        int meshPort)
+    {
+        var configuredUrls = configuration["urls"] ?? configuration["ASPNETCORE_URLS"];
+        if (!string.IsNullOrWhiteSpace(configuredUrls))
+        {
+            foreach (var rawUrl in configuredUrls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                foreach (var rawUrl in configuredUrls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                Microsoft.AspNetCore.Http.BindingAddress address;
+                try
                 {
-                    if (Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri)
-                        && string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-                        && uri.Port != meshOpts.MeshPort)
-                    {
-                        var hostIp = string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
-                            ? IPAddress.Loopback
-                            : IPAddress.TryParse(uri.Host, out var parsedHost) ? parsedHost : IPAddress.Any;
-                        kestrel.Listen(hostIp, uri.Port);
-                    }
+                    address = Microsoft.AspNetCore.Http.BindingAddress.Parse(rawUrl);
+                }
+                catch (FormatException)
+                {
+                    continue;
+                }
+
+                var isHttps = string.Equals(address.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+                var isHttp = string.Equals(address.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);
+                if ((!isHttp && !isHttps) || address.Port == meshPort)
+                {
+                    continue;
+                }
+
+                Action<ListenOptions> configureListen = isHttps
+                    ? static listen => listen.UseHttps()
+                    : static _ => { };
+
+                var host = address.Host.Trim();
+                if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
+                {
+                    kestrel.ListenLocalhost(address.Port, configureListen);
+                }
+                else if (IPAddress.TryParse(host.Trim('[', ']'), out var parsedIp))
+                {
+                    kestrel.Listen(parsedIp, address.Port, configureListen);
+                }
+                else
+                {
+                    kestrel.ListenAnyIP(address.Port, configureListen);
                 }
             }
-        });
+
+            return;
+        }
+
+        BindPortList(
+            configuration["http_ports"] ?? configuration["ASPNETCORE_HTTP_PORTS"],
+            kestrel,
+            meshPort,
+            isHttps: false);
+        BindPortList(
+            configuration["https_ports"] ?? configuration["ASPNETCORE_HTTPS_PORTS"],
+            kestrel,
+            meshPort,
+            isHttps: true);
+    }
+
+    private static void BindPortList(
+        string? rawPorts,
+        KestrelServerOptions kestrel,
+        int meshPort,
+        bool isHttps)
+    {
+        if (string.IsNullOrWhiteSpace(rawPorts))
+        {
+            return;
+        }
+
+        Action<ListenOptions> configureListen = isHttps
+            ? static listen => listen.UseHttps()
+            : static _ => { };
+
+        foreach (var token in rawPorts.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (int.TryParse(token, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)
+                && port > 0
+                && port <= 65535
+                && port != meshPort)
+            {
+                kestrel.ListenAnyIP(port, configureListen);
+            }
+        }
     }
 }
