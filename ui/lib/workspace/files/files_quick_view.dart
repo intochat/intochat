@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/primitives/primitives.dart';
@@ -8,14 +6,12 @@ import '../../src/theme/colors/ui_colors.dart';
 import '../../src/theme/mix/ui_theme.dart';
 import '../../src/theme/tokens/ui_shadows.dart';
 import '../../src/theme/tokens/ui_tokens.dart';
+import 'artcraft_file_routing.dart';
 import 'files_browser_client.dart';
+import 'files_quick_view_parts.dart';
 import 'files_workspace_controller.dart';
 
-/// Collapsible QuickView right inspector pane (`DESIGN.md §15.2`):
-/// - `48px` header with filename + meta + close button
-/// - Body on `surfaceSunk` with Markdown / [UiCodeFeatureBlock] / image / document preview
-/// - Optional Edit / Preview switch for editable text files + inline Save
-/// - Compact metadata rows + overflow-safe `Ask Ino`, `Download`, `Copy Path`, `Copy URI`
+/// Collapsible QuickView right inspector pane (`DESIGN.md §15.2`).
 class FilesQuickViewPane extends StatefulWidget {
   const FilesQuickViewPane({
     super.key,
@@ -23,12 +19,14 @@ class FilesQuickViewPane extends StatefulWidget {
     this.width = 320,
     this.onAskIno,
     this.onDownload,
+    this.onOpenStudio,
   });
 
   final FilesWorkspaceController controller;
   final double width;
   final ValueChanged<FileItemDto>? onAskIno;
   final ValueChanged<FileItemDto>? onDownload;
+  final void Function(String studioId, String documentPath)? onOpenStudio;
 
   @override
   State<FilesQuickViewPane> createState() => _FilesQuickViewPaneState();
@@ -61,98 +59,6 @@ class _FilesQuickViewPaneState extends State<FilesQuickViewPane> {
     }
   }
 
-  String _codeLanguageFor(String name) {
-    final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
-    return switch (ext) {
-      'feature' => 'gherkin',
-      'cs' || 'csx' => 'csharp',
-      'dart' => 'dart',
-      'json' => 'json',
-      'ts' || 'tsx' => 'typescript',
-      'js' || 'jsx' => 'javascript',
-      'py' => 'python',
-      'yaml' || 'yml' => 'yaml',
-      'sh' || 'bash' || 'ps1' => 'shell',
-      'sql' => 'sql',
-      'xml' || 'html' || 'svg' => 'xml',
-      _ => 'text',
-    };
-  }
-
-  bool _isMarkdown(String name) {
-    final lower = name.toLowerCase();
-    return lower.endsWith('.md') || lower.endsWith('.markdown');
-  }
-
-  bool _isCodeFile(String name) {
-    final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
-    return const {
-      'feature',
-      'cs',
-      'csx',
-      'dart',
-      'json',
-      'ts',
-      'tsx',
-      'js',
-      'jsx',
-      'py',
-      'yaml',
-      'yml',
-      'sh',
-      'bash',
-      'ps1',
-      'sql',
-      'xml',
-      'html',
-      'css',
-    }.contains(ext);
-  }
-
-  Widget _buildReadOnlyTextSurface(
-    UiColors c,
-    UiTokens tokens,
-    String fileName,
-    String text,
-  ) {
-    if (_isMarkdown(fileName)) {
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: c.surfaceCard,
-          borderRadius: BorderRadius.circular(tokens.card),
-          border: Border.all(color: c.borderHairline),
-          boxShadow: UiShadows.md(c),
-        ),
-        child: GptMarkdown(
-          text,
-          style: UiType.textStyle(13.5, color: c.textBody, height: 1.55),
-        ),
-      );
-    }
-    if (_isCodeFile(fileName)) {
-      return UiCodeFeatureBlock(
-        title: fileName,
-        language: _codeLanguageFor(fileName),
-        code: text,
-        maxHeight: 340,
-      );
-    }
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.surfaceCard,
-        borderRadius: BorderRadius.circular(tokens.card),
-        border: Border.all(color: c.borderHairline),
-        boxShadow: UiShadows.md(c),
-      ),
-      child: SelectableText(
-        text,
-        style: UiType.textStyle(13, color: c.textBody, height: 1.5),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
@@ -167,6 +73,9 @@ class _FilesQuickViewPaneState extends State<FilesQuickViewPane> {
     final meta = item != null
         ? '${item.typeLabel} · ${formatByteSize(item.sizeBytes)}'
         : '';
+    final studioRoute = item != null && !item.isFolder
+        ? ArtCraftFileRouting.resolve(item.name)
+        : null;
 
     return Container(
       key: const ValueKey('files-quick-view'),
@@ -257,7 +166,7 @@ class _FilesQuickViewPaneState extends State<FilesQuickViewPane> {
                         ),
                         const SizedBox(height: 12),
                       ] else if (preview?.textContent != null) ...[
-                        if (preview!.editable) ...[
+                        if (preview!.editable)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8),
                             child: Align(
@@ -282,87 +191,13 @@ class _FilesQuickViewPaneState extends State<FilesQuickViewPane> {
                               ),
                             ),
                           ),
-                        ],
                         if (preview.editable &&
                             _textMode == _QuickViewTextMode.edit)
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: c.surfaceCard,
-                              borderRadius: BorderRadius.circular(tokens.card),
-                              border: Border.all(color: c.borderHairline),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                TextField(
-                                  key: const ValueKey(
-                                    'files-quick-view-editor',
-                                  ),
-                                  controller: _editCtrl,
-                                  maxLines: 12,
-                                  style: _isCodeFile(title)
-                                      ? UiType.codeStyle(
-                                          12.5,
-                                          color: c.textBody,
-                                        )
-                                      : UiType.textStyle(
-                                          13,
-                                          color: c.textBody,
-                                          height: 1.5,
-                                        ),
-                                  decoration: const InputDecoration(
-                                    isDense: true,
-                                    border: InputBorder.none,
-                                  ),
-                                  onChanged: (_) {
-                                    if (!_dirty) {
-                                      setState(() => _dirty = true);
-                                    }
-                                  },
-                                ),
-                                if (_dirty) ...[
-                                  const SizedBox(height: 8),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: UiMixButton.preset(
-                                      key: const ValueKey(
-                                        'files-quick-view-save',
-                                      ),
-                                      label: _saving ? 'Saving…' : 'Save',
-                                      style: UiMixButtonStyle.primary,
-                                      compact: true,
-                                      allowEllipsis: false,
-                                      enabled: !_saving,
-                                      onPressed: () async {
-                                        setState(() => _saving = true);
-                                        try {
-                                          await widget.controller
-                                              .savePreviewText(_editCtrl.text);
-                                          if (mounted) {
-                                            setState(() {
-                                              _saving = false;
-                                              _dirty = false;
-                                            });
-                                          }
-                                        } catch (_) {
-                                          if (mounted) {
-                                            setState(() => _saving = false);
-                                          }
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          )
+                          _buildEditableSurface(c, tokens, title)
                         else
-                          _buildReadOnlyTextSurface(
-                            c,
-                            tokens,
-                            title,
-                            preview.editable
+                          QuickViewReadOnlyTextSurface(
+                            fileName: title,
+                            text: preview.editable
                                 ? _editCtrl.text
                                 : preview.textContent!,
                           ),
@@ -382,78 +217,14 @@ class _FilesQuickViewPaneState extends State<FilesQuickViewPane> {
                         ),
                         const SizedBox(height: 12),
                       ],
-                      if (item != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: c.surfaceCard,
-                            borderRadius: BorderRadius.circular(tokens.card),
-                            border: Border.all(color: c.borderHairline),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _MetaRow(label: 'Type', value: item.typeLabel),
-                              _MetaRow(
-                                label: 'Size',
-                                value: formatByteSize(item.sizeBytes),
-                              ),
-                              if (item.displayPath != null)
-                                _MetaRow(
-                                  label: 'Path',
-                                  value: item.displayPath!,
-                                ),
-                            ],
-                          ),
+                      if (item != null)
+                        QuickViewMetadataAndActions(
+                          item: item,
+                          studioRoute: studioRoute,
+                          onAskIno: widget.onAskIno,
+                          onDownload: widget.onDownload,
+                          onOpenStudio: widget.onOpenStudio,
                         ),
-                        const SizedBox(height: 12),
-                        UiOverflowSafeActionRow(
-                          maxVisible: 2,
-                          actions: [
-                            if (widget.onAskIno != null)
-                              UiMixButton.preset(
-                                label: 'Ask Ino',
-                                iconData: LucideIcons.sparkles,
-                                style: UiMixButtonStyle.primary,
-                                compact: true,
-                                allowEllipsis: false,
-                                onPressed: () => widget.onAskIno!(item),
-                              ),
-                            if (widget.onDownload != null &&
-                                item.contentUrl != null)
-                              UiMixButton.preset(
-                                label: 'Download',
-                                iconData: LucideIcons.download,
-                                style: UiMixButtonStyle.secondary,
-                                compact: true,
-                                allowEllipsis: false,
-                                onPressed: () => widget.onDownload!(item),
-                              ),
-                            UiMixButton.preset(
-                              label: 'Copy Path',
-                              iconData: LucideIcons.link,
-                              style: UiMixButtonStyle.secondary,
-                              compact: true,
-                              allowEllipsis: false,
-                              onPressed: () => Clipboard.setData(
-                                ClipboardData(
-                                  text: item.displayPath ?? item.name,
-                                ),
-                              ),
-                            ),
-                            UiMixButton.preset(
-                              label: 'Copy URI',
-                              iconData: LucideIcons.cpu,
-                              style: UiMixButtonStyle.secondary,
-                              compact: true,
-                              allowEllipsis: false,
-                              onPressed: () => Clipboard.setData(
-                                ClipboardData(text: item.resolvedNeuronUri),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
                     ],
                   ),
           ),
@@ -461,34 +232,61 @@ class _FilesQuickViewPaneState extends State<FilesQuickViewPane> {
       ),
     );
   }
-}
 
-class _MetaRow extends StatelessWidget {
-  const _MetaRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildEditableSurface(UiColors c, UiTokens tokens, String title) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: c.surfaceCard,
+        borderRadius: BorderRadius.circular(tokens.card),
+        border: Border.all(color: c.borderHairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: 56,
-            child: Text(label, style: UiType.textStyle(12, color: c.textMuted)),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: UiType.textStyle(12, color: c.textBody, tnum: true),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+          TextField(
+            key: const ValueKey('files-quick-view-editor'),
+            controller: _editCtrl,
+            maxLines: 12,
+            style: isQuickViewCodeFile(title)
+                ? UiType.codeStyle(12.5, color: c.textBody)
+                : UiType.textStyle(13, color: c.textBody, height: 1.5),
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
             ),
+            onChanged: (_) {
+              if (!_dirty) setState(() => _dirty = true);
+            },
           ),
+          if (_dirty) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: UiMixButton.preset(
+                key: const ValueKey('files-quick-view-save'),
+                label: _saving ? 'Saving…' : 'Save',
+                style: UiMixButtonStyle.primary,
+                compact: true,
+                allowEllipsis: false,
+                enabled: !_saving,
+                onPressed: () async {
+                  setState(() => _saving = true);
+                  try {
+                    await widget.controller.savePreviewText(_editCtrl.text);
+                    if (mounted) {
+                      setState(() {
+                        _saving = false;
+                        _dirty = false;
+                      });
+                    }
+                  } catch (_) {
+                    if (mounted) setState(() => _saving = false);
+                  }
+                },
+              ),
+            ),
+          ],
         ],
       ),
     );

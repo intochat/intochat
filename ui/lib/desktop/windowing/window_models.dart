@@ -181,6 +181,9 @@ class DesktopWindowActions {
     this.onSwitchExecutionMode,
     this.onInspectSandbox,
     this.onOpenAppSettings,
+    this.onAskCreativeDirector,
+    this.onRevealInFiles,
+    this.onShareToSpaceChannel,
     this.onStateMutated,
     this.onToast,
   });
@@ -196,6 +199,9 @@ class DesktopWindowActions {
   final ValueChanged<String>? onSwitchExecutionMode;
   final VoidCallback? onInspectSandbox;
   final VoidCallback? onOpenAppSettings;
+  final VoidCallback? onAskCreativeDirector;
+  final VoidCallback? onRevealInFiles;
+  final VoidCallback? onShareToSpaceChannel;
   final VoidCallback? onStateMutated;
   final ValueChanged<String>? onToast;
 

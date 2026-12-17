@@ -195,6 +195,9 @@ class DesktopWindowController extends ChangeNotifier {
     required Set<String> pinnedAppIds,
     required ValueChanged<String> onInspectSandbox,
     required ValueChanged<String> onOpenAppSettings,
+    ValueChanged<String>? onAskCreativeDirector,
+    ValueChanged<String>? onRevealInFiles,
+    ValueChanged<String>? onShareToSpaceChannel,
     ValueChanged<String>? onToast,
   }) {
     final state = _windowStates[spec.id];
@@ -224,6 +227,15 @@ class DesktopWindowController extends ChangeNotifier {
       ),
       onInspectSandbox: () => onInspectSandbox(spec.appId),
       onOpenAppSettings: () => onOpenAppSettings(spec.appId),
+      onAskCreativeDirector: onAskCreativeDirector == null
+          ? null
+          : () => onAskCreativeDirector(spec.appId),
+      onRevealInFiles: onRevealInFiles == null
+          ? null
+          : () => onRevealInFiles(spec.appId),
+      onShareToSpaceChannel: onShareToSpaceChannel == null
+          ? null
+          : () => onShareToSpaceChannel(spec.appId),
       onStateMutated: () {
         if (!_disposed) notifyListeners();
       },

@@ -9,8 +9,9 @@ namespace IntoChat.OS.Modules.Apps;
 // of keeping a list of its own, so the stored ids and the screens they reach cannot drift apart.
 public static class AppAliases
 {
-    // Every ArtCraft studio is mounted in this one compiled screen.
+    // Legacy Creative Studio screen and the ArtCraft suite hub screen.
     public const string CreativeStudioScreen = "app.creative-studio";
+    public const string ArtCraftHubScreen = "app.artcraft";
 
     // A name's current app id (what the workspace stores) and the screen that app shows. A retired name is
     // an app a previous build shipped and this build no longer runs; its id still names the tab a person kept.
@@ -21,6 +22,7 @@ public static class AppAliases
     private static readonly AppAlias[] Named =
     [
         new("widgetbook", "gallery", "app.gallery", Retired: true),
+        new("uikit", "gallery", "app.gallery"),
         new("vault", "settings", "app.settings", Retired: true),
         new("engineer-workbench", "engineer", "app.engineer", Retired: true),
         new("swe-board", "engineer", "app.engineer", Retired: true),
@@ -37,11 +39,10 @@ public static class AppAliases
     private static FrozenDictionary<string, AppAlias> Build()
     {
         var entries = new Dictionary<string, AppAlias>(StringComparer.OrdinalIgnoreCase);
-        // A studio keeps its own id: the workspace stores the studio a tab opened, and Creative Studio
-        // mounts it. The screen it reaches is always the one Creative Studio screen.
+        // Each ArtCraft studio owns its own independent compiled OS window screen ("app.<studioId>").
         foreach (var studio in ArtCraftCatalog.All)
         {
-            entries[studio.Id] = new(studio.Id, studio.Id, CreativeStudioScreen);
+            entries[studio.Id] = new(studio.Id, studio.Id, ScreenOfStudio(studio));
         }
         foreach (var entry in Named)
         {
@@ -50,6 +51,8 @@ public static class AppAliases
         return entries.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
 
+    private static string ScreenOfStudio(ArtCraftAppDescriptor studio) => "app." + studio.Id;
+
     // The id the app is known by now: "widgetbook" is "gallery", a studio keeps its own id.
     public static string Normalize(string? id)
     {
@@ -57,8 +60,8 @@ public static class AppAliases
         return Lookup(name)?.CurrentId ?? name;
     }
 
-    // The screen an app name shows: "widgetbook" is app.gallery, a studio is app.creative-studio, and any
-    // other name is app.{name} (a name that already carries a type keeps it).
+    // The screen an app name shows: "widgetbook"/"uikit" is app.gallery, each ArtCraft studio is app.{studioId},
+    // and any other name is app.{name} (a name that already carries a type keeps it).
     public static string ScreenAlias(string? id)
     {
         var name = Bare(id);
@@ -74,7 +77,7 @@ public static class AppAliases
 
     private static AppAlias? Lookup(string name)
         => ByName.TryGetValue(name, out var entry) ? entry
-            : ArtCraftCatalog.TryGet(name, out var studio) ? new(studio.Id, studio.Id, CreativeStudioScreen)
+            : ArtCraftCatalog.TryGet(name, out var studio) ? new(studio.Id, studio.Id, ScreenOfStudio(studio))
             : null;
 
     // A name without the screen type's "app." prefix: "app.gallery" and "gallery" name the same app.

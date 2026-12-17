@@ -4,17 +4,14 @@ Role: Default
 Shipped: true
 Operations: open, switch-studio, edit, run-command, apply-preset, toggle-layer, switch-mode, ensure-bundle
 
-Unified on-demand studio multiplexing all 17 ArtCraft studios (ArtCraft, PhotoCraft, FilmCraft, VectorCraft,
-LightCraft, EffectCraft, DesignCraft, PdfCraft, WordCraft, SoundCraft, DeckCraft, CADCraft, GridCraft,
-FigCraft, TextureCraft, MaterialCraft, SolidCraft) without polluting the fresh Brain dock or launcher.
+Suite hub launcher and backward-compatible Creative Studio alias routing all 16 ArtCraft studios into their own
+independent frameless OS windows without double-chrome toolbars.
 */
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
-using IntoChat.CreativeStudio;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.UI.Controls;
@@ -23,33 +20,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.CreativeStudio.Screens;
-
-[Signal("creative-studio.open")]
-public sealed record CreativeStudioOpen(string? StudioId = null, string? Document = null, string? Mode = null, string? Input = null) : Signal;
-
-[Signal("creative-studio.switch-studio")]
-public sealed record CreativeStudioSwitchStudio(string? StudioId = null, string? Document = null, string? Id = null) : Signal;
-
-[Signal("creative-studio.edit")]
-public sealed record CreativeStudioEdit(string? Prompt = null, string? StudioId = null, string? Document = null, string? Mode = null) : Signal;
-
-[Signal("creative-studio.run-command")]
-public sealed record CreativeStudioRunCommand(string? CommandId = null, string? ParametersJson = null, string? StudioId = null, string? Document = null, string? Mode = null) : Signal;
-
-[Signal("creative-studio.apply-preset")]
-public sealed record CreativeStudioApplyPreset(string? Preset = null, string? StudioId = null, string? Document = null, string? Mode = null) : Signal;
-
-[Signal("creative-studio.toggle-layer")]
-public sealed record CreativeStudioToggleLayer(int? LayerIndex = null, string? LayerName = null) : Signal;
-
-[Signal("creative-studio.switch-mode")]
-public sealed record CreativeStudioSwitchMode(string? Mode = null) : Signal;
-
-[Signal("creative-studio.ensure-bundle")]
-public sealed record CreativeStudioEnsureBundle(string? StudioId = null) : Signal;
-
-[Signal("creative-studio.search")]
-public sealed record CreativeStudioSearch(string? Value = null) : Signal;
 
 [Neuron("app.creative-studio")]
 [OwnerSurface]
@@ -76,7 +46,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     public static AppBundle Bundle => AppBundle.FromScreen<CreativeStudioApp>(
         AppName,
         "1.0.0",
-        description: "Unified on-demand Creative Studio multiplexing all 17 ArtCraft studios (PhotoCraft, FilmCraft, VectorCraft, DeckCraft, GridCraft, and more).",
+        description: "Unified ArtCraft Suite Hub & Creative Studio launcher for all 16 standalone ArtCraft studios.",
         operations:
         [
             new("open", "Open Creative Studio on a workspace document or studio profile (auto-detects studio by file extension)."),
@@ -103,10 +73,9 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-
-        var preferredMode = await ResolvePreferredModeAsync();
+        var preferredMode = await CreativeStudioRuntime.ResolvePreferredModeAsync(Context, Brain, _logger);
         var descriptor = ArtCraftCatalog.Get(State.ActiveStudioId);
-        var resolvedUrl = ResolveEmbeddedWebUrl(descriptor, State.WebUrl);
+        var resolvedUrl = CreativeStudioModes.ResolveEmbeddedWebUrl(descriptor, State.WebUrl);
         if (!string.Equals(State.ExecutionMode, preferredMode, StringComparison.Ordinal)
             || !string.Equals(State.WebUrl, resolvedUrl, StringComparison.Ordinal))
         {
@@ -114,8 +83,8 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
             {
                 ExecutionMode = preferredMode,
                 WebUrl = resolvedUrl,
-                BundleStatus = await ResolveBundleStatusAsync(descriptor, cancellationToken),
-                Status = $"{descriptor.Title} ({FormatModeLabel(descriptor, preferredMode)}) · Active: {State.ActiveDocument}",
+                BundleStatus = await CreativeStudioRuntime.ResolveBundleStatusAsync(descriptor, _bundleStore, cancellationToken),
+                Status = $"{descriptor.Title} ({CreativeStudioModes.FormatModeLabel(descriptor, preferredMode)}) · Active: {State.ActiveDocument}",
             });
         }
     }
@@ -129,40 +98,25 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         if (string.IsNullOrWhiteSpace(requestedStudio) && string.IsNullOrWhiteSpace(requestedDoc) && !string.IsNullOrWhiteSpace(request.Input))
         {
             var token = request.Input.Trim();
-            if (ArtCraftCatalog.TryGet(token, out var matched))
-            {
-                requestedStudio = matched.Id;
-            }
-            else
-            {
-                requestedDoc = token;
-            }
+            if (ArtCraftCatalog.TryGet(token, out var matched)) { requestedStudio = matched.Id; }
+            else { requestedDoc = token; }
         }
 
-        var targetStudioId = ResolveTargetStudioId(requestedStudio, requestedDoc, State.ActiveStudioId);
+        var targetStudioId = CreativeStudioModes.ResolveTargetStudioId(requestedStudio, requestedDoc, State.ActiveStudioId);
         var switched = !string.Equals(targetStudioId, State.ActiveStudioId, StringComparison.OrdinalIgnoreCase);
         var descriptor = ArtCraftCatalog.Get(targetStudioId);
         var mode = CreativeStudioModes.Normalize(string.IsNullOrWhiteSpace(request.Mode) ? State.ExecutionMode : request.Mode);
-        var fallbackDoc = switched && string.IsNullOrWhiteSpace(requestedDoc)
-            ? descriptor.DefaultDocument
-            : State.ActiveDocument;
+        var fallbackDoc = switched && string.IsNullOrWhiteSpace(requestedDoc) ? descriptor.DefaultDocument : State.ActiveDocument;
         var doc = string.IsNullOrWhiteSpace(requestedDoc) ? fallbackDoc : requestedDoc.Trim();
-        doc = await ResolveWorkspaceDocumentAsync(descriptor, doc, !string.IsNullOrWhiteSpace(requestedDoc));
+        doc = await CreativeStudioRuntime.ResolveWorkspaceDocumentAsync(Context, Brain, descriptor, doc, !string.IsNullOrWhiteSpace(requestedDoc), _logger);
 
         var webUrl = descriptor.StaticWebPath;
         var mcpUri = descriptor.McpEndpointUri;
-        var (connected, openedMcpKey, openedWebUrl) = await TryOpenStudioSessionAsync(descriptor.Id, descriptor.Title);
-        if (connected)
-        {
-            mcpUri = openedMcpKey ?? mcpUri;
-            webUrl = ResolveEmbeddedWebUrl(descriptor, openedWebUrl);
-        }
-
-        var bundleStatus = await ResolveBundleStatusAsync(descriptor);
-        var modeLabel = FormatModeLabel(descriptor, mode);
-        var status = connected
-            ? $"{descriptor.Title} tools connected ({modeLabel}) · Active: {doc}"
-            : $"{descriptor.Title} studio ready ({modeLabel} · {bundleStatus}) · Active: {doc}";
+        var (connected, openedMcpKey, openedWebUrl) = await CreativeStudioRuntime.TryOpenStudioSessionAsync(Context, Brain, descriptor.Id, descriptor.Title, _logger);
+        if (connected) { mcpUri = openedMcpKey ?? mcpUri; webUrl = CreativeStudioModes.ResolveEmbeddedWebUrl(descriptor, openedWebUrl); }
+        var bundleStatus = await CreativeStudioRuntime.ResolveBundleStatusAsync(descriptor, _bundleStore);
+        var modeLabel = CreativeStudioModes.FormatModeLabel(descriptor, mode);
+        var status = connected ? $"{descriptor.Title} tools connected ({modeLabel}) · Active: {doc}" : $"{descriptor.Title} studio ready ({modeLabel} · {bundleStatus}) · Active: {doc}";
 
         await Show(State with
         {
@@ -188,12 +142,9 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     public Task SwitchStudio(CreativeStudioSwitchStudio request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var targetId = ResolveTargetStudioId(request.StudioId ?? request.Id, request.Document, State.ActiveStudioId);
+        var targetId = CreativeStudioModes.ResolveTargetStudioId(request.StudioId ?? request.Id, request.Document, State.ActiveStudioId);
         var decision = State.SwitchStudio(targetId);
-        if (decision.IsRefused)
-        {
-            return ApplyDecisionAsync(decision);
-        }
+        if (decision.IsRefused) { return ApplyDecisionAsync(decision); }
 
         var next = decision.Next! with { SearchQuery = State.SearchQuery };
         if (!string.IsNullOrWhiteSpace(request.Document))
@@ -219,15 +170,14 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     public async Task Edit(CreativeStudioEdit request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var studioId = ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
+        var studioId = CreativeStudioModes.ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
         var descriptor = ArtCraftCatalog.Get(studioId);
         var doc = string.IsNullOrWhiteSpace(request.Document)
             ? (string.Equals(studioId, State.ActiveStudioId, StringComparison.OrdinalIgnoreCase) ? State.ActiveDocument : descriptor.DefaultDocument)
             : request.Document.Trim();
         var mode = string.IsNullOrWhiteSpace(request.Mode) ? State.ExecutionMode : CreativeStudioModes.Normalize(request.Mode);
         var prompt = string.IsNullOrWhiteSpace(request.Prompt) ? descriptor.DefaultCommandId : request.Prompt.Trim();
-
-        var outcome = await ExecuteEngineAsync(studioId, prompt, null, doc, mode);
+        var outcome = await CreativeStudioRuntime.ExecuteEngineAsync(Context, Brain, studioId, prompt, null, doc, mode, _logger);
         await Show(State.ApplyCommandOutcome(outcome));
     }
 
@@ -235,15 +185,14 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     public async Task RunCommand(CreativeStudioRunCommand request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var studioId = ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
+        var studioId = CreativeStudioModes.ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
         var descriptor = ArtCraftCatalog.Get(studioId);
         var doc = string.IsNullOrWhiteSpace(request.Document)
             ? (string.Equals(studioId, State.ActiveStudioId, StringComparison.OrdinalIgnoreCase) ? State.ActiveDocument : descriptor.DefaultDocument)
             : request.Document.Trim();
         var mode = string.IsNullOrWhiteSpace(request.Mode) ? State.ExecutionMode : CreativeStudioModes.Normalize(request.Mode);
         var commandId = string.IsNullOrWhiteSpace(request.CommandId) ? descriptor.DefaultCommandId : request.CommandId.Trim();
-
-        var outcome = await ExecuteEngineAsync(studioId, commandId, request.ParametersJson, doc, mode);
+        var outcome = await CreativeStudioRuntime.ExecuteEngineAsync(Context, Brain, studioId, commandId, request.ParametersJson, doc, mode, _logger);
         await Show(State.ApplyCommandOutcome(outcome));
     }
 
@@ -254,14 +203,12 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         var studioId = CreativeStudioModes.ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
         var preset = string.IsNullOrWhiteSpace(request.Preset) ? "warm" : request.Preset.Trim().ToLowerInvariant();
         var command = CreativeStudioModes.ResolvePresetCommand(preset);
-
         var descriptor = ArtCraftCatalog.Get(studioId);
         var doc = string.IsNullOrWhiteSpace(request.Document)
             ? (string.Equals(studioId, State.ActiveStudioId, StringComparison.OrdinalIgnoreCase) ? State.ActiveDocument : descriptor.DefaultDocument)
             : request.Document.Trim();
         var mode = string.IsNullOrWhiteSpace(request.Mode) ? State.ExecutionMode : CreativeStudioModes.Normalize(request.Mode);
-
-        var outcome = await ExecuteEngineAsync(studioId, command, null, doc, mode);
+        var outcome = await CreativeStudioRuntime.ExecuteEngineAsync(Context, Brain, studioId, command, null, doc, mode, _logger);
         await Show(State.ApplyCommandOutcome(outcome, preset));
     }
 
@@ -269,15 +216,13 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     public Task ToggleLayer(CreativeStudioToggleLayer request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var descriptor = ActiveDescriptor;
-        var baseLayers = State.LayersOrTracks is { Length: > 0 } ? State.LayersOrTracks : descriptor.DefaultLayersOrTracks;
+        var baseLayers = State.LayersOrTracks is { Length: > 0 } ? State.LayersOrTracks : ActiveDescriptor.DefaultLayersOrTracks;
         var index = request.LayerIndex ?? 0;
         if (request.LayerIndex is null && !string.IsNullOrWhiteSpace(request.LayerName))
         {
             var found = Array.FindIndex(baseLayers, l => l.Contains(request.LayerName.Trim(), StringComparison.OrdinalIgnoreCase));
             if (found >= 0) { index = found; }
         }
-
         return ApplyDecisionAsync(State.ToggleLayerByIndex(Math.Clamp(index, 0, Math.Max(0, baseLayers.Length - 1))));
     }
 
@@ -292,160 +237,9 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     public async Task EnsureBundle(CreativeStudioEnsureBundle request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var targetId = string.IsNullOrWhiteSpace(request.StudioId) ? State.ActiveStudioId : ArtCraftCatalog.NormalizeAppId(request.StudioId);
-        var descriptor = ArtCraftCatalog.Get(targetId);
-        if (_bundleStore is not null && await _bundleStore.ReadIndexHtmlAsync(descriptor) is not null)
-        {
-            await Show(State with
-            {
-                BundleStatus = WasmBundleStatus.Cached,
-                IsLoadingBundle = false,
-                LastError = null,
-                Status = $"{descriptor.Title} WASM bundle ready (Cached).",
-            });
-            return;
-        }
-
-        var result = await ArtCraftWasmBundleManager.EnsureInstalledAsync(targetId, egress: _egress);
-
-        await Show(State with
-        {
-            BundleStatus = result.Status,
-            IsLoadingBundle = false,
-            LastError = result.Installed ? null : (result.Error ?? $"{descriptor.Title} WASM bundle unavailable."),
-            Status = result.Installed
-                ? $"{descriptor.Title} WASM bundle ready ({result.Status})."
-                : result.Error ?? $"{descriptor.Title} WASM bundle unavailable.",
-        });
+        await Show(await CreativeStudioRuntime.EnsureBundleStateAsync(State, request.StudioId, _bundleStore, _egress));
     }
 
     protected override Node Render(CreativeStudioAppState state)
         => CreativeStudioView.Render(state, this.Controls());
-
-    private async Task<WasmBundleStatus> ResolveBundleStatusAsync(ArtCraftAppDescriptor descriptor, CancellationToken ct = default)
-    {
-        var local = ArtCraftWasmBundleManager.GetBundleStatus(descriptor);
-        if (local == WasmBundleStatus.Cached || _bundleStore is null)
-        {
-            return local;
-        }
-
-        return await _bundleStore.ReadIndexHtmlAsync(descriptor, ct) is not null
-            ? WasmBundleStatus.Cached
-            : local;
-    }
-
-    private T? OptionalNeuron<T>(string key) where T : class
-    {
-        try
-        {
-            var type = DefaultNeuronTypeAttribute.Of(typeof(T));
-            return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
-        }
-        catch (InvalidOperationException error)
-        {
-            _logger.LogDebug(error, "Optional neuron {Contract} ({Key}) is not registered in this host.", typeof(T).Name, key);
-            return null;
-        }
-    }
-
-    private static string ResolveTargetStudioId(string? requestedStudioId, string? requestedDocument, string currentStudioId)
-        => CreativeStudioModes.ResolveTargetStudioId(requestedStudioId, requestedDocument, currentStudioId);
-
-    private static string ResolveEmbeddedWebUrl(ArtCraftAppDescriptor descriptor, string? candidateUrl)
-        => CreativeStudioModes.ResolveEmbeddedWebUrl(descriptor, candidateUrl);
-
-    private static string FormatModeLabel(ArtCraftAppDescriptor descriptor, string mode)
-        => CreativeStudioModes.FormatModeLabel(descriptor, mode);
-
-    private async Task<string> ResolvePreferredModeAsync()
-    {
-        try
-        {
-            if (OptionalNeuron<IUserSettings>("settings") is { } settings)
-            {
-                var state = await settings.Read();
-                if (!string.IsNullOrWhiteSpace(state.ArtCraftDefaultMode))
-                {
-                    return CreativeStudioModes.Normalize(state.ArtCraftDefaultMode);
-                }
-            }
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogWarning(error, "Falling back to WASM UI execution mode for Creative Studio.");
-        }
-
-        return CreativeStudioModes.WasmUiMode;
-    }
-
-    private async Task<(bool Connected, string? McpKey, string? WebUrl)> TryOpenStudioSessionAsync(string studioId, string studioTitle)
-    {
-        var type = DefaultNeuronTypeAttribute.Of(typeof(IArtCraftStudio));
-        if (type is null || Context.ClassOf(type) is null)
-        {
-            return (false, null, null);
-        }
-
-        try
-        {
-            var session = await Brain.Get<IArtCraftStudio>(IArtCraftStudio.StudioKey).Open(studioId);
-            return (true, session.McpKey, session.WebUrl);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogWarning(error, "ArtCraft studio MCP endpoint is optional when opening {Studio} in local mode.", studioTitle);
-            return (false, null, null);
-        }
-    }
-
-    private async Task<string> ResolveWorkspaceDocumentAsync(ArtCraftAppDescriptor descriptor, string doc, bool explicitly)
-    {
-        if (OptionalNeuron<IWorkspaceFiles>(WorkspaceFilesDefaults.Key) is not { } files) { return doc; }
-        try
-        {
-            if (await files.Find(doc) is { IsFolder: false } found) { return found.Path; }
-            if (explicitly || !string.Equals(doc, descriptor.DefaultDocument, StringComparison.OrdinalIgnoreCase)) { return doc; }
-            var match = (await files.List(string.Empty)).FirstOrDefault(file => !file.IsFolder
-                && descriptor.SupportedExtensions.Any(ext => file.Name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)));
-            return match?.Path ?? doc;
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogWarning(error, "Workspace storage is optional when previewing {Studio}.", descriptor.Title);
-            return doc;
-        }
-    }
-
-    private async Task<CreativeStudioCommandOutcome> ExecuteEngineAsync(
-        string studioId,
-        string instructionOrCommand,
-        string? explicitParamsJson,
-        string targetDocument,
-        string mode)
-    {
-        var descriptor = ArtCraftCatalog.Get(studioId);
-        var normalizedMode = CreativeStudioModes.Normalize(mode);
-        if (OptionalNeuron<IArtCraftEngine>("apps/artcraft-engine") is not { } engine)
-        {
-            return new CreativeStudioCommandOutcome(
-                descriptor.Id, normalizedMode, instructionOrCommand, descriptor.Title, targetDocument,
-                string.Empty, $"The ArtCraft engine is not available to {descriptor.Title}.", string.Empty, [], IsValidCommand: false);
-        }
-
-        try
-        {
-            var result = await engine.Execute(descriptor.Id, instructionOrCommand, explicitParamsJson, targetDocument, normalizedMode);
-            return new CreativeStudioCommandOutcome(
-                descriptor.Id, result.ExecutionMode, result.CommandId, result.CommandTitle, result.InputDocument,
-                result.OutputDocument, result.Summary, result.PreviewDataUrl, result.LayersOrTracks, result.IsValidCommand);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogWarning(error, "The ArtCraft engine did not run {Studio} command {Command}.", descriptor.Title, instructionOrCommand);
-            return new CreativeStudioCommandOutcome(
-                descriptor.Id, normalizedMode, instructionOrCommand, descriptor.Title, targetDocument,
-                string.Empty, $"The ArtCraft engine did not run '{instructionOrCommand}': {error.Message}", string.Empty, [], IsValidCommand: false);
-        }
-    }
 }

@@ -17,8 +17,6 @@ internal sealed record CreativeStudioCategoryGroup(
 
 internal static class CreativeStudioView
 {
-    public const string StudioPickerKey = "studio-picker";
-
     public static readonly IReadOnlyList<CreativeStudioCategoryGroup> CraftCategories =
     [
         new(
@@ -53,14 +51,15 @@ internal static class CreativeStudioView
         {
             return string.Equals(descriptor.Id, ArtCraftCatalog.HubId, StringComparison.OrdinalIgnoreCase)
                 ? RenderNativeHub(state, controls)
-                : RenderFocusedWasmStudio(state, descriptor, mode, controls);
+                : RenderFramelessWasmStudio(state, descriptor, mode);
         }
 
         return RenderMcpStudio(state, descriptor, mode);
     }
 
-    private static Node RenderNativeHub(CreativeStudioAppState state, ScreenControlKit? controls)
+    public static Node RenderNativeHub(CreativeStudioAppState state, ScreenControlKit? controls = null, string title = "ArtCraft")
     {
+        ArgumentNullException.ThrowIfNull(state);
         var query = (state.SearchQuery ?? string.Empty).Trim();
         var directorPrompt = $"@creative-director Help plan our creative workflow on {state.ActiveDocument}";
 
@@ -87,7 +86,7 @@ internal static class CreativeStudioView
             ],
             maxVisible: 2,
             alignment: "end",
-            automationName: "Creative Studio actions");
+            automationName: $"{title} actions");
 
         var sections = new List<Node>();
         if (!string.IsNullOrWhiteSpace(state.LastError))
@@ -150,19 +149,19 @@ internal static class CreativeStudioView
         }
 
         var hubToolbar = AdaptiveToolbar(
-            "All 17 Studios",
+            "All 16 Studios",
             subtitle: state.ActiveDocument,
             actions: [
-                StatusPill(StatusKind.Done, "Safe URLs"),
+                StatusPill(StatusKind.Done, "Independent OS Windows"),
                 StatusPill(StatusKind.Idle, "WASM + MCP"),
             ],
             maxVisibleActions: 2,
-            automationName: "Creative Studio Hub toolbar");
+            automationName: $"{title} Hub toolbar");
 
         var page = WorkbenchPage(
             key: "creative-studio-hub-page",
-            title: "Creative Studio",
-            subtitle: "16 craft applications grouped in one OS studio bundle — choose any studio to launch.",
+            title: title,
+            subtitle: "16 craft applications — launch any studio in its own independent frameless OS window.",
             headerActions: headerActions,
             toolbar: VStack(Space.Sm)[hubToolbar, searchNode],
             stage: VStack(Space.Lg, [.. sections]));
@@ -173,91 +172,46 @@ internal static class CreativeStudioView
             body: page,
             toolbar: null,
             inspector: null,
-            automationName: "Creative Studio Hub",
+            automationName: $"{title} Hub",
             paneToggles: false);
     }
 
-    private static Node RenderHubStudioTile(ArtCraftAppDescriptor studio)
+    public static Node RenderHubStudioTile(ArtCraftAppDescriptor studio)
     {
+        ArgumentNullException.ThrowIfNull(studio);
         var formats = FormatExtensionsSummary(studio.SupportedExtensions);
-        return AppTile(
-            key: $"studio-{studio.Id}",
-            appId: studio.Id,
-            title: studio.Title,
-            icon: studio.IconKey,
-            category: formats,
-            description: studio.Subtitle,
-            command: Sends(new CreativeStudioSwitchStudio(studio.Id)),
-            automationName: $"Open {studio.Title}");
+        var openUri = $"os://window/open?app={studio.Id}";
+
+        return new DigitalBrain.UI.Card(
+            studio.Title,
+            studio.Subtitle,
+            [
+                HStack(Space.Sm, new TagPill(formats, "neutral", studio.Icon)).ToNode(),
+            ],
+            Footer: PrimaryButton($"Open {studio.Title}", "external-link")
+                .Key($"studio-{studio.Id}")
+                .Small()
+                .AutomationName($"Open {studio.Title}")
+                .WithIntent(IntentKind.OpenWindow, openUri)
+                .ToNode())
+        {
+            Style = OsMixStyles.Card().Build(),
+        };
     }
 
-    private static Node RenderFocusedWasmStudio(
+    public static Node RenderFramelessWasmStudio(
         CreativeStudioAppState state,
         ArtCraftAppDescriptor descriptor,
-        string mode,
-        ScreenControlKit? controls)
+        string mode)
     {
-        var directorPrompt = $"@creative-director Review {descriptor.Title} work on {state.ActiveDocument}";
-        var options = ArtCraftCatalog.All
-            .Select(static s => new ComboBoxOption(s.Id, s.Title, Icon: s.IconKey, Subtitle: s.Subtitle))
-            .ToArray();
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(descriptor);
 
-        Node? pickerNode = controls is { } uiSelect
-            ? uiSelect.Select(
-                StudioPickerKey,
-                string.Empty,
-                options,
-                selectedId: descriptor.Id,
-                automationName: "Active Studio",
-                onSelect: Sends(new CreativeStudioSwitchStudio()))
-            : null;
-
-        var trailingActions = new List<Node>();
-        if (state.BundleStatus == WasmBundleStatus.OnDemand)
-        {
-            trailingActions.Add(
-                Button("Download Bundle", "download")
-                    .Key("ensure-bundle")
-                    .Small()
-                    .Sends(new CreativeStudioEnsureBundle(descriptor.Id))
-                    .ToNode());
-        }
-
-        trailingActions.Add(
-            GhostButton("Agent Canvas", "sliders")
-                .Key("mode-mcp")
-                .Small()
-                .Sends(new CreativeStudioSwitchMode(CreativeStudioModes.McpMode))
-                .ToNode());
-        trailingActions.Add(
-            GhostButton("Ask @director ↗", Icons.Sparkles)
-                .Key("ask-director")
-                .Small()
-                .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino", directorPrompt).Arg)
-                .ToNode());
-
-        var slimBar = HStack(
-            Space.Sm,
-            [
-                GhostButton("Studios", "grid")
-                    .Key("studio-artcraft")
-                    .Small()
-                    .Sends(new CreativeStudioSwitchStudio(ArtCraftCatalog.HubId)),
-                pickerNode,
-                MutedText(state.ActiveDocument).Tabular(),
-                .. RenderToolsetBadges(descriptor),
-                state.IsLoadingBundle
-                    ? Lottie(MotionAssets.LoadingOrbit, width: 24, height: 24, fallbackIcon: Icons.LoaderCircle, automationName: "Loading studio")
-                    : null,
-                FlexSpacer(),
-                OverflowSafeActionRow(trailingActions, maxVisible: 3, alignment: "end", automationName: $"{descriptor.Title} actions"),
-            ]);
-
-        var safeWebUrl = CreativeStudioModes.ResolveEmbeddedWebUrl(descriptor, state.WebUrl);
+        var safeWebUrl = CreativeStudioRuntime.BuildDocumentAwareWebUrl(descriptor, state.WebUrl, state.ActiveDocument);
         var browser = WebBrowser(
             safeWebUrl,
             $"{descriptor.Title} WASM Studio",
-            $"creative-studio-{descriptor.Id}-wasm",
+            $"studio-{descriptor.Id}-wasm",
             height: 920,
             executionMode: mode,
             automationName: $"{descriptor.Title} WASM Studio",
@@ -276,20 +230,21 @@ internal static class CreativeStudioView
             : browser;
 
         return AppShell(
-            "creative-studio-shell",
+            $"studio-{descriptor.Id}-shell",
             sidebar: null,
             body: body,
-            toolbar: slimBar,
+            toolbar: null,
             inspector: null,
-            automationName: $"Creative Studio · {descriptor.Title}",
+            automationName: descriptor.Title,
             edgeToEdge: string.IsNullOrWhiteSpace(state.LastError),
             paneToggles: false);
     }
 
-    private static Node RenderMcpStudio(
+    public static Node RenderMcpStudio(
         CreativeStudioAppState state,
         ArtCraftAppDescriptor descriptor,
-        string mode)
+        string mode,
+        bool standaloneStudioWindow = false)
     {
         var hidden = (state.HiddenLayerIndices ?? []).ToHashSet();
         var layers = state.LayersOrTracks is { Length: > 0 } ? state.LayersOrTracks : descriptor.DefaultLayersOrTracks;
@@ -327,31 +282,42 @@ internal static class CreativeStudioView
             maxVisibleActions: 3,
             automationName: $"{descriptor.Title} MCP toolbar");
 
-        var sidebarItems = new List<Node>
+        var sidebarItems = new List<Node>();
+        if (!standaloneStudioWindow)
         {
-            NavItem(
+            sidebarItems.Add(NavItem(
                 $"switch-studio-{ArtCraftCatalog.HubId}",
                 "All Studios",
                 "grid",
                 "switch-studio",
                 selected: string.Equals(descriptor.Id, ArtCraftCatalog.HubId, StringComparison.OrdinalIgnoreCase),
-                command: Sends(new CreativeStudioSwitchStudio(ArtCraftCatalog.HubId))),
-        };
+                command: Sends(new CreativeStudioSwitchStudio(ArtCraftCatalog.HubId))));
 
-        foreach (var group in CraftCategories)
-        {
-            sidebarItems.Add(SectionHeader(group.Title));
-            foreach (var studioId in group.StudioIds)
+            foreach (var group in CraftCategories)
             {
-                var s = ArtCraftCatalog.Get(studioId);
-                sidebarItems.Add(NavItem(
-                    $"switch-studio-{s.Id}",
-                    s.Title,
-                    s.Icon,
-                    "switch-studio",
-                    selected: string.Equals(s.Id, descriptor.Id, StringComparison.OrdinalIgnoreCase),
-                    command: Sends(new CreativeStudioSwitchStudio(s.Id))));
+                sidebarItems.Add(SectionHeader(group.Title));
+                foreach (var studioId in group.StudioIds)
+                {
+                    var s = ArtCraftCatalog.Get(studioId);
+                    sidebarItems.Add(NavItem(
+                        $"switch-studio-{s.Id}",
+                        s.Title,
+                        s.Icon,
+                        "switch-studio",
+                        selected: string.Equals(s.Id, descriptor.Id, StringComparison.OrdinalIgnoreCase),
+                        command: Sends(new CreativeStudioSwitchStudio(s.Id))));
+                }
             }
+        }
+        else
+        {
+            sidebarItems.Add(NavItem(
+                "open-artcraft-hub",
+                "ArtCraft Suite Hub ↗",
+                "grid",
+                "open-hub",
+                selected: false,
+                command: null));
         }
 
         if (layers.Length > 0)
@@ -378,16 +344,18 @@ internal static class CreativeStudioView
             }
         }
 
-        var sidebar = new Column([.. sidebarItems]) { Gap = Space.Xs, Padding = Space.Sm };
+        Node? sidebar = sidebarItems.Count > 0
+            ? new Column([.. sidebarItems]) { Gap = Space.Xs, Padding = Space.Sm }
+            : null;
         var body = BuildMcpCanvasBody(descriptor, state, layers, history, mode);
 
         return AppShell(
-            "creative-studio-shell",
+            standaloneStudioWindow ? $"studio-{descriptor.Id}-shell" : "creative-studio-shell",
             sidebar: sidebar,
             body: body,
             toolbar: toolbar,
             inspector: null,
-            automationName: $"Creative Studio · {descriptor.Title}");
+            automationName: standaloneStudioWindow ? descriptor.Title : $"Creative Studio · {descriptor.Title}");
     }
 
     private static Node BuildMcpCanvasBody(

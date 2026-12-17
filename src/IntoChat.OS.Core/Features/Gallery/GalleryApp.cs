@@ -1,5 +1,5 @@
 /*
-# UI Gallery
+# UI Kit
 Role: Default
 Shipped: true
 Operations: open, append, showcaseCommand
@@ -29,7 +29,7 @@ using static IntoChat.OS.UI.Kit;
 namespace IntoChat.OS.Apps.Gallery;
 
 [Neuron("app.gallery")]
-[Screen("app.gallery", Title = "UI Gallery", Icon = "layout-grid", Category = "Developer")]
+[Screen("app.gallery", Title = "UI Kit", Icon = "layout-grid", Category = "Developer")]
 public sealed partial class GalleryApp : AggregateScreen<GalleryState>
 {
     public const string AppName = "gallery";
@@ -55,7 +55,7 @@ public sealed partial class GalleryApp : AggregateScreen<GalleryState>
 
     public new GalleryState State => base.State;
 
-    protected override string Title => "UI Gallery";
+    protected override string Title => "UI Kit";
 
     /// <summary>The view of the current state, as the screen draws it.</summary>
     public View Render() => PreviewView(State);

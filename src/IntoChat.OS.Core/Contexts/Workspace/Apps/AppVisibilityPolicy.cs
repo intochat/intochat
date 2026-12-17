@@ -10,7 +10,7 @@ internal sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
     public const string DeveloperModeKey = "IntoChatOS:DeveloperMode";
     public const string DeveloperCategory = "Developer";
 
-    internal static readonly string[] DeveloperApps = ["creator", "orleans", "aspire", "devui", "gallery"];
+    internal static readonly string[] DeveloperApps = ["creator", "orleans", "aspire", "devui", "gallery", "uikit"];
     internal static readonly string[] ToyApps = [];
 
     internal static readonly string[] FoldedApps = ["usage", "friends", "vault"];

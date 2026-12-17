@@ -10,6 +10,7 @@ import '../../workspace/chat/chat_workspace_window.dart';
 import '../../workspace/codebase/codebase_workspace_window.dart';
 import '../../workspace/files/files_workspace_window.dart';
 import '../../workspace/friends/friends_controller.dart';
+import '../../workspace/media/media_gallery_window.dart';
 import '../../workspace/shell_activation_router.dart';
 import 'compact_places.dart';
 import 'desktop_adaptive_shell.dart';
@@ -548,6 +549,20 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             _launchOrFocusApp('ino');
           },
           onOpenSettings: () => _launchOrFocusApp('settings'),
+          onOpenStudio: (studioId, docPath) =>
+              _launchOrFocusApp(studioId, openInput: docPath),
+        ),
+      );
+    }
+    if (spec.appId == 'media' || spec.appId == 'app.media') {
+      return WindowStatusScope(
+        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+        child: MediaGalleryWindow(
+          key: ValueKey('$keyPrefix:media:${spec.id}'),
+          session: _session,
+          onOpenStudio: (studioId, docPath) =>
+              _launchOrFocusApp(studioId, openInput: docPath),
+          onRevealInFiles: (_) => _launchOrFocusApp('files'),
         ),
       );
     }
@@ -694,6 +709,13 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
           pinnedAppIds: pinnedAppIds,
           onInspectSandbox: _inspectSandbox,
           onOpenAppSettings: _openAppSettings,
+          onAskCreativeDirector: (appId) => _launchOrFocusApp(
+            'ino',
+            openInput: '@creative-director Help review our $appId studio work',
+          ),
+          onRevealInFiles: (_) => _launchOrFocusApp('files'),
+          onShareToSpaceChannel: (appId) =>
+              _launchOrFocusApp('ino', openInput: 'Share $appId work to Space'),
         ),
     };
 
@@ -1127,10 +1149,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                         },
                         onLaunchCreativeStudio: (studioId) {
                           setState(() => _allAppsOpen = false);
-                          _launchOrFocusApp(
-                            'creative-studio',
-                            openInput: studioId,
-                          );
+                          _launchOrFocusApp(studioId);
                         },
                         // The expanded desktop docks the guest chip into the OS bar.
                       ),

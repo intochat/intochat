@@ -17,7 +17,7 @@ using IntoChat.OS.Host.Configuration;
 namespace IntoChat.OS.Modules.Flutter.Workspace;
 
 [Neuron("ui.workspace", State = "workspace")]
-internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, INeuronProxies? proxies = null)
+internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
     : UiNeuron<WorkspaceStorage>, IWorkspace
 {
     // The brain's one workspace, keyed {brain}/main (R4-19); its signals and paths name the brain.
@@ -257,23 +257,6 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
         if (!IsSafeOwnKey(normalized) || !IsApp(normalized))
         {
             return await Read();
-        }
-        var bareName = IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, normalized, out var parsedRef)
-            ? parsedRef.Name
-            : appId.Trim().ToLowerInvariant();
-        if (IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.TryGet(bareName, out var studio) && proxies is not null)
-        {
-            try
-            {
-                var studioScreenId = new NeuronId(Id.Brain, "app.creative-studio", "default");
-                var args = JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["studioId"] = studio.Id }, IntoChat.OS.Modules.Apps.WorkspacePascalJsonContext.Default.DictionaryStringString);
-                var screen = proxies.Get<DigitalBrain.IScreen>(studioScreenId);
-                await screen.Dispatch(new DigitalBrain.UI.Command(".", "creative-studio.switch-studio", args));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogDebug(ex, "CreativeStudio switch-studio skipped for '{StudioId}'.", studio.Id);
-            }
         }
         return await Show(normalized, NewOpId("open"), Snapshot.Revision);
     }

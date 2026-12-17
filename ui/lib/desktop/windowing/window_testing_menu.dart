@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import 'window_models.dart';
+import 'window_studio_actions_section.dart';
+
+export 'window_studio_actions_section.dart';
 
 /// Shared host managing [AppTestingMenuPopover] positioning, action dispatch
 /// through [DesktopWindowActions], and automatic dismissal.
@@ -78,6 +81,24 @@ class WindowTestingMenuHost extends StatelessWidget {
                       onDismiss();
                       unawaited(openInBrowser(w.appStatus.externalUrl));
                     },
+              onAskCreativeDirector: actions.onAskCreativeDirector == null
+                  ? null
+                  : () {
+                      onDismiss();
+                      actions.onAskCreativeDirector!();
+                    },
+              onRevealInFiles: actions.onRevealInFiles == null
+                  ? null
+                  : () {
+                      onDismiss();
+                      actions.onRevealInFiles!();
+                    },
+              onShareToSpaceChannel: actions.onShareToSpaceChannel == null
+                  ? null
+                  : () {
+                      onDismiss();
+                      actions.onShareToSpaceChannel!();
+                    },
             ),
           ),
       ],
@@ -85,7 +106,7 @@ class WindowTestingMenuHost extends StatelessWidget {
   }
 }
 
-/// Floating options & testing menu anchored to the app window.
+/// Floating options, Studio AI actions, & testing menu anchored to the app window.
 class AppTestingMenuPopover extends StatelessWidget {
   const AppTestingMenuPopover({
     super.key,
@@ -97,6 +118,9 @@ class AppTestingMenuPopover extends StatelessWidget {
     required this.onInspectSandbox,
     this.onOpenAppSettings,
     this.onOpenInBrowser,
+    this.onAskCreativeDirector,
+    this.onRevealInFiles,
+    this.onShareToSpaceChannel,
     this.onRunTests,
     this.showDeveloperSections = kDebugMode,
   });
@@ -109,10 +133,10 @@ class AppTestingMenuPopover extends StatelessWidget {
   final VoidCallback onInspectSandbox;
   final VoidCallback? onOpenAppSettings;
   final VoidCallback? onOpenInBrowser;
+  final VoidCallback? onAskCreativeDirector;
+  final VoidCallback? onRevealInFiles;
+  final VoidCallback? onShareToSpaceChannel;
   final VoidCallback? onRunTests;
-
-  /// The execution-mode switcher and the testing and sandbox controls are developer tools: shown in debug builds only.
-  /// Everyone gets the app's own items (open in browser, app settings).
   final bool showDeveloperSections;
 
   static const _modes = [
@@ -123,6 +147,7 @@ class AppTestingMenuPopover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final isStudio = isArtCraftStudioWindowApp(window.appId);
 
     return UiAcrylicSurface(
       key: ValueKey('window-settings-popover-${window.id}'),
@@ -133,7 +158,6 @@ class AppTestingMenuPopover extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // App Title + URI
           Row(
             children: [
               IcAppIcon(
@@ -172,7 +196,6 @@ class AppTestingMenuPopover extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          // What the app itself offers: its page in the browser, and its settings.
           if (onOpenInBrowser != null) ...[
             UiMixButton.preset(
               key: const ValueKey('window-open-in-browser-btn'),
@@ -195,11 +218,16 @@ class AppTestingMenuPopover extends StatelessWidget {
             ),
             const SizedBox(height: 6),
           ],
+          if (isStudio)
+            WindowStudioActionsSection(
+              studioTitle: window.title,
+              onAskCreativeDirector: onAskCreativeDirector,
+              onRevealInFiles: onRevealInFiles,
+              onShareToSpaceChannel: onShareToSpaceChannel,
+            ),
           if (showDeveloperSections) ...[
             Divider(height: 1, color: c.borderHairline),
             const SizedBox(height: 8),
-
-            // Execution Mode Switcher
             Text(
               'EXECUTION MODE',
               style: UiType.textStyle(
@@ -268,8 +296,6 @@ class AppTestingMenuPopover extends StatelessWidget {
             const SizedBox(height: 8),
             Divider(height: 1, color: c.borderHairline),
             const SizedBox(height: 8),
-
-            // Testing & Sandbox Actions
             Text(
               'TESTING & SANDBOX CONTROLS',
               style: UiType.textStyle(

@@ -1,8 +1,10 @@
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Modules.ArtCraft.Backends;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 namespace IntoChat.OS.Modules.ArtCraft;
 
@@ -28,7 +30,14 @@ public sealed class ArtCraftModule : DigitalBrain.Modules.Module, IntoChat.OS.Ho
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        // Studio MCP connections are established lazily on demand through ArtCraftStudioNeuron.Open / artcraft_activate_studio
-        // rather than seeding 15 persistent IMcpToolConnection neurons (~880 tools) into every conversational turn.
+        services.TryAddSingleton<IProcess3dCommandRunner>(OsProcess3dCommandRunner.Instance);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IStudio3dBackend, ScultaMcp3dBackend>(
+            static sp => new ScultaMcp3dBackend(
+                sp.GetService<IProcess3dCommandRunner>(),
+                sp.GetService<IStudio3dDocumentSink>())));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IStudio3dBackend, BlenderCompartmentBackend>(
+            static sp => new BlenderCompartmentBackend(
+                sp.GetService<IProcess3dCommandRunner>(),
+                sp.GetService<IStudio3dDocumentSink>())));
     }
 }

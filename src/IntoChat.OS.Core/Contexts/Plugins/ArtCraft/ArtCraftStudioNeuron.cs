@@ -6,14 +6,31 @@ using DigitalBrain;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Tools;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.ArtCraft;
 
 [Neuron("artcraft.studio")]
-internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> options) : Neuron, IArtCraftStudio
+internal sealed class ArtCraftStudioNeuron : Neuron, IArtCraftStudio
 {
+    private readonly IOptions<ArtCraftModuleOptions> options;
     private readonly NativeFigCraftEngine _nativeFigCraft = new();
+    private readonly Backends.IStudio3dBackend[] _backends3d;
+
+    public ArtCraftStudioNeuron()
+        : this(null, null)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public ArtCraftStudioNeuron(
+        IOptions<ArtCraftModuleOptions>? options = null,
+        IEnumerable<Backends.IStudio3dBackend>? backends3d = null)
+    {
+        this.options = options ?? Options.Create(new ArtCraftModuleOptions());
+        _backends3d = backends3d?.ToArray() ?? [];
+    }
 
     public Task<ArtCraftSession> Open(string app, CancellationToken ct = default)
         => ResolveBackend(StudioId.Parse(app)).OpenAsync(ct);
@@ -62,7 +79,53 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
             return new NativeFigCraftBackend(Id.Brain, studio, descriptor, webPath, options.Value.WorkspaceMountRoot, _nativeFigCraft);
         }
 
+        if (string.Equals(studio.Value, "solidcraft", StringComparison.OrdinalIgnoreCase) && _backends3d.Length > 0)
+        {
+            var preferred3d = _backends3d.FirstOrDefault(static b => string.Equals(b.BackendId, Backends.ScultaMcp3dBackend.Id, StringComparison.OrdinalIgnoreCase))
+                ?? _backends3d[0];
+            return new Studio3dBackendAdapter(Id.Brain, webPath, options.Value.WorkspaceMountRoot, preferred3d, _backends3d);
+        }
+
         throw new InvalidOperationException($"{descriptor.Title} has no MCP server in this deployment.");
+    }
+
+    private sealed class Studio3dBackendAdapter(
+        BrainId brainId,
+        string webPath,
+        string workspaceMountRoot,
+        Backends.IStudio3dBackend primary,
+        Backends.IStudio3dBackend[] allBackends) : IStudioBackend
+    {
+        public Task<ArtCraftSession> OpenAsync(CancellationToken ct)
+            => primary.OpenSessionAsync(brainId, webPath, ct);
+
+        public async Task<IReadOnlyList<ToolDescriptor>> ListToolsAsync(CancellationToken ct)
+        {
+            var merged = new List<ToolDescriptor>();
+            foreach (var backend in allBackends)
+            {
+                merged.AddRange(await backend.ListToolsAsync(ct));
+            }
+            return merged;
+        }
+
+        public Task<ToolResult> RunToolAsync(string toolName, string argsJson, CancellationToken ct)
+        {
+            var target = toolName.StartsWith("blender_", StringComparison.OrdinalIgnoreCase)
+                ? (allBackends.FirstOrDefault(static b => string.Equals(b.BackendId, Backends.BlenderCompartmentBackend.Id, StringComparison.OrdinalIgnoreCase)) ?? primary)
+                : primary;
+            return target.RunToolAsync(brainId, workspaceMountRoot, toolName, argsJson, ct);
+        }
+
+        public Task<StudioEditResult> EditDocumentAsync(DocumentEditSpec edit, CancellationToken ct)
+        {
+            var useBlender = edit.DocumentPath.EndsWith(".blend", StringComparison.OrdinalIgnoreCase)
+                || edit.CommandId.StartsWith("blender.", StringComparison.OrdinalIgnoreCase);
+            var target = useBlender
+                ? (allBackends.FirstOrDefault(static b => string.Equals(b.BackendId, Backends.BlenderCompartmentBackend.Id, StringComparison.OrdinalIgnoreCase)) ?? primary)
+                : primary;
+            return target.EditAndExportGlbAsync(brainId, workspaceMountRoot, edit.DocumentPath, edit.CommandId, edit.ParamsJson, edit.OutputPath, ct);
+        }
     }
 
     private static IReadOnlyList<ToolDescriptor> FilterTools(IReadOnlyList<ToolDescriptor> tools, string? filter)
