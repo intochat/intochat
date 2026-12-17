@@ -215,7 +215,11 @@ class _DockToggleButton extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: UiType.textStyle(11, weight: FontWeight.w600, color: fg),
+                style: UiType.textStyle(
+                  11.5,
+                  weight: FontWeight.w600,
+                  color: fg,
+                ),
               ),
             ),
           ],

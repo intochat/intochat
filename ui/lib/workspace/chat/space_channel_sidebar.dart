@@ -117,7 +117,7 @@ class SpaceChannelSidebar extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: UiType.textStyle(
-                14.5,
+                15,
                 weight: FontWeight.w700,
                 color: c.textStrong,
               ),
@@ -196,7 +196,7 @@ class _CategoryHeader extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: UiType.textStyle(
-                          11,
+                          11.5,
                           weight: FontWeight.w700,
                           color: c.textMuted,
                         ),
@@ -290,7 +290,7 @@ class _ChannelTile extends StatelessWidget {
                   child: Text(
                     voiceConnected ? 'LIVE' : '${channel.activeVoiceCount}',
                     style: UiType.tabularStyle(
-                      10,
+                      11.5,
                       weight: FontWeight.w700,
                       color: c.done,
                     ),
@@ -309,7 +309,7 @@ class _ChannelTile extends StatelessWidget {
                   child: Text(
                     '${channel.unreadCount}',
                     style: UiType.tabularStyle(
-                      10.5,
+                      11.5,
                       weight: FontWeight.w700,
                       color: c.accent,
                     ),

@@ -118,6 +118,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Invocation.RuntimeProtocol.Register(AiInferenceJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(AiModuleWebJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(AttachmentJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Modules.AI.Browser.Presentation.BrowserEndpointsJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Modules.Devices.DevicesHttpJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(TalkJson.Default);
         DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalFormatResolver(services, WorkJsonContext.Default);

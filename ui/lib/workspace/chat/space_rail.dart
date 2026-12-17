@@ -240,7 +240,7 @@ class _RailPill extends StatelessWidget {
                 child: Text(
                   badgeCount > 99 ? '99+' : '$badgeCount',
                   style: UiType.tabularStyle(
-                    10,
+                    11.5,
                     weight: FontWeight.w700,
                     color: c.onAccent,
                   ),

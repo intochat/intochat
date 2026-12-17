@@ -304,7 +304,6 @@ public static class KernelHost
 
         builder.WebHost.ConfigureKestrel((context, kestrel) =>
         {
-            _ = context;
             var sp = kestrel.ApplicationServices;
             var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
             var validator = sp.GetRequiredService<PinnedPeerCertificateValidator>();
@@ -314,6 +313,25 @@ public static class KernelHost
                 validator,
                 bindIp,
                 meshOpts.Tls13Only);
+
+            // Preserve primary HTTP/HTTPS urls (--urls / ASPNETCORE_URLS) alongside the dedicated :7443 Mesh mTLS listener!
+            var configuredUrls = context.Configuration["urls"]
+                ?? context.Configuration["ASPNETCORE_URLS"];
+            if (!string.IsNullOrWhiteSpace(configuredUrls))
+            {
+                foreach (var rawUrl in configuredUrls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri)
+                        && string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                        && uri.Port != meshOpts.MeshPort)
+                    {
+                        var hostIp = string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+                            ? IPAddress.Loopback
+                            : IPAddress.TryParse(uri.Host, out var parsedHost) ? parsedHost : IPAddress.Any;
+                        kestrel.Listen(hostIp, uri.Port);
+                    }
+                }
+            }
         });
     }
 }

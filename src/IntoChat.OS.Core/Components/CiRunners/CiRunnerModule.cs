@@ -1,4 +1,3 @@
-using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Modules.Options;
@@ -63,12 +62,6 @@ public sealed class CiRunnerModule : Module
         Secrets: []);
 
     public static System.Reflection.Assembly? Contracts => typeof(ICiRunnerPool).Assembly;
-
-    public static ConnectorDefinition Connector => new("ci-runners", "Self-Hosted CI Runners", ["engineering", "ci"], ["ci-runners"])
-    {
-        Neurons = [typeof(ICiRunnerPool)],
-        Signals = [typeof(CiJobStarted), typeof(CiJobCompleted), typeof(CiRunnerPoolStateChanged)],
-    };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

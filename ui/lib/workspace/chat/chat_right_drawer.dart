@@ -298,7 +298,7 @@ class _ChatRightDrawerState extends State<ChatRightDrawer> {
               child: Text(
                 role.label.toUpperCase(),
                 style: UiType.textStyle(
-                  11,
+                  11.5,
                   weight: FontWeight.w700,
                   color: c.textMuted,
                 ),

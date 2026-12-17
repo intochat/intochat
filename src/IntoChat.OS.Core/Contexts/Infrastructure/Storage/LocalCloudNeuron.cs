@@ -54,7 +54,6 @@ public sealed partial class CloudModule : Module
         services.TryAddSingleton(sp => new IntoChat.OS.Modules.Infrastructure.Cloud.Vfs.LocalVfsProjectionService(
             (sp.GetService<IConfiguration>() ?? configuration)?["IntoChatOS:CloudVfs:ProjectedFolder"]));
         services.TryAddSingleton<IntoChat.OS.Modules.Infrastructure.Cloud.Vfs.ICloudVfsBackendResolver, IntoChat.OS.Modules.Infrastructure.Cloud.Vfs.DefaultCloudVfsBackendResolver>();
-        services.AddTransient<IntoChat.OS.Modules.Infrastructure.Cloud.Vfs.IntoChatCloudVfsNeuron>();
     }
 }
 

@@ -220,7 +220,7 @@ class _FeedChannelViewState extends State<FeedChannelView> {
             Text(
               post.title!,
               style: UiType.displayStyle(
-                16.5,
+                15,
                 weight: FontWeight.w700,
                 color: c.textStrong,
               ),

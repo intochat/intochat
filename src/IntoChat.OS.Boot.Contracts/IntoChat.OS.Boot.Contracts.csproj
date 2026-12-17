@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <IsPackable>false</IsPackable>
+    <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <Description>Zero-Orleans Native AOT boot and child-environment confinement contracts shared by IntoChat.OS.Desktop, IntoChat.OS.Host, Identity.Contracts, and IntoChat.OS.Contracts.</Description>
+    <Description>Zero-Orleans Native AOT boot and child-environment confinement contracts shared by IntoChat.OS.Host, Identity.Contracts, and IntoChat.OS.Contracts.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />

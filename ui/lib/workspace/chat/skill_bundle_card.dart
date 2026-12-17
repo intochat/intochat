@@ -105,7 +105,7 @@ class SkillBundleCard extends StatelessWidget {
                 child: Text(
                   badge,
                   style: UiType.textStyle(
-                    11,
+                    11.5,
                     weight: FontWeight.w600,
                     color: c.textMuted,
                   ),
@@ -123,7 +123,7 @@ class SkillBundleCard extends StatelessWidget {
                       'SHA-256 · ${_shortSha(embed.casSha256!)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: UiType.tabularStyle(11, color: c.textSubtle),
+                      style: UiType.tabularStyle(11.5, color: c.textSubtle),
                     ),
                   )
                 else

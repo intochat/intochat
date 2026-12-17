@@ -147,7 +147,10 @@ class MediaGalleryGridTile extends StatelessWidget {
                             '${item.formatBadge} · ${formatByteSize(item.sizeBytes)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: UiType.tabularStyle(11, color: c.textMuted),
+                            style: UiType.tabularStyle(
+                              11.5,
+                              color: c.textMuted,
+                            ),
                           ),
                         ),
                         GestureDetector(

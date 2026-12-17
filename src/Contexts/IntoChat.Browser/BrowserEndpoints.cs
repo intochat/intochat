@@ -120,4 +120,4 @@ public sealed record BrowserTypeRequest(string Text, bool PressEnter = false);
 [JsonSerializable(typeof(BrowserActionResult))]
 [JsonSerializable(typeof(BrowserAccessibilityNode))]
 [JsonSerializable(typeof(IReadOnlyList<BrowserAccessibilityNode>))]
-internal sealed partial class BrowserEndpointsJsonContext : JsonSerializerContext;
+public sealed partial class BrowserEndpointsJsonContext : JsonSerializerContext;
