@@ -1,14 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-
-import '../../src/brain_viz/brain_viz_models.dart';
-import '../../src/brain_viz/whole_brain_scene.dart';
-import '../../src/composition/brain_session_controller.dart';
-import '../../src/nodes/view_host.dart';
-import '../../src/theme/colors/ui_colors.dart';
-import '../../src/theme/mix/ui_theme.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'codebase_atlas_client.dart';
 
 enum CodebaseWorkspaceTab { atlas, hotspots, workbench }
@@ -152,7 +145,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
 
   @override
   Widget build(BuildContext context) {
-    final c = UiTheme.colorsOf(context);
+    final c = UiColors.of(context);
     return ColoredBox(
       color: c.surface,
       child: Column(
@@ -188,8 +181,8 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: c.surfaceAlt,
-        border: Border(bottom: BorderSide(color: c.borderSubtle)),
+        color: c.surfaceSunk,
+        border: Border(bottom: BorderSide(color: c.hairline)),
       ),
       child: Wrap(
         spacing: 10,
@@ -215,7 +208,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
                 _StatPill(
                   label:
                       '${_atlas.totalFiles} files · ${(_atlas.totalLines / 1000).toStringAsFixed(1)}k LOC ($testPct% tests)',
-                  color: c.inkMuted,
+                  color: c.textMuted,
                   bg: c.surface,
                 ),
               ],
@@ -283,10 +276,10 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
 
   Widget _buildErrorBanner(UiColors c, String message) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-    color: c.danger.withValues(alpha: 0.14),
+    color: c.error.withValues(alpha: 0.14),
     child: Row(
       children: [
-        Icon(LucideIcons.triangleAlert, size: 16, color: c.danger),
+        Icon(LucideIcons.triangleAlert, size: 16, color: c.error),
         const SizedBox(width: 8),
         Expanded(
           child: Text(message, style: TextStyle(color: c.ink, fontSize: 12.5)),
@@ -300,7 +293,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
   );
 
   Widget _buildOracleBanner(UiColors c, CodebaseBuildOracleDto oracle) {
-    final color = oracle.succeeded ? c.success : c.danger;
+    final color = oracle.succeeded ? c.done : c.error;
     final status = oracle.succeeded
         ? 'Compiler Oracle PASSED (+1.0 recorded into DecisionGate & Graph B)'
         : 'Compiler Oracle FAILED (-1.0 recorded · diagnostics: ${oracle.diagnosticCodes.isEmpty ? 'exit ${oracle.exitCode}' : oracle.diagnosticCodes.join(', ')})';
@@ -345,11 +338,11 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(LucideIcons.folderSearch, size: 42, color: c.inkMuted),
+            Icon(LucideIcons.folderSearch, size: 42, color: c.textMuted),
             const SizedBox(height: 12),
             Text(
               'Open your workspace repository to visualize Bounded Contexts, Layers & Hotspots.',
-              style: TextStyle(color: c.inkMuted),
+              style: TextStyle(color: c.textMuted),
             ),
             const SizedBox(height: 14),
             FilledButton.icon(
@@ -439,15 +432,15 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
     if (node == null) {
       return Container(
         decoration: BoxDecoration(
-          color: c.surfaceAlt,
-          border: Border(left: BorderSide(color: c.borderSubtle)),
+          color: c.surfaceSunk,
+          border: Border(left: BorderSide(color: c.hairline)),
         ),
         alignment: Alignment.center,
         padding: const EdgeInsets.all(20),
         child: Text(
           'Select any Bounded Context, Slice, or Hotspot File in the Atlas to inspect dependencies and Grill & Refactor with @Ino.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: c.inkMuted, fontSize: 13),
+          style: TextStyle(color: c.textMuted, fontSize: 13),
         ),
       );
     }
@@ -461,8 +454,8 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
 
     return Container(
       decoration: BoxDecoration(
-        color: c.surfaceAlt,
-        border: Border(left: BorderSide(color: c.borderSubtle)),
+        color: c.surfaceSunk,
+        border: Border(left: BorderSide(color: c.hairline)),
       ),
       child: ListView(
         padding: const EdgeInsets.all(16),
@@ -478,8 +471,8 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
               if (node.isHotspot)
                 _StatPill(
                   label: 'HOTSPOT',
-                  color: c.warning,
-                  bg: c.warning.withValues(alpha: 0.15),
+                  color: c.accentHover,
+                  bg: c.accentHover.withValues(alpha: 0.15),
                 ),
             ],
           ),
@@ -498,7 +491,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
             style: TextStyle(
               fontSize: 12,
               fontFamily: 'monospace',
-              color: c.inkMuted,
+              color: c.textMuted,
             ),
           ),
           const SizedBox(height: 12),
@@ -519,7 +512,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
               if (node.tier == 2)
                 _StatPill(
                   label: '${node.callerCount} callers',
-                  color: node.callerCount == 0 ? c.warning : c.ink,
+                  color: node.callerCount == 0 ? c.accentHover : c.ink,
                   bg: c.surface,
                 ),
               if (node.activeTaskCount > 0)
@@ -531,8 +524,8 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
               if (node.inhibitionCount > 0)
                 _StatPill(
                   label: '${node.inhibitionCount} GI -1.0 inhibition(s)',
-                  color: c.danger,
-                  bg: c.danger.withValues(alpha: 0.14),
+                  color: c.error,
+                  bg: c.error.withValues(alpha: 0.14),
                 ),
             ],
           ),
@@ -563,7 +556,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: c.inkMuted,
+                color: c.textMuted,
               ),
             ),
             const SizedBox(height: 6),
@@ -583,7 +576,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: c.inkMuted,
+                color: c.textMuted,
               ),
             ),
             const SizedBox(height: 6),
@@ -596,7 +589,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
                       ? LucideIcons.octagonAlert
                       : LucideIcons.arrowRight,
                   size: 15,
-                  color: edge.isViolation ? c.danger : c.accent,
+                  color: edge.isViolation ? c.error : c.accent,
                 ),
                 title: Text(
                   edge.toId,
@@ -604,7 +597,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
                 ),
                 subtitle: Text(
                   edge.label,
-                  style: TextStyle(fontSize: 11.5, color: c.inkMuted),
+                  style: TextStyle(fontSize: 11.5, color: c.textMuted),
                 ),
               ),
           ],
@@ -615,7 +608,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: c.inkMuted,
+                color: c.textMuted,
               ),
             ),
             const SizedBox(height: 6),
@@ -639,7 +632,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: c.inkMuted,
+                color: c.textMuted,
               ),
             ),
             const SizedBox(height: 6),
@@ -657,12 +650,12 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
                 ),
                 subtitle: Text(
                   child.subtitle,
-                  style: TextStyle(fontSize: 11.5, color: c.inkMuted),
+                  style: TextStyle(fontSize: 11.5, color: c.textMuted),
                 ),
                 trailing: Icon(
                   LucideIcons.chevronRight,
                   size: 15,
-                  color: c.inkMuted,
+                  color: c.textMuted,
                 ),
                 onTap: () => unawaited(_selectAtlasNode(child)),
               ),
@@ -674,7 +667,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: c.inkMuted,
+                color: c.textMuted,
               ),
             ),
             const SizedBox(height: 6),
@@ -683,7 +676,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
               decoration: BoxDecoration(
                 color: c.surface,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: c.borderSubtle),
+                border: Border.all(color: c.hairline),
               ),
               child: SelectableText(
                 _excerptLines.take(35).join('\n'),
@@ -708,7 +701,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
       return Center(
         child: Text(
           'No hotspot files indexed yet.',
-          style: TextStyle(color: c.inkMuted),
+          style: TextStyle(color: c.textMuted),
         ),
       );
     }
@@ -716,7 +709,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: files.length,
-      separatorBuilder: (_, _) => Divider(color: c.borderSubtle, height: 1),
+      separatorBuilder: (_, _) => Divider(color: c.hairline, height: 1),
       itemBuilder: (context, index) {
         final f = files[index];
         return ListTile(
@@ -724,7 +717,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
             f.kind == 'test-file'
                 ? LucideIcons.flaskConical
                 : LucideIcons.fileCode,
-            color: f.isHotspot ? c.warning : c.accent,
+            color: f.isHotspot ? c.accentHover : c.accent,
           ),
           title: Text(
             '${f.label}  ·  ${f.lineCount} LOC',
@@ -735,7 +728,7 @@ class _CodebaseWorkspaceWindowState extends State<CodebaseWorkspaceWindow> {
             style: TextStyle(
               fontSize: 12,
               fontFamily: 'monospace',
-              color: c.inkMuted,
+              color: c.textMuted,
             ),
           ),
           trailing: FilledButton.tonalIcon(

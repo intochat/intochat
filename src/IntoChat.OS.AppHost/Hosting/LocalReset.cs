@@ -4,18 +4,15 @@ using Microsoft.Extensions.Hosting;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
-/// <summary>File system operations the reset needs, abstracted so facts never touch the real machine.</summary>
 public interface IResetFileSystem
 {
     bool DirectoryExists(string path);
     bool FileExists(string path);
-    /// <summary>Top-level children with their sizes; no reparse point is followed.</summary>
     IReadOnlyList<(string Name, long Bytes)> Children(string directory);
     bool IsReparsePoint(string path);
     void Delete(string path);
 }
 
-/// <summary>Docker operations the reset needs; a docker that cannot answer throws instead of reporting an empty machine.</summary>
 public interface IDockerCli
 {
     Task<IReadOnlyList<string>> ContainerNamesAsync(CancellationToken cancellationToken);
@@ -24,14 +21,8 @@ public interface IDockerCli
     Task RemoveVolumeAsync(string name, CancellationToken cancellationToken);
 }
 
-/// <summary>One thing the reset removes.</summary>
 public sealed record ResetTarget(string Kind, string Description, string Reference);
 
-/// <summary>
-/// The local-development reset: removes the run state of one checkout (workdir, the Home's state directory, its Aspire containers and volumes
-/// and the shared C# cache volume). Refuses outside Development and run mode, prints everything first, and needs a typed "yes".
-/// The master key (user secrets) and the machine id stay unless asked for.
-/// </summary>
 public sealed class LocalReset(
     IHostEnvironment environment,
     bool isRunMode,
@@ -46,10 +37,8 @@ public sealed class LocalReset(
     TextWriter output,
     bool interactive)
 {
-    // Legacy cleanup: the deleted CSharp sandbox left this volume on machines that ran it; reset still removes it.
     public const string CSharpCacheVolume = "intochat-os-csharp-cache";
 
-    // `reset` on the AppHost command line: clears this checkout's local run state and exits before any resource is added.
     public static Task<int> RunFromAppHostAsync(IDistributedApplicationBuilder builder, string[] flags)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -68,7 +57,6 @@ public sealed class LocalReset(
 
     private string WorkDirectory => Path.GetFullPath(Path.Combine(repositoryRoot, ".intochat-os"));
     private string ProductDirectory => Path.GetFullPath(Path.Combine(localApplicationData, "IntoChatOS"));
-    // <Home>/state only: the Home's secrets and anything else under it stay.
     private string StateDirectory => Path.GetFullPath(Path.Combine(home, "state"));
     private string MachineIdFile => Path.Combine(ProductDirectory, "machine-id");
     private string Sha10 => appHostPathSha256.Length >= 10 ? appHostPathSha256[..10].ToLowerInvariant() : "";
@@ -87,24 +75,27 @@ public sealed class LocalReset(
         if (includeSecrets && userSecretsDirectory is { Length: > 0 } && fileSystem.DirectoryExists(userSecretsDirectory))
         { plan.Add(new ResetTarget("secrets", userSecretsDirectory + " (master key and user secrets)", userSecretsDirectory)); }
 
-        // Docker names come only from this checkout's AppHost hash (exact names / hash-prefixed volumes), never from the Aspire label alone.
+        await AddCheckoutDockerTargetsAsync(plan, cancellationToken);
+        return plan;
+    }
+
+    private async Task AddCheckoutDockerTargetsAsync(List<ResetTarget> plan, CancellationToken cancellationToken)
+    {
         var volumes = await docker.VolumeNamesAsync(cancellationToken);
         if (Sha8.Length == 8)
         {
             var containers = await docker.ContainerNamesAsync(cancellationToken);
-            // The containers renamed in run mode may still exist under their old names.
-            string[] exact =
+            string[] exactNames =
             [
                 $"Modules-storage-{Sha8}", $"{ResourceNames.Child("ai", "ollama")}-{Sha8}", $"{ResourceNames.Child("ai", "ollama-openwebui")}-{Sha8}",
                 $"{ResourceNames.Child("webtools", "searxng")}-{Sha8}", $"{LegacyNames.Resource("ollama-openwebui")}-{Sha8}", .. LegacyContainers.Names(Sha8),
             ];
-            foreach (var name in containers.Where(c => exact.Contains(c, StringComparer.Ordinal))) { plan.Add(new ResetTarget("container", name, name)); }
+            foreach (var name in containers.Where(c => exactNames.Contains(c, StringComparer.Ordinal))) { plan.Add(new ResetTarget("container", name, name)); }
             var prefix = $"intochat.os.apphost-{Sha10}-";
             foreach (var name in volumes.Where(v => v.StartsWith(prefix, StringComparison.Ordinal))) { plan.Add(new ResetTarget("volume", name, name)); }
         }
         foreach (var name in volumes.Where(v => v == CSharpCacheVolume))
         { plan.Add(new ResetTarget("volume", name + " (shared by every checkout)", name)); }
-        return plan;
     }
 
     public async Task<int> RunAsync(string[] flags, CancellationToken cancellationToken)
