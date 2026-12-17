@@ -24,7 +24,6 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Gallery;
@@ -38,12 +37,10 @@ public sealed partial class GalleryApp : AggregateScreen<GalleryState>
     private readonly ILogger _logger;
     private string _brain = "preview";
 
-    public GalleryApp() : this(logger: null) { }
-
     [ActivatorUtilitiesConstructor]
-    public GalleryApp(ILogger<GalleryApp>? logger = null)
+    public GalleryApp(ILogger<GalleryApp> logger)
     {
-        _logger = (ILogger?)logger ?? NullLogger<GalleryApp>.Instance;
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     public static AppBundle Bundle => AppBundle.FromScreen<GalleryApp>(

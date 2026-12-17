@@ -25,7 +25,6 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.Markdraw.Screens;
@@ -78,13 +77,10 @@ public sealed partial class MarkdrawApp : AggregateScreen<MarkdrawAppState>
     private bool _syncingCanvasChild;
     private int _lastSyncedCanvasRevision;
 
-    public MarkdrawApp() : this(null) { }
-
     [ActivatorUtilitiesConstructor]
-    public MarkdrawApp(ILogger<MarkdrawApp>? logger = null)
-        => _logger = (ILogger?)logger ?? NullLogger<MarkdrawApp>.Instance;
+    public MarkdrawApp(ILogger<MarkdrawApp> logger)
+        => _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-    // The brain's workspace files: a saved scene and an export are written there, and an existing document is opened from it.
     private IWorkspaceFiles? WorkspaceFiles
     {
         get

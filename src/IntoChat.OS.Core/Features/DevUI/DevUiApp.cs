@@ -20,7 +20,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.DevUI;
@@ -469,15 +468,13 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
     private IConfiguration? Configuration { get; }
     private IHostEnvironment? Environment { get; }
 
-    public DevUiApp() : this(null, null, null) { }
-
     [ActivatorUtilitiesConstructor]
     public DevUiApp(
-        ILogger<DevUiApp>? logger = null,
+        ILogger<DevUiApp> logger,
         IConfiguration? configuration = null,
         IHostEnvironment? environment = null)
     {
-        Log = (ILogger?)logger ?? NullLogger<DevUiApp>.Instance;
+        Log = logger ?? throw new ArgumentNullException(nameof(logger));
         Configuration = configuration;
         Environment = environment;
     }

@@ -9,7 +9,6 @@ using IntoChat.OS.Modules.Flutter.Compute;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Usage;
@@ -73,11 +72,9 @@ public sealed partial class UsageApp : AggregateScreen<UsageAppState>
 {
     private readonly ILogger _logger;
 
-    public UsageApp() : this(null) { }
-
     [ActivatorUtilitiesConstructor]
-    public UsageApp(ILogger<UsageApp>? logger = null)
-        => _logger = (ILogger?)logger ?? NullLogger<UsageApp>.Instance;
+    public UsageApp(ILogger<UsageApp> logger)
+        => _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     private ICompute? Compute => Context.ClassOf("ui.compute") is not null ? Brain.Get<ICompute>("compute") : null;
     public static AppBundle Bundle => AppBundle.FromScreen<UsageApp>(

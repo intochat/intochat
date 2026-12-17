@@ -1,25 +1,21 @@
 using System.Text;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Http;
 
 public sealed partial record HttpProbeOutcome(bool Passed, int? StatusCode, string Detail, string? Body = null);
 
-// Probes the kernel's own candidate host and operator-configured live endpoints, which are inward by design (loopback or the
-// cluster), so the address is not vetted as public. The candidate runs model-written code, though, so the probe never follows a
-// redirect: a 3xx is the answer (a GET passes on it), never a hop somewhere else.
 public sealed partial class LiveHttpProber(
     IHttpClientFactory? httpClientFactory,
     HttpClient? fallbackClient,
-    ILogger? logger = null)
+    ILogger logger)
 {
     public const string HttpClientName = "live-http-prober";
 
     private static readonly TimeSpan DefaultGetTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan DefaultPostTimeout = TimeSpan.FromSeconds(20);
 
-    private readonly ILogger _logger = logger ?? NullLogger<LiveHttpProber>.Instance;
+    private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     public bool HasClient => httpClientFactory is not null || fallbackClient is not null;
 
