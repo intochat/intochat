@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using DigitalBrain.Rules;
 using IntoChat.OS.Apps.Settings.Sections;
+using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Apps.Settings;
@@ -56,6 +57,9 @@ public sealed record SettingsAppState(
 
     [JsonIgnore]
     public Rejected? LastRejection { get; init; }
+
+    [JsonIgnore]
+    public PinVaultStatusSnapshot? PinVaultSnapshot { get; init; }
 
     public SettingsAppState() : this("Settings", "Settings", "general", null, null, [], "") { }
 

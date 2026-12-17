@@ -92,11 +92,32 @@
       "template": "// C# Kit: ui.Tabs(key, tabs, selectedId: activeTabId)\nUiMixTabs(labels: labels, index: activeIndex, onChanged: onSelect)"
     },
     {
+      "component": "Data/MetricTile",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiMetricTile",
+      "template": "// C# Kit: MetricTile(\"mt-1\", \"usage\", \"Turn Latency\", \"184 ms\", delta: \"-12%\", deltaTone: \"done\", statusLabel: \"Healthy\", statusTone: \"done\")\nUiMetricTile(title: \"{Title}\", value: \"{Value}\", delta: \"{Delta}\", statusLabel: \"{StatusLabel}\")"
+    },
+    {
+      "component": "Display/CodeFeatureBlock",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiCodeFeatureBlock",
+      "template": "// C# Kit: CodeFeatureBlock(\"skill.feature\", gherkinSource, language: \"gherkin\")\nUiCodeFeatureBlock(title: \"{Title}\", code: code, language: \"{Language}\", showLineNumbers: {ShowLineNumbers}, allowCopy: {AllowCopy})"
+    },
+    {
       "component": "Display/KeyCap",
       "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
       "language": "flutter",
       "name": "UiKeyCap",
       "template": "// C# Kit: KeyCap(\"⌘K\", flat: {Style == 'Flat'})\nUiKeyCap(keys: \"⌘K\", flat: isFlat)"
+    },
+    {
+      "component": "Display/MasteryBadge",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiMasteryBadge",
+      "template": "// C# Kit: MasteryBadge(\"Mastered\", passRate: 0.96, ece: 0.03, state: \"mastered\", bddPassed: 12, bddTotal: 12)\nUiMasteryBadge(label: \"{Label}\", passRate: {PassRate}, ece: {Ece}, state: \"{State}\", bddPassed: {BddPassed}, bddTotal: {BddTotal})"
     },
     {
       "component": "Display/StatusChip",
@@ -111,6 +132,13 @@
       "language": "flutter",
       "name": "UiBadge",
       "template": "// C# Kit: new Badge(\"{Label}\", \"{Tone}\")\nUiBadge(label: \"{Label}\", tone: UiBadgeTone.{Tone})"
+    },
+    {
+      "component": "Feedback/ErrorBoundaryCard",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiErrorBoundaryCard",
+      "template": "// C# Kit: ErrorBoundaryCard(\"Could not load\", \"The component did not respond.\", detail: details, retryLabel: \"Retry\", retryCommand: Sends(new RetryLoad()))\nUiErrorBoundaryCard(title: \"{Title}\", message: \"{Message}\", detail: detail, retryLabel: \"{RetryLabel}\", onRetry: onRetry)"
     },
     {
       "component": "Feedback/InfoBar",
@@ -132,6 +160,41 @@
       "language": "flutter",
       "name": "UiMixField",
       "template": "// C# Kit: TextField(\"{Label}\").Key(\"key\").Value(state.Value)\nUiMixField(label: \"{Label}\", placeholder: \"{Label}\")"
+    },
+    {
+      "component": "Layout/MasterDetail",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiMasterDetail",
+      "template": "// C# Kit: MasterDetail(\"catalog\", \"Marketplace\", masterNode, detailNode, subtitle: \"Verified skills\")\nUiMasterDetail(title: \"{Title}\", subtitle: \"{Subtitle}\", master: master, detail: detail)"
+    },
+    {
+      "component": "Layout/OverflowSafeActionRow",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiOverflowSafeActionRow",
+      "template": "// C# Kit: OverflowSafeActionRow([PrimaryButton(\"Install\"), Button(\"Inspect\"), DangerButton(\"Uninstall\")], maxVisible: 2)\nUiOverflowSafeActionRow(actions: actions, maxVisible: {MaxVisible}, overflowLabel: \"{OverflowLabel}\")"
+    },
+    {
+      "component": "Layout/SplitPane",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiSplitPane",
+      "template": "// C# Kit: SplitPane(leading, trailing, leadingExtent: 280, sidebarCollapsible: true, minLeadingExtent: 220, maxLeadingExtent: 420)\nUiSplitPane(leading: leading, trailing: trailing, leadingExtent: {LeadingExtent}, sidebarCollapsible: {SidebarCollapsible})"
+    },
+    {
+      "component": "Media/Lottie",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiLottie",
+      "template": "// C# Kit: Lottie(MotionAssets.InoThinking, width: 48, height: 48, fallbackIcon: Icons.Sparkles)\nUiLottie(asset: \"{Asset}\", width: {Width}, height: {Height}, loop: {Loop}, autoplay: {Autoplay}, speed: {Speed})"
+    },
+    {
+      "component": "Navigation/AdaptiveToolbar",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiAdaptiveToolbar",
+      "template": "// C# Kit: AdaptiveToolbar(\"Skills\", subtitle: \"Installed capabilities\", actions: [PrimaryButton(\"Install\"), Button(\"Inspect\")])\nUiAdaptiveToolbar(title: \"{Title}\", subtitle: \"{Subtitle}\", actions: actions)"
     },
     {
       "component": "Navigation/ListItem",
@@ -160,6 +223,13 @@
       "language": "flutter",
       "name": "UiHoverHint",
       "template": "// C# Kit: IconButton(icon, tooltip: label).Key(key).Sends(signal)\nUiHoverHint(message: label, shortcut: shortcut, child: child)"
+    },
+    {
+      "component": "Security/VaultCustodyPrompt",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiVaultCustodyPrompt",
+      "template": "// C# Kit: VaultCustodyPrompt(\"Seal API key\", \"Encrypted in your personal PIN vault.\", secretName: \"OPENAI_API_KEY\", isUnlocked: false, sealCommand: Sends(new SealKey()))\nUiVaultCustodyPrompt(title: \"{Title}\", description: \"{Description}\", secretName: \"{SecretName}\", isUnlocked: isUnlocked, onSeal: onSeal, onClaimPin: onClaimPin)"
     },
     {
       "component": "Surface/CardShell",

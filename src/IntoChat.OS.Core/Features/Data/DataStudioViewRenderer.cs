@@ -19,57 +19,97 @@ internal static class DataStudioViewRenderer
     {
         ArgumentNullException.ThrowIfNull(state);
         var hasRows = state.Rows.Length > 0;
+        var hasQuery = !string.IsNullOrWhiteSpace(state.ActiveQuery);
+        var isErrorState = !hasRows && hasQuery && !string.IsNullOrWhiteSpace(state.Summary) && state.Summary != "No dataset loaded.";
         var distinctColumns = state.Columns.Distinct(StringComparer.OrdinalIgnoreCase).Take(3).ToArray();
         var queryInputValue = string.IsNullOrEmpty(state.DraftQuery) ? state.ActiveQuery : state.DraftQuery;
+
+        var sparkline = state.ChartPoints.Length > 1
+            ? state.ChartPoints.Select(static p => p.Value).ToArray()
+            : null;
 
         var queryControls = new List<Node?>
         {
             children?.ComboBox(DataStudioApp.DatasetComboKey, BuildDatasetComboProps(state)),
             TextField("sql-query", "SELECT * FROM /work/dataset.csv")
                 .Key("query-input")
-                .Label("SQL Query")
+                .Label("SQL / Cypher Query")
                 .Value(queryInputValue)
                 .SendsOnChange(new DataStudioEditQuery()),
-            HStack(Space.Sm,
-            [
-                PrimaryButton("Run query", Icons.Play)
-                    .Key("run-query")
-                    .Small()
-                    .Sends(new DataStudioExecuteQuery()),
-                Button("Bar", "bar-chart-2").Key("bar").Small().Style(OsMixStyles.FilterPill(string.Equals(state.ChartKind, "bar", StringComparison.OrdinalIgnoreCase))).Sends(new DataStudioSwitchChart("bar")),
-                Button("Line", "trending-up").Key("line").Small().Style(OsMixStyles.FilterPill(string.Equals(state.ChartKind, "line", StringComparison.OrdinalIgnoreCase))).Sends(new DataStudioSwitchChart("line")),
-                Button("Pie", "pie-chart").Key("pie").Small().Style(OsMixStyles.FilterPill(string.Equals(state.ChartKind, "pie", StringComparison.OrdinalIgnoreCase))).Sends(new DataStudioSwitchChart("pie")),
-                .. distinctColumns.Select(col =>
-                    GhostButton($"Group by {col}", "layers")
-                        .Key($"group-by-{col}")
+            OverflowSafeActionRow(
+                [
+                    PrimaryButton("Run query", Icons.Play)
+                        .Key("run-query")
                         .Small()
-                        .Style(OsMixStyles.FilterPill(false))
-                        .Sends(new DataStudioGroupBy(col, "SUM"))
-                        .ToNode()),
-            ]),
+                        .Sends(new DataStudioExecuteQuery())
+                        .ToNode(),
+                    Button("Bar", "bar-chart-2").Key("bar").Small().Style(OsMixStyles.FilterPill(string.Equals(state.ChartKind, "bar", StringComparison.OrdinalIgnoreCase))).Sends(new DataStudioSwitchChart("bar")).ToNode(),
+                    Button("Line", "trending-up").Key("line").Small().Style(OsMixStyles.FilterPill(string.Equals(state.ChartKind, "line", StringComparison.OrdinalIgnoreCase))).Sends(new DataStudioSwitchChart("line")).ToNode(),
+                    Button("Pie", "pie-chart").Key("pie").Small().Style(OsMixStyles.FilterPill(string.Equals(state.ChartKind, "pie", StringComparison.OrdinalIgnoreCase))).Sends(new DataStudioSwitchChart("pie")).ToNode(),
+                    .. distinctColumns.Select(col =>
+                        GhostButton($"Group by {col}", "layers")
+                            .Key($"group-by-{col}")
+                            .Small()
+                            .Style(OsMixStyles.FilterPill(false))
+                            .Sends(new DataStudioGroupBy(col, "SUM"))
+                            .ToNode()),
+                ],
+                maxVisible: 5,
+                automationName: "Query and chart actions"),
         };
 
-        var headerActions = new List<Node?>
+        var headerActions = new List<Node>
         {
-            StatusPill(hasRows ? StatusKind.Done : StatusKind.Idle, hasRows ? $"{state.Rows.Length} rows" : "No dataset"),
+            StatusPill(
+                isErrorState ? StatusKind.Error : (hasRows ? StatusKind.Done : StatusKind.Idle),
+                isErrorState ? "Query refused" : (hasRows ? $"{state.Rows.Length} rows" : "No dataset")),
             Button("Export CSV", "download")
                 .Key("export-csv")
                 .Small()
                 .Sends(new DataStudioExportCsv())
-                .Guard(state.HasDatasetRows()),
+                .Guard(state.HasDatasetRows())
+                .ToNode(),
             PrimaryButton("Diagram in Markdraw", "pen-tool")
                 .Key("diagram-in-markdraw")
                 .Small()
                 .Sends(new DataStudioToMarkdraw("/work/data-lineage.markdraw"))
-                .Guard(state.HasDatasetRows()),
-            !string.IsNullOrWhiteSpace(state.LastMarkdrawPath)
-                ? GhostButton("Open in Markdraw", "external-link")
+                .Guard(state.HasDatasetRows())
+                .ToNode(),
+        };
+
+        if (!string.IsNullOrWhiteSpace(state.LastMarkdrawPath))
+        {
+            headerActions.Add(
+                GhostButton("Open in Markdraw", "external-link")
                     .Key("open-markdraw")
                     .Small()
                     .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("markdraw", state.LastMarkdrawPath).Arg)
-                    .ToNode()
-                : null,
-        };
+                    .ToNode());
+        }
+
+        var toolbar = AdaptiveToolbar(
+            string.IsNullOrWhiteSpace(state.ChartTitle) ? "Data Studio" : state.ChartTitle,
+            subtitle: string.IsNullOrWhiteSpace(state.ActiveSource) ? "SQL · Cypher · CSV · JSON Analytics" : $"Source: {state.ActiveSource}",
+            actions: headerActions,
+            maxVisibleActions: 4,
+            automationName: "Data Studio actions");
+
+        var schemaPreview = BuildSchemaAndQueryInspection(state, queryInputValue);
+
+        var leadingPane = VStack(
+            Space.Md,
+            Card("Query & Visualization", state.Summary)
+                .Style(OsMixStyles.Card())[
+                VStack(Space.Sm, [.. queryControls])
+            ],
+            CodeFeatureBlock(
+                "Query & Schema Inspection",
+                schemaPreview,
+                language: "sql",
+                showLineNumbers: true,
+                allowCopy: true,
+                maxHeight: 240,
+                automationName: "Query and schema inspection"));
 
         var tableNode = children is not null
             ? children.QueryTable(DataStudioApp.ResultsTableKey, BuildResultsTableProps(state))
@@ -82,21 +122,30 @@ internal static class DataStudioViewRenderer
                 From = state.ActiveSource,
             };
 
-        Node root = VStack(Space.Md)[
-            HeaderBar(
-                string.IsNullOrWhiteSpace(state.ChartTitle) ? "Data Studio" : state.ChartTitle,
-                string.IsNullOrWhiteSpace(state.ActiveSource) ? "SQL · CSV · JSON Analytics" : $"Source: {state.ActiveSource}",
-                [.. headerActions]),
-            Grid(4, Space.Sm)[
-                StatCard("kpi-data-total", "Total", DataStudioDecisions.FormatMetric(state.Total), hasRows ? $"{state.Rows.Length} rows" : "Idle", BadgeTone.Accent, "bar-chart-2"),
-                StatCard("kpi-data-avg", "Average", DataStudioDecisions.FormatMetric(state.Average), "Mean", BadgeTone.Done, "trending-up"),
-                StatCard("kpi-data-min", "Minimum", DataStudioDecisions.FormatMetric(state.Min), "Floor", BadgeTone.Neutral, "arrow-down"),
-                StatCard("kpi-data-max", "Maximum", DataStudioDecisions.FormatMetric(state.Max), "Peak", BadgeTone.Neutral, "arrow-up")
-            ],
-            Card("Query & Visualization", state.Summary)
-                .Style(OsMixStyles.Card())[
-                VStack(Space.Sm, [.. queryControls])
-            ],
+        var kpiGrid = Grid(4, Space.Sm)[
+            MetricTile("kpi-data-total", "data", "Total", DataStudioDecisions.FormatMetric(state.Total), delta: hasRows ? $"{state.Rows.Length} rows" : "Idle", deltaTone: hasRows ? "accent" : "neutral", statusLabel: hasRows ? "Ready" : "Idle", statusTone: hasRows ? "done" : "neutral", sparkline: sparkline),
+            MetricTile("kpi-data-avg", "data", "Average", DataStudioDecisions.FormatMetric(state.Average), delta: "Mean", deltaTone: "done", statusLabel: hasRows ? "Computed" : "Idle", statusTone: hasRows ? "done" : "neutral"),
+            MetricTile("kpi-data-min", "data", "Minimum", DataStudioDecisions.FormatMetric(state.Min), delta: "Floor", deltaTone: "neutral"),
+            MetricTile("kpi-data-max", "data", "Maximum", DataStudioDecisions.FormatMetric(state.Max), delta: "Peak", deltaTone: "neutral")
+        ];
+
+        Node? statusOrEmpty = isErrorState
+            ? ErrorBoundaryCard(
+                "Could not execute query",
+                state.Summary,
+                detail: $"Source: {(string.IsNullOrWhiteSpace(state.ActiveSource) ? "(none)" : state.ActiveSource)}\nQuery: {queryInputValue}",
+                retryLabel: "Retry query",
+                retryCommand: Sends(new DataStudioExecuteQuery()))
+            : (!hasRows
+                ? Empty(
+                    "No dataset loaded",
+                    "Choose a workspace CSV, TSV, or JSON file or enter a SQL/Cypher query to inspect schema, metrics, and charts.")
+                : null);
+
+        var trailingPane = VStack(
+            Space.Md,
+            kpiGrid,
+            statusOrEmpty,
             state.ChartPoints.Length > 0
                 ? new Chart(
                     state.ChartKind == "bar" ? "columns" : state.ChartKind,
@@ -107,10 +156,40 @@ internal static class DataStudioViewRenderer
                     From: state.ActiveSource,
                     Prefix: "")
                 : null,
-            tableNode
+            tableNode);
+
+        Node root = VStack(Space.Md)[
+            toolbar,
+            SplitPane(
+                leadingPane,
+                trailingPane,
+                leadingExtent: 340,
+                gap: Space.Lg,
+                collapseBreakpoint: 720,
+                sidebarCollapsible: true,
+                minLeadingExtent: 260,
+                maxLeadingExtent: 460,
+                extentStorageKey: "data-studio-split")
         ];
 
         return BindOwner(root, AppOwner);
+    }
+
+    private static string BuildSchemaAndQueryInspection(DataStudioAppState state, string queryInputValue)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(string.IsNullOrWhiteSpace(queryInputValue)
+            ? "-- Enter a SQL or Cypher query to inspect /work/*.csv, *.tsv, or *.json"
+            : queryInputValue.Trim());
+        sb.AppendLine();
+        sb.AppendLine(CultureInfo.InvariantCulture, $"-- Source: {(string.IsNullOrWhiteSpace(state.ActiveSource) ? "(unselected)" : state.ActiveSource)}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"-- Datasets: {state.WorkspaceDatasets.Length} · Columns: {state.Columns.Length} · Rows: {state.Rows.Length}");
+        if (state.Columns.Length > 0)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"-- Schema: {string.Join(", ", state.Columns)}");
+        }
+
+        return sb.ToString().TrimEnd();
     }
 
     private static ComboBoxProps BuildDatasetComboProps(DataStudioAppState state)

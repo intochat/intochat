@@ -21,9 +21,9 @@ internal sealed class DataSection : ISettingsSection
         var rows = new List<SettingsRowModel>
         {
             new("files:storage", "IntoChat storage", "Uploads, exports and everything Ino saves.",
-                Control: _ => Text("Connected").Muted()),
+                Control: _ => StatusPill(StatusKind.Done, "Connected")),
             new("files:computer", "This computer", "The local disk root this PC shares.",
-                Control: _ => Text("Connected").Muted()),
+                Control: _ => StatusPill(StatusKind.Done, "Connected")),
             new("files:conflicts", "File conflicts", "Keep both versions, or resolve a conflicted revision.",
                 Control: _ => SoftButton("Resolve", "git-compare")
                     .Key("files:conflict-sheet")
@@ -33,13 +33,21 @@ internal sealed class DataSection : ISettingsSection
         rows.InsertRange(2, active.Select(connection => new SettingsRowModel(
             $"files:mount:{connection.Key}",
             connection.Key,
-            Control: _ => Text(connection.Status.ToString()).Muted())));
+            Control: _ => StatusPill(
+                connection.Status == DigitalBrain.Capabilities.Connections.ConnectionStatus.Connected ? StatusKind.Done : StatusKind.Idle,
+                connection.Status.ToString()))));
+
+        var summary = new SettingsCustomField(_ => Grid(2, Space.Sm)[
+            MetricTile("files-mounts-kpi", "settings", "Storage Locations", $"{2 + active.Length}", delta: "Local + connected mounts", deltaTone: "done", statusLabel: "Mounted", statusTone: "done"),
+            MetricTile("files-conflicts-kpi", "settings", "Conflict Resolution", "Policy active", delta: "Fail · Rename · Overwrite", deltaTone: "neutral", statusLabel: "Protected", statusTone: "accent")
+        ]);
 
         return new SettingsPageModel(
             "files",
             "Files",
             "Where your files live and how conflicts are handled.",
-            [new SettingsGroupModel("mounts", "Locations", rows)]);
+            [new SettingsGroupModel("mounts", "Locations", rows)],
+            Leading: [summary]);
     }
 
     private static SettingsPageModel VariablesPage(SettingsContext context)

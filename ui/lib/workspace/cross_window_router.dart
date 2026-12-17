@@ -23,6 +23,7 @@ String normalizeViewTransition(
     'fade-through' => 'fade-through',
     'shared-axis-x' => 'shared-axis-x',
     'shared-axis-z' => 'shared-axis-z',
+    'hero-morph' => 'hero-morph',
     'camera-fly-to' => 'camera-fly-to',
     _ => 'fade-through',
   };

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../primitives/core/transition_primitives.dart';
 import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
 /// Window-scoped modal sheet host (`DESIGN.md` §10.10):
@@ -41,25 +43,32 @@ class WindowSheetHost extends StatelessWidget {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onDismiss,
-                child: ColoredBox(color: Colors.black.withValues(alpha: 0.36)),
+                child: ColoredBox(color: c.scrim),
               ),
             ),
             Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 520,
-                  maxHeight: 640,
-                ),
-                child: Material(
-                  color: c.surfaceCard,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: c.borderHairline, width: 1),
+              child: UiFadeThroughTransition(
+                contentKey: activeSheet.key ?? activeSheet.runtimeType,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 520,
+                    maxHeight: 640,
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.all(tokens.sheetPad),
-                    child: activeSheet,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: c.surfaceCard,
+                      borderRadius: BorderRadius.circular(tokens.panel),
+                      border: Border.all(color: c.borderHairline, width: 1),
+                      boxShadow: UiShadows.xl(c),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.all(tokens.sheetPad),
+                        child: activeSheet,
+                      ),
+                    ),
                   ),
                 ),
               ),

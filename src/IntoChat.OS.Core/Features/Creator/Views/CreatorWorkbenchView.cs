@@ -19,7 +19,7 @@ public static class CreatorWorkbenchView
 
         if (state.ShareSheet.IsOpen)
         {
-            return RenderShareSheet(state);
+            return RenderShareSheet(state, controls);
         }
 
         var behavior = state.ActiveBehavior ?? CreatorBehaviorCatalog.BuiltInBehaviors()[0];
@@ -162,7 +162,7 @@ public static class CreatorWorkbenchView
                 status: "pending",
                 icon: "shield-alert",
                 capabilityLabel: "Skill Consent"),
-            CodeBlock($"{behavior.FileName} (staged revision)", pending.CSharpSource, "csharp", maxHeight: 220)
+            CodeFeatureBlock($"{behavior.FileName} (staged revision)", pending.CSharpSource, "csharp", maxHeight: 220)
         ];
     }
 
@@ -211,7 +211,7 @@ public static class CreatorWorkbenchView
                     .Value(behavior.CSharpSource)
                     .SendsOnChange(new CreatorEditBehaviorScript(behavior.ScriptId))
             ]
-            : CodeBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 560);
+            : CodeFeatureBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 560);
 
     private static Node RenderFeatureSpecPane(
         CreatorBehaviorEntry behavior,
@@ -251,7 +251,7 @@ public static class CreatorWorkbenchView
         return VStack(Space.Sm, [.. children]);
     }
 
-    private static Node RenderShareSheet(CreatorWorkspaceState state)
+    private static Node RenderShareSheet(CreatorWorkspaceState state, CreatorView.Children? controls = null)
     {
         var sheet = state.ShareSheet;
         var behaviors = state.Behaviors.Length > 0 ? state.Behaviors : CreatorBehaviorCatalog.BuiltInBehaviors();
@@ -265,7 +265,7 @@ public static class CreatorWorkbenchView
             : (string.IsNullOrWhiteSpace(sheet.PublisherHandle) ? "local" : sheet.PublisherHandle.Trim().Trim('/'));
         var experienceId = slash > 0 && slash + 1 < rawSlug.Length ? rawSlug[(slash + 1)..] : rawSlug;
         var version = string.IsNullOrWhiteSpace(sheet.Version) ? "1.0.0" : sheet.Version.Trim();
-        var previewDigest = selectedEntries.Length > 0
+        var previewBundle = selectedEntries.Length > 0
             ? CreatorBehaviorCatalog.BuildSkillBundle(
                 publisher,
                 experienceId,
@@ -274,24 +274,80 @@ public static class CreatorWorkbenchView
                 sheet.Description,
                 selectedEntries,
                 sheet.RequiredRights,
-                DateTimeOffset.UnixEpoch).Sha256
-            : string.Empty;
+                DateTimeOffset.UnixEpoch)
+            : null;
+        var previewDigest = previewBundle?.Sha256 ?? string.Empty;
 
         var scriptToggles = behaviors.Select(b =>
         {
             var active = included.Contains(b.ScriptId);
-            return (Node)GhostButton(active ? $"✓ {b.ScriptId}" : $"+ {b.ScriptId}", active ? Icons.Check : Icons.Plus)
+            return GhostButton(active ? $"✓ {b.ScriptId}" : $"+ {b.ScriptId}", active ? Icons.Check : Icons.Plus)
                 .Key($"share-toggle:{b.ScriptId}")
                 .Small()
                 .Style(OsMixStyles.FilterPill(active))
-                .Sends(new CreatorShareSheetStep(Action: $"toggle:{b.ScriptId}"));
+                .Sends(new CreatorShareSheetStep(Action: $"toggle:{b.ScriptId}"))
+                .ToNode();
         }).ToArray();
 
-        var pageSections = new List<Node>();
+        var currentStep = Math.Clamp(sheet.Step, 1, 3);
+        StepperItem[] wizardSteps =
+        [
+            new("step-1", "1. ExpertiseGraph", currentStep > 1 ? StepperStatus.Done : StepperStatus.Active, "Zettels & routing rules"),
+            new("step-2", "2. C# ISkill", currentStep > 2 ? StepperStatus.Done : currentStep == 2 ? StepperStatus.Active : StepperStatus.Pending, "Sandboxed scripts & .feature"),
+            new("step-3", "3. Ed25519 .intochatskill", currentStep == 3 ? StepperStatus.Active : StepperStatus.Pending, "Signed bundle export"),
+        ];
+        Node wizardHeader = Card(
+            "1-Click .intochatskill Export Wizard",
+            "Verify your expertise graph, sandboxed C# ISkill scripts, and Ed25519 signature before exporting.")[
+            VStack(Space.Sm)[
+                HStack(Space.Sm)[
+                    Lottie(
+                        MotionAssets.SkillMastery,
+                        width: 44,
+                        height: 44,
+                        loop: true,
+                        autoplay: true,
+                        fallbackIcon: Icons.Sparkles,
+                        automationName: "Export wizard mastery"),
+                    MasteryBadge(
+                        previewBundle is not null ? "Ready to sign" : "Select skills",
+                        passRate: previewBundle?.EvalCertificate.HeldOutPassAt1 ?? 0d,
+                        ece: previewBundle?.EvalCertificate.ExpectedCalibrationError ?? 0d,
+                        state: previewBundle is not null ? "mastered" : "pending",
+                        bddPassed: previewBundle?.EvalCertificate.BddPassedCount ?? 0,
+                        bddTotal: previewBundle?.EvalCertificate.BddTotalCount ?? 0,
+                        automationName: "Export bundle mastery"),
+                    FlexSpacer(),
+                    PrimaryButton("Export .intochatskill", "package")
+                        .Key("share-wizard-pack")
+                        .Small()
+                        .Disabled(selectedEntries.Length == 0)
+                        .Sends(new CreatorPackSkill(sheet.FullHandle, version, PublishToMarketplace: true))
+                        .ToNode()
+                ],
+                controls?.Stepper is { } stepperFn
+                    ? stepperFn(CreatorView.ExportWizardStepperKey, new StepperProps(wizardSteps, ActiveStepId: $"step-{currentStep}", AutomationName: "Export .intochatskill wizard"))
+                    : OverflowSafeActionRow(
+                        [
+                            .. wizardSteps.Select((st, idx) => (st.Status == StepperStatus.Active ? PrimaryButton(st.Label) : SoftButton(st.Label))
+                                .Key($"share-step:{idx + 1}")
+                                .Small()
+                                .Sends(new CreatorShareSheetStep(Action: $"step:{idx + 1}"))
+                                .ToNode())
+                        ],
+                        maxVisible: 3,
+                        automationName: "Export wizard steps")
+            ]
+        ];
+
+        var pageSections = new List<Node>
+        {
+            wizardHeader,
+        };
 
         if (!string.IsNullOrWhiteSpace(sheet.Error))
         {
-            pageSections.Add(Banner("Publish Error", sheet.Error, tone: "error"));
+            pageSections.Add(ErrorBoundaryCard("Publish error", sheet.Error, automationName: "Publish error"));
         }
 
         if (!string.IsNullOrWhiteSpace(sheet.PublishedPostId))
@@ -360,6 +416,19 @@ public static class CreatorWorkbenchView
             ? "Select at least one skill before publishing."
             : $"Bundle SHA-256: {ShortSha(previewDigest, 16)}";
 
+        var previewEntry = selectedEntries.FirstOrDefault();
+        if (previewEntry is not null && !string.IsNullOrWhiteSpace(previewEntry.FeatureText))
+        {
+            pageSections.Add(CodeFeatureBlock(
+                previewEntry.FeatureFileName,
+                previewEntry.FeatureText,
+                language: "gherkin",
+                showLineNumbers: true,
+                allowCopy: true,
+                maxHeight: 220,
+                automationName: previewEntry.FeatureFileName));
+        }
+
         pageSections.Add(SettingsSection(
             "share-publish-footer",
             "Included Skills & Publish",
@@ -371,17 +440,19 @@ public static class CreatorWorkbenchView
                     control: StatusWord(
                         selectedEntries.Length > 0 ? StatusKind.Done : StatusKind.NeedsYou,
                         string.Create(CultureInfo.InvariantCulture, $"{selectedEntries.Length} selected")),
-                    below: HStack(Space.Xs, scriptToggles)),
+                    below: OverflowSafeActionRow(scriptToggles, maxVisible: 4, automationName: "Bundled skill toggles")),
                 SettingRow(
                     "share-row-digest",
                     "Canonical SHA-256 Digest",
                     digestLine,
                     icon: "shield-check",
-                    control: HStack(Space.Sm)[
+                    control: OverflowSafeActionRow(
+                    [
                         GhostButton("Close", "x")
                             .Key("share-close")
                             .Small()
-                            .Sends(new CreatorShareSheetStep(Action: "close")),
+                            .Sends(new CreatorShareSheetStep(Action: "close"))
+                            .ToNode(),
                         PrimaryButton("Publish to Marketplace", "package")
                             .Key("share-publish")
                             .Small()
@@ -392,7 +463,8 @@ public static class CreatorWorkbenchView
                                 Description: sheet.Description,
                                 Version: sheet.Version,
                                 ScriptIds: [.. selectedEntries.Select(static e => e.ScriptId)]))
-                    ]),
+                            .ToNode(),
+                    ], maxVisible: 2, automationName: "Publish actions")),
             ]));
 
         return SettingsPage(

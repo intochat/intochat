@@ -21,9 +21,10 @@
     <EmbeddedResource Include="Features/RemoveBackground/Scripts/**/*.cs" />
     <EmbeddedResource Include="Features/SoftwareEngineering/Scripts/**/*.cs" />
     <EmbeddedResource Include="Features/SoftwareEngineering/*.feature" />
-    <!-- The Aspire and SystemLifecycle contract folders stay at their frozen component paths; they compile into Core. -->
+    <!-- The Aspire, SystemLifecycle, and CiRunners contract folders stay at their frozen component paths; they compile into Core. -->
     <Compile Include="../Components/Aspire/Contracts/**/*.cs" LinkBase="Components/Aspire/Contracts" />
     <Compile Include="../Components/SystemLifecycle/Contracts/**/*.cs" LinkBase="Components/SystemLifecycle/Contracts" />
+    <Compile Include="../Components/CiRunners/Contracts/**/*.cs" LinkBase="Components/CiRunners/Contracts" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

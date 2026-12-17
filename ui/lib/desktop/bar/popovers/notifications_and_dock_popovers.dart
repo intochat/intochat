@@ -366,7 +366,7 @@ class _PopoverDivider extends StatelessWidget {
   }
 }
 
-class _PopoverItem extends StatelessWidget {
+class _PopoverItem extends StatefulWidget {
   const _PopoverItem({
     super.key,
     required this.icon,
@@ -383,27 +383,57 @@ class _PopoverItem extends StatelessWidget {
   final bool danger;
 
   @override
+  State<_PopoverItem> createState() => _PopoverItemState();
+}
+
+class _PopoverItemState extends State<_PopoverItem> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final fg = danger ? c.error : c.textStrong;
-    return _PopoverRow(
-      onTap: onTap,
-      child: SizedBox(
-        height: 28,
-        child: Row(
-          children: [
-            Icon(icon, size: 15, color: danger ? c.error : c.textMuted),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text(
-                label,
-                overflow: TextOverflow.ellipsis,
-                style: UiType.textStyle(13, weight: FontWeight.w500, color: fg),
+    final tokens = UiTokens.of(context);
+    final hoverBg = widget.danger ? c.error : c.hoverOverlay;
+    final fg = widget.danger ? (_hover ? c.onAccent : c.error) : c.textStrong;
+    final iconColor = widget.danger
+        ? (_hover ? c.onAccent : c.error)
+        : c.textMuted;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: _hover ? hoverBg : UiColors.transparent,
+            borderRadius: BorderRadius.circular(tokens.xs),
+          ),
+          child: Row(
+            children: [
+              Icon(widget.icon, size: 15, color: iconColor),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  overflow: TextOverflow.ellipsis,
+                  style: UiType.textStyle(
+                    13,
+                    weight: FontWeight.w500,
+                    color: fg,
+                  ),
+                ),
               ),
-            ),
-            if (trailing != null)
-              Text(trailing!, style: UiType.textStyle(12, color: c.textMuted)),
-          ],
+              if (widget.trailing != null)
+                Text(
+                  widget.trailing!,
+                  style: UiType.textStyle(12, color: c.textMuted),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -436,7 +466,7 @@ class _PopoverRowState extends State<_PopoverRow> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
-            color: _hover ? c.surfaceSunk : UiColors.transparent,
+            color: _hover ? c.hoverOverlay : UiColors.transparent,
             borderRadius: BorderRadius.circular(UiTokens.of(context).sm),
           ),
           child: widget.child,

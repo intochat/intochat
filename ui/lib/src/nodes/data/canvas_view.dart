@@ -54,7 +54,11 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
 
     _editorConfig = md.MarkdrawEditorConfig(
       initialBackground: targetBg,
-      initialStyle: md.ElementStyle(strokeColor: defaultStroke, roughness: 0.0),
+      initialStyle: md.ElementStyle(
+        strokeColor: defaultStroke,
+        roughness: 0.0,
+        fontFamily: 'Inter',
+      ),
       showMenu: false,
       showToolbar: widget.ctx.enabled,
       showPropertyPanel: widget.ctx.enabled,

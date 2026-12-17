@@ -58,6 +58,7 @@ final class UiMixButton extends StatelessWidget {
     this.tooltip,
     this.semanticsId,
     this.semanticsLabel,
+    this.allowEllipsis = true,
   });
 
   /// Preset convenience constructor for semantic desktop-dense buttons.
@@ -79,6 +80,7 @@ final class UiMixButton extends StatelessWidget {
     this.tooltip,
     this.semanticsId,
     this.semanticsLabel,
+    this.allowEllipsis = true,
   }) : preset = style,
        style = null;
 
@@ -116,6 +118,7 @@ final class UiMixButton extends StatelessWidget {
   final String? tooltip;
   final String? semanticsId;
   final String? semanticsLabel;
+  final bool allowEllipsis;
 
   IcControlSize get _effectiveSize =>
       size ?? (compact ? IcControlSize.sm : IcControlSize.md);
@@ -178,7 +181,8 @@ final class UiMixButton extends StatelessWidget {
       label,
       style: textStyle,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      softWrap: !allowEllipsis ? false : null,
+      overflow: allowEllipsis ? TextOverflow.ellipsis : TextOverflow.visible,
       textAlign: TextAlign.center,
     );
     final labelWidget = (semanticsLabel != null && semanticsLabel!.isNotEmpty)
@@ -204,7 +208,8 @@ final class UiMixButton extends StatelessWidget {
           leadGlyph,
           if (label.isNotEmpty) SizedBox(width: gap),
         ],
-        if (label.isNotEmpty) Flexible(child: labelWidget),
+        if (label.isNotEmpty)
+          allowEllipsis ? Flexible(child: labelWidget) : labelWidget,
         if (trailing != null) ...[SizedBox(width: gap), trailing!],
       ],
     );

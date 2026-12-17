@@ -116,13 +116,28 @@ public readonly record struct VaultSecretRef
 /// <summary>Metadata for an item in a credential vault. Never carries plaintext secret values.</summary>
 public sealed record VaultItemSummary(string Id, string Title, string VaultName, string Category);
 
-/// <summary>Zero-secret entry metadata emitted by <c>pin-vault status --json</c> (v1 contract).</summary>
-public sealed record PinVaultEntryMeta(string Name, bool? ReceiverPresent, bool UnlockedInRam = false);
+/// <summary>Zero-secret entry metadata emitted by <c>pin-vault status --json</c> (Rust Schema v2 + v1 compatible).</summary>
+public sealed record PinVaultEntryMeta(
+    string Name,
+    bool? ReceiverPresent,
+    bool UnlockedInRam = false,
+    string? Format = null,
+    string? ReceiverCommand = null,
+    string? Kind = null,
+    string? Description = null,
+    string[]? Tags = null,
+    string? Expects = null,
+    string? ReceiverTarget = null);
 
 /// <summary>Zero-secret vault snapshot matching <c>pin-vault status --json</c> without prompting for a PIN or unwrapping ciphertext.</summary>
-public sealed record PinVaultStatusSnapshot(int Version, PinVaultEntryMeta[] Entries)
+public sealed record PinVaultStatusSnapshot(
+    int Version,
+    PinVaultEntryMeta[] Entries,
+    bool VaultExists = false,
+    int EntryCount = 0,
+    int LegacyCount = 0)
 {
-    public static PinVaultStatusSnapshot Empty { get; } = new(1, []);
+    public static PinVaultStatusSnapshot Empty { get; } = new(2, []);
 }
 
 /// <summary>The external credential vault a <see cref="ICredentialVault"/> speaks to. A reference's scheme is the

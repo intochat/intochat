@@ -76,7 +76,7 @@ void main() {
     expect(t.modalRadius, 20);
     expect(t.pill, 999);
     expect(t.controlRadius, 10);
-    expect(t.osBarHeight, 32);
+    expect(t.osBarHeight, 48);
     expect(t.rowHeight, 32);
     expect(t.fast, const Duration(milliseconds: 120));
     expect(t.base, const Duration(milliseconds: 200));

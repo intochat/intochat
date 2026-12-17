@@ -50,7 +50,12 @@ abstract final class _WarmPaperPalettes {
     secondaryGlow: IcSemantic.statusDone,
     chartContext: IcSemantic.chartContext,
     idle: IcSemantic.statusIdle,
+    needsYou: IcSemantic.statusNeedsYou,
+    needsYouBg: IcSemantic.statusNeedsYouBg,
     hoverOverlay: IcSemantic.overlayHover,
+    windowFocusHalo: IcSemantic.windowFocusHalo,
+    accentOnInk: IcSemantic.accentOnInk,
+    barHoverOverlay: IcSemantic.overlayBarHover,
   );
 
   /// Warm Paper Dark (`IcSemantic · WarmPaperDark` — `DESIGN.md §2.1`).
@@ -102,7 +107,12 @@ abstract final class _WarmPaperPalettes {
     secondaryGlow: IcSemanticWarmPaperDark.statusDone,
     chartContext: IcSemanticWarmPaperDark.chartContext,
     idle: IcSemanticWarmPaperDark.statusIdle,
+    needsYou: IcSemanticWarmPaperDark.statusNeedsYou,
+    needsYouBg: IcSemanticWarmPaperDark.statusNeedsYouBg,
     hoverOverlay: IcSemanticWarmPaperDark.overlayHover,
+    windowFocusHalo: IcSemanticWarmPaperDark.windowFocusHalo,
+    accentOnInk: IcSemanticWarmPaperDark.accentOnInk,
+    barHoverOverlay: IcSemanticWarmPaperDark.overlayBarHover,
   );
 
   static const warmPaperLight = intochatLight;

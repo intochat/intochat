@@ -158,8 +158,10 @@ class LiveKitCallController extends ChangeNotifier
   DateTime _lastRemoteMoveSentAt = DateTime.fromMillisecondsSinceEpoch(0);
   String? _remoteControlRequestFrom;
   String? _remoteControlRequestName;
-  String? _remoteControlGrantedTo; // Sharer side: identity allowed to control us
-  String? _remoteControlHostIdentity; // Viewer side: sharer who granted us control
+  String?
+  _remoteControlGrantedTo; // Sharer side: identity allowed to control us
+  String?
+  _remoteControlHostIdentity; // Viewer side: sharer who granted us control
   bool _remoteControlRequestedByMe = false;
   InoActionProposal? _pendingInoAction;
 
@@ -187,11 +189,13 @@ class LiveKitCallController extends ChangeNotifier
     _collabCursors.removeWhere((_, v) => v.updatedAt.isBefore(cutoff));
     return _collabCursors.values.toList(growable: false);
   }
+
   List<CollabPing> get collabPings {
     final cutoff = DateTime.now().subtract(const Duration(milliseconds: 2200));
     _collabPings.removeWhere((p) => p.createdAt.isBefore(cutoff));
     return List.unmodifiable(_collabPings);
   }
+
   String? get remoteControlRequestFrom => _remoteControlRequestFrom;
   String? get remoteControlRequestName => _remoteControlRequestName;
   String? get remoteControlGrantedTo => _remoteControlGrantedTo;
@@ -296,30 +300,36 @@ class LiveKitCallController extends ChangeNotifier
     final now = DateTime.now();
     if (now.difference(_lastCursorBroadcastAt).inMilliseconds < 33) return;
     _lastCursorBroadcastAt = now;
-    unawaited(_publishJson(
-      kCollabTopic,
-      {'type': 'cursor', 'nx': nx, 'ny': ny},
-      reliable: false,
-    ));
+    unawaited(
+      _publishJson(kCollabTopic, {
+        'type': 'cursor',
+        'nx': nx,
+        'ny': ny,
+      }, reliable: false),
+    );
   }
 
   void sendCollabPing(double nx, double ny) {
     if (!_collaborationEnabled) return;
     final localId = _room?.localParticipant?.identity ?? 'local';
     final localName = _room?.localParticipant?.name ?? displayName ?? 'You';
-    _collabPings.add(CollabPing(
-      identity: localId,
-      displayName: localName,
-      nx: nx,
-      ny: ny,
-      createdAt: DateTime.now(),
-    ));
+    _collabPings.add(
+      CollabPing(
+        identity: localId,
+        displayName: localName,
+        nx: nx,
+        ny: ny,
+        createdAt: DateTime.now(),
+      ),
+    );
     _safeNotify();
-    unawaited(_publishJson(
-      kCollabTopic,
-      {'type': 'ping', 'nx': nx, 'ny': ny},
-      reliable: true,
-    ));
+    unawaited(
+      _publishJson(kCollabTopic, {
+        'type': 'ping',
+        'nx': nx,
+        'ny': ny,
+      }, reliable: true),
+    );
   }
 
   /// Viewer: requests remote control from the active screen sharer.
@@ -386,38 +396,46 @@ class LiveKitCallController extends ChangeNotifier
     final now = DateTime.now();
     if (now.difference(_lastRemoteMoveSentAt).inMilliseconds < 16) return;
     _lastRemoteMoveSentAt = now;
-    unawaited(_publishJson(
-      kRemoteControlTopic,
-      {'type': 'mouse_move', 'nx': nx, 'ny': ny},
-      reliable: false,
-    ));
+    unawaited(
+      _publishJson(kRemoteControlTopic, {
+        'type': 'mouse_move',
+        'nx': nx,
+        'ny': ny,
+      }, reliable: false),
+    );
   }
 
   void sendRemoteMouseButton(String button, bool down) {
     if (!isRemoteControlling) return;
-    unawaited(_publishJson(
-      kRemoteControlTopic,
-      {'type': 'mouse_button', 'button': button, 'down': down},
-      reliable: true,
-    ));
+    unawaited(
+      _publishJson(kRemoteControlTopic, {
+        'type': 'mouse_button',
+        'button': button,
+        'down': down,
+      }, reliable: true),
+    );
   }
 
   void sendRemoteMouseWheel(double dx, double dy) {
     if (!isRemoteControlling) return;
-    unawaited(_publishJson(
-      kRemoteControlTopic,
-      {'type': 'mouse_wheel', 'dx': dx, 'dy': dy},
-      reliable: false,
-    ));
+    unawaited(
+      _publishJson(kRemoteControlTopic, {
+        'type': 'mouse_wheel',
+        'dx': dx,
+        'dy': dy,
+      }, reliable: false),
+    );
   }
 
   void sendRemoteKeyEvent(int virtualKey, bool down) {
     if (!isRemoteControlling) return;
-    unawaited(_publishJson(
-      kRemoteControlTopic,
-      {'type': 'key', 'vk': virtualKey, 'down': down},
-      reliable: true,
-    ));
+    unawaited(
+      _publishJson(kRemoteControlTopic, {
+        'type': 'key',
+        'vk': virtualKey,
+        'down': down,
+      }, reliable: true),
+    );
   }
 
   Future<void> _publishJson(
@@ -1540,13 +1558,15 @@ class LiveKitCallController extends ChangeNotifier
         );
         _safeNotify();
       } else if (type == 'ping') {
-        _collabPings.add(CollabPing(
-          identity: participantIdentity,
-          displayName: name,
-          nx: nx.clamp(0.0, 1.0),
-          ny: ny.clamp(0.0, 1.0),
-          createdAt: DateTime.now(),
-        ));
+        _collabPings.add(
+          CollabPing(
+            identity: participantIdentity,
+            displayName: name,
+            nx: nx.clamp(0.0, 1.0),
+            ny: ny.clamp(0.0, 1.0),
+            createdAt: DateTime.now(),
+          ),
+        );
         _safeNotify();
       } else if (type == 'ino_action_proposal') {
         final actionId = (decoded['actionId'] as String?)?.trim() ?? '';

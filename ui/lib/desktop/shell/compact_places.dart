@@ -25,6 +25,7 @@ final class CompactActivePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     return _Page(
       title: 'Active',
       subtitle: windows.isEmpty
@@ -40,42 +41,49 @@ final class CompactActivePage extends StatelessWidget {
             )
           : Column(
               children: [
-                for (final window in windows)
+                for (var i = 0; i < windows.length; i++)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: InkWell(
-                      onTap: () => onFocus(window.id),
-                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => onFocus(windows[i].id),
+                      borderRadius: BorderRadius.circular(tokens.card),
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: c.surfaceCard,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: c.borderHairline),
+                          borderRadius: BorderRadius.circular(tokens.card),
+                          border: Border.all(
+                            color: i == 0 ? c.accentBorder : c.borderHairline,
+                            width: i == 0 ? 1.5 : 1.0,
+                          ),
+                          boxShadow: i == 0 ? UiShadows.sm(c) : null,
                         ),
                         child: Row(
                           children: [
-                            IcAppIcon(appId: window.appId, size: 30),
-                            const SizedBox(width: 10),
+                            IcAppIcon(appId: windows[i].appId, size: 32),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    window.title,
+                                    windows[i].title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: UiType.textStyle(
-                                      13.5,
-                                      weight: FontWeight.w700,
+                                      14,
+                                      weight: FontWeight.w600,
                                       color: c.textStrong,
                                     ),
                                   ),
+                                  const SizedBox(height: 2),
                                   Text(
-                                    window.isPinned ? 'Pinned' : 'Open',
+                                    windows[i].isPinned
+                                        ? 'Pinned · ${i == 0 ? 'Focused' : 'Open'}'
+                                        : (i == 0 ? 'Focused' : 'Open'),
                                     style: UiType.textStyle(
-                                      11.5,
-                                      color: c.textMuted,
+                                      12,
+                                      color: i == 0 ? c.accent : c.textMuted,
                                     ),
                                   ),
                                 ],
@@ -83,10 +91,10 @@ final class CompactActivePage extends StatelessWidget {
                             ),
                             UiMixIconButton(
                               icon: LucideIcons.x,
-                              tooltip: 'Close ${window.title}',
-                              size: 30,
-                              iconSize: 14,
-                              onPressed: () => onClose(window),
+                              tooltip: 'Close ${windows[i].title}',
+                              size: 28,
+                              iconSize: 15,
+                              onPressed: () => onClose(windows[i]),
                             ),
                           ],
                         ),
@@ -120,6 +128,7 @@ final class CompactAppsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     return _Page(
       title: 'Apps',
       subtitle: '${apps.length} installed',
@@ -132,7 +141,7 @@ final class CompactAppsPage extends StatelessWidget {
               title: 'No apps installed',
               detail: 'Open Settings to connect a workspace or install an app.',
               action: 'Open settings',
-              onPressed: () {},
+              onPressed: () => onOpenApp('settings'),
             )
           else
             GridView.builder(
@@ -147,25 +156,30 @@ final class CompactAppsPage extends StatelessWidget {
               itemCount: apps.length,
               itemBuilder: (context, index) {
                 final app = apps[index];
+                final isGroup =
+                    CreativeStudioFolderCatalog.isCreativeStudioGroup(app.id);
                 return InkWell(
                   onTap: () => onOpenApp(app.id),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(tokens.card),
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: c.surfaceCard,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(tokens.card),
                       border: Border.all(color: c.borderHairline),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        IcAppIcon(
-                          appId: app.id,
-                          icon: app.icon,
-                          accentHex: app.accentHex,
-                          size: 34,
-                        ),
+                        if (isGroup)
+                          const IcAppFolderBadge(size: 36)
+                        else
+                          IcAppIcon(
+                            appId: app.id,
+                            icon: app.icon,
+                            accentHex: app.accentHex,
+                            size: 34,
+                          ),
                         const SizedBox(height: 8),
                         Text(
                           app.name,
@@ -173,7 +187,7 @@ final class CompactAppsPage extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: UiType.textStyle(
-                            11.5,
+                            12,
                             weight: FontWeight.w600,
                             color: c.textStrong,
                           ),

@@ -23,10 +23,13 @@ public static class ViewTransition
     /// <summary>Smooth 3D camera fly-to transition across graph targets.</summary>
     public const string CameraFlyTo = "camera-fly-to";
 
+    /// <summary>Shared-element hero morph transition between source tile/card and window/detail stage.</summary>
+    public const string HeroMorph = "hero-morph";
+
     /// <summary>Returns true when <paramref name="transition"/> is empty or one of the canonical transition tokens.</summary>
     public static bool IsValid(string? transition)
         => string.IsNullOrEmpty(transition)
-            || transition is None or FadeThrough or SharedAxisX or SharedAxisZ or CameraFlyTo;
+            || transition is None or FadeThrough or SharedAxisX or SharedAxisZ or CameraFlyTo or HeroMorph;
 
     /// <summary>Normalizes a transition string to a known token (defaulting unknown values to <see cref="FadeThrough"/> and empty/whitespace to <see cref="None"/>).</summary>
     public static string Normalize(string? transition)
@@ -43,6 +46,7 @@ public static class ViewTransition
             SharedAxisX => SharedAxisX,
             SharedAxisZ => SharedAxisZ,
             CameraFlyTo => CameraFlyTo,
+            HeroMorph => HeroMorph,
             _ => FadeThrough,
         };
     }
@@ -224,3 +228,87 @@ public sealed record SettingsNavArgs(
     string? SubPage = null,
     string? Sheet = null,
     string? SearchQuery = null);
+
+/// <summary>
+/// Unified cross-surface navigation service coordinated by the OS shell.
+/// </summary>
+public interface INavigation
+{
+    /// <summary>Navigates to <paramref name="targetUri"/> from an optional source neuron with the specified transition.</summary>
+    Task NavigateToAsync(
+        string targetUri,
+        string? fromNeuron = null,
+        string transition = ViewTransition.FadeThrough,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Navigates back in the unified history stack, respecting <see cref="INavigatedFrom"/> unless <paramref name="force"/> is true.</summary>
+    Task<bool> NavigateBackAsync(bool force = false, CancellationToken cancellationToken = default);
+
+    /// <summary>Opens <paramref name="leftAppId"/> and <paramref name="rightAppId"/> side-by-side in split view.</summary>
+    Task OpenInSplitAsync(
+        string leftAppId,
+        string rightAppId,
+        double ratio = 0.5,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Focuses an existing window or opens the app identified by <paramref name="windowOrAppId"/>.</summary>
+    Task FocusWindowAsync(string windowOrAppId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Shell navigation signal requesting navigation to <paramref name="TargetUri"/>.
+/// </summary>
+[Signal(SignalAlias)]
+public sealed record NavigateToSignal(
+    string TargetUri,
+    string? FromNeuron = null,
+    string Transition = ViewTransition.FadeThrough) : Signal
+{
+    /// <summary>Canonical signal alias.</summary>
+    public const string SignalAlias = "os.nav.to";
+}
+
+/// <summary>
+/// Shell navigation signal requesting backward history navigation.
+/// </summary>
+[Signal(SignalAlias)]
+public sealed record NavigateBackSignal(bool Force = false) : Signal
+{
+    /// <summary>Canonical signal alias.</summary>
+    public const string SignalAlias = "os.nav.back";
+}
+
+/// <summary>
+/// Shell navigation signal requesting two apps side-by-side in split view.
+/// </summary>
+[Signal(SignalAlias)]
+public sealed record OpenInSplitSignal(
+    string LeftAppId,
+    string RightAppId,
+    double Ratio = 0.5) : Signal
+{
+    /// <summary>Canonical signal alias.</summary>
+    public const string SignalAlias = "os.nav.split";
+}
+
+/// <summary>
+/// Shell navigation signal requesting window focus or launch.
+/// </summary>
+[Signal(SignalAlias)]
+public sealed record FocusWindowSignal(string WindowOrAppId) : Signal
+{
+    /// <summary>Canonical signal alias.</summary>
+    public const string SignalAlias = "os.nav.focus";
+}
+
+/// <summary>
+/// Shell navigation signal requesting deep-link routing from an external or in-app URI.
+/// </summary>
+[Signal(SignalAlias)]
+public sealed record DeepLinkRequestedSignal(
+    string Uri,
+    string? SourceAppId = null) : Signal
+{
+    /// <summary>Canonical signal alias.</summary>
+    public const string SignalAlias = "os.nav.deeplink";
+}

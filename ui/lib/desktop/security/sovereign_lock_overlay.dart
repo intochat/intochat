@@ -90,7 +90,15 @@ class _SovereignLockOverlayState extends State<SovereignLockOverlay> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(LucideIcons.shieldCheck, size: 34, color: c.accent),
+                    const Center(
+                      child: UiLottie(
+                        asset: 'assets/lottie/vault_lock.json',
+                        width: 44,
+                        height: 44,
+                        fallbackIcon: 'shield-check',
+                        semanticsLabel: 'Sovereign custody lock',
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     Text(
                       'Sovereign Brain Locked',
@@ -128,10 +136,10 @@ class _SovereignLockOverlayState extends State<SovereignLockOverlay> {
                         key: const ValueKey('sovereign-lock-error-banner'),
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colors.red.withValues(alpha: 0.12),
+                          color: c.errorBg,
                           borderRadius: BorderRadius.circular(tokens.sm),
                           border: Border.all(
-                            color: Colors.red.withValues(alpha: 0.4),
+                            color: c.error.withValues(alpha: 0.4),
                           ),
                         ),
                         child: Text(
@@ -139,7 +147,7 @@ class _SovereignLockOverlayState extends State<SovereignLockOverlay> {
                           style: UiType.textStyle(
                             11.5,
                             weight: FontWeight.w600,
-                            color: Colors.red.shade700,
+                            color: c.error,
                           ),
                         ),
                       ),

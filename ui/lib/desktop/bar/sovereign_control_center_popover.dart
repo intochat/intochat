@@ -36,24 +36,18 @@ class SovereignHardwareTrayPill extends StatelessWidget {
             if (snap.isEphemeralAmnesic) ...[
               Container(
                 key: const ValueKey('os-bar-amnesic-ram-badge'),
-                height: 24,
+                height: 26,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.16),
+                  color: c.workingBg,
                   borderRadius: BorderRadius.circular(tokens.pill),
-                  border: Border.all(
-                    color: Colors.amber.withValues(alpha: 0.45),
-                  ),
+                  border: Border.all(color: c.working.withValues(alpha: 0.45)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      LucideIcons.shieldAlert,
-                      size: 12,
-                      color: Colors.amber.shade700,
-                    ),
+                    Icon(LucideIcons.shieldAlert, size: 13, color: c.working),
                     const SizedBox(width: 4),
                     Text(
                       'AMNESIC RAM · USB-Yank Armed',
@@ -70,7 +64,7 @@ class SovereignHardwareTrayPill extends StatelessWidget {
             ] else if (snap.isPortablePocketOs) ...[
               Container(
                 key: const ValueKey('os-bar-portable-pocket-badge'),
-                height: 24,
+                height: 26,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
@@ -93,14 +87,14 @@ class SovereignHardwareTrayPill extends StatelessWidget {
               type: MaterialType.transparency,
               child: InkWell(
                 key: const ValueKey('os-bar-sovereign-hardware'),
-                borderRadius: BorderRadius.circular(tokens.xs),
+                borderRadius: BorderRadius.circular(tokens.sm),
                 onTap: onTap,
                 child: Container(
-                  height: 30,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  height: tokens.osBarBtnHeight,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
                     color: selected ? c.accentTint : UiColors.transparent,
-                    borderRadius: BorderRadius.circular(tokens.xs),
+                    borderRadius: BorderRadius.circular(tokens.sm),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -110,8 +104,8 @@ class SovereignHardwareTrayPill extends StatelessWidget {
                           key: const ValueKey('os-bar-privacy-sensor-dot'),
                           width: 8,
                           height: 8,
-                          decoration: const BoxDecoration(
-                            color: Colors.green,
+                          decoration: BoxDecoration(
+                            color: c.done,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -121,7 +115,7 @@ class SovereignHardwareTrayPill extends StatelessWidget {
                         snap.wifiSsid != null && snap.wifiSsid!.isNotEmpty
                             ? LucideIcons.wifi
                             : LucideIcons.wifiOff,
-                        size: 13,
+                        size: 16,
                         color: c.textBody,
                       ),
                       const SizedBox(width: 6),
@@ -129,7 +123,7 @@ class SovereignHardwareTrayPill extends StatelessWidget {
                         snap.muted || snap.volumePercent == 0
                             ? LucideIcons.volumeX
                             : LucideIcons.volume2,
-                        size: 13,
+                        size: 16,
                         color: c.textBody,
                       ),
                       if (snap.hasBattery && snap.batteryPercent != null) ...[
@@ -138,14 +132,14 @@ class SovereignHardwareTrayPill extends StatelessWidget {
                           snap.isCharging || snap.onAcPower
                               ? LucideIcons.batteryCharging
                               : LucideIcons.battery,
-                          size: 13,
+                          size: 16,
                           color: c.textBody,
                         ),
-                        const SizedBox(width: 3),
+                        const SizedBox(width: 4),
                         Text(
                           '${snap.batteryPercent}%',
                           style: UiType.textStyle(
-                            11.5,
+                            12.5,
                             weight: FontWeight.w600,
                             color: c.textBody,
                             tnum: true,
@@ -162,9 +156,7 @@ class SovereignHardwareTrayPill extends StatelessWidget {
                           width: 7,
                           height: 7,
                           decoration: BoxDecoration(
-                            color: snap.gpuSleepingD3Cold
-                                ? Colors.teal.shade500
-                                : Colors.amber.shade600,
+                            color: snap.gpuSleepingD3Cold ? c.done : c.working,
                             shape: BoxShape.circle,
                           ),
                         ),

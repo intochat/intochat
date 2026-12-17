@@ -260,7 +260,12 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (showDockedSidebar) sidebar,
-                      Expanded(child: mainSurface),
+                      Expanded(
+                        child: UiFadeThroughTransition(
+                          contentKey: _controller.mode,
+                          child: mainSurface,
+                        ),
+                      ),
                     ],
                   ),
                   if (isNarrow && _narrowDrawerOpen) ...[
@@ -276,10 +281,15 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
                       left: 0,
                       top: 0,
                       bottom: 0,
-                      child: Material(
-                        color: UiColors.transparent,
-                        elevation: 8,
-                        child: sidebar,
+                      child: UiSharedAxisTransition(
+                        contentKey: _narrowDrawerOpen,
+                        axis: Axis.horizontal,
+                        reverse: true,
+                        child: Material(
+                          color: UiColors.transparent,
+                          elevation: 8,
+                          child: sidebar,
+                        ),
                       ),
                     ),
                   ],

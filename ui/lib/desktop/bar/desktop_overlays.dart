@@ -317,65 +317,70 @@ class AltBacktickWindowSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     if (windows.isEmpty) return const SizedBox.shrink();
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
 
     return GestureDetector(
       key: const ValueKey('desktop-window-switcher'),
       behavior: HitTestBehavior.opaque,
       onTap: onCancel,
       child: ColoredBox(
-        color: Color.fromRGBO(0, 0, 0, c.isDark ? 0.42 : 0.22),
+        color: c.scrim,
         child: Center(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(UiTokens.of(context).window),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: c.surfaceElevated.withValues(alpha: 0.94),
-                  borderRadius: BorderRadius.circular(
-                    UiTokens.of(context).window,
+          child: UiFadeThroughTransition(
+            contentKey: 'window-switcher',
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(tokens.panel),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: c.chrome,
+                    borderRadius: BorderRadius.circular(tokens.panel),
+                    border: Border.all(
+                      color: c.isGlass ? c.specularBorder : c.chromeBorder,
+                    ),
+                    boxShadow: UiShadows.xl(c),
                   ),
-                  border: Border.all(
-                    color: c.isGlass ? c.specularBorder : c.borderHairline,
-                  ),
-                  boxShadow: UiShadows.xl(c),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (var i = 0; i < windows.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 10),
-                          _WindowThumb(
-                            window: windows[i],
-                            selected: i == selectedIndex,
-                            onTap: () => onSelectWindow(windows[i]),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var i = 0; i < windows.length; i++) ...[
+                              if (i > 0) const SizedBox(width: 10),
+                              _WindowThumb(
+                                window: windows[i],
+                                selected: i == selectedIndex,
+                                onTap: () => onSelectWindow(windows[i]),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const UiKeyCap.flat('⌥`'),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Release ⌥ to switch  ·  ',
+                            style: UiType.textStyle(12, color: c.textMuted),
+                          ),
+                          const UiKeyCap.flat('Esc'),
+                          const SizedBox(width: 5),
+                          Text(
+                            'to cancel',
+                            style: UiType.textStyle(12, color: c.textMuted),
                           ),
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const UiKeyCap.flat('⌥`'),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Release ⌥ to switch  ·  ',
-                          style: UiType.textStyle(12, color: c.textMuted),
-                        ),
-                        const UiKeyCap.flat('Esc'),
-                        const SizedBox(width: 5),
-                        Text(
-                          'to cancel',
-                          style: UiType.textStyle(12, color: c.textMuted),
-                        ),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -430,7 +435,7 @@ class _WindowThumbState extends State<_WindowThumb> {
           child: Column(
             children: [
               Container(
-                height: 84,
+                height: 92,
                 decoration: BoxDecoration(
                   color: c.surfacePage,
                   borderRadius: BorderRadius.circular(UiTokens.of(context).sm),
@@ -442,20 +447,45 @@ class _WindowThumbState extends State<_WindowThumb> {
                       height: 16,
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       decoration: BoxDecoration(
-                        color: c.titleBarFocused,
+                        color: sel ? c.titleBarFocused : c.titleBarBlurred,
                         borderRadius: BorderRadius.vertical(
                           top: Radius.circular(UiTokens.of(context).sm - 1),
                         ),
                       ),
                       child: Row(
                         children: [
-                          IcAppIcon(appId: widget.window.appId, size: 10),
-                          const SizedBox(width: 4),
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: sel ? c.error : c.borderInput,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: sel ? c.working : c.borderInput,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: sel ? c.done : c.borderInput,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
                           Expanded(
                             child: Text(
                               widget.window.title,
                               overflow: TextOverflow.ellipsis,
-                              style: UiType.textStyle(12, color: c.textMuted),
+                              style: UiType.textStyle(11.5, color: c.textMuted),
                             ),
                           ),
                         ],

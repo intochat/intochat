@@ -65,6 +65,7 @@ class _ToggleControlPill extends StatelessWidget {
     required this.active,
     this.tooltip,
     this.onTap,
+    this.alertWhenInactive = true,
   });
 
   final IconData icon;
@@ -72,13 +73,21 @@ class _ToggleControlPill extends StatelessWidget {
   final bool active;
   final String? tooltip;
   final VoidCallback? onTap;
+  final bool alertWhenInactive;
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final bg = active ? c.surfaceSunk : c.errorBg;
-    final border = active ? c.borderHairline : c.error.withValues(alpha: 0.5);
-    final fg = active ? c.textStrong : c.error;
+    final showAlert = !active && alertWhenInactive;
+    final bg = showAlert
+        ? c.errorBg
+        : (active && !alertWhenInactive ? c.accentTint : c.surfaceSunk);
+    final border = showAlert
+        ? c.error.withValues(alpha: 0.5)
+        : (active && !alertWhenInactive ? c.accent : c.borderHairline);
+    final fg = showAlert
+        ? c.error
+        : (active && !alertWhenInactive ? c.accent : c.textStrong);
 
     final body = InkWell(
       onTap: onTap,

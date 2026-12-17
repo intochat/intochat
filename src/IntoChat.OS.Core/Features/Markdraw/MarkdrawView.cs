@@ -57,34 +57,47 @@ internal static class MarkdrawView
             CultureInfo.InvariantCulture,
             $"{shapeCount} shapes · {connectorCount} arrows · rev {state.Revision}");
 
+        var toolbarActions = OverflowSafeActionRow(
+            [
+                GhostButton("CRM Lineage", "bar-chart-2")
+                    .Key("diagram-crm-data")
+                    .Small()
+                    .Sends(new MarkdrawFromData("Pipeline Opportunities by Amount"))
+                    .ToNode(),
+                GhostButton(".svg", "image")
+                    .Key("export-svg")
+                    .Small()
+                    .Sends(new MarkdrawExport("svg"))
+                    .Guard(state.HasCanvasElements())
+                    .ToNode(),
+                GhostButton(".excalidraw", "file-json")
+                    .Key("export-excalidraw")
+                    .Small()
+                    .Sends(new MarkdrawExport("excalidraw"))
+                    .Guard(state.HasCanvasElements())
+                    .ToNode(),
+                GhostButton("Ask @ino ↗", Icons.Sparkles)
+                    .Key("ask-ino")
+                    .Small()
+                    .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino", inoPrompt).Arg)
+                    .ToNode(),
+                PrimaryButton("Save", "save")
+                    .Key("save-to-files")
+                    .Small()
+                    .Shortcut("⌘S")
+                    .Sends(new MarkdrawSave(state.ActiveDocument))
+                    .ToNode(),
+            ],
+            maxVisible: 4,
+            alignment: "end",
+            automationName: "Markdraw canvas actions");
+
         var toolbar = HStack(Space.Sm)[
             Heading(fileName, level: 4),
             lensSwitcher,
             MutedText(summaryMeta).Tabular(),
             FlexSpacer(),
-            GhostButton("CRM Lineage", "bar-chart-2")
-                .Key("diagram-crm-data")
-                .Small()
-                .Sends(new MarkdrawFromData("Pipeline Opportunities by Amount")),
-            GhostButton(".svg", "image")
-                .Key("export-svg")
-                .Small()
-                .Sends(new MarkdrawExport("svg"))
-                .Guard(state.HasCanvasElements()),
-            GhostButton(".excalidraw", "file-json")
-                .Key("export-excalidraw")
-                .Small()
-                .Sends(new MarkdrawExport("excalidraw"))
-                .Guard(state.HasCanvasElements()),
-            GhostButton("Ask @ino ↗", Icons.Sparkles)
-                .Key("ask-ino")
-                .Small()
-                .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino", inoPrompt).Arg),
-            PrimaryButton("Save", "save")
-                .Key("save-to-files")
-                .Small()
-                .Shortcut("⌘S")
-                .Sends(new MarkdrawSave(state.ActiveDocument))
+            toolbarActions
         ];
 
         var sidebar = RenderSidebar(state, shapeCount, connectorCount, controls);
@@ -95,7 +108,12 @@ internal static class MarkdrawView
 
         Node body = lastRejection is not null
             ? VStack(Space.Sm)[
-                Banner("Canvas rule refused command", string.Join(" ", lastRejection.Messages), tone: "error", key: "markdraw-rejection"),
+                ErrorBoundaryCard(
+                    "Canvas rule refused command",
+                    string.Join(" ", lastRejection.Messages),
+                    detail: $"Rule(s): {string.Join(", ", lastRejection.Rules)} · Document: {state.ActiveDocument}",
+                    retryLabel: "Switch to DSL",
+                    retryCommand: Sends(new MarkdrawSetViewLens("dsl"))),
                 stage
             ]
             : stage;
@@ -243,18 +261,30 @@ internal static class MarkdrawView
             ])
             .ToArray();
 
+        var shapeCount = state.Elements.Count(static e => e.Kind is not ("arrow" or "line"));
+        var connectorCount = state.Elements.Count(static e => e.Kind is "arrow" or "line");
         return WorkbenchPage(
             key: "markdraw-dsl-workbench",
             title: $"{Path.GetFileName(state.ActiveDocument)} · Source & Elements",
             subtitle: state.Status,
-            headerActions: HStack(Space.Sm)[
-                new TagPill($"{state.Format} · rev {state.Revision}", "done"),
-                GhostButton("Back to Live Canvas", "pen-tool")
-                    .Key("back-to-canvas")
-                    .Small()
-                    .Sends(new MarkdrawSetViewLens("canvas"))
-            ],
+            headerActions: OverflowSafeActionRow(
+                [
+                    new TagPill($"{state.Format} · rev {state.Revision}", "done"),
+                    GhostButton("Back to Live Canvas", "pen-tool")
+                        .Key("back-to-canvas")
+                        .Small()
+                        .Sends(new MarkdrawSetViewLens("canvas"))
+                        .ToNode(),
+                ],
+                maxVisible: 2,
+                alignment: "end",
+                automationName: "Inspector actions"),
             stage: VStack(Space.Lg)[
+                Grid(3, Space.Sm)[
+                    MetricTile("md-shapes", "markdraw", "Shapes", shapeCount.ToString(CultureInfo.InvariantCulture), statusLabel: "Canvas", statusTone: "done"),
+                    MetricTile("md-connectors", "markdraw", "Connectors", connectorCount.ToString(CultureInfo.InvariantCulture), statusLabel: "Edges", statusTone: "neutral"),
+                    MetricTile("md-revision", "markdraw", "Revision", $"v{state.Revision}", delta: state.Format, deltaTone: "accent")
+                ],
                 SettingsSection(
                     key: "markdraw-dsl-section",
                     label: "Markdraw Source (.markdraw)",
@@ -262,7 +292,7 @@ internal static class MarkdrawView
                     flat: true,
                     children:
                     [
-                        CodeBlock(state.ActiveDocument, state.Content, language: "markdown", maxHeight: 320),
+                        CodeFeatureBlock(state.ActiveDocument, state.Content, language: "markdown", showLineNumbers: true, allowCopy: true, maxHeight: 320),
                     ]),
                 SettingsSection(
                     key: "markdraw-elements-section",

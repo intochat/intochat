@@ -130,7 +130,7 @@ class DesktopWindowController extends ChangeNotifier {
   void toggleShowDesktop() => setShowDesktopOnly(!_showDesktopOnly);
 
   void focusWindow(DesktopWindowProjection spec) {
-    if (_disposed) return;
+    if (_disposed || spec.id.trim().isEmpty) return;
     final state = _windowStates[spec.id];
     if (state != null && state.minimized) {
       state.setMinimized(false);
@@ -144,22 +144,26 @@ class DesktopWindowController extends ChangeNotifier {
   }
 
   void focusWindowById(String windowId) {
-    final target = windowsById[windowId];
+    final cleanId = windowId.trim();
+    if (cleanId.isEmpty) return;
+    final target = windowsById[cleanId];
     if (target != null) focusWindow(target);
   }
 
   void closeWindow(DesktopWindowProjection spec) {
-    if (_disposed) return;
+    if (_disposed || spec.id.trim().isEmpty) return;
     unawaited(_session.closeWindow(spec.id, tabIndex: spec.activeTabIndex));
   }
 
   void closeWindowById(String windowId) {
-    final target = windowsById[windowId];
+    final cleanId = windowId.trim();
+    if (cleanId.isEmpty) return;
+    final target = windowsById[cleanId];
     if (target != null) closeWindow(target);
   }
 
   void toggleMinimized(String windowId) {
-    if (_disposed) return;
+    if (_disposed || windowId.trim().isEmpty) return;
     final st = _windowStates[windowId];
     if (st == null) return;
     st.setMinimized(!st.minimized);
@@ -167,13 +171,14 @@ class DesktopWindowController extends ChangeNotifier {
   }
 
   void togglePinApp(String appId, Set<String> pinnedAppIds) {
-    if (_disposed) return;
+    final cleanAppId = appId.trim();
+    if (_disposed || cleanAppId.isEmpty) return;
     _normalizeZOrder();
     notifyListeners();
-    if (pinnedAppIds.contains(appId.toLowerCase())) {
-      unawaited(_session.unpinApp(appId));
+    if (pinnedAppIds.contains(cleanAppId.toLowerCase())) {
+      unawaited(_session.unpinApp(cleanAppId));
     } else {
-      unawaited(_session.pinApp(appId));
+      unawaited(_session.pinApp(cleanAppId));
     }
   }
 

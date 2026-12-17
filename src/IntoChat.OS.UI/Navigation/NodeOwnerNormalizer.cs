@@ -82,6 +82,14 @@ internal static class NodeOwnerNormalizer
             {
                 Suggestions = empty.Suggestions is null ? null : NormalizeButtonList(empty.Suggestions, owner),
             },
+            ActionRowNode actionRow => actionRow with
+            {
+                Actions = NormalizeList(actionRow.Actions, owner),
+            },
+            ErrorBoundaryNode boundary => boundary with
+            {
+                Retry = boundary.Retry is null ? null : (DigitalBrain.UI.Button)Normalize(boundary.Retry, owner),
+            },
             _ => node,
         };
     }

@@ -60,6 +60,11 @@ public sealed class ViewNodeAttribute(string kind) : Attribute
         ["threadRow"] = typeof(ThreadRowNode),
         ["masterDetail"] = typeof(MasterDetailNode),
         ["workbenchPage"] = typeof(WorkbenchPageNode),
+        ["lottie"] = typeof(LottieNode),
+        ["codeBlock"] = typeof(CodeBlockNode),
+        ["actionRow"] = typeof(ActionRowNode),
+        ["errorBoundary"] = typeof(ErrorBoundaryNode),
+        ["masteryBadge"] = typeof(MasteryBadgeNode),
         ["buttonControlView"] = typeof(Controls.ButtonView),
         ["checkBoxView"] = typeof(Controls.CheckBoxView),
         ["toggleSwitchView"] = typeof(Controls.ToggleSwitchView),
@@ -167,4 +172,9 @@ public sealed record View(string Title, Node Root)
 [JsonDerivedType(typeof(ThreadRowNode), "threadRow")]
 [JsonDerivedType(typeof(MasterDetailNode), "masterDetail")]
 [JsonDerivedType(typeof(WorkbenchPageNode), "workbenchPage")]
+[JsonDerivedType(typeof(LottieNode), "lottie")]
+[JsonDerivedType(typeof(CodeBlockNode), "codeBlock")]
+[JsonDerivedType(typeof(ActionRowNode), "actionRow")]
+[JsonDerivedType(typeof(ErrorBoundaryNode), "errorBoundary")]
+[JsonDerivedType(typeof(MasteryBadgeNode), "masteryBadge")]
 public abstract record Node;

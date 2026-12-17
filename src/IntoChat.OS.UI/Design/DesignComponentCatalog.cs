@@ -46,6 +46,15 @@ public static class DesignComponentCatalog
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    /// <summary>Discovers all <see cref="DesignComponentBinding"/> entries across <see cref="Kit"/> and the supplied extra contract types, sorted by <see cref="DesignComponentBinding.Component"/>.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "DesignComponentCatalog inspects explicitly passed UI Kit contract root types whose public methods are preserved.")]
+    public static IReadOnlyList<DesignComponentBinding> DiscoverWithKit(params Type[] extraRoots)
+    {
+        ArgumentNullException.ThrowIfNull(extraRoots);
+        Type[] allRoots = [typeof(Kit), typeof(Badge), typeof(Toast), .. extraRoots];
+        return Discover(allRoots);
+    }
+
     /// <summary>Discovers all <see cref="DesignComponentBinding"/> entries across the supplied UI contract types, sorted by <see cref="DesignComponentBinding.Component"/>.</summary>
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "DesignComponentCatalog inspects explicitly passed UI Kit contract root types whose public methods are preserved.")]
     public static IReadOnlyList<DesignComponentBinding> Discover(params Type[] roots)

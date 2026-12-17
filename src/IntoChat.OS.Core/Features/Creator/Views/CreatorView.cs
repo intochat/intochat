@@ -28,6 +28,7 @@ public static class CreatorView
     public const string ReplaySliderKey = "creator-replay";
     public const string InspectorTabsKey = "creator-inspector-tabs";
     public const string InspectorSignalsKey = "creator-signals";
+    public const string ExportWizardStepperKey = "creator-export-stepper";
 
     // What the Creator view needs from its screen to draw a control child: only the screen can render one. A view drawn without the
     // screen (a static render) has no children and leaves them out.
@@ -35,7 +36,8 @@ public static class CreatorView
         Func<string, TabStripProps, Node> TabStrip,
         Func<string, SliderProps, Node> Slider,
         Func<string, QueryTableProps, Node> Table,
-        Func<string, SearchBoxProps, Node>? SearchBox = null);
+        Func<string, SearchBoxProps, Node>? SearchBox = null,
+        Func<string, StepperProps, Node>? Stepper = null);
 
     public static View Render(
         CreatorWorkspaceState state,
@@ -130,35 +132,43 @@ public static class CreatorView
                 lensSwitcher,
                 statusWord,
                 FlexSpacer(),
-                SoftButton("Run Tests", Icons.Play)
-                    .Key("behavior-run-scenarios")
-                    .Small()
-                    .Shortcut("⌘↵")
-                    .Sends(new CreatorRunScenarios(behaviorId)),
-                hasPendingConsent
-                    ? PrimaryButton("Approve & Mount", Icons.Check)
-                        .Key("behavior-approve-skill")
+                OverflowSafeActionRow(
+                [
+                    SoftButton("Run Tests", Icons.Play)
+                        .Key("behavior-run-scenarios")
                         .Small()
-                        .Shortcut("⌘M")
-                        .Sends(new CreatorApproveSkill(behaviorId))
-                    : PrimaryButton(mountLabel, "zap")
-                        .Key("behavior-hot-mount")
+                        .Shortcut("⌘↵")
+                        .Sends(new CreatorRunScenarios(behaviorId))
+                        .ToNode(),
+                    (hasPendingConsent
+                        ? PrimaryButton("Approve & Mount", Icons.Check)
+                            .Key("behavior-approve-skill")
+                            .Small()
+                            .Shortcut("⌘M")
+                            .Sends(new CreatorApproveSkill(behaviorId))
+                        : PrimaryButton(mountLabel, "zap")
+                            .Key("behavior-hot-mount")
+                            .Small()
+                            .Shortcut("⌘M")
+                            .Sends(new CreatorHotMountBehavior(behaviorId, activeBehavior?.ExperienceId)))
+                        .ToNode(),
+                    GhostButton("Publish", "package")
+                        .Key("behavior-share-experience")
                         .Small()
-                        .Shortcut("⌘M")
-                        .Sends(new CreatorHotMountBehavior(behaviorId, activeBehavior?.ExperienceId)),
-                GhostButton("Publish", "package")
-                    .Key("behavior-share-experience")
-                    .Small()
-                    .Shortcut("⌘⇧P")
-                    .Sends(new CreatorOpenShareExperienceSheet(activeBehavior?.ExperienceId)),
-                LinkButton("Marketplace ↗", "store")
-                    .Key("open-marketplace-studio")
-                    .Small()
-                    .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("marketplace", "experiences").Arg),
-                LinkButton("Ask @ino ↗", Icons.Sparkles)
-                    .Key("ask-ino-skill")
-                    .Small()
-                    .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino").Arg)
+                        .Shortcut("⌘⇧P")
+                        .Sends(new CreatorOpenShareExperienceSheet(activeBehavior?.ExperienceId))
+                        .ToNode(),
+                    LinkButton("Marketplace ↗", "store")
+                        .Key("open-marketplace-studio")
+                        .Small()
+                        .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("marketplace", "experiences").Arg)
+                        .ToNode(),
+                    LinkButton("Ask @ino ↗", Icons.Sparkles)
+                        .Key("ask-ino-skill")
+                        .Small()
+                        .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino").Arg)
+                        .ToNode(),
+                ], maxVisible: 3, overflowLabel: "More", automationName: "Creator studio actions")
             ];
             return VStack(Space.Xs, studioRow, ObservatoryBar(state, behaviorId, activeBehavior?.ExperienceId));
         }
@@ -251,6 +261,20 @@ public static class CreatorView
 
         return HStack(
             Space.Xs,
+            Lottie(
+                MotionAssets.SkillMastery,
+                width: 28,
+                height: 28,
+                loop: obs.LatestEvalPassed,
+                autoplay: true,
+                fallbackIcon: Icons.Sparkles,
+                automationName: "GI skill mastery"),
+            MasteryBadge(
+                obs.LatestEvalPassed ? "Mastered" : "Verifying",
+                passRate: obs.LatestEvalPassAt1 ?? 0d,
+                ece: obs.LatestEvalEce ?? 0d,
+                state: obs.LatestEvalPassed ? "mastered" : "evaluating",
+                automationName: "Creator eval mastery"),
             StatusPill(
                 obs.PromotedRuleCount > 0 || obs.KnotCount > 0 ? StatusKind.Done : StatusKind.Idle,
                 string.Create(
@@ -263,14 +287,19 @@ public static class CreatorView
                 ? StatusPill(StatusKind.Working, exportStatus)
                 : null,
             FlexSpacer(),
-            GhostButton("Refresh Telemetry", Icons.Sparkles)
-                .Key("creator:obs:refresh")
-                .Small()
-                .Sends(new CreatorRefreshObservatory()),
-            SoftButton("Export .intochatskill", "package")
-                .Key("creator:obs:pack-skill")
-                .Small()
-                .Sends(new CreatorPackSkill(targetSkillId, PublishToMarketplace: true)));
+            OverflowSafeActionRow(
+            [
+                GhostButton("Refresh Telemetry", Icons.Sparkles)
+                    .Key("creator:obs:refresh")
+                    .Small()
+                    .Sends(new CreatorRefreshObservatory())
+                    .ToNode(),
+                SoftButton("Export .intochatskill", "package")
+                    .Key("creator:obs:pack-skill")
+                    .Small()
+                    .Sends(new CreatorPackSkill(targetSkillId, PublishToMarketplace: true))
+                    .ToNode(),
+            ], maxVisible: 2, automationName: "Observatory actions"));
     }
 
     // Creator owns the cursor: the slider draws it (step n of the timeline is value n) and signals where the person let go.

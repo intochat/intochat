@@ -14,7 +14,9 @@ using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
+using DigitalBrain.UI.Controls;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using IntoChat.SystemLifecycle.Domain;
 using Microsoft.Extensions.DependencyInjection;
@@ -371,80 +373,183 @@ public sealed class OsInstallerApp : AggregateScreen<OsInstallerState>
         ArgumentNullException.ThrowIfNull(state);
         var readiness = state.Readiness;
 
-        var stepBanner = HStack(
-            Space.Sm,
-            StatusPill(state.Phase == OsInstallPhase.Completed ? StatusKind.Done : StatusKind.Working, state.StatusMessage),
-            readiness is { Tpm2Available: true }
-                ? new TagPill("TPM 2.0 /dev/tpmrm0 Ready", "accent", "shield-check")
-                : new TagPill("TPM 2.0 Optional", "neutral", "shield"));
+        var tpmPill = readiness is { Tpm2Available: true }
+            ? new TagPill("TPM 2.0 /dev/tpmrm0 Ready", "accent", "shield-check")
+            : new TagPill("TPM 2.0 Optional", "neutral", "shield");
 
-        var bodyItems = new List<Node?> { stepBanner };
-
-        if (!string.IsNullOrWhiteSpace(state.ErrorMessage))
+        var headerStatus = state.Phase switch
         {
-            bodyItems.Add(Banner("Installer security check", state.ErrorMessage!, tone: "error"));
+            OsInstallPhase.Completed => StatusPill(StatusKind.Done, "Installed & Sealed"),
+            OsInstallPhase.Failed => StatusPill(StatusKind.Error, "Install Failed"),
+            OsInstallPhase.FlashingAndSealing => StatusPill(StatusKind.Working, "Flashing & Sealing"),
+            _ => StatusPill(StatusKind.Working, state.StatusMessage),
+        };
+
+        var wizardToolbar = AdaptiveToolbar(
+            "Install IntoChat OS",
+            subtitle: state.StatusMessage,
+            actions:
+            [
+                headerStatus,
+                tpmPill,
+                PrimaryButton("Re-probe Hardware", "refresh-cw")
+                    .Key("installer:probe")
+                    .Small()
+                    .Sends(new OsInstallerProbeHardware())
+                    .ToNode(),
+            ],
+            maxVisibleActions: 3,
+            automationName: "OS Installer toolbar");
+
+        var step1Status = state.SelectedDiskPath is not null || state.Phase > OsInstallPhase.HardwareAudit
+            ? StepperStatus.Done
+            : StepperStatus.Active;
+        var step2Status = state.Phase switch
+        {
+            OsInstallPhase.HardwareAudit => StepperStatus.Pending,
+            OsInstallPhase.ConfirmAndCustody => StepperStatus.Active,
+            _ => StepperStatus.Done,
+        };
+        var step3Status = state.Phase switch
+        {
+            OsInstallPhase.FlashingAndSealing => StepperStatus.Active,
+            OsInstallPhase.Completed => StepperStatus.Done,
+            OsInstallPhase.Failed => StepperStatus.Error,
+            _ => StepperStatus.Pending,
+        };
+
+        var activeStepId = state.Phase switch
+        {
+            OsInstallPhase.HardwareAudit => "hardware",
+            OsInstallPhase.ConfirmAndCustody => "custody",
+            _ => "flash",
+        };
+
+        var stepper = this.Controls().Stepper(
+            "installer-wizard-stepper",
+            [
+                new("hardware", "1. Hardware & NVMe", step1Status, state.SelectedDiskSerial),
+                new("custody", "2. Vault & Recovery Kit", step2Status, state.BootPinConfigured && state.RecoveryKitAcknowledgedAndScrubbed ? "Sealed" : null),
+                new("flash", "3. Flash & TPM Seal", step3Status, state.Phase == OsInstallPhase.Completed ? "Complete" : $"{state.ProgressPercent}%"),
+            ],
+            title: "Sovereign OS Installation",
+            activeStepId: activeStepId,
+            automationName: "OS installation progress steps");
+
+        var bodyItems = new List<Node?> { stepper };
+
+        if (!string.IsNullOrWhiteSpace(state.ErrorMessage) || state.Phase == OsInstallPhase.Failed)
+        {
+            bodyItems.Add(ErrorBoundaryCard(
+                "Installer security check",
+                state.ErrorMessage ?? "Bare-metal installation encountered an error.",
+                detail: $"Phase: {state.Phase} · Target disk: {state.SelectedDiskPath ?? "(unselected)"}",
+                retryLabel: "Re-probe Hardware",
+                retryCommand: Sends(new OsInstallerProbeHardware())));
         }
 
         if (readiness is not null)
         {
-            var hwSummary = string.Create(
-                CultureInfo.InvariantCulture,
-                $"CPU: {readiness.CpuArchitecture} · RAM: {readiness.TotalRamBytes / (1024 * 1024 * 1024)} GiB · GPU: {readiness.GpuDescription}");
-            bodyItems.Add(Card("Step 1 · Hardware & Security Readiness")[
+            var ramGiB = readiness.TotalRamBytes / (1024 * 1024 * 1024);
+            var hardwareMetrics = Grid(3, Space.Sm)[
+                MetricTile("installer-cpu", "installer", "Architecture", readiness.CpuArchitecture, statusLabel: "Verified", statusTone: "done"),
+                MetricTile("installer-ram", "installer", "Memory", string.Create(CultureInfo.InvariantCulture, $"{ramGiB} GiB"), statusLabel: ramGiB >= 8 ? "Ready" : "Low", statusTone: ramGiB >= 8 ? "done" : "working"),
+                MetricTile("installer-gpu", "installer", "Display / GPU", readiness.GpuDescription, statusLabel: readiness.Tpm2Available ? "TPM 2.0" : "Standard", statusTone: readiness.Tpm2Available ? "done" : "neutral")
+            ];
+
+            var diskList = readiness.CandidateDisks.Length == 0
+                ? Empty(
+                    "No internal NVMe drives detected",
+                    "Boot the Sovereign OS Linux live image on target bare-metal hardware to select an internal NVMe disk.")
+                : (Node)VStack(
+                    Space.Xs,
+                    readiness.CandidateDisks.Select(d => (Node?)HStack(
+                        Space.Sm,
+                        Text($"{d.Model} ({d.DevicePath} · Serial {d.Serial})"),
+                        FlexSpacer(),
+                        SoftButton("Select Target NVMe", "hard-drive")
+                            .Key($"installer:select:{d.Serial}")
+                            .Small()
+                            .Sends(new OsInstallerSelectDisk(d.DevicePath)))).ToArray());
+
+            bodyItems.Add(Card("Step 1 · Hardware & Security Readiness", "Verify CPU, memory, TPM 2.0, and select a non-USB internal NVMe target.")
+                .Style(OsMixStyles.Card())[
                 VStack(
                     Space.Sm,
-                    Text(hwSummary),
-                    PrimaryButton("Re-probe Hardware", "refresh-cw")
-                        .Key("installer:probe")
-                        .Small()
-                        .Sends(new OsInstallerProbeHardware()),
-                    readiness.CandidateDisks.Length == 0
-                        ? (Node?)MutedText("No eligible internal bare-metal NVMe disks detected in this environment. Boot the Sovereign OS Linux live image on target hardware to install.")
-                        : null,
-                    VStack(
-                        Space.Xs,
-                        readiness.CandidateDisks.Select(d => (Node?)HStack(
-                            Space.Sm,
-                            Text($"{d.Model} ({d.DevicePath} · Serial {d.Serial})"),
-                            SoftButton("Select Target NVMe", "hard-drive")
-                                .Key($"installer:select:{d.Serial}")
-                                .Small()
-                                .Sends(new OsInstallerSelectDisk(d.DevicePath)))).ToArray()))]);
+                    hardwareMetrics,
+                    diskList)
+            ]);
         }
 
         if (state.SelectedDiskPath is not null)
         {
-            bodyItems.Add(Card("Step 2 · Split-Knowledge 24-Word Recovery Kit & TPM 2.0 Custody")[
+            var custodyPrompt = VaultCustodyPrompt(
+                "TPM 2.0 & Recovery Custody",
+                $"Target {state.SelectedDiskPath} (Serial {state.SelectedDiskSerial}). Seal INTOCHAT-STATE (LUKS2 aes-xts-plain64) to PCR 7+11.",
+                secretName: $"INTOCHAT-STATE · {state.SelectedDiskSerial}",
+                isUnlocked: state.BootPinConfigured && state.RecoveryKitAcknowledgedAndScrubbed,
+                sealCommand: state.TransientRecoveryPaperCode is not null
+                    ? Sends(new OsInstallerAcknowledgeRecoveryKit())
+                    : Sends(new OsInstallerGenerateRecoveryKit()),
+                sealLabel: state.TransientRecoveryPaperCode is not null ? "I Wrote It Down (Scrub Display)" : "Generate 24-Word Recovery Kit",
+                claimPinUri: "os://window/secure",
+                keyPrefix: "installer-custody");
+
+            bodyItems.Add(custodyPrompt);
+
+            bodyItems.Add(Card("Step 2 · Split-Knowledge 24-Word Recovery Kit & TPM 2.0 Custody")
+                .Style(OsMixStyles.Card())[
                 VStack(
                     Space.Sm,
                     Text($"Target NVMe: {state.SelectedDiskPath} (Serial {state.SelectedDiskSerial})"),
                     !string.IsNullOrWhiteSpace(state.TransientRecoveryPaperCode)
                         ? Banner("Write down your 24-word Emergency Recovery Kit (shown ONCE)", state.TransientRecoveryPaperCode!, tone: "warning")
                         : null,
-                    HStack(
-                        Space.Sm,
-                        SoftButton("Generate 24-Word Recovery Kit", "key-round")
-                            .Key("installer:gen-recovery")
-                            .Small()
-                            .Sends(new OsInstallerGenerateRecoveryKit())
-                            .ToNode(),
-                        state.TransientRecoveryPaperCode is not null
-                            ? PrimaryButton("I Wrote It Down (Scrub Display)", "check")
-                                .Key("installer:ack-recovery")
+                    OverflowSafeActionRow(
+                        [
+                            SoftButton("Generate 24-Word Recovery Kit", "key-round")
+                                .Key("installer:gen-recovery")
                                 .Small()
-                                .Sends(new OsInstallerAcknowledgeRecoveryKit())
-                                .ToNode()
-                            : null))]);
+                                .Sends(new OsInstallerGenerateRecoveryKit())
+                                .ToNode(),
+                            .. state.TransientRecoveryPaperCode is not null
+                                ? new[]
+                                {
+                                    PrimaryButton("I Wrote It Down (Scrub Display)", "check")
+                                        .Key("installer:ack-recovery")
+                                        .Small()
+                                        .Sends(new OsInstallerAcknowledgeRecoveryKit())
+                                        .ToNode(),
+                                }
+                                : [],
+                        ],
+                        maxVisible: 2,
+                        automationName: "Recovery kit actions"))]);
         }
 
         if (state.Phase is OsInstallPhase.ConfirmAndCustody or OsInstallPhase.FlashingAndSealing or OsInstallPhase.Completed)
         {
-            bodyItems.Add(Card("Step 3 · Atomic 4-Partition GPT Flash & LUKS2 Seal")[
+            Node phaseMotion = state.Phase switch
+            {
+                OsInstallPhase.Completed => HStack(Space.Md)[
+                    Lottie(MotionAssets.StatusSuccess, width: 48, height: 48, loop: false, fallbackIcon: Icons.Check, automationName: "Installation complete"),
+                    Text("Installation complete! Remove the boot USB stick and reboot into Sovereign IntoChat OS.")
+                ],
+                OsInstallPhase.FlashingAndSealing => HStack(Space.Md)[
+                    Lottie(MotionAssets.LoadingOrbit, width: 40, height: 40, fallbackIcon: Icons.LoaderCircle, automationName: "Flashing NVMe partitions"),
+                    VStack(Space.Xs)[
+                        Text(state.StatusMessage),
+                        new Progress("Writing 4-partition GPT + dm-verity + LUKS2", state.ProgressPercent / 100.0)
+                    ]
+                ],
+                _ => Text($"Progress: {state.ProgressPercent}% · Ready for owner-confirmed flash & TPM 2.0 seal."),
+            };
+
+            bodyItems.Add(Card("Step 3 · Atomic 4-Partition GPT Flash & LUKS2 Seal")
+                .Style(OsMixStyles.Card())[
                 VStack(
                     Space.Sm,
-                    Text(state.Phase == OsInstallPhase.Completed
-                        ? "Installation complete! Remove the boot USB stick and reboot into Sovereign IntoChat OS."
-                        : $"Progress: {state.ProgressPercent}%"),
+                    phaseMotion,
                     state.Phase != OsInstallPhase.Completed
                         ? DangerPrimaryButton("Erase & Install Sovereign IntoChat OS", "hard-drive")
                             .Key("installer:flash")
@@ -457,7 +562,7 @@ public sealed class OsInstallerApp : AggregateScreen<OsInstallerState>
             "os-installer-shell",
             sidebar: null,
             body: VStack(Space.Md, [.. bodyItems]),
-            toolbar: null,
+            toolbar: wizardToolbar,
             inspector: null,
             automationName: "Install IntoChat OS");
     }

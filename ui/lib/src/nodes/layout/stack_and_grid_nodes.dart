@@ -4,13 +4,133 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
+import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
+import '../../wire/wire.dart';
+import '../actions/button_nodes.dart';
 import '../core/node_common.dart';
 import '../core/node_renderer.dart';
 import '../node_context.dart';
 
 part 'toolbar_flex_row.dart';
+
+Widget renderActionRow(ActionRowNode node, NodeContext ctx) {
+  final inner = ctx.deeper();
+  final gap = switch (parseActionRowGap(node.gap)) {
+    WireActionRowGap.xs => 4.0,
+    WireActionRowGap.md => 12.0,
+    WireActionRowGap.sm => 8.0,
+  };
+  final alignment = switch (parseActionRowAlignment(node.alignment)) {
+    WireActionRowAlignment.end => MainAxisAlignment.end,
+    WireActionRowAlignment.spaceBetween => MainAxisAlignment.spaceBetween,
+    WireActionRowAlignment.start => MainAxisAlignment.start,
+  };
+
+  return Builder(
+    builder: (context) {
+      final items = <UiOverflowActionItem>[];
+      for (final action in node.actions) {
+        if (action is ButtonNode) {
+          final interactive = action.enabled && inner.interactive;
+          final rendered = NodeRenderer.renderUnclippedButton(action, inner);
+          items.add(
+            UiOverflowActionItem(
+              widget: rendered,
+              label: action.label,
+              iconName: action.icon,
+              isDanger: isDangerButtonWire(
+                action.tone,
+                action.style,
+                action.variant,
+              ),
+              enabled: interactive,
+              compact: action.small,
+              onPressed: interactive
+                  ? () => pressCommand(
+                      action.key,
+                      action.command,
+                      inner,
+                      context,
+                      intent: action.intent,
+                    )
+                  : null,
+            ),
+          );
+          continue;
+        }
+        final rendered = NodeRenderer.render(action, inner);
+        items.add(switch (action) {
+          TagPillNode(:final label, :final icon) => UiOverflowActionItem(
+            widget: rendered,
+            label: label,
+            iconName: icon,
+            compact: true,
+          ),
+          BadgeNode(:final label, :final icon) => UiOverflowActionItem(
+            widget: rendered,
+            label: label,
+            iconName: icon,
+            compact: true,
+          ),
+          MasteryBadgeNode(:final label) => UiOverflowActionItem(
+            widget: rendered,
+            label: label,
+            compact: true,
+            minWidth: 164.0,
+          ),
+          IconButtonNode(
+            :final tooltip,
+            :final icon,
+            :final command,
+            :final intent,
+            :final enabled,
+            :final automationName,
+            :final key,
+          ) =>
+            UiOverflowActionItem(
+              widget: rendered,
+              label: tooltip.isNotEmpty
+                  ? tooltip
+                  : (automationName.isNotEmpty ? automationName : key),
+              iconName: icon,
+              isIconOnly: true,
+              enabled: enabled && inner.interactive,
+              onPressed: (enabled && inner.interactive)
+                  ? () => pressCommand(
+                      key,
+                      command,
+                      inner,
+                      context,
+                      intent: intent,
+                    )
+                  : null,
+            ),
+          TextNode(:final value) => UiOverflowActionItem(
+            widget: rendered,
+            label: value,
+            compact: true,
+          ),
+          HeadingNode(:final value) => UiOverflowActionItem(
+            widget: rendered,
+            label: value,
+          ),
+          _ => UiOverflowActionItem(widget: rendered, minWidth: 96.0),
+        });
+      }
+      return UiOverflowSafeActionRow(
+        actions: [for (final item in items) item.widget],
+        items: items,
+        maxVisible: node.maxVisible,
+        overflowLabel: node.overflowLabel,
+        gap: gap,
+        alignment: alignment,
+        automationName: node.automationName,
+      );
+    },
+  );
+}
 
 Widget renderSpacer(SpacerNode node, NodeContext ctx) =>
     SizedBox.square(dimension: node.size.clamp(0, 512));
@@ -330,12 +450,58 @@ Widget renderRow(RowNode node, NodeContext ctx) {
           );
         }
 
+        final actionRowIndices = <int>{
+          for (var i = 0; i < node.children.length; i++)
+            if (node.children[i] is ActionRowNode) i,
+        };
+        final hasActionRowChild = actionRowIndices.isNotEmpty;
+
+        if (boundedWidth &&
+            hasActionRowChild &&
+            !hasExplicitFlex &&
+            !hasExpandingField &&
+            !stretchHeight) {
+          final spacerIndices = <int>{
+            for (var i = 0; i < node.children.length; i++)
+              if (_isFlexSpacer(node.children[i])) i,
+          };
+          final boundedChildren = <Widget>[];
+          for (var i = 0; i < node.children.length; i++) {
+            final childNode = node.children[i];
+            if (_isFlexSpacer(childNode)) {
+              boundedChildren.add(const SizedBox.shrink());
+            } else if (childNode is SpacerNode) {
+              boundedChildren.add(
+                SizedBox(width: childNode.size.clamp(0.0, 256.0)),
+              );
+            } else if (fixedWidth(i) case final fw?) {
+              boundedChildren.add(
+                SizedBox(
+                  width: fw,
+                  child: wrapVertical(i, renderedChildren[i]),
+                ),
+              );
+            } else {
+              boundedChildren.add(wrapVertical(i, renderedChildren[i]));
+            }
+          }
+          return _BoundedActionToolbarRow(
+            viewportWidth: constraints.maxWidth,
+            gap: gap,
+            centerCross: centerCross,
+            spacerIndices: spacerIndices,
+            actionRowIndices: actionRowIndices,
+            children: boundedChildren,
+          );
+        }
+
         final canScrollFlexSpacerRow =
             boundedWidth &&
             hasFlexSpacer &&
             !hasExplicitFlex &&
             !hasExpandingField &&
-            !stretchHeight;
+            !stretchHeight &&
+            !hasActionRowChild;
 
         final rowChildren = <Widget>[];
         for (var i = 0; i < node.children.length; i++) {

@@ -69,3 +69,39 @@ Widget renderWebBrowser(WebBrowserNode node, NodeContext ctx) => Semantics(
     },
   ),
 );
+
+// --- src/nodes/lottie.dart ---
+Widget renderLottie(LottieNode node, NodeContext ctx) => UiLottie(
+  asset: node.asset,
+  width: node.width,
+  height: node.height,
+  loop: node.loop,
+  autoplay: node.autoplay,
+  speed: node.speed,
+  fallbackIcon: node.fallbackIcon,
+  semanticsLabel: node.automationName,
+);
+
+// --- src/nodes/code_block.dart ---
+Widget renderCodeBlock(CodeBlockNode node, NodeContext ctx) =>
+    UiCodeFeatureBlock(
+      code: node.code,
+      language: node.language,
+      title: node.title,
+      showLineNumbers: node.showLineNumbers,
+      allowCopy: node.allowCopy,
+      maxHeight: node.maxHeight,
+      automationName: node.automationName,
+    );
+
+// --- src/nodes/mastery_badge.dart ---
+Widget renderMasteryBadge(MasteryBadgeNode node, NodeContext ctx) =>
+    UiMasteryBadge(
+      label: node.label,
+      passRate: node.passRate,
+      ece: node.ece,
+      state: node.state,
+      bddPassed: node.bddPassed,
+      bddTotal: node.bddTotal,
+      automationName: node.automationName,
+    );

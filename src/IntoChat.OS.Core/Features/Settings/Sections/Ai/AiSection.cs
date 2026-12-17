@@ -239,17 +239,20 @@ internal sealed class AiSection : ISettingsSection
                 $"models:node:{node.ConnectionId}",
                 node.Title,
                 $"{node.Endpoint} · {node.Capabilities}",
-                Control: _ => HStack(Space.Sm)[
+                Control: _ => OverflowSafeActionRow(
+                [
                     StatusPill(kind, badge),
                     SoftButton("Probe", Icons.RefreshCw)
                         .Key($"models:node-probe:{node.ConnectionId}")
                         .Small()
-                        .Sends(new SettingsProbeConnection(IInferenceConnection.ConnectorId, node.ConnectionId)),
+                        .Sends(new SettingsProbeConnection(IInferenceConnection.ConnectorId, node.ConnectionId))
+                        .ToNode(),
                     DangerButton("Disconnect", Icons.Trash2)
                         .Key($"models:node-disconnect:{node.ConnectionId}")
                         .Small()
                         .Sends(new SettingsDisconnectConnection(IInferenceConnection.ConnectorId, node.ConnectionId))
-                ]));
+                        .ToNode(),
+                ], maxVisible: 3, automationName: $"{node.Title} node actions")));
         }
 
         rows.Add(new SettingsRowModel(
@@ -372,16 +375,19 @@ internal sealed class AiSection : ISettingsSection
             new SettingsRowModel("web:tavily", "Tavily", "TAVILY_API_KEY · 1k free / month",
                 Control: _ => StatusPill(tavilyConfigured ? StatusKind.Done : StatusKind.Idle, tavilyConfigured ? "Configured" : "Not set")),
             new SettingsRowModel("web:manage", "Keys & MCP",
-                Below: _ => HStack(Space.Sm)[
+                Below: _ => OverflowSafeActionRow(
+                [
                     SoftButton("API keys & vault", Icons.KeyRound)
                         .Key("models:open-keys")
                         .Small()
-                        .Sends(new SettingsNavigate("keys")),
+                        .Sends(new SettingsNavigate("keys"))
+                        .ToNode(),
                     SoftButton("Manage MCP servers", "plug")
                         .Key("models:open-connections")
                         .Small()
                         .Sends(new SettingsNavigate("connections"))
-                ]),
+                        .ToNode(),
+                ], maxVisible: 2, automationName: "Keys and MCP actions")),
         ]);
     }
 
@@ -438,6 +444,25 @@ internal sealed class AiSection : ISettingsSection
 
         var vaultItems = state.ExternalVaults ?? [];
         var connectedVaults = vaultItems.Count(static v => v.Connected);
+        var configuredCount = ProviderCredentialCatalog.All.Count(p => ProviderCredentialCatalog.ResolveSource(state, p) != CredentialSource.Unset);
+        var pinEntries = context.App.PinVaultSnapshot?.Entries ?? [];
+        var unlockedPinCount = pinEntries.Count(static e => e.UnlockedInRam);
+        var pinUnlocked = pinEntries.Length > 0 && unlockedPinCount == pinEntries.Length;
+
+        var summaryGrid = new SettingsCustomField(_ => VStack(Space.Md)[
+            Grid(3, Space.Sm)[
+                MetricTile("keys-configured", "settings", "Configured Keys", $"{configuredCount}/{ProviderCredentialCatalog.All.Length}", delta: "7 supported providers", deltaTone: configuredCount > 0 ? "done" : "neutral", statusLabel: configuredCount > 0 ? "Ready" : "Unset", statusTone: configuredCount > 0 ? "done" : "neutral"),
+                MetricTile("keys-pin-custody", "settings", "PIN Vault Custody", pinEntries.Length > 0 ? $"{unlockedPinCount}/{pinEntries.Length} RAM" : "Sealed", delta: "secret:// isolation", deltaTone: pinUnlocked ? "done" : "accent", statusLabel: pinUnlocked ? "Unlocked" : "Protected", statusTone: pinUnlocked ? "done" : "accent"),
+                MetricTile("keys-external-vaults", "settings", "External Vaults", $"{connectedVaults}", delta: "1Password · Vaultwarden", deltaTone: connectedVaults > 0 ? "done" : "neutral", statusLabel: connectedVaults > 0 ? "Linked" : "Optional", statusTone: connectedVaults > 0 ? "done" : "neutral")
+            ],
+            VaultCustodyPrompt(
+                "Personal encrypted PIN vault",
+                "All 7 provider credentials seal directly into your encrypted brain vault via control.form; secret values never return to the UI.",
+                secretName: "PROVIDER_API_KEYS",
+                isUnlocked: pinUnlocked,
+                keyPrefix: "keys-pin-custody")
+        ]);
+
         var vaultRows = new List<SettingsRowModel>
         {
             new(
@@ -475,12 +500,29 @@ internal sealed class AiSection : ISettingsSection
             [
                 new SettingsGroupModel("vault-keys", "Provider keys", keyRows),
                 new SettingsGroupModel("credential-vault", "Secret vault", vaultRows),
-            ]);
+            ],
+            Leading: [summaryGrid]);
     }
 
     private static SettingsPageModel BillingPage(SettingsContext context)
     {
         var state = context.App.Models;
+        var capped = state.MonthlyBudgetMicros > 0;
+        var ratio = capped && state.MonthlyBudgetMicros > 0
+            ? Math.Clamp(ParseUsd(state.ComputeSpendUsd) / (state.MonthlyBudgetMicros / 1_000_000d), 0d, 1d)
+            : 0d;
+
+        var summary = new SettingsCustomField(_ => VStack(Space.Sm)[
+            Grid(3, Space.Sm)[
+                MetricTile("billing-spend", "settings", "Spent This Month", state.ComputeSpendUsd, delta: state.ComputeRowsSummary, deltaTone: "neutral", statusLabel: state.ComputeBudgetExceeded ? "Cap reached" : "Active", statusTone: state.ComputeBudgetExceeded ? "error" : "done"),
+                MetricTile("billing-cap", "settings", "Monthly Limit", state.ComputeBudgetUsd, delta: capped ? "Hard stop enabled" : "Deployment cap", deltaTone: capped ? "accent" : "neutral", statusLabel: capped ? "Capped" : "Uncapped", statusTone: capped ? "accent" : "neutral"),
+                MetricTile("billing-status", "settings", "Headroom", capped ? $"{1d - ratio:P0} left" : "Unlimited", delta: state.ComputeBudgetExceeded ? "Requests paused" : "Normal routing", deltaTone: state.ComputeBudgetExceeded ? "error" : "done", statusLabel: state.ComputeBudgetExceeded ? "Exceeded" : "Healthy", statusTone: state.ComputeBudgetExceeded ? "error" : "done")
+            ],
+            capped
+                ? new Progress("Monthly spend utilization", ratio, $"{state.ComputeSpendUsd} / {state.ComputeBudgetUsd}", ShowError: state.ComputeBudgetExceeded)
+                : null
+        ]);
+
         return new SettingsPageModel(
             "billing",
             "Billing",
@@ -495,7 +537,8 @@ internal sealed class AiSection : ISettingsSection
                         Control: _ => Text(state.ComputeBudgetUsd).Tabular()),
                     new SettingsRowModel("billing:caps", "Change the cap",
                         "Cloud model requests stop at this amount each month.",
-                        Below: _ => HStack(Space.Sm)[
+                        Below: _ => OverflowSafeActionRow(
+                        [
                             CapButton(state, 10_000_000L, "$10"),
                             CapButton(state, 50_000_000L, "$50"),
                             CapButton(state, 200_000_000L, "$200"),
@@ -504,14 +547,29 @@ internal sealed class AiSection : ISettingsSection
                                 .Small()
                                 .Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros <= 0))
                                 .Guard(SettingsRules.ValidateBudget(0))
-                                .Sends(new SettingsSetBudget(0)),
+                                .Sends(new SettingsSetBudget(0))
+                                .ToNode(),
                             SoftButton("Usage details", "wallet")
                                 .Key("billing-open-usage")
                                 .Small()
                                 .WithIntent(IntentKind.OpenWindow, UsageDetailsUri)
-                        ]),
+                                .ToNode(),
+                        ], maxVisible: 4, automationName: "Monthly budget cap presets")),
                 ]),
-            ]);
+            ],
+            Leading: [summary]);
+    }
+
+    private static double ParseUsd(string? formatted)
+    {
+        if (string.IsNullOrWhiteSpace(formatted))
+        {
+            return 0d;
+        }
+
+        return double.TryParse(formatted.Trim().TrimStart('$'), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            ? Math.Max(0d, parsed)
+            : 0d;
     }
 
     private static Node CapButton(ModelsBillingSettingsState state, long micros, string label)

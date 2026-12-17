@@ -43,7 +43,7 @@ namespace IntoChat.OS.Apps.Settings;
 [Neuron("app.settings")]
 [OwnerSurface]
 [Screen("app.settings", Title = "Settings", Icon = "settings", Category = "System", Dock = 5)]
-public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedTo<SettingsNavArgs>, INavigatedFrom
+public sealed class SettingsApp : AggregateScreen<SettingsAppState>, IScreen, INavigatedTo<SettingsNavArgs>, INavigatedFrom
 {
     public const string DefaultMunclyCrmUrl = SettingsRules.DefaultMunclyCrmUrl;
     public const string MunclyMcpServerName = SettingsRules.MunclyMcpServerName;
@@ -61,7 +61,6 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     private DangerDomain Danger { get; } = new();
     private PinVaultStatusReader? PinVaultReader { get; }
     private PinnedSecretReceiverVault? PinVaultReceiver { get; }
-    private PinVaultStatusSnapshot? _pinVaultSnapshot;
     private ILogger Log { get; }
 
     public SettingsApp() : this(preferenceStore: null) { }
@@ -174,22 +173,52 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.StylePreset);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.BarLayout);
         await FollowChild<ICheckBoxControl, Toggled>(DangerSection.CancelInoFlowsKey);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.GitHubPat);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.MunclyConnect);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.McpAddForm);
+        await RegisterChildForms();
 
         foreach (var role in Enum.GetValues<ModelRole>()) { await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.RoleKey(role)); }
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.AiStackPreset);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.WebSearchProvider);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.ReasoningEffort);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.VoicePersona);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.ApiKeys);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.InferenceNodeAddForm);
-        foreach (var provider in ProviderCredentialCatalog.All) { await FollowChild<IFormControl, Submitted>(SettingsControls.ProviderKeyFormKey(provider.Id)); }
         if (Models.MachineId is { Value.Length: > 0 } machine) { await FollowOptionalAsync<IDevice, InstallChanged>($"devices/{machine.Value}", Log); }
 
         foreach (var key in SettingsControls.NotificationToggleKeys) { await FollowChild<IToggleSwitchControl, Toggled>(key); }
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.MemoryScope);
+    }
+
+    private async Task RegisterChildForms()
+    {
+        foreach (var formKey in SettingsControls.SubmittedFormKeys)
+        {
+            await FollowChild<IFormControl, Submitted>(formKey);
+        }
+
+        foreach (var provider in ProviderCredentialCatalog.All)
+        {
+            await FollowChild<IFormControl, Submitted>(SettingsControls.ProviderKeyFormKey(provider.Id));
+        }
+    }
+
+    async Task<DigitalBrain.Units.PublishedView?> IScreen.ReadChild(string path)
+    {
+        try
+        {
+            return await base.ReadChild(path);
+        }
+        catch (DigitalBrain.Units.ActivationRefusedException refused) when (refused.Reason == DigitalBrain.Units.ActivationRefusedException.UnknownChild)
+        {
+            var trimmed = path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path;
+            if (!trimmed.Contains('/', StringComparison.Ordinal)
+                && SettingsControls.IsKnownFormChildKey(trimmed)
+                && IsAttached
+                && Context.ClassOf("control.form") is not null)
+            {
+                var childId = new NeuronId(Id.Brain, "control.form", ScreenExtensions.ChildAddress(Id, trimmed));
+                return await Get<IScreen>(childId).Read();
+            }
+
+            throw;
+        }
     }
 
     public async Task OnNavigatedTo(NavigationArrival<SettingsNavArgs> arrival, CancellationToken cancellationToken = default)
@@ -519,7 +548,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
 
         if (string.Equals(pageId, VaultSection.SectionId, StringComparison.OrdinalIgnoreCase))
         {
-            activeSlice = CredentialVaultProviders.AttachPinVaultStatusChips(activeSlice, _pinVaultSnapshot);
+            activeSlice = CredentialVaultProviders.AttachPinVaultStatusChips(activeSlice, state.PinVaultSnapshot);
         }
 
         return SettingsShell.Render(state, activeSlice, state.LastRejection ?? base.LastRejection, ChildBuilders);
@@ -581,11 +610,12 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         bool resolveAutomaticModel)
     {
         var hydratedModels = await Models.HydrateAsync(turn, next.Models, normalized, subPage, user, resolveAutomaticModel);
+        var pinVaultSnapshot = next.PinVaultSnapshot;
         if (PinVaultReader is not null && normalized is VaultSection.SectionId or "keys")
         {
             try
             {
-                _pinVaultSnapshot = await PinVaultReader.ReadAsync(CancellationToken.None, forceRefresh: true);
+                pinVaultSnapshot = await PinVaultReader.ReadAsync(CancellationToken.None, forceRefresh: true);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -593,7 +623,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
             }
         }
 
-        return next with { Models = hydratedModels };
+        return next with { Models = hydratedModels, PinVaultSnapshot = pinVaultSnapshot };
     }
 
     private static async Task<AppearanceSettings?> ResolveAppearanceAsync(SettingsTurn turn, UserSettingsState user)

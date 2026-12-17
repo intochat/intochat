@@ -1,14 +1,89 @@
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+/// Canonical IDs for the compiled OS neuron apps, native OS surfaces,
+/// Media Gallery, UI Kit, Blender 3D compartment, and the 16 standalone
+/// ArtCraft studios (`SPEC.md §2.2`).
+const Set<String> compiledOsAppIds = {
+  'settings',
+  'marketplace',
+  'tasks',
+  'usage',
+  'creator',
+  'engineer',
+  'codebase',
+  'creative-studio',
+  'artcraft',
+  'photocraft',
+  'filmcraft',
+  'vectorcraft',
+  'lightcraft',
+  'effectcraft',
+  'designcraft',
+  'pdfcraft',
+  'wordcraft',
+  'soundcraft',
+  'deckcraft',
+  'cadcraft',
+  'gridcraft',
+  'figcraft',
+  'texturecraft',
+  'materialcraft',
+  'solidcraft',
+  'blender',
+  'data',
+  'markdraw',
+  'gallery',
+  'uikit',
+  'media',
+  'devui',
+  'aspire',
+  'installer',
+  'linear',
+  'muncly',
+  'ino',
+  'files',
+  'friends',
+  'vault',
+};
+
+/// Normalizes OS app identifiers (stripping optional `app.` prefixes and
+/// resolving canonical aliases such as `videocraft` -> `filmcraft`).
+String normalizeOsAppId(String app) {
+  var norm = app.trim().toLowerCase();
+  if (norm.startsWith('app.')) {
+    norm = norm.substring('app.'.length);
+  }
+  if (norm == 'videocraft') return 'filmcraft';
+  if (norm == 'assistant' || norm == 'ino.studio' || norm == 'ino studio') {
+    return 'ino';
+  }
+  return norm;
+}
+
 /// The app keys the shell can open a window for: the brain's installed apps
 /// reported by the desktop catalog and apps endpoint. A view's `OpenWindow`
 /// intent for any other app, except a folded one, is refused by the intent gate.
 Set<String> knownAppsFor(Iterable<String> installed) => {
   for (final app in installed)
-    if (app.trim().isNotEmpty) app.trim().toLowerCase(),
+    if (normalizeOsAppId(app).isNotEmpty) normalizeOsAppId(app),
 };
 
 /// The intent gate's question: an installed app, or one folded into another
 /// app's surface ([foldedApps]) that opens by id though the launcher hides it.
-bool Function(String app) knowsAppIn(Set<String> known) =>
-    (app) => known.contains(app.trim().toLowerCase()) || isFoldedApp(app);
+bool Function(String app) knowsAppIn(Set<String> known) => (app) {
+  final norm = normalizeOsAppId(app);
+  return known.contains(norm) || isFoldedApp(norm);
+};
+
+/// Resolves the canonical [IcAppIconSpec] for any compiled OS app, native
+/// surface, or ArtCraft studio ID.
+IcAppIconSpec iconSpecForKnownApp(String appId) =>
+    IcAppIcon.resolveSpec(normalizeOsAppId(appId));
+
+/// Canonical `ITransitions` transition token (`ViewTransition`) used when
+/// launching or focusing [appId].
+String transitionForKnownApp(String appId) => switch (normalizeOsAppId(appId)) {
+  'settings' || 'marketplace' || 'codebase' => 'hero-morph',
+  'files' || 'tasks' || 'usage' => 'shared-axis-x',
+  _ => 'fade-through',
+};

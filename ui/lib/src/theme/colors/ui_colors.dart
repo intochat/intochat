@@ -69,6 +69,9 @@ final class UiColors extends ThemeExtension<UiColors> {
     Color? needsYou,
     Color? needsYouBg,
     Color? hoverOverlay,
+    Color? windowFocusHalo,
+    Color? accentOnInk,
+    Color? barHoverOverlay,
   }) : _accentCopy = accentCopy,
        _accentCopyHover = accentCopyHover,
        _focus = focus,
@@ -91,7 +94,10 @@ final class UiColors extends ThemeExtension<UiColors> {
        _idle = idle,
        _needsYou = needsYou,
        _needsYouBg = needsYouBg,
-       _hoverOverlay = hoverOverlay;
+       _hoverOverlay = hoverOverlay,
+       _windowFocusHalo = windowFocusHalo,
+       _accentOnInk = accentOnInk,
+       _barHoverOverlay = barHoverOverlay;
 
   final IcStylePreset preset;
   final Color page;
@@ -165,6 +171,9 @@ final class UiColors extends ThemeExtension<UiColors> {
   final Color? _needsYou;
   final Color? _needsYouBg;
   final Color? _hoverOverlay;
+  final Color? _windowFocusHalo;
+  final Color? _accentOnInk;
+  final Color? _barHoverOverlay;
 
   bool get isGlass => blurSigma > 0 && windowOpacity < 0.99;
   Color get surfaceGlass => _surfaceGlass ?? elevated;
@@ -197,7 +206,11 @@ final class UiColors extends ThemeExtension<UiColors> {
   Color get idle => _idle ?? subtle;
   Color get needsYou => _needsYou ?? accent;
   Color get needsYouBg => _needsYouBg ?? accentTint;
-  Color get accentOnInk => const Color(0xFF8FB0FF);
+  Color get accentOnInk =>
+      _accentOnInk ??
+      (isDark ? const Color(0xFF82A6FF) : const Color(0xFF8FB0FF));
+  Color get windowFocusHalo =>
+      _windowFocusHalo ?? accent.withValues(alpha: 0.14);
   Color get bubbleMine => userBubble;
   Color get onBubbleMine => userText;
   Color get scrim => isDark ? const Color(0x80110F0B) : const Color(0x4717140F);
@@ -220,7 +233,9 @@ final class UiColors extends ThemeExtension<UiColors> {
       (isDark ? const Color(0x14FBFAF7) : const Color(0x0A17140F));
   Color get hoverFill => hoverOverlay;
   Color get barHoverOverlay =>
-      isDark ? const Color(0x1AFBFAF7) : const Color(0x0F17140F);
+      _barHoverOverlay ??
+      (isDark ? const Color(0x1AFBFAF7) : const Color(0x0F17140F));
+  Color get overlayBarHover => barHoverOverlay;
   Color get selectedOverlay =>
       isDark ? const Color(0x1FFBFAF7) : const Color(0x1217140F);
 
@@ -367,6 +382,9 @@ final class UiColors extends ThemeExtension<UiColors> {
     Color? needsYou,
     Color? needsYouBg,
     Color? hoverOverlay,
+    Color? windowFocusHalo,
+    Color? accentOnInk,
+    Color? barHoverOverlay,
   }) => UiColors(
     preset: preset ?? this.preset,
     page: page ?? this.page,
@@ -418,6 +436,9 @@ final class UiColors extends ThemeExtension<UiColors> {
     needsYou: needsYou ?? _needsYou,
     needsYouBg: needsYouBg ?? _needsYouBg,
     hoverOverlay: hoverOverlay ?? _hoverOverlay,
+    windowFocusHalo: windowFocusHalo ?? _windowFocusHalo,
+    accentOnInk: accentOnInk ?? _accentOnInk,
+    barHoverOverlay: barHoverOverlay ?? _barHoverOverlay,
   );
 
   @override
@@ -475,6 +496,9 @@ final class UiColors extends ThemeExtension<UiColors> {
       needsYou: c(needsYou, other.needsYou),
       needsYouBg: c(needsYouBg, other.needsYouBg),
       hoverOverlay: c(hoverOverlay, other.hoverOverlay),
+      windowFocusHalo: c(windowFocusHalo, other.windowFocusHalo),
+      accentOnInk: c(accentOnInk, other.accentOnInk),
+      barHoverOverlay: c(barHoverOverlay, other.barHoverOverlay),
     );
   }
 

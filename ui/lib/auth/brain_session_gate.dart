@@ -1,10 +1,11 @@
 import 'dart:async';
 
-import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
-import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'credential_store.dart' as store;
@@ -494,46 +495,80 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
       darkTheme: UiTheme.dark('intochat'),
       themeMode: UiTheme.modeFor('intochat'),
       home: _phase == _Phase.localFailed || _phase == _Phase.connectionFailed
-          ? Scaffold(
-              body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _phase == _Phase.localFailed
-                          ? 'Could not open your local account.'
-                          : 'Unable to connect to your account.',
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        setState(() => _phase = _Phase.probing);
-                        unawaited(
-                          _attempt(
-                            store.readStoredCredentials(),
-                            fromStartup: true,
+          ? Builder(
+              builder: (ctx) {
+                final c = UiColors.of(ctx);
+                final message = _phase == _Phase.localFailed
+                    ? 'Could not open your local account.'
+                    : 'Unable to connect to your account.';
+                return Scaffold(
+                  backgroundColor: c.surfacePage,
+                  body: SafeArea(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SvgPicture.asset(
+                                'assets/illustrations/error_boundary_calm.svg',
+                                width: 168,
+                                height: 112,
+                                semanticsLabel:
+                                    'Connection paused illustration',
+                              ),
+                              const SizedBox(height: 16),
+                              UiErrorBoundaryCard(
+                                title: _phase == _Phase.localFailed
+                                    ? 'Local account unavailable'
+                                    : 'Brain connection paused',
+                                message: message,
+                                retryLabel: 'Retry',
+                                onRetry: () {
+                                  setState(() => _phase = _Phase.probing);
+                                  unawaited(
+                                    _attempt(
+                                      store.readStoredCredentials(),
+                                      fromStartup: true,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
                           ),
-                        );
-                      },
-                      child: const Text('Retry'),
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             )
           : _phase == _Phase.logoutFailed
-          ? Scaffold(
-              body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Could not end the session.'),
-                    TextButton(
-                      onPressed: _switchAccount,
-                      child: const Text('Retry sign out'),
+          ? Builder(
+              builder: (ctx) {
+                final c = UiColors.of(ctx);
+                return Scaffold(
+                  backgroundColor: c.surfacePage,
+                  body: SafeArea(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: UiErrorBoundaryCard(
+                            title: 'Sign-out incomplete',
+                            message: 'Could not end the session.',
+                            retryLabel: 'Retry sign out',
+                            onRetry: _switchAccount,
+                          ),
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             )
           : _phase == _Phase.login
           ? LoginScreen(
@@ -566,9 +601,36 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
               initialUsername: _lastUsername,
               errorMessage: _loginError,
             )
-          : ColoredBox(
-              color: UiColors.of(context).page,
-              child: const Center(child: CircularProgressIndicator()),
+          : Builder(
+              builder: (ctx) {
+                final c = UiColors.of(ctx);
+                return Scaffold(
+                  backgroundColor: c.surfacePage,
+                  body: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const UiLottie(
+                          asset: 'assets/lottie/loading_orbit.json',
+                          width: 64,
+                          height: 64,
+                          fallbackIcon: 'sparkles',
+                          semanticsLabel: 'Connecting to IntoChat Brain',
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Connecting to your brain…',
+                          style: UiType.textStyle(
+                            13.5,
+                            weight: FontWeight.w500,
+                            color: c.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
     );
   }

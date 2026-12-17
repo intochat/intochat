@@ -277,13 +277,13 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
       context: navigator.context,
       barrierDismissible: true,
       barrierLabel: 'Close 3D Whole-Brain Observatory',
-      barrierColor: Colors.black.withValues(alpha: 0.62),
+      barrierColor: c.scrim,
       pageBuilder: (dialogCtx, _, _) {
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Material(
-              color: Colors.transparent,
+              color: UiColors.transparent,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(tokens.panel),
                 child: Container(
@@ -292,6 +292,7 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
                     color: c.surfacePage,
                     borderRadius: BorderRadius.circular(tokens.panel),
                     border: Border.all(color: c.borderStrong),
+                    boxShadow: UiShadows.xl(c),
                   ),
                   child: Stack(
                     fit: StackFit.expand,

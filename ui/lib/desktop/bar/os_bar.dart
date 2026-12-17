@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Focus;
 import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
@@ -13,7 +14,12 @@ import 'sovereign_control_center_popover.dart';
 part 'os_bar_dock.dart';
 part 'os_bar_tray.dart';
 
-const double kOsBarHeight = 48.0;
+const double kOsBarHeight = IcFoundation.osBarHeight;
+
+String _resolveApiBaseUrl(BuildContext context) {
+  final clientUri = BrainSessionScope.readOf(context)?.client?.baseUri;
+  return resolveHttpOrigin(clientUri ?? (kIsWeb ? Uri.base : null));
+}
 
 class OsBar extends StatelessWidget {
   const OsBar({
@@ -93,6 +99,8 @@ class OsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    final barHeight = tokens.osBarHeight;
     final isPill =
         barLayout == BarLayout.floatingGlass ||
         barLayout == BarLayout.compactPill;
@@ -101,7 +109,7 @@ class OsBar extends StatelessWidget {
         .toList(growable: false);
 
     final innerRow = SizedBox(
-      height: kOsBarHeight,
+      height: barHeight,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -118,8 +126,12 @@ class OsBar extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(LucideIcons.command, size: 15, color: c.textStrong),
-                      const SizedBox(width: 5),
+                      Icon(
+                        LucideIcons.command,
+                        size: 16,
+                        color: paletteOpen ? c.accent : c.textStrong,
+                      ),
+                      const SizedBox(width: 6),
                       const UiKeyCap.flat('⌘K'),
                     ],
                   ),
@@ -136,14 +148,14 @@ class OsBar extends StatelessWidget {
                       children: [
                         Icon(
                           LucideIcons.layoutGrid,
-                          size: 14,
+                          size: 16,
                           color: allAppsOpen ? c.accent : c.textBody,
                         ),
-                        const SizedBox(width: 5),
+                        const SizedBox(width: 6),
                         Text(
                           'All Apps',
                           style: UiType.textStyle(
-                            11.5,
+                            12.5,
                             weight: FontWeight.w600,
                             color: allAppsOpen ? c.textStrong : c.textBody,
                           ),
@@ -164,14 +176,14 @@ class OsBar extends StatelessWidget {
                       children: [
                         Icon(
                           LucideIcons.brainCircuit,
-                          size: 14,
+                          size: 16,
                           color: showingDesktop ? c.accent : c.textBody,
                         ),
-                        const SizedBox(width: 5),
+                        const SizedBox(width: 6),
                         Text(
                           'Brain',
                           style: UiType.textStyle(
-                            11.5,
+                            12.5,
                             weight: FontWeight.w600,
                             color: showingDesktop ? c.textStrong : c.textBody,
                           ),
@@ -230,98 +242,78 @@ class OsBar extends StatelessWidget {
                       selected: sovereignHardwareOpen,
                       onTap: onOpenSovereignHardware ?? () {},
                     ),
-                  Tooltip(
-                    message: 'Session Statistics & Telemetry',
-                    child: InkWell(
-                      key: const ValueKey('os-bar-session-stats-button'),
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => Dialog(
-                          backgroundColor: UiColors.transparent,
-                          elevation: 0,
-                          child: SessionStatsPopover(
-                            snapshot: SessionTelemetrySnapshot.fromComputeSummary(
-                              computeSummary,
-                              tokensToday: tokensToday,
-                            ),
+                  _BarButton(
+                    key: const ValueKey('os-bar-session-stats-button'),
+                    tooltip: 'Session Statistics & Telemetry',
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => Dialog(
+                        backgroundColor: UiColors.transparent,
+                        elevation: 0,
+                        child: SessionStatsPopover(
+                          snapshot: SessionTelemetrySnapshot.fromComputeSummary(
+                            computeSummary,
+                            tokensToday: tokensToday,
                           ),
                         ),
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 6),
-                        child: Icon(LucideIcons.activity,
-                            size: 15, color: c.accent),
-                      ),
+                    ),
+                    child: Icon(
+                      LucideIcons.activity,
+                      size: 16,
+                      color: c.accent,
                     ),
                   ),
-                  Tooltip(
-                    message: 'Nearby LAN Brains',
-                    child: InkWell(
-                      key: const ValueKey('os-bar-lan-peers-button'),
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => showDialog<void>(
+                  const SizedBox(width: 2),
+                  _BarButton(
+                    key: const ValueKey('os-bar-lan-peers-button'),
+                    tooltip: 'Nearby LAN Brains',
+                    onTap: () {
+                      final apiBase = _resolveApiBaseUrl(context);
+                      showDialog<void>(
                         context: context,
                         builder: (dialogCtx) => Dialog(
                           backgroundColor: c.surface,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(tokens.card),
                             side: BorderSide(color: c.hairline),
                           ),
                           child: SizedBox(
                             width: 420,
-                            child: LanPeersPanel(
-                              apiBaseUrl: Uri.base.hasAuthority
-                                  ? Uri.base.origin
-                                  : 'http://127.0.0.1:5000',
-                            ),
+                            child: LanPeersPanel(apiBaseUrl: apiBase),
                           ),
                         ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 6),
-                        child: Icon(LucideIcons.radar,
-                            size: 15, color: c.accent),
-                      ),
-                    ),
+                      );
+                    },
+                    child: Icon(LucideIcons.radar, size: 16, color: c.accent),
                   ),
-                  Tooltip(
-                    message: 'Ino Built-In Browser',
-                    child: InkWell(
-                      key: const ValueKey('os-bar-browser-button'),
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => showDialog<void>(
+                  const SizedBox(width: 2),
+                  _BarButton(
+                    key: const ValueKey('os-bar-browser-button'),
+                    tooltip: 'Ino Built-In Browser',
+                    onTap: () {
+                      final apiBase = _resolveApiBaseUrl(context);
+                      showDialog<void>(
                         context: context,
                         builder: (dialogCtx) => Dialog(
                           backgroundColor: c.surface,
                           insetPadding: const EdgeInsets.all(24),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(tokens.card),
                             side: BorderSide(color: c.hairline),
                           ),
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(tokens.card),
                             child: SizedBox(
                               width: 1100,
                               height: 760,
-                              child: InoBrowserPanel(
-                                apiBaseUrl: Uri.base.hasAuthority
-                                    ? Uri.base.origin
-                                    : 'http://127.0.0.1:5000',
-                              ),
+                              child: InoBrowserPanel(apiBaseUrl: apiBase),
                             ),
                           ),
                         ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 6),
-                        child: Icon(LucideIcons.globe,
-                            size: 15, color: c.accent),
-                      ),
-                    ),
+                      );
+                    },
+                    child: Icon(LucideIcons.globe, size: 16, color: c.accent),
                   ),
                   const SizedBox(width: 4),
                   _StatusTray(

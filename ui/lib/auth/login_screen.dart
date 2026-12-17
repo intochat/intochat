@@ -1,6 +1,7 @@
-﻿import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 final class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -170,295 +171,367 @@ final class _LoginScreenState extends State<LoginScreen> {
     final colors = UiColors.of(context);
     final type = UiType.of(context);
     final tokens = UiTokens.of(context);
-    return Scaffold(
-      backgroundColor: colors.page,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: AutofillGroup(
-                onDisposeAction: AutofillContextAction.cancel,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+
+    final brandHeader = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(tokens.xs),
+              child: SvgPicture.asset(
+                'assets/brand/ic-mark.svg',
+                width: 26,
+                height: 26,
+                semanticsLabel: 'IntoChat mark',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text('IntoChat', style: type.title),
+          ],
+        ),
+        if (widget.onCancel != null)
+          UiMixButton.preset(
+            key: const Key('login-cancel-claim'),
+            label: 'Back to workspace',
+            style: UiMixButtonStyle.link,
+            onPressed: _busy ? null : widget.onCancel,
+          ),
+      ],
+    );
+
+    final formColumn = AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          brandHeader,
+          const SizedBox(height: 36),
+          Text(
+            (widget.onVerifyCode != null
+                    ? 'Verify account'
+                    : widget.claimingGuestBrain
+                    ? 'Save your brain'
+                    : (_register ? 'Get started' : 'Welcome back'))
+                .toUpperCase(),
+            style: type.menuLabel,
+          ),
+          const SizedBox(height: 7),
+          Text(
+            widget.onVerifyCode != null
+                ? 'Enter verification code'
+                : _register
+                ? (widget.claimingGuestBrain
+                      ? 'Save your Brain to an account'
+                      : 'Create your IntoChat account')
+                : 'Log in to IntoChat',
+            style: type.heading,
+          ),
+          const SizedBox(height: 9),
+          Text(
+            widget.onVerifyCode != null
+                ? (widget.pendingChallengeLabel ??
+                      'Enter the 6-digit code sent to your email.')
+                : widget.claimingGuestBrain
+                ? 'Keep your Day-0 conversations and memories permanently.'
+                : _register
+                ? 'Your own space to bring your ideas to life.'
+                : 'Use your account to continue.',
+            style: type.bodyMuted,
+          ),
+          const SizedBox(height: 28),
+          if (widget.onVerifyCode != null) ...[
+            UiMixField(
+              key: const Key('login-verification-code'),
+              label: 'Verification code',
+              controller: _code,
+              enabled: !_busy,
+              autofocus: true,
+              autocorrect: false,
+              tabularFigures: true,
+              textInputAction: TextInputAction.done,
+              helper: '6-digit code',
+              onChanged: _edited,
+              onSubmitted: (_) => _submit(),
+            ),
+          ] else ...[
+            if (widget.onGoogleSignIn != null) ...[
+              UiMixButton.preset(
+                key: const Key('login-google'),
+                label: 'Continue with Google',
+                style: UiMixButtonStyle.secondary,
+                onPressed: _busy ? null : widget.onGoogleSignIn,
+                fullWidth: true,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: Divider(
+                      color: colors.hairline,
+                      height: 1,
+                      thickness: 1,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text('or', style: type.bodyMuted),
+                  ),
+                  Expanded(
+                    child: Divider(
+                      color: colors.hairline,
+                      height: 1,
+                      thickness: 1,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            UiMixField(
+              key: const Key('login-username'),
+              label: widget.emailMode ? 'Email' : 'Username',
+              controller: _username,
+              enabled: !_busy,
+              autofocus: true,
+              autofillHints: [
+                widget.emailMode ? AutofillHints.email : AutofillHints.username,
+              ],
+              autocorrect: false,
+              textInputAction: TextInputAction.next,
+              error: _usernameError,
+              helper: _register && !widget.emailMode
+                  ? 'Lowercase letters, numbers and hyphens. Up to 80 characters.'
+                  : null,
+              onChanged: _edited,
+              onSubmitted: (_) => _passwordFocus.requestFocus(),
+            ),
+            const SizedBox(height: 16),
+            UiMixField(
+              key: const Key('login-password'),
+              label: 'Password',
+              controller: _password,
+              focusNode: _passwordFocus,
+              enabled: !_busy,
+              secret: !_reveal,
+              autocorrect: false,
+              autofillHints: [
+                _register ? AutofillHints.newPassword : AutofillHints.password,
+              ],
+              textInputAction: _register
+                  ? TextInputAction.next
+                  : TextInputAction.done,
+              error: _passwordError,
+              helper: _register ? 'Use 12–256 characters.' : null,
+              onChanged: _edited,
+              onSubmitted: (_) =>
+                  _register ? _confirmationFocus.requestFocus() : _submit(),
+              suffix: SizedBox.square(
+                dimension: 34,
+                child: IconButton(
+                  tooltip: _reveal ? 'Hide password' : 'Show password',
+                  padding: EdgeInsets.zero,
+                  color: colors.muted,
+                  style: IconButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+                    ),
+                  ),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _reveal = !_reveal),
+                  icon: Icon(
+                    uiIcon(_reveal ? 'eye-off' : 'eye'),
+                    size: uiIconSize,
+                  ),
+                ),
+              ),
+            ),
+            if (_register) ...[
+              const SizedBox(height: 16),
+              UiMixField(
+                key: const Key('login-confirm-password'),
+                label: 'Confirm password',
+                controller: _confirmation,
+                focusNode: _confirmationFocus,
+                enabled: !_busy,
+                secret: !_reveal,
+                autocorrect: false,
+                autofillHints: const [AutofillHints.newPassword],
+                textInputAction: TextInputAction.done,
+                error: _confirmationError,
+                onChanged: _edited,
+                onSubmitted: (_) => _submit(),
+              ),
+            ],
+          ],
+          if (_error case final error?) ...[
+            const SizedBox(height: 16),
+            Semantics(
+              liveRegion: true,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.errorBg,
+                  borderRadius: BorderRadius.circular(tokens.radiusSmall),
+                  border: Border.all(
+                    color: colors.error.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('IntoChat', style: type.title),
-                        if (widget.onCancel != null)
-                          UiMixButton.preset(
-                            key: const Key('login-cancel-claim'),
-                            label: 'Back to workspace',
-                            style: UiMixButtonStyle.link,
-                            onPressed: _busy ? null : widget.onCancel,
-                          ),
-                      ],
+                    Icon(
+                      uiIcon('alert'),
+                      size: uiIconSize,
+                      color: colors.error,
                     ),
-                    const SizedBox(height: 52),
-                    Text(
-                      (widget.onVerifyCode != null
-                              ? 'Verify account'
-                              : widget.claimingGuestBrain
-                              ? 'Save your brain'
-                              : (_register ? 'Get started' : 'Welcome back'))
-                          .toUpperCase(),
-                      style: type.menuLabel,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        error,
+                        key: const Key('login-error'),
+                        style: type.toast.copyWith(color: colors.strong),
+                      ),
                     ),
-                    const SizedBox(height: 7),
-                    Text(
-                      widget.onVerifyCode != null
-                          ? 'Enter verification code'
-                          : _register
-                          ? (widget.claimingGuestBrain
-                                ? 'Save your Brain to an account'
-                                : 'Create your IntoChat account')
-                          : 'Log in to IntoChat',
-                      style: type.heading,
-                    ),
-                    const SizedBox(height: 9),
-                    Text(
-                      widget.onVerifyCode != null
-                          ? (widget.pendingChallengeLabel ??
-                                'Enter the 6-digit code sent to your email.')
-                          : widget.claimingGuestBrain
-                          ? 'Keep your Day-0 conversations and memories permanently.'
-                          : _register
-                          ? 'Your own space to bring your ideas to life.'
-                          : 'Use your account to continue.',
-                      style: type.bodyMuted,
-                    ),
-                    const SizedBox(height: 28),
-                    if (widget.onVerifyCode != null) ...[
-                      UiMixField(
-                        key: const Key('login-verification-code'),
-                        label: 'Verification code',
-                        controller: _code,
-                        enabled: !_busy,
-                        autofocus: true,
-                        autocorrect: false,
-                        textInputAction: TextInputAction.done,
-                        helper: '6-digit code',
-                        onChanged: _edited,
-                        onSubmitted: (_) => _submit(),
-                      ),
-                    ] else ...[
-                      if (widget.onGoogleSignIn != null) ...[
-                        UiMixButton.preset(
-                          key: const Key('login-google'),
-                          label: 'Continue with Google',
-                          style: UiMixButtonStyle.secondary,
-                          onPressed: _busy ? null : widget.onGoogleSignIn,
-                          fullWidth: true,
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Divider(
-                                color: colors.hairline,
-                                height: 1,
-                                thickness: 1,
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: Text('or', style: type.bodyMuted),
-                            ),
-                            Expanded(
-                              child: Divider(
-                                color: colors.hairline,
-                                height: 1,
-                                thickness: 1,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      UiMixField(
-                        key: const Key('login-username'),
-                        label: widget.emailMode ? 'Email' : 'Username',
-                        controller: _username,
-                        enabled: !_busy,
-                        autofocus: true,
-                        autofillHints: [
-                          widget.emailMode
-                              ? AutofillHints.email
-                              : AutofillHints.username,
-                        ],
-                        autocorrect: false,
-                        textInputAction: TextInputAction.next,
-                        error: _usernameError,
-                        helper: _register && !widget.emailMode
-                            ? 'Lowercase letters, numbers and hyphens. Up to 80 characters.'
-                            : null,
-                        onChanged: _edited,
-                        onSubmitted: (_) => _passwordFocus.requestFocus(),
-                      ),
-                      const SizedBox(height: 16),
-                      UiMixField(
-                        key: const Key('login-password'),
-                        label: 'Password',
-                        controller: _password,
-                        focusNode: _passwordFocus,
-                        enabled: !_busy,
-                        secret: !_reveal,
-                        autocorrect: false,
-                        autofillHints: [
-                          _register
-                              ? AutofillHints.newPassword
-                              : AutofillHints.password,
-                        ],
-                        textInputAction: _register
-                            ? TextInputAction.next
-                            : TextInputAction.done,
-                        error: _passwordError,
-                        helper: _register ? 'Use 12–256 characters.' : null,
-                        onChanged: _edited,
-                        onSubmitted: (_) => _register
-                            ? _confirmationFocus.requestFocus()
-                            : _submit(),
-                        suffix: SizedBox.square(
-                          dimension: 34,
-                          child: IconButton(
-                            tooltip: _reveal
-                                ? 'Hide password'
-                                : 'Show password',
-                            padding: EdgeInsets.zero,
-                            color: colors.muted,
-                            style: IconButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  tokens.radiusSmall,
-                                ),
-                              ),
-                            ),
-                            onPressed: _busy
-                                ? null
-                                : () => setState(() => _reveal = !_reveal),
-                            icon: Icon(
-                              uiIcon(_reveal ? 'eye-off' : 'eye'),
-                              size: uiIconSize,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_register) ...[
-                        const SizedBox(height: 16),
-                        UiMixField(
-                          key: const Key('login-confirm-password'),
-                          label: 'Confirm password',
-                          controller: _confirmation,
-                          focusNode: _confirmationFocus,
-                          enabled: !_busy,
-                          secret: !_reveal,
-                          autocorrect: false,
-                          autofillHints: const [AutofillHints.newPassword],
-                          textInputAction: TextInputAction.done,
-                          error: _confirmationError,
-                          onChanged: _edited,
-                          onSubmitted: (_) => _submit(),
-                        ),
-                      ],
-                    ],
-                    if (_error case final error?) ...[
-                      const SizedBox(height: 16),
-                      Semantics(
-                        liveRegion: true,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.errorBg,
-                            borderRadius: BorderRadius.circular(
-                              tokens.radiusSmall,
-                            ),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                uiIcon('alert'),
-                                size: uiIconSize,
-                                color: colors.error,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  error,
-                                  key: const Key('login-error'),
-                                  style: type.toast.copyWith(
-                                    color: colors.strong,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    UiMixButton.preset(
-                      key: const Key('login-submit'),
-                      label: widget.onVerifyCode != null
-                          ? (_busy ? 'Verifying…' : 'Verify & continue')
-                          : _busy
-                          ? (_register ? 'Creating account…' : 'Signing in…')
-                          : (_register ? 'Create account' : 'Sign in'),
-                      onPressed: _busy ? null : _submit,
-                      fullWidth: true,
-                    ),
-                    if (widget.onVerifyCode != null &&
-                        widget.onDismissChallenge != null) ...[
-                      const SizedBox(height: 16),
-                      Center(
-                        child: UiMixButton.preset(
-                          label: 'Use a different email',
-                          style: UiMixButtonStyle.link,
-                          onPressed: _busy ? null : widget.onDismissChallenge,
-                        ),
-                      ),
-                    ] else if (widget.onRegister != null) ...[
-                      const SizedBox(height: 24),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 4,
-                        children: [
-                          Text(
-                            _register
-                                ? 'Already have an account?'
-                                : 'No account?',
-                            style: type.bodyMuted,
-                          ),
-                          UiMixButton.preset(
-                            label: _register ? 'Sign in' : 'Create account',
-                            style: UiMixButtonStyle.link,
-                            onPressed: _busy ? null : _switchMode,
-                          ),
-                        ],
-                      ),
-                    ] else if (widget.emailMode) ...[
-                      const SizedBox(height: 24),
-                      Text(
-                        'Cloud access is invite-only. Contact vlad@intochat.io to request an account, or run IntoChat locally.',
-                        key: const Key('login-invite-only-notice'),
-                        textAlign: TextAlign.center,
-                        style: type.bodyMuted,
-                      ),
-                    ],
                   ],
                 ),
               ),
             ),
+          ],
+          const SizedBox(height: 16),
+          UiMixButton.preset(
+            key: const Key('login-submit'),
+            label: widget.onVerifyCode != null
+                ? (_busy ? 'Verifying…' : 'Verify & continue')
+                : _busy
+                ? (_register ? 'Creating account…' : 'Signing in…')
+                : (_register ? 'Create account' : 'Sign in'),
+            onPressed: _busy ? null : _submit,
+            loading: _busy,
+            fullWidth: true,
           ),
+          if (widget.onVerifyCode != null &&
+              widget.onDismissChallenge != null) ...[
+            const SizedBox(height: 16),
+            Center(
+              child: UiMixButton.preset(
+                label: 'Use a different email',
+                style: UiMixButtonStyle.link,
+                onPressed: _busy ? null : widget.onDismissChallenge,
+              ),
+            ),
+          ] else if (widget.onRegister != null) ...[
+            const SizedBox(height: 24),
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              children: [
+                Text(
+                  _register ? 'Already have an account?' : 'No account?',
+                  style: type.bodyMuted,
+                ),
+                UiMixButton.preset(
+                  label: _register ? 'Sign in' : 'Create account',
+                  style: UiMixButtonStyle.link,
+                  onPressed: _busy ? null : _switchMode,
+                ),
+              ],
+            ),
+          ] else if (widget.emailMode) ...[
+            const SizedBox(height: 24),
+            Text(
+              'Cloud access is invite-only. Contact vlad@intochat.io to request an account, or run IntoChat locally.',
+              key: const Key('login-invite-only-notice'),
+              textAlign: TextAlign.center,
+              style: type.bodyMuted,
+            ),
+          ],
+        ],
+      ),
+    );
+
+    final onboardingAside = Container(
+      padding: const EdgeInsets.all(28),
+      decoration: BoxDecoration(
+        color: colors.surfaceSunk,
+        borderRadius: BorderRadius.circular(tokens.card),
+        border: Border.all(color: colors.borderHairline),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: SvgPicture.asset(
+              'assets/illustrations/onboarding_gi_compounding.svg',
+              width: 280,
+              height: 158,
+              semanticsLabel:
+                  'Goal-directed intelligence compounding illustration',
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Your personal brain, compounding with every turn.',
+            style: UiType.textStyle(
+              15,
+              weight: FontWeight.w600,
+              color: colors.textStrong,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Verified skills, sealed secrets, and end-to-end encrypted spaces that stay under your custody.',
+            style: UiType.textStyle(13, color: colors.textMuted, height: 1.45),
+          ),
+        ],
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: colors.page,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 880;
+            return Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: wide ? 40 : 20,
+                  vertical: 28,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: wide ? 860 : 440),
+                  child: Container(
+                    padding: EdgeInsets.all(wide ? 32 : 24),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceCard,
+                      borderRadius: BorderRadius.circular(tokens.panel),
+                      border: Border.all(color: colors.borderHairline),
+                      boxShadow: UiShadows.lg(colors),
+                    ),
+                    child: wide
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(flex: 5, child: formColumn),
+                              const SizedBox(width: 32),
+                              Expanded(flex: 4, child: onboardingAside),
+                            ],
+                          )
+                        : formColumn,
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

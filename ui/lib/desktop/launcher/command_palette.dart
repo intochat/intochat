@@ -170,18 +170,22 @@ class _CommandPaletteState extends State<CommandPalette> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     final entries = _buildEntries();
     final safeIndex = entries.isEmpty
         ? 0
         : _selectedIndex.clamp(0, entries.length - 1);
+    final screen = MediaQuery.sizeOf(context);
+    final paletteWidth = (screen.width - 48).clamp(320.0, 720.0);
+    final topOffset = (screen.height * 0.14).clamp(24.0, 140.0);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onClose,
       child: Container(
-        color: DesktopOverlayColors.paletteScrim,
-        alignment: const Alignment(0, -0.35),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        color: c.scrim,
+        alignment: Alignment.topCenter,
+        padding: EdgeInsets.fromLTRB(24, topOffset, 24, 24),
         child: GestureDetector(
           onTap: () {},
           child: Focus(
@@ -213,175 +217,208 @@ class _CommandPaletteState extends State<CommandPalette> {
               }
               return KeyEventResult.ignored;
             },
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560, maxHeight: 420),
-              child: UiAcrylicSurface(
-                radius: UiTokens.of(context).panel,
-                padding: EdgeInsets.zero,
-                shadows: UiShadows.xl(c),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                      child: Row(
-                        children: [
-                          Icon(LucideIcons.search, size: 16, color: c.accent),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              key: const ValueKey('command-palette-input'),
-                              controller: _text,
-                              focusNode: _focus,
-                              style: UiType.textStyle(14, color: c.textStrong),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                border: InputBorder.none,
-                                hintText: 'Search apps, switch UI identity, or ask Ino…',
-                                hintStyle: UiType.textStyle(
-                                  14,
-                                  color: c.textMuted,
-                                ),
-                              ),
-                              onSubmitted: (_) {
-                                if (entries.isNotEmpty) {
-                                  entries[safeIndex].onRun();
-                                }
-                              },
+            child: UiFadeThroughTransition(
+              contentKey: 'command-palette',
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: paletteWidth,
+                  maxHeight: 460,
+                ),
+                child: UiAcrylicSurface(
+                  radius: tokens.panel,
+                  color: c.chrome,
+                  borderColor: c.chromeBorder,
+                  padding: EdgeInsets.zero,
+                  shadows: UiShadows.xl(c),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+                        child: Row(
+                          children: [
+                            Icon(
+                              LucideIcons.search,
+                              size: 18,
+                              color: c.textMuted,
                             ),
-                          ),
-                          const UiKeyCap.flat('Esc'),
-                        ],
-                      ),
-                    ),
-                    Container(height: 1, color: c.borderHairline),
-                    Flexible(
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.all(8),
-                        itemCount: entries.length,
-                        itemBuilder: (context, index) {
-                          final item = entries[index];
-                          final selected = index == safeIndex;
-                          return GestureDetector(
-                            onTap: item.onRun,
-                            child: MouseRegion(
-                              cursor: SystemMouseCursors.click,
-                              onEnter: (_) =>
-                                  setState(() => _selectedIndex = index),
-                              child: Container(
-                                height: 38,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextField(
+                                key: const ValueKey('command-palette-input'),
+                                controller: _text,
+                                focusNode: _focus,
+                                style: UiType.textStyle(
+                                  15,
+                                  color: c.textStrong,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? c.accentTint
-                                      : UiColors.transparent,
-                                  borderRadius: BorderRadius.circular(
-                                    UiTokens.of(context).sm,
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  border: InputBorder.none,
+                                  hintText: 'Search or ask anything…',
+                                  hintStyle: UiType.textStyle(
+                                    15,
+                                    color: c.textMuted,
                                   ),
                                 ),
-                                child: Row(
-                                  children: [
-                                    if (item.appId != null)
-                                      IcAppIcon(
-                                        appId: item.appId!,
-                                        icon: item.icon,
-                                        accentHex: item.accentHex,
-                                        size: 20,
-                                      )
-                                    else
-                                      Icon(
-                                        item.icon,
-                                        size: 15,
-                                        color: selected ? c.accent : c.textBody,
-                                      ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        item.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: UiType.textStyle(
-                                          13,
-                                          weight: selected
-                                              ? FontWeight.w600
-                                              : FontWeight.w500,
-                                          color: c.textStrong,
-                                        ),
-                                      ),
+                                onSubmitted: (_) {
+                                  if (entries.isNotEmpty) {
+                                    entries[safeIndex].onRun();
+                                  }
+                                },
+                              ),
+                            ),
+                            const UiKeyCap.flat('Esc'),
+                          ],
+                        ),
+                      ),
+                      Container(height: 1, color: c.borderHairline),
+                      Flexible(
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.all(8),
+                          itemCount: entries.length,
+                          itemBuilder: (context, index) {
+                            final item = entries[index];
+                            final selected = index == safeIndex;
+                            return GestureDetector(
+                              onTap: item.onRun,
+                              child: MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                onEnter: (_) =>
+                                    setState(() => _selectedIndex = index),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? c.selectedOverlay
+                                        : UiColors.transparent,
+                                    borderRadius: BorderRadius.circular(
+                                      tokens.button,
                                     ),
-                                    if (item.detail != null) ...[
-                                      const SizedBox(width: 8),
-                                      Flexible(
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      if (item.appId != null)
+                                        IcAppIcon(
+                                          appId: item.appId!,
+                                          icon: item.icon,
+                                          accentHex: item.accentHex,
+                                          size: 24,
+                                        )
+                                      else
+                                        Container(
+                                          width: 24,
+                                          height: 24,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: c.surfaceSunk,
+                                            borderRadius: BorderRadius.circular(
+                                              tokens.xs,
+                                            ),
+                                          ),
+                                          child: Icon(
+                                            item.icon,
+                                            size: 15,
+                                            color: selected
+                                                ? c.accent
+                                                : c.textBody,
+                                          ),
+                                        ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
                                         child: Text(
-                                          item.detail!,
+                                          item.label,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: UiType.textStyle(
-                                            11.5,
-                                            color: c.textMuted,
-                                            tnum: true,
+                                            14,
+                                            weight: selected
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
+                                            color: c.textStrong,
                                           ),
                                         ),
                                       ),
+                                      if (item.detail != null) ...[
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            item.detail!,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: UiType.textStyle(
+                                              12.5,
+                                              color: c.textMuted,
+                                              tnum: true,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      const SizedBox(width: 8),
+                                      TagPill(
+                                        label: item.kind,
+                                        tone: selected
+                                            ? TagTone.accent
+                                            : TagTone.neutral,
+                                      ),
+                                      if (item.shortcut != null) ...[
+                                        const SizedBox(width: 6),
+                                        UiKeyCap.flat(item.shortcut!),
+                                      ] else if (selected) ...[
+                                        const SizedBox(width: 6),
+                                        const UiKeyCap.flat('↵'),
+                                      ],
                                     ],
-                                    const SizedBox(width: 8),
-                                    TagPill(
-                                      label: item.kind,
-                                      tone: selected
-                                          ? TagTone.accent
-                                          : TagTone.neutral,
-                                    ),
-                                    if (item.shortcut != null) ...[
-                                      const SizedBox(width: 6),
-                                      UiKeyCap.flat(item.shortcut!),
-                                    ] else if (selected) ...[
-                                      const SizedBox(width: 6),
-                                      const UiKeyCap.flat('↵'),
-                                    ],
-                                  ],
+                                  ),
                                 ),
                               ),
+                            );
+                          },
+                        ),
+                      ),
+                      Container(height: 1, color: c.borderHairline),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
+                              '⌘↵ asks Ino',
+                              style: UiType.textStyle(12, color: c.textSubtle),
                             ),
-                          );
-                        },
+                            const Spacer(),
+                            const UiKeyCap.flat('↑↓'),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Navigate',
+                              style: UiType.textStyle(12, color: c.textBody),
+                            ),
+                            const SizedBox(width: 12),
+                            const UiKeyCap.flat('↵'),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Open',
+                              style: UiType.textStyle(12, color: c.textBody),
+                            ),
+                            const SizedBox(width: 12),
+                            const UiKeyCap.flat('⌘K'),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Toggle',
+                              style: UiType.textStyle(12, color: c.textBody),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    Container(height: 1, color: c.borderHairline),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        children: [
-                          const UiKeyCap.flat('↑↓'),
-                          const SizedBox(width: 5),
-                          Text(
-                            'Navigate',
-                            style: UiType.textStyle(11.5, color: c.textMuted),
-                          ),
-                          const SizedBox(width: 12),
-                          const UiKeyCap.flat('↵'),
-                          const SizedBox(width: 5),
-                          Text(
-                            'Open',
-                            style: UiType.textStyle(11.5, color: c.textMuted),
-                          ),
-                          const Spacer(),
-                          const UiKeyCap.flat('⌘K'),
-                          const SizedBox(width: 5),
-                          Text(
-                            'Toggle',
-                            style: UiType.textStyle(11.5, color: c.textMuted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

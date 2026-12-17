@@ -95,13 +95,21 @@ abstract final class RemoteControlInjector {
       // Allocate a single reusable INPUT struct via VirtualAlloc/calloc-free native buffer
       // using kernel32 HeapAlloc on the process heap so we need no extra package:ffi dep.
       final kernel32 = DynamicLibrary.open('kernel32.dll');
-      final getProcessHeap = kernel32.lookupFunction<
-          Pointer<Void> Function(), Pointer<Void> Function()>('GetProcessHeap');
-      final heapAlloc = kernel32.lookupFunction<
-          Pointer<Void> Function(Pointer<Void>, Uint32, IntPtr),
-          Pointer<Void> Function(Pointer<Void>, int, int)>('HeapAlloc');
+      final getProcessHeap = kernel32
+          .lookupFunction<Pointer<Void> Function(), Pointer<Void> Function()>(
+            'GetProcessHeap',
+          );
+      final heapAlloc = kernel32
+          .lookupFunction<
+            Pointer<Void> Function(Pointer<Void>, Uint32, IntPtr),
+            Pointer<Void> Function(Pointer<Void>, int, int)
+          >('HeapAlloc');
       final heap = getProcessHeap();
-      final mem = heapAlloc(heap, 0x00000008 /* HEAP_ZERO_MEMORY */, sizeOf<_Win32Input>());
+      final mem = heapAlloc(
+        heap,
+        0x00000008 /* HEAP_ZERO_MEMORY */,
+        sizeOf<_Win32Input>(),
+      );
       if (mem == nullptr) {
         _sendInputFn = null;
         return false;

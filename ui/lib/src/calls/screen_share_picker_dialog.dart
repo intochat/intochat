@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../core/friendly_error_formatter.dart';
+import '../primitives/primitives.dart';
 import '../theme/colors/ui_colors.dart';
+import '../theme/mix/ui_theme.dart';
+import '../theme/tokens/ui_shadows.dart';
+import '../theme/tokens/ui_tokens.dart';
 
 /// Result selected from [ScreenSharePickerDialog].
 class ScreenShareSelection {
@@ -22,7 +29,7 @@ class ScreenShareSelection {
 }
 
 /// Native desktop picker for sharing an entire screen or a specific window,
-/// with system audio and 60fps Film / Media mode toggles.
+/// with system audio and 60fps Film / Media mode toggles (`DESIGN.md` §13.5).
 class ScreenSharePickerDialog extends StatefulWidget {
   const ScreenSharePickerDialog({super.key});
 
@@ -51,7 +58,7 @@ class _ScreenSharePickerDialogState extends State<ScreenSharePickerDialog> {
   @override
   void initState() {
     super.initState();
-    _loadSources();
+    unawaited(_loadSources());
   }
 
   Future<void> _loadSources() async {
@@ -65,10 +72,12 @@ class _ScreenSharePickerDialogState extends State<ScreenSharePickerDialog> {
         thumbnailSize: ThumbnailSize(320, 180),
       );
       if (!mounted) return;
-      final screens =
-          sources.where((s) => s.type == SourceType.Screen).toList();
-      final windows =
-          sources.where((s) => s.type == SourceType.Window).toList();
+      final screens = sources
+          .where((s) => s.type == SourceType.Screen)
+          .toList();
+      final windows = sources
+          .where((s) => s.type == SourceType.Window)
+          .toList();
       setState(() {
         _screens = screens;
         _windows = windows;
@@ -80,7 +89,7 @@ class _ScreenSharePickerDialogState extends State<ScreenSharePickerDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Could not enumerate screens/windows: $e';
+        _error = '$e';
         _loading = false;
       });
     }
@@ -89,49 +98,73 @@ class _ScreenSharePickerDialogState extends State<ScreenSharePickerDialog> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     final items = _tab == 0 ? _screens : _windows;
 
     return Dialog(
-      backgroundColor: c.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: c.hairline),
-      ),
+      backgroundColor: UiColors.transparent,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 560),
-        child: Padding(
+        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 580),
+        child: Container(
+          decoration: BoxDecoration(
+            color: c.surfaceCard,
+            borderRadius: BorderRadius.circular(tokens.panel),
+            border: Border.all(color: c.borderHairline),
+            boxShadow: UiShadows.xl(c),
+          ),
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  Icon(LucideIcons.monitorUp, color: c.accent, size: 20),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Share Screen or Window',
-                    style: TextStyle(
-                      color: c.strong,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: c.accentTint,
+                      borderRadius: BorderRadius.circular(tokens.sm),
+                    ),
+                    child: Icon(
+                      LucideIcons.monitorUp,
+                      color: c.accent,
+                      size: 18,
                     ),
                   ),
-                  const Spacer(),
-                  IconButton(
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Share screen or window',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiType.displayStyle(
+                        20,
+                        color: c.textStrong,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  UiMixIconButton(
+                    icon: LucideIcons.refreshCw,
                     tooltip: 'Refresh sources',
-                    icon: Icon(LucideIcons.refreshCw,
-                        size: 16, color: c.muted),
+                    size: 28,
+                    iconSize: 15,
                     onPressed: _loadSources,
                   ),
-                  IconButton(
+                  const SizedBox(width: 4),
+                  UiMixIconButton(
+                    icon: LucideIcons.x,
                     tooltip: 'Close',
-                    icon: Icon(LucideIcons.x, size: 18, color: c.muted),
+                    size: 28,
+                    iconSize: 16,
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Row(
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   _TabChip(
                     label: 'Screens (${_screens.length})',
@@ -139,7 +172,6 @@ class _ScreenSharePickerDialogState extends State<ScreenSharePickerDialog> {
                     selected: _tab == 0,
                     onTap: () => setState(() => _tab = 0),
                   ),
-                  const SizedBox(width: 8),
                   _TabChip(
                     label: 'Windows (${_windows.length})',
                     icon: LucideIcons.appWindow,
@@ -151,136 +183,178 @@ class _ScreenSharePickerDialogState extends State<ScreenSharePickerDialog> {
               const SizedBox(height: 12),
               Expanded(
                 child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _error != null
-                        ? Center(
-                            child: Text(
-                              _error!,
-                              style: TextStyle(color: c.error, fontSize: 13),
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            UiLottie(
+                              asset: 'assets/lottie/loading_orbit.json',
+                              width: 40,
+                              height: 40,
+                              fallbackIcon: 'monitor',
+                              fallbackColor: c.accent,
                             ),
-                          )
-                        : items.isEmpty
-                            ? Center(
-                                child: Text(
-                                  _tab == 0
-                                      ? 'No screens detected.'
-                                      : 'No shareable windows detected.',
-                                  style: TextStyle(color: c.muted),
-                                ),
-                              )
-                            : GridView.builder(
-                                gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 3,
+                            const SizedBox(height: 8),
+                            Text(
+                              'Looking for screens and windows…',
+                              style: UiType.textStyle(13, color: c.textMuted),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _error != null
+                    ? Center(
+                        child: UiErrorBoundaryCard(
+                          title: 'Could not list screens or windows',
+                          message: FriendlyErrorFormatter.format(
+                            _error!,
+                            action: 'list screens and windows',
+                          ).summary,
+                          detail: _error,
+                          onRetry: _loadSources,
+                        ),
+                      )
+                    : items.isEmpty
+                    ? Center(
+                        child: Text(
+                          _tab == 0
+                              ? 'No screens detected.'
+                              : 'No shareable windows detected.',
+                          style: UiType.textStyle(13.5, color: c.textMuted),
+                        ),
+                      )
+                    : LayoutBuilder(
+                        builder: (context, constraints) {
+                          final cols = constraints.maxWidth < 480 ? 2 : 3;
+                          return GridView.builder(
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: cols,
                                   mainAxisSpacing: 10,
                                   crossAxisSpacing: 10,
                                   childAspectRatio: 1.35,
                                 ),
-                                itemCount: items.length,
-                                itemBuilder: (context, index) {
-                                  final src = items[index];
-                                  final isSel = _selected?.id == src.id;
-                                  final thumb = src.thumbnail;
-                                  return InkWell(
-                                    borderRadius: BorderRadius.circular(10),
-                                    onTap: () =>
-                                        setState(() => _selected = src),
-                                    onDoubleTap: () => _confirm(src),
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: c.elevated,
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: isSel ? c.accent : c.hairline,
-                                          width: isSel ? 2 : 1,
+                            itemCount: items.length,
+                            itemBuilder: (context, index) {
+                              final src = items[index];
+                              final isSel = _selected?.id == src.id;
+                              final thumb = src.thumbnail;
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(
+                                  tokens.button,
+                                ),
+                                onTap: () => setState(() => _selected = src),
+                                onDoubleTap: () => _confirm(src),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: isSel ? c.accentTint : c.surfaceSunk,
+                                    borderRadius: BorderRadius.circular(
+                                      tokens.button,
+                                    ),
+                                    border: Border.all(
+                                      color: isSel
+                                          ? c.accent
+                                          : c.borderHairline,
+                                      width: isSel ? 1.5 : 1,
+                                    ),
+                                  ),
+                                  padding: const EdgeInsets.all(6),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            tokens.xs,
+                                          ),
+                                          child:
+                                              thumb != null && thumb.isNotEmpty
+                                              ? Image.memory(
+                                                  thumb,
+                                                  fit: BoxFit.cover,
+                                                )
+                                              : Container(
+                                                  color: c.surfacePage,
+                                                  child: Icon(
+                                                    _tab == 0
+                                                        ? LucideIcons.monitor
+                                                        : LucideIcons.appWindow,
+                                                    color: c.textMuted,
+                                                  ),
+                                                ),
                                         ),
                                       ),
-                                      padding: const EdgeInsets.all(6),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          Expanded(
-                                            child: ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                              child: thumb != null &&
-                                                      thumb.isNotEmpty
-                                                  ? Image.memory(
-                                                      thumb,
-                                                      fit: BoxFit.cover,
-                                                    )
-                                                  : Container(
-                                                      color: c.page,
-                                                      child: Icon(
-                                                        _tab == 0
-                                                            ? LucideIcons.monitor
-                                                            : LucideIcons
-                                                                .appWindow,
-                                                        color: c.muted,
-                                                      ),
-                                                    ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            src.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: c.strong,
-                                              fontSize: 12,
-                                              fontWeight: isSel
-                                                  ? FontWeight.w600
-                                                  : FontWeight.w400,
-                                            ),
-                                          ),
-                                        ],
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        src.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: UiType.textStyle(
+                                          12,
+                                          color: c.textStrong,
+                                          weight: isSel
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                },
-                              ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
               ),
               const SizedBox(height: 12),
-              Divider(color: c.hairline, height: 1),
+              Container(height: 1, color: c.borderHairline),
               const SizedBox(height: 12),
-              Row(
+              Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 16,
-                      runSpacing: 8,
-                      children: [
-                        _TogglePill(
-                          icon: LucideIcons.volume2,
-                          label: 'Share system audio',
-                          value: _captureAudio,
-                          onChanged: (v) => setState(() => _captureAudio = v),
-                        ),
-                        _TogglePill(
-                          icon: LucideIcons.film,
-                          label: 'Film / Media mode (60 fps)',
-                          value: _mediaMode,
-                          onChanged: (v) => setState(() {
-                            _mediaMode = v;
-                            if (v) _captureAudio = true;
-                          }),
-                        ),
-                      ],
-                    ),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 8,
+                    children: [
+                      _TogglePill(
+                        icon: LucideIcons.volume2,
+                        label: 'Share system audio',
+                        value: _captureAudio,
+                        onChanged: (v) => setState(() => _captureAudio = v),
+                      ),
+                      _TogglePill(
+                        icon: LucideIcons.film,
+                        label: 'Film / Media mode (60 fps)',
+                        value: _mediaMode,
+                        onChanged: (v) => setState(() {
+                          _mediaMode = v;
+                          if (v) _captureAudio = true;
+                        }),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    onPressed:
-                        _selected == null ? null : () => _confirm(_selected!),
-                    icon: const Icon(LucideIcons.monitorUp, size: 16),
-                    label: const Text('Share'),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      UiMixButton.preset(
+                        label: 'Cancel',
+                        style: UiMixButtonStyle.secondary,
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                      const SizedBox(width: 8),
+                      UiMixButton.preset(
+                        label: 'Share',
+                        iconData: LucideIcons.monitorUp,
+                        style: UiMixButtonStyle.primary,
+                        onPressed: _selected == null
+                            ? null
+                            : () => _confirm(_selected!),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -321,26 +395,26 @@ class _TabChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(UiRadius.sm),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? c.accent.withValues(alpha: 0.16) : c.elevated,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: selected ? c.accent : c.hairline),
+          color: selected ? c.accentTint : c.surfaceSunk,
+          borderRadius: BorderRadius.circular(UiRadius.sm),
+          border: Border.all(color: selected ? c.accent : c.borderHairline),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: selected ? c.accent : c.muted),
+            Icon(icon, size: 14, color: selected ? c.accent : c.textMuted),
             const SizedBox(width: 6),
             Text(
               label,
-              style: TextStyle(
-                color: selected ? c.accent : c.strong,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
+              style: UiType.tabularStyle(
+                12.5,
+                color: selected ? c.accent : c.textStrong,
+                weight: FontWeight.w600,
               ),
             ),
           ],
@@ -367,24 +441,21 @@ class _TogglePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(UiRadius.sm),
       onTap: () => onChanged(!value),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Checkbox(
-            value: value,
-            onChanged: (v) => onChanged(v ?? false),
-            visualDensity: VisualDensity.compact,
-          ),
-          Icon(icon, size: 14, color: value ? c.accent : c.muted),
+          UiMixCheckbox(value: value, onChanged: onChanged),
+          const SizedBox(width: 6),
+          Icon(icon, size: 14, color: value ? c.accent : c.textMuted),
           const SizedBox(width: 6),
           Text(
             label,
-            style: TextStyle(
-              color: c.strong,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
+            style: UiType.textStyle(
+              12.5,
+              color: c.textStrong,
+              weight: FontWeight.w500,
             ),
           ),
         ],

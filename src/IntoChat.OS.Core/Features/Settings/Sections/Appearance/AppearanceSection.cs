@@ -88,11 +88,12 @@ internal sealed class AppearanceSection : ISettingsSection
                         Control: ctx => SettingsControls.InlineComboBox(
                             ctx.Children, state.Variables, SettingsControls.ThemeMode, "Appearance mode", state.ThemeMode,
                             [.. SettingChoices.ThemeModes.Select(static c => new ComboBoxOption(c.Id, c.Label))]),
-                        Below: _ => HStack(Space.Sm)[
+                        Below: _ => OverflowSafeActionRow(
+                        [
                             PrefButton(state, "mode-auto", "Auto", state.ThemeMode == "auto", themeMode: "auto"),
                             PrefButton(state, "mode-light", "Light", state.ThemeMode == "light", themeMode: "light"),
-                            PrefButton(state, "mode-dark", "Dark", state.ThemeMode == "dark", themeMode: "dark")
-                        ]),
+                            PrefButton(state, "mode-dark", "Dark", state.ThemeMode == "dark", themeMode: "dark"),
+                        ], maxVisible: 3, automationName: "Theme mode choices")),
                     new SettingsRowModel("general:density", "Density",
                         "Scale row heights (28 / 32 / 36 px), controls and surface padding across the OS.",
                         Below: _ => Pills("general-density", DensityChoices, state.Density, "density")),
@@ -125,13 +126,24 @@ internal sealed class AppearanceSection : ISettingsSection
             [
                 new SettingsGroupModel("desktop", "Desktop",
                 [
+                    new SettingsRowModel("desktop:preview", "Preview",
+                        "Live desktop tone and bar widget layout.",
+                        Below: _ => Card("OS Bar Preview", $"{state.DesktopTone} tone · {state.StylePreset} · {state.BarLayout}")[
+                            HStack(Space.Sm)[
+                                StatusPill(StatusKind.Done, $"Tone: {state.DesktopTone}"),
+                                state.ShowOsBarComputeMeter ? StatusPill(StatusKind.Idle, "Tokens & compute") : null,
+                                state.ShowOsBarNotifications ? StatusPill(StatusKind.Idle, "Notifications") : null,
+                                state.ShowOsBarClock ? StatusPill(StatusKind.Idle, state.TimePreview) : null
+                            ]
+                        ].ToNode()),
                     new SettingsRowModel("desktop:tone", "Desktop colour", "The plain colour behind your windows.",
-                        Below: _ => HStack(Space.Sm)[
+                        Below: _ => OverflowSafeActionRow(
+                        [
                             PrefButton(state, "tone-cream", "Cream", state.DesktopTone == "cream", themeMode: state.ThemeMode, desktopTone: "cream"),
                             PrefButton(state, "tone-sand", "Sand", state.DesktopTone == "sand", themeMode: state.ThemeMode, desktopTone: "sand"),
                             PrefButton(state, "tone-peat", "Peat", state.DesktopTone == "peat", themeMode: state.ThemeMode, desktopTone: "peat"),
-                            PrefButton(state, "tone-ink", "Ink", state.DesktopTone == "ink", themeMode: state.ThemeMode, desktopTone: "ink")
-                        ]),
+                            PrefButton(state, "tone-ink", "Ink", state.DesktopTone == "ink", themeMode: state.ThemeMode, desktopTone: "ink"),
+                        ], maxVisible: 4, automationName: "Desktop colour choices")),
                     new SettingsRowModel("desktop:style-preset", "Style", "Choose how IntoChat looks.",
                         Control: ctx => SettingsControls.InlineComboBox(
                             ctx.Children, state.Variables, SettingsControls.StylePreset, "Style preset", state.StylePreset,
@@ -190,7 +202,8 @@ internal sealed class AppearanceSection : ISettingsSection
     }
 
     private static Node Pills(string key, (string Id, string Label)[] choices, string selected, string appearanceKey) =>
-        HStack(Space.Sm, [
+        OverflowSafeActionRow(
+        [
             .. choices.Select(choice => (selected == choice.Id
                     ? PrimaryButton(choice.Label)
                     : Button(choice.Label))
@@ -199,7 +212,7 @@ internal sealed class AppearanceSection : ISettingsSection
                 .Style(OsMixStyles.FilterPill(selected == choice.Id))
                 .Sends(new SettingsSetAppearance(appearanceKey, choice.Id))
                 .ToNode())
-        ]);
+        ], maxVisible: Math.Max(4, choices.Length), automationName: $"{key} options");
 
     private static IReadOnlyList<ComboBoxOption> ComboOptions(IReadOnlyList<SettingChoice> choices, string? current)
     {

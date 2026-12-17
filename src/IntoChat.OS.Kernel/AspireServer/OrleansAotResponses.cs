@@ -94,6 +94,14 @@ internal static class OrleansAotResponses
         AddEnum<IntoChat.OS.Modules.Microsoft.GitHub.GitHubMergeMethod>(services);
         AddEnum<IntoChat.OS.Modules.Microsoft.GitHub.GitHubReviewVerdict>(services);
         AddEnum<IntoChat.SoftwareEngineering.EngineerMode>(services);
+        AddEnum<IntoChat.OS.Modules.Apps.Spaces.SpaceChannelKind>(services);
+        AddEnum<IntoChat.OS.Modules.Apps.Spaces.SpaceRole>(services);
+        AddEnum<IntoChat.OS.Modules.Apps.Spaces.RichEmbedKind>(services);
+        AddEnum<IntoChat.OS.Modules.Infrastructure.Cloud.IntoChatCloudMode>(services);
+        AddEnum<IntoChat.OS.Modules.Infrastructure.Cloud.DeviceReplicaPolicy>(services);
+        AddEnum<IntoChat.CiRunners.CiRunnerSlotTier>(services);
+        AddEnum<IntoChat.CiRunners.CiRunnerPodState>(services);
+        AddEnum<IntoChat.OS.Host.OciEngine.OciEnginePosture>(services);
 
         AddValue<IntoChat.OS.Code>(services);
         AddNullableValue<IntoChat.OS.Code>(services);

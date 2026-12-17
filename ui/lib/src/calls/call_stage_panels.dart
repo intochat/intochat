@@ -49,6 +49,17 @@ class _AudioOrbStage extends StatelessWidget {
       CallAgentPhase.failed => c.error,
       _ => c.done,
     };
+    final lottieAsset = switch (phase) {
+      CallAgentPhase.speaking => 'assets/lottie/ino_speaking.json',
+      CallAgentPhase.thinking => 'assets/lottie/ino_thinking.json',
+      _ => 'assets/lottie/ino_listening.json',
+    };
+    final fallbackIconName = switch (phase) {
+      CallAgentPhase.speaking => 'audioLines',
+      CallAgentPhase.thinking => 'sparkles',
+      CallAgentPhase.failed => 'triangleAlert',
+      _ => 'messagesSquare',
+    };
 
     return Center(
       key: const ValueKey('call-audio-stage'),
@@ -81,7 +92,26 @@ class _AudioOrbStage extends StatelessWidget {
                       ],
                     ),
                     child: includeIno
-                        ? const UiInoTile(size: 88)
+                        ? Container(
+                            width: 88,
+                            height: 88,
+                            decoration: BoxDecoration(
+                              color: c.surfaceInk,
+                              borderRadius: BorderRadius.circular(25),
+                              border: Border.all(
+                                color: phaseColor.withValues(alpha: 0.7),
+                                width: 1.5,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: UiLottie(
+                              asset: lottieAsset,
+                              width: 56,
+                              height: 56,
+                              fallbackIcon: fallbackIconName,
+                              fallbackColor: c.onInk,
+                            ),
+                          )
                         : Container(
                             width: 88,
                             height: 88,
@@ -287,7 +317,6 @@ class _TranscriptRail extends StatelessWidget {
     );
   }
 }
-
 
 class _ParticipantCard extends StatelessWidget {
   const _ParticipantCard({

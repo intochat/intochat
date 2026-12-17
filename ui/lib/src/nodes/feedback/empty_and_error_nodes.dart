@@ -11,7 +11,22 @@ import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../wire/wire.dart';
 import '../actions/button_nodes.dart';
+import '../core/node_common.dart';
 import '../node_context.dart';
+
+Widget renderErrorBoundary(ErrorBoundaryNode node, NodeContext ctx) =>
+    UiErrorBoundaryCard(
+      title: node.title,
+      message: node.message,
+      detail: node.detail,
+      retryControl: node.retry == null
+          ? null
+          : keyedControl(
+              node.retry!.key,
+              renderButton(node.retry!, ctx.deeper()),
+            ),
+      automationName: node.automationName,
+    );
 
 Widget renderErrorLine(ErrorLineNode node, NodeContext ctx) =>
     ErrorLineView(node: node, ctx: ctx);

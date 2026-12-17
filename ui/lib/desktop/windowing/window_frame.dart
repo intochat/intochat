@@ -67,48 +67,69 @@ class _WindowFrameState extends State<WindowFrame> {
       listenable: widget.window,
       builder: (context, _) {
         final c = UiColors.of(context);
+        final tokens = UiTokens.of(context);
         final w = widget.window;
         final actions = _actions;
         final zoomed = w.zoomed || widget.forceZoom;
-        final radius = zoomed ? 0.0 : UiTokens.of(context).card;
+        final radius = zoomed ? 0.0 : tokens.card;
 
-        final innerContent = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            WindowHeaderBar(
-              variant: WindowChromeVariant.floating,
-              actions: actions,
-              focused: widget.focused,
-              zoomed: zoomed,
-              canMove: !widget.forceZoom,
-              desk: widget.desk,
-              menuOpen: _menuOpen,
-              onToggleMenu: () => setState(() => _menuOpen = !_menuOpen),
-            ),
-            if (widget.tabs.length > 1)
-              WindowTabStrip(tabs: widget.tabs, showBarContainer: true),
-            Expanded(
-              child: Listener(
-                behavior: HitTestBehavior.translucent,
-                onPointerDown: (_) {
-                  if (!widget.focused) actions.focus();
-                  if (_menuOpen) setState(() => _menuOpen = false);
-                },
-                child: WindowSheetHost(
-                  sheet: widget.sheet,
-                  onDismiss: widget.onDismissSheet,
-                  child: RepaintBoundary(child: widget.child),
+        final innerContent = Opacity(
+          opacity: (!zoomed && !widget.focused)
+              ? tokens.windowInactiveDim
+              : 1.0,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              WindowHeaderBar(
+                variant: WindowChromeVariant.floating,
+                actions: actions,
+                focused: widget.focused,
+                zoomed: zoomed,
+                canMove: !widget.forceZoom,
+                desk: widget.desk,
+                menuOpen: _menuOpen,
+                onToggleMenu: () => setState(() => _menuOpen = !_menuOpen),
+              ),
+              if (widget.tabs.length > 1)
+                WindowTabStrip(tabs: widget.tabs, showBarContainer: true),
+              Expanded(
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (_) {
+                    if (!widget.focused) actions.focus();
+                    if (_menuOpen) setState(() => _menuOpen = false);
+                  },
+                  child: WindowSheetHost(
+                    sheet: widget.sheet,
+                    onDismiss: widget.onDismissSheet,
+                    child: RepaintBoundary(child: widget.child),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
 
-        final borderColor = w.isPinned
-            ? c.accent
+        final borderColor = widget.focused ? c.accentBorder : c.borderHairline;
+        final borderWidth = zoomed
+            ? 0.0
             : (widget.focused
-                  ? (c.isGlass ? c.specularBorder : c.borderInput)
-                  : c.borderHairline);
+                  ? tokens.windowFocusBorder
+                  : tokens.windowBlurBorder);
+        final List<BoxShadow>? frameShadows = zoomed
+            ? null
+            : (widget.focused
+                  ? [
+                      ...UiShadows.xl(c),
+                      BoxShadow(
+                        color: c.accent.withValues(
+                          alpha: tokens.windowFocusHaloAlpha,
+                        ),
+                        blurRadius: 16,
+                        spreadRadius: 1,
+                      ),
+                    ]
+                  : UiShadows.md(c));
 
         final frame = Container(
           decoration: BoxDecoration(
@@ -116,13 +137,15 @@ class _WindowFrameState extends State<WindowFrame> {
                 ? c.surfacePage.withValues(alpha: c.windowOpacity)
                 : c.surfacePage,
             borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: borderColor, width: zoomed ? 0 : 1),
-            boxShadow: zoomed
+            border: zoomed
                 ? null
-                : (widget.focused ? UiShadows.xl(c) : UiShadows.lg(c)),
+                : Border.all(color: borderColor, width: borderWidth),
+            boxShadow: frameShadows,
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(radius == 0 ? 0 : radius - 1),
+            borderRadius: BorderRadius.circular(
+              radius == 0 ? 0 : (radius - borderWidth).clamp(0.0, radius),
+            ),
             child: c.isGlass && c.blurSigma > 0
                 ? BackdropFilter(
                     filter: ImageFilter.blur(
@@ -141,7 +164,7 @@ class _WindowFrameState extends State<WindowFrame> {
             actions: actions,
             open: _menuOpen,
             onDismiss: () => setState(() => _menuOpen = false),
-            topOffset: kDesktopTitleBarHeight + 4,
+            topOffset: tokens.titleBarHeight + 4,
             alignment: Alignment.topRight,
             child: Positioned.fill(
               child: zoomed
@@ -156,12 +179,13 @@ class _WindowFrameState extends State<WindowFrame> {
         );
 
         final rect = zoomed ? Offset.zero & widget.desk : w.bounds;
+        final zoomDuration =
+            zoomed != WindowFrame._lastZoom.putIfAbsent(w.id, () => zoomed)
+            ? UiMotion.effectiveDuration(context, tokens.base)
+            : Duration.zero;
         return AnimatedPositioned(
-          duration:
-              zoomed != WindowFrame._lastZoom.putIfAbsent(w.id, () => zoomed)
-              ? UiTokens.of(context).base
-              : Duration.zero,
-          curve: UiTokens.of(context).ease,
+          duration: zoomDuration,
+          curve: tokens.ease,
           left: rect.left,
           top: rect.top,
           width: rect.width,

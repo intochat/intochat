@@ -6,7 +6,10 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lottie/lottie.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/scene_palette.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../primitives/core/transition_primitives.dart';
 
 /// S10 — Ino Orb v2: stateful 3D Lottie sphere (`assets/lottie/orbit.lottie`)
 /// that reacts to [PresenceState] and live voice [audioLevel] (0..1) with
@@ -32,6 +35,15 @@ final class InoOrbV2 extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final String semanticsId;
+
+  static String defaultAssetFor(PresenceState state) => switch (state) {
+    PresenceState.listening => 'assets/lottie/ino_listening.json',
+    PresenceState.working ||
+    PresenceState.searching => 'assets/lottie/ino_thinking.json',
+    PresenceState.waiting ||
+    PresenceState.attention => 'assets/lottie/ino_speaking.json',
+    _ => 'assets/lottie/orbit.lottie',
+  };
 
   static Color haloColorFor(PresenceState state) => switch (state) {
     PresenceState.idle => OrbPalette.idle,
@@ -71,6 +83,11 @@ class _InoOrbV2State extends State<InoOrbV2>
   @override
   void initState() {
     super.initState();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _syncPulse();
   }
 
@@ -83,13 +100,21 @@ class _InoOrbV2State extends State<InoOrbV2>
   }
 
   void _syncPulse() {
-    final active = switch (widget.state) {
-      PresenceState.listening ||
-      PresenceState.working ||
-      PresenceState.searching ||
-      PresenceState.attention => true,
-      _ => false,
-    };
+    final reducedMotion =
+        UiMotion.effectiveDuration(
+          context,
+          const Duration(milliseconds: 100),
+        ) ==
+        Duration.zero;
+    final active =
+        !reducedMotion &&
+        switch (widget.state) {
+          PresenceState.listening ||
+          PresenceState.working ||
+          PresenceState.searching ||
+          PresenceState.attention => true,
+          _ => false,
+        };
     _pulse.duration = switch (widget.state) {
       PresenceState.working ||
       PresenceState.searching => const Duration(milliseconds: 1100),
@@ -136,7 +161,10 @@ class _InoOrbV2State extends State<InoOrbV2>
         },
         child: AnimatedScale(
           scale: totalScale,
-          duration: const Duration(milliseconds: 160),
+          duration: UiMotion.effectiveDuration(
+            context,
+            const Duration(milliseconds: 160),
+          ),
           curve: Curves.easeOutBack,
           child: AnimatedBuilder(
             animation: _pulse,
@@ -209,6 +237,7 @@ final class _FallbackSphereBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = UiColors.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -216,7 +245,7 @@ final class _FallbackSphereBackdrop extends StatelessWidget {
           center: const Alignment(-0.3, -0.35),
           radius: 0.85,
           colors: [
-            Colors.white.withValues(alpha: 0.85),
+            c.onAccent.withValues(alpha: 0.85),
             color.withValues(alpha: 0.88),
             color.withValues(alpha: 0.35),
             OrbPalette.coreBackdrop.withValues(alpha: 0.92),
@@ -286,7 +315,10 @@ class _InoFlyingOrbOverlayState extends State<InoFlyingOrbOverlay> {
             AnimatedPositioned(
               duration: _dragging
                   ? Duration.zero
-                  : const Duration(milliseconds: 520),
+                  : UiMotion.effectiveDuration(
+                      context,
+                      const Duration(milliseconds: 520),
+                    ),
               curve: Curves.easeOutBack,
               left: clampedX,
               top: clampedY,
@@ -326,10 +358,10 @@ class _InoFlyingOrbOverlayState extends State<InoFlyingOrbOverlay> {
                       ),
                       child: Text(
                         label,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
+                        style: UiType.textStyle(
+                          11.5,
+                          color: UiColors.of(context).onInk,
+                          weight: FontWeight.w600,
                         ),
                       ),
                     ),

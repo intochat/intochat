@@ -146,7 +146,8 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
                 Child<ITabStripControl, TabStripProps>,
                 Child<ISliderControl, SliderProps>,
                 Child<IQueryTableControl, QueryTableProps>,
-                Child<ISearchBoxControl, SearchBoxProps>));
+                Child<ISearchBoxControl, SearchBoxProps>,
+                IsAttached && Context.ClassOf("control.stepper") is not null ? Child<IStepperControl, StepperProps> : null));
 
     public async Task OnNavigatedTo(NavigationArrival<StudioNavArgs> arrival, CancellationToken cancellationToken = default)
     {
@@ -187,6 +188,10 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         await FollowChild<ITabStripControl, DigitalBrain.UI.Commands.SelectionChanged>(CreatorView.ViewportKey);
         await FollowChild<ITabStripControl, DigitalBrain.UI.Commands.SelectionChanged>(CreatorView.InspectorTabsKey);
         await FollowChild<ITabStripControl, DigitalBrain.UI.Commands.SelectionChanged>(CreatorView.SkillTabsKey);
+        if (Context.ClassOf("control.stepper") is not null)
+        {
+            await FollowChild<IStepperControl, DigitalBrain.UI.Commands.SelectionChanged>(CreatorView.ExportWizardStepperKey);
+        }
         await FollowChild<ISliderControl, DigitalBrain.UI.Commands.ValueChanged>(CreatorView.ReplaySliderKey);
         await FollowChild<IQueryTableControl, DigitalBrain.UI.Commands.RowSelected>(CreatorView.InspectorSignalsKey);
 
@@ -212,6 +217,13 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
                 break;
             case CreatorView.SkillTabsKey:
                 await Show(State.SetSkillTab(changed.Id));
+                break;
+            case CreatorView.ExportWizardStepperKey:
+                if (int.TryParse(changed.Id.Replace("step-", "", StringComparison.Ordinal), NumberStyles.Integer, CultureInfo.InvariantCulture, out var step)
+                    && step is >= 1 and <= 3)
+                {
+                    await Show(State with { ShareSheet = State.ShareSheet with { Step = step } });
+                }
                 break;
         }
     }

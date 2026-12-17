@@ -596,11 +596,14 @@ class _ConversationViewState extends State<ConversationView> {
               _buildHeader(context),
               if (widget.huddleStrip != null) widget.huddleStrip!,
               Expanded(
-                child: hasTimelineEntries
-                    ? _buildTimeline(context, messages, error)
-                    : (empty != null
-                          ? renderEmptyState(empty, widget.ctx.deeper())
-                          : const SizedBox.shrink()),
+                child: UiFadeThroughTransition(
+                  contentKey: hasTimelineEntries,
+                  child: hasTimelineEntries
+                      ? _buildTimeline(context, messages, error)
+                      : (empty != null
+                            ? renderEmptyState(empty, widget.ctx.deeper())
+                            : const SizedBox.shrink()),
+                ),
               ),
               _buildBottomDock(context, c, waiting),
             ],
@@ -948,261 +951,272 @@ class _ConversationViewState extends State<ConversationView> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: _maxColumnWidth),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (waiting != null && !_chattingAboutWaiting)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 380),
-                  child: SingleChildScrollView(
-                    child: Semantics(
-                      liveRegion: true,
-                      label: 'Waiting for your response',
-                      child: PromptScope(
-                        docked: true,
-                        suppressDefault: _suppressWaitingDefault,
-                        onChat: () {
-                          setState(() => _chattingAboutWaiting = true);
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) {
-                              _composerFocus.requestFocus();
-                            }
-                          });
-                        },
-                        child: PromptKeys(
-                          focusNode: _dockFocus,
-                          autofocus: !_suppressWaitingDefault,
-                          defaultSelection: !_suppressWaitingDefault,
-                          child: NodeRenderer.render(
-                            waiting,
-                            widget.ctx.deeper(),
+          child: UiFadeThroughTransition(
+            contentKey: waiting != null && !_chattingAboutWaiting,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (waiting != null && !_chattingAboutWaiting)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 380),
+                    child: SingleChildScrollView(
+                      child: Semantics(
+                        liveRegion: true,
+                        label: 'Waiting for your response',
+                        child: PromptScope(
+                          docked: true,
+                          suppressDefault: _suppressWaitingDefault,
+                          onChat: () {
+                            setState(() => _chattingAboutWaiting = true);
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted) {
+                                _composerFocus.requestFocus();
+                              }
+                            });
+                          },
+                          child: PromptKeys(
+                            focusNode: _dockFocus,
+                            autofocus: !_suppressWaitingDefault,
+                            defaultSelection: !_suppressWaitingDefault,
+                            child: NodeRenderer.render(
+                              waiting,
+                              widget.ctx.deeper(),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                )
-              else
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (waiting != null && _chattingAboutWaiting)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: c.accentTint,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: c.borderHairline),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(LucideIcons.hand, size: 14, color: c.accent),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Choice waiting — chat about this without losing your pending choice',
-                                  style: UiType.textStyle(
-                                    12,
-                                    weight: FontWeight.w500,
-                                    color: c.textStrong,
+                  )
+                else
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (waiting != null && _chattingAboutWaiting)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.accentTint,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: c.borderHairline),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  LucideIcons.hand,
+                                  size: 14,
+                                  color: c.accent,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Choice waiting — chat about this without losing your pending choice',
+                                    style: UiType.textStyle(
+                                      12,
+                                      weight: FontWeight.w500,
+                                      color: c.textStrong,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              UiMixButton.preset(
-                                key: const ValueKey('return-to-choice'),
-                                label: 'Return to choice',
-                                style: UiMixButtonStyle.link,
-                                compact: true,
-                                onPressed: () {
-                                  setState(() => _chattingAboutWaiting = false);
-                                  WidgetsBinding.instance.addPostFrameCallback((
-                                    _,
-                                  ) {
-                                    if (mounted) {
-                                      PromptKeys.focus(_dockFocus);
-                                    }
-                                  });
-                                },
-                              ),
-                            ],
+                                UiMixButton.preset(
+                                  key: const ValueKey('return-to-choice'),
+                                  label: 'Return to choice',
+                                  style: UiMixButtonStyle.link,
+                                  compact: true,
+                                  onPressed: () {
+                                    setState(
+                                      () => _chattingAboutWaiting = false,
+                                    );
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback((_) {
+                                          if (mounted) {
+                                            PromptKeys.focus(_dockFocus);
+                                          }
+                                        });
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    if (stop != null)
-                      _StopHintBar(
-                        label: stop.label,
-                        enabled: stop.enabled && widget.ctx.interactive,
-                        onTap: _activateStop,
-                      ),
-                    if (composer.activeContextLabel case final ctxLabel?
-                        when ctxLabel.trim().isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: _ActiveContextChip(
-                            label: ctxLabel.trim(),
-                            onClear:
-                                widget.ctx.interactive &&
-                                    composer.onClearContext != null
-                                ? () => pressCommand(
-                                    'composer-clear-context',
-                                    composer.onClearContext,
-                                    widget.ctx,
-                                    null,
-                                  )
-                                : null,
+                      if (stop != null)
+                        _StopHintBar(
+                          label: stop.label,
+                          enabled: stop.enabled && widget.ctx.interactive,
+                          onTap: _activateStop,
+                        ),
+                      if (composer.activeContextLabel case final ctxLabel?
+                          when ctxLabel.trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: _ActiveContextChip(
+                              label: ctxLabel.trim(),
+                              onClear:
+                                  widget.ctx.interactive &&
+                                      composer.onClearContext != null
+                                  ? () => pressCommand(
+                                      'composer-clear-context',
+                                      composer.onClearContext,
+                                      widget.ctx,
+                                      null,
+                                    )
+                                  : null,
+                            ),
                           ),
                         ),
-                      ),
-                    if (_activeMentionToken() case final mentionToken?)
-                      if (_mentionCandidates(mentionToken.query)
-                          case final candidates when candidates.isNotEmpty)
+                      if (_activeMentionToken() case final mentionToken?)
+                        if (_mentionCandidates(mentionToken.query)
+                            case final candidates when candidates.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Wrap(
+                              key: const ValueKey('composer-mention-pills'),
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (var i = 0; i < candidates.length; i++)
+                                  UiMixButton.preset(
+                                    key: ValueKey(
+                                      'composer-mention-${candidates[i]}',
+                                    ),
+                                    label: '@${candidates[i]}',
+                                    style:
+                                        i ==
+                                            _mentionSelectedIndex.clamp(
+                                              0,
+                                              candidates.length - 1,
+                                            )
+                                        ? UiMixButtonStyle.primary
+                                        : UiMixButtonStyle.secondary,
+                                    compact: true,
+                                    onPressed: () => _insertMention(
+                                      mentionToken,
+                                      candidates[i],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      if (_stagedAttachments.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: Wrap(
-                            key: const ValueKey('composer-mention-pills'),
-                            spacing: 6,
+                            spacing: 8,
                             runSpacing: 6,
                             children: [
-                              for (var i = 0; i < candidates.length; i++)
-                                UiMixButton.preset(
-                                  key: ValueKey(
-                                    'composer-mention-${candidates[i]}',
-                                  ),
-                                  label: '@${candidates[i]}',
-                                  style:
-                                      i ==
-                                          _mentionSelectedIndex.clamp(
-                                            0,
-                                            candidates.length - 1,
-                                          )
-                                      ? UiMixButtonStyle.primary
-                                      : UiMixButtonStyle.secondary,
-                                  compact: true,
-                                  onPressed: () => _insertMention(
-                                    mentionToken,
-                                    candidates[i],
+                              for (
+                                var i = 0;
+                                i < _stagedAttachments.length;
+                                i++
+                              )
+                                _StagedAttachmentChip(
+                                  attachment: _stagedAttachments[i],
+                                  onRemove: () => setState(
+                                    () => _stagedAttachments.removeAt(i),
                                   ),
                                 ),
                             ],
                           ),
                         ),
-                    if (_stagedAttachments.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
+                      UiComposerFrame(
+                        focused: focused,
+                        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            for (var i = 0; i < _stagedAttachments.length; i++)
-                              _StagedAttachmentChip(
-                                attachment: _stagedAttachments[i],
-                                onRemove: () => setState(
-                                  () => _stagedAttachments.removeAt(i),
+                            if (canHoldVoiceNote) ...[
+                              UiMixIconButton(
+                                key: const ValueKey('composer-attach'),
+                                tooltip: 'Attach a file',
+                                size: 38,
+                                iconSize: 18,
+                                icon: LucideIcons.paperclip,
+                                onPressed:
+                                    _composerEnabled && !_uploadingAttachment
+                                    ? () => unawaited(_pickAttachment())
+                                    : null,
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Expanded(
+                              child: Focus(
+                                onKeyEvent: _handleComposerKey,
+                                child: TextField(
+                                  controller: _controller,
+                                  focusNode: _composerFocus,
+                                  enabled:
+                                      composer.enabled &&
+                                      widget.ctx.interactive,
+                                  minLines: 1,
+                                  maxLines: 6,
+                                  keyboardType: TextInputType.multiline,
+                                  textInputAction: TextInputAction.newline,
+                                  style: UiType.textStyle(
+                                    14,
+                                    color: c.textStrong,
+                                    height: 1.45,
+                                  ),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    filled: false,
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    disabledBorder: InputBorder.none,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      vertical: 9,
+                                    ),
+                                    hintText: composer.placeholder,
+                                    hintStyle: UiType.textStyle(
+                                      14,
+                                      color: c.textSubtle,
+                                      height: 1.45,
+                                    ),
+                                  ),
                                 ),
+                              ),
+                            ),
+                            if (composer.dictation) ...[
+                              const SizedBox(width: 8),
+                              UiVoiceInput(
+                                enabled: _composerEnabled,
+                                onTranscribe: widget.ctx.transcribe,
+                                onDraft: _appendDictationDraft,
+                              ),
+                            ],
+                            const SizedBox(width: 8),
+                            // Messenger composer: the mic stands where Send will be until there is
+                            // something to send; holding it records and sends a voice note.
+                            if (canHoldVoiceNote && !canSend && !_submitting)
+                              UiVoiceInput(
+                                key: const ValueKey('composer-voice-note'),
+                                enabled: _composerEnabled,
+                                holdToRecord: true,
+                                label: 'Hold to record a voice note',
+                                onAudio: _sendVoiceNote,
+                              )
+                            else
+                              _SendIconButton(
+                                key: const ValueKey('composer-send'),
+                                enabled: canSend,
+                                busy: _submitting,
+                                onTap: _submit,
                               ),
                           ],
                         ),
                       ),
-                    UiComposerFrame(
-                      focused: focused,
-                      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          if (canHoldVoiceNote) ...[
-                            IconButton(
-                              key: const ValueKey('composer-attach'),
-                              tooltip: 'Attach a file',
-                              onPressed:
-                                  _composerEnabled && !_uploadingAttachment
-                                  ? () => unawaited(_pickAttachment())
-                                  : null,
-                              icon: Icon(
-                                LucideIcons.paperclip,
-                                size: 18,
-                                color: c.textMuted,
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                          ],
-                          Expanded(
-                            child: Focus(
-                              onKeyEvent: _handleComposerKey,
-                              child: TextField(
-                                controller: _controller,
-                                focusNode: _composerFocus,
-                                enabled:
-                                    composer.enabled && widget.ctx.interactive,
-                                minLines: 1,
-                                maxLines: 6,
-                                keyboardType: TextInputType.multiline,
-                                textInputAction: TextInputAction.newline,
-                                style: UiType.textStyle(
-                                  14,
-                                  color: c.textStrong,
-                                  height: 1.45,
-                                ),
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  filled: false,
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  disabledBorder: InputBorder.none,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    vertical: 7,
-                                  ),
-                                  hintText: composer.placeholder,
-                                  hintStyle: UiType.textStyle(
-                                    14,
-                                    color: c.textSubtle,
-                                    height: 1.45,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (composer.dictation) ...[
-                            const SizedBox(width: 8),
-                            UiVoiceInput(
-                              enabled: _composerEnabled,
-                              onTranscribe: widget.ctx.transcribe,
-                              onDraft: _appendDictationDraft,
-                            ),
-                          ],
-                          const SizedBox(width: 8),
-                          // Messenger composer: the mic stands where Send will be until there is
-                          // something to send; holding it records and sends a voice note.
-                          if (canHoldVoiceNote && !canSend && !_submitting)
-                            UiVoiceInput(
-                              key: const ValueKey('composer-voice-note'),
-                              enabled: _composerEnabled,
-                              holdToRecord: true,
-                              label: 'Hold to record a voice note',
-                              onAudio: _sendVoiceNote,
-                            )
-                          else
-                            _SendIconButton(
-                              key: const ValueKey('composer-send'),
-                              enabled: canSend,
-                              busy: _submitting,
-                              onTap: _submit,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-            ],
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1428,7 +1442,23 @@ class _AssistantMessageItem extends StatelessWidget {
             if (text.isNotEmpty) UiAssistantMarkdown(text),
             if (isRunning) ...[
               if (text.isNotEmpty) const SizedBox(height: 6),
-              WorkingSpinner(size: 14, color: c.working),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  UiLottie(
+                    asset: 'assets/lottie/ino_thinking.json',
+                    width: 20,
+                    height: 20,
+                    fallbackIcon: 'sparkles',
+                    fallbackColor: c.working,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Ino is thinking…',
+                    style: UiType.textStyle(12.5, color: c.textMuted),
+                  ),
+                ],
+              ),
             ],
           ],
         ),
@@ -1800,19 +1830,22 @@ class _SendIconButton extends StatelessWidget {
         child: GestureDetector(
           onTap: enabled ? onTap : null,
           child: AnimatedContainer(
-            duration: UiTokens.of(context).fast,
-            width: 34,
-            height: 34,
+            duration: UiMotion.effectiveDuration(
+              context,
+              UiTokens.of(context).fast,
+            ),
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
               color: enabled ? c.accent : c.surfaceSunk,
               borderRadius: BorderRadius.circular(UiTokens.of(context).button),
             ),
             child: Center(
               child: busy
-                  ? WorkingSpinner(size: 14, color: c.onAccent)
+                  ? WorkingSpinner(size: 16, color: c.onAccent)
                   : Icon(
                       LucideIcons.arrowUp,
-                      size: 16,
+                      size: 18,
                       color: enabled ? c.onAccent : c.textSubtle,
                     ),
             ),

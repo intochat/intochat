@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
 
@@ -15,10 +17,12 @@ import '../../src/design/patterns/conversation_patterns.dart';
 import '../../src/design/patterns/prompt_dock_surface.dart';
 import '../../src/design/patterns/session_patterns.dart';
 import '../../src/design/patterns/ui_avatar.dart';
+import '../../src/design/stage/prompt_dock.dart';
 import '../../src/nodes/node_context.dart';
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';
 import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_shadows.dart';
 import '../../src/theme/tokens/ui_tokens.dart';
 import '../../src/wire/wire.dart';
 import '../../src/widgets/voice/ui_voice_input.dart';
@@ -50,6 +54,7 @@ class ChatThreadView extends StatefulWidget {
     this.session,
     this.uploadAttachment,
     this.transcribeAudio,
+    this.dockedPrompt,
   });
 
   final ChatWorkspaceController controller;
@@ -60,6 +65,7 @@ class ChatThreadView extends StatefulWidget {
   final BrainSessionController? session;
   final AttachmentUploader? uploadAttachment;
   final VoiceTranscriber? transcribeAudio;
+  final DockedPromptComposer? dockedPrompt;
 
   @override
   State<ChatThreadView> createState() => _ChatThreadViewState();
@@ -85,6 +91,9 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   int _lastEntryCount = 0;
   int _lastStreamingLength = 0;
   bool _lastRunBusy = false;
+  bool _chattingAboutPrompt = false;
+  int _slashSelectedIndex = 0;
+  String? _slashDismissedDraft;
 
   AttachmentUploader? get _uploader =>
       widget.uploadAttachment ?? widget.session?.uploadAttachment;
@@ -290,6 +299,9 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     _lastRunBusy = nextBusy;
 
     if (threadSwitched) {
+      _chattingAboutPrompt = false;
+      _slashSelectedIndex = 0;
+      _slashDismissedDraft = null;
       unawaited(_hydrateActiveWork());
       if (nextEntries > 0) {
         _scrollToBottom(animated: false, force: true);
@@ -323,7 +335,99 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   }
 
   void _onDraftChanged() {
+    if (_slashDismissedDraft != null &&
+        _composerCtrl.text != _slashDismissedDraft) {
+      _slashDismissedDraft = null;
+    }
+    _slashSelectedIndex = 0;
     if (mounted) setState(() {});
+  }
+
+  List<_SlashCommandItem> _matchingSlashCommands(
+    ChatShelfThreadDto? thread,
+    ChatThreadPageDto? page,
+  ) {
+    final text = _composerCtrl.text;
+    if (!text.startsWith('/') || text.contains('\n') || text.length > 24) {
+      return const [];
+    }
+    if (_slashDismissedDraft == text) return const [];
+    final q = text.substring(1).trim().toLowerCase();
+    final canCall =
+        (page?.canCall ?? thread?.canCall ?? false) && thread != null;
+    final all = <_SlashCommandItem>[
+      const _SlashCommandItem(
+        command: '/new',
+        description: 'Start a fresh Ino chat',
+      ),
+      const _SlashCommandItem(
+        command: '/history',
+        description: 'Browse archived chats',
+      ),
+      const _SlashCommandItem(
+        command: '/friends',
+        description: 'Open People & Friends',
+      ),
+      if (canCall) ...[
+        const _SlashCommandItem(
+          command: '/call',
+          description: 'Start a voice call',
+        ),
+        const _SlashCommandItem(
+          command: '/video',
+          description: 'Start a video call',
+        ),
+      ],
+      const _SlashCommandItem(
+        command: '/clear',
+        description: 'Clear Today sessions',
+      ),
+    ];
+    if (q.isEmpty) return all;
+    return [
+      for (final item in all)
+        if (item.command.toLowerCase().contains(q) ||
+            item.description.toLowerCase().contains(q))
+          item,
+    ];
+  }
+
+  void _executeSlashCommand(
+    _SlashCommandItem item,
+    ChatShelfThreadDto? thread,
+  ) {
+    _composerCtrl.clear();
+    _slashDismissedDraft = null;
+    switch (item.command) {
+      case '/new':
+        unawaited(widget.controller.createNewInoChat());
+      case '/history':
+        unawaited(widget.controller.openHistory());
+      case '/friends':
+        widget.controller.openPeople();
+      case '/call':
+        if (thread != null) {
+          unawaited(
+            widget.callCoordinator.startCall(
+              context,
+              thread: thread,
+              video: false,
+            ),
+          );
+        }
+      case '/video':
+        if (thread != null) {
+          unawaited(
+            widget.callCoordinator.startCall(
+              context,
+              thread: thread,
+              video: true,
+            ),
+          );
+        }
+      case '/clear':
+        unawaited(widget.controller.clearTodaySessions());
+    }
   }
 
   @override
@@ -545,195 +649,265 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     );
     final canCall = page?.canCall ?? thread?.canCall ?? false;
 
-    return Container(
-      key: const ValueKey('chat-thread-header'),
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: c.surfacePage,
-        border: Border(bottom: BorderSide(color: c.borderHairline)),
-      ),
-      child: Row(
-        children: [
-          if (widget.showSidebarToggle) ...[
-            UiMixIconButton(
-              key: const ValueKey('chat-header-show-sidebar'),
-              icon: LucideIcons.panelLeftOpen,
-              tooltip: 'Show sidebar',
-              size: 30,
-              iconSize: 16,
-              onPressed: widget.onToggleSidebar,
-            ),
-            const SizedBox(width: 8),
-          ],
-          if (thread == null || thread.kind == ChatThreadKind.ino)
-            const UiInoTile(size: 30)
-          else
-            UiAvatar(
-              name: title,
-              imageUrl: thread.avatarUrl,
-              size: 30,
-              statusIcon: thread.online ? LucideIcons.lock : null,
-              statusColor: c.done,
-            ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  key: const ValueKey('chat-header-title'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: UiType.textStyle(
-                    15,
-                    weight: FontWeight.w600,
-                    color: c.textStrong,
-                  ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.hasBoundedWidth ? constraints.maxWidth : 800.0;
+        final isCompact = maxW < 460;
+        final isUltraCompact = maxW < 360;
+        final btnSize = isUltraCompact ? 26.0 : 30.0;
+        final btnIconSize = isUltraCompact ? 14.0 : 15.0;
+        final gap = isUltraCompact ? 2.0 : 4.0;
+        final foldPin = isUltraCompact && thread != null;
+        final showMoreMenu =
+            thread != null &&
+            ((page?.canRename ?? false) ||
+                (page?.canArchive ?? false) ||
+                (page?.canLeave ?? false) ||
+                foldPin);
+
+        return Container(
+          key: const ValueKey('chat-thread-header'),
+          height: 52,
+          padding: EdgeInsets.symmetric(horizontal: isUltraCompact ? 10 : 14),
+          decoration: BoxDecoration(
+            color: c.surfacePage,
+            border: Border(bottom: BorderSide(color: c.borderHairline)),
+          ),
+          child: Row(
+            children: [
+              if (widget.showSidebarToggle) ...[
+                UiMixIconButton(
+                  key: const ValueKey('chat-header-show-sidebar'),
+                  icon: LucideIcons.panelLeftOpen,
+                  tooltip: 'Show sidebar',
+                  size: btnSize,
+                  iconSize: isUltraCompact ? 14 : 16,
+                  onPressed: widget.onToggleSidebar,
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                SizedBox(width: isUltraCompact ? 4 : 8),
+              ],
+              if (thread == null || thread.kind == ChatThreadKind.ino)
+                UiInoTile(size: isUltraCompact ? 26 : 30)
+              else
+                UiAvatar(
+                  name: title,
+                  imageUrl: thread.avatarUrl,
+                  size: isUltraCompact ? 26 : 30,
+                  statusIcon: thread.online ? LucideIcons.lock : null,
+                  statusColor: c.done,
+                ),
+              SizedBox(width: isUltraCompact ? 8 : 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(statusIcon, size: 11.5, color: statusColor),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        statusLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: UiType.textStyle(12, color: c.textMuted),
+                    Text(
+                      title,
+                      key: const ValueKey('chat-header-title'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiType.textStyle(
+                        15,
+                        weight: FontWeight.w600,
+                        color: c.textStrong,
                       ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(statusIcon, size: 11.5, color: statusColor),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            statusLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: UiType.textStyle(12, color: c.textMuted),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          if (canCall && thread != null) ...[
-            UiMixIconButton(
-              key: const ValueKey('chat-header-voice-call-btn'),
-              icon: LucideIcons.phone,
-              tooltip: 'Voice call',
-              size: 30,
-              iconSize: 15,
-              onPressed: widget.callCoordinator.starting
-                  ? null
-                  : () => unawaited(
-                      widget.callCoordinator.startCall(
-                        context,
-                        thread: thread,
-                        video: false,
-                      ),
-                    ),
-            ),
-            const SizedBox(width: 4),
-            UiMixIconButton(
-              key: const ValueKey('chat-header-video-call-btn'),
-              icon: LucideIcons.video,
-              tooltip: 'Video call',
-              size: 30,
-              iconSize: 15,
-              onPressed: widget.callCoordinator.starting
-                  ? null
-                  : () => unawaited(
-                      widget.callCoordinator.startCall(
-                        context,
-                        thread: thread,
-                        video: true,
-                      ),
-                    ),
-            ),
-          ],
-          if (thread != null) ...[
-            const SizedBox(width: 4),
-            UiMixIconButton(
-              key: const ValueKey('chat-header-pin-btn'),
-              icon: thread.pinned ? LucideIcons.pinOff : LucideIcons.pin,
-              tooltip: thread.pinned ? 'Unpin' : 'Pin',
-              size: 30,
-              iconSize: 15,
-              onPressed: () => unawaited(widget.controller.togglePin(thread)),
-            ),
-          ],
-          if (thread != null &&
-              ((page?.canRename ?? false) ||
-                  (page?.canArchive ?? false) ||
-                  (page?.canLeave ?? false))) ...[
-            const SizedBox(width: 4),
-            PopupMenuButton<String>(
-              key: const ValueKey('chat-header-more-btn'),
-              tooltip: 'More options',
-              padding: EdgeInsets.zero,
-              color: c.surfaceCard,
-              surfaceTintColor: UiColors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(UiRadius.input),
-                side: BorderSide(color: c.borderHairline),
               ),
-              onSelected: (value) {
-                switch (value) {
-                  case 'members':
-                    unawaited(_openMembersSheet(thread, page));
-                  case 'rename':
-                    widget.onRenameThread(thread);
-                  case 'archive':
-                    unawaited(widget.controller.archiveThread(thread.threadId));
-                  case 'leave':
-                    unawaited(widget.controller.leaveThread(thread.threadId));
-                }
-              },
-              itemBuilder: (_) => [
-                if (thread.kind == ChatThreadKind.room && thread.isHost)
-                  const PopupMenuItem(
-                    value: 'members',
-                    child: _HeaderMenuRow(
-                      icon: LucideIcons.users,
-                      label: 'Members',
+              if (page?.blocked == true || widget.dockedPrompt != null) ...[
+                SizedBox(width: isUltraCompact ? 4 : 8),
+                Tooltip(
+                  message: 'Needs your response',
+                  child: Container(
+                    key: const ValueKey('chat-header-needs-response'),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isUltraCompact ? 6 : 8,
+                      vertical: 3,
                     ),
-                  ),
-                if (page?.canRename ?? false)
-                  const PopupMenuItem(
-                    value: 'rename',
-                    child: _HeaderMenuRow(
-                      icon: LucideIcons.pencil,
-                      label: 'Rename chat',
+                    decoration: BoxDecoration(
+                      color: c.accentTint,
+                      borderRadius: BorderRadius.circular(UiRadius.pill),
+                      border: Border.all(
+                        color: c.accent.withValues(alpha: 0.35),
+                      ),
                     ),
-                  ),
-                if (page?.canArchive ?? false)
-                  const PopupMenuItem(
-                    value: 'archive',
-                    child: _HeaderMenuRow(
-                      icon: LucideIcons.archive,
-                      label: 'Move to History',
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(LucideIcons.hand, size: 12, color: c.accent),
+                        if (!isUltraCompact) ...[
+                          const SizedBox(width: 5),
+                          Text(
+                            isCompact ? 'Respond' : 'Needs your response',
+                            style: UiType.textStyle(
+                              12,
+                              weight: FontWeight.w600,
+                              color: c.accent,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
-                if (page?.canLeave ?? false)
-                  const PopupMenuItem(
-                    value: 'leave',
-                    child: _HeaderMenuRow(
-                      icon: LucideIcons.logOut,
-                      label: 'Leave room',
-                      danger: true,
-                    ),
-                  ),
-              ],
-              child: SizedBox(
-                width: 30,
-                height: 30,
-                child: Center(
-                  child: Icon(
-                    LucideIcons.ellipsis,
-                    size: 16,
-                    color: c.textMuted,
                   ),
                 ),
-              ),
-            ),
-          ],
-        ],
-      ),
+              ],
+              if (canCall && thread != null) ...[
+                SizedBox(width: gap),
+                UiMixIconButton(
+                  key: const ValueKey('chat-header-voice-call-btn'),
+                  icon: LucideIcons.phone,
+                  tooltip: 'Voice call',
+                  size: btnSize,
+                  iconSize: btnIconSize,
+                  onPressed: widget.callCoordinator.starting
+                      ? null
+                      : () => unawaited(
+                          widget.callCoordinator.startCall(
+                            context,
+                            thread: thread,
+                            video: false,
+                          ),
+                        ),
+                ),
+                SizedBox(width: gap),
+                UiMixIconButton(
+                  key: const ValueKey('chat-header-video-call-btn'),
+                  icon: LucideIcons.video,
+                  tooltip: 'Video call',
+                  size: btnSize,
+                  iconSize: btnIconSize,
+                  onPressed: widget.callCoordinator.starting
+                      ? null
+                      : () => unawaited(
+                          widget.callCoordinator.startCall(
+                            context,
+                            thread: thread,
+                            video: true,
+                          ),
+                        ),
+                ),
+              ],
+              if (thread != null && !foldPin) ...[
+                SizedBox(width: gap),
+                UiMixIconButton(
+                  key: const ValueKey('chat-header-pin-btn'),
+                  icon: thread.pinned ? LucideIcons.pinOff : LucideIcons.pin,
+                  tooltip: thread.pinned ? 'Unpin' : 'Pin',
+                  size: btnSize,
+                  iconSize: btnIconSize,
+                  onPressed: () =>
+                      unawaited(widget.controller.togglePin(thread)),
+                ),
+              ],
+              if (showMoreMenu) ...[
+                SizedBox(width: gap),
+                PopupMenuButton<String>(
+                  key: const ValueKey('chat-header-more-btn'),
+                  tooltip: 'More options',
+                  padding: EdgeInsets.zero,
+                  color: c.surfaceCard,
+                  surfaceTintColor: UiColors.transparent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(UiRadius.input),
+                    side: BorderSide(color: c.borderHairline),
+                  ),
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'pin':
+                        unawaited(widget.controller.togglePin(thread));
+                      case 'members':
+                        unawaited(_openMembersSheet(thread, page));
+                      case 'rename':
+                        widget.onRenameThread(thread);
+                      case 'archive':
+                        unawaited(
+                          widget.controller.archiveThread(thread.threadId),
+                        );
+                      case 'leave':
+                        unawaited(
+                          widget.controller.leaveThread(thread.threadId),
+                        );
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (foldPin)
+                      PopupMenuItem(
+                        value: 'pin',
+                        child: _HeaderMenuRow(
+                          icon: thread.pinned
+                              ? LucideIcons.pinOff
+                              : LucideIcons.pin,
+                          label: thread.pinned ? 'Unpin' : 'Pin',
+                        ),
+                      ),
+                    if (thread.kind == ChatThreadKind.room && thread.isHost)
+                      const PopupMenuItem(
+                        value: 'members',
+                        child: _HeaderMenuRow(
+                          icon: LucideIcons.users,
+                          label: 'Members',
+                        ),
+                      ),
+                    if (page?.canRename ?? false)
+                      const PopupMenuItem(
+                        value: 'rename',
+                        child: _HeaderMenuRow(
+                          icon: LucideIcons.pencil,
+                          label: 'Rename chat',
+                        ),
+                      ),
+                    if (page?.canArchive ?? false)
+                      const PopupMenuItem(
+                        value: 'archive',
+                        child: _HeaderMenuRow(
+                          icon: LucideIcons.archive,
+                          label: 'Move to History',
+                        ),
+                      ),
+                    if (page?.canLeave ?? false)
+                      const PopupMenuItem(
+                        value: 'leave',
+                        child: _HeaderMenuRow(
+                          icon: LucideIcons.logOut,
+                          label: 'Leave room',
+                          danger: true,
+                        ),
+                      ),
+                  ],
+                  child: SizedBox(
+                    width: btnSize,
+                    height: btnSize,
+                    child: Center(
+                      child: Icon(
+                        LucideIcons.ellipsis,
+                        size: isUltraCompact ? 14 : 16,
+                        color: c.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -802,104 +976,161 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     }
 
     if (entries.isEmpty && streaming.isEmpty && !ctrl.isRunBusy) {
+      final isInoThread = thread == null || thread.kind == ChatThreadKind.ino;
       return LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: (constraints.maxHeight - 48).clamp(0, double.infinity),
-            ),
-            child: Center(
+        builder: (context, constraints) {
+          final singleColumn = constraints.maxWidth < 460;
+          return UiFadeThroughTransition(
+            contentKey: 'empty:${thread?.threadId ?? 'ino'}',
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (thread == null || thread.kind == ChatThreadKind.ino)
-                      const UiInoTile(size: 44)
-                    else
-                      UiAvatar(
-                        name: thread.title,
-                        imageUrl: thread.avatarUrl,
-                        size: 44,
-                      ),
-                    const SizedBox(height: 14),
-                    Text(
-                      thread?.title ?? 'Ino',
-                      textAlign: TextAlign.center,
-                      style: UiType.displayStyle(
-                        20,
-                        weight: FontWeight.w700,
-                        color: c.textStrong,
-                      ),
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight - 48).clamp(
+                    0,
+                    double.infinity,
+                  ),
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: isInoThread ? 620 : 440,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      thread == null || thread.kind == ChatThreadKind.ino
-                          ? 'Ask a question, pick a model below, or start a voice or video call.'
-                          : 'Messages in this conversation are end-to-end encrypted.',
-                      textAlign: TextAlign.center,
-                      style: UiType.textStyle(
-                        13.5,
-                        color: c.textMuted,
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
+                    child: isInoThread
+                        ? _InoEmptyHero(
+                            singleColumn: singleColumn,
+                            onPickPrompt: (prompt) {
+                              _composerCtrl.text = prompt;
+                              _composerCtrl.selection = TextSelection.collapsed(
+                                offset: prompt.length,
+                              );
+                              _composerFocus.requestFocus();
+                            },
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              UiAvatar(
+                                name: thread.title,
+                                imageUrl: thread.avatarUrl,
+                                size: 48,
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                thread.title,
+                                textAlign: TextAlign.center,
+                                style: UiType.displayStyle(
+                                  20,
+                                  weight: FontWeight.w700,
+                                  color: c.textStrong,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Messages in this conversation are end-to-end encrypted.',
+                                textAlign: TextAlign.center,
+                                style: UiType.textStyle(
+                                  13.5,
+                                  color: c.textMuted,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       );
     }
 
     final isRoom = thread?.kind == ChatThreadKind.room;
 
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: ListView(
-          controller: _scrollCtrl,
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-          children: [
-            for (final entry in entries) ...[
-              _buildEntry(context, c, entry, thread, isRoom: isRoom),
-              const SizedBox(height: 14),
-            ],
-            if (streaming.isNotEmpty) ...[
-              _buildAssistantReply(
-                c,
-                text: streaming,
-                streaming: true,
-                modelLabel: ctrl.activeModelLabel,
-              ),
-              const SizedBox(height: 14),
-            ] else if (ctrl.isRunBusy) ...[
-              const UiStatusWord(
-                key: ValueKey('chat-ino-thinking'),
-                tone: UiNodeTone.working,
-                label: 'Ino is thinking…',
-              ),
-              const SizedBox(height: 14),
-            ],
-            if (typing.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    WorkingSpinner(size: 12, color: c.textMuted),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${typing.join(', ')} typing…',
-                      style: UiType.textStyle(12.5, color: c.textMuted),
-                    ),
-                  ],
+    return UiFadeThroughTransition(
+      contentKey: 'timeline:${thread?.threadId ?? 'ino'}',
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            controller: _scrollCtrl,
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+            children: [
+              for (final entry in entries) ...[
+                _buildEntry(context, c, entry, thread, isRoom: isRoom),
+                const SizedBox(height: 20),
+              ],
+              if (streaming.isNotEmpty) ...[
+                _buildAssistantReply(
+                  c,
+                  text: streaming,
+                  streaming: true,
+                  modelLabel: ctrl.activeModelLabel,
                 ),
-              ),
-          ],
+                const SizedBox(height: 20),
+              ] else if (ctrl.isRunBusy) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    key: const ValueKey('chat-ino-thinking'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.surfaceCard,
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(UiRadius.bubble),
+                        topRight: Radius.circular(UiRadius.bubble),
+                        bottomRight: Radius.circular(UiRadius.bubble),
+                        bottomLeft: Radius.circular(6),
+                      ),
+                      border: Border.all(color: c.borderHairline),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        UiLottie(
+                          asset: 'assets/lottie/ino_thinking.json',
+                          width: 22,
+                          height: 22,
+                          fallbackIcon: 'sparkles',
+                          fallbackColor: c.accent,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Ino is thinking…',
+                          style: UiType.textStyle(
+                            13.5,
+                            weight: FontWeight.w500,
+                            color: c.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
+              if (typing.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      WorkingSpinner(size: 12, color: c.textMuted),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${typing.join(', ')} typing…',
+                        style: UiType.textStyle(12.5, color: c.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1200,6 +1431,59 @@ class _ChatThreadViewState extends State<ChatThreadView> {
         ? 'Ask anything…'
         : 'Message ${thread.title}…';
     final canAttach = _uploader != null && !_uploadingAttachment;
+    final slashItems = _matchingSlashCommands(thread, page);
+    final hasBlockedPrompt =
+        widget.dockedPrompt != null || (page?.blocked == true);
+
+    if (hasBlockedPrompt && !_chattingAboutPrompt) {
+      final promptWidget =
+          widget.dockedPrompt ??
+          DockedPromptComposer(
+            title: 'Ino is waiting for your input',
+            subtitle: 'Choose an action below, or press Esc to ask Ino a question first.',
+            options: const [
+              DockedPromptOption(
+                id: 'continue',
+                label: 'Refresh and continue',
+                isPrimary: true,
+              ),
+              DockedPromptOption(id: 'chat', label: 'Chat about this'),
+            ],
+            onSelect: (opt) {
+              if (opt.id == 'chat') {
+                setState(() => _chattingAboutPrompt = true);
+                _composerFocus.requestFocus();
+              } else {
+                unawaited(ctrl.refreshActiveThread(silent: false));
+              }
+            },
+            onDeferToChat: () {
+              setState(() => _chattingAboutPrompt = true);
+              _composerFocus.requestFocus();
+            },
+          );
+      return Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [c.surfacePage.withValues(alpha: 0), c.surfacePage],
+            stops: const [0.0, 0.35],
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: UiFadeThroughTransition(
+              contentKey: 'docked-prompt',
+              child: promptWidget,
+            ),
+          ),
+        ),
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -1215,216 +1499,360 @@ class _ChatThreadViewState extends State<ChatThreadView> {
         alignment: Alignment.bottomCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
-          child: UiComposerFrame(
-            key: const ValueKey('chat-composer'),
-            focused: _composerFocused,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: UiFadeThroughTransition(
+            contentKey: 'composer-dock',
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_workActive) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: LinearProgressIndicator(
-                            value: _workProgress,
-                            minHeight: 4,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _cancellingWork
-                              ? 'Stopping ${_workTitle ?? 'import'}…'
-                              : (_workTotal > 0
-                                    ? '${_workTitle ?? 'Importing'} · $_workDone/$_workTotal (${((_workDone / _workTotal).clamp(0.0, 1.0) * 100).round()}%)'
-                                    : '${_workTitle ?? 'Importing'}…'),
-                          style: UiType.textStyle(11.5, color: c.textMuted),
-                        ),
-                        if (_workId != null && _workId!.isNotEmpty) ...[
-                          const SizedBox(width: 4),
-                          UiMixIconButton(
-                            key: const ValueKey('chat-work-cancel'),
-                            icon: LucideIcons.x,
-                            tooltip: 'Stop import',
-                            size: 22,
-                            iconSize: 13,
-                            onPressed: _cancellingWork
-                                ? null
-                                : () => unawaited(_cancelActiveWork()),
-                          ),
-                        ],
-                      ],
-                    ),
+                if (hasBlockedPrompt && _chattingAboutPrompt) ...[
+                  PromptWaitingBanner(
+                    title: 'Needs your response',
+                    onResume: () =>
+                        setState(() => _chattingAboutPrompt = false),
                   ),
+                  const SizedBox(height: 8),
                 ],
-                if (_stagedAttachments.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final att in _stagedAttachments)
-                          _AttachmentBadgeChip(
-                            attachment: att,
-                            onRemove: () => setState(
-                              () => _stagedAttachments.removeWhere(
-                                (a) => a.id == att.id,
+                if (slashItems.isNotEmpty) ...[
+                  _SlashCommandMenu(
+                    items: slashItems,
+                    selectedIndex: _slashSelectedIndex.clamp(
+                      0,
+                      slashItems.length - 1,
+                    ),
+                    onSelect: (item) => _executeSlashCommand(item, thread),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                UiComposerFrame(
+                  key: const ValueKey('chat-composer'),
+                  focused: _composerFocused,
+                  padding: const EdgeInsets.all(8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_workActive) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: LinearProgressIndicator(
+                                  value: _workProgress,
+                                  minHeight: 4,
+                                ),
                               ),
-                            ),
+                              const SizedBox(width: 8),
+                              Text(
+                                _cancellingWork
+                                    ? 'Stopping ${_workTitle ?? 'import'}…'
+                                    : (_workTotal > 0
+                                          ? '${_workTitle ?? 'Importing'} · $_workDone/$_workTotal (${((_workDone / _workTotal).clamp(0.0, 1.0) * 100).round()}%)'
+                                          : '${_workTitle ?? 'Importing'}…'),
+                                style: UiType.tabularStyle(
+                                  11.5,
+                                  color: c.textMuted,
+                                ),
+                              ),
+                              if (_workId != null && _workId!.isNotEmpty) ...[
+                                const SizedBox(width: 4),
+                                UiMixIconButton(
+                                  key: const ValueKey('chat-work-cancel'),
+                                  icon: LucideIcons.x,
+                                  tooltip: 'Stop import',
+                                  size: 22,
+                                  iconSize: 13,
+                                  onPressed: _cancellingWork
+                                      ? null
+                                      : () => unawaited(_cancelActiveWork()),
+                                ),
+                              ],
+                            ],
                           ),
+                        ),
                       ],
-                    ),
-                  ),
-                ],
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    UiMixIconButton(
-                      key: const ValueKey('chat-composer-attach'),
-                      icon: LucideIcons.paperclip,
-                      tooltip: canAttach
-                          ? 'Attach file or image'
-                          : (_uploadingAttachment
-                                ? 'Uploading attachment…'
-                                : 'Attach file'),
-                      size: 34,
-                      iconSize: 16,
-                      onPressed: canAttach ? _pickAndUploadAttachment : null,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Focus(
-                        onKeyEvent: (_, event) {
-                          if (event is KeyDownEvent &&
-                              (event.logicalKey == LogicalKeyboardKey.enter ||
-                                  event.logicalKey ==
-                                      LogicalKeyboardKey.numpadEnter) &&
-                              !HardwareKeyboard.instance.isShiftPressed) {
-                            _submit();
-                            return KeyEventResult.handled;
-                          }
-                          return KeyEventResult.ignored;
-                        },
-                        child: NakedTextField(
-                          key: const ValueKey('chat-composer-input'),
-                          controller: _composerCtrl,
-                          focusNode: _composerFocus,
-                          minLines: 1,
-                          maxLines: 5,
-                          style: UiType.textStyle(
-                            14,
-                            color: c.textStrong,
-                            height: 1.4,
-                          ),
-                          cursorColor: c.accent,
-                          onChanged: ctrl.notifyComposerChanged,
-                          builder: (context, state, editable) => Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 8,
-                            ),
-                            child: Stack(
-                              alignment: Alignment.centerLeft,
-                              children: [
-                                if (_composerCtrl.text.isEmpty)
-                                  IgnorePointer(
-                                    child: Text(
-                                      placeholder,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: UiType.textStyle(
-                                        14,
-                                        color: c.textMuted,
-                                      ),
+                      if (_stagedAttachments.isNotEmpty) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final att in _stagedAttachments)
+                                _AttachmentBadgeChip(
+                                  attachment: att,
+                                  onRemove: () => setState(
+                                    () => _stagedAttachments.removeWhere(
+                                      (a) => a.id == att.id,
                                     ),
                                   ),
-                                editable,
-                              ],
-                            ),
+                                ),
+                            ],
                           ),
                         ),
-                      ),
-                    ),
-                    if (showModelPicker) ...[
-                      const SizedBox(width: 4),
-                      Flexible(
-                        flex: 0,
-                        child: ModelPickerButton(
-                          key: const ValueKey('chat-composer-model-pill'),
-                          models: ctrl.availableModels,
-                          activeModelId: ctrl.activeModelId,
-                          activeModelLabel: ctrl.activeModelLabel,
-                          activeProviderIcon: ctrl.activeProviderIcon,
-                          hasWarning: ctrl.activeModelHasWarning,
-                          maxTriggerWidth: 168,
-                          onSelect: (modelId) => unawaited(
-                            ctrl.selectModel(modelId, makeDefault: false),
-                          ),
-                          onPin: (modelId) => unawaited(
-                            ctrl.selectModel(modelId, makeDefault: true),
-                          ),
-                          onSaveProviderKey: widget.session != null
-                              ? (providerId, apiKey) async {
-                                  await widget.session!.callNeuron(
-                                    'ai.models',
-                                    'main',
-                                    'SaveProviderCredential',
-                                    [providerId, apiKey],
+                      ],
+                      LayoutBuilder(
+                        builder: (context, composerBox) {
+                          final maxW = composerBox.hasBoundedWidth
+                              ? composerBox.maxWidth
+                              : 740.0;
+                          final compactComposer = maxW < 480;
+                          final modelMaxWidth = compactComposer
+                              ? math.max(72.0, math.min(144.0, maxW * 0.34))
+                              : math.min(168.0, maxW * 0.28);
+
+                          final attachButton = UiMixIconButton(
+                            key: const ValueKey('chat-composer-attach'),
+                            icon: LucideIcons.paperclip,
+                            tooltip: canAttach
+                                ? 'Attach file or image'
+                                : (_uploadingAttachment
+                                      ? 'Uploading attachment…'
+                                      : 'Attach file'),
+                            size: compactComposer ? 34 : 38,
+                            iconSize: compactComposer ? 17 : 18,
+                            onPressed: canAttach
+                                ? _pickAndUploadAttachment
+                                : null,
+                          );
+
+                          final textField = Focus(
+                            onKeyEvent: (_, event) {
+                              if (event is! KeyDownEvent &&
+                                  event is! KeyRepeatEvent) {
+                                return KeyEventResult.ignored;
+                              }
+                              final key = event.logicalKey;
+                              if (slashItems.isNotEmpty) {
+                                if (key == LogicalKeyboardKey.escape) {
+                                  setState(
+                                    () => _slashDismissedDraft =
+                                        _composerCtrl.text,
                                   );
-                                  await ctrl.refreshShelf(silent: true);
+                                  return KeyEventResult.handled;
                                 }
-                              : null,
-                          onOpenApiKeys: widget.session != null
-                              ? () => widget.session!.activate(
-                                  WorkspaceAppActivation.settings(
-                                    brainId: widget.session!.brainId,
-                                    tab: 'keys',
-                                    section: 'keys',
+                                if (key == LogicalKeyboardKey.arrowDown) {
+                                  setState(
+                                    () => _slashSelectedIndex =
+                                        (_slashSelectedIndex + 1) %
+                                        slashItems.length,
+                                  );
+                                  return KeyEventResult.handled;
+                                }
+                                if (key == LogicalKeyboardKey.arrowUp) {
+                                  setState(
+                                    () => _slashSelectedIndex =
+                                        (_slashSelectedIndex -
+                                            1 +
+                                            slashItems.length) %
+                                        slashItems.length,
+                                  );
+                                  return KeyEventResult.handled;
+                                }
+                                if (key == LogicalKeyboardKey.enter ||
+                                    key == LogicalKeyboardKey.numpadEnter) {
+                                  if (event is KeyDownEvent) {
+                                    final idx = _slashSelectedIndex.clamp(
+                                      0,
+                                      slashItems.length - 1,
+                                    );
+                                    _executeSlashCommand(
+                                      slashItems[idx],
+                                      thread,
+                                    );
+                                  }
+                                  return KeyEventResult.handled;
+                                }
+                              }
+                              if (key == LogicalKeyboardKey.arrowUp &&
+                                  hasBlockedPrompt &&
+                                  _chattingAboutPrompt &&
+                                  _composerCtrl.text.isEmpty) {
+                                setState(() => _chattingAboutPrompt = false);
+                                return KeyEventResult.handled;
+                              }
+                              if (event is KeyDownEvent &&
+                                  (key == LogicalKeyboardKey.enter ||
+                                      key == LogicalKeyboardKey.numpadEnter) &&
+                                  !HardwareKeyboard.instance.isShiftPressed) {
+                                _submit();
+                                return KeyEventResult.handled;
+                              }
+                              return KeyEventResult.ignored;
+                            },
+                            child: NakedTextField(
+                              key: const ValueKey('chat-composer-input'),
+                              controller: _composerCtrl,
+                              focusNode: _composerFocus,
+                              minLines: 1,
+                              maxLines: 8,
+                              style: UiType.textStyle(
+                                14,
+                                color: c.textStrong,
+                                height: 1.5,
+                              ),
+                              cursorColor: c.accent,
+                              onChanged: ctrl.notifyComposerChanged,
+                              builder: (context, state, editable) => Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: compactComposer ? 6 : 4,
+                                  vertical: compactComposer ? 6 : 8,
+                                ),
+                                child: Stack(
+                                  alignment: Alignment.centerLeft,
+                                  children: [
+                                    if (_composerCtrl.text.isEmpty)
+                                      IgnorePointer(
+                                        child: Text(
+                                          placeholder,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: UiType.textStyle(
+                                            14,
+                                            color: c.textSubtle,
+                                          ),
+                                        ),
+                                      ),
+                                    editable,
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+
+                          final modelPill = showModelPicker
+                              ? ModelPickerButton(
+                                  key: const ValueKey(
+                                    'chat-composer-model-pill',
                                   ),
+                                  models: ctrl.availableModels,
+                                  activeModelId: ctrl.activeModelId,
+                                  activeModelLabel: ctrl.activeModelLabel,
+                                  activeProviderIcon: ctrl.activeProviderIcon,
+                                  hasWarning: ctrl.activeModelHasWarning,
+                                  maxTriggerWidth: modelMaxWidth,
+                                  onSelect: (modelId) => unawaited(
+                                    ctrl.selectModel(
+                                      modelId,
+                                      makeDefault: false,
+                                    ),
+                                  ),
+                                  onPin: (modelId) => unawaited(
+                                    ctrl.selectModel(
+                                      modelId,
+                                      makeDefault: true,
+                                    ),
+                                  ),
+                                  onSaveProviderKey: widget.session != null
+                                      ? (providerId, apiKey) async {
+                                          await widget.session!.callNeuron(
+                                            'ai.models',
+                                            'main',
+                                            'SaveProviderCredential',
+                                            [providerId, apiKey],
+                                          );
+                                          await ctrl.refreshShelf(silent: true);
+                                        }
+                                      : null,
+                                  onOpenApiKeys: widget.session != null
+                                      ? () => widget.session!.activate(
+                                          WorkspaceAppActivation.settings(
+                                            brainId: widget.session!.brainId,
+                                            tab: 'keys',
+                                            section: 'keys',
+                                          ),
+                                        )
+                                      : null,
                                 )
-                              : null,
-                        ),
+                              : null;
+
+                          final voiceButton = UiVoiceInput(
+                            key: const ValueKey('chat-composer-voice-btn'),
+                            enabled: !busy && !_uploadingAttachment,
+                            label: 'Dictate message',
+                            onTranscribe: _transcriber,
+                            onDraft: _appendTranscribedDraft,
+                          );
+
+                          final submitButton = widget.session != null
+                              ? ListenableBuilder(
+                                  listenable: widget.session!.preferences,
+                                  builder: (context, _) =>
+                                      _ComposerSubmitButton(
+                                        key: const ValueKey(
+                                          'chat-composer-send-btn',
+                                        ),
+                                        busy: busy,
+                                        enabled: _canSend,
+                                        submitLabel: widget
+                                            .session!
+                                            .preferences
+                                            .value
+                                            .composerSubmitLabel,
+                                        onSend: _submit,
+                                        onStop: () => unawaited(ctrl.stopRun()),
+                                      ),
+                                )
+                              : _ComposerSubmitButton(
+                                  key: const ValueKey('chat-composer-send-btn'),
+                                  busy: busy,
+                                  enabled: _canSend,
+                                  submitLabel: null,
+                                  onSend: _submit,
+                                  onStop: () => unawaited(ctrl.stopRun()),
+                                );
+
+                          if (compactComposer) {
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                textField,
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    attachButton,
+                                    if (modelPill != null) ...[
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: modelPill,
+                                        ),
+                                      ),
+                                    ] else
+                                      const Spacer(),
+                                    const SizedBox(width: 4),
+                                    voiceButton,
+                                    const SizedBox(width: 4),
+                                    submitButton,
+                                  ],
+                                ),
+                              ],
+                            );
+                          }
+
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              attachButton,
+                              const SizedBox(width: 6),
+                              Expanded(child: textField),
+                              if (modelPill != null) ...[
+                                const SizedBox(width: 4),
+                                Flexible(flex: 0, child: modelPill),
+                              ],
+                              const SizedBox(width: 4),
+                              voiceButton,
+                              const SizedBox(width: 4),
+                              submitButton,
+                            ],
+                          );
+                        },
                       ),
                     ],
-                    const SizedBox(width: 4),
-                    UiVoiceInput(
-                      key: const ValueKey('chat-composer-voice-btn'),
-                      enabled: !busy && !_uploadingAttachment,
-                      label: 'Dictate message',
-                      onTranscribe: _transcriber,
-                      onDraft: _appendTranscribedDraft,
-                    ),
-                    const SizedBox(width: 4),
-                    if (widget.session != null)
-                      ListenableBuilder(
-                        listenable: widget.session!.preferences,
-                        builder: (context, _) => _ComposerSubmitButton(
-                          key: const ValueKey('chat-composer-send-btn'),
-                          busy: busy,
-                          enabled: _canSend,
-                          submitLabel: widget
-                              .session!
-                              .preferences
-                              .value
-                              .composerSubmitLabel,
-                          onSend: _submit,
-                          onStop: () => unawaited(ctrl.stopRun()),
-                        ),
-                      )
-                    else
-                      _ComposerSubmitButton(
-                        key: const ValueKey('chat-composer-send-btn'),
-                        busy: busy,
-                        enabled: _canSend,
-                        submitLabel: null,
-                        onSend: _submit,
-                        onStop: () => unawaited(ctrl.stopRun()),
-                      ),
-                  ],
+                  ),
                 ),
               ],
             ),
@@ -1465,30 +1893,30 @@ class _ComposerSubmitButton extends StatelessWidget {
         opacity: active ? 1.0 : 0.45,
         child: InkWell(
           onTap: busy ? onStop : (enabled ? onSend : null),
-          borderRadius: BorderRadius.circular(UiRadius.pill),
+          borderRadius: BorderRadius.circular(UiRadius.button),
           child: Container(
-            width: customLabel != null ? null : 34,
-            height: 34,
+            width: customLabel != null ? null : 38,
+            height: 38,
             padding: customLabel != null
                 ? const EdgeInsets.symmetric(horizontal: 12)
                 : null,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: busy ? c.surfaceInk : c.accent,
-              borderRadius: BorderRadius.circular(UiRadius.pill),
+              borderRadius: BorderRadius.circular(UiRadius.button),
             ),
             child: customLabel != null
                 ? Text(
                     customLabel,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                    style: UiType.textStyle(
+                      13,
+                      weight: FontWeight.w600,
                       color: c.onAccent,
                     ),
                   )
                 : Icon(
                     busy ? LucideIcons.square : LucideIcons.arrowUp,
-                    size: busy ? 13 : 16,
+                    size: busy ? 14 : 18,
                     color: busy ? c.onInk : c.onAccent,
                   ),
           ),
@@ -1733,6 +2161,287 @@ class _MembersSheetState extends State<_MembersSheet> {
           child: Text(_busy ? 'Saving…' : 'Add'),
         ),
       ],
+    );
+  }
+}
+
+class _InoEmptyHero extends StatelessWidget {
+  const _InoEmptyHero({required this.singleColumn, required this.onPickPrompt});
+
+  final bool singleColumn;
+  final ValueChanged<String> onPickPrompt;
+
+  static const _suggestions = <(IconData, String)>[
+    (
+      LucideIcons.searchCheck,
+      'Audit Settings API keys and report any missing provider credentials',
+    ),
+    (
+      LucideIcons.layoutGrid,
+      'Review Marketplace skill bundles and verify BDD test coverage',
+    ),
+    (
+      LucideIcons.gitBranch,
+      'Summarize recent codebase changes and highlight architecture risks',
+    ),
+    (
+      LucideIcons.shieldCheck,
+      'Inspect PIN-Vault custody posture and open connections',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const UiInoTile(size: 48),
+            const SizedBox(width: 12),
+            UiLottie(
+              asset: 'assets/lottie/empty_brain.json',
+              width: 48,
+              height: 48,
+              fallbackIcon: 'sparkles',
+              fallbackColor: c.accent,
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 48,
+              height: 48,
+              child: SvgPicture.asset(
+                'assets/illustrations/empty_ino_brain.svg',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'What do you need?',
+          key: const ValueKey('ino-empty-hero-title'),
+          textAlign: TextAlign.center,
+          style: UiType.displayStyle(
+            28,
+            weight: FontWeight.w800,
+            color: c.textStrong,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Ask a question, pick a model below, or start with a workflow.',
+          textAlign: TextAlign.center,
+          style: UiType.textStyle(14, color: c.textMuted, height: 1.5),
+        ),
+        const SizedBox(height: 24),
+        if (singleColumn)
+          Column(
+            children: [
+              for (var i = 0; i < _suggestions.length; i++) ...[
+                if (i > 0) const SizedBox(height: 10),
+                _SuggestionCard(
+                  icon: _suggestions[i].$1,
+                  prompt: _suggestions[i].$2,
+                  onTap: () => onPickPrompt(_suggestions[i].$2),
+                ),
+              ],
+            ],
+          )
+        else
+          Column(
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _SuggestionCard(
+                      icon: _suggestions[0].$1,
+                      prompt: _suggestions[0].$2,
+                      onTap: () => onPickPrompt(_suggestions[0].$2),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _SuggestionCard(
+                      icon: _suggestions[1].$1,
+                      prompt: _suggestions[1].$2,
+                      onTap: () => onPickPrompt(_suggestions[1].$2),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _SuggestionCard(
+                      icon: _suggestions[2].$1,
+                      prompt: _suggestions[2].$2,
+                      onTap: () => onPickPrompt(_suggestions[2].$2),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _SuggestionCard(
+                      icon: _suggestions[3].$1,
+                      prompt: _suggestions[3].$2,
+                      onTap: () => onPickPrompt(_suggestions[3].$2),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _SuggestionCard extends StatefulWidget {
+  const _SuggestionCard({
+    required this.icon,
+    required this.prompt,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String prompt;
+  final VoidCallback onTap;
+
+  @override
+  State<_SuggestionCard> createState() => _SuggestionCardState();
+}
+
+class _SuggestionCardState extends State<_SuggestionCard> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final t = UiTokens.of(context);
+    final duration = UiMotion.effectiveDuration(context, t.fast);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: duration,
+          curve: t.ease,
+          transform: Matrix4.translationValues(0, _hover ? -1 : 0, 0),
+          constraints: const BoxConstraints(minHeight: 68),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: c.surfaceCard,
+            borderRadius: BorderRadius.circular(UiRadius.card),
+            border: Border.all(
+              color: _hover ? c.borderInput : c.borderHairline,
+            ),
+            boxShadow: _hover ? UiShadows.sm(c) : null,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                  widget.icon,
+                  size: 17,
+                  color: _hover ? c.accent : c.textMuted,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  widget.prompt,
+                  style: UiType.textStyle(14, color: c.textBody, height: 1.4),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SlashCommandItem {
+  const _SlashCommandItem({required this.command, required this.description});
+
+  final String command;
+  final String description;
+}
+
+class _SlashCommandMenu extends StatelessWidget {
+  const _SlashCommandMenu({
+    required this.items,
+    required this.selectedIndex,
+    required this.onSelect,
+  });
+
+  final List<_SlashCommandItem> items;
+  final int selectedIndex;
+  final ValueChanged<_SlashCommandItem> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return UiAcrylicSurface(
+      key: const ValueKey('chat-slash-menu'),
+      radius: UiRadius.button,
+      shadows: UiShadows.xl(c),
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < items.length; i++)
+            InkWell(
+              key: ValueKey('slash-cmd:${items[i].command}'),
+              borderRadius: BorderRadius.circular(UiRadius.xs),
+              onTap: () => onSelect(items[i]),
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: i == selectedIndex
+                      ? c.accentTint
+                      : UiColors.transparent,
+                  borderRadius: BorderRadius.circular(UiRadius.xs),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 80,
+                      child: Text(
+                        items[i].command,
+                        style: UiType.textStyle(
+                          13,
+                          weight: FontWeight.w600,
+                          color: i == selectedIndex ? c.accent : c.textStrong,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        items[i].description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: UiType.textStyle(13, color: c.textMuted),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../../wire/wire.dart';
 import '../../composition/child_route.dart';
 import '../../composition/live_child_neurons.dart';
+import '../controls/form_view.dart';
 import '../controls/toggle_and_button_views.dart';
 import '../controls/selection_control_views.dart';
 import '../controls/slider_view.dart';
@@ -238,6 +239,10 @@ Widget? _tryRenderControlledChildFastPath({
         ),
         childCtx,
       ),
+    ),
+    FastChildControlKind.form => keyedControl(
+      childKey,
+      renderFormView(FormViewNode(key: childKey, values: const []), childCtx),
     ),
   };
 

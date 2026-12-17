@@ -39,6 +39,17 @@ namespace IntoChat.OS.Modules
     [JsonSerializable(typeof(IntoChat.Sdk.NotificationRequest))]
     [JsonSerializable(typeof(IntoChat.Sdk.NotificationReceipt))]
     [JsonSerializable(typeof(IntoChat.Sdk.NotificationItem[]))]
+    [JsonSerializable(typeof(IntoChat.OS.Modules.Infrastructure.Cloud.CloudStorageBackendSpec))]
+    [JsonSerializable(typeof(IntoChat.OS.Modules.Infrastructure.Cloud.CloudStorageBackendSpec[]))]
+    [JsonSerializable(typeof(IntoChat.OS.Modules.Infrastructure.Cloud.IntoChatCloudSnapshot))]
+    [JsonSerializable(typeof(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta))]
+    [JsonSerializable(typeof(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultEntryMeta[]))]
+    [JsonSerializable(typeof(IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.PinVaultStatusSnapshot))]
+    [JsonSerializable(typeof(IntoChat.CiRunners.CiRunnerTierBudget))]
+    [JsonSerializable(typeof(IntoChat.CiRunners.CiRunnerTierBudget[]))]
+    [JsonSerializable(typeof(IntoChat.CiRunners.CiRunnerPodStatus))]
+    [JsonSerializable(typeof(IntoChat.CiRunners.CiRunnerPodStatus[]))]
+    [JsonSerializable(typeof(IntoChat.CiRunners.CiRunnerPoolSnapshot))]
     internal sealed partial class InfrastructureJsonContext : JsonSerializerContext;
 }
 

@@ -389,6 +389,29 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
                 SelectedId: state.Mode.ToString()));
 
         var defaultRepo = ResolveDefaultWorkspacePath(_configuration);
+        var toolbarActions = new List<Node>();
+        if (hasReleaseCandidate)
+        {
+            toolbarActions.Add(
+                PrimaryButton($"Release {state.ReleaseBranch}", "shield-check")
+                    .Key(ApproveReleaseButtonKey)
+                    .Small()
+                    .Sends(new ApproveEngineerRelease(
+                        StoryId: state.SelectedStoryId,
+                        MilestoneSlug: state.MilestoneSlug,
+                        ReleaseBranch: state.ReleaseBranch,
+                        DevBoxId: state.DevBoxId,
+                        ReleaseCommitSha: state.ReleaseCommitSha))
+                    .ToNode());
+        }
+        toolbarActions.Add(
+            new Button("ask-ino-engineer", "Ask @ino ↗", Intent: AppSignals.OpenApp("ino"))
+            {
+                Small = true,
+                Icon = Icons.Sparkles,
+                Style = OsMixStyles.LinkAction(),
+            });
+
         var toolbar = HStack(Space.Sm)[
             modeTabs,
             StatusWord(
@@ -404,24 +427,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
                     .ToNode()
                 : StatusPill(StatusKind.Done, FormatRepoBadge(state.Repository!)),
             FlexSpacer(),
-            hasReleaseCandidate
-                ? PrimaryButton($"Release {state.ReleaseBranch}", "shield-check")
-                    .Key(ApproveReleaseButtonKey)
-                    .Small()
-                    .Sends(new ApproveEngineerRelease(
-                        StoryId: state.SelectedStoryId,
-                        MilestoneSlug: state.MilestoneSlug,
-                        ReleaseBranch: state.ReleaseBranch,
-                        DevBoxId: state.DevBoxId,
-                        ReleaseCommitSha: state.ReleaseCommitSha))
-                    .ToNode()
-                : null,
-            new Button("ask-ino-engineer", "Ask @ino ↗", Intent: AppSignals.OpenApp("ino"))
-            {
-                Small = true,
-                Icon = Icons.Sparkles,
-                Style = OsMixStyles.LinkAction(),
-            }
+            OverflowSafeActionRow(toolbarActions, maxVisible: 2, automationName: "Engineer actions")
         ];
 
         var leftRail = VStack(Space.Xs, [
@@ -454,51 +460,81 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
                 string.Create(CultureInfo.InvariantCulture, $"{r.Done}/{r.Total}"),
             ])).ToArray();
 
+        Node archCanvas = Child<IMarkdrawCanvas, CanvasProps>(
+            "arch-canvas",
+            new CanvasProps(Title: $"Architecture · {state.SelectedStoryId}"));
+        Node archStage = !string.IsNullOrWhiteSpace(state.SpecPreview)
+            ? SplitPane(
+                CodeFeatureBlock($"{state.SelectedStoryId}.md", state.SpecPreview!, language: "markdown", showLineNumbers: false, allowCopy: true, maxHeight: 480),
+                archCanvas,
+                leadingExtent: 380,
+                sidebarCollapsible: true,
+                minLeadingExtent: 260,
+                maxLeadingExtent: 560,
+                extentStorageKey: "engineer:arch-split")
+            : archCanvas;
+
         Node mainStage = state.Mode switch
         {
             EngineerMode.Flow => Child<IKanbanControl, KanbanProps>(
                 "kanban-board",
                 new KanbanProps("Flow", FlowColumns, kanbanCards, SelectedCardId: state.SelectedStoryId)),
             EngineerMode.Architecture => VStack(Space.Sm)[
-                HeaderBar("Architecture", $"{state.SelectedStoryId} · Live Markdraw & Specification",
-                    new Button("open-markdraw", "Open in Markdraw ↗", Intent: AppSignals.OpenApp("markdraw"))
-                    {
-                        Small = true,
-                        Icon = "pen-tool",
-                        Style = OsMixStyles.LinkAction(),
-                    }),
-                !string.IsNullOrWhiteSpace(state.SpecPreview)
-                    ? Markdown(state.SpecPreview)
-                    : null,
-                Child<IMarkdrawCanvas, CanvasProps>(
-                    "arch-canvas",
-                    new CanvasProps(Title: $"Architecture · {state.SelectedStoryId}"))
+                AdaptiveToolbar(
+                    "Architecture",
+                    subtitle: $"{state.SelectedStoryId} · Live Markdraw & Specification",
+                    actions:
+                    [
+                        new Button("open-markdraw", "Open in Markdraw ↗", Intent: AppSignals.OpenApp("markdraw"))
+                        {
+                            Small = true,
+                            Icon = "pen-tool",
+                            Style = OsMixStyles.LinkAction(),
+                        },
+                    ],
+                    maxVisibleActions: 1,
+                    automationName: "Architecture actions"),
+                archStage
             ],
             EngineerMode.Code => VStack(Space.Sm)[
-                HeaderBar("Semantic Diff", $"{state.SelectedStoryId} · Workspace Changes"),
+                AdaptiveToolbar("Semantic Diff", subtitle: $"{state.SelectedStoryId} · Workspace Changes", automationName: "Semantic Diff toolbar"),
                 Child<IDiffControl, CodeDiffProps>("code-diff", new CodeDiffProps())
             ],
             _ => VStack(Space.Sm)[
-                HeaderBar(
+                AdaptiveToolbar(
                     "QA & Release",
-                    !string.IsNullOrWhiteSpace(state.ReleaseBranch)
+                    subtitle: !string.IsNullOrWhiteSpace(state.ReleaseBranch)
                         ? $"Candidate {state.ReleaseBranch} · {state.OTelErrorSpans} error span(s)"
                         : $"{state.SelectedStoryId} · Verification & Work Runs",
-                    !hasReleaseCandidate
-                        ? GhostButton("Approve & Release", "shield-check")
-                            .Key(ApproveReleaseButtonKey)
-                            .Small()
-                            .Disabled(string.IsNullOrWhiteSpace(state.ReleaseBranch))
-                            .Sends(new ApproveEngineerRelease(
-                                StoryId: state.SelectedStoryId,
-                                MilestoneSlug: state.MilestoneSlug,
-                                ReleaseBranch: state.ReleaseBranch,
-                                DevBoxId: state.DevBoxId,
-                                ReleaseCommitSha: state.ReleaseCommitSha))
-                            .ToNode()
-                        : null),
+                    actions: !hasReleaseCandidate
+                        ?
+                        [
+                            GhostButton("Approve & Release", "shield-check")
+                                .Key(ApproveReleaseButtonKey)
+                                .Small()
+                                .Disabled(string.IsNullOrWhiteSpace(state.ReleaseBranch))
+                                .Sends(new ApproveEngineerRelease(
+                                    StoryId: state.SelectedStoryId,
+                                    MilestoneSlug: state.MilestoneSlug,
+                                    ReleaseBranch: state.ReleaseBranch,
+                                    DevBoxId: state.DevBoxId,
+                                    ReleaseCommitSha: state.ReleaseCommitSha))
+                                .ToNode(),
+                        ]
+                        : null,
+                    maxVisibleActions: 2,
+                    automationName: "QA & Release actions"),
+                Grid(3, Space.Sm)[
+                    MetricTile("eng-qa-runs", "engineer", "Work Runs", $"{runs.Length}", delta: $"{activeRuns} active", deltaTone: activeRuns > 0 ? "accent" : "neutral"),
+                    MetricTile("eng-qa-otel", "engineer", "OTel Errors", $"{state.OTelErrorSpans}", delta: state.OTelErrorSpans == 0 ? "Telemetry clean" : "Check traces", deltaTone: state.OTelErrorSpans == 0 ? "done" : "error"),
+                    MetricTile("eng-qa-gate", "engineer", "Release Gate", state.IsApproved ? "Approved" : (string.IsNullOrWhiteSpace(state.ReleaseBranch) ? "Pending" : "Ready"), delta: state.ReleaseBranch is { Length: > 0 } ? state.ReleaseBranch : "No release branch", deltaTone: state.IsApproved ? "done" : "accent")
+                ],
                 LastRejection is { } rejection
-                    ? Banner("Release action refused", string.Join(" ", rejection.Messages), tone: "error")
+                    ? ErrorBoundaryCard(
+                        "Release action refused",
+                        string.Join(" ", rejection.Messages),
+                        detail: $"Operation: {rejection.Operation} · Rule(s): {string.Join(", ", rejection.Rules)}",
+                        automationName: "Release error")
                     : null,
                 Child<IQueryTableControl, QueryTableProps>(
                     "qa-results",

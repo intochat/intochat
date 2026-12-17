@@ -69,6 +69,14 @@ internal static class AppsMemory
             leading.Add(new SettingsCustomField(_ => Banner("Memory unavailable", "The AI memory neuron is not active in this host.", tone: "warning")));
         }
 
+        var ruleCount = allItems.Count(static i => !string.Equals(i.Kind, "fact", StringComparison.OrdinalIgnoreCase) && !string.Equals(i.Kind, "episode", StringComparison.OrdinalIgnoreCase));
+        var factCount = allItems.Count(static i => string.Equals(i.Kind, "fact", StringComparison.OrdinalIgnoreCase));
+        leading.Add(new SettingsCustomField(_ => Grid(3, Space.Sm)[
+            MetricTile("memory-total", "settings", "Total Memories", $"{allItems.Length}", delta: $"{filtered.Length} visible", deltaTone: "neutral", statusLabel: state.MemoryAvailable ? "Online" : "Offline", statusTone: state.MemoryAvailable ? "done" : "working"),
+            MetricTile("memory-rules", "settings", "Owner Rules", $"{ruleCount}", delta: "Standing policies", deltaTone: "done", statusLabel: "Deterministic", statusTone: "done"),
+            MetricTile("memory-facts", "settings", "Facts", $"{factCount}", delta: "Knowledge graph", deltaTone: "accent", statusLabel: "Indexed", statusTone: "accent")
+        ]));
+
         // 1. Search & Scope Filter
         var scopePills = new List<Node>
         {
@@ -206,7 +214,7 @@ internal static class AppsMemory
         if (!string.IsNullOrWhiteSpace(state.MemoryExportJson))
         {
             manageRows.Add(new SettingsRowModel("memory:export-json", "Exported memory JSON",
-                Custom: new SettingsCustomField(ctx => CodeBlock("Exported memory JSON", ctx.App.Apps.MemoryExportJson ?? "", "json"))));
+                Custom: new SettingsCustomField(ctx => CodeFeatureBlock("Exported memory JSON", ctx.App.Apps.MemoryExportJson ?? "", "json", maxHeight: 300))));
         }
 
         manageRows.Add(new SettingsRowModel(

@@ -55,6 +55,9 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
   late final FriendsController _controller;
   late final bool _ownsController;
   final _inlineRedeemCtrl = TextEditingController();
+  final _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+  bool _searchOpen = false;
   String? _inlineRedeemError;
   String? _copiedCode;
 
@@ -76,6 +79,7 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
   @override
   void dispose() {
     _inlineRedeemCtrl.dispose();
+    _searchCtrl.dispose();
     if (_ownsController) {
       _controller.dispose();
     }
@@ -172,7 +176,21 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
                       ],
                       const SizedBox(height: 20),
                       _buildTabs(context),
-                      const SizedBox(height: 18),
+                      if (_searchOpen &&
+                          _controller.tab != FriendsTab.codes) ...[
+                        const SizedBox(height: 12),
+                        UiMixField(
+                          fieldKey: const ValueKey('friends-search-input'),
+                          label: '',
+                          controller: _searchCtrl,
+                          placeholder: 'Search friends by name or @handle…',
+                          leadingIcon: 'search',
+                          clearable: true,
+                          autofocus: true,
+                          onChanged: (v) => setState(() => _searchQuery = v),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
                       if (_controller.loading && !_controller.initialized)
                         _buildLoadingSkeleton(context)
                       else
@@ -269,6 +287,18 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            UiMixIconButton(
+              key: const ValueKey('friends-search-toggle'),
+              icon: LucideIcons.search,
+              tooltip: _searchOpen ? 'Hide search' : 'Search friends',
+              onPressed: () => setState(() {
+                _searchOpen = !_searchOpen;
+                if (!_searchOpen) {
+                  _searchCtrl.clear();
+                  _searchQuery = '';
+                }
+              }),
+            ),
             UiMixIconButton(
               key: const ValueKey('friends-refresh-btn'),
               icon: LucideIcons.refreshCw,
@@ -386,8 +416,8 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
   }
 
   Widget _buildConnectedTab(BuildContext context, bool compact) {
-    final friends = _controller.friends;
-    if (friends.isEmpty) {
+    final allFriends = _controller.friends;
+    if (allFriends.isEmpty) {
       return _EmptyPanel(
         key: const ValueKey('friends-empty-connected'),
         icon: LucideIcons.users,
@@ -410,6 +440,38 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
             compact: true,
             onPressed: () =>
                 unawaited(showAddFriendSheet(context, controller: _controller)),
+          ),
+        ],
+      );
+    }
+
+    final q = _searchQuery.trim().toLowerCase();
+    final friends = q.isEmpty
+        ? allFriends
+        : allFriends
+              .where(
+                (f) =>
+                    f.displayName.toLowerCase().contains(q) ||
+                    f.handle.toLowerCase().contains(q) ||
+                    f.account.toLowerCase().contains(q),
+              )
+              .toList(growable: false);
+
+    if (friends.isEmpty) {
+      return _EmptyPanel(
+        key: const ValueKey('friends-empty-search'),
+        icon: LucideIcons.searchX,
+        title: 'No matching friends',
+        body: 'No connected friends match "${_searchQuery.trim()}".',
+        actions: [
+          UiMixButton.preset(
+            label: 'Clear search',
+            style: UiMixButtonStyle.secondary,
+            compact: true,
+            onPressed: () {
+              _searchCtrl.clear();
+              setState(() => _searchQuery = '');
+            },
           ),
         ],
       );

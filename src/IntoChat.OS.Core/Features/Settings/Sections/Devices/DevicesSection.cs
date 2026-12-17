@@ -100,31 +100,39 @@ internal sealed class DevicesSection : ISettingsSection
         }
 
         pairingRows.Add(new SettingsRowModel("devices:actions", "Pairing actions",
-            Below: _ => HStack(Space.Sm)[
+            Below: _ => OverflowSafeActionRow(
+            [
                 PrimaryButton("Connect in browser", "external-link")
                     .Key("settings:devices:connect-browser")
                     .Small()
-                    .Sends(new SettingsLaunchBrowserPairing(state.CloudLinkUrl)),
+                    .Sends(new SettingsLaunchBrowserPairing(state.CloudLinkUrl))
+                    .ToNode(),
                 SoftButton("Copy browser link", "copy")
                     .Key("settings:devices:copy-browser-link")
                     .Small()
-                    .WithIntent(IntentKind.Copy, browserLinkUrl),
+                    .WithIntent(IntentKind.Copy, browserLinkUrl)
+                    .ToNode(),
                 SoftButton(state.ShowManualPairingForm ? "Hide pairing code" : "Enter pairing code", Icons.KeyRound)
                     .Key("settings:devices:toggle-manual-code")
                     .Small()
-                    .Sends(new SettingsToggleManualPairing()),
+                    .Sends(new SettingsToggleManualPairing())
+                    .ToNode(),
                 SoftButton("Refresh devices", "refresh-cw")
                     .Key("settings:devices:refresh")
                     .Small()
-                    .Sends(new SettingsRefreshDevices()),
-                linked
-                    ? DangerButton("Disconnect PC", "log-out")
-                        .Key("settings:devices:disconnect")
-                        .Small()
-                        .Sends(new SettingsDisconnectDevice())
-                        .ToNode()
-                    : null
-            ]));
+                    .Sends(new SettingsRefreshDevices())
+                    .ToNode(),
+                .. linked
+                    ?
+                    [
+                        DangerButton("Disconnect PC", "log-out")
+                            .Key("settings:devices:disconnect")
+                            .Small()
+                            .Sends(new SettingsDisconnectDevice())
+                            .ToNode()
+                    ]
+                    : Array.Empty<Node>(),
+            ], maxVisible: 3, automationName: "Pairing actions")));
 
         if (state.ShowManualPairingForm)
         {
@@ -179,30 +187,39 @@ internal sealed class DevicesSection : ISettingsSection
             state.SiliconSelfTest is { } selfTest
                 ? $"Silicon self-test: {selfTest.PanelRefreshRateHz}Hz · D3cold {(selfTest.D3ColdIdleEntryVerified ? "verified" : "off")} · Open WAN TCP ports: {selfTest.OpenWanTcpPortsCount}"
                 : "Ed25519 + dm-verity inactive-slot updates and read-only RTX/PipeWire/TPM2 self-test.",
-            Below: _ => HStack(Space.Sm)[
+            Below: _ => OverflowSafeActionRow(
+            [
                 SoftButton("Check for Updates", "refresh-cw")
                     .Key("settings:system-update:check")
                     .Small()
-                    .Sends(new SettingsCheckSystemUpdate()),
-                snap?.AvailableRelease is not null && snap.Phase != SystemUpdatePhase.ReadyToReboot
-                    ? PrimaryButton($"Stage Update v{snap.AvailableRelease.Version}", "download")
-                        .Key("settings:system-update:stage")
-                        .Small()
-                        .Sends(new SettingsStageSystemUpdate())
-                        .ToNode()
-                    : null,
-                snap?.Phase == SystemUpdatePhase.ReadyToReboot
-                    ? PrimaryButton("Reboot to Apply Update (3s)", "power")
-                        .Key("settings:system-update:reboot")
-                        .Small()
-                        .Sends(new SettingsRebootIntoUpdate())
-                        .ToNode()
-                    : null,
+                    .Sends(new SettingsCheckSystemUpdate())
+                    .ToNode(),
+                .. snap?.AvailableRelease is not null && snap.Phase != SystemUpdatePhase.ReadyToReboot
+                    ?
+                    [
+                        PrimaryButton($"Stage Update v{snap.AvailableRelease.Version}", "download")
+                            .Key("settings:system-update:stage")
+                            .Small()
+                            .Sends(new SettingsStageSystemUpdate())
+                            .ToNode()
+                    ]
+                    : Array.Empty<Node>(),
+                .. snap?.Phase == SystemUpdatePhase.ReadyToReboot
+                    ?
+                    [
+                        PrimaryButton("Reboot to Apply Update (3s)", "power")
+                            .Key("settings:system-update:reboot")
+                            .Small()
+                            .Sends(new SettingsRebootIntoUpdate())
+                            .ToNode()
+                    ]
+                    : Array.Empty<Node>(),
                 SoftButton("Run Hardware & Security Self-Test", "shield-check")
                     .Key("settings:system-update:selftest")
                     .Small()
                     .Sends(new SettingsRunSiliconSelfTest())
-            ]));
+                    .ToNode(),
+            ], maxVisible: 3, automationName: "System update actions")));
 
         return new SettingsGroupModel("sovereign-system-update", "Sovereign OS System Update", rows);
     }
@@ -226,20 +243,24 @@ internal sealed class DevicesSection : ISettingsSection
             "devices:compute-share-actions",
             "Sovereign GPU cluster & Mesh lending",
             $"Battery floor {policy.MinBatteryPercentOnUnplugged}% · Max temp {policy.MaxGpuTemperatureCelsius}°C · Voice P0 preemption {(policy.PauseDuringOwnerVoiceCall ? "active" : "off")}",
-            Below: _ => HStack(Space.Sm)[
+            Below: _ => OverflowSafeActionRow(
+            [
                 SoftButton(policy.AllowPersonalPairCluster ? "Disable NVIDIA PAIR" : "Enable NVIDIA PAIR", "cpu")
                     .Key("settings:compute:toggle-pair")
                     .Small()
-                    .Sends(new SettingsUpdateGpuSharePolicy(!policy.AllowPersonalPairCluster, policy.AllowMeshFriendLending, policy.MinBatteryPercentOnUnplugged, policy.MaxGpuTemperatureCelsius, policy.PauseDuringOwnerVoiceCall)),
+                    .Sends(new SettingsUpdateGpuSharePolicy(!policy.AllowPersonalPairCluster, policy.AllowMeshFriendLending, policy.MinBatteryPercentOnUnplugged, policy.MaxGpuTemperatureCelsius, policy.PauseDuringOwnerVoiceCall))
+                    .ToNode(),
                 SoftButton(policy.AllowMeshFriendLending ? "Disable Friend GPU lending" : "Allow Friend GPU lending", "share-2")
                     .Key("settings:compute:toggle-mesh-friends")
                     .Small()
-                    .Sends(new SettingsUpdateGpuSharePolicy(policy.AllowPersonalPairCluster, !policy.AllowMeshFriendLending, policy.MinBatteryPercentOnUnplugged, policy.MaxGpuTemperatureCelsius, policy.PauseDuringOwnerVoiceCall)),
+                    .Sends(new SettingsUpdateGpuSharePolicy(policy.AllowPersonalPairCluster, !policy.AllowMeshFriendLending, policy.MinBatteryPercentOnUnplugged, policy.MaxGpuTemperatureCelsius, policy.PauseDuringOwnerVoiceCall))
+                    .ToNode(),
                 PrimaryButton("Pair Personal RTX (6-digit PIN)", Icons.KeyRound)
                     .Key("settings:compute:start-pair-pin")
                     .Small()
                     .Sends(new SettingsStartNvidiaPairPin("Personal RTX Cluster"))
-            ]));
+                    .ToNode(),
+            ], maxVisible: 3, automationName: "Compute cluster actions")));
 
         if (state.ActivePairPinTicket is { } pinTicket)
         {

@@ -116,6 +116,7 @@ class ShellActivationRouter {
     this.onRegisterKnownApp,
     this.onToast,
     this.isMounted,
+    this.navigationCoordinator,
     this._desktopDelegate,
   });
 
@@ -146,10 +147,26 @@ class ShellActivationRouter {
   final void Function(String appId)? onRegisterKnownApp;
   final void Function(String message, {UiTone tone})? onToast;
   final bool Function()? isMounted;
+  final NavigationCoordinator? navigationCoordinator;
 
   DesktopActivationDelegate? _desktopDelegate;
+  int _recordingDepth = 0;
+  int _recordingSeq = 0;
+  final Set<String> _recordingCorrelationIds = <String>{};
 
   bool get _mounted => isMounted?.call() ?? true;
+
+  /// True while `_routeSurfaceActivation` has an in-flight recording call to
+  /// [navigationCoordinator].
+  bool get isRecordingNavigation => _recordingDepth > 0;
+
+  /// True when [entry] was synthesized by an in-flight [_recordNavigationHistory]
+  /// call so `NavigationCoordinator.onNavigate` skips re-entering
+  /// [ShellActivationRouter] even across async `navigateTo` awaits.
+  bool isRecordingEntry(NavigationEntry entry) {
+    final id = entry.correlationId;
+    return id != null && _recordingCorrelationIds.contains(id);
+  }
 
   void attachDesktop(DesktopActivationDelegate delegate) {
     _desktopDelegate = delegate;
@@ -222,6 +239,7 @@ class ShellActivationRouter {
     OpenWindowRoute? openRoute,
     String operation = 'open',
     Map<String, dynamic>? extra,
+    bool recordHistory = true,
   }) {
     final effectiveBrain = brainId ?? readState().currentBrain;
     final effectiveInput =
@@ -241,6 +259,7 @@ class ShellActivationRouter {
           tab: settingsSection ?? '',
           section: settingsSection,
         ),
+        recordHistory: recordHistory,
       );
     }
 
@@ -256,6 +275,7 @@ class ShellActivationRouter {
         hasNavigationPayload: hasNavPayload,
         extra: extra ?? const {},
       ),
+      recordHistory: recordHistory,
     );
   }
 
@@ -264,10 +284,15 @@ class ShellActivationRouter {
   Future<ShellActivationResult> activateWire(
     Map<String, dynamic> rawAction, {
     String? sourceAppId,
+    bool recordHistory = true,
   }) async {
     final activation = ShellActivation.tryFromWireMap(rawAction);
     if (activation == null) return const ShellActivationResult();
-    return activate(activation, sourceAppId: sourceAppId);
+    return activate(
+      activation,
+      sourceAppId: sourceAppId,
+      recordHistory: recordHistory,
+    );
   }
 
   /// Routes any typed [ShellActivation] through one unified, single-dispatch
@@ -275,6 +300,7 @@ class ShellActivationRouter {
   Future<ShellActivationResult> activate(
     ShellActivation activation, {
     String? sourceAppId,
+    bool recordHistory = true,
   }) async {
     final state = readState();
     final fallbackFrom =
@@ -362,6 +388,7 @@ class ShellActivationRouter {
             fromNeuron: resolved.fromNeuron,
             settingsSection: resolved.settingsSection,
             hasNavigationPayload: resolved.hasNavigationPayload,
+            recordHistory: recordHistory,
           );
 
         case WorkspaceAppActivation():
@@ -379,6 +406,7 @@ class ShellActivationRouter {
             fromNeuron: activation.fromNeuron,
             settingsSection: activation.settingsSection,
             hasNavigationPayload: activation.hasNavigationPayload,
+            recordHistory: recordHistory,
           );
 
         case ShowNeuronActivation():
@@ -396,6 +424,7 @@ class ShellActivationRouter {
             fromNeuron: activation.fromNeuron,
             settingsSection: null,
             hasNavigationPayload: activation.hasNavigationPayload,
+            recordHistory: recordHistory,
           );
       }
     } on StateError catch (error) {
@@ -428,6 +457,34 @@ class ShellActivationRouter {
     await selectBrain?.call(brain, show: show);
   }
 
+  Future<void> _recordNavigationHistory(
+    String targetUri, {
+    String? fromNeuron,
+    required String transition,
+    String? argsJson,
+  }) async {
+    final nav = navigationCoordinator;
+    if (nav == null) return;
+    final correlationId = 'shell-record:${++_recordingSeq}';
+    _recordingDepth++;
+    _recordingCorrelationIds.add(correlationId);
+    try {
+      await nav.navigateTo(
+        targetUri,
+        fromNeuron: fromNeuron,
+        transition: transition,
+        argsJson: argsJson,
+        correlationId: correlationId,
+        checkDepartureGuard: false,
+      );
+    } finally {
+      _recordingCorrelationIds.remove(correlationId);
+      if (_recordingDepth > 0) {
+        _recordingDepth--;
+      }
+    }
+  }
+
   Future<ShellActivationResult> _routeSurfaceActivation({
     required ShellRoutingState state,
     required ShellActivation activation,
@@ -442,6 +499,7 @@ class ShellActivationRouter {
     required String? fromNeuron,
     required String? settingsSection,
     required bool hasNavigationPayload,
+    required bool recordHistory,
   }) async {
     final brain = brainId ?? state.currentBrain;
     if (brain == null || brain.isEmpty) {
@@ -457,6 +515,28 @@ class ShellActivationRouter {
       if (!_mounted) return const ShellActivationResult();
     } else if (appId != null && appId.trim().isNotEmpty) {
       onRegisterKnownApp?.call(appId.trim().toLowerCase());
+    }
+
+    if (recordHistory) {
+      if (appId != null && appId.trim().isNotEmpty) {
+        unawaited(
+          _recordNavigationHistory(
+            appId.trim().toLowerCase(),
+            fromNeuron: fromNeuron,
+            transition: transition,
+            argsJson: argsJson,
+          ),
+        );
+      } else if (explicitNeuron != null && explicitNeuron.trim().isNotEmpty) {
+        unawaited(
+          _recordNavigationHistory(
+            explicitNeuron.trim(),
+            fromNeuron: fromNeuron,
+            transition: transition,
+            argsJson: argsJson,
+          ),
+        );
+      }
     }
 
     final latestState = readState();

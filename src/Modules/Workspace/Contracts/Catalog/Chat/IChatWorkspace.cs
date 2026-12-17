@@ -3,6 +3,7 @@ using DigitalBrain;
 using DigitalBrain.Contracts;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.OS.Modules.Apps.Spaces;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 
@@ -136,6 +137,15 @@ public sealed record ChatMessageDto(
 {
     [Id(18), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GiTurnReceipt? GiReceipt { get; init; }
+
+    [Id(19), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ThreadRootEntryId { get; init; }
+
+    [Id(20), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RichEmbedDto[]? Embeds { get; init; }
+
+    [Id(21)]
+    public int ThreadReplyCount { get; init; }
 }
 
 [GenerateSerializer, Alias("chat.presence-member")]

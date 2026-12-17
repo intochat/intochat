@@ -320,33 +320,64 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        var toolbarRow = HStack(
-            Space.Xs,
-            BuildSectionPill("resources", "Resources", state.Section),
-            BuildSectionPill("traces", "Traces", state.Section),
-            BuildSectionPill("structuredlogs", "Structured Logs", state.Section),
-            BuildSectionPill("consolelogs", "Console", state.Section),
-            BuildSectionPill("metrics", "Metrics", state.Section),
-            state.TraceId is { Length: > 0 } traceId
-                ? StatusPill(StatusKind.Working, $"Trace {AspireAppState.ShortTrace(traceId)}")
+        var breadcrumbItems = new List<Node?>
+        {
+            GhostButton("Aspire", "activity")
+                .Key("aspire:crumb-root")
+                .Small()
+                .Sends(NavigateToCommand(new BrowserNavArgs(Section: "resources"), fromNeuron: "app.aspire", transition: ViewTransition.FadeThrough))
+                .ToNode(),
+            GhostButton(AspireAppState.FormatSectionLabel(state.Section))
+                .Key("aspire:crumb-section")
+                .Small()
+                .Sends(new AspireSelectSection(state.Section))
+                .ToNode(),
+            state.TraceId is { Length: > 0 } crumbTrace
+                ? new TagPill($"Trace {AspireAppState.ShortTrace(crumbTrace)}", "accent", "git-branch")
                 : null,
+        };
+
+        var navRow = HStack(
+            Space.Sm,
+            Breadcrumb([.. breadcrumbItems]),
             FlexSpacer(),
-            LastRejection is { } rejection
-                ? StatusPill(StatusKind.Error, string.Join(", ", rejection.Rules))
-                : null,
-            StatusPill(state.IsConfiguredEndpoint ? StatusKind.Done : StatusKind.Idle, state.EndpointBadge),
-            GhostButton("Open in Browser")
-                .Key("aspire:open-external")
-                .Small()
-                .Sends(new AspireOpenExternal()),
-            GhostButton("Endpoint", Icons.Sliders)
-                .Key("aspire:toggle-connect")
-                .Small()
-                .Sends(new AspireToggleConnect()),
-            Button("Reload", Icons.RefreshCw)
-                .Key("aspire:reload")
-                .Small()
-                .Sends(new AspireReload()));
+            OverflowSafeActionRow(
+                [
+                    BuildSectionPill("resources", "Resources", state.Section),
+                    BuildSectionPill("traces", "Traces", state.Section),
+                    BuildSectionPill("structuredlogs", "Structured Logs", state.Section),
+                    BuildSectionPill("consolelogs", "Console", state.Section),
+                    BuildSectionPill("metrics", "Metrics", state.Section),
+                ],
+                maxVisible: 5,
+                automationName: "Aspire sections"));
+
+        var toolbar = AdaptiveToolbar(
+            "Aspire Observatory",
+            subtitle: state.Status,
+            actions:
+            [
+                LastRejection is { } rejection
+                    ? StatusPill(StatusKind.Error, string.Join(", ", rejection.Rules))
+                    : StatusPill(state.IsConfiguredEndpoint ? StatusKind.Done : StatusKind.Idle, state.EndpointBadge),
+                GhostButton("Open in Browser")
+                    .Key("aspire:open-external")
+                    .Small()
+                    .Sends(new AspireOpenExternal())
+                    .ToNode(),
+                GhostButton("Endpoint", Icons.Sliders)
+                    .Key("aspire:toggle-connect")
+                    .Small()
+                    .Sends(new AspireToggleConnect())
+                    .ToNode(),
+                Button("Reload", Icons.RefreshCw)
+                    .Key("aspire:reload")
+                    .Small()
+                    .Sends(new AspireReload())
+                    .ToNode(),
+            ],
+            maxVisibleActions: 4,
+            automationName: "Aspire toolbar actions");
 
         var obs = state.Observatory;
         var (osAState, osBState) = AspireObservatorySnapshot.ParseReplicaPair(obs.ReplicaStatus, obs.ActiveReplica);
@@ -383,19 +414,27 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
                         : (rollStatus.StartsWith("Denied", StringComparison.Ordinal) || rollStatus.StartsWith("Failed", StringComparison.Ordinal) ? StatusKind.Error : StatusKind.Working),
                     rollStatus)
                 : null,
-            GhostButton("Refresh Stats", Icons.Sparkles)
-                .Key("aspire:refresh-observatory")
-                .Small()
-                .Sends(new AspireRefreshObservatory()),
-            Button("roll-kernel", Icons.RefreshCw)
-                .Key("aspire:roll-kernel")
-                .Small()
-                .Sends(new AspireRollKernel("os-b")));
+            OverflowSafeActionRow(
+                [
+                    GhostButton("Refresh Stats", Icons.Sparkles)
+                        .Key("aspire:refresh-observatory")
+                        .Small()
+                        .Sends(new AspireRefreshObservatory())
+                        .ToNode(),
+                    Button("roll-kernel", Icons.RefreshCw)
+                        .Key("aspire:roll-kernel")
+                        .Small()
+                        .Sends(new AspireRollKernel("os-b"))
+                        .ToNode(),
+                ],
+                maxVisible: 2,
+                automationName: "Observatory actions"));
 
-        Node toolbar = state.ShowConnectBar && state.IsConfiguredEndpoint
+        Node toolbarStack = state.ShowConnectBar && state.IsConfiguredEndpoint
             ? VStack(
                 Space.Xs,
-                toolbarRow,
+                toolbar,
+                navRow,
                 observatoryBar,
                 HStack(
                     Space.Sm,
@@ -409,7 +448,8 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
                         .Sends(new AspireToggleConnect())))
             : VStack(
                 Space.Xs,
-                toolbarRow,
+                toolbar,
+                navRow,
                 observatoryBar);
 
         Node body = state.IsConfiguredEndpoint
@@ -426,7 +466,7 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
             "aspire-shell",
             sidebar: null,
             body: body,
-            toolbar: toolbar,
+            toolbar: toolbarStack,
             inspector: null,
             automationName: "Aspire Dashboard",
             transition: ActiveTransition,
@@ -468,9 +508,22 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
 
         var setupCard = Card(
             "Connect .NET Aspire Dashboard",
-            "No external Aspire Dashboard URL is configured. Enter your http:// or https:// Aspire endpoint below, or monitor live Sovereign Kernel Observatory telemetry.")[
+            "No external Aspire Dashboard URL is configured. Enter your http:// or https:// Aspire endpoint below, or monitor live Sovereign Kernel Observatory telemetry.")
+            .Style(OsMixStyles.Card())[
             VStack(
                 Space.Md,
+                ErrorBoundaryCard(
+                    "Aspire Dashboard endpoint not connected",
+                    "The embedded .NET Aspire Dashboard is not configured or reachable yet. Connect an http:// or https:// endpoint below, or inspect live Sovereign Kernel telemetry.",
+                    detail: $"Candidate URL: {state.BaseUrl}\nTarget section: {targetSummary}",
+                    retryLabel: "Refresh Stats",
+                    retryCommand: Sends(new AspireRefreshObservatory())),
+                Grid(4, Space.Sm)[
+                    MetricTile("aspire-s1", "aspire", "System 1 Offload", string.Create(CultureInfo.InvariantCulture, $"{obs.System1OffloadPercent:0.#}%"), delta: $"D_B {obs.FractalDimension:0.##}", deltaTone: "accent", statusLabel: $"{obs.PromotedRuleCount} rules", statusTone: obs.PromotedRuleCount > 0 ? "done" : "neutral"),
+                    MetricTile("aspire-replicas", "aspire", "Kernel Replicas", $"{osAState} / {osBState}", statusLabel: obs.ActiveReplica, statusTone: ReplicaStatusKind(osAState) == StatusKind.Done ? "done" : "neutral"),
+                    MetricTile("aspire-pinvault", "aspire", "Pin Vault", pinSummary, statusLabel: obs.PinVaultStatus, statusTone: obs.PinVaultUnlockedCount > 0 ? "done" : "neutral"),
+                    MetricTile("aspire-pool", "aspire", "Operator Pool", obs.PoolConnected ? $"{obs.ActiveCompartments} active" : "Offline", delta: $"{obs.ParkedCompartments} parked", statusLabel: obs.PoolConnected ? "Connected" : "Idle", statusTone: obs.PoolConnected ? "done" : "neutral")
+                ],
                 HStack(
                     Space.Sm,
                     TextField("Aspire Dashboard URL", AspireAppState.DefaultBaseUrl)

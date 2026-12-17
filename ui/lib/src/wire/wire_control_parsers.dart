@@ -11,6 +11,7 @@ enum WireViewTransition {
   sharedAxisX,
   sharedAxisZ,
   cameraFlyTo,
+  heroMorph,
 }
 
 enum SurfaceVariantKind {
@@ -203,6 +204,7 @@ WireViewTransition parseViewTransition(String raw) =>
       'shared-axis-x' || 'sharedaxisx' => WireViewTransition.sharedAxisX,
       'shared-axis-z' || 'sharedaxisz' => WireViewTransition.sharedAxisZ,
       'camera-fly-to' || 'cameraflyto' => WireViewTransition.cameraFlyTo,
+      'hero-morph' || 'heromorph' => WireViewTransition.heroMorph,
       _ => WireViewTransition.none,
     };
 
@@ -233,6 +235,7 @@ enum FastChildControlKind {
   listBox,
   searchBox,
   slider,
+  form,
 }
 
 bool isChildNeuronRefKind(String refKind) =>
@@ -264,6 +267,10 @@ FastChildControlKind? parseFastChildControlKind(
       FastChildControlKind.searchBox,
     'control.slider' when propsMap['value'] is num =>
       FastChildControlKind.slider,
+    'control.form'
+        when propsMap['fields'] is List &&
+            (propsMap['fields'] as List).isNotEmpty =>
+      FastChildControlKind.form,
     _ => null,
   };
 }
@@ -380,6 +387,42 @@ WireSecretState parseWireSecretState(String status) =>
       'skipped' => WireSecretState.skipped,
       _ => WireSecretState.pending,
     };
+
+enum WireActionRowGap { xs, sm, md }
+
+WireActionRowGap parseActionRowGap(String raw) =>
+    switch (raw.trim().toLowerCase()) {
+      'xs' => WireActionRowGap.xs,
+      'md' || 'lg' => WireActionRowGap.md,
+      _ => WireActionRowGap.sm,
+    };
+
+enum WireActionRowAlignment { start, end, spaceBetween }
+
+WireActionRowAlignment parseActionRowAlignment(String raw) =>
+    switch (raw.trim().toLowerCase()) {
+      'end' => WireActionRowAlignment.end,
+      'space-between' || 'spacebetween' => WireActionRowAlignment.spaceBetween,
+      _ => WireActionRowAlignment.start,
+    };
+
+bool isDangerButtonWire(String tone, Object? style, ButtonVariant? variant) {
+  if (variant == ButtonVariant.dangerPrimary ||
+      variant == ButtonVariant.dangerSecondary) {
+    return true;
+  }
+  final t = tone.trim().toLowerCase();
+  if (t == 'error' || t == 'danger') return true;
+  if (style is String) {
+    final s = style.trim().toLowerCase();
+    return s == 'danger' || s == 'dangerprimary';
+  }
+  if (style is Map) {
+    final st = '${style['tone'] ?? ''}'.trim().toLowerCase();
+    return st == 'error' || st == 'danger';
+  }
+  return false;
+}
 
 /// If [signal] switches OS density (`gallery.setDensity` or
 /// `settings.set-appearance` with `key == "density"`), returns the resolved

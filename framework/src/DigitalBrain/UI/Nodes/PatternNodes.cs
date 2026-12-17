@@ -127,3 +127,46 @@ public sealed record ThreadRowNode(
     /// <summary>The accessible name: the title unless one is given.</summary>
     public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Title : AutomationName;
 }
+
+/// <summary>Recoverable error boundary card displaying a plain-English summary, optional expandable technical details, and an optional retry action.</summary>
+/// <param name="Title">Short plain-English error heading.</param>
+/// <param name="Message">Sanitized recovery summary explaining what went wrong.</param>
+/// <param name="Detail">Optional technical diagnostic detail shown in an expandable Details dialog.</param>
+/// <param name="Retry">Optional retry <see cref="Button"/> action.</param>
+/// <param name="AutomationName">The accessible name; falls back to <paramref name="Title"/> when empty.</param>
+[ViewNode("errorBoundary")]
+public sealed record ErrorBoundaryNode(
+    [Showcase("""{"kind":"errorBoundary","title":"Could not load section","message":"The component did not respond in time.","detail":"Status 503 Service Unavailable after 1 retry.","retry":{"kind":"button","key":"retry","label":"Retry","command":{"target":".","signal":"Retry"},"tone":"neutral","automationName":"Retry"},"automationName":"Could not load section"}""")]
+    string Title,
+    string Message,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Button? Retry = null,
+    string AutomationName = "") : Node
+{
+    /// <summary>The accessible name: falls back to <see cref="Title"/> when none is given.</summary>
+    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Title : AutomationName;
+}
+
+/// <summary>Certification and skill-mastery badge displaying pass@1 rate, calibration error (ECE), BDD scenario counts, and inhibition/mastery state.</summary>
+/// <param name="Label">Display label (for example <c>"Mastered"</c> or <c>"Inhibited (-1.0f)"</c>).</param>
+/// <param name="PassRate">Pass@1 evaluation score in <c>[0, 1]</c>.</param>
+/// <param name="Ece">Expected calibration error in <c>[0, 1]</c>.</param>
+/// <param name="State">Semantic mastery state (<c>"mastered"</c>, <c>"pending"</c>, <c>"inhibited"</c>, <c>"evaluating"</c>).</param>
+/// <param name="BddPassed">Number of passing BDD scenarios.</param>
+/// <param name="BddTotal">Total number of BDD scenarios.</param>
+/// <param name="AutomationName">The accessible name; falls back to <paramref name="Label"/> when empty.</param>
+[ViewNode("masteryBadge")]
+public sealed record MasteryBadgeNode(
+    [Showcase("""{"kind":"masteryBadge","label":"Mastered","passRate":0.96,"ece":0.03,"state":"mastered","bddPassed":12,"bddTotal":12,"automationName":"Skill mastery: Mastered"}""")]
+    [Showcase("""{"kind":"masteryBadge","label":"Inhibited (-1.0f)","passRate":0.45,"ece":0.21,"state":"inhibited","bddPassed":5,"bddTotal":12,"automationName":"Skill mastery: Inhibited"}""")]
+    string Label,
+    double PassRate = 0,
+    double Ece = 0,
+    string State = "pending",
+    int BddPassed = 0,
+    int BddTotal = 0,
+    string AutomationName = "") : Node
+{
+    /// <summary>The accessible name: falls back to <see cref="Label"/> when none is given.</summary>
+    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Label : AutomationName;
+}

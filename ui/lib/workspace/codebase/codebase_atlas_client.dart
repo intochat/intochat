@@ -197,10 +197,12 @@ final class CodebaseAtlasSnapshotDto {
                 : 'layer:kernel');
       final kind = switch (n.tier) {
         0 => BrainVizNodeKind.lobe,
-        1 => n.kind == 'feature' ? BrainVizNodeKind.screen : BrainVizNodeKind.twin,
-        _ => n.kind == 'test-file'
-            ? BrainVizNodeKind.memoryEpisode
-            : BrainVizNodeKind.script,
+        1 =>
+          n.kind == 'feature' ? BrainVizNodeKind.screen : BrainVizNodeKind.twin,
+        _ =>
+          n.kind == 'test-file'
+              ? BrainVizNodeKind.memoryEpisode
+              : BrainVizNodeKind.script,
       };
       vizNodes.add(
         BrainVizNode(
@@ -218,7 +220,8 @@ final class CodebaseAtlasSnapshotDto {
               : (n.activeTaskCount > 0 ? 'working' : 'active'),
           weight: (1.0 + (n.lineCount / 15000.0)).clamp(0.8, 3.2),
           active: n.activeTaskCount > 0 || n.isHotspot,
-          signalsPerMin: (n.callerCount * 2 + n.activeTaskCount * 10).toDouble(),
+          signalsPerMin: (n.callerCount * 2 + n.activeTaskCount * 10)
+              .toDouble(),
           isError: n.inhibitionCount > 0,
           metadata: {
             'path': n.relativePath,
@@ -288,12 +291,7 @@ class CodebaseAtlasClient {
     int? line,
     String? symbol,
   }) async {
-    await _codebaseRpc.select(
-      kind,
-      path: path,
-      line: line,
-      symbol: symbol,
-    );
+    await _codebaseRpc.select(kind, path: path, line: line, symbol: symbol);
   }
 
   Future<List<String>> readExcerpt({int? aroundLine, int radius = 35}) async {
@@ -350,7 +348,8 @@ class CodebaseAtlasClient {
         ? 'Observed Roslyn callers: ${node.callerCount}.'
         : 'Files in slice: ${node.fileCount}.';
 
-    final prompt = '''
+    final prompt =
+        '''
 Grill & Refactor architectural audit on `${node.relativePath}` (**${node.label}** — ${node.lineCount} LOC, kind: `${node.kind}`).
 - $callersLine
 - $testsLine

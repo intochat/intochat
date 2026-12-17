@@ -28,27 +28,31 @@ internal sealed class DangerSection : ISettingsSection
         var archiveRows = new List<SettingsRowModel>
         {
             new("danger:archive-actions", "Backup", "Export or restore a portable archive, or permanently reset this workspace.",
-                Below: _ => HStack(Space.Sm)[
+                Below: _ => OverflowSafeActionRow(
+                [
                     PrimaryButton("Export brain archive", "download")
                         .Key("danger:export-brain")
                         .Small()
-                        .Sends(new SettingsExportBrain()),
+                        .Sends(new SettingsExportBrain())
+                        .ToNode(),
                     SoftButton("Restore brain archive", "upload")
                         .Key("danger:import-brain")
                         .Small()
-                        .Sends(new SettingsImportBrain()),
+                        .Sends(new SettingsImportBrain())
+                        .ToNode(),
                     DangerButton("Delete account / reset brain", Icons.Trash2)
                         .Key("danger:reset-brain")
                         .Small()
                         .Sends(new SettingsNavigate("danger", "", "confirm-delete"))
-                ]),
+                        .ToNode(),
+                ], maxVisible: 3, automationName: "Backup and reset actions")),
         };
         if (!string.IsNullOrWhiteSpace(state.ExportedArchiveJson))
         {
             archiveRows.Add(new SettingsRowModel(
                 "danger:exported-archive",
                 "Exported brain archive",
-                Custom: new SettingsCustomField(ctx => CodeBlock("Exported brain archive", ctx.General.ExportedArchiveJson ?? "", "json"))));
+                Custom: new SettingsCustomField(ctx => CodeFeatureBlock("Exported brain archive", ctx.General.ExportedArchiveJson ?? "", "json", maxHeight: 300))));
         }
 
         return new SettingsPageModel(
@@ -107,16 +111,19 @@ internal sealed class DangerSection : ISettingsSection
                         state.CancelInoFlows
                             ? StatusPill(StatusKind.Error, "Ino's running flows will be cancelled. This cannot be undone: Resume does not restart them.")
                             : StatusPill(StatusKind.Idle, "Running flows are kept and wait at their next step."),
-                        HStack(Space.Sm)[
+                        OverflowSafeActionRow(
+                        [
                             DangerPrimaryButton(state.CancelInoFlows ? "Stop Ino and cancel flows" : "Stop Ino now", "power-off")
                                 .Key("danger:stop-ino-confirm")
                                 .Small()
-                                .Sends(new SettingsStopIno(state.CancelInoFlows, Confirmed: true)),
+                                .Sends(new SettingsStopIno(state.CancelInoFlows, Confirmed: true))
+                                .ToNode(),
                             Button("Keep Ino running", "x")
                                 .Key("danger:stop-ino-dismiss")
                                 .Small()
                                 .Sends(new SettingsDismissStopIno())
-                        ]
+                                .ToNode(),
+                        ], maxVisible: 2, automationName: "Confirm stop Ino actions")
                     ]),
             ]);
         }

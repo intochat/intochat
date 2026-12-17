@@ -598,7 +598,7 @@ Future<void> showDownloadAppsDialog(
   context: context,
   barrierDismissible: true,
   barrierLabel: 'Download apps',
-  barrierColor: Colors.transparent,
+  barrierColor: UiColors.transparent,
   pageBuilder: (dialogContext, _, _) => DownloadAppModal(
     onClose: () => Navigator.of(dialogContext).pop(),
     onOpenUrl: onOpenUrl,

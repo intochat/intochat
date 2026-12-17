@@ -74,7 +74,7 @@ class PresenceLayerState extends State<PresenceLayer>
   /// The ring's rect in the layer's coordinates, or null when nothing is focused.
   Rect? get ringRect => _ring;
   bool get reducedMotion =>
-      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      UiMotion.effectiveDuration(context, presenceFlight) == Duration.zero;
 
   @override
   void initState() {
@@ -264,6 +264,8 @@ class PresenceLayerState extends State<PresenceLayer>
   @override
   Widget build(BuildContext context) {
     if (!widget.enabled) return const SizedBox.shrink();
+    final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     final action = _presence?.focus?.action;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -276,7 +278,13 @@ class PresenceLayerState extends State<PresenceLayer>
               Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(
-                    painter: _HighlightRingPainter(rect: ring, tone: _tone),
+                    painter: _HighlightRingPainter(
+                      rect: ring,
+                      tone: _tone,
+                      warnColor: c.working,
+                      errorColor: c.error,
+                      infoColor: c.accent,
+                    ),
                   ),
                 ),
               ),
@@ -321,8 +329,12 @@ class PresenceLayerState extends State<PresenceLayer>
                     child: DecoratedBox(
                       key: const ValueKey('presence-toast'),
                       decoration: BoxDecoration(
-                        color: DesktopOverlayColors.presenceTooltipBg,
-                        borderRadius: BorderRadius.circular(10),
+                        color: c.isDark ? c.surfaceCard : c.surfaceInk,
+                        borderRadius: BorderRadius.circular(tokens.button),
+                        border: c.isDark
+                            ? Border.all(color: c.borderHairline)
+                            : null,
+                        boxShadow: UiShadows.lg(c),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -331,9 +343,10 @@ class PresenceLayerState extends State<PresenceLayer>
                         ),
                         child: Text(
                           toast,
-                          style: const TextStyle(
-                            color: DesktopOverlayColors.pureWhite,
-                            fontSize: 13,
+                          style: UiType.textStyle(
+                            13,
+                            weight: FontWeight.w500,
+                            color: c.isDark ? c.textStrong : c.onInk,
                           ),
                         ),
                       ),
@@ -375,17 +388,26 @@ class PresenceLayerState extends State<PresenceLayer>
 }
 
 final class _HighlightRingPainter extends CustomPainter {
-  const _HighlightRingPainter({required this.rect, required this.tone});
+  const _HighlightRingPainter({
+    required this.rect,
+    required this.tone,
+    required this.warnColor,
+    required this.errorColor,
+    required this.infoColor,
+  });
 
   final Rect rect;
   final FocusTone tone;
+  final Color warnColor;
+  final Color errorColor;
+  final Color infoColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final color = switch (tone.name) {
-      'warn' || 'warning' || 'attention' => Colors.amber.shade700,
-      'danger' || 'error' => Colors.red.shade600,
-      _ => Colors.blue.shade600,
+      'warn' || 'warning' || 'attention' => warnColor,
+      'danger' || 'error' => errorColor,
+      _ => infoColor,
     };
     final rrect = RRect.fromRectAndRadius(
       rect.inflate(4),
@@ -400,5 +422,9 @@ final class _HighlightRingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_HighlightRingPainter oldDelegate) =>
-      oldDelegate.rect != rect || oldDelegate.tone != tone;
+      oldDelegate.rect != rect ||
+      oldDelegate.tone != tone ||
+      oldDelegate.warnColor != warnColor ||
+      oldDelegate.errorColor != errorColor ||
+      oldDelegate.infoColor != infoColor;
 }

@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
-    show openExternalUrl;
+    show openExternalUrl, resolveHttpOrigin;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -90,7 +90,7 @@ Widget buildShell({
     utf8.encode(
       edge == null
           ? 'offline'
-          : '${edge.baseUri.origin}|${edge.workspaceIdentity}',
+          : '${resolveHttpOrigin(edge.baseUri, fallback: edge.baseUri.toString())}|${edge.workspaceIdentity}',
     ),
   );
   return WorkspaceApp(

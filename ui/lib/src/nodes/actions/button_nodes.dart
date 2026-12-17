@@ -37,7 +37,11 @@ String? _resolveButtonHint(ButtonNode node) {
 /// Routes both legacy string presets (`"primary"`, `"secondary"`, `"ghost"`,
 /// `"danger"`, `"link"`) and structured C# `Mix.Style()` JSON objects through
 /// the single [UiMixButton] primitive.
-Widget renderButton(ButtonNode node, NodeContext ctx) => !node.visible
+Widget renderButton(
+  ButtonNode node,
+  NodeContext ctx, {
+  bool allowEllipsis = true,
+}) => !node.visible
     ? const SizedBox.shrink()
     : Builder(
         builder: (context) {
@@ -85,6 +89,7 @@ Widget renderButton(ButtonNode node, NodeContext ctx) => !node.visible
             semanticsLabel: node.automationName.isEmpty
                 ? node.key
                 : node.automationName,
+            allowEllipsis: allowEllipsis,
             onPressed: onPressed,
           );
         },

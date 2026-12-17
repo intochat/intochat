@@ -83,15 +83,17 @@ public sealed partial class GalleryApp
             ("spacious", "Spacious", "36px"),
         ];
         var densitySummary = $"Row {(activeDensity == "compact" ? "28" : activeDensity == "spacious" ? "36" : "32")}px · Card {(activeDensity == "compact" ? "14" : activeDensity == "spacious" ? "22" : "18")}px";
+        var densityButtons = densityChoices.Select(choice => ui.Button(
+            $"gallery-density-{choice.Id}",
+            $"{choice.Label} · {choice.Meta}",
+            compact: true,
+            variant: activeDensity == choice.Id ? ButtonVariant.Soft : ButtonVariant.Ghost,
+            size: ControlSize.Sm,
+            onClick: Sends(new GallerySetDensity(choice.Id)))).ToArray();
+
         var densityToolbar = HStack(Space.Sm, [
             MutedText("OS Density").ToNode(),
-            .. densityChoices.Select(choice => ui.Button(
-                $"gallery-density-{choice.Id}",
-                $"{choice.Label} · {choice.Meta}",
-                compact: true,
-                variant: activeDensity == choice.Id ? ButtonVariant.Soft : ButtonVariant.Ghost,
-                size: ControlSize.Sm,
-                onClick: Sends(new GallerySetDensity(choice.Id)))),
+            OverflowSafeActionRow(densityButtons, maxVisible: 3, automationName: "OS density selector"),
             FlexSpacer(),
             new Badge(densitySummary),
         ]).ToNode();

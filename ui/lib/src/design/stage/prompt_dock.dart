@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../theme/tokens/ui_type.dart';
 
 /// A single numbered option in [DockedPromptComposer].
 @immutable
@@ -33,39 +36,41 @@ class PromptWaitingBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     return InkWell(
       key: const ValueKey('prompt-waiting-banner'),
       onTap: onResume,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(tokens.sm),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: c.surfaceSunk,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(tokens.sm),
           border: Border.all(color: c.borderHairline, width: 1),
         ),
         child: Row(
           children: [
-            Icon(Icons.help_outline, size: 16, color: c.accent),
+            Icon(LucideIcons.circleHelp, size: 16, color: c.accent),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(
+                style: UiType.textStyle(
+                  13,
+                  weight: FontWeight.w500,
                   color: c.textStrong,
-                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
             Text(
               '↑ to answer',
-              style: theme.textTheme.labelSmall?.copyWith(
+              style: UiType.textStyle(
+                12,
+                weight: FontWeight.w600,
                 color: c.accent,
-                fontWeight: FontWeight.w600,
               ),
             ),
           ],
@@ -118,8 +123,8 @@ class _DockedPromptComposerState extends State<DockedPromptComposer> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
 
     final digitKeys = <LogicalKeyboardKey>[
       LogicalKeyboardKey.digit1,
@@ -153,7 +158,7 @@ class _DockedPromptComposerState extends State<DockedPromptComposer> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: c.surfaceCard,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(tokens.card),
             border: Border.all(color: c.borderHairline, width: 1),
           ),
           child: Column(
@@ -162,16 +167,17 @@ class _DockedPromptComposerState extends State<DockedPromptComposer> {
             children: [
               Text(
                 widget.title,
-                style: theme.textTheme.titleSmall?.copyWith(
+                style: UiType.textStyle(
+                  14,
+                  weight: FontWeight.w600,
                   color: c.textStrong,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
               if (widget.subtitle != null && widget.subtitle!.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
                   widget.subtitle!,
-                  style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+                  style: UiType.textStyle(12.5, color: c.muted),
                 ),
               ],
               const SizedBox(height: 10),
@@ -179,7 +185,7 @@ class _DockedPromptComposerState extends State<DockedPromptComposer> {
                 if (i > 0) const SizedBox(height: 6),
                 InkWell(
                   key: ValueKey('docked-prompt-opt-${widget.options[i].id}'),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(tokens.sm),
                   onTap: () => _confirmIndex(i),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -188,30 +194,32 @@ class _DockedPromptComposerState extends State<DockedPromptComposer> {
                     ),
                     decoration: BoxDecoration(
                       color: i == _focusedIndex
-                          ? c.surfaceSunk
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
+                          ? c.accentTint
+                          : UiColors.transparent,
+                      borderRadius: BorderRadius.circular(tokens.sm),
                       border: Border.all(
                         color: i == _focusedIndex ? c.accent : c.borderHairline,
-                        width: 1,
+                        width: i == _focusedIndex ? 1.5 : 1,
                       ),
                     ),
                     child: Row(
                       children: [
                         Container(
-                          width: 20,
-                          height: 20,
+                          width: 22,
+                          height: 22,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: c.surfaceSunk,
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(color: c.borderHairline),
+                            borderRadius: BorderRadius.circular(tokens.xs),
+                            border: Border.all(color: c.borderInput),
                           ),
                           child: Text(
                             '${i + 1}',
-                            style: theme.textTheme.labelSmall?.copyWith(
+                            style: UiType.textStyle(
+                              12,
+                              weight: FontWeight.w600,
                               color: c.textStrong,
-                              fontWeight: FontWeight.w600,
+                              tnum: true,
                             ),
                           ),
                         ),
@@ -219,9 +227,10 @@ class _DockedPromptComposerState extends State<DockedPromptComposer> {
                         Expanded(
                           child: Text(
                             widget.options[i].label,
-                            style: theme.textTheme.bodyMedium?.copyWith(
+                            style: UiType.textStyle(
+                              13.5,
                               color: c.textStrong,
-                              fontWeight: widget.options[i].isPrimary
+                              weight: widget.options[i].isPrimary
                                   ? FontWeight.w600
                                   : FontWeight.w500,
                             ),
@@ -239,7 +248,14 @@ class _DockedPromptComposerState extends State<DockedPromptComposer> {
                   child: TextButton(
                     key: const ValueKey('docked-prompt-defer'),
                     onPressed: widget.onDeferToChat,
-                    child: const Text('Esc · Chat about this'),
+                    child: Text(
+                      'Esc · Chat about this',
+                      style: UiType.textStyle(
+                        12.5,
+                        weight: FontWeight.w600,
+                        color: c.accent,
+                      ),
+                    ),
                   ),
                 ),
               ],

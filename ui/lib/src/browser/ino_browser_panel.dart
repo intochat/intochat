@@ -8,11 +8,18 @@ import 'package:http/http.dart' as http;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:webview_windows/webview_windows.dart';
 
+import '../core/friendly_error_formatter.dart';
+import '../design/artcraft_web_url.dart';
+import '../primitives/primitives.dart';
 import '../theme/colors/ui_colors.dart';
+import '../theme/mix/ui_theme.dart';
+import '../theme/tokens/ui_tokens.dart';
 
-/// Built-in IntoChat browser panel for Ino & the user.
-/// Uses native WebView2 on Windows desktop (no X-Frame-Options blocks for Linear/GitHub/Gmail)
-/// and falls back to the server-side `IBrowserSession` API on Web/other platforms.
+/// Built-in IntoChat browser panel for Ino & the user (`DESIGN.md` §13 & §21).
+///
+/// Uses native WebView2 on Windows desktop (no X-Frame-Options blocks for
+/// Linear/GitHub/Gmail) and falls back to the server-side `IBrowserSession` API
+/// on Web/other platforms.
 class InoBrowserPanel extends StatefulWidget {
   const InoBrowserPanel({
     super.key,
@@ -29,6 +36,7 @@ class InoBrowserPanel extends StatefulWidget {
 
 class _InoBrowserPanelState extends State<InoBrowserPanel> {
   final TextEditingController _urlController = TextEditingController();
+  final FocusNode _urlFocus = FocusNode(debugLabel: 'InoBrowserUrl');
   WebviewController? _winWebView;
   bool _winReady = false;
   String? _serverSessionId;
@@ -36,13 +44,24 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
   List<Map<String, dynamic>> _snapshotLinks = const [];
   bool _loading = false;
   String? _error;
+  bool _urlFocused = false;
 
   bool get _useWindowsWebView => !kIsWeb && Platform.isWindows;
+
+  String get _resolvedApiOrigin => resolveHttpOrigin(
+    Uri.tryParse(widget.apiBaseUrl),
+    fallback: 'http://127.0.0.1:5000',
+  );
 
   @override
   void initState() {
     super.initState();
     _urlController.text = widget.initialUrl;
+    _urlFocus.addListener(() {
+      if (mounted && _urlFocused != _urlFocus.hasFocus) {
+        setState(() => _urlFocused = _urlFocus.hasFocus);
+      }
+    });
     unawaited(_init());
   }
 
@@ -60,7 +79,9 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
         return;
       } catch (e) {
         if (!mounted) return;
-        setState(() => _error = 'WebView2 init failed, using server session: $e');
+        setState(
+          () => _error = 'WebView2 init failed, using server session: $e',
+        );
       }
     }
     await _ensureServerSession();
@@ -69,7 +90,9 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
 
   Future<void> _ensureServerSession() async {
     if (_serverSessionId != null) return;
-    final res = await http.post(Uri.parse('${widget.apiBaseUrl}/api/browser/sessions'));
+    final res = await http.post(
+      Uri.parse('$_resolvedApiOrigin/api/browser/sessions'),
+    );
     if (res.statusCode == 200) {
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       _serverSessionId = data['sessionId'] as String?;
@@ -77,9 +100,11 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
   }
 
   Future<void> _navigate(String rawUrl) async {
-    final url = rawUrl.startsWith('http://') || rawUrl.startsWith('https://')
-        ? rawUrl
-        : 'https://$rawUrl';
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return;
+    final url = trimmed.startsWith('http://') || trimmed.startsWith('https://')
+        ? trimmed
+        : 'https://$trimmed';
     _urlController.text = url;
 
     if (_winReady && _winWebView != null) {
@@ -102,8 +127,8 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
         return;
       }
       final openRes = await http.post(
-        Uri.parse('${widget.apiBaseUrl}/api/browser/sessions/$id/open'),
-        headers: {'content-type': 'application/json'},
+        Uri.parse('$_resolvedApiOrigin/api/browser/sessions/$id/open'),
+        headers: const {'content-type': 'application/json'},
         body: jsonEncode({'url': url}),
       );
       if (openRes.statusCode != 200) {
@@ -114,7 +139,7 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
         return;
       }
       final snapRes = await http.get(
-        Uri.parse('${widget.apiBaseUrl}/api/browser/sessions/$id/snapshot'),
+        Uri.parse('$_resolvedApiOrigin/api/browser/sessions/$id/snapshot'),
       );
       if (snapRes.statusCode == 200 && mounted) {
         final snap = jsonDecode(snapRes.body) as Map<String, dynamic>;
@@ -140,6 +165,7 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
   @override
   void dispose() {
     _urlController.dispose();
+    _urlFocus.dispose();
     _winWebView?.dispose();
     super.dispose();
   }
@@ -147,114 +173,349 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: c.surface,
-            border: Border(bottom: BorderSide(color: c.hairline)),
-          ),
-          child: Row(
-            children: [
-              Icon(LucideIcons.globe, size: 16, color: c.accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _urlController,
-                  style: TextStyle(color: c.strong, fontSize: 13),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    filled: true,
-                    fillColor: c.elevated,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: c.hairline),
-                    ),
-                  ),
-                  onSubmitted: (v) => unawaited(_navigate(v.trim())),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                tooltip: 'Go',
-                icon: Icon(LucideIcons.arrowRight, size: 16, color: c.accent),
-                onPressed: () => unawaited(_navigate(_urlController.text.trim())),
-              ),
-              const SizedBox(width: 4),
-              for (final (label, target) in const [
-                ('Linear', 'https://linear.app'),
-                ('GitHub', 'https://github.com'),
-                ('Local', 'http://127.0.0.1:5000'),
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(left: 4),
-                  child: ActionChip(
-                    label: Text(label, style: TextStyle(color: c.strong, fontSize: 11.5)),
-                    backgroundColor: c.elevated,
-                    side: BorderSide(color: c.hairline),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => unawaited(_navigate(target)),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (_error != null)
+    final tokens = UiTokens.of(context);
+    final localTarget = _resolvedApiOrigin;
+    final quickLinks = <(String, String)>[
+      ('Linear', 'https://linear.app'),
+      ('GitHub', 'https://github.com'),
+      ('Local', localTarget),
+    ];
+
+    return ColoredBox(
+      color: c.surfacePage,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            color: c.error.withValues(alpha: 0.14),
-            child: Text(_error!, style: TextStyle(color: c.error, fontSize: 12)),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: c.surfaceCard,
+              border: Border(bottom: BorderSide(color: c.borderHairline)),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isCompact = constraints.maxWidth < 520;
+                final urlField = Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: c.surfacePage,
+                    borderRadius: BorderRadius.circular(tokens.button),
+                    border: Border.all(
+                      color: _urlFocused ? c.accent : c.borderInput,
+                      width: _urlFocused ? 1.5 : 1,
+                    ),
+                    boxShadow: _urlFocused
+                        ? [BoxShadow(color: c.ring, spreadRadius: 2)]
+                        : null,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.globe, size: 15, color: c.textMuted),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('ino-browser-url-field'),
+                          controller: _urlController,
+                          focusNode: _urlFocus,
+                          style: UiType.tabularStyle(13.5, color: c.textStrong),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding: EdgeInsets.zero,
+                            hintText: 'Enter URL…',
+                            hintStyle: UiType.textStyle(
+                              13.5,
+                              color: c.textSubtle,
+                            ),
+                          ),
+                          onSubmitted: (v) => unawaited(_navigate(v.trim())),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+
+                final actions = [
+                  UiMixIconButton(
+                    key: const ValueKey('ino-browser-go-btn'),
+                    icon: LucideIcons.arrowRight,
+                    tooltip: 'Open URL',
+                    size: 32,
+                    iconSize: 16,
+                    onPressed: () =>
+                        unawaited(_navigate(_urlController.text.trim())),
+                  ),
+                  UiMixIconButton(
+                    key: const ValueKey('ino-browser-refresh-btn'),
+                    icon: LucideIcons.refreshCw,
+                    tooltip: 'Reload page',
+                    size: 32,
+                    iconSize: 15,
+                    onPressed: () =>
+                        unawaited(_navigate(_urlController.text.trim())),
+                  ),
+                  for (final (label, target) in quickLinks)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(tokens.xs),
+                      onTap: () => unawaited(_navigate(target)),
+                      child: Container(
+                        height: 26,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: _urlController.text == target
+                              ? c.accentTint
+                              : c.surfaceSunk,
+                          borderRadius: BorderRadius.circular(tokens.xs),
+                          border: Border.all(
+                            color: _urlController.text == target
+                                ? c.accent.withValues(alpha: 0.45)
+                                : c.borderHairline,
+                          ),
+                        ),
+                        child: Text(
+                          label,
+                          style: UiType.textStyle(
+                            12,
+                            weight: FontWeight.w600,
+                            color: _urlController.text == target
+                                ? c.accent
+                                : c.textBody,
+                          ),
+                        ),
+                      ),
+                    ),
+                ];
+
+                if (isCompact) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: urlField),
+                          const SizedBox(width: 6),
+                          actions[0],
+                          const SizedBox(width: 4),
+                          actions[1],
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: actions.sublist(2),
+                      ),
+                    ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(child: urlField),
+                    const SizedBox(width: 8),
+                    for (var i = 0; i < actions.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      actions[i],
+                    ],
+                  ],
+                );
+              },
+            ),
           ),
-        Expanded(
-          child: _winReady && _winWebView != null
-              ? Webview(_winWebView!)
-              : _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : ListView(
-                      padding: const EdgeInsets.all(14),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+              child: UiErrorBoundaryCard(
+                key: const ValueKey('ino-browser-error-card'),
+                title: 'Could not open this page',
+                message: FriendlyErrorFormatter.format(
+                  _error!,
+                  action: 'load this page',
+                ).summary,
+                detail: _error,
+                retryLabel: 'Try again',
+                onRetry: () => unawaited(_navigate(_urlController.text.trim())),
+              ),
+            ),
+          Expanded(
+            child: _winReady && _winWebView != null
+                ? Webview(_winWebView!)
+                : _loading
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (_snapshotTitle.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Text(
-                              _snapshotTitle,
-                              style: TextStyle(
-                                color: c.strong,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        for (final link in _snapshotLinks)
-                          ListTile(
-                            dense: true,
-                            leading: Icon(LucideIcons.link,
-                                size: 14, color: c.accent),
-                            title: Text(
-                              (link['name'] as String?) ?? '',
-                              style: TextStyle(color: c.strong, fontSize: 13),
-                            ),
-                            subtitle: Text(
-                              (link['selector'] as String?) ?? '',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: c.muted, fontSize: 11),
-                            ),
-                            onTap: () {
-                              final href = link['selector'] as String?;
-                              if (href != null && href.startsWith('http')) {
-                                unawaited(_navigate(href));
-                              }
-                            },
-                          ),
+                        UiLottie(
+                          asset: 'assets/lottie/loading_orbit.json',
+                          width: 44,
+                          height: 44,
+                          fallbackIcon: 'globe',
+                          fallbackColor: c.accent,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Loading page…',
+                          style: UiType.textStyle(13, color: c.textMuted),
+                        ),
                       ],
                     ),
+                  )
+                : (_snapshotTitle.isEmpty && _snapshotLinks.isEmpty)
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: c.surfaceSunk,
+                              borderRadius: BorderRadius.circular(tokens.card),
+                              border: Border.all(color: c.borderHairline),
+                            ),
+                            child: Icon(
+                              LucideIcons.globe,
+                              size: 24,
+                              color: c.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Ino Browser',
+                            style: UiType.textStyle(
+                              15,
+                              weight: FontWeight.w600,
+                              color: c.textStrong,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Enter a URL above or pick a quick destination to browse.',
+                            textAlign: TextAlign.center,
+                            style: UiType.textStyle(13, color: c.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (_snapshotTitle.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            _snapshotTitle,
+                            style: UiType.textStyle(
+                              15,
+                              weight: FontWeight.w600,
+                              color: c.textStrong,
+                            ),
+                          ),
+                        ),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: c.surfaceCard,
+                          borderRadius: BorderRadius.circular(tokens.card),
+                          border: Border.all(color: c.borderHairline),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var i = 0; i < _snapshotLinks.length; i++) ...[
+                              if (i > 0)
+                                Container(height: 1, color: c.borderHairline),
+                              _BrowserSnapshotRow(
+                                name:
+                                    (_snapshotLinks[i]['name'] as String?) ??
+                                    '',
+                                selector:
+                                    (_snapshotLinks[i]['selector']
+                                        as String?) ??
+                                    '',
+                                onTap: () {
+                                  final href =
+                                      _snapshotLinks[i]['selector'] as String?;
+                                  if (href != null && href.startsWith('http')) {
+                                    unawaited(_navigate(href));
+                                  }
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BrowserSnapshotRow extends StatelessWidget {
+  const _BrowserSnapshotRow({
+    required this.name,
+    required this.selector,
+    required this.onTap,
+  });
+
+  final String name;
+  final String selector;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Icon(LucideIcons.link, size: 14, color: c.accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    name.isEmpty ? selector : name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: UiType.textStyle(
+                      13,
+                      weight: FontWeight.w500,
+                      color: c.textStrong,
+                    ),
+                  ),
+                  if (selector.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      selector,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiType.tabularStyle(11.5, color: c.textMuted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(LucideIcons.arrowUpRight, size: 14, color: c.textSubtle),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

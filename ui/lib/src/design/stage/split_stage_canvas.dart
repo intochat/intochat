@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../theme/tokens/ui_type.dart';
 
 /// 60% Collaborative Split-Stage Canvas (`DESIGN.md` §13.4):
 /// sits beside the active conversation (`40%` chat / `60%` live stage) on flat
@@ -31,8 +34,8 @@ class SplitStageCanvas extends StatelessWidget {
     final stage = stagePane;
     if (stage == null) return chatPane;
 
-    final theme = Theme.of(context);
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -58,20 +61,17 @@ class SplitStageCanvas extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.layers_outlined,
-                        size: 16,
-                        color: c.textStrong,
-                      ),
+                      Icon(LucideIcons.layers, size: 16, color: c.textStrong),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           documentTitle ?? 'Live Stage',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
+                          style: UiType.textStyle(
+                            15,
+                            weight: FontWeight.w600,
                             color: c.textStrong,
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -85,7 +85,7 @@ class SplitStageCanvas extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: c.surfaceCard,
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: BorderRadius.circular(tokens.pill),
                             border: Border.all(
                               color: c.borderHairline,
                               width: 1,
@@ -95,16 +95,17 @@ class SplitStageCanvas extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                Icons.edit_outlined,
+                                LucideIcons.pencil,
                                 size: 12,
                                 color: c.accent,
                               ),
                               const SizedBox(width: 5),
                               Text(
                                 '$activeAgentHandle editing',
-                                style: theme.textTheme.labelSmall?.copyWith(
+                                style: UiType.textStyle(
+                                  12,
+                                  weight: FontWeight.w500,
                                   color: c.textStrong,
-                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
@@ -117,7 +118,7 @@ class SplitStageCanvas extends StatelessWidget {
                           key: const ValueKey('split-stage-popout'),
                           tooltip: 'Open in window',
                           icon: Icon(
-                            Icons.open_in_new,
+                            LucideIcons.externalLink,
                             size: 16,
                             color: c.muted,
                           ),
@@ -127,7 +128,7 @@ class SplitStageCanvas extends StatelessWidget {
                         IconButton(
                           key: const ValueKey('split-stage-close'),
                           tooltip: 'Close stage',
-                          icon: Icon(Icons.close, size: 16, color: c.muted),
+                          icon: Icon(LucideIcons.x, size: 16, color: c.muted),
                           onPressed: onClose,
                         ),
                     ],

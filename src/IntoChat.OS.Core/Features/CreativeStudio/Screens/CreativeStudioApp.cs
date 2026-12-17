@@ -178,6 +178,8 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
             WebUrl = webUrl,
             McpEndpointUri = mcpUri,
             BundleStatus = bundleStatus,
+            IsLoadingBundle = false,
+            LastError = null,
             Status = status,
         });
     }
@@ -297,6 +299,8 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
             await Show(State with
             {
                 BundleStatus = WasmBundleStatus.Cached,
+                IsLoadingBundle = false,
+                LastError = null,
                 Status = $"{descriptor.Title} WASM bundle ready (Cached).",
             });
             return;
@@ -307,6 +311,8 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         await Show(State with
         {
             BundleStatus = result.Status,
+            IsLoadingBundle = false,
+            LastError = result.Installed ? null : (result.Error ?? $"{descriptor.Title} WASM bundle unavailable."),
             Status = result.Installed
                 ? $"{descriptor.Title} WASM bundle ready ({result.Status})."
                 : result.Error ?? $"{descriptor.Title} WASM bundle unavailable.",

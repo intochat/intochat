@@ -32,6 +32,9 @@ namespace IntoChat.OS.Modules.Linear.Screens;
 [DefaultNeuronType("control.form")]
 internal interface ILinearFormControl : IScreen, IControl<FormProps>;
 
+[Signal("linear.select-issue")]
+public sealed record LinearSelectIssue(string? IssueId = null) : Signal;
+
 public sealed record LinearAppState(
     string? ConnectionId = null,
     ConnectionStatus Status = ConnectionStatus.Disconnected,
@@ -43,7 +46,8 @@ public sealed record LinearAppState(
     string LastTransition = "",
     string? SignInUrl = null,
     bool RevokePending = false,
-    string[]? RevokeByHand = null)
+    string[]? RevokeByHand = null,
+    string? SelectedIssueId = null)
 {
     public LinearAppState() : this(ConnectionId: null) { }
 
@@ -145,6 +149,13 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
         }
     }
 
+    [On]
+    public Task SelectIssue(LinearSelectIssue request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Store(State with { SelectedIssueId = request.IssueId });
+    }
+
     // The API key arrives as a vault reference; the binder opens it inside the connection, so this screen never holds it.
     [On]
     public async Task OnSubmitted(Submitted submitted)
@@ -176,68 +187,187 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
     protected override Node Render(LinearAppState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        var settingsIntent = "os://window/settings?section=apps/linear";
         if (!state.Connected)
         {
+            var disconnectedToolbar = AdaptiveToolbar(
+                "Linear",
+                subtitle: "Not connected — sign in with OAuth or enter a personal API key",
+                actions:
+                [
+                    StatusPill(
+                        state.Status is ConnectionStatus.Failing or ConnectionStatus.Expired ? StatusKind.Error : StatusKind.Idle,
+                        state.Status.ToString()),
+                    GhostButton("App settings", "settings")
+                        .Key("linear:settings")
+                        .Small()
+                        .WithIntent(IntentKind.OpenWindow, settingsIntent)
+                        .ToNode(),
+                ],
+                maxVisibleActions: 2,
+                automationName: "Linear disconnected toolbar");
+
+            Node? errorCard = null;
+            if (state.Status is ConnectionStatus.Failing or ConnectionStatus.Expired)
+            {
+                errorCard = ErrorBoundaryCard(
+                    "Linear connection needs attention",
+                    state.Notice ?? $"Connection status is {state.Status}. Re-authenticate or check your API key.",
+                    detail: $"Connection: {state.ConnectionId ?? "default"}",
+                    retryLabel: "Sign in with Linear",
+                    retryCommand: Sends(new LinearSignIn()));
+            }
+            else if (state.RevokePending)
+            {
+                errorCard = ErrorBoundaryCard("Linear access revocation pending", RevokePendingNotice);
+            }
+            else if (state.RevokeByHand is { Length: > 0 })
+            {
+                errorCard = ErrorBoundaryCard("Manual Linear revocation needed", RevokeByHandNotice(state.RevokeByHand));
+            }
+            else if (state.Notice is { Length: > 0 } notice)
+            {
+                errorCard = Banner("Linear", notice, tone: "neutral");
+            }
+
             var form = Child<ILinearFormControl, FormProps>(ApiKeyFormKey, new FormProps(
                 [new FormInput("apiKey", "Personal API key", FormFieldKind.Secret, Placeholder: "lin_api_…")],
                 "Connect with API key",
                 AutomationName: "Connect Linear with an API key"));
+
             var card = Card("Connect Linear", "Sign in once; Ino then follows your issues and can work on them with the Linear twins and tools.")
                 .Style(OsMixStyles.Card())[
                 VStack(Space.Md)[
-                    state.Notice is { Length: > 0 } notice ? Banner("Linear", notice, tone: state.Status is ConnectionStatus.Failing or ConnectionStatus.Expired ? "error" : "neutral") : null,
-                    state.RevokePending ? Banner("Linear", RevokePendingNotice, tone: "error") : null,
-                    state.RevokeByHand is { Length: > 0 } ? Banner("Linear", RevokeByHandNotice(state.RevokeByHand), tone: "error") : null,
-                    state.SignInUrl is { Length: > 0 } signInUrl
-                        ? PrimaryButton("Continue to Linear", "external-link").Key("linear:continue-sign-in").WithIntent(IntentKind.OpenWindow, signInUrl)
-                        : PrimaryButton("Sign in with Linear", "log-in").Key("linear:sign-in").Sends(new LinearSignIn()),
+                    errorCard,
+                    Empty(
+                        "Linear workspace disconnected",
+                        "Connect your Linear workspace to browse issues in Master-Detail and collaborate with Ino."),
+                    OverflowSafeActionRow(
+                        [
+                            state.SignInUrl is { Length: > 0 } signInUrl
+                                ? PrimaryButton("Continue to Linear", "external-link").Key("linear:continue-sign-in").WithIntent(IntentKind.OpenWindow, signInUrl).ToNode()
+                                : PrimaryButton("Sign in with Linear", "log-in").Key("linear:sign-in").Sends(new LinearSignIn()).ToNode(),
+                            GhostButton("Connection settings", "settings").Key("linear:connect-settings").WithIntent(IntentKind.OpenWindow, settingsIntent).ToNode(),
+                        ],
+                        maxVisible: 2,
+                        automationName: "Linear sign-in actions"),
                     MutedText("Or use a personal API key from Linear > Settings > Security & access."),
                     form
                 ]
             ];
             return AppShell("linear-shell", sidebar: null,
-                body: new Column([new Row([FlexSpacer(), card, FlexSpacer()]) { Extents = [0, 520, 0] }]) { Padding = 32 },
+                toolbar: disconnectedToolbar,
+                body: new Column([new Row([FlexSpacer(), card, FlexSpacer()]) { Extents = [0, 560, 0] }]) { Padding = 32 },
                 automationName: "Linear", transition: state.LastTransition);
         }
 
         var issues = state.Issues ?? [];
-        List<Node?> rows =
-        [
-            SectionHeader(state.Workspace ?? "Linear", issues.Length == 0
-                ? "No recent issue changes."
-                : string.Create(CultureInfo.InvariantCulture, $"{issues.Length} issue(s)")),
-            state.Notice is { Length: > 0 } shown ? Banner("Linear", shown) : null,
-            state.RevokePending ? Banner("Linear", RevokePendingNotice, tone: "error") : null,
-            state.RevokeByHand is { Length: > 0 } ? Banner("Linear", RevokeByHandNotice(state.RevokeByHand), tone: "error") : null,
-        ];
-        rows.AddRange(issues.Take(50).Select(IssueRow));
+        var selected = !string.IsNullOrWhiteSpace(state.SelectedIssueId)
+            ? issues.FirstOrDefault(i => string.Equals(i.Id, state.SelectedIssueId, StringComparison.OrdinalIgnoreCase)) ?? issues.FirstOrDefault()
+            : issues.FirstOrDefault();
 
-        var toolbar = HStack(Space.Sm)[
-            Button("Sync", "refresh-cw").Key("linear:sync").Small().Sends(new LinearSync()),
-            Button("App settings", "settings").Key("linear:settings").Small().WithIntent(IntentKind.OpenWindow, "os://window/settings?section=apps/linear")
-        ];
-        return AppShell("linear-shell", sidebar: null, body: VStack(Space.Sm, [.. rows]), toolbar: toolbar,
-            automationName: "Linear", transition: state.LastTransition,
-            windowStatus: "ok", windowStatusLabel: $"Connected · {state.Workspace}");
-    }
+        var toolbar = AdaptiveToolbar(
+            state.Workspace ?? "Linear",
+            subtitle: state.Viewer is { Length: > 0 } viewer
+                ? $"Signed in as {viewer} · {issues.Length} issue(s)"
+                : string.Create(CultureInfo.InvariantCulture, $"{issues.Length} issue(s)"),
+            actions:
+            [
+                StatusPill(StatusKind.Done, $"Connected · {issues.Length}"),
+                Button("Sync", "refresh-cw").Key("linear:sync").Small().Sends(new LinearSync()).ToNode(),
+                GhostButton("App settings", "settings").Key("linear:settings").Small().WithIntent(IntentKind.OpenWindow, settingsIntent).ToNode(),
+            ],
+            maxVisibleActions: 3,
+            automationName: "Linear workspace actions");
 
-    // Titles are the workspace's own text, shown as plain text only.
-    private static Node? IssueRow(LinearIssueSummary issue)
-    {
-        List<Node?> cells =
-        [
-            StatusPill(StateKind(issue.Status), string.IsNullOrWhiteSpace(issue.Status) ? "Issue" : issue.Status),
-            Text(issue.Identifier),
-            Text(issue.Title),
-            FlexSpacer(),
-        ];
-        if (issue.Assignee is { Length: > 0 } who) { cells.Add(MutedText(who)); }
-        if (issue.Url.Length > 0)
+        Node? bannerNode = null;
+        if (state.RevokePending)
         {
-            cells.Add(GhostButton("Open", "external-link").Key($"linear:open:{issue.Id}").Small().WithIntent(IntentKind.OpenWindow, issue.Url));
+            bannerNode = ErrorBoundaryCard("Linear access revocation pending", RevokePendingNotice);
+        }
+        else if (state.RevokeByHand is { Length: > 0 })
+        {
+            bannerNode = ErrorBoundaryCard("Manual Linear revocation needed", RevokeByHandNotice(state.RevokeByHand));
+        }
+        else if (state.Notice is { Length: > 0 } shown)
+        {
+            bannerNode = shown.Contains("could not", StringComparison.OrdinalIgnoreCase) || shown.Contains("failed", StringComparison.OrdinalIgnoreCase)
+                ? ErrorBoundaryCard("Linear sync issue", shown, retryLabel: "Retry Sync", retryCommand: Sends(new LinearSync()))
+                : Banner("Linear", shown);
         }
 
-        return HStack(Space.Sm, [.. cells]);
+        Node masterNode = issues.Length == 0
+            ? Empty(
+                "No recent issue changes",
+                "Sync with Linear to pull recent issues from your connected workspace.",
+                Button("Sync now", "refresh-cw").Key("linear:empty-sync").Small().Sends(new LinearSync()).ToButton())
+            : VStack(
+                Space.Xs,
+                issues.Take(50).Select(issue => NavItem(
+                    key: $"linear:issue:{issue.Id}",
+                    label: $"{issue.Identifier} · {issue.Title}",
+                    icon: StateKind(issue.Status) switch
+                    {
+                        StatusKind.Done => Icons.Check,
+                        StatusKind.Working => Icons.LoaderCircle,
+                        _ => "circle-dot",
+                    },
+                    action: issue.Id,
+                    selected: selected is not null && string.Equals(selected.Id, issue.Id, StringComparison.OrdinalIgnoreCase),
+                    badge: string.IsNullOrWhiteSpace(issue.Status) ? "Issue" : issue.Status,
+                    command: Sends(new LinearSelectIssue(issue.Id)),
+                    subtitle: issue.Assignee is { Length: > 0 } who ? $"Assigned to {who}" : "Unassigned")).ToArray());
+
+        Node detailNode = selected is null
+            ? Empty("Select an issue", "Choose a Linear issue from the master list to inspect status, assignee, and actions.")
+            : VStack(
+                Space.Md,
+                Card(selected.Title, selected.Identifier).Style(OsMixStyles.Card())[
+                    VStack(
+                        Space.Sm,
+                        HStack(Space.Sm)[
+                            StatusPill(StateKind(selected.Status), string.IsNullOrWhiteSpace(selected.Status) ? "Issue" : selected.Status),
+                            selected.Assignee is { Length: > 0 } who ? new TagPill(who, "neutral", "user") : new TagPill("Unassigned", "neutral")
+                        ],
+                        RecordCard(
+                            "Linear Issue",
+                            selected.Title,
+                            [
+                                new("Identifier", selected.Identifier),
+                                new("Status", string.IsNullOrWhiteSpace(selected.Status) ? "Open" : selected.Status),
+                                new("Assignee", string.IsNullOrWhiteSpace(selected.Assignee) ? "Unassigned" : selected.Assignee),
+                                new("Workspace", state.Workspace ?? "Linear"),
+                            ]),
+                        OverflowSafeActionRow(
+                            [
+                                .. selected.Url.Length > 0
+                                    ? new[]
+                                    {
+                                        PrimaryButton("Open in Linear", "external-link").Key($"linear:open:{selected.Id}").Small().WithIntent(IntentKind.OpenWindow, selected.Url).ToNode(),
+                                    }
+                                    : [],
+                                Button("Sync", "refresh-cw").Key("linear:detail-sync").Small().Sends(new LinearSync()).ToNode(),
+                                GhostButton("App settings", "settings").Key("linear:detail-settings").Small().WithIntent(IntentKind.OpenWindow, settingsIntent).ToNode(),
+                            ],
+                            maxVisible: 3,
+                            automationName: "Selected issue actions"))
+                ].ToNode());
+
+        var body = MasterDetail(
+            key: "linear-master-detail",
+            title: state.Workspace ?? "Linear",
+            subtitle: state.SyncedAt is { } syncedAt
+                ? $"Last synced {syncedAt:HH:mm} UTC"
+                : "Connected workspace issues",
+            master: masterNode,
+            detail: detailNode,
+            banner: bannerNode,
+            masterWidth: 348,
+            automationName: "Linear Issues");
+
+        return AppShell("linear-shell", sidebar: null, body: body, toolbar: toolbar,
+            automationName: "Linear", transition: state.LastTransition,
+            windowStatus: "ok", windowStatusLabel: $"Connected · {state.Workspace}");
     }
 
     private static StatusKind StateKind(string state) => state.ToLowerInvariant() switch

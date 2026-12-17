@@ -72,19 +72,44 @@ internal static class CreativeStudioView
                 .Value(state.SearchQuery)
                 .SendsOnChange(new CreativeStudioSearch());
 
-        var headerActions = HStack(Space.Sm)[
-            MutedText(state.ActiveDocument).Tabular(),
-            GhostButton("Agent Canvas", Icons.Sliders)
-                .Key("mode-mcp")
-                .Small()
-                .Sends(new CreativeStudioSwitchMode(CreativeStudioModes.McpMode)),
-            GhostButton("Ask @creative-director ↗", Icons.Sparkles)
-                .Key("ask-director")
-                .Small()
-                .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino", directorPrompt).Arg)
-        ];
+        var headerActions = OverflowSafeActionRow(
+            [
+                GhostButton("Agent Canvas", Icons.Sliders)
+                    .Key("mode-mcp")
+                    .Small()
+                    .Sends(new CreativeStudioSwitchMode(CreativeStudioModes.McpMode))
+                    .ToNode(),
+                GhostButton("Ask @creative-director ↗", Icons.Sparkles)
+                    .Key("ask-director")
+                    .Small()
+                    .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino", directorPrompt).Arg)
+                    .ToNode(),
+            ],
+            maxVisible: 2,
+            alignment: "end",
+            automationName: "Creative Studio actions");
 
         var sections = new List<Node>();
+        if (!string.IsNullOrWhiteSpace(state.LastError))
+        {
+            sections.Add(ErrorBoundaryCard(
+                "Studio bundle unavailable",
+                state.LastError!,
+                detail: $"Active studio: {state.ActiveStudioId} · Document: {state.ActiveDocument}",
+                retryLabel: "Retry",
+                retryCommand: Sends(new CreativeStudioEnsureBundle(state.ActiveStudioId))));
+        }
+
+        if (state.IsLoadingBundle)
+        {
+            sections.Add(Card("Preparing studio runtime", state.Status).Style(OsMixStyles.Card())[
+                HStack(Space.Sm)[
+                    Lottie(MotionAssets.LoadingOrbit, width: 32, height: 32, fallbackIcon: Icons.LoaderCircle, automationName: "Loading studio"),
+                    MutedText("Downloading and verifying WASM studio bundle…")
+                ]
+            ].ToNode());
+        }
+
         var totalMatched = 0;
 
         foreach (var group in CraftCategories)
@@ -124,12 +149,22 @@ internal static class CreativeStudioView
                     .ToButton()));
         }
 
+        var hubToolbar = AdaptiveToolbar(
+            "All 17 Studios",
+            subtitle: state.ActiveDocument,
+            actions: [
+                StatusPill(StatusKind.Done, "Safe URLs"),
+                StatusPill(StatusKind.Idle, "WASM + MCP"),
+            ],
+            maxVisibleActions: 2,
+            automationName: "Creative Studio Hub toolbar");
+
         var page = WorkbenchPage(
             key: "creative-studio-hub-page",
             title: "Creative Studio",
             subtitle: "16 craft applications grouped in one OS studio bundle — choose any studio to launch.",
             headerActions: headerActions,
-            toolbar: HStack(Space.Sm)[searchNode, FlexSpacer()],
+            toolbar: VStack(Space.Sm)[hubToolbar, searchNode],
             stage: VStack(Space.Lg, [.. sections]));
 
         return AppShell(
@@ -177,33 +212,50 @@ internal static class CreativeStudioView
                 onSelect: Sends(new CreativeStudioSwitchStudio()))
             : null;
 
-        var slimBar = HStack(Space.Sm)[
-            GhostButton("Studios", "grid")
-                .Key("studio-artcraft")
-                .Small()
-                .Sends(new CreativeStudioSwitchStudio(ArtCraftCatalog.HubId)),
-            pickerNode,
-            MutedText(state.ActiveDocument).Tabular(),
-            FlexSpacer(),
-            state.BundleStatus == WasmBundleStatus.OnDemand
-                ? Button("Download Bundle", "download")
+        var trailingActions = new List<Node>();
+        if (state.BundleStatus == WasmBundleStatus.OnDemand)
+        {
+            trailingActions.Add(
+                Button("Download Bundle", "download")
                     .Key("ensure-bundle")
                     .Small()
                     .Sends(new CreativeStudioEnsureBundle(descriptor.Id))
-                    .ToNode()
-                : null,
+                    .ToNode());
+        }
+
+        trailingActions.Add(
             GhostButton("Agent Canvas", "sliders")
                 .Key("mode-mcp")
                 .Small()
-                .Sends(new CreativeStudioSwitchMode(CreativeStudioModes.McpMode)),
+                .Sends(new CreativeStudioSwitchMode(CreativeStudioModes.McpMode))
+                .ToNode());
+        trailingActions.Add(
             GhostButton("Ask @director ↗", Icons.Sparkles)
                 .Key("ask-director")
                 .Small()
                 .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino", directorPrompt).Arg)
-        ];
+                .ToNode());
 
+        var slimBar = HStack(
+            Space.Sm,
+            [
+                GhostButton("Studios", "grid")
+                    .Key("studio-artcraft")
+                    .Small()
+                    .Sends(new CreativeStudioSwitchStudio(ArtCraftCatalog.HubId)),
+                pickerNode,
+                MutedText(state.ActiveDocument).Tabular(),
+                .. RenderToolsetBadges(descriptor),
+                state.IsLoadingBundle
+                    ? Lottie(MotionAssets.LoadingOrbit, width: 24, height: 24, fallbackIcon: Icons.LoaderCircle, automationName: "Loading studio")
+                    : null,
+                FlexSpacer(),
+                OverflowSafeActionRow(trailingActions, maxVisible: 3, alignment: "end", automationName: $"{descriptor.Title} actions"),
+            ]);
+
+        var safeWebUrl = CreativeStudioModes.ResolveEmbeddedWebUrl(descriptor, state.WebUrl);
         var browser = WebBrowser(
-            CreativeStudioModes.ResolveEmbeddedWebUrl(descriptor, state.WebUrl),
+            safeWebUrl,
             $"{descriptor.Title} WASM Studio",
             $"creative-studio-{descriptor.Id}-wasm",
             height: 920,
@@ -211,14 +263,26 @@ internal static class CreativeStudioView
             automationName: $"{descriptor.Title} WASM Studio",
             chrome: "frameless");
 
+        Node body = !string.IsNullOrWhiteSpace(state.LastError)
+            ? VStack(Space.Sm)[
+                ErrorBoundaryCard(
+                    $"{descriptor.Title} bundle warning",
+                    state.LastError!,
+                    detail: $"Resolved URL: {safeWebUrl}",
+                    retryLabel: "Retry",
+                    retryCommand: Sends(new CreativeStudioEnsureBundle(descriptor.Id))),
+                browser
+            ]
+            : browser;
+
         return AppShell(
             "creative-studio-shell",
             sidebar: null,
-            body: browser,
+            body: body,
             toolbar: slimBar,
             inspector: null,
             automationName: $"Creative Studio · {descriptor.Title}",
-            edgeToEdge: true,
+            edgeToEdge: string.IsNullOrWhiteSpace(state.LastError),
             paneToggles: false);
     }
 
@@ -232,27 +296,36 @@ internal static class CreativeStudioView
         var history = state.History ?? [];
         var directorPrompt = $"@creative-director Review {descriptor.Title} canvas on {state.ActiveDocument}";
 
-        var toolbar = HStack(Space.Sm)[
-            Heading(descriptor.Title, level: 4),
-            MutedText($"{state.ActiveDocument} -> {state.OutputDocument}").Tabular(),
-            MutedText(CreativeStudioModes.FormatModeLabel(descriptor, mode)),
-            FlexSpacer(),
-            state.BundleStatus == WasmBundleStatus.OnDemand
-                ? Button("Download Bundle", "download")
+        var mcpActions = new List<Node>();
+        if (state.BundleStatus == WasmBundleStatus.OnDemand)
+        {
+            mcpActions.Add(
+                Button("Download Bundle", "download")
                     .Key("ensure-bundle")
                     .Small()
                     .Sends(new CreativeStudioEnsureBundle(descriptor.Id))
-                    .ToNode()
-                : null,
+                    .ToNode());
+        }
+
+        mcpActions.Add(
             GhostButton("Switch to Studio UI", "monitor")
                 .Key("mode-wasm-ui")
                 .Small()
-                .Sends(new CreativeStudioSwitchMode(CreativeStudioModes.WasmUiMode)),
+                .Sends(new CreativeStudioSwitchMode(CreativeStudioModes.WasmUiMode))
+                .ToNode());
+        mcpActions.Add(
             GhostButton("Ask @director ↗", Icons.Sparkles)
                 .Key("ask-director")
                 .Small()
                 .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino", directorPrompt).Arg)
-        ];
+                .ToNode());
+
+        var toolbar = AdaptiveToolbar(
+            descriptor.Title,
+            subtitle: $"{state.ActiveDocument} -> {state.OutputDocument} · {CreativeStudioModes.FormatModeLabel(descriptor, mode)}",
+            actions: mcpActions,
+            maxVisibleActions: 3,
+            automationName: $"{descriptor.Title} MCP toolbar");
 
         var sidebarItems = new List<Node>
         {
@@ -326,60 +399,80 @@ internal static class CreativeStudioView
     {
         Node studioTools = descriptor.Id switch
         {
-            "photocraft" => Toolbar(
-                SectionHeader("PhotoCraft Presets"),
-                (state.ActivePreset == "warm" ? PrimaryButton("Warm Cinema") : Button("Warm Cinema")).Key("preset-warm").Small().Sends(new CreativeStudioApplyPreset("warm", descriptor.Id, state.ActiveDocument, mode)),
-                (state.ActivePreset == "vivid" ? PrimaryButton("Vivid Pop") : Button("Vivid Pop")).Key("preset-vivid").Small().Sends(new CreativeStudioApplyPreset("vivid", descriptor.Id, state.ActiveDocument, mode)),
-                (state.ActivePreset == "monochrome" ? PrimaryButton("Monochrome") : Button("Monochrome")).Key("preset-mono").Small().Sends(new CreativeStudioApplyPreset("monochrome", descriptor.Id, state.ActiveDocument, mode)),
-                (state.ActivePreset == "gradient" ? PrimaryButton("Gradient Canvas") : Button("Gradient Canvas")).Key("preset-gradient").Small().Sends(new CreativeStudioApplyPreset("gradient", descriptor.Id, state.ActiveDocument, mode)),
-                PrimaryButton("Remove Background", "wand-sparkles").Key("preset-cutout").Small().Sends(new CreativeStudioApplyPreset("cutout", descriptor.Id, state.ActiveDocument, mode))),
-            "filmcraft" => Toolbar(
-                SectionHeader("FilmCraft Timeline"),
-                Button("Razor Split", "scissors").Key("tool-razor").Small().Sends(new CreativeStudioRunCommand("timeline.razor", null, descriptor.Id, state.ActiveDocument, mode)),
-                Button("Ripple Trim (-24f)").Key("tool-trim").Small().Sends(new CreativeStudioRunCommand("timeline.rippleTrim", null, descriptor.Id, state.ActiveDocument, mode)),
-                Button("Lumetri Grade").Key("tool-lumetri").Small().Sends(new CreativeStudioRunCommand("color.lumetri.auto", null, descriptor.Id, state.ActiveDocument, mode)),
-                PrimaryButton("Export MP4", "film").Key("export-mp4").Small().Sends(new CreativeStudioRunCommand("sequence.exportMp4", null, descriptor.Id, state.ActiveDocument, mode))),
-            _ => Toolbar(
-                SectionHeader($"{descriptor.Title} Actions"),
-                PrimaryButton(descriptor.DefaultCommandTitle, "play").Key("studio-primary-action").Small().Sends(
-                    new CreativeStudioRunCommand(descriptor.DefaultCommandId, descriptor.DefaultParametersJson, descriptor.Id, state.ActiveDocument, mode))),
+            "photocraft" => Card("PhotoCraft Presets", "Instant color grading and background cutout")[
+                OverflowSafeActionRow(
+                    [
+                        (state.ActivePreset == "warm" ? PrimaryButton("Warm Cinema") : Button("Warm Cinema")).Key("preset-warm").Small().Sends(new CreativeStudioApplyPreset("warm", descriptor.Id, state.ActiveDocument, mode)).ToNode(),
+                        (state.ActivePreset == "vivid" ? PrimaryButton("Vivid Pop") : Button("Vivid Pop")).Key("preset-vivid").Small().Sends(new CreativeStudioApplyPreset("vivid", descriptor.Id, state.ActiveDocument, mode)).ToNode(),
+                        (state.ActivePreset == "monochrome" ? PrimaryButton("Monochrome") : Button("Monochrome")).Key("preset-mono").Small().Sends(new CreativeStudioApplyPreset("monochrome", descriptor.Id, state.ActiveDocument, mode)).ToNode(),
+                        (state.ActivePreset == "gradient" ? PrimaryButton("Gradient Canvas") : Button("Gradient Canvas")).Key("preset-gradient").Small().Sends(new CreativeStudioApplyPreset("gradient", descriptor.Id, state.ActiveDocument, mode)).ToNode(),
+                        PrimaryButton("Remove Background", "wand-sparkles").Key("preset-cutout").Small().Sends(new CreativeStudioApplyPreset("cutout", descriptor.Id, state.ActiveDocument, mode)).ToNode(),
+                    ],
+                    maxVisible: 5,
+                    automationName: "PhotoCraft preset actions")
+            ].ToNode(),
+            "filmcraft" => Card("FilmCraft Timeline", "Non-linear edit & Lumetri mastering actions")[
+                OverflowSafeActionRow(
+                    [
+                        Button("Razor Split", "scissors").Key("tool-razor").Small().Sends(new CreativeStudioRunCommand("timeline.razor", null, descriptor.Id, state.ActiveDocument, mode)).ToNode(),
+                        Button("Ripple Trim (-24f)").Key("tool-trim").Small().Sends(new CreativeStudioRunCommand("timeline.rippleTrim", null, descriptor.Id, state.ActiveDocument, mode)).ToNode(),
+                        Button("Lumetri Grade").Key("tool-lumetri").Small().Sends(new CreativeStudioRunCommand("color.lumetri.auto", null, descriptor.Id, state.ActiveDocument, mode)).ToNode(),
+                        PrimaryButton("Export MP4", "film").Key("export-mp4").Small().Sends(new CreativeStudioRunCommand("sequence.exportMp4", null, descriptor.Id, state.ActiveDocument, mode)).ToNode(),
+                    ],
+                    maxVisible: 4,
+                    automationName: "FilmCraft timeline actions")
+            ].ToNode(),
+            _ => Card($"{descriptor.Title} Actions", descriptor.DefaultCommandTitle)[
+                OverflowSafeActionRow(
+                    [
+                        PrimaryButton(descriptor.DefaultCommandTitle, "play").Key("studio-primary-action").Small().Sends(
+                            new CreativeStudioRunCommand(descriptor.DefaultCommandId, descriptor.DefaultParametersJson, descriptor.Id, state.ActiveDocument, mode)).ToNode(),
+                    ],
+                    maxVisible: 2,
+                    automationName: $"{descriptor.Title} actions")
+            ].ToNode(),
         };
 
-        return new Column([
-            HStack(Space.Sm)[
-                MutedText(descriptor.Subtitle),
+        var bodyStack = VStack(
+            Space.Md,
+            HStack(Space.Sm, [
+                MutedText(descriptor.Subtitle).ToNode(),
+                .. RenderToolsetBadges(descriptor),
                 FlexSpacer(),
-                MutedText(state.Status)
-            ],
+                MutedText(state.Status).ToNode(),
+            ]),
+            !string.IsNullOrWhiteSpace(state.LastError)
+                ? ErrorBoundaryCard(
+                    $"{descriptor.Title} error",
+                    state.LastError!,
+                    retryLabel: "Retry",
+                    retryCommand: Sends(new CreativeStudioRunCommand(descriptor.DefaultCommandId, descriptor.DefaultParametersJson, descriptor.Id, state.ActiveDocument, mode)))
+                : null,
             studioTools,
             !string.IsNullOrWhiteSpace(state.PreviewDataUrl)
                 ? Image(state.PreviewDataUrl, $"{descriptor.Title} Preview ({state.ActiveDocument} -> {state.OutputDocument})", height: 320)
-                : Empty(
-                    $"{descriptor.Title} Agent Canvas",
-                    $"Ready on {state.ActiveDocument} -> {state.OutputDocument} ({CreativeStudioModes.FormatModeLabel(descriptor, mode)}). Run a quick action above or switch to Studio UI for interactive editing."),
-            .. layers.Length > 0
-                ? new Node[]
-                {
-                    Table(
-                        "Layers & Timeline Tracks",
-                        ["#", "Layer / Track"],
-                        [.. layers.Select((item, idx) => (IReadOnlyList<string>)[$"{idx + 1}", item])]),
-                }
-                : [],
-            .. history.Length > 0
-                ? new Node[]
-                {
-                    Table(
-                        $"Edit History ({history.Length}/10)",
-                        ["Step", "Studio", "Operation", "Output"],
-                        [.. history.Select(h => (IReadOnlyList<string>)[h.Id, h.StudioId, h.Title, h.OutputDocument])]),
-                }
-                : [],
-        ])
-        {
-            Gap = Space.Md,
-            Padding = Space.Lg,
-        };
+                : Card($"{descriptor.Title} Agent Canvas", $"Ready on {state.ActiveDocument} -> {state.OutputDocument}").Style(OsMixStyles.Card())[
+                    HStack(Space.Md)[
+                        Lottie(MotionAssets.LoadingOrbit, width: 40, height: 40, loop: state.IsLoadingBundle, autoplay: state.IsLoadingBundle, fallbackIcon: Icons.Sparkles, automationName: $"{descriptor.Title} canvas status"),
+                        Empty(
+                            $"{descriptor.Title} Agent Canvas",
+                            $"Ready on {state.ActiveDocument} -> {state.OutputDocument} ({CreativeStudioModes.FormatModeLabel(descriptor, mode)}). Run a quick action above or switch to Studio UI for interactive editing.")
+                    ]
+                ].ToNode(),
+            layers.Length > 0
+                ? Table(
+                    "Layers & Timeline Tracks",
+                    ["#", "Layer / Track"],
+                    [.. layers.Select((item, idx) => (IReadOnlyList<string>)[$"{idx + 1}", item])])
+                : null,
+            history.Length > 0
+                ? Table(
+                    $"Edit History ({history.Length}/10)",
+                    ["Step", "Studio", "Operation", "Output"],
+                    [.. history.Select(h => (IReadOnlyList<string>)[h.Id, h.StudioId, h.Title, h.OutputDocument])])
+                : null);
+
+        return (Column)bodyStack.ToNode() with { Padding = Space.Lg };
     }
 
     private static bool MatchesQuery(ArtCraftAppDescriptor studio, string categoryTitle, string query)
@@ -410,5 +503,26 @@ internal static class CreativeStudioView
         }
 
         return $"{string.Join(" ", extensions.Take(maxShown))} +{extensions.Length - maxShown}";
+    }
+
+    private static IReadOnlyList<Node> RenderToolsetBadges(ArtCraftAppDescriptor descriptor)
+    {
+        var badges = new List<Node>();
+        if (descriptor.Capabilities.HasFlag(ArtCraftCapabilities.WasmUi))
+        {
+            badges.Add(new TagPill("WASM UI", "accent", "monitor"));
+        }
+
+        if (descriptor.Capabilities.HasFlag(ArtCraftCapabilities.McpServer))
+        {
+            badges.Add(new TagPill("MCP", "done", "cpu"));
+        }
+
+        if (descriptor.Capabilities.HasFlag(ArtCraftCapabilities.NativeCli))
+        {
+            badges.Add(new TagPill("Native Engine", "neutral", "layers"));
+        }
+
+        return badges;
     }
 }

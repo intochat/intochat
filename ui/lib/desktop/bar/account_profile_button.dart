@@ -141,16 +141,16 @@ class _AccountProfileButtonState extends State<AccountProfileButton> {
       controller: _menuController,
       alignmentOffset: const Offset(0, 6),
       style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(c.surfaceCard),
-        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-        elevation: const WidgetStatePropertyAll(8),
+        backgroundColor: WidgetStatePropertyAll(c.chrome),
+        surfaceTintColor: const WidgetStatePropertyAll(UiColors.transparent),
+        elevation: const WidgetStatePropertyAll(12),
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(vertical: 6),
         ),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(t.card),
-            side: BorderSide(color: c.borderHairline),
+            side: BorderSide(color: c.chromeBorder),
           ),
         ),
       ),
@@ -392,14 +392,14 @@ class _AccountProfileButtonState extends State<AccountProfileButton> {
               behavior: HitTestBehavior.opaque,
               onTap: _toggleMenu,
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                height: 28,
-                padding: EdgeInsets.fromLTRB(widget.isGuest ? 8 : 4, 3, 8, 3),
+                duration: UiMotion.effectiveDuration(context, t.fast),
+                height: t.osBarBtnHeight,
+                padding: EdgeInsets.fromLTRB(widget.isGuest ? 10 : 6, 4, 10, 4),
                 decoration: BoxDecoration(
                   color: _hovered || _menuController.isOpen
-                      ? c.surfaceSunk
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(14),
+                      ? c.barHoverOverlay
+                      : UiColors.transparent,
+                  borderRadius: BorderRadius.circular(t.sm),
                   border: !widget.isGuest
                       ? Border.all(color: c.borderHairline)
                       : null,
@@ -408,20 +408,20 @@ class _AccountProfileButtonState extends State<AccountProfileButton> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (widget.isGuest)
-                      Icon(LucideIcons.user, size: 15, color: c.textMuted)
+                      Icon(LucideIcons.user, size: 16, color: c.textMuted)
                     else ...[
                       UiAvatar(
                         key: const ValueKey('os-bar-account-avatar'),
                         name: name,
                         imageUrl: widget.avatarUrl,
-                        size: 20,
+                        size: 22,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         _shortChipLabel,
                         key: const ValueKey('os-bar-account-label'),
                         style: UiType.textStyle(
-                          12,
+                          12.5,
                           weight: FontWeight.w600,
                           color: c.textStrong,
                         ),
@@ -500,7 +500,7 @@ class _AccountMenuActionRowState extends State<_AccountMenuActionRow> {
             width: 256,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: BoxDecoration(
-              color: _hovered ? c.surfaceSunk : Colors.transparent,
+              color: _hovered ? c.hoverOverlay : UiColors.transparent,
               borderRadius: BorderRadius.circular(t.sm),
             ),
             child: Row(

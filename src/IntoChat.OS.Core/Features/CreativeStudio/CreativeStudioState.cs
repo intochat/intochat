@@ -92,10 +92,28 @@ public static class CreativeStudioModes
         ArgumentNullException.ThrowIfNull(descriptor);
         if (string.IsNullOrWhiteSpace(candidateUrl)) { return descriptor.StaticWebPath; }
         var trimmed = candidateUrl.Trim();
-        return trimmed.StartsWith("http://localhost:180", StringComparison.OrdinalIgnoreCase)
-            || trimmed.StartsWith("http://127.0.0.1:180", StringComparison.OrdinalIgnoreCase)
-            ? descriptor.StaticWebPath
-            : trimmed;
+        if (trimmed.StartsWith("http://localhost:180", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("http://127.0.0.1:180", StringComparison.OrdinalIgnoreCase))
+        {
+            return descriptor.StaticWebPath;
+        }
+
+        if (trimmed.StartsWith("/artcraft/", StringComparison.OrdinalIgnoreCase)
+            && !trimmed.Contains("..", StringComparison.Ordinal)
+            && !trimmed.Contains('\\', StringComparison.Ordinal))
+        {
+            return trimmed;
+        }
+
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            && (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            && !string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return uri.AbsoluteUri;
+        }
+
+        return descriptor.StaticWebPath;
     }
 
     public static string FormatModeLabel(ArtCraftAppDescriptor descriptor, string mode)
@@ -124,7 +142,9 @@ public sealed record CreativeStudioAppState(
     int[]? HiddenLayerIndices = null,
     string? ActivePreset = null,
     WasmBundleStatus BundleStatus = WasmBundleStatus.Builtin,
-    string SearchQuery = "")
+    string SearchQuery = "",
+    bool IsLoadingBundle = false,
+    string? LastError = null)
 {
     public CreativeStudioAppState() : this(
         ArtCraftCatalog.HubId,

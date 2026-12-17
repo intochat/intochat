@@ -70,6 +70,13 @@ internal sealed class ConnectionsSection : ISettingsSection
                 Below: ctx => SettingsControls.McpAddFormControl(ctx.Children, state)),
         ]));
 
+        var deviceCount = (context.App.Devices.EnrolledDevices ?? []).Length;
+        var summaryField = new SettingsCustomField(_ => Grid(3, Space.Sm)[
+            MetricTile("conn-accounts-kpi", "settings", "Connected Accounts", $"{connectedCount}", delta: $"{accounts.Length} total", deltaTone: connectedCount > 0 ? "done" : "neutral", statusLabel: connectedCount > 0 ? "Active" : "None", statusTone: connectedCount > 0 ? "done" : "neutral"),
+            MetricTile("conn-tools-kpi", "settings", "MCP Tool Servers", $"{tools.Length}", delta: "Streamable HTTP", deltaTone: tools.Length > 0 ? "done" : "neutral", statusLabel: tools.Length > 0 ? "Mounted" : "None", statusTone: tools.Length > 0 ? "done" : "neutral"),
+            MetricTile("conn-devices-kpi", "settings", "Enrolled PCs", $"{deviceCount}", delta: "Local compute & files", deltaTone: deviceCount > 0 ? "done" : "neutral", statusLabel: deviceCount > 0 ? "Paired" : "None", statusTone: deviceCount > 0 ? "done" : "neutral")
+        ].ToNode());
+
         return new SettingsPageModel(
             "connections",
             "Connections",
@@ -78,7 +85,8 @@ internal sealed class ConnectionsSection : ISettingsSection
             Trailing: _ => SoftButton("Refresh", Icons.RefreshCw)
                 .Key("conn:refresh")
                 .Small()
-                .Sends(new SettingsRefreshConnections()));
+                .Sends(new SettingsRefreshConnections()),
+            Leading: [summaryField]);
     }
 
     private static SettingsRowModel AccountRow(ConnectionRow row)
@@ -88,17 +96,20 @@ internal sealed class ConnectionsSection : ISettingsSection
             $"conn:row:{row.Key}",
             row.DisplayName,
             row.Subtitle,
-            Control: _ => HStack(Space.Sm)[
+            Control: _ => OverflowSafeActionRow(
+            [
                 StatusPill(statusKind, statusLabel),
                 SoftButton("Probe", Icons.RefreshCw)
                     .Key($"conn:probe:{row.ConnectorId}:{row.ConnectionId}")
                     .Small()
-                    .Sends(new SettingsProbeConnection(row.ConnectorId, row.ConnectionId)),
+                    .Sends(new SettingsProbeConnection(row.ConnectorId, row.ConnectionId))
+                    .ToNode(),
                 DangerButton("Disconnect", Icons.Trash2)
                     .Key($"conn:disconnect:{row.ConnectorId}:{row.ConnectionId}")
                     .Small()
                     .Sends(new SettingsDisconnectConnection(row.ConnectorId, row.ConnectionId))
-            ]);
+                    .ToNode(),
+            ], maxVisible: 3, automationName: $"{row.DisplayName} actions"));
     }
 
     private static SettingsRowModel ToolServerRow(ConnectionRow row)
@@ -108,13 +119,15 @@ internal sealed class ConnectionsSection : ISettingsSection
             $"mcp:row:{row.ConnectionId}",
             row.DisplayName,
             row.Subtitle,
-            Control: _ => HStack(Space.Sm)[
+            Control: _ => OverflowSafeActionRow(
+            [
                 StatusPill(statusKind, statusLabel),
                 DangerButton("Remove", Icons.Trash2)
                     .Key($"mcp:{row.ConnectionId}")
                     .Small()
                     .Sends(new SettingsMcpRemove(row.ConnectionId))
-            ]);
+                    .ToNode(),
+            ], maxVisible: 2, automationName: $"{row.DisplayName} actions"));
     }
 
     private static SettingsRowModel OfferRow(ConnectorOfferRow offer)

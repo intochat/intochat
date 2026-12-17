@@ -146,13 +146,66 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
         var isRuntimeSection = string.Equals(state.Section, "runtime", StringComparison.Ordinal);
         var isSurfaceAvailable = IsSurfaceAvailable(state, isRuntimeSection);
 
-        var toolbar = HStack(
+        var breadcrumbs = Breadcrumb(
+            GhostButton("DevUI", "terminal")
+                .Key("devui:crumb-root")
+                .Small()
+                .Sends(NavigateToCommand(new BrowserNavArgs(Section: "runtime"), fromNeuron: "app.devui", transition: ViewTransition.FadeThrough))
+                .ToNode(),
+            GhostButton(DevUiAppState.FormatSectionLabel(state.Section))
+                .Key("devui:crumb-section")
+                .Small()
+                .Sends(new DevUiSelectSection(state.Section))
+                .ToNode(),
+            state.GrainFilter is { Length: > 0 } gf
+                ? new TagPill($"Grain: {gf}", "accent", "cpu")
+                : null);
+
+        var sectionNav = OverflowSafeActionRow(
+            [
+                BuildSectionPill("runtime", "Runtime", state.Section),
+                BuildSectionPill("overview", "Orleans", state.Section),
+                BuildSectionPill("grains", "Grains", state.Section),
+                BuildSectionPill("silos", "Silos", state.Section),
+                BuildSectionPill("reminders", "Reminders", state.Section),
+            ],
+            maxVisible: 5,
+            automationName: "DevUI sections");
+
+        var topToolbar = AdaptiveToolbar(
+            "DevUI Operator Console",
+            subtitle: state.Status,
+            actions:
+            [
+                LastRejection is { } rejection
+                    ? StatusPill(StatusKind.Error, string.Join(", ", rejection.Rules))
+                    : StatusPill(
+                        isSurfaceAvailable ? StatusKind.Done : StatusKind.NeedsYou,
+                        !isSurfaceAvailable
+                            ? (isRuntimeSection ? "/devui/ · Disabled" : "/orleans · Disabled")
+                            : (isRuntimeSection ? "/devui/ · Co-Hosted" : "/orleans · Co-Hosted")),
+                new Button("devui:open-creator", "Creator ↗", Intent: AppSignals.OpenApp(Creator.CreatorApp.AppName))
+                {
+                    Small = true,
+                    Icon = "cpu",
+                },
+                new Button("devui:open-aspire", "Aspire ↗", Intent: AppSignals.OpenApp("aspire"))
+                {
+                    Small = true,
+                    Icon = "activity",
+                },
+                Button("Reload", Icons.RefreshCw)
+                    .Key("devui:reload")
+                    .Small()
+                    .Sends(new DevUiReload())
+                    .ToNode(),
+            ],
+            maxVisibleActions: 4,
+            automationName: "DevUI actions");
+
+        var navRow = HStack(
             Space.Xs,
-            BuildSectionPill("runtime", "Runtime", state.Section),
-            BuildSectionPill("overview", "Orleans", state.Section),
-            BuildSectionPill("grains", "Grains", state.Section),
-            BuildSectionPill("silos", "Silos", state.Section),
-            BuildSectionPill("reminders", "Reminders", state.Section),
+            breadcrumbs,
             state.GrainFilter is { Length: > 0 } filter
                 ? StatusPill(StatusKind.Working, $"Grain: {filter}")
                 : null,
@@ -164,28 +217,9 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
                     .ToNode()
                 : null,
             FlexSpacer(),
-            LastRejection is { } rejection
-                ? StatusPill(StatusKind.Error, string.Join(", ", rejection.Rules))
-                : null,
-            new Button("devui:open-creator", "Creator ↗", Intent: AppSignals.OpenApp(Creator.CreatorApp.AppName))
-            {
-                Small = true,
-                Icon = "cpu",
-            },
-            new Button("devui:open-aspire", "Aspire ↗", Intent: AppSignals.OpenApp("aspire"))
-            {
-                Small = true,
-                Icon = "activity",
-            },
-            StatusPill(
-                isSurfaceAvailable ? StatusKind.Done : StatusKind.NeedsYou,
-                !isSurfaceAvailable
-                    ? (isRuntimeSection ? "/devui/ · Disabled" : "/orleans · Disabled")
-                    : (isRuntimeSection ? "/devui/ · Co-Hosted" : "/orleans · Co-Hosted")),
-            Button("Reload", Icons.RefreshCw)
-                .Key("devui:reload")
-                .Small()
-                .Sends(new DevUiReload()));
+            sectionNav);
+
+        var toolbar = VStack(Space.Xs, topToolbar, navRow);
 
         if (!isSurfaceAvailable)
         {
@@ -272,9 +306,20 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
 
         var card = Card(
             $"{surfaceName} is disabled",
-            $"This host disabled {surfaceName} via configuration or topology policy.")[
+            $"This host disabled {surfaceName} via configuration or topology policy.")
+            .Style(OsMixStyles.Card())[
             VStack(
                 Space.Md,
+                ErrorBoundaryCard(
+                    $"{surfaceName} unavailable",
+                    $"The embedded dashboard route is disabled by host configuration or topology policy.",
+                    detail: $"Route: {(isRuntimeSection ? DevUiAppState.DefaultRuntimeBase : DevUiAppState.DefaultOrleansBase)}\nEnable setting: {configHint}",
+                    retryLabel: altLabel,
+                    retryCommand: Sends(new DevUiSelectSection(altSection))),
+                Grid(2, Space.Sm)[
+                    MetricTile("devui-route", "devui", "Target Route", isRuntimeSection ? DevUiAppState.DefaultRuntimeBase : DevUiAppState.DefaultOrleansBase, statusLabel: "Disabled", statusTone: "working"),
+                    MetricTile("devui-policy", "devui", "Config Flag", configHint, statusLabel: "Policy", statusTone: "neutral")
+                ],
                 RecordCard(
                     "Operator Surface Status",
                     surfaceName,
@@ -282,16 +327,21 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
                         new("Route", isRuntimeSection ? DevUiAppState.DefaultRuntimeBase : DevUiAppState.DefaultOrleansBase),
                         new("Enable Setting", configHint),
                     ]),
-                HStack(
-                    Space.Sm,
-                    PrimaryButton(altLabel, "arrow-right")
-                        .Key("devui:switch-enabled-section")
-                        .Small()
-                        .Sends(new DevUiSelectSection(altSection)),
-                    GhostButton("Open Aspire Observatory", "activity")
-                        .Key("devui:disabled-open-aspire")
-                        .Small()
-                        .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("aspire").Arg!)))
+                OverflowSafeActionRow(
+                    [
+                        PrimaryButton(altLabel, "arrow-right")
+                            .Key("devui:switch-enabled-section")
+                            .Small()
+                            .Sends(new DevUiSelectSection(altSection))
+                            .ToNode(),
+                        GhostButton("Open Aspire Observatory", "activity")
+                            .Key("devui:disabled-open-aspire")
+                            .Small()
+                            .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("aspire").Arg!)
+                            .ToNode(),
+                    ],
+                    maxVisible: 2,
+                    automationName: "DevUI recovery actions"))
         ];
 
         return new Column([new Row([FlexSpacer(), card, FlexSpacer()]) { Extents = [0, 620, 0] }])

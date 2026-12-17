@@ -9,9 +9,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/friendly_error_banner.dart';
 import '../core/friendly_error_formatter.dart';
-import '../design/patterns/patterns.dart' show UiInoTile;
+import '../primitives/primitives.dart';
 import '../theme/colors/ui_colors.dart';
 import '../theme/mix/ui_theme.dart';
+import '../theme/tokens/ui_shadows.dart';
 import '../theme/tokens/ui_tokens.dart';
 import 'call_api.dart';
 import 'domain/call_turn_model.dart';
@@ -373,286 +374,251 @@ class _CallStageViewState extends State<CallStageView> {
 
   @override
   Widget build(BuildContext context) {
-    // Call stage renders in Warm Ink dark studio mode (`DESIGN.md §13.5`)
-    // via official `UiTheme.intochat(Brightness.dark)` tokens.
-    return Theme(
-      data: UiTheme.intochat(Brightness.dark),
-      child: Builder(
-        builder: (stageContext) {
-          final c = UiColors.of(stageContext);
-          final rawStatusError =
-              _inviteError ?? _session.error ?? _devices.lastError;
-          final statusError = rawStatusError == null
-              ? null
-              : FriendlyErrorFormatter.format(
-                  rawStatusError,
-                  action: _inviteError != null
-                      ? 'create a call invite'
-                      : 'connect to the call',
-                );
-          final dispatchError = _session.agentDispatchError?.trim();
-          final hasDispatchError =
-              dispatchError != null && dispatchError.isNotEmpty;
-          final inoError = _session.inoError?.trim();
-          final hasInoError = inoError != null && inoError.isNotEmpty;
-          final warningText = hasDispatchError
-              ? 'Ino failed to join: $dispatchError'
-              : (hasInoError ? inoError : null);
-          final hasInoBadgeState =
-              _session.isInoConnected || _session.inoState != null;
-          final isVideoStage =
-              _session.preferredSurfaceMode == CallSurfaceMode.videoStage;
-          final showInoBadge = hasInoBadgeState && isVideoStage;
-          final showInoWaitingBanner =
-              _wantsIno &&
-              !hasInoBadgeState &&
-              !hasDispatchError &&
-              statusError == null;
-          final captions = _session.captions;
-          final activeTools = _session.activeTools;
+    final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    final rawStatusError = _inviteError ?? _session.error ?? _devices.lastError;
+    final statusError = rawStatusError == null
+        ? null
+        : FriendlyErrorFormatter.format(
+            rawStatusError,
+            action: _inviteError != null
+                ? 'create a call invite'
+                : 'connect to the call',
+          );
+    final dispatchError = _session.agentDispatchError?.trim();
+    final hasDispatchError = dispatchError != null && dispatchError.isNotEmpty;
+    final inoError = _session.inoError?.trim();
+    final hasInoError = inoError != null && inoError.isNotEmpty;
+    final warningText = hasDispatchError
+        ? 'Ino failed to join: $dispatchError'
+        : (hasInoError ? inoError : null);
+    final hasInoBadgeState =
+        _session.isInoConnected || _session.inoState != null;
+    final isVideoStage =
+        _session.preferredSurfaceMode == CallSurfaceMode.videoStage;
+    final showInoBadge = hasInoBadgeState && isVideoStage;
+    final showInoWaitingBanner =
+        _wantsIno &&
+        !hasInoBadgeState &&
+        !hasDispatchError &&
+        statusError == null;
+    final captions = _session.captions;
+    final activeTools = _session.activeTools;
 
-          return CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape): () {
-                if (_openMenu != _DeviceMenuKind.none) {
-                  setState(() => _openMenu = _DeviceMenuKind.none);
-                }
-              },
-            },
-            child: Material(
-              color: c.surfacePage,
-              child: SafeArea(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final wideForRail =
-                        constraints.hasBoundedWidth &&
-                        constraints.maxWidth >= 600;
-                    final railWidth =
-                        constraints.hasBoundedWidth &&
-                            constraints.maxWidth >= 820
-                        ? 300.0
-                        : 230.0;
-                    final compactHeight =
-                        constraints.hasBoundedHeight &&
-                        constraints.maxHeight <
-                            (_showTranscript && !wideForRail ? 480 : 380);
-                    final compactWidth =
-                        constraints.hasBoundedWidth &&
-                        constraints.maxWidth < 460;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_openMenu != _DeviceMenuKind.none) {
+            setState(() => _openMenu = _DeviceMenuKind.none);
+          }
+        },
+      },
+      child: Material(
+        color: c.surfacePage,
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wideForRail =
+                  constraints.hasBoundedWidth && constraints.maxWidth >= 600;
+              final railWidth =
+                  constraints.hasBoundedWidth && constraints.maxWidth >= 820
+                  ? 300.0
+                  : 230.0;
+              final compactHeight =
+                  constraints.hasBoundedHeight &&
+                  constraints.maxHeight <
+                      (_showTranscript && !wideForRail ? 480 : 380);
+              final compactWidth =
+                  constraints.hasBoundedWidth && constraints.maxWidth < 460;
 
-                    final statusStrip =
-                        (showInoBadge ||
-                            showInoWaitingBanner ||
-                            _session.isReconnecting ||
-                            !_session.canPlaybackAudio ||
-                            warningText != null)
-                        ? Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                if (showInoBadge) _buildInoStateBadge(c),
-                                if (showInoWaitingBanner)
-                                  _buildInoWaitingBanner(c, failed: false),
-                                if (_session.isReconnecting)
-                                  _buildReconnectingPill(c),
-                                if (!_session.canPlaybackAudio)
-                                  _buildAudioUnlockButton(c),
-                                if (warningText != null)
-                                  _buildWarningPill(c, warningText),
-                              ],
-                            ),
-                          )
-                        : null;
+              final statusStrip =
+                  (showInoBadge ||
+                      showInoWaitingBanner ||
+                      _session.isReconnecting ||
+                      !_session.canPlaybackAudio ||
+                      warningText != null)
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (showInoBadge) _buildInoStateBadge(c),
+                          if (showInoWaitingBanner)
+                            _buildInoWaitingBanner(c, failed: false),
+                          if (_session.isReconnecting)
+                            _buildReconnectingPill(c),
+                          if (!_session.canPlaybackAudio)
+                            _buildAudioUnlockButton(c),
+                          if (warningText != null)
+                            _buildWarningPill(c, warningText),
+                        ],
+                      ),
+                    )
+                  : null;
 
-                    final stageWidget = _buildPrimaryStage(c);
-                    final stageArea = _showTranscript
-                        ? (wideForRail
-                              ? Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(
-                                      child: Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          16,
-                                          12,
-                                          12,
-                                          10,
-                                        ),
-                                        child: stageWidget,
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: railWidth,
-                                      child: _TranscriptRail(
-                                        captions: captions,
-                                        tools: activeTools,
-                                        onClose: () => setState(
-                                          () => _showTranscript = false,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              : Column(
-                                  children: [
-                                    Expanded(
-                                      child: Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          16,
-                                          10,
-                                          16,
-                                          8,
-                                        ),
-                                        child: stageWidget,
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      height: 132,
-                                      child: _TranscriptRail(
-                                        captions: captions,
-                                        tools: activeTools,
-                                        compact: true,
-                                        onClose: () => setState(
-                                          () => _showTranscript = false,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ))
-                        : Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                            child: stageWidget,
-                          );
-
-                    final body = compactHeight
-                        ? SingleChildScrollView(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _buildTopBar(c, compactWidth: compactWidth),
-                                if (_session.isConnecting)
-                                  LinearProgressIndicator(
-                                    minHeight: 2,
-                                    color: c.accent,
-                                    backgroundColor: c.surfaceCard,
+              final stageWidget = _buildPrimaryStage(c);
+              final stageArea = _showTranscript
+                  ? (wideForRail
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    12,
+                                    12,
+                                    10,
                                   ),
-                                ?statusStrip,
-                                if (statusError != null)
-                                  FriendlyErrorBanner(
-                                    key: const ValueKey(
-                                      'video-call-error-banner',
-                                    ),
-                                    error: statusError,
-                                    margin: const EdgeInsets.fromLTRB(
-                                      20,
-                                      8,
-                                      20,
-                                      0,
-                                    ),
-                                    detailsTitle: 'Call diagnostics',
-                                    onDismiss: () {
-                                      if (_inviteError != null) {
-                                        setState(() => _inviteError = null);
-                                      }
-                                      _session.clearError();
-                                      _devices.clearError();
-                                    },
-                                  ),
-                                SizedBox(
-                                  height: _showTranscript ? 260 : 156,
-                                  child: stageArea,
+                                  child: stageWidget,
                                 ),
-                                if (activeTools.any(
-                                  (t) => t.status == 'running',
-                                ))
-                                  _buildLiveRunningToolIndicator(
-                                    c,
-                                    activeTools,
-                                  ),
-                                _buildCaptionBar(
-                                  c,
-                                  captions,
-                                  reserveHeight: false,
+                              ),
+                              SizedBox(
+                                width: railWidth,
+                                child: _TranscriptRail(
+                                  captions: captions,
+                                  tools: activeTools,
+                                  onClose: () =>
+                                      setState(() => _showTranscript = false),
                                 ),
-                                _buildControlDock(c),
-                              ],
-                            ),
+                              ),
+                            ],
                           )
                         : Column(
                             children: [
-                              _buildTopBar(c, compactWidth: compactWidth),
-                              if (_session.isConnecting)
-                                LinearProgressIndicator(
-                                  minHeight: 2,
-                                  color: c.accent,
-                                  backgroundColor: c.surfaceCard,
-                                ),
-                              ?statusStrip,
-                              if (statusError != null)
-                                FriendlyErrorBanner(
-                                  key: const ValueKey(
-                                    'video-call-error-banner',
-                                  ),
-                                  error: statusError,
-                                  margin: const EdgeInsets.fromLTRB(
-                                    20,
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    10,
+                                    16,
                                     8,
-                                    20,
-                                    0,
                                   ),
-                                  detailsTitle: 'Call diagnostics',
-                                  onDismiss: () {
-                                    if (_inviteError != null) {
-                                      setState(() => _inviteError = null);
-                                    }
-                                    _session.clearError();
-                                    _devices.clearError();
-                                  },
+                                  child: stageWidget,
                                 ),
-                              Expanded(child: stageArea),
-                              if (activeTools.any((t) => t.status == 'running'))
-                                _buildLiveRunningToolIndicator(c, activeTools),
-                              _buildCaptionBar(
-                                c,
-                                captions,
-                                reserveHeight: !isVideoStage,
                               ),
-                              _buildControlDock(c),
+                              SizedBox(
+                                height: 132,
+                                child: _TranscriptRail(
+                                  captions: captions,
+                                  tools: activeTools,
+                                  compact: true,
+                                  onClose: () =>
+                                      setState(() => _showTranscript = false),
+                                ),
+                              ),
                             ],
-                          );
+                          ))
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                      child: stageWidget,
+                    );
 
-                    return Stack(
-                      children: [
-                        body,
-                        if (_openMenu != _DeviceMenuKind.none) ...[
-                          Positioned.fill(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.translucent,
-                              onTap: () => setState(
-                                () => _openMenu = _DeviceMenuKind.none,
-                              ),
+              final body = compactHeight
+                  ? SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildTopBar(c, compactWidth: compactWidth),
+                          if (_session.isConnecting)
+                            LinearProgressIndicator(
+                              minHeight: 2,
+                              color: c.accent,
+                              backgroundColor: c.surfaceCard,
                             ),
+                          ?statusStrip,
+                          if (statusError != null)
+                            FriendlyErrorBanner(
+                              key: const ValueKey('video-call-error-banner'),
+                              error: statusError,
+                              margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                              detailsTitle: 'Call diagnostics',
+                              onDismiss: () {
+                                if (_inviteError != null) {
+                                  setState(() => _inviteError = null);
+                                }
+                                _session.clearError();
+                                _devices.clearError();
+                              },
+                            ),
+                          SizedBox(
+                            height: _showTranscript ? 260 : 156,
+                            child: stageArea,
                           ),
-                          Positioned(
-                            left: 20,
-                            right: 20,
-                            bottom: 84,
-                            child: Center(child: _buildInlineDevicePanel(c)),
-                          ),
+                          if (activeTools.any((t) => t.status == 'running'))
+                            _buildLiveRunningToolIndicator(c, activeTools),
+                          _buildCaptionBar(c, captions, reserveHeight: false),
+                          _buildControlDock(c, tokens),
                         ],
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        _buildTopBar(c, compactWidth: compactWidth),
+                        if (_session.isConnecting)
+                          LinearProgressIndicator(
+                            minHeight: 2,
+                            color: c.accent,
+                            backgroundColor: c.surfaceCard,
+                          ),
+                        ?statusStrip,
+                        if (statusError != null)
+                          FriendlyErrorBanner(
+                            key: const ValueKey('video-call-error-banner'),
+                            error: statusError,
+                            margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                            detailsTitle: 'Call diagnostics',
+                            onDismiss: () {
+                              if (_inviteError != null) {
+                                setState(() => _inviteError = null);
+                              }
+                              _session.clearError();
+                              _devices.clearError();
+                            },
+                          ),
+                        Expanded(child: stageArea),
+                        if (activeTools.any((t) => t.status == 'running'))
+                          _buildLiveRunningToolIndicator(c, activeTools),
+                        _buildCaptionBar(
+                          c,
+                          captions,
+                          reserveHeight: !isVideoStage,
+                        ),
+                        _buildControlDock(c, tokens),
                       ],
                     );
-                  },
-                ),
-              ),
-            ),
-          );
-        },
+
+              return Stack(
+                children: [
+                  body,
+                  if (_openMenu != _DeviceMenuKind.none) ...[
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTap: () =>
+                            setState(() => _openMenu = _DeviceMenuKind.none),
+                      ),
+                    ),
+                    Positioned(
+                      left: 20,
+                      right: 20,
+                      bottom: 84,
+                      child: Center(
+                        child: UiFadeThroughTransition(
+                          contentKey: _openMenu.name,
+                          child: _buildInlineDevicePanel(c),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -1034,29 +1000,13 @@ class _CallStageViewState extends State<CallStageView> {
   }
 
   Widget _buildAudioUnlockButton(UiColors c) {
-    return OutlinedButton.icon(
+    return UiMixButton.preset(
       key: const ValueKey('audio-unlock-cta'),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: c.textStrong,
-        backgroundColor: c.accent.withValues(alpha: 0.18),
-        side: BorderSide(color: c.accent.withValues(alpha: 0.6)),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(UiRadius.pill),
-        ),
-      ),
+      label: 'Enable Audio',
+      iconData: LucideIcons.volume2,
+      style: UiMixButtonStyle.secondary,
+      compact: true,
       onPressed: () => unawaited(_session.enableAudioPlayback()),
-      icon: Icon(LucideIcons.volume2, size: 14, color: c.accent),
-      label: Text(
-        'Enable Audio',
-        style: UiType.textStyle(
-          12,
-          weight: FontWeight.w600,
-          color: c.textStrong,
-        ),
-      ),
     );
   }
 
@@ -1298,7 +1248,7 @@ class _CallStageViewState extends State<CallStageView> {
     );
   }
 
-  Widget _buildControlDock(UiColors c) {
+  Widget _buildControlDock(UiColors c, UiTokens tokens) {
     final caps = _session.capabilities;
     final remoteHumanCount = _session.remoteParticipants
         .where((p) => roleOf(p) == CallParticipantRole.human)
@@ -1329,8 +1279,9 @@ class _CallStageViewState extends State<CallStageView> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: c.surfaceCard,
-            borderRadius: BorderRadius.circular(UiRadius.panel),
+            borderRadius: BorderRadius.circular(tokens.panel),
             border: Border.all(color: c.borderHairline),
+            boxShadow: UiShadows.lg(c),
           ),
           child: Wrap(
             spacing: 10,
@@ -1439,113 +1390,37 @@ class _CallStageViewState extends State<CallStageView> {
                   },
                 ),
               if (showInterruptIno)
-                OutlinedButton.icon(
+                UiMixButton.preset(
                   key: const ValueKey('interrupt-ino-button'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: c.textStrong,
-                    backgroundColor: c.accent.withValues(alpha: 0.2),
-                    side: BorderSide(color: c.accent),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(UiRadius.card),
-                    ),
-                  ),
+                  label: 'Interrupt',
+                  iconData: LucideIcons.square,
+                  style: UiMixButtonStyle.secondary,
                   onPressed: () => unawaited(_session.sendInterrupt()),
-                  icon: Icon(LucideIcons.square, size: 14, color: c.accent),
-                  label: Text(
-                    'Interrupt',
-                    style: UiType.textStyle(
-                      13,
-                      weight: FontWeight.w600,
-                      color: c.textStrong,
-                    ),
-                  ),
                 ),
               if (showAskIno)
-                OutlinedButton.icon(
+                _ToggleControlPill(
                   key: const ValueKey('ask-ino-button'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: c.textStrong,
-                    backgroundColor: _session.pushToAskActive
-                        ? c.accent.withValues(alpha: 0.25)
-                        : c.surfaceSunk,
-                    side: BorderSide(
-                      color: _session.pushToAskActive
-                          ? c.accent
-                          : c.borderHairline,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(UiRadius.card),
-                    ),
-                  ),
-                  onPressed: () => unawaited(
+                  icon: LucideIcons.sparkles,
+                  label: _session.pushToAskActive ? 'Asking Ino' : 'Ask Ino',
+                  active: _session.pushToAskActive,
+                  alertWhenInactive: false,
+                  onTap: () => unawaited(
                     _session.sendPushToAsk(active: !_session.pushToAskActive),
-                  ),
-                  icon: Icon(LucideIcons.sparkles, size: 15, color: c.accent),
-                  label: Text(
-                    _session.pushToAskActive ? 'Asking Ino' : 'Ask Ino',
-                    style: UiType.textStyle(
-                      13,
-                      weight: FontWeight.w500,
-                      color: c.textStrong,
-                    ),
                   ),
                 ),
               if (showSummonIno)
-                OutlinedButton.icon(
+                UiMixButton.preset(
                   key: const ValueKey('invite-ino-button'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: c.textStrong,
-                    backgroundColor: c.surfaceSunk,
-                    side: BorderSide(color: c.borderHairline),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(UiRadius.card),
-                    ),
-                  ),
+                  label: 'Invite Ino',
+                  iconData: LucideIcons.sparkles,
+                  style: UiMixButtonStyle.secondary,
                   onPressed: () => unawaited(_session.summonIno()),
-                  icon: Icon(LucideIcons.sparkles, size: 15, color: c.accent),
-                  label: Text(
-                    'Invite Ino',
-                    style: UiType.textStyle(
-                      13,
-                      weight: FontWeight.w500,
-                      color: c.textStrong,
-                    ),
-                  ),
                 ),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: c.error,
-                  foregroundColor: c.onAccent,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(UiRadius.card),
-                  ),
-                ),
+              UiMixButton.preset(
+                label: 'Leave',
+                iconData: LucideIcons.phoneOff,
+                style: UiMixButtonStyle.dangerPrimary,
                 onPressed: _endCall,
-                icon: const Icon(LucideIcons.phoneOff, size: 16),
-                label: Text(
-                  'Leave',
-                  style: UiType.textStyle(
-                    13,
-                    weight: FontWeight.w600,
-                    color: c.onAccent,
-                  ),
-                ),
               ),
             ],
           ),

@@ -68,8 +68,15 @@ class UiTokens extends ThemeExtension<UiTokens> {
     this.iconButtonSize = IcDensityComfortable.controlIconBtn,
     this.iconButtonSmallSize = IcDensityComfortable.controlIconBtnSm,
     this.inputHeight = IcDensityComfortable.controlHeightMd,
-    this.titleBarHeight = 38,
-    this.osBarHeight = 32,
+    this.titleBarHeight = IcFoundation.osTitleBarHeight,
+    this.osBarHeight = IcFoundation.osBarHeight,
+    this.osBarBtnHeight = IcFoundation.osBarBtnHeight,
+    this.osDockSlot = IcFoundation.osDockSlot,
+    this.osDockIcon = IcFoundation.osDockIcon,
+    this.windowFocusBorder = IcFoundation.windowFocusBorder,
+    this.windowBlurBorder = IcFoundation.windowBlurBorder,
+    this.windowFocusHaloAlpha = IcFoundation.windowFocusHaloAlpha,
+    this.windowInactiveDim = IcFoundation.windowInactiveDim,
     this.rowHeight = IcDensityComfortable.rowHeight,
     this.rowTableHeight = IcDensityComfortable.rowTableHeight,
     this.controlPadXSm = IcDensityComfortable.controlPadXSm,
@@ -89,6 +96,7 @@ class UiTokens extends ThemeExtension<UiTokens> {
     this.skeleton = const Duration(milliseconds: 1100),
     this.typing = const Duration(milliseconds: 1000),
     this.hintDelay = const Duration(milliseconds: 350),
+    this.motionMorph = const Duration(milliseconds: 220),
   });
 
   final double p2,
@@ -123,6 +131,13 @@ class UiTokens extends ThemeExtension<UiTokens> {
       inputHeight,
       titleBarHeight,
       osBarHeight,
+      osBarBtnHeight,
+      osDockSlot,
+      osDockIcon,
+      windowFocusBorder,
+      windowBlurBorder,
+      windowFocusHaloAlpha,
+      windowInactiveDim,
       rowHeight,
       rowTableHeight,
       controlPadXSm,
@@ -139,7 +154,8 @@ class UiTokens extends ThemeExtension<UiTokens> {
       pulse,
       skeleton,
       typing,
-      hintDelay;
+      hintDelay,
+      motionMorph;
   final Curve ease, spring;
 
   static const defaults = UiTokens();
@@ -240,6 +256,13 @@ class UiTokens extends ThemeExtension<UiTokens> {
     double? inputHeight,
     double? titleBarHeight,
     double? osBarHeight,
+    double? osBarBtnHeight,
+    double? osDockSlot,
+    double? osDockIcon,
+    double? windowFocusBorder,
+    double? windowBlurBorder,
+    double? windowFocusHaloAlpha,
+    double? windowInactiveDim,
     double? rowHeight,
     double? rowTableHeight,
     double? controlPadXSm,
@@ -254,6 +277,7 @@ class UiTokens extends ThemeExtension<UiTokens> {
     Duration? slow,
     Duration? quick,
     Duration? standard,
+    Duration? motionMorph,
   }) => UiTokens(
     p2: p2 ?? this.p2,
     p4: p4 ?? this.p4,
@@ -298,6 +322,13 @@ class UiTokens extends ThemeExtension<UiTokens> {
     inputHeight: inputHeight ?? this.inputHeight,
     titleBarHeight: titleBarHeight ?? this.titleBarHeight,
     osBarHeight: osBarHeight ?? this.osBarHeight,
+    osBarBtnHeight: osBarBtnHeight ?? this.osBarBtnHeight,
+    osDockSlot: osDockSlot ?? this.osDockSlot,
+    osDockIcon: osDockIcon ?? this.osDockIcon,
+    windowFocusBorder: windowFocusBorder ?? this.windowFocusBorder,
+    windowBlurBorder: windowBlurBorder ?? this.windowBlurBorder,
+    windowFocusHaloAlpha: windowFocusHaloAlpha ?? this.windowFocusHaloAlpha,
+    windowInactiveDim: windowInactiveDim ?? this.windowInactiveDim,
     rowHeight: rowHeight ?? this.rowHeight,
     rowTableHeight: rowTableHeight ?? this.rowTableHeight,
     controlPadXSm: controlPadXSm ?? this.controlPadXSm,
@@ -312,6 +343,7 @@ class UiTokens extends ThemeExtension<UiTokens> {
     slow: slow ?? this.slow,
     quick: quick ?? this.quick,
     standard: standard ?? this.standard,
+    motionMorph: motionMorph ?? this.motionMorph,
   );
 
   @override
@@ -375,6 +407,29 @@ class UiTokens extends ThemeExtension<UiTokens> {
       inputHeight: lerpDouble(inputHeight, other.inputHeight, t)!,
       titleBarHeight: lerpDouble(titleBarHeight, other.titleBarHeight, t)!,
       osBarHeight: lerpDouble(osBarHeight, other.osBarHeight, t)!,
+      osBarBtnHeight: lerpDouble(osBarBtnHeight, other.osBarBtnHeight, t)!,
+      osDockSlot: lerpDouble(osDockSlot, other.osDockSlot, t)!,
+      osDockIcon: lerpDouble(osDockIcon, other.osDockIcon, t)!,
+      windowFocusBorder: lerpDouble(
+        windowFocusBorder,
+        other.windowFocusBorder,
+        t,
+      )!,
+      windowBlurBorder: lerpDouble(
+        windowBlurBorder,
+        other.windowBlurBorder,
+        t,
+      )!,
+      windowFocusHaloAlpha: lerpDouble(
+        windowFocusHaloAlpha,
+        other.windowFocusHaloAlpha,
+        t,
+      )!,
+      windowInactiveDim: lerpDouble(
+        windowInactiveDim,
+        other.windowInactiveDim,
+        t,
+      )!,
       rowHeight: lerpDouble(rowHeight, other.rowHeight, t)!,
       rowTableHeight: lerpDouble(rowTableHeight, other.rowTableHeight, t)!,
       controlPadXSm: lerpDouble(controlPadXSm, other.controlPadXSm, t)!,
@@ -416,6 +471,13 @@ class UiTokens extends ThemeExtension<UiTokens> {
         microseconds: lerpDouble(
           standard.inMicroseconds,
           other.standard.inMicroseconds,
+          t,
+        )!.round(),
+      ),
+      motionMorph: Duration(
+        microseconds: lerpDouble(
+          motionMorph.inMicroseconds,
+          other.motionMorph.inMicroseconds,
           t,
         )!.round(),
       ),
@@ -469,6 +531,13 @@ class UiTokens extends ThemeExtension<UiTokens> {
           other.inputHeight == inputHeight &&
           other.titleBarHeight == titleBarHeight &&
           other.osBarHeight == osBarHeight &&
+          other.osBarBtnHeight == osBarBtnHeight &&
+          other.osDockSlot == osDockSlot &&
+          other.osDockIcon == osDockIcon &&
+          other.windowFocusBorder == windowFocusBorder &&
+          other.windowBlurBorder == windowBlurBorder &&
+          other.windowFocusHaloAlpha == windowFocusHaloAlpha &&
+          other.windowInactiveDim == windowInactiveDim &&
           other.rowHeight == rowHeight &&
           other.rowTableHeight == rowTableHeight &&
           other.controlPadXSm == controlPadXSm &&
@@ -487,7 +556,8 @@ class UiTokens extends ThemeExtension<UiTokens> {
           other.pulse == pulse &&
           other.skeleton == skeleton &&
           other.typing == typing &&
-          other.hintDelay == hintDelay;
+          other.hintDelay == hintDelay &&
+          other.motionMorph == motionMorph;
 
   @override
   int get hashCode => Object.hashAll([
@@ -534,6 +604,13 @@ class UiTokens extends ThemeExtension<UiTokens> {
     inputHeight,
     titleBarHeight,
     osBarHeight,
+    osBarBtnHeight,
+    osDockSlot,
+    osDockIcon,
+    windowFocusBorder,
+    windowBlurBorder,
+    windowFocusHaloAlpha,
+    windowInactiveDim,
     rowHeight,
     rowTableHeight,
     controlPadXSm,
@@ -553,6 +630,7 @@ class UiTokens extends ThemeExtension<UiTokens> {
     skeleton,
     typing,
     hintDelay,
+    motionMorph,
   ]);
 }
 

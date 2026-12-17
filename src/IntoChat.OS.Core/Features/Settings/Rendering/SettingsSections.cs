@@ -142,7 +142,11 @@ internal static class SettingsShell
         var contentChildren = new List<Node?>
         {
             lastRejection is not null
-                ? Banner("Invalid setting value", string.Join(" ", lastRejection.Messages), tone: "error")
+                ? ErrorBoundaryCard(
+                    "Could not apply setting",
+                    string.Join(" ", lastRejection.Messages),
+                    detail: $"Operation: {lastRejection.Operation} · Rule(s): {string.Join(", ", lastRejection.Rules)}",
+                    automationName: "Settings validation error")
                 : null,
             !string.IsNullOrEmpty(state.Sheet)
                 ? RenderModalSheet(state, state.Sheet!, children.Form)
@@ -150,17 +154,64 @@ internal static class SettingsShell
             activeSubScreen,
         };
 
-        // The page says where you are (its title and back link); the window says "Settings". No breadcrumb or status line on top.
-        // Settings is a control panel, not a split workspace: the section list is fixed and the
-        // body is the only pane. No resize sash, no collapse toggle.
         return AppShell(
             key: "settings-shell",
             sidebar: BuildSidebar(state, section),
             body: VStack(Space.Md, contentChildren.ToArray()),
-            toolbar: null,
+            toolbar: BuildHeaderToolbar(state, section),
             transition: state.ActiveTransition,
             sidebarResizable: false,
             paneToggles: false);
+    }
+
+    private static Node BuildHeaderToolbar(SettingsAppState state, string activeSection)
+    {
+        var sectionEntry = SettingsApp.SearchIndex.FirstOrDefault(e => string.Equals(e.SectionId, activeSection, StringComparison.OrdinalIgnoreCase));
+        var sectionTitle = sectionEntry?.Title ?? activeSection;
+        var crumbs = new List<Node?>
+        {
+            GhostButton("Settings", "sliders-horizontal")
+                .Key("settings:crumb-root")
+                .Small()
+                .Sends(new SettingsNavigate("general"))
+                .ToNode(),
+            GhostButton(sectionTitle, sectionEntry?.Icon)
+                .Key($"settings:crumb-{activeSection}")
+                .Small()
+                .Sends(new SettingsNavigate(activeSection))
+                .ToNode(),
+        };
+        if (!string.IsNullOrWhiteSpace(state.SubPage))
+        {
+            crumbs.Add(MutedText(state.SubPage).ToNode());
+        }
+
+        var actions = new List<Node>();
+        if (state.CanGoBack)
+        {
+            actions.Add(SoftButton("Back", "arrow-left")
+                .Key("settings:nav-back")
+                .Small()
+                .Sends(new SettingsGoBack())
+                .ToNode());
+        }
+
+        if (!string.IsNullOrWhiteSpace(state.SearchQuery))
+        {
+            actions.Add(GhostButton("Clear filter", "x")
+                .Key("settings:clear-filter")
+                .Small()
+                .Sends(new SettingsClearSearch())
+                .ToNode());
+        }
+
+        return HStack(Space.Sm)[
+            Breadcrumb([.. crumbs]),
+            FlexSpacer(),
+            actions.Count > 0
+                ? OverflowSafeActionRow(actions, maxVisible: 2, automationName: "Settings navigation actions")
+                : null
+        ];
     }
 
     private static Node BuildSidebar(SettingsAppState state, string activeSection)
@@ -217,10 +268,10 @@ internal static class SettingsShell
     {
         var (detail, formProps, extraActions) = DescribeModalSheet(sheet);
         var dismiss = GhostButton("Dismiss", "x").Key("settings:close-sheet").Small().Sends(new SettingsNavigate(state.Section, state.SubPage, "")).ToNode();
-        Node?[] actions = extraActions is { Length: > 0 } ? [.. extraActions, dismiss] : [dismiss];
+        Node[] actions = extraActions is { Length: > 0 } ? [.. extraActions, dismiss] : [dismiss];
         return Card(SheetTitle(sheet))
             .Style(OsMixStyles.Card(elevated: true))[
-            VStack(Space.Sm, Text(detail), form?.Invoke(SettingsControls.SheetFormKey(sheet), formProps), HStack(Space.Sm, actions))
+            VStack(Space.Sm, Text(detail), form?.Invoke(SettingsControls.SheetFormKey(sheet), formProps), OverflowSafeActionRow(actions, maxVisible: 3, automationName: $"{SheetTitle(sheet)} actions"))
         ];
     }
 

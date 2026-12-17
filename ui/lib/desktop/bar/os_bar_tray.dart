@@ -87,6 +87,7 @@ class _StatusTray extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     final now = DateTime.now();
     final clock =
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
@@ -102,12 +103,12 @@ class _StatusTray extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(LucideIcons.zap, size: 13, color: c.accent),
-                const SizedBox(width: 4),
+                Icon(LucideIcons.zap, size: 16, color: c.accent),
+                const SizedBox(width: 6),
                 Text(
                   _computePillLabel(),
                   style: UiType.textStyle(
-                    11.5,
+                    12.5,
                     weight: FontWeight.w600,
                     color: c.textBody,
                     tnum: true,
@@ -118,6 +119,7 @@ class _StatusTray extends StatelessWidget {
           ),
         if (presence case final state?) ...[
           Tooltip(
+            waitDuration: Duration.zero,
             message: 'Ino: ${state.name}',
             child: Container(
               key: const ValueKey('os-bar-presence-dot'),
@@ -146,19 +148,17 @@ class _StatusTray extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(LucideIcons.bell, size: 14, color: c.textBody),
+                Icon(LucideIcons.bell, size: 16, color: c.textBody),
                 if (notifications > 0) ...[
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 5),
                   Container(
-                    constraints: const BoxConstraints(minWidth: 15),
-                    height: 15,
+                    constraints: const BoxConstraints(minWidth: 16),
+                    height: 16,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: c.accent,
-                      borderRadius: BorderRadius.circular(
-                        UiTokens.of(context).pill,
-                      ),
+                      borderRadius: BorderRadius.circular(tokens.pill),
                     ),
                     child: Text(
                       '$notifications',
@@ -174,7 +174,7 @@ class _StatusTray extends StatelessWidget {
               ],
             ),
           ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 2),
         if (showClock)
           _BarButton(
             key: const ValueKey('os-bar-clock'),
@@ -183,7 +183,7 @@ class _StatusTray extends StatelessWidget {
             child: Text(
               clock,
               style: UiType.textStyle(
-                12,
+                13,
                 weight: FontWeight.w600,
                 color: c.textStrong,
                 tnum: true,
@@ -192,7 +192,10 @@ class _StatusTray extends StatelessWidget {
           ),
         if (profileMenu != null) ...[
           const SizedBox(width: 4),
-          SizedBox(height: 32, child: profileMenu!),
+          SizedBox(
+            height: tokens.osBarBtnHeight,
+            child: Center(child: profileMenu!),
+          ),
         ],
       ],
     );
@@ -224,6 +227,8 @@ class _BarButtonState extends State<_BarButton> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    final fast = UiMotion.effectiveDuration(context, tokens.fast);
     final button = FocusableActionDetector(
       mouseCursor: SystemMouseCursors.click,
       onShowFocusHighlight: (focused) => setState(() => _focused = focused),
@@ -247,14 +252,14 @@ class _BarButtonState extends State<_BarButton> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: UiTokens.of(context).fast,
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            duration: fast,
+            height: tokens.osBarBtnHeight,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: widget.selected
                   ? c.accentTint
                   : (_hover ? c.barHoverOverlay : UiColors.transparent),
-              borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
+              borderRadius: BorderRadius.circular(tokens.sm),
               border: _focused ? Border.all(color: c.focus) : null,
             ),
             alignment: Alignment.center,
@@ -270,6 +275,10 @@ class _BarButtonState extends State<_BarButton> {
       child: button,
     );
     if (widget.tooltip == null) return labeled;
-    return Tooltip(message: widget.tooltip!, child: labeled);
+    return Tooltip(
+      waitDuration: Duration.zero,
+      message: widget.tooltip!,
+      child: labeled,
+    );
   }
 }

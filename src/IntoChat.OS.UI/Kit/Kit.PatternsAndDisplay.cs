@@ -102,6 +102,12 @@ public static partial class Kit
         => Ui.AppShell(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge, windowStatus, windowStatusLabel, externalUrl, sidebarResizable, paneToggles);
 
     /// <summary>Creates a canonical WinUI 3 <c>ListDetailsView</c> master-detail window template.</summary>
+    [DesignComponent(
+        "Layout/MasterDetail",
+        flutterSymbol: "UiMasterDetail",
+        csharpSnippet: """MasterDetail("catalog", "Marketplace", masterNode, detailNode, subtitle: "Verified skills")""",
+        flutterTemplate: """UiMasterDetail(title: "{Title}", subtitle: "{Subtitle}", master: master, detail: detail)""",
+        CatalogKind = "masterDetail")]
     public static MasterDetailNode MasterDetail(
         string key,
         string title,
@@ -245,5 +251,125 @@ public static partial class Kit
         CatalogKind = "infoBar")]
     public static InfoBar Banner(string title, string message, string tone = "neutral", Button? action = null, Command? close = null, string key = "")
         => new(title, message, tone, action, close, key);
+
+    /// <summary>Recoverable error boundary card (<see cref="ErrorBoundaryNode"/>) with plain-English message, optional diagnostic details, and optional retry action.</summary>
+    [DesignComponent(
+        "Feedback/ErrorBoundaryCard",
+        flutterSymbol: "UiErrorBoundaryCard",
+        csharpSnippet: """ErrorBoundaryCard("Could not load", "The component did not respond.", detail: details, retryLabel: "Retry", retryCommand: Sends(new RetryLoad()))""",
+        flutterTemplate: """UiErrorBoundaryCard(title: "{Title}", message: "{Message}", detail: detail, retryLabel: "{RetryLabel}", onRetry: onRetry)""",
+        CatalogKind = "errorBoundary")]
+    public static ErrorBoundaryNode ErrorBoundaryCard(
+        string title,
+        string message,
+        string? detail = null,
+        string retryLabel = "Retry",
+        Command? retryCommand = null,
+        string retryKey = "retry",
+        string automationName = "")
+    {
+        var label = string.IsNullOrWhiteSpace(retryLabel) ? "Retry" : retryLabel;
+        var retry = retryCommand is null
+            ? null
+            : new DigitalBrain.UI.Button(
+                string.IsNullOrWhiteSpace(retryKey) ? "retry" : retryKey,
+                label,
+                retryCommand,
+                AutomationName: label);
+        return new ErrorBoundaryNode(title ?? string.Empty, message ?? string.Empty, detail, retry, automationName);
+    }
+
+    /// <summary>Recoverable error boundary card (<see cref="ErrorBoundaryNode"/>) accepting an explicit <see cref="DigitalBrain.UI.Button"/> retry control.</summary>
+    public static ErrorBoundaryNode ErrorBoundaryCard(
+        string title,
+        string message,
+        string? detail,
+        DigitalBrain.UI.Button? retry,
+        string automationName = "")
+        => new(title ?? string.Empty, message ?? string.Empty, detail, retry, automationName);
+
+    /// <summary>Certification and skill-mastery badge (<see cref="MasteryBadgeNode"/>) showing pass@1, ECE, BDD counts, and mastery/inhibition state.</summary>
+    [DesignComponent(
+        "Display/MasteryBadge",
+        flutterSymbol: "UiMasteryBadge",
+        csharpSnippet: """MasteryBadge("Mastered", passRate: 0.96, ece: 0.03, state: "mastered", bddPassed: 12, bddTotal: 12)""",
+        flutterTemplate: """UiMasteryBadge(label: "{Label}", passRate: {PassRate}, ece: {Ece}, state: "{State}", bddPassed: {BddPassed}, bddTotal: {BddTotal})""",
+        CatalogKind = "masteryBadge")]
+    public static MasteryBadgeNode MasteryBadge(
+        string label,
+        double passRate = 0,
+        double ece = 0,
+        string state = "pending",
+        int bddPassed = 0,
+        int bddTotal = 0,
+        string automationName = "")
+        => new(label ?? string.Empty, passRate, ece, state ?? "pending", bddPassed, bddTotal, automationName);
+
+    /// <summary>Composite secret vault custody prompt pairing PIN-vault lock status, masked secret slot, and seal/unlock actions.</summary>
+    [DesignComponent(
+        "Security/VaultCustodyPrompt",
+        flutterSymbol: "UiVaultCustodyPrompt",
+        csharpSnippet: """VaultCustodyPrompt("Seal API key", "Encrypted in your personal PIN vault.", secretName: "OPENAI_API_KEY", isUnlocked: false, sealCommand: Sends(new SealKey()))""",
+        flutterTemplate: """UiVaultCustodyPrompt(title: "{Title}", description: "{Description}", secretName: "{SecretName}", isUnlocked: isUnlocked, onSeal: onSeal, onClaimPin: onClaimPin)""")]
+    public static Node VaultCustodyPrompt(
+        string title,
+        string description,
+        string? secretName = null,
+        bool isUnlocked = false,
+        Command? sealCommand = null,
+        string sealLabel = "Seal in vault",
+        string? claimPinUri = "os://window/secure",
+        string keyPrefix = "vault-custody")
+    {
+        var prefix = string.IsNullOrWhiteSpace(keyPrefix) ? "vault-custody" : keyPrefix.Trim();
+        var status = StatusPill(
+            isUnlocked ? StatusKind.Done : StatusKind.NeedsYou,
+            isUnlocked ? "PIN vault unlocked" : "PIN vault sealed");
+
+        var bodyNodes = new List<Node>();
+        if (!string.IsNullOrWhiteSpace(secretName))
+        {
+            bodyNodes.Add(
+                HStack(Space.Sm)[
+                    new Badge(secretName, "neutral", Icons.KeyRound),
+                    MutedText("secret://••••••••")
+                ].ToNode());
+        }
+
+        var actionButtons = new List<Node>();
+        if (sealCommand is not null)
+        {
+            actionButtons.Add(
+                PrimaryButton(string.IsNullOrWhiteSpace(sealLabel) ? "Seal in vault" : sealLabel, Icons.KeyRound)
+                    .Key($"{prefix}-seal")
+                    .Small()
+                    .Sends(sealCommand)
+                    .ToNode());
+        }
+
+        if (!isUnlocked && !string.IsNullOrWhiteSpace(claimPinUri))
+        {
+            actionButtons.Add(
+                SoftButton("Unlock PIN vault", Icons.KeyRound)
+                    .Key($"{prefix}-unlock")
+                    .Small()
+                    .WithIntent(IntentKind.OpenWindow, claimPinUri)
+                    .ToNode());
+        }
+
+        Node? footer = actionButtons.Count > 0
+            ? OverflowSafeActionRow(actionButtons, maxVisible: 2, automationName: title ?? "Vault custody actions")
+            : null;
+
+        return new Card(
+            title ?? "Vault custody",
+            description ?? string.Empty,
+            bodyNodes,
+            Header: status,
+            Footer: footer)
+        {
+            Style = OsMixStyles.Card().Build(),
+        };
+    }
 
 }

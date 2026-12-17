@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:webview_windows/webview_windows.dart';
 
+import '../../design/artcraft_web_url.dart' show resolveHttpOrigin;
 import 'embedded_browser_drm.dart';
 
 // One native environment per process. User-facing embedded web apps (Muncly CRM, Orleans, Relate, DevUI)
@@ -53,12 +54,22 @@ Future<int> _defaultEnvironmentFactory() async {
   return 0;
 }
 
+bool _isAllowedDirectBrowserUri(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return false;
+  final uri = Uri.tryParse(trimmed);
+  return uri != null &&
+      uri.hasAuthority &&
+      uri.host.isNotEmpty &&
+      (uri.scheme == 'http' || uri.scheme == 'https');
+}
+
 /// Pure, app-agnostic URL resolver for Windows WebView2.
 /// Resolves any root-relative Kernel route (e.g. `/orleans`, `/aspire`,
 /// `/widgetbook`, `/devui/`, `/artcraft/{id}/index.html`) against the host
 /// environment's resolved UI base, or the active authenticated
-/// [IntoChatOSUiClient]'s origin. A root-relative route with no known base is
-/// left as written, so the navigation fails and the page reports the error.
+/// [IntoChatOSUiClient]'s origin. Rejects non-HTTP(S) schemes (`file://`,
+/// `javascript:`, `data:`, `unix://`) and empty hosts by returning `''`.
 ///
 /// When the resolved URL shares the same origin as the active authenticated
 /// [IntoChatOSUiClient], exchanges the shell session for a one-time launch
@@ -67,7 +78,7 @@ Future<int> _defaultEnvironmentFactory() async {
 /// gracefully to the direct URL if the endpoint is unavailable.
 Future<String> _resolveDirectUrl(String rawUri) async {
   final trimmed = rawUri.trim();
-  if (trimmed.isEmpty) return trimmed;
+  if (trimmed.isEmpty) return '';
 
   final client = IntoChatOSUiClient.activeClient;
   String resolved = trimmed;
@@ -77,21 +88,22 @@ Future<String> _resolveDirectUrl(String rawUri) async {
     final parsedUiBase = uiBase.isNotEmpty
         ? Uri.tryParse(uiBase)
         : client?.baseUri;
-    if (parsedUiBase != null &&
-        parsedUiBase.hasAuthority &&
-        parsedUiBase.host.isNotEmpty &&
-        (parsedUiBase.scheme == 'http' || parsedUiBase.scheme == 'https')) {
-      resolved = '${parsedUiBase.origin}$trimmed';
-    }
+    final origin = resolveHttpOrigin(parsedUiBase, fallback: '');
+    if (origin.isEmpty) return '';
+    resolved = '$origin$trimmed';
+  }
+
+  if (!_isAllowedDirectBrowserUri(resolved)) {
+    return '';
   }
 
   if (client == null) return resolved;
 
+  final clientOrigin = resolveHttpOrigin(client.baseUri, fallback: '');
   final targetUri = Uri.tryParse(resolved);
-  if (targetUri == null ||
-      !targetUri.hasAuthority ||
-      (targetUri.scheme != 'http' && targetUri.scheme != 'https') ||
-      targetUri.origin != client.baseUri.origin) {
+  if (clientOrigin.isEmpty ||
+      targetUri == null ||
+      resolveHttpOrigin(targetUri, fallback: '') != clientOrigin) {
     return resolved;
   }
 
@@ -101,7 +113,7 @@ Future<String> _resolveDirectUrl(String rawUri) async {
   if (enterUrl == null) return resolved;
 
   final fragmentSuffix = targetUri.hasFragment ? '#${targetUri.fragment}' : '';
-  return '${client.baseUri.origin}$enterUrl$fragmentSuffix';
+  return '$clientOrigin$enterUrl$fragmentSuffix';
 }
 
 class EmbeddedBrowser extends StatefulWidget {
@@ -138,26 +150,54 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
   bool get _useSovereignDrmWpe =>
       Platform.isLinux && IntoChatOSHostEnv.isSovereignBareMetal();
 
+  static const String _blockedUriMessage =
+      'Choose an HTTP or HTTPS page to display.';
+
   @override
   void initState() {
     super.initState();
-    if (!_useSovereignDrmWpe && _supported) unawaited(_initialize());
+    if (!_useSovereignDrmWpe && _supported) {
+      final trimmed = widget.uri.trim();
+      final isRootRelative =
+          trimmed.startsWith('/') && !trimmed.startsWith('//');
+      if (widget.onConnect == null &&
+          !isRootRelative &&
+          !_isAllowedDirectBrowserUri(trimmed)) {
+        _error = _blockedUriMessage;
+        return;
+      }
+      unawaited(_initialize());
+    }
   }
 
   @override
   void didUpdateWidget(EmbeddedBrowser oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final controller = _controller;
-    if (_ready &&
-        !_controllerDisposed &&
-        controller != null &&
-        widget.onConnect == null &&
-        widget.uri.isNotEmpty &&
-        widget.uri != oldWidget.uri) {
+    if (widget.onConnect == null && widget.uri != oldWidget.uri) {
+      final requestedUri = widget.uri;
+      if (requestedUri.trim().isEmpty) {
+        if (mounted) {
+          setState(() => _error = _blockedUriMessage);
+        }
+        return;
+      }
       unawaited(
-        _resolveDirectUrl(widget.uri).then((resolved) {
-          if (mounted && !_controllerDisposed) {
-            return controller.loadUrl(resolved);
+        _resolveDirectUrl(requestedUri).then((resolved) async {
+          if (!mounted || _controllerDisposed || widget.uri != requestedUri) {
+            return;
+          }
+          if (!_isAllowedDirectBrowserUri(resolved)) {
+            setState(() => _error = _blockedUriMessage);
+            return;
+          }
+          if (_error != null) {
+            setState(() => _error = null);
+          }
+          final controller = _controller;
+          if (_ready && controller != null) {
+            await controller.loadUrl(resolved);
+          } else if (controller == null) {
+            await _initialize();
           }
         }),
       );
@@ -166,6 +206,18 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
 
   Future<void> _initialize() async {
     try {
+      String? initialDirectUrl;
+      if (widget.onConnect == null) {
+        initialDirectUrl = widget.uri.trim().isEmpty
+            ? ''
+            : await _resolveDirectUrl(widget.uri);
+        if (!mounted) return;
+        if (!_isAllowedDirectBrowserUri(initialDirectUrl)) {
+          setState(() => _error = _blockedUriMessage);
+          return;
+        }
+      }
+
       final port = await (_environment ??= environmentFactory());
       if (!mounted) return;
       final controller = WebviewController();
@@ -176,8 +228,8 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
         return;
       }
       await controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
-      final initialUrl = widget.onConnect == null && widget.uri.isNotEmpty
-          ? await _resolveDirectUrl(widget.uri)
+      final initialUrl = widget.onConnect == null
+          ? initialDirectUrl!
           : 'about:blank#intochat-os-$_session';
       await controller.loadUrl(initialUrl);
       if (!mounted) return;
@@ -236,7 +288,9 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
         child: Text('Browsing requires the Windows desktop app.'),
       );
     }
-    if (_error != null) return Center(child: SelectableText(_error!));
+    if (_error != null) {
+      return Center(child: SelectionArea(child: Text(_error!)));
+    }
     if (!_ready) return const Center(child: CircularProgressIndicator());
     return Webview(
       _controller!,

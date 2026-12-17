@@ -86,6 +86,16 @@ abstract final class NodeRenderer {
     );
   }
 
+  /// Renders a [ButtonNode] inside an overflow-safe row or toolbar without
+  /// label ellipsis clipping while preserving [debugReplace] and wire keys.
+  static Widget renderUnclippedButton(ButtonNode node, NodeContext ctx) {
+    if (ctx.depth > maxDepth) return const _Unsupported();
+    return keyedControl(
+      keyOf(node),
+      debugReplace?.call(node) ?? renderButton(node, ctx, allowEllipsis: false),
+    );
+  }
+
   /// The wire `key` of the nodes whose generated model declares one (every such
   /// model is covered; `showcase_catalog_test.dart` fails when a new one is not).
   static String? keyOf(Node node) => switch (node) {
@@ -197,6 +207,11 @@ abstract final class NodeRenderer {
       ThreadRowNode() => renderThreadRow(node, ctx),
       MasterDetailNode() => renderMasterDetail(node, ctx),
       WorkbenchPageNode() => renderWorkbenchPage(node, ctx),
+      LottieNode() => renderLottie(node, ctx),
+      CodeBlockNode() => renderCodeBlock(node, ctx),
+      ActionRowNode() => renderActionRow(node, ctx),
+      ErrorBoundaryNode() => renderErrorBoundary(node, ctx),
+      MasteryBadgeNode() => renderMasteryBadge(node, ctx),
       UnknownNode() => const _Unsupported(),
     };
   }

@@ -177,6 +177,36 @@ internal static class SettingsControls
     public static bool IsProviderKeyFormKey(string? key)
         => !string.IsNullOrWhiteSpace(key) && key.StartsWith("api-key-", StringComparison.Ordinal);
 
+    public static readonly string[] SubmittedFormKeys =
+    [
+        GitHubPat,
+        MunclyConnect,
+        McpAddForm,
+        ApiKeys,
+        InferenceNodeAddForm,
+    ];
+
+    public static bool IsKnownFormChildKey(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return false;
+        }
+
+        var trimmed = key.Trim();
+        return trimmed is GitHubPat
+            or MunclyConnect
+            or McpAddForm
+            or InferenceNodeAddForm
+            or PairDevice
+            or ApiKeys
+            or MemoryAddRuleForm
+            or MemoryAddFactForm
+            or MemoryEditItemForm
+            || IsProviderKeyFormKey(trimmed)
+            || trimmed.StartsWith("sheet-form-", StringComparison.Ordinal);
+    }
+
     public static string SheetFormKey(string sheet)
     {
         var chars = (sheet ?? "sheet")

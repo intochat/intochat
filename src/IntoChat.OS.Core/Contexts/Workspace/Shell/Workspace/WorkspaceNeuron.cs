@@ -249,8 +249,15 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
     public async Task<WorkspaceState> OpenWindow(string appId)
     {
         RequireSameBrain();
-        ArgumentException.ThrowIfNullOrWhiteSpace(appId);
+        if (string.IsNullOrWhiteSpace(appId))
+        {
+            return await Read();
+        }
         var normalized = NormalizeAppKey(appId);
+        if (!IsSafeOwnKey(normalized) || !IsApp(normalized))
+        {
+            return await Read();
+        }
         var bareName = IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, normalized, out var parsedRef)
             ? parsedRef.Name
             : appId.Trim().ToLowerInvariant();
@@ -274,7 +281,10 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
     public Task<WorkspaceState> FocusWindow(string windowId)
     {
         RequireSameBrain();
-        ArgumentException.ThrowIfNullOrWhiteSpace(windowId);
+        if (string.IsNullOrWhiteSpace(windowId))
+        {
+            return Read();
+        }
         var cleanId = windowId.Trim();
         return MutateCurrentAsync("focus", state =>
         {
@@ -284,6 +294,10 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
                 ?? windows.FirstOrDefault(w => w.Tabs.Any(t => string.Equals(t.Id, cleanId, StringComparison.Ordinal)));
             if (match is null) { return state; }
             var focused = match.ActiveTabId;
+            if (string.Equals(state.FocusedViewId, focused, StringComparison.Ordinal))
+            {
+                return state;
+            }
             return state with
             {
                 FocusedViewId = focused,
@@ -295,7 +309,10 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
     public Task<WorkspaceState> CloseWindow(string target)
     {
         RequireSameBrain();
-        ArgumentException.ThrowIfNullOrWhiteSpace(target);
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return Read();
+        }
         var clean = target.Trim();
         return MutateCurrentAsync("close-win", state =>
         {
@@ -339,7 +356,10 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
     public Task<WorkspaceState> SelectTab(string windowId, int tabIndex)
     {
         RequireSameBrain();
-        ArgumentException.ThrowIfNullOrWhiteSpace(windowId);
+        if (string.IsNullOrWhiteSpace(windowId))
+        {
+            return Read();
+        }
         return MutateCurrentAsync("tab", state =>
         {
             var openViews = state.OpenViews ?? [];
@@ -404,11 +424,18 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
     public Task<WorkspaceState> SetPinned(string appId, bool pinned)
     {
         RequireSameBrain();
-        ArgumentException.ThrowIfNullOrWhiteSpace(appId);
+        if (string.IsNullOrWhiteSpace(appId))
+        {
+            return Read();
+        }
         var normalizedApp = NormalizeAppKey(appId);
         var shortId = IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, normalizedApp, out var appRef)
             ? appRef.Name
             : appId.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(shortId))
+        {
+            return Read();
+        }
         return MutateCurrentAsync("pin", state =>
         {
             var currentPins = state.Pins ?? [];
@@ -426,6 +453,10 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
                 nextPins = currentPins
                     .Where(p => !string.Equals(p.Id, shortId, StringComparison.OrdinalIgnoreCase) && !string.Equals(p.App, normalizedApp, StringComparison.OrdinalIgnoreCase))
                     .ToArray();
+                if (nextPins.Length == currentPins.Length)
+                {
+                    return state;
+                }
             }
             return state with { Pins = nextPins };
         });
@@ -434,7 +465,10 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
     public Task<WorkspaceState> ToggleFavourite(string windowId)
     {
         RequireSameBrain();
-        ArgumentException.ThrowIfNullOrWhiteSpace(windowId);
+        if (string.IsNullOrWhiteSpace(windowId))
+        {
+            return Read();
+        }
         return MutateCurrentAsync("fav", state =>
         {
             var openViews = state.OpenViews ?? [];
@@ -447,7 +481,7 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
             var nextFavs = exists
                 ? favs.Where(f => !string.Equals(f.App, activeTab.App, StringComparison.OrdinalIgnoreCase)).ToArray()
                 : (favs.Count(static f => f.Variant.Length > 0) < 5 ? [.. favs, activeTab] : favs);
-            return state with { Favourites = nextFavs };
+            return ReferenceEquals(nextFavs, favs) ? state : state with { Favourites = nextFavs };
         });
     }
 
@@ -521,6 +555,22 @@ internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, I
         IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, key, out _)
         || (IntoChat.OS.Host.Primitives.UnitAlias.TryFromAddress(Id.Brain, key, out var unit) && key.StartsWith(BrainId + "/", StringComparison.Ordinal)
             && unit.Value is not ("units" or "profile" or "posts" or "main" or "confirmations"));
+
+    private bool IsSafeOwnKey(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key) || key.Length > 512)
+        {
+            return false;
+        }
+        var segments = key.Split('/');
+        if (segments.Any(segment => segment.Length == 0 || segment is "." or ".."))
+        {
+            return false;
+        }
+        return key.StartsWith(BrainId + "/", StringComparison.Ordinal)
+            || key.EndsWith("/profile", StringComparison.Ordinal)
+            || key.Contains("/posts/", StringComparison.Ordinal);
+    }
 
     private void ValidateKey(string key)
     {

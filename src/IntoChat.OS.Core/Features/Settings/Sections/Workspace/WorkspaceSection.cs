@@ -48,7 +48,8 @@ internal sealed class WorkspaceSection : ISettingsSection
         var codeRows = new List<SettingsRowModel>
         {
             new("team:actions", "Invitations & codes",
-                Below: _ => HStack(Space.Sm)[
+                Below: _ => OverflowSafeActionRow(
+                [
                     PrimaryButton("Mint 24h friend code", "key-round")
                         .Key("team:mint-code")
                         .Small()
@@ -63,8 +64,8 @@ internal sealed class WorkspaceSection : ISettingsSection
                         .Key("team:owner-grants")
                         .Small()
                         .Sends(new SettingsNavigate("team", "owner"))
-                        .ToNode()
-                ]),
+                        .ToNode(),
+                ], maxVisible: 3, automationName: "Team invitation actions")),
             new("team:handle-lookup", "Look up @handle",
                 Below: _ => SettingsControls.FriendHandleForm()),
             new("team:redeem-code", "Redeem friend code",
@@ -92,8 +93,13 @@ internal sealed class WorkspaceSection : ISettingsSection
         if (rosterActions.Length > 0)
         {
             membersSectionRows.Add(new SettingsRowModel("team:manage-friends", "Manage friends",
-                Below: _ => HStack(Space.Xs, rosterActions)));
+                Below: _ => OverflowSafeActionRow(rosterActions, maxVisible: 3, automationName: "Manage friends")));
         }
+
+        var teamSummary = new SettingsCustomField(_ => Grid(2, Space.Sm)[
+            MetricTile("team-members-kpi", "settings", "Workspace Members", $"{memberRows.Length}", delta: $"{roster.Length} connected friend(s)", deltaTone: "done", statusLabel: "E2EE Verified", statusTone: "done"),
+            MetricTile("team-grants-kpi", "settings", "Active Friend Grants", $"{(state.FriendConnectionGrants ?? []).Length}", delta: "Explicitly scoped", deltaTone: "neutral", statusLabel: "Least privilege", statusTone: "accent")
+        ].ToNode());
 
         var groups = new List<SettingsGroupModel>
         {
@@ -108,14 +114,18 @@ internal sealed class WorkspaceSection : ISettingsSection
             ]),
         };
 
+        var leading = new List<SettingsCustomField> { teamSummary };
+        if (!string.IsNullOrWhiteSpace(state.TeamError))
+        {
+            leading.Insert(0, new SettingsCustomField(ctx => ErrorBoundaryCard("People & Team error", ctx.App.Workspace.TeamError ?? "", automationName: "People & Team error")));
+        }
+
         return new SettingsPageModel(
             "team",
             "People & Team",
             "Manage friends, 24h friend codes, @handle lookup, roles, and connection permissions.",
             groups,
-            Leading: string.IsNullOrWhiteSpace(state.TeamError)
-                ? null
-                : [new SettingsCustomField(ctx => Banner("People & Team", ctx.App.Workspace.TeamError ?? "", tone: "error"))]);
+            Leading: leading);
     }
 
     private static SettingsPageModel PersonPage(WorkspacePrivacySettingsState state, string subPage)
@@ -149,7 +159,8 @@ internal sealed class WorkspaceSection : ISettingsSection
             groups.Add(new SettingsGroupModel("person-permissions", "Permissions",
             [
                 new SettingsRowModel($"team:perms:{subPage}", "Friend access",
-                    Below: _ => HStack(Space.Sm)[
+                    Below: _ => OverflowSafeActionRow(
+                    [
                         SoftButton(canReadFiles ? "Revoke Files Read" : "Allow Files Read", "folder")
                             .Key($"team:perm-files:{subPage}")
                             .Small()
@@ -164,8 +175,8 @@ internal sealed class WorkspaceSection : ISettingsSection
                             .Key($"team:unfriend:{subPage}")
                             .Small()
                             .Sends(new SettingsUnfriend(subPage))
-                            .ToNode()
-                    ]),
+                            .ToNode(),
+                    ], maxVisible: 3, automationName: "Friend permission actions")),
             ]));
         }
 
@@ -213,11 +224,17 @@ internal sealed class WorkspaceSection : ISettingsSection
             ]));
         }
 
+        var notifySummary = new SettingsCustomField(_ => Grid(2, Space.Sm)[
+            MetricTile("notify-pending-kpi", "settings", "Pending Approvals", $"{pending.Count}", delta: "Person-only gates", deltaTone: pending.Count > 0 ? "accent" : "done", statusLabel: pending.Count > 0 ? "Needs you" : "Clear", statusTone: pending.Count > 0 ? "accent" : "done"),
+            MetricTile("notify-quiet-kpi", "settings", "Quiet Hours", state.QuietHoursEnabled ? "22:00 – 07:00" : "Off", delta: "Approvals still wait under bell", deltaTone: "neutral", statusLabel: state.QuietHoursEnabled ? "Active" : "Standard", statusTone: state.QuietHoursEnabled ? "done" : "neutral")
+        ]);
+
         return new SettingsPageModel(
             "notifications",
             "Notifications",
             "What IntoChat tells you about, and when.",
-            groups);
+            groups,
+            Leading: [notifySummary]);
     }
 
     private static Node ApprovalCard(IntoChat.OS.Modules.Apps.Approvals.Approval approval)

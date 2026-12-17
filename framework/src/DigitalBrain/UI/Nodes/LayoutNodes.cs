@@ -65,7 +65,24 @@ public sealed record SplitPane(
     double Gap = 16,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? TrailingDrawer = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? CollapseBreakpoint = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TrailingFraction = null) : Node;
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TrailingFraction = null) : Node
+{
+    /// <summary>True when the leading sidebar pane can be collapsed on desktop.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? SidebarCollapsible { get; init; }
+
+    /// <summary>Optional minimum leading pane width in logical pixels.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? MinLeadingExtent { get; init; }
+
+    /// <summary>Optional maximum leading pane width in logical pixels.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? MaxLeadingExtent { get; init; }
+
+    /// <summary>Optional client persistence key for dragged split-pane extent.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExtentStorageKey { get; init; }
+}
 
 /// <summary>Known surface materiality kinds.</summary>
 public static class SurfaceKind
@@ -182,6 +199,37 @@ public sealed record NavItemNode(
 
     /// <summary>The accessible name: the given one, or <see cref="Key"/> when none was given.</summary>
     public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
+}
+
+/// <summary>Overflow-safe horizontal action bar that preserves intrinsic button widths and moves trailing excess actions into an overflow menu.</summary>
+/// <param name="Actions">Action nodes in priority order; leading <paramref name="MaxVisible"/> items stay visible when space allows.</param>
+/// <param name="MaxVisible">Maximum number of inline actions before spilling trailing items into the overflow menu.</param>
+/// <param name="OverflowLabel">Accessible label for the overflow menu trigger.</param>
+/// <param name="Gap">Spacing token (<c>"xs"</c>, <c>"sm"</c>, <c>"md"</c>).</param>
+/// <param name="Alignment">Horizontal alignment (<c>"start"</c>, <c>"end"</c>, <c>"space-between"</c>).</param>
+/// <param name="AutomationName">Accessible label for the action row container.</param>
+[ViewNode("actionRow")]
+public sealed record ActionRowNode(
+    [Showcase("""{"kind":"actionRow","maxVisible":2,"overflowLabel":"More","gap":"sm","alignment":"start","automationName":"Skill actions","actions":[{"kind":"button","key":"install","label":"Install","command":{"target":".","signal":"Install"},"tone":"accent","automationName":"Install"},{"kind":"button","key":"inspect","label":"Inspect","command":{"target":".","signal":"Inspect"},"tone":"neutral","automationName":"Inspect"},{"kind":"button","key":"uninstall","label":"Uninstall","command":{"target":".","signal":"Uninstall"},"tone":"neutral","automationName":"Uninstall"}]}""")]
+    IReadOnlyList<Node> Actions,
+    int MaxVisible = 3,
+    string OverflowLabel = "More",
+    string Gap = "sm",
+    string Alignment = "start",
+    string AutomationName = "") : Node
+{
+    /// <inheritdoc />
+    public bool Equals(ActionRowNode? other) =>
+        other is not null
+        && MaxVisible == other.MaxVisible
+        && OverflowLabel == other.OverflowLabel
+        && Gap == other.Gap
+        && Alignment == other.Alignment
+        && AutomationName == other.AutomationName
+        && Actions.SequenceEqual(other.Actions);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(MaxVisible, OverflowLabel, Gap, Alignment, Actions.Count);
 }
 
 /// <summary>Compact KPI / telemetry card with tabular-numeral (<c>tnum</c>) metric value and optional delta pill.</summary>

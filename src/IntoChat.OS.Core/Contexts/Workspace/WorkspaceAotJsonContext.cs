@@ -48,6 +48,11 @@ internal sealed partial class WorkspacePascalJsonContext : JsonSerializerContext
 [JsonSerializable(typeof(GiTurnReceipt))]
 [JsonSerializable(typeof(GiTurnReceipt[]))]
 [JsonSerializable(typeof(DecisionOutcomeResult))]
+[JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Spaces.SpaceSnapshotDto))]
+[JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Spaces.SpaceSummaryDto[]))]
+[JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Spaces.RichEmbedDto[]))]
+[JsonSerializable(typeof(IntoChat.CiRunners.CiRunnerPoolSnapshot))]
+[JsonSerializable(typeof(IntoChat.OS.Modules.Infrastructure.Cloud.IntoChatCloudSnapshot))]
 internal sealed partial class WorkspaceFocusJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(

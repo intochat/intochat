@@ -189,7 +189,7 @@ internal sealed class AppsSection : ISettingsSection
                                 Locked: !row.Enabled,
                                 LockedReason: row.Enabled ? null : "Enforced by app manifest policy."))
                     ],
-                    Below: open ? _ => Text(schema!).Mono().ToNode() : null,
+                    Below: open ? _ => CodeFeatureBlock("Input schema", schema!, language: "json", maxHeight: 240) : null,
                     Tag: tag);
 
             case AppSettingRowKind.Link:

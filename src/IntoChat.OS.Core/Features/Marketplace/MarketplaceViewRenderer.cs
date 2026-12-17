@@ -23,8 +23,11 @@ internal static class MarketplaceViewRenderer
         var capabilitySkills = skills.Where(static s => s.CompiledHeadCount <= 0).ToArray();
 
         var experiences = DeduplicateByKey(
-            (state.Experiences ?? []).Where(e => e is not null && !skillIdSet.Contains(SkillIdentityMigration.NormalizeId(e.ExperienceId))),
-            static e => SkillIdentityMigration.NormalizeId(e.ExperienceId));
+            (state.Experiences ?? [])
+                .Where(static e => e is not null && !string.IsNullOrWhiteSpace(e.ExperienceId))
+                .Select(static e => e with { ExperienceId = SkillIdentityMigration.NormalizeId(e.ExperienceId) })
+                .Where(e => !skillIdSet.Contains(e.ExperienceId)),
+            static e => e.ExperienceId);
         var installedExperiences = state.InstalledExperiences ?? [];
         var apps = DeduplicateByKey(
             (state.Apps ?? []).Where(static a => a is not null && !string.Equals(a.Kind, "connection", StringComparison.OrdinalIgnoreCase)),
@@ -224,11 +227,14 @@ internal static class MarketplaceViewRenderer
                     : null;
 
         Node catalogListNode = catalogItems.Count == 0
-            ? Empty(
-                "No Matching Items",
-                string.IsNullOrWhiteSpace(state.SearchQuery)
-                    ? "Refresh the catalog to browse skills and workspace apps."
-                    : $"Nothing matched '{state.SearchQuery}'.")
+            ? VStack(Space.Md)[
+                Lottie(MotionAssets.EmptyBrain, width: 52, height: 52, fallbackIcon: "sparkles", automationName: "Empty catalog"),
+                Empty(
+                    "No Matching Items",
+                    string.IsNullOrWhiteSpace(state.SearchQuery)
+                        ? "Refresh the catalog to browse skills and workspace apps."
+                        : $"Nothing matched '{state.SearchQuery}'.")
+            ]
             : controls is { } uiList
                 ? uiList.ListView(
                     key: "marketplace:catalog",
@@ -424,9 +430,12 @@ internal static class MarketplaceViewRenderer
             return RenderAppDetail(appDetail);
         }
 
-        return Empty(
-            "Select a Micro-Model, Skill, or App",
-            "Choose any item on the left to inspect calibrated Venn EvalCertificates, [EntityContract] compatibility, C# code, and .feature BDD specs.");
+        return VStack(Space.Md)[
+            Lottie(MotionAssets.EmptyBrain, width: 56, height: 56, fallbackIcon: "sparkles", automationName: "Select an item"),
+            Empty(
+                "Select a Micro-Model, Skill, or App",
+                "Choose any item on the left to inspect calibrated Venn EvalCertificates, [EntityContract] compatibility, C# code, and .feature BDD specs.")
+        ];
     }
 
     private static Node RenderSkillDetail(
@@ -453,6 +462,12 @@ internal static class MarketplaceViewRenderer
         }
         else
         {
+            actions.Add(DangerButton("Uninstall", "trash-2")
+                .Small()
+                .Key($"marketplace:uninstall-skill:{manifest.SkillId}")
+                .Sends(new MarketplaceUninstallSkill(manifest.SkillId))
+                .ToNode());
+
             if (isMicroModel && !isInhibited)
             {
                 actions.Add(GhostButton("Inhibit (-1.0f)", "pause-circle")
@@ -471,12 +486,6 @@ internal static class MarketplaceViewRenderer
                     .WithIntent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(firstScriptId)}")
                     .ToNode());
             }
-
-            actions.Add(DangerButton("Uninstall", "trash-2")
-                .Small()
-                .Key($"marketplace:uninstall-skill:{manifest.SkillId}")
-                .Sends(new MarketplaceUninstallSkill(manifest.SkillId))
-                .ToNode());
         }
 
         actions.Add(GhostButton("Share via Mesh", "share-2")
@@ -497,16 +506,48 @@ internal static class MarketplaceViewRenderer
             : isInstalled
                 ? (isMicroModel ? $"Mastered · v{manifest.Version}" : $"Installed · v{manifest.Version}")
                 : $"Ready · v{manifest.Version}";
+        var masteryState = isInhibited ? "inhibited" : isInstalled ? "mastered" : "pending";
+        var masteryBadgeLabel = isInhibited ? "Inhibited (-1.0f)" : isInstalled ? "Mastered" : "Ready";
         var passGainPp = (cert.HeldOutPassAt1 - cert.BaselinePassAt1) * 100.0;
         var sizeLabel = FormatBundleSize(manifest.TotalSizeBytes);
 
-        var certBadges = HStack(Space.Xs)[
-            StatusWord(cert.HeldOutPassAt1 >= 0.80 ? StatusKind.Done : StatusKind.Working, $"Pass@1 {cert.HeldOutPassAt1:P0} (+{passGainPp:0}pp)"),
-            StatusWord(cert.ExpectedCalibrationError <= 0.08 ? StatusKind.Done : StatusKind.NeedsYou, $"ECE {cert.ExpectedCalibrationError:F3}"),
-            StatusWord(StatusKind.Idle, $"Offload {cert.OffloadRatio:P0}"),
-            StatusWord(cert.FoilFalsePositives == 0 ? StatusKind.Done : StatusKind.Error, $"Foils {cert.FoilFalsePositives} FP"),
-            StatusWord(cert.BddTotalCount > 0 && cert.BddPassedCount == cert.BddTotalCount ? StatusKind.Done : StatusKind.NeedsYou, $"BDD {cert.BddPassedCount}/{cert.BddTotalCount}"),
-            StatusWord(StatusKind.Idle, $"Size {sizeLabel}")
+        var certMetrics = Grid(4, Space.Sm)[
+            MetricTile(
+                "skill-pass1",
+                "marketplace",
+                "Pass@1",
+                $"{cert.HeldOutPassAt1:P0}",
+                delta: $"+{passGainPp:0}pp",
+                deltaTone: cert.HeldOutPassAt1 >= 0.80 ? "done" : "working",
+                statusLabel: $"ECE {cert.ExpectedCalibrationError:F3}",
+                statusTone: cert.ExpectedCalibrationError <= 0.08 ? "done" : "accent"),
+            MetricTile(
+                "skill-offload",
+                "marketplace",
+                "Offload",
+                $"{cert.OffloadRatio:P0}",
+                delta: isMicroModel ? $"{bundle.CompiledHeads.Length} Venn head(s)" : $"{bundle.Scripts?.Length ?? 0} script(s)",
+                deltaTone: "done",
+                statusLabel: isMicroModel ? "< 1ms recall" : "Sandboxed C#",
+                statusTone: "done"),
+            MetricTile(
+                "skill-bdd",
+                "marketplace",
+                "BDD Proof",
+                $"{cert.BddPassedCount}/{cert.BddTotalCount}",
+                delta: $"Foils {cert.FoilFalsePositives} FP",
+                deltaTone: cert.FoilFalsePositives == 0 ? "done" : "error",
+                statusLabel: cert.BddTotalCount > 0 && cert.BddPassedCount == cert.BddTotalCount ? "Verified" : "Pending",
+                statusTone: cert.BddTotalCount > 0 && cert.BddPassedCount == cert.BddTotalCount ? "done" : "working"),
+            MetricTile(
+                "skill-size",
+                "marketplace",
+                "Bundle Size",
+                sizeLabel,
+                delta: $"{manifest.ZettelCount} Zettel(s)",
+                deltaTone: "neutral",
+                statusLabel: $"{manifest.RuleCount} rule(s)",
+                statusTone: "neutral")
         ];
 
         var boundSet = new HashSet<string>(state.BoundEntities ?? [], StringComparer.OrdinalIgnoreCase);
@@ -515,15 +556,19 @@ internal static class MarketplaceViewRenderer
 
         Node entityRow = requiredContracts.Length == 0
             ? StatusWord(StatusKind.Done, "[EntityContract] Local only (0 bindings required)")
-            : HStack(Space.Xs, [
-                .. requiredContracts.Select(contract =>
-                {
-                    var isBound = boundSet.Contains(contract) && !missingSet.Contains(contract);
-                    return StatusWord(
-                        isBound ? StatusKind.Done : StatusKind.Error,
-                        isBound ? $"Bound · {contract}" : $"Missing · {contract}");
-                }),
-            ]);
+            : OverflowSafeActionRow(
+                [
+                    .. requiredContracts.Select(contract =>
+                    {
+                        var isBound = boundSet.Contains(contract) && !missingSet.Contains(contract);
+                        return (Node)StatusWord(
+                            isBound ? StatusKind.Done : StatusKind.Error,
+                            isBound ? $"Bound · {contract}" : $"Missing · {contract}");
+                    }),
+                ],
+                maxVisible: 4,
+                overflowLabel: "Contracts",
+                automationName: "Required EntityContracts");
 
         var metricsSummary = isMicroModel
             ? $"{bundle.CompiledHeads.Length} Venn head(s) · {manifest.ZettelCount} Zettel(s) · {manifest.RuleCount} rule(s)"
@@ -532,12 +577,36 @@ internal static class MarketplaceViewRenderer
 
         var nodes = new List<Node>
         {
-            HeaderBar(manifest.Title, $"@{manifest.Publisher} · SHA {ShortSha(bundle.Sha256)}", [.. actions]),
-            HStack(Space.Sm)[
-                StatusWord(statusKind, statusLabel),
-                MutedText(metricsSummary)
+            RenderDetailHeader(
+                manifest.Title,
+                $"@{manifest.Publisher} · SHA {ShortSha(bundle.Sha256)}",
+                actions,
+                $"{manifest.Title} actions"),
+            VStack(Space.Xs)[
+                HStack(Space.Sm)[
+                    Lottie(
+                        MotionAssets.SkillMastery,
+                        width: 36,
+                        height: 36,
+                        loop: isInstalled && !isInhibited,
+                        autoplay: true,
+                        fallbackIcon: "sparkles",
+                        automationName: $"{manifest.Title} mastery animation"),
+                    MasteryBadge(
+                        masteryBadgeLabel,
+                        passRate: cert.HeldOutPassAt1,
+                        ece: cert.ExpectedCalibrationError,
+                        state: masteryState,
+                        bddPassed: cert.BddPassedCount,
+                        bddTotal: cert.BddTotalCount,
+                        automationName: $"{manifest.Title} mastery badge")
+                ],
+                HStack(Space.Sm)[
+                    StatusWord(statusKind, statusLabel),
+                    MutedText(metricsSummary)
+                ]
             ],
-            certBadges,
+            certMetrics,
             entityRow,
             Text(string.IsNullOrWhiteSpace(manifest.Summary) ? "No summary provided." : manifest.Summary),
         };
@@ -571,20 +640,31 @@ internal static class MarketplaceViewRenderer
                     .ToArray();
                 nodes.Add(controls is { } uiFileTabs
                     ? uiFileTabs.Tabs("marketplace:files", fileTabs, selectedId: active.Key, onSelect: Sends(new MarketplaceSelectFile()))
-                    : HStack(Space.Xs, [
-                        .. files.Select(f =>
-                        {
-                            var isCurrent = string.Equals(f.Key, active.Key, StringComparison.Ordinal);
-                            return (isCurrent ? PrimaryButton(f.Label, "code") : GhostButton(f.Label, "code"))
-                                .Small()
-                                .Key($"marketplace:file:{f.Key}")
-                                .Sends(new MarketplaceSelectFile(f.Key))
-                                .ToNode();
-                        })
-                    ]));
+                    : OverflowSafeActionRow(
+                        [
+                            .. files.Select(f =>
+                            {
+                                var isCurrent = string.Equals(f.Key, active.Key, StringComparison.Ordinal);
+                                return (isCurrent ? PrimaryButton(f.Label, "code") : GhostButton(f.Label, "code"))
+                                    .Small()
+                                    .Key($"marketplace:file:{f.Key}")
+                                    .Sends(new MarketplaceSelectFile(f.Key))
+                                    .ToNode();
+                            })
+                        ],
+                        maxVisible: 4,
+                        overflowLabel: "Files",
+                        automationName: "Skill files"));
             }
 
-            nodes.Add(CodeBlock(active.Label, active.Content, language: active.Language, maxHeight: 420));
+            nodes.Add(CodeFeatureBlock(
+                active.Label,
+                active.Content,
+                language: active.Language,
+                showLineNumbers: true,
+                allowCopy: true,
+                maxHeight: 420,
+                automationName: active.Label));
         }
 
         if (bundle.OwnerRules is { Length: > 0 } ownerRules)
@@ -666,7 +746,11 @@ internal static class MarketplaceViewRenderer
 
         var nodes = new List<Node>
         {
-            HeaderBar(manifest.Title, $"@{manifest.Publisher} · SHA {ShortSha(bundle.Sha256)}", [.. actions]),
+            RenderDetailHeader(
+                manifest.Title,
+                $"@{manifest.Publisher} · SHA {ShortSha(bundle.Sha256)}",
+                actions,
+                $"{manifest.Title} actions"),
             HStack(Space.Sm)[
                 StatusWord(statusKind, statusLabel),
                 MutedText($"Capabilities: {contractsSummary}")
@@ -702,17 +786,21 @@ internal static class MarketplaceViewRenderer
                     .ToArray();
                 nodes.Add(controls is { } uiFileTabs
                     ? uiFileTabs.Tabs("marketplace:files", fileTabs, selectedId: active.Key, onSelect: Sends(new MarketplaceSelectFile()))
-                    : HStack(Space.Xs, [
-                        .. files.Select(f =>
-                        {
-                            var isCurrent = string.Equals(f.Key, active.Key, StringComparison.Ordinal);
-                            return (isCurrent ? PrimaryButton(f.Label, "code") : GhostButton(f.Label, "code"))
-                                .Small()
-                                .Key($"marketplace:file:{f.Key}")
-                                .Sends(new MarketplaceSelectFile(f.Key))
-                                .ToNode();
-                        })
-                    ]));
+                    : OverflowSafeActionRow(
+                        [
+                            .. files.Select(f =>
+                            {
+                                var isCurrent = string.Equals(f.Key, active.Key, StringComparison.Ordinal);
+                                return (isCurrent ? PrimaryButton(f.Label, "code") : GhostButton(f.Label, "code"))
+                                    .Small()
+                                    .Key($"marketplace:file:{f.Key}")
+                                    .Sends(new MarketplaceSelectFile(f.Key))
+                                    .ToNode();
+                            })
+                        ],
+                        maxVisible: 4,
+                        overflowLabel: "Files",
+                        automationName: "Experience files"));
             }
 
             nodes.Add(CodeBlock(active.Label, active.Content, language: active.Language, maxHeight: 480));
@@ -772,7 +860,11 @@ internal static class MarketplaceViewRenderer
         reqRights.AddRange(detail.Requires?.Secrets ?? []);
 
         return VStack(Space.Md)[
-            HeaderBar(detail.Title, $"@{detail.Publisher}/{detail.App}", [.. actions]),
+            RenderDetailHeader(
+                detail.Title,
+                $"@{detail.Publisher}/{detail.App}",
+                actions,
+                $"{detail.Title} actions"),
             Text(string.IsNullOrWhiteSpace(detail.Description) ? "No description provided." : detail.Description),
             RecordCard(
                 "Package Manifest",
@@ -785,6 +877,31 @@ internal static class MarketplaceViewRenderer
                     new("Slots", detail.Slots.Length == 0 ? "None" : string.Join(", ", detail.Slots.Select(static s => $"{s.Name} ({s.Binds})"))),
                 ])
         ];
+    }
+
+    private static Surface RenderDetailHeader(
+        string title,
+        string? subtitle,
+        IReadOnlyList<Node> actions,
+        string automationName)
+    {
+        var items = new List<Node>();
+        if (!string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(subtitle))
+        {
+            items.Add(new Heading(title, 4, subtitle));
+        }
+
+        if (actions.Count > 0)
+        {
+            items.Add(OverflowSafeActionRow(
+                actions,
+                maxVisible: 2,
+                overflowLabel: "More",
+                alignment: "start",
+                automationName: automationName));
+        }
+
+        return new Surface([new Column(items) { Gap = Space.Sm }], SurfaceKind.Subtle, Padding: 10);
     }
 
     private static Node TabPill(string id, string label, string active)

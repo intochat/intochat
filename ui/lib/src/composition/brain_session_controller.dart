@@ -765,20 +765,7 @@ class BrainSessionController extends ChangeNotifier {
     final epoch = _epoch;
     try {
       final client = _client;
-      final normalized = signal.trim().toLowerCase();
-      if (_onActionOverride == null &&
-          client != null &&
-          _workspaceCommandOps.contains(normalized)) {
-        await client.workspaceCommand(
-          _brainId,
-          operation: signal,
-          appId: (args?['app'] ?? args?['appId']) as String?,
-          windowId: args?['windowId'] as String?,
-          target: args?['target'] as String?,
-          tabIndex: args?['tabIndex'] as int?,
-          pinned: args?['pinned'] as bool?,
-        );
-      } else {
+      if (_onActionOverride != null) {
         await sendAction(
           ActAction(
             neuron: '$_brainId/apps/desktop',
@@ -786,6 +773,20 @@ class BrainSessionController extends ChangeNotifier {
             signal: signal,
             args: args,
           ),
+        );
+      } else if (client != null) {
+        final normalized = signal.trim().toLowerCase();
+        final operation = _workspaceCommandOps.contains(normalized)
+            ? signal
+            : (normalized.startsWith('desktop.') ? signal : 'desktop.$signal');
+        await client.workspaceCommand(
+          _brainId,
+          operation: operation,
+          appId: (args?['app'] ?? args?['appId']) as String?,
+          windowId: args?['windowId'] as String?,
+          target: args?['target'] as String?,
+          tabIndex: args?['tabIndex'] as int?,
+          pinned: args?['pinned'] as bool?,
         );
       }
       if (!_disposed && epoch == _epoch) {

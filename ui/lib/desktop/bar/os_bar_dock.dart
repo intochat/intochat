@@ -27,21 +27,22 @@ class OsFloatingDock extends StatelessWidget {
         .toList(growable: false);
     if (activeApps.isEmpty) return const SizedBox.shrink();
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     return RepaintBoundary(
       key: const ValueKey('os-floating-dock'),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(UiTokens.of(context).pill),
+        borderRadius: BorderRadius.circular(tokens.pill),
         child: BackdropFilter(
           filter: ImageFilter.blur(
             sigmaX: c.blurSigma > 0 ? c.blurSigma : 18,
             sigmaY: c.blurSigma > 0 ? c.blurSigma : 18,
           ),
           child: Container(
-            height: kOsBarHeight - 4,
+            height: tokens.osBarHeight,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: c.chrome,
-              borderRadius: BorderRadius.circular(UiTokens.of(context).pill),
+              borderRadius: BorderRadius.circular(tokens.pill),
               border: Border.all(
                 color: c.isGlass ? c.specularBorder : c.chromeBorder,
               ),
@@ -107,6 +108,10 @@ class _DockAppItemState extends State<_DockAppItem> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    final fast = UiMotion.effectiveDuration(context, tokens.fast);
+    final slotSize = tokens.osDockSlot;
+    final iconSize = tokens.osDockIcon;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: MouseRegion(
@@ -120,46 +125,47 @@ class _DockAppItemState extends State<_DockAppItem> {
           widget.onHoverChange?.call(false, e.position.dx);
         },
         child: Tooltip(
+          waitDuration: Duration.zero,
           message: '${widget.spec.name} (${widget.spec.neuronUri})',
           child: GestureDetector(
             onTap: widget.onTap,
             onSecondaryTapDown: widget.onSecondaryTapDown,
             child: AnimatedContainer(
-              duration: UiTokens.of(context).fast,
-              width: 34,
-              height: 34,
+              duration: fast,
+              width: slotSize,
+              height: slotSize,
               decoration: BoxDecoration(
                 color: widget.isFocused
                     ? c.accentTint
                     : (_hover ? c.barHoverOverlay : UiColors.transparent),
-                borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
+                borderRadius: BorderRadius.circular(tokens.sm),
               ),
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   AnimatedScale(
-                    scale: _hover ? 1.15 : 1.0,
-                    duration: UiTokens.of(context).fast,
-                    curve: UiTokens.of(context).ease,
+                    scale: _hover ? 1.08 : 1.0,
+                    duration: fast,
+                    curve: tokens.ease,
                     child:
                         CreativeStudioFolderCatalog.isCreativeStudioGroup(
                           widget.spec.id,
                         )
-                        ? const IcAppFolderBadge(size: 23)
+                        ? const IcAppFolderBadge(size: 28)
                         : IcAppIcon(
                             appId: widget.spec.id,
                             icon: widget.spec.icon,
                             accentHex: widget.spec.accentHex,
-                            size: 22,
+                            size: iconSize,
                           ),
                   ),
                   if (widget.isWorking)
                     Positioned(
-                      right: 2,
-                      top: 2,
+                      right: 3,
+                      top: 3,
                       child: Container(
-                        width: 6,
-                        height: 6,
+                        width: 7,
+                        height: 7,
                         decoration: BoxDecoration(
                           color: c.working,
                           shape: BoxShape.circle,
@@ -168,13 +174,14 @@ class _DockAppItemState extends State<_DockAppItem> {
                     ),
                   if (widget.isOpen)
                     Positioned(
-                      bottom: 1,
-                      child: Container(
-                        width: widget.isFocused ? 8 : 4,
-                        height: 2,
+                      bottom: 2,
+                      child: AnimatedContainer(
+                        duration: fast,
+                        width: widget.isFocused ? 12 : 6,
+                        height: widget.isFocused ? 3 : 2.5,
                         decoration: BoxDecoration(
                           color: widget.isFocused ? c.accent : c.textStrong,
-                          borderRadius: BorderRadius.circular(1),
+                          borderRadius: BorderRadius.circular(1.5),
                         ),
                       ),
                     ),

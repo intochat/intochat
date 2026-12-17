@@ -506,15 +506,19 @@ public sealed partial class CodebaseSessionScreen : AggregateScreen<CodebaseScre
         var searchProps = new SearchBoxProps("Search symbols and files", AutomationName: "Search codebase");
 
         var defaultRepo = ResolveDefaultWorkspacePath(_configuration);
+        var toolbarActions = new List<Node>();
+        if (string.IsNullOrWhiteSpace(state.Repository))
+        {
+            toolbarActions.Add(PrimaryButton("Open Current Workspace", "folder-open").Key("codebase:open-workspace-toolbar").Small().Sends(new CodebaseOpen()).ToNode());
+        }
+        toolbarActions.Add(SoftButton("Refresh", "refresh-cw").Key("refresh").Small().Sends(new CodebaseRefresh()).ToNode());
+        toolbarActions.Add(GhostButton("Trash selected", "trash-2").Key("trash").Small().Sends(new CodebaseTrash()).ToNode());
+
         var toolbar = HStack(Space.Sm)[
             Heading("Codebase", 2, state.Repository ?? "No repository opened"),
             StatusWord(state.Repository is null ? StatusKind.Idle : StatusKind.Done, state.Repository is null ? "Closed" : "Open"),
             FlexSpacer(),
-            string.IsNullOrWhiteSpace(state.Repository)
-                ? PrimaryButton("Open Current Workspace", "folder-open").Key("codebase:open-workspace-toolbar").Small().Sends(new CodebaseOpen()).ToNode()
-                : null,
-            SoftButton("Refresh", "refresh-cw").Key("refresh").Small().Sends(new CodebaseRefresh()).ToNode(),
-            GhostButton("Trash selected", "trash-2").Key("trash").Small().Sends(new CodebaseTrash()).ToNode()
+            OverflowSafeActionRow(toolbarActions, maxVisible: 3, automationName: "Codebase toolbar actions")
         ];
 
         var sidebar = VStack(Space.Sm, [
@@ -557,45 +561,72 @@ public sealed partial class CodebaseSessionScreen : AggregateScreen<CodebaseScre
                 CultureInfo.InvariantCulture,
                 $"{(latestReceipt.UsedSystemOneFastPath ? "S1 Fast" : "S2 Assisted")} · {latestReceipt.DecisionGateMode} · {latestReceipt.ActiveVennHeadId ?? "base"} -> {latestReceipt.SelectedRoute} · {latestReceipt.WokenZettelCount} Zettels · {latestReceipt.GateLatencyMs:0.##} ms · {latestReceipt.EstimatedTokensOffloaded} tok offloaded · {latestReceipt.OutcomeStatus}")
             : "GI Turn Receipt · Standby (ready for S1/S2 telemetry)";
-        var giReceiptStrip = new Row(
+        var giReceiptStrip = HStack(Space.Xs)[
+            latestReceipt is not null
+                ? MasteryBadge(
+                    latestReceipt.UsedSystemOneFastPath ? "S1 Fast Path" : "S2 Assisted",
+                    passRate: latestReceipt.Confidence,
+                    ece: 0.0,
+                    state: latestReceipt.UsedSystemOneFastPath ? "mastered" : "evaluating",
+                    automationName: "GI turn receipt badge")
+                : StatusPill(StatusKind.Idle, "GI Standby"),
+            Text(giSummaryText).Tabular(),
+            FlexSpacer(),
+            OverflowSafeActionRow(
             [
-                StatusPill(
-                    latestReceipt is null ? StatusKind.Idle : (latestReceipt.UsedSystemOneFastPath ? StatusKind.Done : StatusKind.Working),
-                    latestReceipt is null ? "GI Standby" : (latestReceipt.UsedSystemOneFastPath ? "S1 Fast Path" : "S2 Assisted")),
-                Text(giSummaryText).Tabular(),
-                FlexSpacer(),
                 SoftButton("+1", "thumbs-up")
                     .Key("codebase:gi-positive")
                     .Small()
-                    .Sends(new CodebaseGiFeedback(latestReceipt?.TurnId, feedbackDomain, feedbackContext, feedbackActionPos, 1.0)),
+                    .Sends(new CodebaseGiFeedback(latestReceipt?.TurnId, feedbackDomain, feedbackContext, feedbackActionPos, 1.0))
+                    .ToNode(),
                 GhostButton("-1", "thumbs-down")
                     .Key("codebase:gi-negative")
                     .Small()
-                    .Sends(new CodebaseGiFeedback(latestReceipt?.TurnId, feedbackDomain, feedbackContext, feedbackActionNeg, -1.0)),
-            ])
-        {
-            Gap = Space.Xs,
-        };
+                    .Sends(new CodebaseGiFeedback(latestReceipt?.TurnId, feedbackDomain, feedbackContext, feedbackActionNeg, -1.0))
+                    .ToNode(),
+            ], maxVisible: 2, automationName: "GI feedback actions")
+        ];
+
+        Node? excerptBlock = excerpt.Length > 0
+            ? CodeFeatureBlock(
+                selection.Path ?? "Excerpt",
+                string.Join("\n", excerpt.Take(20).Select(static line => string.Create(CultureInfo.InvariantCulture, $"{line.Number,4} | {line.Text}"))),
+                language: InferCodeLanguage(selection.Path),
+                showLineNumbers: false,
+                allowCopy: true,
+                maxHeight: 260,
+                automationName: "File excerpt")
+            : null;
+
+        Node? symbolsBlock = symbols.Length > 0
+            ? VStack(Space.Xs, [
+                SectionHeader("Symbols"),
+                .. symbols.Take(10).Select(static hit => (Node)Text(string.Create(CultureInfo.InvariantCulture, $"{hit.Kind} {hit.Name} — {hit.RelativePath}:{hit.Line}")).Tabular())
+            ]).ToNode()
+            : null;
+
+        Node diffControl = Child<IDiffControl, CodeDiffProps>(DiffKey, diffProps);
+        Node codeAndContextPane = (excerptBlock is not null || symbolsBlock is not null)
+            ? SplitPane(
+                diffControl,
+                VStack(Space.Sm, [excerptBlock, symbolsBlock]),
+                leadingExtent: 480,
+                sidebarCollapsible: true,
+                minLeadingExtent: 280,
+                maxLeadingExtent: 720,
+                extentStorageKey: "codebase:diff-split")
+            : diffControl;
 
         var stage = VStack(Space.Sm, [
             openWorkspaceCard,
-            HeaderBar("Selected file", selection.Path ?? "Nothing selected"),
+            AdaptiveToolbar("Selected file", subtitle: selection.Path ?? "Nothing selected", automationName: "Selected file header"),
             giReceiptStrip,
             selection.Kind != CodebaseSelectionKind.None
                 ? Banner("Selection", DescribeSelectionText(selection), tone: "neutral", key: "selection-banner")
                 : null,
-            Child<IDiffControl, CodeDiffProps>(DiffKey, diffProps),
-            excerpt.Length > 0
-                ? VStack(Space.Xs, [
-                    SectionHeader("Excerpt"),
-                    .. excerpt.Take(12).Select(static line => (Node)Text(string.Create(CultureInfo.InvariantCulture, $"{line.Number}: {line.Text}")).Mono())
-                ]).ToNode()
-                : null,
-            symbols.Length > 0
-                ? VStack(Space.Xs, [
-                    SectionHeader("Symbols"),
-                    .. symbols.Take(10).Select(static hit => (Node)Text(string.Create(CultureInfo.InvariantCulture, $"{hit.Kind} {hit.Name} — {hit.RelativePath}:{hit.Line}")))
-                ]).ToNode()
+            codeAndContextPane,
+            selection.Kind == CodebaseSelectionKind.None && excerpt.Length == 0 && symbols.Length == 0 && !string.IsNullOrWhiteSpace(state.Repository)
+                ? Empty("Select a file or symbol", "Choose any file in the repository tree or search symbols to inspect diffs and excerpts.")
                 : null,
         ]);
 
@@ -635,6 +666,21 @@ public sealed partial class CodebaseSessionScreen : AggregateScreen<CodebaseScre
         }
 
         return current;
+    }
+
+    private static string InferCodeLanguage(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return "text";
+        }
+
+        if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) { return "csharp"; }
+        if (path.EndsWith(".feature", StringComparison.OrdinalIgnoreCase)) { return "gherkin"; }
+        if (path.EndsWith(".dart", StringComparison.OrdinalIgnoreCase)) { return "dart"; }
+        if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) { return "json"; }
+        if (path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) { return "markdown"; }
+        return "text";
     }
 
     private static string DescribeSelectionText(CodebaseSelection selection)

@@ -53,6 +53,8 @@ flutter:
     - assets/brands/
     - assets/brands/artcraft/
     - assets/brands/providers/
+    - assets/icons/
+    - assets/illustrations/
     - assets/lottie/
     - lib/src/generated/showcase_catalog.json
   fonts:

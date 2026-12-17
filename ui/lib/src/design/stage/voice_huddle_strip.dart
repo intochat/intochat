@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../theme/tokens/ui_type.dart';
 
 /// Compact Voice Huddle Strip (`DESIGN.md` flat materiality) shown at the top of
 /// `ConversationView` during a multi-party You + Friends + Ino huddle.
@@ -26,8 +29,8 @@ class VoiceHuddleStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     return Container(
       key: const ValueKey('voice-huddle-strip'),
       height: 44,
@@ -38,13 +41,14 @@ class VoiceHuddleStrip extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.graphic_eq, size: 16, color: c.accent),
+          Icon(LucideIcons.audioLines, size: 16, color: c.accent),
           const SizedBox(width: 8),
           Text(
             'Huddle',
-            style: theme.textTheme.labelMedium?.copyWith(
+            style: UiType.textStyle(
+              13,
+              weight: FontWeight.w600,
               color: c.textStrong,
-              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(width: 10),
@@ -62,12 +66,14 @@ class VoiceHuddleStrip extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: c.surfaceCard,
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(tokens.pill),
                         border: Border.all(color: c.borderHairline, width: 1),
                       ),
                       child: Text(
                         p,
-                        style: theme.textTheme.labelSmall?.copyWith(
+                        style: UiType.textStyle(
+                          12,
+                          weight: FontWeight.w500,
                           color: c.textStrong,
                         ),
                       ),
@@ -80,27 +86,30 @@ class VoiceHuddleStrip extends StatelessWidget {
           TextButton.icon(
             key: const ValueKey('huddle-ask-ino'),
             onPressed: onPushToAskIno,
-            icon: Icon(Icons.auto_awesome, size: 14, color: c.accent),
-            label: const Text('Ask Ino'),
+            icon: Icon(LucideIcons.sparkles, size: 14, color: c.accent),
+            label: Text(
+              'Ask Ino',
+              style: UiType.textStyle(
+                12.5,
+                weight: FontWeight.w600,
+                color: c.accent,
+              ),
+            ),
           ),
           IconButton(
             key: const ValueKey('huddle-mute'),
             tooltip: isMuted ? 'Unmute' : 'Mute',
             icon: Icon(
-              isMuted ? Icons.mic_off_outlined : Icons.mic_none_outlined,
+              isMuted ? LucideIcons.micOff : LucideIcons.mic,
               size: 16,
-              color: isMuted ? theme.colorScheme.error : c.textStrong,
+              color: isMuted ? c.error : c.textStrong,
             ),
             onPressed: onToggleMute,
           ),
           IconButton(
             key: const ValueKey('huddle-leave'),
             tooltip: 'Leave huddle',
-            icon: Icon(
-              Icons.call_end_outlined,
-              size: 16,
-              color: theme.colorScheme.error,
-            ),
+            icon: Icon(LucideIcons.phoneOff, size: 16, color: c.error),
             onPressed: onLeave,
           ),
         ],
@@ -123,20 +132,20 @@ class InoVoicePersonaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     return InkWell(
       key: const ValueKey('homescreen-ino-voice-card'),
       onTap: onStartVoice,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(tokens.card),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: c.surfaceCard,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(tokens.card),
           border: Border.all(
             color: isListening ? c.accent : c.borderHairline,
-            width: 1,
+            width: isListening ? 1.5 : 1,
           ),
         ),
         child: Row(
@@ -151,7 +160,7 @@ class InoVoicePersonaCard extends StatelessWidget {
                 border: Border.all(color: c.borderHairline, width: 1),
               ),
               child: Icon(
-                isListening ? Icons.graphic_eq : Icons.mic_none_outlined,
+                isListening ? LucideIcons.audioLines : LucideIcons.mic,
                 size: 20,
                 color: c.accent,
               ),
@@ -166,16 +175,17 @@ class InoVoicePersonaCard extends StatelessWidget {
                     isListening ? 'Listening to you…' : 'Talk to Ino',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
+                    style: UiType.textStyle(
+                      14,
+                      weight: FontWeight.w600,
                       color: c.textStrong,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   Text(
                     'Press Space or click to speak',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+                    style: UiType.textStyle(12.5, color: c.muted),
                   ),
                 ],
               ),

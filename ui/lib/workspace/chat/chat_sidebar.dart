@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/design/patterns/session_patterns.dart';
@@ -8,6 +9,7 @@ import '../../src/design/patterns/ui_avatar.dart';
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';
 import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_shadows.dart';
 import '../../src/theme/tokens/ui_tokens.dart';
 import '../friends/friends_client.dart';
 import 'chat_workspace_client.dart';
@@ -50,6 +52,7 @@ class ChatSidebar extends StatefulWidget {
 class _ChatSidebarState extends State<ChatSidebar> {
   bool _searchOpen = false;
   final _searchCtrl = TextEditingController();
+  String? _renamingThreadId;
 
   @override
   void dispose() {
@@ -136,10 +139,11 @@ class _ChatSidebarState extends State<ChatSidebar> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
               children: [
-                if (favourites.isNotEmpty) ...[
-                  const UiSidebarHeading('Favourites'),
-                  _buildFavouritesStrip(c, favourites),
-                ],
+                const UiSidebarHeading('Favourites'),
+                if (favourites.isNotEmpty)
+                  _buildFavouritesStrip(c, favourites)
+                else
+                  const _EmptyFavouritesSlot(),
                 if (pinned.isNotEmpty) ...[
                   const UiSidebarHeading('Pinned'),
                   for (final thread in pinned) _buildThreadRow(c, thread),
@@ -329,18 +333,21 @@ class _ChatSidebarState extends State<ChatSidebar> {
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
       child: Row(
         children: [
-          for (var i = 0; i < visible.length; i++) ...[
+          for (var i = 0; i < 4; i++) ...[
             if (i > 0) const SizedBox(width: 6),
             Expanded(
-              child: _FavouriteTile(
-                thread: visible[i],
-                selected:
-                    widget.controller.mode == ChatWorkspaceMode.thread &&
-                    widget.controller.activeThreadId == visible[i].threadId,
-                onTap: () => unawaited(
-                  widget.controller.selectThread(visible[i].threadId),
-                ),
-              ),
+              child: i < visible.length
+                  ? _FavouriteTile(
+                      thread: visible[i],
+                      selected:
+                          widget.controller.mode == ChatWorkspaceMode.thread &&
+                          widget.controller.activeThreadId ==
+                              visible[i].threadId,
+                      onTap: () => unawaited(
+                        widget.controller.selectThread(visible[i].threadId),
+                      ),
+                    )
+                  : const SizedBox(height: 44),
             ),
           ],
         ],
@@ -349,6 +356,16 @@ class _ChatSidebarState extends State<ChatSidebar> {
   }
 
   Widget _buildThreadRow(UiColors c, ChatShelfThreadDto thread) {
+    if (_renamingThreadId == thread.threadId) {
+      return _InlineRenameRow(
+        initialTitle: thread.title,
+        onCommit: (nextTitle) {
+          setState(() => _renamingThreadId = null);
+          unawaited(widget.controller.renameThread(thread.threadId, nextTitle));
+        },
+        onCancel: () => setState(() => _renamingThreadId = null),
+      );
+    }
     final selected =
         widget.controller.mode == ChatWorkspaceMode.thread &&
         widget.controller.activeThreadId == thread.threadId;
@@ -408,6 +425,22 @@ class _ChatSidebarState extends State<ChatSidebar> {
           ],
         ),
       );
+    } else if (thread.unreadCount > 0 && !thread.working) {
+      trailing = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(LucideIcons.hand, size: 13, color: c.accent),
+          const SizedBox(width: 4),
+          Text(
+            '${thread.unreadCount}',
+            style: UiType.tabularStyle(
+              12,
+              weight: FontWeight.w600,
+              color: c.accent,
+            ),
+          ),
+        ],
+      );
     } else if (thread.pinned) {
       trailing = UiMixIconButton(
         key: ValueKey('sidebar-unpin:${thread.threadId}'),
@@ -419,16 +452,39 @@ class _ChatSidebarState extends State<ChatSidebar> {
       );
     }
 
-    return UiSessionRow(
-      key: ValueKey('sidebar-thread:${thread.threadId}'),
-      title: thread.title,
-      preview: thread.preview,
-      leading: leading,
-      active: selected,
-      unread: thread.unreadCount,
-      working: thread.working,
-      trailing: trailing,
-      onTap: () => unawaited(widget.controller.selectThread(thread.threadId)),
+    final canInlineRename =
+        !thread.isMain &&
+        (thread.kind == ChatThreadKind.ino ||
+            thread.kind == ChatThreadKind.room);
+    final canMoveToHistory =
+        !thread.pinned && !thread.isMain && thread.kind == ChatThreadKind.ino;
+
+    return _HoverSessionRow(
+      onDoubleTap: canInlineRename
+          ? () => setState(() => _renamingThreadId = thread.threadId)
+          : null,
+      hoverTrailing: canMoveToHistory
+          ? UiMixIconButton(
+              key: ValueKey('sidebar-archive:${thread.threadId}'),
+              icon: LucideIcons.x,
+              tooltip: 'Move to History',
+              size: 22,
+              iconSize: 12,
+              onPressed: () =>
+                  unawaited(widget.controller.archiveThread(thread.threadId)),
+            )
+          : null,
+      child: UiSessionRow(
+        key: ValueKey('sidebar-thread:${thread.threadId}'),
+        title: thread.title,
+        preview: thread.preview,
+        leading: leading,
+        active: selected,
+        unread: 0,
+        working: thread.working,
+        trailing: trailing,
+        onTap: () => unawaited(widget.controller.selectThread(thread.threadId)),
+      ),
     );
   }
 

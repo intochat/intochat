@@ -172,30 +172,80 @@ public sealed partial class UsageApp : AggregateScreen<UsageAppState>
         var rows = state.Rows ?? [];
         var capped = state.MonthlyBudgetMicros > 0;
         var budgetUsd = capped ? FormatUsd(state.MonthlyBudgetMicros) : "Uncapped";
-        var spendTone = state.BudgetExceeded ? BadgeTone.Error : BadgeTone.Accent;
+        var spendTone = state.BudgetExceeded ? "error" : "accent";
+        var totalCalls = rows.Sum(static r => r.Count);
+        var localRows = rows.Where(static r =>
+            r.Key.Contains("local", StringComparison.OrdinalIgnoreCase)
+            || r.Key.Contains("ollama", StringComparison.OrdinalIgnoreCase)
+            || r.Key.Contains("onnx", StringComparison.OrdinalIgnoreCase)
+            || r.Key.Contains("skill", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var localCalls = localRows.Sum(static r => r.Count);
+        var localRatio = totalCalls > 0 ? (double)localCalls / totalCalls : 0d;
+        var localRatioLabel = totalCalls > 0 ? $"{localRatio:P0}" : "Standby";
+        var budgetRatio = capped && state.MonthlyBudgetMicros > 0
+            ? Math.Clamp((double)state.SpentMicros / state.MonthlyBudgetMicros, 0d, 1d)
+            : 0d;
 
         return VStack(Space.Md)[
-            HeaderBar(
+            AdaptiveToolbar(
                 "Usage",
-                $"Amounts in USD · 1,000,000 micro-credits = $1.00 · Monthly Cap: {budgetUsd}",
-                StatusPill(state.BudgetExceeded ? StatusKind.Error : StatusKind.Done, state.BudgetExceeded ? "Over Cap" : capped ? "Within Cap" : "Uncapped"),
-                PrimaryButton("Refresh usage", Icons.RefreshCw).Key("refresh-usage").Small().Sends(new UsageRefresh())),
+                subtitle: $"Amounts in USD · 1,000,000 micro-credits = $1.00 · Monthly Cap: {budgetUsd}",
+                actions:
+                [
+                    StatusPill(state.BudgetExceeded ? StatusKind.Error : StatusKind.Done, state.BudgetExceeded ? "Over Cap" : capped ? "Within Cap" : "Uncapped"),
+                    PrimaryButton("Refresh usage", Icons.RefreshCw).Key("refresh-usage").Small().Sends(new UsageRefresh()).ToNode(),
+                ],
+                maxVisibleActions: 2,
+                automationName: "Usage actions"),
             Grid(3, Space.Sm)[
-                StatCard("kpi-usage-usd", "30-Day Spend", state.FormattedUsd, $"{state.SpentMicros:N0} µ-credits (Cap {budgetUsd})", spendTone, "dollar-sign"),
-                StatCard("kpi-usage-surfaces", "Active Surfaces", $"{rows.Length}", "Metered Neurons", BadgeTone.Done, "cpu"),
-                StatCard("kpi-usage-calls", "Recorded Calls", $"{rows.Sum(static r => r.Count)}", "Last 30 Days", BadgeTone.Neutral, "activity")
+                MetricTile(
+                    "kpi-usage-usd",
+                    "usage",
+                    "30-Day Spend",
+                    state.FormattedUsd,
+                    delta: $"{state.SpentMicros:N0} µ-credits",
+                    deltaTone: spendTone,
+                    statusLabel: $"Cap {budgetUsd}",
+                    statusTone: state.BudgetExceeded ? "error" : "done"),
+                MetricTile(
+                    "kpi-usage-local-ratio",
+                    "usage",
+                    "<1ms Local Routing",
+                    localRatioLabel,
+                    delta: $"{rows.Length} surface(s)",
+                    deltaTone: localRatio >= 0.5 ? "done" : "neutral",
+                    statusLabel: localCalls > 0 ? $"{localCalls} local call(s)" : "Cloud / standby",
+                    statusTone: localCalls > 0 ? "done" : "neutral"),
+                MetricTile(
+                    "kpi-usage-calls",
+                    "usage",
+                    "Recorded Calls",
+                    $"{totalCalls}",
+                    delta: "Last 30 Days",
+                    deltaTone: "neutral",
+                    statusLabel: state.BudgetExceeded ? "Cap reached" : "Active",
+                    statusTone: state.BudgetExceeded ? "error" : "done")
             ],
             Card("Monthly Spend Cap", state.Status)[
-                HStack(Space.Sm)[
-                    Button("Cap $10", "gauge").Key("cap-10").Small().Sends(new UsageSetBudget(10_000_000L)),
-                    Button("Cap $50", "gauge").Key("cap-50").Small().Sends(new UsageSetBudget(50_000_000L)),
-                    Button("Cap $200", "gauge").Key("cap-200").Small().Sends(new UsageSetBudget(200_000_000L)),
-                    Button("Inherit deployment cap", "gauge").Key("cap-inherit").Small().Sends(new UsageSetBudget(0L))
+                VStack(Space.Sm)[
+                    capped
+                        ? new Progress("Monthly budget utilization", budgetRatio, $"{state.FormattedUsd} / {budgetUsd}", ShowError: state.BudgetExceeded)
+                        : null,
+                    OverflowSafeActionRow(
+                    [
+                        Button("Cap $10", "gauge").Key("cap-10").Small().Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros == 10_000_000L)).Sends(new UsageSetBudget(10_000_000L)).ToNode(),
+                        Button("Cap $50", "gauge").Key("cap-50").Small().Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros == 50_000_000L)).Sends(new UsageSetBudget(50_000_000L)).ToNode(),
+                        Button("Cap $200", "gauge").Key("cap-200").Small().Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros == 200_000_000L)).Sends(new UsageSetBudget(200_000_000L)).ToNode(),
+                        Button("Inherit deployment cap", "gauge").Key("cap-inherit").Small().Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros <= 0)).Sends(new UsageSetBudget(0L)).ToNode(),
+                    ], maxVisible: 4, automationName: "Monthly budget cap presets")
                 ]
             ],
             rows.Length > 0
                 ? BarChart("Spend by Surface (USD)", [.. rows.Select(static r => (r.Key, Math.Round(r.Micros / 1_000_000d, 2)))], seriesName: "Spend", prefix: "$") with { From = "Compute" }
-                : null,
+                : VStack(Space.Sm)[
+                    Lottie(MotionAssets.EmptyBrain, width: 44, height: 44, fallbackIcon: Icons.Sparkles, automationName: "No usage recorded"),
+                    Empty("No compute recorded yet", "Model requests and local skill runs appear here as they are metered.")
+                ],
             Table(
                 "Metered Compute by Surface",
                 ["Surface", "Calls", "Micro-Credits", "USD"],

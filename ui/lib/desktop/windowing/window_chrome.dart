@@ -144,7 +144,7 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
             : null,
         child: Container(
           height: isFloating
-              ? kDesktopTitleBarHeight
+              ? UiTokens.of(context).titleBarHeight
               : kSpatialCardHeaderHeight,
           decoration: BoxDecoration(
             color: widget.focused ? c.titleBarFocused : c.titleBarBlurred,
@@ -233,6 +233,18 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
                   ),
                 ),
               ),
+              if (w.isPinned) ...[
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: 'Pinned on top',
+                  child: Icon(
+                    LucideIcons.pin,
+                    key: ValueKey('window-pin-badge-${w.id}'),
+                    size: 12,
+                    color: c.accent,
+                  ),
+                ),
+              ],
               if (w.sandboxStatusBadge != null) ...[
                 const SizedBox(width: 6),
                 TagPill(label: w.sandboxStatusBadge!, tone: TagTone.accent),
@@ -380,7 +392,7 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
               spinAnimation: _spinController,
               color: c.textMuted,
               size: 28,
-              iconSize: 14.5,
+              iconSize: 15,
               onTap: () => _triggerReload(hard: false),
               onLongPress: () => _triggerReload(hard: true),
             ),
@@ -394,7 +406,7 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
               active: w.isPinned,
               color: w.isPinned ? c.accent : c.textMuted,
               size: 28,
-              iconSize: 14.5,
+              iconSize: 15,
               onTap: widget.actions.togglePin,
             ),
             const SizedBox(width: 4),
@@ -406,7 +418,7 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
                   : LucideIcons.maximize2,
               color: c.textMuted,
               size: 28,
-              iconSize: 14.5,
+              iconSize: 15,
               onTap: widget.actions.toggleZoom,
             ),
             const SizedBox(width: 4),
@@ -417,7 +429,7 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
               color: c.error,
               hoverColor: c.error.withValues(alpha: 0.15),
               size: 28,
-              iconSize: 14.5,
+              iconSize: 15,
               onTap: widget.actions.close,
             ),
           ],
@@ -512,8 +524,8 @@ class WindowChromeActionButton extends StatefulWidget {
     this.active = false,
     this.hoverColor,
     this.spinAnimation,
-    this.size = 24.0,
-    this.iconSize = 13.5,
+    this.size = 28.0,
+    this.iconSize = 15.0,
   });
 
   final String tooltip;

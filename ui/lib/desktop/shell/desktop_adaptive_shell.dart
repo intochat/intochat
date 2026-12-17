@@ -103,6 +103,9 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required VoidCallback onOpenApps,
   }) {
     Widget today() => EmptyHome(
+      apps: launcherApps,
+      desktopTone: desktopTone,
+      onTogglePalette: onTogglePalette,
       onAsk: (_) {
         onClearOverlays();
         onLaunchApp('ino');
@@ -110,44 +113,46 @@ class DesktopAdaptiveShell extends StatelessWidget {
       onOpenApps: onOpenApps,
     );
 
-    switch (place) {
-      case CompactPlace.apps:
-        return CompactAppsPage(apps: launcherApps, onOpenApp: onLaunchApp);
-      case CompactPlace.you:
-        return CompactYouPage(
-          profileMenu: profileMenu,
-          sovereignHardware: sovereignHardware,
-          onOpenSettings: () {
-            onClearOverlays();
-            onLaunchApp('settings');
-          },
-          onOpenTheme: () {
-            onClearOverlays();
-            onLaunchApp('settings');
-          },
-          onOpenApps: onOpenApps,
-          onOpenPalette: onTogglePalette,
-          onOpenChat: () {
-            onClearOverlays();
-            onLaunchApp('ino');
-          },
-        );
-      case CompactPlace.active:
-        return CompactActivePage(
-          windows: mruWindows,
-          onFocus: onFocusWindow,
-          onClose: onCloseWindow,
-          onOpenChat: () {
-            onClearOverlays();
-            onLaunchApp('ino');
-          },
-        );
-      case CompactPlace.chat:
-      case CompactPlace.today:
-        final activeWindow = topWindow;
-        if (activeWindow != null) return buildWindowViewHost(activeWindow);
-        return today();
-    }
+    final Widget pane = switch (place) {
+      CompactPlace.apps => CompactAppsPage(
+        apps: launcherApps,
+        onOpenApp: onLaunchApp,
+      ),
+      CompactPlace.you => CompactYouPage(
+        profileMenu: profileMenu,
+        sovereignHardware: sovereignHardware,
+        onOpenSettings: () {
+          onClearOverlays();
+          onLaunchApp('settings');
+        },
+        onOpenTheme: () {
+          onClearOverlays();
+          onLaunchApp('settings');
+        },
+        onOpenApps: onOpenApps,
+        onOpenPalette: onTogglePalette,
+        onOpenChat: () {
+          onClearOverlays();
+          onLaunchApp('ino');
+        },
+      ),
+      CompactPlace.active => CompactActivePage(
+        windows: mruWindows,
+        onFocus: onFocusWindow,
+        onClose: onCloseWindow,
+        onOpenChat: () {
+          onClearOverlays();
+          onLaunchApp('ino');
+        },
+      ),
+      CompactPlace.chat || CompactPlace.today =>
+        topWindow != null ? buildWindowViewHost(topWindow!) : today(),
+    };
+
+    return UiFadeThroughTransition(
+      contentKey: (place, topWindow?.id),
+      child: pane,
+    );
   }
 
   /// Presents the Active Apps bottom sheet for compact and medium layouts.
@@ -510,8 +515,8 @@ class _SovereignPhoneStatusBar extends StatelessWidget {
                     key: const ValueKey('sovereign-phone-privacy-dot'),
                     width: 8,
                     height: 8,
-                    decoration: const BoxDecoration(
-                      color: Colors.green,
+                    decoration: BoxDecoration(
+                      color: c.done,
                       shape: BoxShape.circle,
                     ),
                   ),

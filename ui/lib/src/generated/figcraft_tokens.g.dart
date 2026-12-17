@@ -1,4 +1,4 @@
-﻿// Variables exported from FigCraft.
+// Variables exported from FigCraft.
 
 import 'dart:ui';
 
@@ -53,6 +53,18 @@ abstract final class IcFoundation {
   static const double motionHintDelay = 350;
   static const double blurBar = 16;
   static const double blurChrome = 30;
+  static const double osBarHeight = 48;
+  static const double osBarBtnHeight = 36;
+  static const double osDockSlot = 40;
+  static const double osDockIcon = 26;
+  static const double osTitleBarHeight = 38;
+  static const double windowFocusBorder = 1.5;
+  static const double windowBlurBorder = 1;
+  static const double windowFocusHaloAlpha = 0.14;
+  static const double windowInactiveDim = 0.94;
+  static const double typeDocumentBody = 14.5;
+  static const double motionMorph = 220;
+  static const double motionReduced = 0;
 }
 
 /// IcSemantic · WarmPaperLight
@@ -91,6 +103,13 @@ abstract final class IcSemantic {
   static const Color accentRing = Color(0x591F5EFF);
   static const Color overlayHover = Color(0x0A17140F);
   static const Color overlaySelected = Color(0x1217140F);
+  static const Color accentOnInk = Color(0xFF8FB0FF);
+  static const Color windowFocusHalo = Color(0x241F5EFF);
+  static const Color statusNeedsYou = Color(0xFF1F5EFF);
+  static const Color statusNeedsYouBg = Color(0xFFE7EEFF);
+  static const Color surfaceBubbleMine = Color(0xFF17140F);
+  static const Color inkOnBubbleMine = Color(0xFFFBFAF7);
+  static const Color overlayBarHover = Color(0x0F17140F);
 }
 
 /// IcSemantic · WarmPaperDark
@@ -129,6 +148,13 @@ abstract final class IcSemanticWarmPaperDark {
   static const Color accentRing = Color(0x734B7DFF);
   static const Color overlayHover = Color(0x14FBFAF7);
   static const Color overlaySelected = Color(0x1FFBFAF7);
+  static const Color accentOnInk = Color(0xFF82A6FF);
+  static const Color windowFocusHalo = Color(0x244B7DFF);
+  static const Color statusNeedsYou = Color(0xFF4B7DFF);
+  static const Color statusNeedsYouBg = Color(0x294B7DFF);
+  static const Color surfaceBubbleMine = Color(0xFFFBFAF7);
+  static const Color inkOnBubbleMine = Color(0xFF17140F);
+  static const Color overlayBarHover = Color(0x1AFBFAF7);
 }
 
 /// IcSemantic · FluentAcrylicLight
@@ -167,6 +193,13 @@ abstract final class IcSemanticFluentAcrylicLight {
   static const Color accentRing = Color(0x592563EB);
   static const Color overlayHover = Color(0x0A12141A);
   static const Color overlaySelected = Color(0x1212141A);
+  static const Color accentOnInk = Color(0xFF8FB0FF);
+  static const Color windowFocusHalo = Color(0x242563EB);
+  static const Color statusNeedsYou = Color(0xFF2563EB);
+  static const Color statusNeedsYouBg = Color(0xFFE0EAFF);
+  static const Color surfaceBubbleMine = Color(0xFF17140F);
+  static const Color inkOnBubbleMine = Color(0xFFFBFAF7);
+  static const Color overlayBarHover = Color(0x0F17140F);
 }
 
 /// IcSemantic · FluentAcrylicDark
@@ -205,6 +238,13 @@ abstract final class IcSemanticFluentAcrylicDark {
   static const Color accentRing = Color(0x733B82F6);
   static const Color overlayHover = Color(0x14F8FAFC);
   static const Color overlaySelected = Color(0x1FF8FAFC);
+  static const Color accentOnInk = Color(0xFF82A6FF);
+  static const Color windowFocusHalo = Color(0x243B82F6);
+  static const Color statusNeedsYou = Color(0xFF3B82F6);
+  static const Color statusNeedsYouBg = Color(0x333B82F6);
+  static const Color surfaceBubbleMine = Color(0xFFFBFAF7);
+  static const Color inkOnBubbleMine = Color(0xFF17140F);
+  static const Color overlayBarHover = Color(0x1AFBFAF7);
 }
 
 /// IcSemantic · SpatialGlassDark
@@ -243,6 +283,13 @@ abstract final class IcSemanticSpatialGlassDark {
   static const Color accentRing = Color(0x7338BDF8);
   static const Color overlayHover = Color(0x14F8FAFC);
   static const Color overlaySelected = Color(0x1FF8FAFC);
+  static const Color accentOnInk = Color(0xFF82A6FF);
+  static const Color windowFocusHalo = Color(0x2438BDF8);
+  static const Color statusNeedsYou = Color(0xFF38BDF8);
+  static const Color statusNeedsYouBg = Color(0x3338BDF8);
+  static const Color surfaceBubbleMine = Color(0xFFFBFAF7);
+  static const Color inkOnBubbleMine = Color(0xFF17140F);
+  static const Color overlayBarHover = Color(0x1AFBFAF7);
 }
 
 /// IcSemantic · LinearCarbonDark
@@ -281,6 +328,13 @@ abstract final class IcSemanticLinearCarbonDark {
   static const Color accentRing = Color(0x73D97757);
   static const Color overlayHover = Color(0x14F4F5F8);
   static const Color overlaySelected = Color(0x1FF4F5F8);
+  static const Color accentOnInk = Color(0xFF82A6FF);
+  static const Color windowFocusHalo = Color(0x24D97757);
+  static const Color statusNeedsYou = Color(0xFFD97757);
+  static const Color statusNeedsYouBg = Color(0x33D97757);
+  static const Color surfaceBubbleMine = Color(0xFFFBFAF7);
+  static const Color inkOnBubbleMine = Color(0xFF17140F);
+  static const Color overlayBarHover = Color(0x1AFBFAF7);
 }
 
 /// IcSemantic · CyberSynapticDark
@@ -319,6 +373,13 @@ abstract final class IcSemanticCyberSynapticDark {
   static const Color accentRing = Color(0x7310B981);
   static const Color overlayHover = Color(0x14ECFDF5);
   static const Color overlaySelected = Color(0x1FECFDF5);
+  static const Color accentOnInk = Color(0xFF82A6FF);
+  static const Color windowFocusHalo = Color(0x2410B981);
+  static const Color statusNeedsYou = Color(0xFF10B981);
+  static const Color statusNeedsYouBg = Color(0x2910B981);
+  static const Color surfaceBubbleMine = Color(0xFFFBFAF7);
+  static const Color inkOnBubbleMine = Color(0xFF17140F);
+  static const Color overlayBarHover = Color(0x1AFBFAF7);
 }
 
 /// IcSemantic · NordicTacticalDark
@@ -357,6 +418,193 @@ abstract final class IcSemanticNordicTacticalDark {
   static const Color accentRing = Color(0x7338BDF8);
   static const Color overlayHover = Color(0x14E6EDF3);
   static const Color overlaySelected = Color(0x1FE6EDF3);
+  static const Color accentOnInk = Color(0xFF82A6FF);
+  static const Color windowFocusHalo = Color(0x2438BDF8);
+  static const Color statusNeedsYou = Color(0xFF38BDF8);
+  static const Color statusNeedsYouBg = Color(0x2938BDF8);
+  static const Color surfaceBubbleMine = Color(0xFFFBFAF7);
+  static const Color inkOnBubbleMine = Color(0xFF17140F);
+  static const Color overlayBarHover = Color(0x1AFBFAF7);
+}
+
+/// IcSemantic · SpatialGlassLight
+abstract final class IcSemanticSpatialGlassLight {
+  static const Color surfacePage = Color(0xCCF1F5F9);
+  static const Color surfaceSunk = Color(0xB3E2E8F0);
+  static const Color surfaceCard = Color(0xD9FFFFFF);
+  static const Color surfaceElevated = Color(0xB8FFFFFF);
+  static const Color surfaceInk = Color(0xFF0F172A);
+  static const Color surfaceChrome = Color(0xB8FFFFFF);
+  static const Color surfaceTitleBarFocused = Color(0xCCE2E8F0);
+  static const Color surfaceTitleBarBlurred = Color(0xB3F1F5F9);
+  static const Color inkStrong = Color(0xFF0F172A);
+  static const Color inkBody = Color(0xFF1E293B);
+  static const Color inkMuted = Color(0xFF64748B);
+  static const Color inkSubtle = Color(0xFF94A3B8);
+  static const Color inkOnInk = Color(0xFFFFFFFF);
+  static const Color inkOnAccent = Color(0xFFFFFFFF);
+  static const Color borderHairline = Color(0x99CBD5E1);
+  static const Color borderInput = Color(0xFF94A3B8);
+  static const Color borderStrong = Color(0xFF0F172A);
+  static const Color borderSpecular = Color(0xCCFFFFFF);
+  static const Color borderChrome = Color(0xCCFFFFFF);
+  static const Color accentPrimary = Color(0xFF0284C7);
+  static const Color accentHover = Color(0xFF0369A1);
+  static const Color accentCopy = Color(0xFF0284C7);
+  static const Color statusDone = Color(0xFF059669);
+  static const Color statusDoneBg = Color(0xFFD1FAE5);
+  static const Color statusWorking = Color(0xFFD97706);
+  static const Color statusWorkingBg = Color(0xFFFEF3C7);
+  static const Color statusError = Color(0xFFE11D48);
+  static const Color statusErrorBg = Color(0xFFFFE4E6);
+  static const Color statusIdle = Color(0xFF94A3B8);
+  static const Color chartContext = Color(0xFF64748B);
+  static const Color accentTint = Color(0xFFE0F2FE);
+  static const Color accentRing = Color(0x590284C7);
+  static const Color overlayHover = Color(0x0A0F172A);
+  static const Color overlaySelected = Color(0x120F172A);
+  static const Color accentOnInk = Color(0xFF8FB0FF);
+  static const Color windowFocusHalo = Color(0x240284C7);
+  static const Color statusNeedsYou = Color(0xFF0284C7);
+  static const Color statusNeedsYouBg = Color(0xFFE0F2FE);
+  static const Color surfaceBubbleMine = Color(0xFF17140F);
+  static const Color inkOnBubbleMine = Color(0xFFFBFAF7);
+  static const Color overlayBarHover = Color(0x0F17140F);
+}
+
+/// IcSemantic · FluentWarmMicaLight
+abstract final class IcSemanticFluentWarmMicaLight {
+  static const Color surfacePage = Color(0xFFF7F4EF);
+  static const Color surfaceSunk = Color(0xFFEDE8DF);
+  static const Color surfaceCard = Color(0xFFFFFFFF);
+  static const Color surfaceElevated = Color(0xFFFFFFFF);
+  static const Color surfaceInk = Color(0xFF1C1917);
+  static const Color surfaceChrome = Color(0xD9FFFFFF);
+  static const Color surfaceTitleBarFocused = Color(0xFFEDE8DF);
+  static const Color surfaceTitleBarBlurred = Color(0xFFF7F4EF);
+  static const Color inkStrong = Color(0xFF1C1917);
+  static const Color inkBody = Color(0xFF292524);
+  static const Color inkMuted = Color(0xFF57534E);
+  static const Color inkSubtle = Color(0xFF78716C);
+  static const Color inkOnInk = Color(0xFFFFFFFF);
+  static const Color inkOnAccent = Color(0xFFFFFFFF);
+  static const Color borderHairline = Color(0xFFE5DFD5);
+  static const Color borderInput = Color(0xFFDDD6CA);
+  static const Color borderStrong = Color(0xFFD6CEC2);
+  static const Color borderSpecular = Color(0xB3FFFFFF);
+  static const Color borderChrome = Color(0xFFE5DFD5);
+  static const Color accentPrimary = Color(0xFFD97706);
+  static const Color accentHover = Color(0xFFB45309);
+  static const Color accentCopy = Color(0xFFB45309);
+  static const Color statusDone = Color(0xFF059669);
+  static const Color statusDoneBg = Color(0x18059669);
+  static const Color statusWorking = Color(0xFFD97706);
+  static const Color statusWorkingBg = Color(0x18D97706);
+  static const Color statusError = Color(0xFFDC2626);
+  static const Color statusErrorBg = Color(0x18DC2626);
+  static const Color statusIdle = Color(0xFF78716C);
+  static const Color chartContext = Color(0xFF57534E);
+  static const Color accentTint = Color(0x1FD97706);
+  static const Color accentRing = Color(0x59D97706);
+  static const Color overlayHover = Color(0x0A1C1917);
+  static const Color overlaySelected = Color(0x121C1917);
+  static const Color accentOnInk = Color(0xFF8FB0FF);
+  static const Color windowFocusHalo = Color(0x24D97706);
+  static const Color statusNeedsYou = Color(0xFFD97706);
+  static const Color statusNeedsYouBg = Color(0x1FD97706);
+  static const Color surfaceBubbleMine = Color(0xFF17140F);
+  static const Color inkOnBubbleMine = Color(0xFFFBFAF7);
+  static const Color overlayBarHover = Color(0x0F17140F);
+}
+
+/// IcSemantic · FluentWarmMicaDark
+abstract final class IcSemanticFluentWarmMicaDark {
+  static const Color surfacePage = Color(0xFF141210);
+  static const Color surfaceSunk = Color(0xFF0E0C0A);
+  static const Color surfaceCard = Color(0xFF1F1C18);
+  static const Color surfaceElevated = Color(0xFF29241F);
+  static const Color surfaceInk = Color(0xFF0E0C0A);
+  static const Color surfaceChrome = Color(0xCC1F1C18);
+  static const Color surfaceTitleBarFocused = Color(0xFF29241F);
+  static const Color surfaceTitleBarBlurred = Color(0xFF1F1C18);
+  static const Color inkStrong = Color(0xFFFAF7F2);
+  static const Color inkBody = Color(0xFFE6E0D6);
+  static const Color inkMuted = Color(0xFFA69D90);
+  static const Color inkSubtle = Color(0xFF787065);
+  static const Color inkOnInk = Color(0xFFFAF7F2);
+  static const Color inkOnAccent = Color(0xFF141210);
+  static const Color borderHairline = Color(0xFF2E2924);
+  static const Color borderInput = Color(0xFF38322C);
+  static const Color borderStrong = Color(0xFF423B34);
+  static const Color borderSpecular = Color(0x22FFFFFF);
+  static const Color borderChrome = Color(0xFF2E2924);
+  static const Color accentPrimary = Color(0xFFF59E0B);
+  static const Color accentHover = Color(0xFFFBBF24);
+  static const Color accentCopy = Color(0xFFFBBF24);
+  static const Color statusDone = Color(0xFF34D399);
+  static const Color statusDoneBg = Color(0x2234D399);
+  static const Color statusWorking = Color(0xFFFBBF24);
+  static const Color statusWorkingBg = Color(0x24FBBF24);
+  static const Color statusError = Color(0xFFF87171);
+  static const Color statusErrorBg = Color(0x24F87171);
+  static const Color statusIdle = Color(0xFF787065);
+  static const Color chartContext = Color(0xFFA69D90);
+  static const Color accentTint = Color(0x26F59E0B);
+  static const Color accentRing = Color(0x66F59E0B);
+  static const Color overlayHover = Color(0x14FAF7F2);
+  static const Color overlaySelected = Color(0x1FFAF7F2);
+  static const Color accentOnInk = Color(0xFF82A6FF);
+  static const Color windowFocusHalo = Color(0x24F59E0B);
+  static const Color statusNeedsYou = Color(0xFFF59E0B);
+  static const Color statusNeedsYouBg = Color(0x26F59E0B);
+  static const Color surfaceBubbleMine = Color(0xFFFBFAF7);
+  static const Color inkOnBubbleMine = Color(0xFF17140F);
+  static const Color overlayBarHover = Color(0x1AFBFAF7);
+}
+
+/// IcSemantic · NordicTacticalLight
+abstract final class IcSemanticNordicTacticalLight {
+  static const Color surfacePage = Color(0xFFF0F4F8);
+  static const Color surfaceSunk = Color(0xFFE2E8F0);
+  static const Color surfaceCard = Color(0xFFFFFFFF);
+  static const Color surfaceElevated = Color(0xFFFFFFFF);
+  static const Color surfaceInk = Color(0xFF0F172A);
+  static const Color surfaceChrome = Color(0xD9FFFFFF);
+  static const Color surfaceTitleBarFocused = Color(0xFFE2E8F0);
+  static const Color surfaceTitleBarBlurred = Color(0xFFF0F4F8);
+  static const Color inkStrong = Color(0xFF0F172A);
+  static const Color inkBody = Color(0xFF1E293B);
+  static const Color inkMuted = Color(0xFF475569);
+  static const Color inkSubtle = Color(0xFF64748B);
+  static const Color inkOnInk = Color(0xFFFFFFFF);
+  static const Color inkOnAccent = Color(0xFFFFFFFF);
+  static const Color borderHairline = Color(0xFFCBD5E1);
+  static const Color borderInput = Color(0xFFCBD5E1);
+  static const Color borderStrong = Color(0xFF94A3B8);
+  static const Color borderSpecular = Color(0xB3FFFFFF);
+  static const Color borderChrome = Color(0xFFCBD5E1);
+  static const Color accentPrimary = Color(0xFF0284C7);
+  static const Color accentHover = Color(0xFF0369A1);
+  static const Color accentCopy = Color(0xFF0284C7);
+  static const Color statusDone = Color(0xFF16A34A);
+  static const Color statusDoneBg = Color(0x1816A34A);
+  static const Color statusWorking = Color(0xFFD97706);
+  static const Color statusWorkingBg = Color(0x18D97706);
+  static const Color statusError = Color(0xFFDC2626);
+  static const Color statusErrorBg = Color(0x18DC2626);
+  static const Color statusIdle = Color(0xFF64748B);
+  static const Color chartContext = Color(0xFF475569);
+  static const Color accentTint = Color(0x1F0284C7);
+  static const Color accentRing = Color(0x590284C7);
+  static const Color overlayHover = Color(0x0A0F172A);
+  static const Color overlaySelected = Color(0x120F172A);
+  static const Color accentOnInk = Color(0xFF8FB0FF);
+  static const Color windowFocusHalo = Color(0x240284C7);
+  static const Color statusNeedsYou = Color(0xFF0284C7);
+  static const Color statusNeedsYouBg = Color(0x1F0284C7);
+  static const Color surfaceBubbleMine = Color(0xFF17140F);
+  static const Color inkOnBubbleMine = Color(0xFFFBFAF7);
+  static const Color overlayBarHover = Color(0x0F17140F);
 }
 
 /// IcDensity · Compact

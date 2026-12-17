@@ -20,8 +20,10 @@ class BarTooltip extends StatelessWidget {
     final text = label;
     if (text == null || text.isEmpty) return const SizedBox.shrink();
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     final bottomOffset =
-        kOsBarHeight + (barLayout == BarLayout.classicBottom ? 8.0 : 14.0);
+        tokens.osBarHeight +
+        (barLayout == BarLayout.classicBottom ? 6.0 : 12.0);
     return Stack(
       children: [
         Positioned(
@@ -34,9 +36,9 @@ class BarTooltip extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: c.surfaceElevated,
-                borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
-                border: Border.all(color: c.borderHairline),
+                color: c.isDark ? c.surfaceCard : c.surfaceInk,
+                borderRadius: BorderRadius.circular(tokens.xs),
+                border: c.isDark ? Border.all(color: c.borderHairline) : null,
                 boxShadow: UiShadows.sm(c),
               ),
               child: Text(
@@ -44,7 +46,7 @@ class BarTooltip extends StatelessWidget {
                 style: UiType.textStyle(
                   12,
                   weight: FontWeight.w500,
-                  color: c.textStrong,
+                  color: c.isDark ? c.textStrong : c.onInk,
                 ),
               ),
             ),
@@ -119,15 +121,16 @@ class DesktopBarPopover extends StatelessWidget {
   Widget build(BuildContext context) {
     if (kind == DesktopPopoverKind.none) return const SizedBox.shrink();
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
 
     final (double width, Widget content, Key popoverKey) = switch (kind) {
       DesktopPopoverKind.clock => (
-        268.0,
+        300.0,
         const _ClockPopover(),
         const ValueKey('desktop-popover-clock'),
       ),
       DesktopPopoverKind.tokens => (
-        340.0,
+        320.0,
         _TokensPopover(
           tokensToday: tokensToday,
           computeSummary: computeSummary,
@@ -186,7 +189,7 @@ class DesktopBarPopover extends StatelessWidget {
         const ValueKey('desktop-popover-notifications'),
       ),
       DesktopPopoverKind.dockMenu => (
-        228.0,
+        240.0,
         _DockContextMenu(
           appId: dockAppId ?? 'ino',
           appTitle: dockAppTitle,
@@ -242,33 +245,37 @@ class DesktopBarPopover extends StatelessWidget {
             8.0,
             math.max(8.0, screen.width - width - 8.0),
           )
-        : math.max(8.0, screen.width - width - 12.0);
+        : math.max(8.0, screen.width - width - 8.0);
     final anchorTop =
         barLayout == BarLayout.splitTop && kind != DesktopPopoverKind.dockMenu;
     final bottomOffset =
-        kOsBarHeight + (barLayout == BarLayout.classicBottom ? 8.0 : 14.0);
+        tokens.osBarHeight +
+        (barLayout == BarLayout.classicBottom ? 8.0 : 14.0);
 
     return Positioned(
       left: left,
-      top: anchorTop ? kOsBarHeight + 8.0 : null,
+      top: anchorTop ? tokens.osBarHeight + 8.0 : null,
       bottom: anchorTop ? null : bottomOffset,
       width: width,
-      child: ClipRRect(
-        key: popoverKey,
-        borderRadius: BorderRadius.circular(UiTokens.of(context).card),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: c.surfaceElevated.withValues(alpha: 0.94),
-              borderRadius: BorderRadius.circular(UiTokens.of(context).card),
-              border: Border.all(
-                color: c.isGlass ? c.specularBorder : c.borderHairline,
+      child: UiFadeThroughTransition(
+        contentKey: popoverKey,
+        child: ClipRRect(
+          key: popoverKey,
+          borderRadius: BorderRadius.circular(tokens.card),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: c.chrome,
+                borderRadius: BorderRadius.circular(tokens.card),
+                border: Border.all(
+                  color: c.isGlass ? c.specularBorder : c.chromeBorder,
+                ),
+                boxShadow: UiShadows.xl(c),
               ),
-              boxShadow: UiShadows.lg(c),
+              child: content,
             ),
-            child: content,
           ),
         ),
       ),

@@ -63,6 +63,7 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     final filtered = _filteredApps();
 
     return GestureDetector(
@@ -70,152 +71,160 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
       behavior: HitTestBehavior.opaque,
       onTap: widget.onClose,
       child: Container(
-        color: DesktopOverlayColors.launcherScrim,
+        color: c.scrim,
         alignment: Alignment.center,
         padding: const EdgeInsets.fromLTRB(32, 28, 32, 64),
         child: GestureDetector(
           onTap: () {},
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 980, maxHeight: 720),
-            child: UiAcrylicSurface(
-              radius: UiTokens.of(context).panel,
-              padding: const EdgeInsets.all(22),
-              shadows: UiShadows.xl(c),
-              child: AnimatedSwitcher(
-                duration: UiTokens.of(context).fast,
-                switchInCurve: UiTokens.of(context).ease,
-                child: _creativeFolderExpanded
-                    ? CreativeStudioFolderSheet(
-                        key: const ValueKey('launcher-creative-folder-open'),
-                        onBack: () =>
-                            setState(() => _creativeFolderExpanded = false),
-                        onSelectStudio: (studioId) {
-                          widget.onClose();
-                          if (widget.onLaunchCreativeStudio != null) {
-                            widget.onLaunchCreativeStudio!(studioId);
-                          } else {
-                            widget.onLaunchApp('creative-studio');
-                          }
-                        },
-                      )
-                    : Column(
-                        key: const ValueKey('launcher-all-apps-grid'),
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Header row
-                          Row(
-                            children: [
-                              Icon(
-                                LucideIcons.layoutGrid,
-                                size: 18,
-                                color: c.accent,
+          child: UiFadeThroughTransition(
+            contentKey: 'all-apps-launcher',
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 980, maxHeight: 720),
+              child: UiAcrylicSurface(
+                radius: tokens.panel,
+                color: c.chrome,
+                borderColor: c.chromeBorder,
+                padding: const EdgeInsets.all(22),
+                shadows: UiShadows.xl(c),
+                child: AnimatedSwitcher(
+                  duration: UiMotion.effectiveDuration(context, tokens.fast),
+                  switchInCurve: tokens.ease,
+                  child: _creativeFolderExpanded
+                      ? CreativeStudioFolderSheet(
+                          key: const ValueKey('launcher-creative-folder-open'),
+                          onBack: () =>
+                              setState(() => _creativeFolderExpanded = false),
+                          onSelectStudio: (studioId) {
+                            widget.onClose();
+                            if (widget.onLaunchCreativeStudio != null) {
+                              widget.onLaunchCreativeStudio!(studioId);
+                            } else {
+                              widget.onLaunchApp('creative-studio');
+                            }
+                          },
+                        )
+                      : Column(
+                          key: const ValueKey('launcher-all-apps-grid'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Header row
+                            Row(
+                              children: [
+                                Icon(
+                                  LucideIcons.layoutGrid,
+                                  size: 18,
+                                  color: c.accent,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Applications (${widget.apps.length})',
+                                        style: UiType.textStyle(
+                                          15,
+                                          weight: FontWeight.w700,
+                                          color: c.textStrong,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Workspace apps, developer tools, and Creative Studio app group',
+                                        style: UiType.textStyle(
+                                          12,
+                                          color: c.textMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 240,
+                                  child: UiMixField(
+                                    fieldKey: const ValueKey(
+                                      'all-apps-search-input',
+                                    ),
+                                    label: '',
+                                    controller: _searchController,
+                                    placeholder:
+                                        'Filter ${widget.apps.length} apps…',
+                                    leadingIcon: 'search',
+                                    clearable: true,
+                                    autocorrect: false,
+                                    onChanged: (_) => setState(() {}),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                UiMixButton(
+                                  key: const ValueKey('all-apps-close-btn'),
+                                  label: 'Close',
+                                  preset: UiMixButtonStyle.secondary,
+                                  compact: true,
+                                  iconData: LucideIcons.x,
+                                  trailing: const UiKeyCap.flat('Esc'),
+                                  onPressed: widget.onClose,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            // Category filter bar
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Builder(
+                                builder: (context) {
+                                  final cats = _availableCategories();
+                                  return UiMixTabs(
+                                    labels: cats,
+                                    tabKeys: [
+                                      for (final cat in cats)
+                                        ValueKey('all-apps-cat-$cat'),
+                                    ],
+                                    index: cats
+                                        .indexOf(_selectedCategory)
+                                        .clamp(0, cats.length - 1),
+                                    onChanged: (idx) => setState(
+                                      () => _selectedCategory = cats[idx],
+                                    ),
+                                  );
+                                },
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                            ),
+                            const SizedBox(height: 16),
+                            // Grid of apps
+                            Expanded(
+                              child: SingleChildScrollView(
+                                child: Wrap(
+                                  spacing: 12,
+                                  runSpacing: 12,
                                   children: [
-                                    Text(
-                                      'Applications (${widget.apps.length})',
-                                      style: UiType.textStyle(
-                                        15,
-                                        weight: FontWeight.w700,
-                                        color: c.textStrong,
+                                    for (final spec in filtered)
+                                      _AllAppsLauncherCard(
+                                        key: ValueKey(
+                                          'all-apps-tile-${spec.id}',
+                                        ),
+                                        spec: spec,
+                                        onTap: () {
+                                          if (CreativeStudioFolderCatalog.isCreativeStudioGroup(
+                                            spec.id,
+                                          )) {
+                                            setState(
+                                              () => _creativeFolderExpanded =
+                                                  true,
+                                            );
+                                            return;
+                                          }
+                                          widget.onClose();
+                                          widget.onLaunchApp(spec.id);
+                                        },
                                       ),
-                                    ),
-                                    Text(
-                                      'Workspace apps, developer tools, and Creative Studio app group',
-                                      style: UiType.textStyle(
-                                        12,
-                                        color: c.textMuted,
-                                      ),
-                                    ),
                                   ],
                                 ),
                               ),
-                              SizedBox(
-                                width: 256,
-                                child: UiMixField(
-                                  fieldKey: const ValueKey(
-                                    'all-apps-search-input',
-                                  ),
-                                  label: '',
-                                  controller: _searchController,
-                                  placeholder:
-                                      'Filter ${widget.apps.length} apps…',
-                                  leadingIcon: 'search',
-                                  clearable: true,
-                                  autocorrect: false,
-                                  onChanged: (_) => setState(() {}),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              UiMixButton(
-                                key: const ValueKey('all-apps-close-btn'),
-                                label: 'Close',
-                                preset: UiMixButtonStyle.secondary,
-                                compact: true,
-                                iconData: LucideIcons.x,
-                                trailing: const UiKeyCap.flat('Esc'),
-                                onPressed: widget.onClose,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          // Category filter bar
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Builder(
-                              builder: (context) {
-                                final cats = _availableCategories();
-                                return UiMixTabs(
-                                  labels: cats,
-                                  tabKeys: [
-                                    for (final cat in cats)
-                                      ValueKey('all-apps-cat-$cat'),
-                                  ],
-                                  index: cats
-                                      .indexOf(_selectedCategory)
-                                      .clamp(0, cats.length - 1),
-                                  onChanged: (idx) => setState(
-                                    () => _selectedCategory = cats[idx],
-                                  ),
-                                );
-                              },
                             ),
-                          ),
-                          const SizedBox(height: 16),
-                          // Grid of apps
-                          Expanded(
-                            child: SingleChildScrollView(
-                              child: Wrap(
-                                spacing: 12,
-                                runSpacing: 12,
-                                children: [
-                                  for (final spec in filtered)
-                                    _AllAppsLauncherCard(
-                                      key: ValueKey('all-apps-tile-${spec.id}'),
-                                      spec: spec,
-                                      onTap: () {
-                                        if (CreativeStudioFolderCatalog.isCreativeStudioGroup(
-                                          spec.id,
-                                        )) {
-                                          setState(
-                                            () =>
-                                                _creativeFolderExpanded = true,
-                                          );
-                                          return;
-                                        }
-                                        widget.onClose();
-                                        widget.onLaunchApp(spec.id);
-                                      },
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                ),
               ),
             ),
           ),

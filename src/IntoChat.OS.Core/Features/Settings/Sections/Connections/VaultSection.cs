@@ -23,6 +23,16 @@ internal sealed class VaultSection : ISettingsSection
     {
         var state = context.App.Models;
         var vaults = state.ExternalVaults ?? Unlinked();
+        var pinEntries = context.App.PinVaultSnapshot?.Entries ?? [];
+        var unlockedCount = pinEntries.Count(static e => e.UnlockedInRam);
+        var isPinUnlocked = pinEntries.Length > 0 && unlockedCount == pinEntries.Length;
+
+        var custodyPrompt = new SettingsCustomField(_ => VaultCustodyPrompt(
+            "Brain Vault & PIN Custody",
+            "Credentials seal into encrypted storage and resolve only via secret:// references at execution time.",
+            secretName: "BRAIN_VAULT_MASTER",
+            isUnlocked: isPinUnlocked,
+            keyPrefix: "vault-custody-main"));
 
         var groups = new List<SettingsGroupModel>
         {
@@ -59,7 +69,12 @@ internal sealed class VaultSection : ISettingsSection
             groups.Add(new SettingsGroupModel("vault-items", "Available items", items));
         }
 
-        return new SettingsPageModel(SectionId, "Vault & secrets", "Where this brain keeps the credentials it acts with.", groups);
+        return new SettingsPageModel(
+            SectionId,
+            "Vault & secrets",
+            "Where this brain keeps the credentials it acts with.",
+            groups,
+            Leading: [custodyPrompt]);
     }
 
     private static SettingsRowModel ProviderRow(CredentialVaultStatus vault) => new(

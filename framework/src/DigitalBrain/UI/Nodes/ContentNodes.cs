@@ -336,4 +336,56 @@ public sealed record AppTileNode(
             : Key ?? "";
 }
 
+/// <summary>Declarative Lottie vector animation rendered by the client from a bundled asset path.</summary>
+/// <param name="Asset">Bundled Lottie JSON asset path (for example <c>"assets/lottie/loading_orbit.json"</c>).</param>
+/// <param name="Width">Logical width in pixels.</param>
+/// <param name="Height">Logical height in pixels.</param>
+/// <param name="Loop">True to loop continuously when animations are enabled.</param>
+/// <param name="Autoplay">True to begin playing automatically.</param>
+/// <param name="Speed">Playback speed multiplier.</param>
+/// <param name="FallbackIcon">Optional Lucide icon slug rendered when reduced motion is active or the asset is unavailable.</param>
+/// <param name="AutomationName">The accessible name; falls back to <paramref name="Asset"/> when empty.</param>
+[ViewNode("lottie")]
+public sealed record LottieNode(
+    [Showcase("""{"kind":"lottie","asset":"assets/lottie/ino_thinking.json","width":48,"height":48,"loop":true,"autoplay":true,"speed":1.0,"fallbackIcon":"sparkles","automationName":"Thinking animation"}""")]
+    string Asset,
+    double Width = 48,
+    double Height = 48,
+    bool Loop = true,
+    bool Autoplay = true,
+    double Speed = 1.0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FallbackIcon = null,
+    string AutomationName = "") : Node
+{
+    /// <summary>The accessible name: falls back to <see cref="Asset"/> when none was given.</summary>
+    public string AutomationName { get; init; } = !string.IsNullOrWhiteSpace(AutomationName) ? AutomationName : Asset ?? string.Empty;
+}
+
+/// <summary>Structured code or Gherkin feature block rendered in tabular Inter typography with optional line numbers and copy action.</summary>
+/// <param name="Code">Source text to display.</param>
+/// <param name="Language">Syntax language hint (<c>"gherkin"</c>, <c>"csharp"</c>, <c>"dart"</c>, <c>"json"</c>, <c>"text"</c>).</param>
+/// <param name="Title">Optional file name or block heading.</param>
+/// <param name="ShowLineNumbers">True to display tabular line numbers.</param>
+/// <param name="AllowCopy">True to display a copy-to-clipboard button.</param>
+/// <param name="MaxHeight">Maximum scroll height in logical pixels.</param>
+/// <param name="AutomationName">The accessible name; falls back to <paramref name="Title"/> or <paramref name="Language"/> when empty.</param>
+[ViewNode("codeBlock")]
+public sealed record CodeBlockNode(
+    [Showcase("""{"kind":"codeBlock","code":"Feature: Skill routing\n  Scenario: Route question\n    Given an active session\n    When the person asks a question\n    Then the assistant responds","language":"gherkin","title":"skill.feature","showLineNumbers":true,"allowCopy":true,"maxHeight":360,"automationName":"skill.feature"}""")]
+    string Code,
+    string Language = "text",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title = null,
+    bool ShowLineNumbers = true,
+    bool AllowCopy = true,
+    double MaxHeight = 360,
+    string AutomationName = "") : Node
+{
+    /// <summary>The accessible name: falls back to <see cref="Title"/> or <see cref="Language"/> when none was given.</summary>
+    public string AutomationName { get; init; } = !string.IsNullOrWhiteSpace(AutomationName)
+        ? AutomationName
+        : !string.IsNullOrWhiteSpace(Title)
+            ? Title!
+            : !string.IsNullOrWhiteSpace(Language) ? Language : "code";
+}
+
 /// <summary>Structured code diff preview card for Feature-to-PR workflows.</summary>

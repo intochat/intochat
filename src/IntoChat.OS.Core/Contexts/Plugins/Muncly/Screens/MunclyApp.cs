@@ -159,8 +159,28 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
     protected override Node Render(MunclyAppState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        const string settingsIntent = "os://window/settings?section=apps/muncly";
+        const string connectionsIntent = "os://window/settings?section=connections";
+
         if (!state.IsConfiguredEndpoint)
         {
+            var disconnectedToolbar = AdaptiveToolbar(
+                "Muncly CRM",
+                subtitle: "Disconnected — enter your CRM URL and sealed MCP Bearer token",
+                actions:
+                [
+                    StatusPill(
+                        state.ConnectionStatus is ConnectionStatus.Failing or ConnectionStatus.Expired ? StatusKind.Error : StatusKind.Idle,
+                        state.ConnectionStatus == ConnectionStatus.Disconnected ? "Not connected" : state.ConnectionStatus.ToString()),
+                    GhostButton("App settings", "settings")
+                        .Key("muncly:settings")
+                        .Small()
+                        .WithIntent(IntentKind.OpenWindow, settingsIntent)
+                        .ToNode(),
+                ],
+                maxVisibleActions: 2,
+                automationName: "Muncly CRM toolbar");
+
             var form = Child<IMunclyFormControl, FormProps>(ConnectFormKey, new FormProps(
                 [
                     new FormInput("url", "CRM URL", Value: MunclyAppState.DefaultBaseUrl, Placeholder: MunclyAppState.DefaultBaseUrl, MaxLength: 512),
@@ -175,9 +195,31 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
                 .Style(OsMixStyles.Card())[
                 VStack(Space.Md)[
                     !string.IsNullOrWhiteSpace(state.ConnectionDetail)
-                        ? Banner("Connection notice", state.ConnectionDetail!, tone: "error")
-                        : null,
-                    form
+                        ? ErrorBoundaryCard(
+                            "Could not connect to Muncly CRM",
+                            state.ConnectionDetail!,
+                            detail: $"Endpoint: {state.BaseUrl}",
+                            retryLabel: "Retry Connect",
+                            retryCommand: Sends(new MunclyConnect(state.BaseUrl)))
+                        : Empty(
+                            "Muncly CRM workspace disconnected",
+                            "Enter your CRM endpoint and Bearer token below, or manage MCP permissions in App settings."),
+                    form,
+                    OverflowSafeActionRow(
+                        [
+                            GhostButton("App settings", "settings")
+                                .Key("muncly:connect-settings")
+                                .Small()
+                                .WithIntent(IntentKind.OpenWindow, settingsIntent)
+                                .ToNode(),
+                            GhostButton("Connections", "plug")
+                                .Key("muncly:connections")
+                                .Small()
+                                .WithIntent(IntentKind.OpenWindow, connectionsIntent)
+                                .ToNode(),
+                        ],
+                        maxVisible: 2,
+                        automationName: "Muncly CRM settings links")
                 ]
             ];
 
@@ -191,7 +233,7 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
                 "muncly-shell",
                 sidebar: null,
                 body: centred,
-                toolbar: null,
+                toolbar: disconnectedToolbar,
                 inspector: null,
                 automationName: "Muncly CRM",
                 transition: state.LastTransition);
@@ -205,8 +247,6 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
             _ => ("working", "Connecting…"),
         };
 
-        // The window is the CRM alone. Connection, tools, re-probe and disconnect live in Settings > Apps > Muncly CRM; a CRM that
-        // refuses to be framed is drawn by the client as one "Open in browser" card.
         var browser = WebBrowser(
             state.CurrentUrl,
             "Muncly CRM",
@@ -217,15 +257,41 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
             chrome: "frameless",
             embedBlocked: state.EmbedBlocked);
 
+        var hasFault = state.ConnectionStatus is ConnectionStatus.Failing or ConnectionStatus.Expired;
+        Node? toolbar = hasFault
+            ? AdaptiveToolbar(
+                "Muncly CRM",
+                subtitle: windowStatusLabel,
+                actions:
+                [
+                    Button("Reload", Icons.RefreshCw).Key("muncly:reload").Small().Sends(new MunclyReload()).ToNode(),
+                    GhostButton("App settings", "settings").Key("muncly:fault-settings").Small().WithIntent(IntentKind.OpenWindow, settingsIntent).ToNode(),
+                ],
+                maxVisibleActions: 2,
+                automationName: "Muncly CRM recovery toolbar")
+            : null;
+
+        Node body = hasFault
+            ? VStack(Space.Sm)[
+                ErrorBoundaryCard(
+                    state.ConnectionStatus == ConnectionStatus.Expired ? "Muncly CRM sign-in expired" : "Muncly CRM unreachable",
+                    state.ConnectionDetail ?? windowStatusLabel,
+                    detail: $"Endpoint: {state.CurrentUrl}",
+                    retryLabel: "Reload",
+                    retryCommand: Sends(new MunclyReload())),
+                browser
+            ]
+            : browser;
+
         return AppShell(
             "muncly-shell",
             sidebar: null,
-            body: browser,
-            toolbar: null,
+            body: body,
+            toolbar: toolbar,
             inspector: null,
             automationName: "Muncly CRM",
             transition: state.LastTransition,
-            edgeToEdge: true,
+            edgeToEdge: !hasFault,
             windowStatus: windowStatus,
             windowStatusLabel: windowStatusLabel,
             externalUrl: state.CurrentUrl);

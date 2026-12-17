@@ -76,7 +76,11 @@ class _UiWebBrowserState extends State<UiWebBrowser> {
       url = resolveEmbeddedBrowserWebUrl(
         url,
         uiBaseOrigin: baseOrigin,
-        fallbackBase: Uri.base,
+        fallbackBase:
+            (Uri.base.scheme == 'http' || Uri.base.scheme == 'https') &&
+                Uri.base.host.isNotEmpty
+            ? Uri.base
+            : null,
       );
     }
     final placeholder = kIsWeb

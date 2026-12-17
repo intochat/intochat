@@ -88,6 +88,12 @@ public static partial class Kit
         => new(title, steps, progress, status, resultText, cancel);
 
     /// <summary>Micro-app telemetry tile (<see cref="MetricTileNode"/>).</summary>
+    [DesignComponent(
+        "Data/MetricTile",
+        flutterSymbol: "UiMetricTile",
+        csharpSnippet: """MetricTile("mt-1", "usage", "Turn Latency", "184 ms", delta: "-12%", deltaTone: "done", statusLabel: "Healthy", statusTone: "done")""",
+        flutterTemplate: """UiMetricTile(title: "{Title}", value: "{Value}", delta: "{Delta}", statusLabel: "{StatusLabel}")""",
+        CatalogKind = "metricTile")]
     public static MetricTileNode MetricTile(
         string id,
         string appId,

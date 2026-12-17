@@ -22,6 +22,7 @@ export 'src/theme/mix/mix_tokens.dart';
 export 'src/theme/colors/appearance_choices.dart';
 
 export 'src/composition/brain_session_controller.dart';
+export 'src/composition/navigation_coordinator.dart';
 export 'src/composition/shell_activation.dart';
 export 'src/composition/view_host.dart';
 export 'src/composition/folded_apps.dart';

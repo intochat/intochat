@@ -5,6 +5,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../components/browser/ui_web_browser.dart';
 import '../components/workspace/ui_workspace_components.dart';
+import '../core/friendly_error_formatter.dart';
 import '../core/neuron_method_caller.dart';
 import '../focus_registry.dart';
 import '../nodes/data/brain_scene.dart';
@@ -12,6 +13,7 @@ import '../nodes/feedback/empty_and_error_nodes.dart';
 import '../nodes/core/neuron_ref.dart';
 import '../nodes/node_context.dart';
 import '../nodes/core/node_renderer.dart';
+import '../primitives/feedback/error_boundary_card.dart';
 import '../runtime/models/models.dart';
 import 'brain_session_controller.dart';
 import 'child_route.dart';
@@ -376,6 +378,16 @@ class _ViewHostState extends State<ViewHost> {
     }
   }
 
+  static bool _isTransientChildLoadError(Object error) {
+    if (error is TimeoutException) return true;
+    if (error is UiRequestException) {
+      return error.statusCode == 409 ||
+          error.statusCode == 503 ||
+          error.statusCode == 408;
+    }
+    return false;
+  }
+
   Future<void> _reload() async {
     if (_events.pending > 0) return;
     if (_loading) {
@@ -386,7 +398,26 @@ class _ViewHostState extends State<ViewHost> {
     final generation = _generation;
     final version = _events.version;
     try {
-      final payload = await _effectiveLoad(widget.kind, widget.name);
+      UiNodePayload payload;
+      try {
+        payload = await _effectiveLoad(widget.kind, widget.name);
+      } catch (firstError) {
+        if (widget.kind == 'child' &&
+            _isTransientChildLoadError(firstError) &&
+            mounted &&
+            generation == _generation &&
+            version == _events.version) {
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+          if (!mounted ||
+              generation != _generation ||
+              version != _events.version) {
+            return;
+          }
+          payload = await _effectiveLoad(widget.kind, widget.name);
+        } else {
+          rethrow;
+        }
+      }
       if (mounted && generation == _generation && version == _events.version) {
         setState(() {
           _payload = payload;
@@ -862,6 +893,16 @@ class _ReadState extends StatelessWidget {
   final Object? error;
   final VoidCallback? onRetry;
 
+  String get _shortLabel {
+    final trimmed = viewName.trim();
+    if (trimmed.isEmpty) return 'component';
+    final slash = trimmed.lastIndexOf('/');
+    final tail = slash >= 0 && slash + 1 < trimmed.length
+        ? trimmed.substring(slash + 1)
+        : trimmed;
+    return tail == 'view' ? 'view' : tail;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (state.status == WindowStatus.loading) {
@@ -876,9 +917,29 @@ class _ReadState extends StatelessWidget {
             );
     }
 
+    final friendly = FriendlyErrorFormatter.format(
+      error ?? 'The server did not return a view.',
+      action: 'load $_shortLabel',
+    );
+
+    if (!inlineChild) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: UiErrorBoundaryCard(
+            title: 'Could not load $_shortLabel',
+            message: friendly.summary,
+            detail: friendly.technicalDetails,
+            retryLabel: 'Retry',
+            onRetry: onRetry,
+          ),
+        ),
+      );
+    }
+
     final errorNode = ErrorLineNode(
-      what: 'Could not load',
-      detail: 'This component could not be loaded.',
+      what: 'Could not load $_shortLabel',
+      detail: friendly.summary,
       action: onRetry == null
           ? null
           : const ButtonNode(
@@ -912,6 +973,6 @@ class _ReadState extends StatelessWidget {
       ctx: retryCtx,
       onAction: onRetry,
     );
-    return inlineChild ? line : Center(child: line);
+    return line;
   }
 }

@@ -63,8 +63,11 @@ class SessionTelemetrySnapshot {
 
     final rows = summary.rows;
     final totalCalls = rows.fold<int>(0, (sum, r) => sum + r.count);
-    final sortedBySpend = [...rows]..sort((a, b) => b.micros.compareTo(a.micros));
-    final primaryModel = sortedBySpend.isNotEmpty ? sortedBySpend.first.key : 'local / auto';
+    final sortedBySpend = [...rows]
+      ..sort((a, b) => b.micros.compareTo(a.micros));
+    final primaryModel = sortedBySpend.isNotEmpty
+        ? sortedBySpend.first.key
+        : 'local / auto';
     final effectiveMicros = summary.knownListPriceMicros ?? summary.spentMicros;
     final usd = effectiveMicros / 1000000.0;
     final history = rows.length >= 2
@@ -110,82 +113,123 @@ class SessionStatsPopover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    return Container(
-      width: 310,
+    final tokens = UiTokens.of(context);
+    return UiAcrylicSurface(
+      radius: tokens.card,
+      color: c.chrome,
+      borderColor: c.chromeBorder,
+      shadows: UiShadows.xl(c),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.hairline),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Session statistics',
-            style: TextStyle(color: c.muted, fontSize: 12, fontWeight: FontWeight.w500),
-          ),
-          const SizedBox(height: 10),
-          _StatRow('Turns / steps', '${snapshot.turns} / ${snapshot.steps}', c),
-          _StatRow('Actual model', snapshot.modelName, c),
-          _StatRow('Total tokens', _fmtTokens(snapshot.totalTokens), c),
-          _StatRow('API equivalent', '\$${snapshot.apiEquivalentUsd.toStringAsFixed(2)}', c),
-          _StatRow('Average speed', '${snapshot.avgTokPerSec.toStringAsFixed(1)} tok/s', c),
-          _StatRow('Peak request speed', '${snapshot.peakTokPerSec.toStringAsFixed(1)} tok/s', c),
-          _StatRow('Latest speed', '${snapshot.latestTokPerSec.toStringAsFixed(1)} tok/s', c),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: c.elevated,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: c.hairline),
+      child: SizedBox(
+        width: 292,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Session statistics',
+              style: UiType.textStyle(
+                12,
+                weight: FontWeight.w600,
+                color: c.textMuted,
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Text('Throughput & cache', style: TextStyle(color: c.muted, fontSize: 11)),
-                    const Spacer(),
-                    Text(
-                      'Avg ${snapshot.avgTokPerSec.toStringAsFixed(1)} tok/s',
-                      style: TextStyle(color: c.muted, fontSize: 11),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 64,
-                  child: CustomPaint(
-                    painter: _SparklinePainter(
-                      speed: snapshot.speedHistory,
-                      cache: snapshot.cacheHistory,
-                      speedColor: c.accent,
-                      cacheColor: c.done,
-                      gridColor: c.hairline,
+            const SizedBox(height: 10),
+            _StatRow(
+              'Turns / steps',
+              '${snapshot.turns} / ${snapshot.steps}',
+              c,
+            ),
+            _StatRow('Actual model', snapshot.modelName, c),
+            _StatRow('Total tokens', _fmtTokens(snapshot.totalTokens), c),
+            _StatRow(
+              'API equivalent',
+              '\$${snapshot.apiEquivalentUsd.toStringAsFixed(2)}',
+              c,
+            ),
+            _StatRow(
+              'Average speed',
+              '${snapshot.avgTokPerSec.toStringAsFixed(1)} tok/s',
+              c,
+            ),
+            _StatRow(
+              'Peak request speed',
+              '${snapshot.peakTokPerSec.toStringAsFixed(1)} tok/s',
+              c,
+            ),
+            _StatRow(
+              'Latest speed',
+              '${snapshot.latestTokPerSec.toStringAsFixed(1)} tok/s',
+              c,
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: c.surfaceSunk,
+                borderRadius: BorderRadius.circular(tokens.button),
+                border: Border.all(color: c.borderHairline),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Throughput & cache',
+                        style: UiType.textStyle(11.5, color: c.textMuted),
+                      ),
+                      const Spacer(),
+                      Text(
+                        'Avg ${snapshot.avgTokPerSec.toStringAsFixed(1)} tok/s',
+                        style: UiType.textStyle(
+                          11.5,
+                          color: c.textMuted,
+                          tnum: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 64,
+                    child: CustomPaint(
+                      painter: _SparklinePainter(
+                        speed: snapshot.speedHistory,
+                        cache: snapshot.cacheHistory,
+                        speedColor: c.accent,
+                        cacheColor: c.done,
+                        gridColor: c.borderHairline,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    _LegendDot(color: c.accent, label: 'Speed (tok/s)', c: c),
-                    const SizedBox(width: 12),
-                    _LegendDot(color: c.done, label: 'Cache hit (%)', c: c),
-                  ],
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      _LegendDot(color: c.accent, label: 'Speed (tok/s)', c: c),
+                      const SizedBox(width: 12),
+                      _LegendDot(color: c.done, label: 'Cache hit (%)', c: c),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
-          _StatRow('Cache hit', '${(snapshot.cacheHitRate * 100).toStringAsFixed(1)}%', c),
-          Divider(color: c.hairline, height: 18),
-          _StatRow('Model time', _fmtDuration(snapshot.modelTime), c),
-          _StatRow('Tool time', _fmtDuration(snapshot.toolTime), c),
-          _StatRow('First token latency', '${snapshot.ttftSeconds.toStringAsFixed(1)}s', c),
-        ],
+            const SizedBox(height: 10),
+            _StatRow(
+              'Cache hit',
+              '${(snapshot.cacheHitRate * 100).toStringAsFixed(1)}%',
+              c,
+            ),
+            Divider(color: c.borderHairline, height: 18),
+            _StatRow('Model time', _fmtDuration(snapshot.modelTime), c),
+            _StatRow('Tool time', _fmtDuration(snapshot.toolTime), c),
+            _StatRow(
+              'First token latency',
+              '${snapshot.ttftSeconds.toStringAsFixed(1)}s',
+              c,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -204,15 +248,15 @@ class _StatRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 3.5),
       child: Row(
         children: [
-          Text(label, style: TextStyle(color: c.muted, fontSize: 12.5)),
+          Text(label, style: UiType.textStyle(12.5, color: c.textMuted)),
           const Spacer(),
           Text(
             value,
-            style: TextStyle(
-              color: c.strong,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
+            style: UiType.textStyle(
+              12.5,
+              weight: FontWeight.w600,
+              color: c.textStrong,
+              tnum: true,
             ),
           ),
         ],
@@ -235,7 +279,7 @@ class _LegendDot extends StatelessWidget {
       children: [
         Container(width: 8, height: 2.5, color: color),
         const SizedBox(width: 4),
-        Text(label, style: TextStyle(color: c.muted, fontSize: 10.5)),
+        Text(label, style: UiType.textStyle(11.5, color: c.textMuted)),
       ],
     );
   }
@@ -268,16 +312,25 @@ class _SparklinePainter extends CustomPainter {
     );
 
     _drawLine(canvas, size, cache, 1.0, cacheColor);
-    final maxSpeed = speed.isEmpty ? 1.0 : speed.reduce(math.max).clamp(1.0, double.infinity);
+    final maxSpeed = speed.isEmpty
+        ? 1.0
+        : speed.reduce(math.max).clamp(1.0, double.infinity);
     _drawLine(canvas, size, speed, maxSpeed, speedColor);
   }
 
-  void _drawLine(Canvas canvas, Size size, List<double> values, double maxVal, Color color) {
+  void _drawLine(
+    Canvas canvas,
+    Size size,
+    List<double> values,
+    double maxVal,
+    Color color,
+  ) {
     if (values.length < 2) return;
     final path = Path();
     for (var i = 0; i < values.length; i++) {
       final x = (i / (values.length - 1)) * size.width;
-      final y = size.height - ((values[i] / maxVal).clamp(0.0, 1.0) * size.height);
+      final y =
+          size.height - ((values[i] / maxVal).clamp(0.0, 1.0) * size.height);
       if (i == 0) {
         path.moveTo(x, y);
       } else {

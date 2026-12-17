@@ -27,7 +27,7 @@ public static partial class Kit
     public static GridBuilder Grid(int columns, double gap = Space.Md, params Node?[] children)
         => new(columns, gap, children);
 
-    /// <summary>Two-pane desktop split view (<see cref="SplitPane"/>).</summary>
+    /// <summary>Two-pane desktop split view (<see cref="DigitalBrain.UI.SplitPane"/>).</summary>
     public static SplitPane Split(Node leading, Node trailing, double leadingExtent = 280, double gap = Space.Lg)
     {
         ArgumentNullException.ThrowIfNull(leading);
@@ -35,7 +35,38 @@ public static partial class Kit
         return new SplitPane(leading, trailing, leadingExtent, gap);
     }
 
-    /// <summary>Responsive two-pane split view (<see cref="SplitPane"/>) collapsing cleanly on narrow viewports in the renderer.</summary>
+    /// <summary>Enhanced two-pane split view (<see cref="DigitalBrain.UI.SplitPane"/>) with optional collapsible sidebar, drag bounds, and persisted extent key.</summary>
+    [DesignComponent(
+        "Layout/SplitPane",
+        flutterSymbol: "UiSplitPane",
+        csharpSnippet: """SplitPane(leading, trailing, leadingExtent: 280, sidebarCollapsible: true, minLeadingExtent: 220, maxLeadingExtent: 420)""",
+        flutterTemplate: """UiSplitPane(leading: leading, trailing: trailing, leadingExtent: {LeadingExtent}, sidebarCollapsible: {SidebarCollapsible})""",
+        CatalogKind = "splitPane")]
+    public static SplitPane SplitPane(
+        Node leading,
+        Node trailing,
+        double leadingExtent = 280,
+        double gap = Space.Lg,
+        bool? trailingDrawer = null,
+        double? collapseBreakpoint = null,
+        double? trailingFraction = null,
+        bool? sidebarCollapsible = null,
+        double? minLeadingExtent = null,
+        double? maxLeadingExtent = null,
+        string? extentStorageKey = null)
+    {
+        ArgumentNullException.ThrowIfNull(leading);
+        ArgumentNullException.ThrowIfNull(trailing);
+        return new SplitPane(leading, trailing, leadingExtent, gap, trailingDrawer, collapseBreakpoint, trailingFraction)
+        {
+            SidebarCollapsible = sidebarCollapsible,
+            MinLeadingExtent = minLeadingExtent,
+            MaxLeadingExtent = maxLeadingExtent,
+            ExtentStorageKey = extentStorageKey,
+        };
+    }
+
+    /// <summary>Responsive two-pane split view (<see cref="DigitalBrain.UI.SplitPane"/>) collapsing cleanly on narrow viewports in the renderer.</summary>
     public static SplitPane ResponsiveSplit(Node leading, Node trailing, double leadingExtent = 260, double gap = Space.Lg)
         => Split(leading, trailing, leadingExtent, gap);
 
@@ -98,6 +129,57 @@ public static partial class Kit
     public static Surface Toolbar(params Node?[] items)
         => new(StackBuilder.FilterNulls(items), "toolbar", Padding: 8);
 
+    /// <summary>Overflow-safe horizontal action row (<see cref="ActionRowNode"/>) preserving intrinsic button label widths and spilling trailing actions into an overflow menu.</summary>
+    [DesignComponent(
+        "Layout/OverflowSafeActionRow",
+        flutterSymbol: "UiOverflowSafeActionRow",
+        csharpSnippet: """OverflowSafeActionRow([PrimaryButton("Install"), Button("Inspect"), DangerButton("Uninstall")], maxVisible: 2)""",
+        flutterTemplate: """UiOverflowSafeActionRow(actions: actions, maxVisible: {MaxVisible}, overflowLabel: "{OverflowLabel}")""",
+        CatalogKind = "actionRow")]
+    public static ActionRowNode OverflowSafeActionRow(
+        IReadOnlyList<Node> actions,
+        int maxVisible = 3,
+        string overflowLabel = "More",
+        string gap = "sm",
+        string alignment = "start",
+        string automationName = "")
+        => new(actions ?? [], maxVisible, overflowLabel ?? "More", gap ?? "sm", alignment ?? "start", automationName ?? "");
+
+    /// <summary>Responsive section/detail toolbar pairing a heading/subtitle with an overflow-safe action row.</summary>
+    [DesignComponent(
+        "Navigation/AdaptiveToolbar",
+        flutterSymbol: "UiAdaptiveToolbar",
+        csharpSnippet: """AdaptiveToolbar("Skills", subtitle: "Installed capabilities", actions: [PrimaryButton("Install"), Button("Inspect")])""",
+        flutterTemplate: """UiAdaptiveToolbar(title: "{Title}", subtitle: "{Subtitle}", actions: actions)""")]
+    public static Surface AdaptiveToolbar(
+        string title,
+        string? subtitle = null,
+        IReadOnlyList<Node>? actions = null,
+        int maxVisibleActions = 3,
+        string overflowLabel = "More",
+        string automationName = "")
+    {
+        var items = new List<Node>();
+        if (!string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(subtitle))
+        {
+            items.Add(new Heading(title ?? string.Empty, 4, subtitle));
+        }
+
+        if (actions is { Count: > 0 })
+        {
+            if (items.Count > 0)
+            {
+                items.Add(new Spacer(0));
+            }
+            items.Add(OverflowSafeActionRow(actions, maxVisibleActions, overflowLabel, alignment: "end", automationName: automationName));
+        }
+
+        return new Surface(
+            items.Count > 1 ? [new Row(items) { Gap = Space.Sm }] : items,
+            SurfaceKind.Subtle,
+            Padding: 10);
+    }
+
     /// <summary>WinUI-style navigation breadcrumb bar separating items with chevron dividers (<c>Surface("breadcrumb")</c>).</summary>
     public static Surface Breadcrumb(params Node?[] segments)
         => new(StackBuilder.FilterNulls(segments), "breadcrumb", Padding: 0);
@@ -113,6 +195,23 @@ public static partial class Kit
     /// <summary>Recessed monospace code viewer with line numbers and one-click copy (<c>Surface("code:...")</c>).</summary>
     public static Surface CodeBlock(string title, string code, string language = "csharp", double maxHeight = 360)
         => new([], $"code:{language}", title, code, maxHeight);
+
+    /// <summary>Structured code and Gherkin feature viewer (<see cref="CodeBlockNode"/>) rendered with tabular Inter typography, line numbers, and copy support.</summary>
+    [DesignComponent(
+        "Display/CodeFeatureBlock",
+        flutterSymbol: "UiCodeFeatureBlock",
+        csharpSnippet: """CodeFeatureBlock("skill.feature", gherkinSource, language: "gherkin")""",
+        flutterTemplate: """UiCodeFeatureBlock(title: "{Title}", code: code, language: "{Language}", showLineNumbers: {ShowLineNumbers}, allowCopy: {AllowCopy})""",
+        CatalogKind = "codeBlock")]
+    public static CodeBlockNode CodeFeatureBlock(
+        string? title,
+        string code,
+        string language = "gherkin",
+        bool showLineNumbers = true,
+        bool allowCopy = true,
+        double maxHeight = 360,
+        string automationName = "")
+        => new(code ?? string.Empty, language ?? "text", title, showLineNumbers, allowCopy, maxHeight, automationName ?? "");
 
     /// <summary>Bounded scrollable container (<c>Surface("scroll")</c>).</summary>
     public static Surface ScrollBox(Node child, double maxHeight = 360)

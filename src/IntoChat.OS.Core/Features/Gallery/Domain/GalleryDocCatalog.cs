@@ -52,9 +52,9 @@ internal static class GalleryDocCatalog
         _ => page.Id switch
         {
             "appShell" or "masterDetail" or "workbenchPage" or "settingsPage" or "settingsSection" or "settingRow" or "navItem" or "threadRow" => "Shell & Page Patterns",
-            "approvalCard" or "choiceCard" or "draftCard" or "recordCard" or "secretCard" or "jobCard" or "diffCard" or "statCard" or "metricTile" or "appTile" => "Workflow & Telemetry Cards",
-            "chart" or "dataTable" or "jsonTree" or "brainScene" or "conversation" or "webBrowser" or "neuronRef" => "Data, Graph & Surfaces",
-            "column" or "row" or "grid" or "splitPane" or "surface" or "card" or "divider" or "spacer" or "collection" => "Layout & Materiality",
+            "approvalCard" or "choiceCard" or "draftCard" or "recordCard" or "secretCard" or "jobCard" or "diffCard" or "statCard" or "metricTile" or "appTile" or "masteryBadge" => "Workflow & Telemetry Cards",
+            "chart" or "dataTable" or "jsonTree" or "brainScene" or "conversation" or "webBrowser" or "neuronRef" or "codeBlock" or "lottie" => "Data, Graph & Surfaces",
+            "column" or "row" or "grid" or "splitPane" or "surface" or "card" or "divider" or "spacer" or "collection" or "actionRow" => "Layout & Materiality",
             _ => "Primitives & Feedback",
         },
     };
@@ -147,8 +147,12 @@ internal static class GalleryDocCatalog
         "webBrowser" => "globe",
         "badge" or "tagPill" => "tag",
         "keyCap" => "keyboard",
-        "infoBar" or "toast" or "errorLine" => "bell",
+        "infoBar" or "toast" or "errorLine" or "errorBoundary" => "bell",
         "heading" or "text" or "markdown" => "type",
+        "codeBlock" => "code",
+        "lottie" => "sparkles",
+        "masteryBadge" => "award",
+        "actionRow" => "more-horizontal",
         "image" => "image",
         "field" => "text-cursor-input",
         _ when page.Group == GalleryPages.Scenario => "message-circle",
@@ -180,6 +184,11 @@ internal static class GalleryDocCatalog
         "workbenchPage" => "Canonical studio/IDE `WorkbenchPage` template guaranteeing deterministic 100%-height stage geometry.",
         "appShell" => "Root desktop `AppShell` layout docking sidebars and inspectors flush against the window chrome over a `surfacePage` canvas.",
         "settingsPage" => "Structured `SettingsPage` pattern with `Inter Display` header, reading-width cap (`860px`), and elevated `SettingsSection` cards.",
+        "actionRow" => "Overflow-safe `ActionRowNode` (`OverflowSafeActionRow`) preserving full button label widths and spilling trailing items into a More menu.",
+        "errorBoundary" => "Recoverable `ErrorBoundaryNode` (`ErrorBoundaryCard`) displaying plain-English `FriendlyError` summary, expandable details, and retry CTA.",
+        "masteryBadge" => "Skill certification `MasteryBadgeNode` (`MasteryBadge`) displaying Pass@1, ECE, BDD coverage, and mastery/inhibition status.",
+        "lottie" => "Declarative `LottieNode` (`Kit.Lottie`) micro-animation with deterministic reduced-motion Lucide fallback icon.",
+        "codeBlock" => "Structured `CodeBlockNode` (`CodeFeatureBlock`) using tabular Inter (`UiType.codeStyle`, zero monospace), line numbers, and copy support.",
         _ when page.Group == GalleryPages.Scenario => $"Live `IChatThreadControl` scenario verifying `{page.Title}` states and signal telemetry.",
         _ => $"Declarative `{page.Id}` UI Kit node rendered on the 4-tier Warm Ink & Paper surface ladder.",
     };
@@ -226,7 +235,7 @@ internal static class GalleryDocCatalog
                     StatusPill(StatusKind.Done, "FigCraft Connected"),
                     FlexSpacer(),
                     GhostButton("Inspect Tokens", "Sliders").Small().Sends(LoggedExample("surface", "InspectTokens"))),
-                CodeBlock("Warm Ink & Paper Surface Ladder", "// Sunk (#110F0B) -> Page (#17140F) -> Card (#211D17) -> Elevated (#2B261E)", "csharp", maxHeight: 140)
+                CodeFeatureBlock("Warm Ink & Paper Surface Ladder", "// Sunk (#110F0B) -> Page (#17140F) -> Card (#211D17) -> Elevated (#2B261E)", "csharp", maxHeight: 140)
             ].ToNode(),
         ],
         "divider" =>
@@ -471,7 +480,7 @@ internal static class GalleryDocCatalog
             Card("WorkbenchPage Template", "Deterministic 100%-height IDE/Studio stage (`Kit.WorkbenchPage(...)`) used by Creator and Data Studio.")[
                 VStack(Space.Sm)[
                     Toolbar(new Badge("Schema.cs", "accent"), new Badge("Preview"), FlexSpacer(), StatusPill(StatusKind.Done, "0 Warnings")),
-                    CodeBlock("Stage", "WorkbenchPage(\"studio\", \"Creator\", stage: editorNode);", "csharp", maxHeight: 110)
+                    CodeFeatureBlock("Stage", "WorkbenchPage(\"studio\", \"Creator\", stage: editorNode);", "csharp", maxHeight: 110)
                 ]
             ].ToNode(),
         ],
@@ -625,5 +634,5 @@ internal static class GalleryDocCatalog
     };
 
     public static Node RenderCodeCard(string snippet)
-        => CodeBlock("C# IntoChat.OS.UI.Kit Usage", snippet, "csharp", maxHeight: 220);
+        => CodeFeatureBlock("C# IntoChat.OS.UI.Kit Usage", snippet, "csharp", showLineNumbers: true, allowCopy: true, maxHeight: 220);
 }

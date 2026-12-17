@@ -241,8 +241,8 @@ public static class CreatorInspector
         }
         else if (state.ActiveBehavior is { } behavior)
         {
-            yield return CodeBlock(behavior.FeatureFileName, behavior.FeatureText, "gherkin", maxHeight: 180);
-            yield return CodeBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 220);
+            yield return CodeFeatureBlock(behavior.FeatureFileName, behavior.FeatureText, "gherkin", maxHeight: 180);
+            yield return CodeFeatureBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 220);
         }
         else
         {
@@ -387,12 +387,12 @@ public static class CreatorInspector
 
         if (state.ActiveBehavior is { } activeBehavior && !string.IsNullOrWhiteSpace(activeBehavior.FeatureText))
         {
-            yield return CodeBlock(activeBehavior.FeatureFileName, activeBehavior.FeatureText, "gherkin", maxHeight: 180);
+            yield return CodeFeatureBlock(activeBehavior.FeatureFileName, activeBehavior.FeatureText, "gherkin", maxHeight: 180);
         }
 
         if (state.Transcript is { Length: > 0 } transcript)
         {
-            yield return CodeBlock("Scenario transcript", transcript, "text", maxHeight: 240);
+            yield return CodeFeatureBlock("Scenario transcript", transcript, "text", maxHeight: 240);
         }
     }
 

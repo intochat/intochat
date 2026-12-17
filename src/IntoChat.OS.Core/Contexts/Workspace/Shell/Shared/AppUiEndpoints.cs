@@ -233,7 +233,7 @@ internal static class AppUiEndpoints
 
         try
         {
-            for (var attempt = 0; attempt < 2; attempt++)
+            for (var attempt = 0; attempt < 3; attempt++)
             {
                 try
                 {
@@ -258,9 +258,9 @@ internal static class AppUiEndpoints
                     };
                     return OkJson(state, ShellUiJsonContext.Default.WorkspaceState);
                 }
-                catch (RevisionConflictException) when (attempt == 0)
+                catch (RevisionConflictException) when (attempt < 2)
                 {
-                    // Retry once on optimistic concurrency conflict with a fresh revision.
+                    // Retry up to 3 attempts on optimistic concurrency conflict with a fresh revision.
                 }
             }
 
@@ -270,6 +270,10 @@ internal static class AppUiEndpoints
         {
             return ErrorJson(StatusCodes.Status409Conflict, error.Message, "RevisionConflict");
         }
+        catch (InvalidOperationException error)
+        {
+            return ErrorJson(StatusCodes.Status409Conflict, error.Message, "InvalidWorkspaceOperation");
+        }
         catch (KeyNotFoundException)
         {
             return ErrorJson(StatusCodes.Status404NotFound, "The requested workspace item was not found.");
@@ -278,9 +282,9 @@ internal static class AppUiEndpoints
         {
             return ErrorJson(StatusCodes.Status400BadRequest, error.Message);
         }
-        catch (TimeoutException)
+        catch (Exception error) when (error is TimeoutException or Orleans.Runtime.OrleansException)
         {
-            return ErrorJson(StatusCodes.Status503ServiceUnavailable, "The workspace operation timed out. Refresh before retrying.");
+            return ErrorJson(StatusCodes.Status503ServiceUnavailable, "The workspace operation timed out. Refresh before retrying.", "TransientUnavailable");
         }
     }
 
@@ -467,8 +471,20 @@ internal static class AppUiEndpoints
 
         try
         {
-            var view = await brain.Get<IScreen>(screenId).ReadChild(path).WaitAsync(ct);
-            return OkJson(ChildKeys.Screen(view), ShellUiJsonContext.Default.PublishedView);
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    var view = await brain.Get<IScreen>(screenId).ReadChild(path).WaitAsync(ct);
+                    return OkJson(ChildKeys.Screen(view), ShellUiJsonContext.Default.PublishedView);
+                }
+                catch (Exception error) when (attempt == 0 && error is TimeoutException or Orleans.Runtime.OrleansException)
+                {
+                    await Task.Delay(50, ct);
+                }
+            }
+
+            throw new UnreachableException();
         }
         catch (ActivationRefusedException refused) when (refused.Reason == ActivationRefusedException.UnknownChild)
         {
@@ -477,6 +493,11 @@ internal static class AppUiEndpoints
         catch (ActivationRefusedException refused)
         {
             return ErrorJson(StatusCodes.Status409Conflict, $"{path} of {neuron} refused the read.", refused.Reason);
+        }
+        catch (Exception error) when (error is TimeoutException or Orleans.Runtime.OrleansException)
+        {
+            (logger ?? NullLogger.Instance).LogWarning(error, "Transient failure reading child {Path} of {Neuron}.", path, neuron);
+            return ErrorJson(StatusCodes.Status503ServiceUnavailable, "The component is temporarily unavailable. Refresh before retrying.", "TransientUnavailable");
         }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
