@@ -201,7 +201,9 @@ internal static class SpaceBackingCoordinator
                 ? $"Crystallized {turns.Count} verified turns from #{channel.Name}."
                 : $"Reusable workflow skill crystallized from #{channel.Name}.");
 
-        var skillId = $"skill-{SpaceAggregate.Slugify(cleanTitle, "workflow")}-{now.ToUnixTimeSeconds() % 100_000}";
+        var disambiguator = Convert.ToHexStringLower(
+            SHA256.HashData(Encoding.UTF8.GetBytes($"{spaceId}|{channel.ChannelId}|{cleanTitle}|{now.ToUnixTimeMilliseconds()}")))[..8];
+        var skillId = $"skill-{SpaceAggregate.Slugify(cleanTitle, "workflow")}-{now.ToUnixTimeSeconds()}-{disambiguator}";
         var bundle = new CrystallizedThreadBundlePayload(
             Format: "intochatskill/v1",
             SkillId: skillId,

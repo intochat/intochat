@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
@@ -20,6 +21,7 @@ internal sealed record SpaceState
     [Id(9)] public SpaceMemberDto[] Members { get; init; } = [];
     [Id(10)] public string? DefaultChannelId { get; init; }
     [Id(11)] public CrystallizedThreadSkillDto[] CrystallizedSkills { get; init; } = [];
+    [Id(12)] public byte[] InviteSigningSecret { get; init; } = [];
 }
 
 /// <summary>
@@ -154,7 +156,9 @@ internal static partial class SpaceAggregate
         ArgumentNullException.ThrowIfNull(state);
         if (state.Bootstrapped)
         {
-            return state;
+            return state.InviteSigningSecret.Length >= 32
+                ? state
+                : state with { InviteSigningSecret = RandomNumberGenerator.GetBytes(32) };
         }
 
         var cleanSpaceId = Slugify(spaceId, ISpace.DefaultKey);
@@ -212,6 +216,9 @@ internal static partial class SpaceAggregate
             Channels = channels,
             Members = members,
             DefaultChannelId = "general",
+            InviteSigningSecret = state.InviteSigningSecret.Length >= 32
+                ? state.InviteSigningSecret
+                : RandomNumberGenerator.GetBytes(32),
         };
     }
 

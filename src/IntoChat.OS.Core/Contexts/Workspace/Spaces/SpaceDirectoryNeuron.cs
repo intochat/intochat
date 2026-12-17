@@ -117,29 +117,16 @@ internal sealed class SpaceDirectoryNeuron(ILogger<SpaceDirectoryNeuron> logger)
     {
         RequireSameBrain();
         var parsed = SpaceInviteUri.Parse(inviteUri);
-        var now = Context.Time.GetUtcNow();
-        if (!SpaceInviteUri.Verify(parsed, now))
-        {
-            throw new UnauthorizedAccessException("Space invite URI is expired or carries an invalid token.");
-        }
-
-        await EnsureTrackedAsync(parsed.SpaceId, parsed.HostBrainId);
         var targetBrain = new BrainId(parsed.HostBrainId);
-        if (targetBrain == Id.Brain)
-        {
-            var ownSpace = Brain.Get<ISpace>(new NeuronId(Id.Brain, ISpace.TypeName, parsed.SpaceId));
-            var callerAcc = Context.Caller?.For?.Account ?? Id.Brain.Value;
-            if (!string.Equals(callerAcc, Id.Brain.Value, StringComparison.OrdinalIgnoreCase))
-            {
-                await ownSpace.UpsertMember(new AccountId(callerAcc), displayName ?? callerAcc, parsed.GrantedRole, isAgent: false, ct);
-            }
-            return await ownSpace.GetSnapshot(ct);
-        }
+        var targetSpace = targetBrain == Id.Brain
+            ? Brain.Get<ISpace>(new NeuronId(Id.Brain, ISpace.TypeName, parsed.SpaceId))
+            : Context.Get<ISpace>(new BindingTarget.Offered(
+                targetBrain,
+                new NeuronId(targetBrain, ISpace.TypeName, parsed.SpaceId)));
 
-        var foreign = Context.Get<ISpace>(new BindingTarget.Offered(
-            targetBrain,
-            new NeuronId(targetBrain, ISpace.TypeName, parsed.SpaceId)));
-        return await foreign.GetSnapshot(ct);
+        var snapshot = await targetSpace.RedeemInvite(inviteUri, displayName, ct);
+        await EnsureTrackedAsync(parsed.SpaceId, parsed.HostBrainId);
+        return snapshot;
     }
 
     private async Task EnsureTrackedAsync(string spaceId, string hostBrainId)

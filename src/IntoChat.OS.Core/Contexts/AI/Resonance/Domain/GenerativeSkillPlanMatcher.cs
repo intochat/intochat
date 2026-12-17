@@ -108,7 +108,7 @@ internal static class GenerativeSkillPlanMatcher
                 []);
         }
 
-        return new EvaluateRuleWireResponse(true, Abstained: false, sha, $"\"{sha}\"", sha, [], ElapsedMicros(sw), 0, []);
+        return new EvaluateRuleWireResponse(true, Abstained: true, sha, null, null, [], ElapsedMicros(sw), 0, []);
     }
 
     public static bool TryBindSingleToolSlots(

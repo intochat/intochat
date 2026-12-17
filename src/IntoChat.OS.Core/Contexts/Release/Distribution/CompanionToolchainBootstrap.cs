@@ -86,6 +86,7 @@ public static class CompanionToolchainBootstrap
             ],
             ["win-arm64"] =
             [
+                // shortcut: pin-vault v2.1.0 only publishes x86_64-pc-windows-msvc; switch to aarch64-pc-windows-msvc once released upstream.
                 new(
                     ToolId: "pin-vault",
                     Version: PinVaultVersion,
@@ -258,11 +259,15 @@ public static class CompanionToolchainBootstrap
 
         if (string.Equals(normalized, "osx-x64", StringComparison.OrdinalIgnoreCase))
         {
-            return true;
+            // ci-runners does not publish a darwin-amd64 binary; return true only if a user-provided binary is present or when callers check IsCiRunnersSupportedForRid.
+            return File.Exists(Path.Combine(stageDir, "ci-runners")) || !IsCiRunnersSupportedForRid(normalized);
         }
 
         return File.Exists(Path.Combine(stageDir, isWin ? "ci-runners.exe" : "ci-runners"));
     }
+
+    public static bool IsCiRunnersSupportedForRid(string rid)
+        => !string.Equals(NormalizeRid(rid), "osx-x64", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Parses a standard <c>SHA256SUMS.txt</c> / <c>sha256sums.txt</c> manifest without reflection.

@@ -5,7 +5,8 @@ namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
 public sealed record VfsChunkRef(
     string ChunkSha256,
     long Offset,
-    int Length);
+    int Length,
+    string? CipherCid = null);
 
 public sealed record VfsEntryManifest(
     string VirtualPath,
@@ -31,7 +32,16 @@ public interface ICloudVfsBackend
 
     Task PutChunkAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default);
 
+    async Task<string?> PutChunkWithCidAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
+    {
+        await PutChunkAsync(chunkSha256, bytes, ct).ConfigureAwait(false);
+        return null;
+    }
+
     Task<byte[]?> GetChunkAsync(string chunkSha256, ByteRange? range = null, CancellationToken ct = default);
+
+    Task<byte[]?> GetChunkAsync(string chunkSha256, ByteRange? range, string? cipherCid, CancellationToken ct = default)
+        => GetChunkAsync(chunkSha256, range, ct);
 
     Task<VfsCatalogManifest?> StatManifestAsync(string brainId, CancellationToken ct = default);
 

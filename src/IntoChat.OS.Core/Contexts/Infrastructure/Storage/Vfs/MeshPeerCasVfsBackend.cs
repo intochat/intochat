@@ -52,7 +52,10 @@ public sealed class MeshPeerCasVfsBackend : ICloudVfsBackend
     public string Kind => BackendKind;
     public bool IsConnected => _peersSource().Count > 0;
 
-    public async Task PutChunkAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
+    public Task PutChunkAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
+        => PutChunkWithCidAsync(chunkSha256, bytes, ct);
+
+    public async Task<string?> PutChunkWithCidAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
     {
         var (cid, sealedFrame) = SealConvergent(chunkSha256, bytes.Span);
         _chunkToCipherCid[chunkSha256.ToLowerInvariant()] = cid.Value;
@@ -73,11 +76,18 @@ public sealed class MeshPeerCasVfsBackend : ICloudVfsBackend
             using var putResp = await client.SendAsync(putReq, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             putResp.EnsureSuccessStatusCode();
         }
+
+        return cid.Value;
     }
 
-    public async Task<byte[]?> GetChunkAsync(string chunkSha256, ByteRange? range = null, CancellationToken ct = default)
+    public Task<byte[]?> GetChunkAsync(string chunkSha256, ByteRange? range = null, CancellationToken ct = default)
+        => GetChunkAsync(chunkSha256, range, cipherCid: null, ct);
+
+    public async Task<byte[]?> GetChunkAsync(string chunkSha256, ByteRange? range, string? cipherCid, CancellationToken ct = default)
     {
-        var cidHex = _chunkToCipherCid.GetValueOrDefault(chunkSha256.ToLowerInvariant()) ?? chunkSha256.ToLowerInvariant();
+        var cidHex = !string.IsNullOrWhiteSpace(cipherCid)
+            ? cipherCid.Trim().ToLowerInvariant()
+            : (_chunkToCipherCid.GetValueOrDefault(chunkSha256.ToLowerInvariant()) ?? chunkSha256.ToLowerInvariant());
         foreach (var peer in _peersSource())
         {
             if (!Uri.TryCreate(peer.EndpointUri, UriKind.Absolute, out var baseUri)) { continue; }

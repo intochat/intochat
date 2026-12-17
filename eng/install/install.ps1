@@ -354,19 +354,19 @@ function Stop-RunningIntoChat {
         return
     }
 
-    $existingDesktopExe = Join-Path $BinDirectory 'IntoChat.OS.Desktop.exe'
-    if (Test-Path -LiteralPath $existingDesktopExe -PathType Leaf) {
+    $existingKernelExe = Join-Path $BinDirectory 'IntoChat.OS.Kernel.exe'
+    if (Test-Path -LiteralPath $existingKernelExe -PathType Leaf) {
         Write-Step "Stopping running IntoChat OS supervisor prior to $Reason"
         try {
-            & $existingDesktopExe --quit 2>$null | Out-Null
+            & $existingKernelExe --quit 2>$null | Out-Null
         }
         catch {
-            Write-Warning "Could not invoke '$existingDesktopExe --quit': $($_.Exception.Message)"
+            Write-Warning "Could not invoke '$existingKernelExe --quit': $($_.Exception.Message)"
         }
     }
 
     $normalizedBin = [System.IO.Path]::GetFullPath($BinDirectory).TrimEnd('\') + '\'
-    foreach ($procName in @('IntoChat.OS.Desktop', 'IntoChat.OS.Kernel', 'intochat_os_flutter')) {
+    foreach ($procName in @('IntoChat.OS.Kernel', 'intochat_os_flutter')) {
         $procs = @(Get-Process -Name $procName -ErrorAction SilentlyContinue)
         foreach ($proc in $procs) {
             $procPath = $null
@@ -573,10 +573,15 @@ try {
         Get-ChildItem -LiteralPath $binDir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
     }
 
+    $flutterExe = Join-Path $binDir 'intochat_os_flutter.exe'
+    $kernelExe = Join-Path $binDir 'IntoChat.OS.Kernel.exe'
+    $desktopExe = if (Test-Path -LiteralPath $flutterExe -PathType Leaf) { $flutterExe } else { $kernelExe }
+    $launchTargetName = [System.IO.Path]::GetFileName($desktopExe)
+
     # Create thin CLI shim `intochat.cmd` if not bundled in the archive.
     $cliCmdPath = Join-Path $binDir 'intochat.cmd'
     if (-not (Test-Path -LiteralPath $cliCmdPath)) {
-        $shimContent = "@echo off`r`n`"%~dp0IntoChat.OS.Desktop.exe`" %*`r`n"
+        $shimContent = "@echo off`r`n`"%~dp0$launchTargetName`" %*`r`n"
         [System.IO.File]::WriteAllText($cliCmdPath, $shimContent, [System.Text.Encoding]::ASCII)
     }
 
@@ -586,8 +591,6 @@ try {
     } else {
         Write-Step "Installed IntoChat OS into $binDir (PATH registration skipped)."
     }
-
-    $desktopExe = Join-Path $binDir 'IntoChat.OS.Desktop.exe'
 
     if (Test-IsWindowsHost -and (Test-Path -LiteralPath $desktopExe -PathType Leaf)) {
         Register-IntoChatProtocolHandler -DesktopExePath $desktopExe

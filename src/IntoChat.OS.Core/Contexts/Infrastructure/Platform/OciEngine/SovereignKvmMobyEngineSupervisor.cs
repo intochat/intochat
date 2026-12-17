@@ -107,17 +107,17 @@ public sealed class SovereignKvmMobyEngineSupervisor : IOciEngineSupervisor
         try
         {
             Directory.CreateDirectory(_dataRoot);
-            var systemctl = await _processes.RunAsync(
-                "systemctl",
-                ["start", "intochat-engine.service"],
-                AppContext.BaseDirectory,
-                environment: null,
-                ct).ConfigureAwait(false);
-
-            if (systemctl.ExitCode != 0)
+            var containerdRoot = Path.Combine(_dataRoot, "containerd");
+            Directory.CreateDirectory(containerdRoot);
+            if (!File.Exists("/run/containerd/containerd.sock"))
             {
-                _ = _processes.Detach("dockerd", [.. BuildDockerdArguments()], AppContext.BaseDirectory);
+                _ = _processes.Detach(
+                    "containerd",
+                    ["--root", containerdRoot, "--state", "/run/containerd", "--address", "/run/containerd/containerd.sock"],
+                    AppContext.BaseDirectory);
             }
+
+            _ = _processes.Detach("dockerd", [.. BuildDockerdArguments()], AppContext.BaseDirectory);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -135,19 +135,7 @@ public sealed class SovereignKvmMobyEngineSupervisor : IOciEngineSupervisor
             return;
         }
 
-        try
-        {
-            _ = await _processes.RunAsync(
-                "systemctl",
-                ["stop", "intochat-engine.service"],
-                AppContext.BaseDirectory,
-                environment: null,
-                ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogDebug(ex, "Sovereign KVM Moby idle stop skipped on '{DataRoot}'.", _dataRoot);
-        }
+        _logger.LogDebug("Sovereign KVM Moby idle check: 0 active containers on '{DataRoot}' (PID 1 direct supervision, no systemd).", _dataRoot);
     }
 
     private static string ResolveKataShimPath()
