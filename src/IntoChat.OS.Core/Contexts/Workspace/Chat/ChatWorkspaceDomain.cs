@@ -425,7 +425,7 @@ internal static class ChatWorkspaceDomain
             }
         }
 
-        return [.. messages.OrderBy(static m => m.At)];
+        return ChatMentionAndEmbedParser.ApplySubThreadHierarchy([.. messages.OrderBy(static m => m.At)]);
     }
 
     private static ChatMessageDto MapSaidToDto(
@@ -492,13 +492,16 @@ internal static class ChatWorkspaceDomain
         var reactions = (said.Reactions ?? [])
             .Select(static r => new ChatReactionDto(r.Emoji, r.Accounts))
             .ToArray();
+        var (displayText, embeds) = said.Deleted
+            ? (string.Empty, null)
+            : ChatMentionAndEmbedParser.ExtractEmbeds(said.Text, said.Attachments);
 
         return new ChatMessageDto(
             EntryId: said.Id.Value,
             Role: role,
             AuthorId: authorId,
             AuthorName: authorName,
-            Text: said.Deleted ? string.Empty : said.Text,
+            Text: displayText,
             At: said.At,
             ModelId: said.Model?.Value,
             ReplyToEntryId: said.ReplyTo?.Value,
@@ -513,6 +516,7 @@ internal static class ChatWorkspaceDomain
             AuthorAvatarUrl: authorAvatarUrl)
         {
             GiReceipt = said.GiReceipt,
+            Embeds = embeds,
         };
     }
 

@@ -33,6 +33,7 @@ internal sealed record ConversationState
     public PinnedScreen[] PinnedScreens { get; init; } = [];
     public SeatedMember[] Members { get; init; } = [];
     public bool Archived { get; init; }
+    public ConversationLogPageRef[] ArchivedPages { get; init; } = [];
 }
 
 internal sealed record SeatedAgent(string AgentId, AgentDefinition Definition);

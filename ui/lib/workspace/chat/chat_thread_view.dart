@@ -30,6 +30,9 @@ import 'call_summary_card.dart';
 import 'chat_call_coordinator.dart';
 import 'chat_workspace_client.dart';
 import 'chat_workspace_controller.dart';
+import 'skill_bundle_card.dart';
+import 'slash_command_composer.dart';
+import 'spaces_client.dart';
 
 /// Native Warm Ink & Paper Chat thread surface (`DESIGN.md §13.3` & `§14`).
 ///
@@ -55,6 +58,10 @@ class ChatThreadView extends StatefulWidget {
     this.uploadAttachment,
     this.transcribeAudio,
     this.dockedPrompt,
+    this.spaceMembers = const [],
+    this.onOpenSubThread,
+    this.onInstallSkillEmbed,
+    this.isSkillEmbedInstalled,
   });
 
   final ChatWorkspaceController controller;
@@ -66,6 +73,10 @@ class ChatThreadView extends StatefulWidget {
   final AttachmentUploader? uploadAttachment;
   final VoiceTranscriber? transcribeAudio;
   final DockedPromptComposer? dockedPrompt;
+  final List<SpaceMemberDto> spaceMembers;
+  final ValueChanged<String>? onOpenSubThread;
+  final ValueChanged<RichEmbedDto>? onInstallSkillEmbed;
+  final bool Function(String skillId)? isSkillEmbedInstalled;
 
   @override
   State<ChatThreadView> createState() => _ChatThreadViewState();
@@ -1204,6 +1215,18 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                 key: ValueKey('msg-self:${entry.id}'),
                 child: SelectableText(entry.text),
               ),
+            for (final embed in entry.embeds)
+              SkillBundleCard(
+                embed: embed,
+                installed:
+                    widget.isSkillEmbedInstalled?.call(
+                      embed.targetId ?? embed.title,
+                    ) ??
+                    false,
+                onInstall: widget.onInstallSkillEmbed,
+              ),
+            if (entry.threadReplyCount > 0 && widget.onOpenSubThread != null)
+              _buildSubThreadPill(c, entry.id, entry.threadReplyCount),
             if (entry.reactions.isNotEmpty) ...[
               const SizedBox(height: 4),
               _buildReactionRow(c, entry.reactions),
@@ -1219,11 +1242,14 @@ class _ChatThreadViewState extends State<ChatThreadView> {
         child: _buildAssistantReply(
           c,
           key: ValueKey('msg-ino:${entry.id}'),
+          entryId: entry.id,
           text: entry.text,
           modelLabel: entry.modelLabel ?? entry.modelId,
           roomOnly: isRoom && entry.roomOnly,
           toolNames: entry.toolNames,
           reactions: entry.reactions,
+          embeds: entry.embeds,
+          threadReplyCount: entry.threadReplyCount,
           errorText: entry.errorText,
           giReceipt: entry.giReceipt,
           copied: _copiedEntryId == entry.id,
@@ -1261,6 +1287,18 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                 entry.text,
                 style: UiType.textStyle(14, color: c.textStrong, height: 1.45),
               ),
+            for (final embed in entry.embeds)
+              SkillBundleCard(
+                embed: embed,
+                installed:
+                    widget.isSkillEmbedInstalled?.call(
+                      embed.targetId ?? embed.title,
+                    ) ??
+                    false,
+                onInstall: widget.onInstallSkillEmbed,
+              ),
+            if (entry.threadReplyCount > 0 && widget.onOpenSubThread != null)
+              _buildSubThreadPill(c, entry.id, entry.threadReplyCount),
             if (entry.reactions.isNotEmpty) ...[
               const SizedBox(height: 4),
               _buildReactionRow(c, entry.reactions),
@@ -1292,15 +1330,44 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     ],
   );
 
+  Widget _buildSubThreadPill(UiColors c, String entryId, int replyCount) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: InkWell(
+          key: ValueKey('open-sub-thread:$entryId'),
+          onTap: () => widget.onOpenSubThread?.call(entryId),
+          borderRadius: BorderRadius.circular(UiRadius.pill),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: c.accentTint,
+              borderRadius: BorderRadius.circular(UiRadius.pill),
+              border: Border.all(color: c.accentBorder),
+            ),
+            child: Text(
+              '$replyCount ${replyCount == 1 ? 'reply' : 'replies'}',
+              style: UiType.tabularStyle(
+                11.5,
+                weight: FontWeight.w600,
+                color: c.accent,
+              ),
+            ),
+          ),
+        ),
+      );
+
   Widget _buildAssistantReply(
     UiColors c, {
     Key? key,
+    String? entryId,
     required String text,
     String? modelLabel,
     bool roomOnly = false,
     bool streaming = false,
     List<String> toolNames = const [],
     List<ChatReactionDto> reactions = const [],
+    List<RichEmbedDto> embeds = const [],
+    int threadReplyCount = 0,
     String? errorText,
     GiTurnReceiptDto? giReceipt,
     bool copied = false,
@@ -1375,6 +1442,20 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           ? SelectionArea(child: UiAssistantMarkdown(text))
           : const SizedBox.shrink(),
       below: [
+        for (final embed in embeds)
+          SkillBundleCard(
+            embed: embed,
+            installed:
+                widget.isSkillEmbedInstalled?.call(
+                  embed.targetId ?? embed.title,
+                ) ??
+                false,
+            onInstall: widget.onInstallSkillEmbed,
+          ),
+        if (threadReplyCount > 0 &&
+            entryId != null &&
+            widget.onOpenSubThread != null)
+          _buildSubThreadPill(c, entryId, threadReplyCount),
         if (reactions.isNotEmpty) _buildReactionRow(c, reactions),
         if (trimmedError != null && trimmedError.isNotEmpty)
           Container(
@@ -1523,7 +1604,25 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                     onSelect: (item) => _executeSlashCommand(item, thread),
                   ),
                   const SizedBox(height: 8),
-                ],
+                ] else if (SlashCommandComposerOverlay.resolveSuggestions(
+                  _composerCtrl.text,
+                  members: widget.spaceMembers,
+                ).isNotEmpty)
+                  SlashCommandComposerOverlay(
+                    draftText: _composerCtrl.text,
+                    members: widget.spaceMembers,
+                    selectedIndex: _slashSelectedIndex,
+                    onSelect: (item) {
+                      final next = SlashCommandComposerOverlay.applySelection(
+                        _composerCtrl.text,
+                        item,
+                      );
+                      _composerCtrl.value = TextEditingValue(
+                        text: next,
+                        selection: TextSelection.collapsed(offset: next.length),
+                      );
+                    },
+                  ),
                 UiComposerFrame(
                   key: const ValueKey('chat-composer'),
                   focused: _composerFocused,

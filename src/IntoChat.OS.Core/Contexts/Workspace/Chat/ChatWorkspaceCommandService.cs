@@ -1,5 +1,8 @@
 using DigitalBrain;
+using DigitalBrain.Graph;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 using Microsoft.Extensions.Logging;
@@ -17,7 +20,9 @@ internal sealed record ChatWorkspaceCommandHost(
     Func<string, Task> SetActiveThreadAsync,
     Func<string, string?, Task> EmitShelfChangedAsync,
     Action<string, string, bool> RecordTyping,
-    ILogger Logger);
+    ILogger Logger,
+    Func<IResonanceField?>? ResonanceField = null,
+    Func<IBrainMemory?>? BrainMemory = null);
 
 /// <summary>
 /// CQRS command service for <see cref="ChatWorkspaceNeuron"/>: unified messaging, thread lifecycle,
@@ -48,9 +53,13 @@ internal static class ChatWorkspaceCommandService
         var convId = ChatWorkspaceDomain.ResolveConversationNeuronId(host.OwnBrain, cleanId, entry);
         var conv = host.Conversation(convId);
 
-        if (entry is null || entry.TrustPosture == ThreadTrustPosture.OwnerTrusted)
+        var mentions = ChatMentionAndEmbedParser.ParseMentions(text);
+        if (entry is null || entry.TrustPosture == ThreadTrustPosture.OwnerTrusted || mentions.MentionsIno)
         {
-            await EnsureAssistantSeatedAsync(host, conv, model).ConfigureAwait(true);
+            if (entry is null || entry.TrustPosture == ThreadTrustPosture.OwnerTrusted)
+            {
+                await EnsureAssistantSeatedAsync(host, conv, model).ConfigureAwait(true);
+            }
         }
 
         EntryId? replyTo = string.IsNullOrWhiteSpace(replyToEntryId) ? null : new EntryId(replyToEntryId.Trim());
@@ -89,8 +98,128 @@ internal static class ChatWorkspaceCommandService
     {
         ct.ThrowIfCancellationRequested();
         ArgumentException.ThrowIfNullOrWhiteSpace(entryId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(emoji);
+        var cleanEntryId = new EntryId(entryId.Trim());
+        var cleanEmoji = emoji.Trim();
         var conv = await ResolveConversationAsync(host, threadId).ConfigureAwait(true);
-        await conv.React(new EntryId(entryId.Trim()), emoji, remove).ConfigureAwait(true);
+        await conv.React(cleanEntryId, cleanEmoji, remove).ConfigureAwait(true);
+        if (!remove)
+        {
+            await DispatchReactionCognitiveFeedbackAsync(host, conv, threadId, cleanEntryId, cleanEmoji, ct).ConfigureAwait(true);
+        }
+        await host.EmitShelfChangedAsync("message-reacted", threadId).ConfigureAwait(true);
+    }
+
+    private static async Task DispatchReactionCognitiveFeedbackAsync(
+        ChatWorkspaceCommandHost host,
+        IConversation conv,
+        string threadId,
+        EntryId targetId,
+        string emoji,
+        CancellationToken ct)
+    {
+        var isPositive = emoji is "👍" or "👍🏻" or "👍🏼" or "👍🏽" or "👍🏾" or "👍🏿" or "+1";
+        var isNegative = emoji is "❌" or "👎" or "👎🏻" or "👎🏼" or "👎🏽" or "👎🏾" or "👎🏿" or "-1";
+        var isMemoryPin = emoji is "🧠";
+        if (!isPositive && !isNegative && !isMemoryPin)
+        {
+            return;
+        }
+
+        Said? targetSaid = null;
+        try
+        {
+            var view = await conv.Read().ConfigureAwait(true);
+            targetSaid = view.Entries.OfType<Said>().FirstOrDefault(s => s.Id == targetId && !s.Deleted);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            host.Logger.LogDebug(error, "Skipping cognitive reaction read for '{EntryId}'.", targetId.Value);
+        }
+
+        if (targetSaid is null)
+        {
+            return;
+        }
+
+        var cleanThread = string.IsNullOrWhiteSpace(threadId) ? ChatWorkspaceDomain.MainThreadId : threadId.Trim();
+        if ((isPositive || isNegative) && targetSaid.By is Participant.Assistant)
+        {
+            var score = isPositive ? 1.0f : -1.0f;
+            var status = isPositive ? "ConfirmedPositive" : "InhibitedNegative";
+            var turnId = targetSaid.GiReceipt?.TurnId is { Length: > 0 } existingTurn
+                ? existingTurn
+                : (EntryIds.RunOf(targetId) ?? targetId.Value);
+
+            var baseReceipt = targetSaid.GiReceipt ?? new GiTurnReceipt
+            {
+                TurnId = turnId,
+                TimestampUtc = host.UtcNow(),
+                Confidence = isPositive ? 1.0 : 0.1,
+            };
+            var updatedReceipt = baseReceipt with { OutcomeStatus = status };
+
+            try
+            {
+                await conv.AttachGiReceipt(turnId, updatedReceipt, ct).ConfigureAwait(true);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                host.Logger.LogDebug(error, "Optional AttachGiReceipt reaction sync skipped for '{EntryId}'.", targetId.Value);
+            }
+
+            if (host.ResonanceField?.Invoke() is { } resonance)
+            {
+                try
+                {
+                    var tied = baseReceipt.WokenZettelIds is { Length: > 0 } z ? z : baseReceipt.ActiveSkillIds;
+                    var primaryKnot = $"turn:{cleanThread}:{turnId}";
+                    await resonance.Observe(
+                        new KnotObservation(
+                            PrimaryKnotId: primaryKnot,
+                            Modality: KnotModality.Text,
+                            ContentCasSha256: null,
+                            EnvironmentAnchor: $"conversations/{cleanThread}",
+                            TiedKnotIds: tied ?? [],
+                            OutcomeScore: score,
+                            Summary: targetSaid.Text.Length <= 240 ? targetSaid.Text : targetSaid.Text[..240]),
+                        ct).ConfigureAwait(true);
+
+                    if (isNegative && tied is { Length: > 0 })
+                    {
+                        await resonance.Inhibit(
+                            new KnotInhibition(
+                                TriggerKnotId: primaryKnot,
+                                RetiredKnotIds: tied,
+                                Weight: -1.0f,
+                                Reason: $"User reacted {emoji} on entry {targetId.Value}."),
+                            ct).ConfigureAwait(true);
+                    }
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    host.Logger.LogDebug(error, "Optional IResonanceField reaction feedback skipped.");
+                }
+            }
+        }
+
+        if (isMemoryPin && !string.IsNullOrWhiteSpace(targetSaid.Text) && host.BrainMemory?.Invoke() is { } memory)
+        {
+            try
+            {
+                await memory.RememberFactOrRule(
+                    subject: $"chat:{cleanThread}",
+                    text: targetSaid.Text.Trim(),
+                    kind: "fact",
+                    scope: "owner",
+                    importance: 8,
+                    ct: ct).ConfigureAwait(true);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                host.Logger.LogDebug(error, "Optional IBrainMemory pin skipped for '{EntryId}'.", targetId.Value);
+            }
+        }
     }
 
     public static async Task StopRunAsync(ChatWorkspaceCommandHost host, string threadId, CancellationToken ct)

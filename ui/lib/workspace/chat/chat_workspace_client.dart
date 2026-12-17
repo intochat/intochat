@@ -919,6 +919,70 @@ final class GiTurnReceiptDto {
   final int autoCompileVersion;
 }
 
+/// Rich embed card attached to a message or feed post (mirrors C# `RichEmbedDto`).
+enum RichEmbedKind {
+  codePatch,
+  skillBundle,
+  ciRun,
+  casFile,
+  pinnedScreen,
+  poll;
+
+  static RichEmbedKind parse(Object? raw) {
+    if (raw is int) {
+      return switch (raw) {
+        1 => RichEmbedKind.skillBundle,
+        2 => RichEmbedKind.ciRun,
+        3 => RichEmbedKind.casFile,
+        4 => RichEmbedKind.pinnedScreen,
+        5 => RichEmbedKind.poll,
+        _ => RichEmbedKind.codePatch,
+      };
+    }
+    return switch ('${raw ?? ''}'.trim().toLowerCase().replaceAll('_', '')) {
+      'skillbundle' => RichEmbedKind.skillBundle,
+      'cirun' => RichEmbedKind.ciRun,
+      'casfile' => RichEmbedKind.casFile,
+      'pinnedscreen' => RichEmbedKind.pinnedScreen,
+      'poll' => RichEmbedKind.poll,
+      _ => RichEmbedKind.codePatch,
+    };
+  }
+}
+
+final class RichEmbedDto {
+  const RichEmbedDto({
+    required this.kind,
+    required this.title,
+    this.subtitle,
+    this.targetId,
+    this.casSha256,
+    this.payloadJson,
+    this.languageOrMime,
+    this.sizeBytes,
+  });
+
+  factory RichEmbedDto.fromJson(Map<String, dynamic> json) => RichEmbedDto(
+    kind: RichEmbedKind.parse(pickJson(json, 'kind')),
+    title: jsonStr(json, 'title'),
+    subtitle: jsonStrOrNull(json, 'subtitle'),
+    targetId: jsonStrOrNull(json, 'targetId'),
+    casSha256: jsonStrOrNull(json, 'casSha256'),
+    payloadJson: jsonStrOrNull(json, 'payloadJson'),
+    languageOrMime: jsonStrOrNull(json, 'languageOrMime'),
+    sizeBytes: jsonIntOrNull(json, 'sizeBytes'),
+  );
+
+  final RichEmbedKind kind;
+  final String title;
+  final String? subtitle;
+  final String? targetId;
+  final String? casSha256;
+  final String? payloadJson;
+  final String? languageOrMime;
+  final int? sizeBytes;
+}
+
 /// One timeline item inside a thread page (mirrors C# `ChatMessageDto`).
 final class ChatEntryDto {
   const ChatEntryDto({
@@ -938,6 +1002,9 @@ final class ChatEntryDto {
     this.modelLabel,
     this.roomOnly = false,
     this.replyToEntryId,
+    this.threadRootEntryId,
+    this.threadReplyCount = 0,
+    this.embeds = const [],
     this.attachments = const [],
     this.reactions = const [],
     this.toolNames = const [],
@@ -1010,6 +1077,11 @@ final class ChatEntryDto {
       modelLabel: jsonStrOrNull(json, 'modelLabel'),
       roomOnly: jsonBool(json, 'roomOnly'),
       replyToEntryId: jsonStrOrNull(json, 'replyToEntryId'),
+      threadRootEntryId: jsonStrOrNull(json, 'threadRootEntryId'),
+      threadReplyCount: jsonInt(json, 'threadReplyCount'),
+      embeds: List.unmodifiable([
+        for (final e in jsonMapList(json, 'embeds')) RichEmbedDto.fromJson(e),
+      ]),
       attachments: List.unmodifiable([
         for (final a in jsonMapList(json, 'attachments'))
           ChatAttachmentDto.fromJson(a),
@@ -1047,6 +1119,9 @@ final class ChatEntryDto {
   final String? modelLabel;
   final bool roomOnly;
   final String? replyToEntryId;
+  final String? threadRootEntryId;
+  final int threadReplyCount;
+  final List<RichEmbedDto> embeds;
   final List<ChatAttachmentDto> attachments;
   final List<ChatReactionDto> reactions;
   final List<String> toolNames;
@@ -1306,6 +1381,12 @@ abstract interface class ChatWorkspaceClient {
   });
   Future<void> setTyping(String threadId, bool isTyping);
   Future<void> heartbeatPresence(String threadId);
+  Future<void> reactMessage(
+    String threadId,
+    String entryId,
+    String emoji, {
+    bool remove = false,
+  }) => Future.value();
 
   Stream<Map<String, dynamic>> watchShelfChanges();
   Stream<Map<String, dynamic>> watchConversationChanged(String threadId);
@@ -1497,6 +1578,21 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
   @override
   Future<void> heartbeatPresence(String threadId) =>
       _callVoid(_rpc.heartbeatPresence(threadId.trim()));
+
+  @override
+  Future<void> reactMessage(
+    String threadId,
+    String entryId,
+    String emoji, {
+    bool remove = false,
+  }) => _callVoid(
+    _rpc.reactMessage(
+      threadId.trim(),
+      entryId.trim(),
+      emoji.trim(),
+      remove: remove,
+    ),
+  );
 
   @override
   Stream<Map<String, dynamic>> watchShelfChanges() => session.watchSignal(

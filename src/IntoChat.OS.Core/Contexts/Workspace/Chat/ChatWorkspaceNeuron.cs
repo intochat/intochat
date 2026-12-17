@@ -4,7 +4,9 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Calls;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
@@ -73,6 +75,12 @@ internal sealed class ChatWorkspaceNeuron(
         Context.Caller?.For?.Principal is { Length: > 0 } p ? p : null;
     private IModelCatalog? OptionalModelCatalog => Context.ClassOf("ai.models") is not null
         ? Brain.Get<IModelCatalog>(new NeuronId(Id.Brain, "ai.models", "main"))
+        : null;
+    private IResonanceField? OptionalResonanceField => Context.ClassOf("ai.resonance") is not null
+        ? Brain.Get<IResonanceField>(new NeuronId(Id.Brain, "ai.resonance", IResonanceField.DefaultKey))
+        : null;
+    private IBrainMemory? OptionalBrainMemory => Context.ClassOf(IBrainMemory.NeuronType) is not null
+        ? Brain.Get<IBrainMemory>(new NeuronId(Id.Brain, IBrainMemory.NeuronType, IBrainMemory.DefaultKey))
         : null;
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
@@ -243,7 +251,9 @@ internal sealed class ChatWorkspaceNeuron(
         SetActiveThreadAsync: SetActiveThreadAsync,
         EmitShelfChangedAsync: EmitShelfChangedAsync,
         RecordTyping: RecordTyping,
-        Logger: logger);
+        Logger: logger,
+        ResonanceField: () => OptionalResonanceField,
+        BrainMemory: () => OptionalBrainMemory);
 
     private async Task SetActiveThreadAsync(string threadId)
     {
