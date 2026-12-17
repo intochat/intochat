@@ -91,7 +91,8 @@ public sealed class CiRunnerControlClient : IDisposable
         }
         else
         {
-            _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            var tcpHandler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromMilliseconds(1500) };
+            _httpClient = new HttpClient(tcpHandler, disposeHandler: true) { Timeout = TimeSpan.FromSeconds(3) };
             _ownsHttpClient = true;
             _baseUri = resolvedHttp.TrimEnd('/');
         }

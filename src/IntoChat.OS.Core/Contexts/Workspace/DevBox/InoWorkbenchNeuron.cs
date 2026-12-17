@@ -888,6 +888,7 @@ internal sealed partial class InoWorkbenchNeuron(
         {
             try
             {
+                using var kernelScope = edge?.EnterKernel(Id.Brain);
                 var host = Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey));
                 Func<string, ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
                     ? skillId => Brain.Get<ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId)))

@@ -106,18 +106,26 @@ internal sealed class ChatWorkspaceNeuron(
             return;
         }
 
-        _defaultBehaviorsEnsured = true;
+        if (Context.Caller is { } caller && IntoChat.OS.Modules.Identity.Contracts.Accounts.GuestSurface.Is(caller))
+        {
+            return;
+        }
+
         try
         {
+            using var kernelScope = Context.Caller is { Actor: not (Actor.Person or Actor.Kernel) } activeCaller && activeCaller.Brain == Id.Brain
+                ? services.GetService<EdgeAuthority>()?.EnterKernel(Id.Brain)
+                : null;
             var host = Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey));
             Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
                 ? skillId => Brain.Get<IntoChat.OS.Modules.Behaviors.ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId)))
                 : null;
             await seeder.EnsureMountedAsync(host, ct, skillResolver);
+            _defaultBehaviorsEnsured = true;
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogDebug(error, "Default Ino C# behavior mounting skipped during ChatWorkspaceNeuron activation.");
+            logger.LogWarning(error, "Default Ino C# behavior mounting skipped during ChatWorkspaceNeuron activation.");
         }
     }
 

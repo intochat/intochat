@@ -62,7 +62,7 @@ public static class CiRunnerHosting
             .WithVolume("intochat-ci-runners-cache", "/var/cache/ci-runners")
             .WithVolume("intochat-ci-runners-state", "/var/lib/ci-runners")
             .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock")
-            .WithContainerRuntimeArgs("--tmpfs", "/run/ci-runners:rw,noexec,nosuid,nodev,mode=0755");
+            .WithContainerRuntimeArgs("--tmpfs", "/run/ci-runners:rw,noexec,nosuid,nodev,mode=0755,uid=65532,gid=65532");
     }
 }
 

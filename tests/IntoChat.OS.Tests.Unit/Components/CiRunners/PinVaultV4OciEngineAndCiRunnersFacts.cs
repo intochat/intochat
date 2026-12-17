@@ -582,7 +582,7 @@ public sealed class PinVaultV4OciEngineAndCiRunnersFacts
 
         var renderedRuntimeArgs = runtimeArgs.Select(static x => x?.ToString() ?? string.Empty).ToArray();
         Assert.Contains("--tmpfs", renderedRuntimeArgs);
-        Assert.Contains("/run/ci-runners:rw,noexec,nosuid,nodev,mode=0755", renderedRuntimeArgs);
+        Assert.Contains("/run/ci-runners:rw,noexec,nosuid,nodev,mode=0755,uid=65532,gid=65532", renderedRuntimeArgs);
     }
 
     [Fact]

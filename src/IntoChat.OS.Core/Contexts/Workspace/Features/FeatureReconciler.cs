@@ -1,6 +1,11 @@
+using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Signals;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using IntoChat.OS.Host.Configuration;
@@ -18,7 +23,8 @@ namespace IntoChat.OS.Modules.Apps;
 internal sealed class FeatureReconciler(
     IKernel kernel, FeatureCatalog catalog, FeatureLoader loader, ILogger<FeatureReconciler> logger,
     ICapabilityBroker? directory = null,
-    IHostApplicationLifetime? lifetime = null)
+    IHostApplicationLifetime? lifetime = null,
+    IServiceProvider? services = null)
     : DigitalBrain.Neurons.Neuron, IFeatureReconciler
 {
     public async Task Reconcile(CancellationToken ct = default)
@@ -36,6 +42,25 @@ internal sealed class FeatureReconciler(
             await ShippedInstall.Missing(catalog, loader, brainId, async name =>
                 await Get<IApp>(IntoChat.OS.Host.Primitives.AppRef.Of(Id.Brain, name).Neuron).Read().WaitAsync(token),
                 (error, app) => logger.LogWarning(error, "Default app {App} did not install in brain {Brain}.", app, brainId), token, logger);
+
+            if (!GuestSurface.IsGuestPrincipal(brainId)
+                && Context.ClassOf("behavior.host") is not null
+                && services?.GetService<IDefaultBehaviorSeeder>() is { } seeder)
+            {
+                try
+                {
+                    using var kernelScope = services.GetService<EdgeAuthority>()?.EnterKernel(Id.Brain);
+                    var host = Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey));
+                    Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
+                        ? skillId => Brain.Get<IntoChat.OS.Modules.Behaviors.ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId)))
+                        : null;
+                    await seeder.EnsureMountedAsync(host, token, skillResolver);
+                }
+                catch (Exception error) when (error is not OperationCanceledException && !token.IsCancellationRequested)
+                {
+                    logger.LogWarning(error, "Default shipped C# skills could not mount during feature reconciliation for brain {Brain}.", brainId);
+                }
+            }
         }
         // Reconciling runs on the brain's activation, with no caller: it names its own brain.
         List<string> names = [];

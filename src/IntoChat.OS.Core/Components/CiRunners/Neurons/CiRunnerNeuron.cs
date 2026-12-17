@@ -111,7 +111,7 @@ internal sealed class CiRunnerNeuron(
         {
             snapshot = await _client.PauseAsync(effectiveReason, tokenUnlocked, State.MonitoredRepositories, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             _logger.LogDebug(ex, "ci-runners daemon unreachable during Pause; recording paused state locally.");
             snapshot = CiRunnerControlClient.BuildOfflineSnapshot(tokenUnlocked, State.MonitoredRepositories, ex.Message) with { Paused = true };
@@ -137,7 +137,7 @@ internal sealed class CiRunnerNeuron(
         {
             snapshot = await _client.ResumeAsync(tokenUnlocked, State.MonitoredRepositories, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             _logger.LogDebug(ex, "ci-runners daemon unreachable during Resume; clearing paused state locally.");
             snapshot = CiRunnerControlClient.BuildOfflineSnapshot(tokenUnlocked, State.MonitoredRepositories, ex.Message) with { Paused = false };
