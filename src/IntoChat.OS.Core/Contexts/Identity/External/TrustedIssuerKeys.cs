@@ -7,8 +7,6 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.Identity.External;
 
-// The configured issuers' public keys, imported once. Configuration is validated on start (TrustedIssuersValidation),
-// so a host with a malformed issuer refuses to start instead of refusing every ticket.
 internal sealed partial class TrustedIssuerKeys : IDisposable
 {
     private readonly Dictionary<string, (ECDsa Key, string Audience, TrustedIssuer Options)> _issuers = new(StringComparer.Ordinal);
@@ -21,10 +19,8 @@ internal sealed partial class TrustedIssuerKeys : IDisposable
 
     public bool Any => _issuers.Count > 0;
 
-    // The key and audience for a sign-in ticket: every listed issuer.
     public (ECDsa Key, string Audience)? Of(string issuer) => _issuers.TryGetValue(issuer, out var trusted) ? (trusted.Key, trusted.Audience) : null;
 
-    // The key and audience for a service assertion: only an issuer listed with Services.
     public (ECDsa Key, string Audience)? ServicesOf(string issuer)
         => _issuers.TryGetValue(issuer, out var trusted) && trusted.Options.Services ? (trusted.Key, trusted.Audience) : null;
 
@@ -33,7 +29,6 @@ internal sealed partial class TrustedIssuerKeys : IDisposable
         foreach (var (key, _, _) in _issuers.Values) { key.Dispose(); }
     }
 
-    // The first problem with the configured issuers, or null when they are all usable.
     internal static string? Problem(TrustedIssuer[]? issuers)
     {
         if (issuers is null) { return null; }

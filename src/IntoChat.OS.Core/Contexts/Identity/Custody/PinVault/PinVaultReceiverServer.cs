@@ -14,11 +14,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Custody.PinVault;
 
-/// <summary>
-/// Confined local-owner UDS / Windows Named Pipe server receiving raw secret bytes from
-/// <c>intochat-pin-receiver &lt;entryName&gt;</c> into <see cref="PinnedSecretReceiverVault"/>
-/// (<see cref="IntoChat.OS.Host.Custody.Ephemeral.PinnedSecretBuffer"/>) with zero argv/env exposure.
-/// </summary>
 public sealed partial class PinVaultReceiverServer : IHostedService, IAsyncDisposable
 {
     internal static ReadOnlySpan<byte> FrameMagic => "ICPR1"u8;
@@ -274,7 +269,6 @@ public sealed partial class PinVaultReceiverServer : IHostedService, IAsyncDispo
             return TryReadBsdPeerUid(socket, out var peerUid) && peerUid == GetEffectiveUidUnix();
         }
 
-        // Fail closed on any unrecognized Unix OS rather than trusting an unverified peer.
         return false;
     }
 
@@ -426,10 +420,6 @@ public sealed partial class PinVaultReceiverServer : IHostedService, IAsyncDispo
     }
 }
 
-/// <summary>
-/// Client used by <c>intochat-pin-receiver &lt;entryName&gt;</c> to stream raw secret bytes from <c>stdin</c>
-/// directly into <see cref="PinVaultReceiverServer"/> with zero argv, environment, or disk exposure.
-/// </summary>
 public static class PinVaultReceiverClient
 {
     public static async Task SendFromStreamAsync(

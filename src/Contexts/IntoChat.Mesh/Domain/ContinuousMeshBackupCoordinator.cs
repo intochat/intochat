@@ -12,14 +12,6 @@ public sealed record ContinuousBackupTickResult(
     long PaddedSnapshotBytes,
     bool SkippedDueToVoiceOrMeteredNetwork);
 
-/// <summary>
-/// Debounced continuous zero-knowledge Mesh backup coordinator (<c>relate.rl</c> + <c>BrainLog</c> checkpoints):
-/// <list type="number">
-/// <item>Pads the final snapshot boundary to a deterministic <c>4 KiB</c> block alignment (with a 4-byte length trailer) so backup hosts learn zero exact byte-length fingerprints.</item>
-/// <item>Splits into 1 MiB convergent <see cref="ZeroKnowledgeShardSealer"/> chunks so unchanged pages produce identical <see cref="ShardCid"/> digests and skip upload via <c>HEAD /mesh/v1/shards/{cid}</c>.</item>
-/// <item>Automatically pauses uploads during active Ino live voice calls or metered 5G cellular links (unless explicitly permitted).</item>
-/// </list>
-/// </summary>
 public sealed class ContinuousMeshBackupCoordinator
 {
     public const int BlockAlignmentBytes = 4096;
@@ -44,7 +36,6 @@ public sealed class ContinuousMeshBackupCoordinator
 
     public static byte[] PadTo4KiBBlockBoundary(ReadOnlySpan<byte> rawPlaintext)
     {
-        // Format: [4-byte big-endian exact payload length] + [rawPlaintext] + [zero padding up to multiple of 4096 bytes]
         var unpaddedLen = 4 + rawPlaintext.Length;
         var paddedLen = (unpaddedLen + BlockAlignmentBytes - 1) / BlockAlignmentBytes * BlockAlignmentBytes;
         var buffer = new byte[Math.Max(BlockAlignmentBytes, paddedLen)];

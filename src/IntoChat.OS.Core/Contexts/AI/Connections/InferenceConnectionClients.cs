@@ -12,10 +12,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Connections;
 
-/// <summary>
-/// Projects connected <see cref="IInferenceConnection"/> neurons (such as NVIDIA DGX Spark, vLLM, NIM, or custom LAN Ollama servers)
-/// into <see cref="ModelCard"/>s and builds zero-token <see cref="Microsoft.Extensions.AI"/> clients over the connection neuron.
-/// </summary>
 internal sealed class InferenceConnectionClients(
     INeuronProxies? neurons = null,
     EdgeAuthority? edge = null,

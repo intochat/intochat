@@ -5,13 +5,6 @@ using IntoChat.OS.Sandbox.Wire;
 
 namespace IntoChat.OS.Modules.AI.Resonance;
 
-/// <summary>
-/// Hybrid evaluator for <see cref="RuleExpression"/> &amp; <see cref="IGenerativeNode"/> (<c>doc2 §4</c>):
-/// <list type="number">
-///   <item>Declarative synthesized skills (0-tool facts, 1-tool slots, N-step dataflow chains) execute in-process in &lt; 0.05 ms via <see cref="GenerativeSkillPlanMatcher"/> (zero Roslyn HTTP IPC).</item>
-///   <item>Custom 5-30 LOC C# <see cref="RuleExpression"/>s compile and run out-of-process inside <c>IntoChat.OS.Sandbox</c> via <see cref="IRoslynSandboxBridge"/> with <c>PeMetadataSafetyVerifier</c>, timeout, and memory limits.</item>
-/// </list>
-/// </summary>
 public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandboxBridge = null) : IRuleExpressionEvaluator
 {
     public const int MaxAllowedLines = 30;
@@ -39,7 +32,6 @@ public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandb
             return (false, null, preErrors);
         }
 
-        // Fast declarative skills require zero Roslyn compilation round-trip unless an explicit custom C# rule was authored
         if (GenerativeSkillPlanMatcher.HasDeclarativePlan(rule))
         {
             return (true, GenerativeSkillPlanMatcher.ComputeSourceSha256(rule.CSharpExpressionSource), []);
@@ -82,7 +74,6 @@ public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandb
             }
         }
 
-        // Fast-path: pure declarative SkillPlan executes in microseconds without HTTP IPC!
         if (GenerativeSkillPlanMatcher.HasDeclarativePlan(rule))
         {
             return GenerativeSkillPlanMatcher.EvaluateDeclarative(rule, merged, utterance ?? string.Empty);

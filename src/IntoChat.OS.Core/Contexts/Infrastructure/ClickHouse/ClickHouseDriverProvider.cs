@@ -9,8 +9,6 @@ using QueryConnection = IntoChat.OS.Modules.ClickHouse.Query.ClickHouseConnectio
 
 namespace IntoChat.OS.Modules.ClickHouse;
 
-// Every statement goes through ExecuteReaderAsync with the same server-side caps: readonly=2,
-// a bounded result, a bounded scan, a memory ceiling and a 15 second execution limit.
 internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, string database, ILogger<ClickHouseDriverProvider> logger) : IClickHouseProvider
 {
     private readonly ILogger _logger = logger;
@@ -29,7 +27,6 @@ internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, 
         ClickHouseQueryGuard.Validate(sql);
         var started = Stopwatch.GetTimestamp();
         var parameters = new ClickHouseParameterCollection { Parameter("limit", (ulong)maxRows + 1) };
-        // One row past the cap tells truncation apart from a result that exactly fills it.
         var (columns, rows) = await ReadAsync($"SELECT * FROM ({sql}) AS q LIMIT {{limit:UInt64}}", parameters, maxRows + 1, cancellationToken).ConfigureAwait(false);
         var truncated = rows.Count > maxRows;
         var page = truncated ? rows.Take(maxRows).ToArray() : rows.ToArray();
@@ -54,7 +51,6 @@ internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, 
             tableColumnFilter = " AND table = {t:String}";
         }
 
-        // Both reads are pinned to the configured database, so system.* and other databases stay invisible.
         var (_, tableRows) = await ReadAsync(
             "SELECT name, engine, total_rows FROM system.tables WHERE database = {db:String}" + tableNameFilter + " ORDER BY name",
             SchemaParameters(table), 10_000, cancellationToken).ConfigureAwait(false);
@@ -114,9 +110,6 @@ internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, 
         }
     }
 
-    // A handful of real values for a categorical column, so the agent writes country = 'GB', not
-    // 'UK'. A column that cannot be sampled within the caps simply has no samples; it never fails
-    // the schema read.
     private async Task<IReadOnlyList<string>?> SampleValuesAsync(string table, string column, CancellationToken cancellationToken)
     {
         var parameters = new ClickHouseParameterCollection
@@ -214,7 +207,6 @@ internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, 
     }
 }
 
-// Limits on categorical columns and distinct values sampled by schema reads.
 internal static partial class ClickHouseSchemaSampling
 {
     public const int MaxColumns = 24;
