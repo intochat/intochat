@@ -50,6 +50,22 @@ public static class BrowserEndpoints
             return Results.Json(tree, BrowserEndpointsJsonContext.Default.BrowserAccessibilityNode);
         });
 
+        endpoints.MapGet("/api/browser/sessions/{id}/frame", async (
+            string id,
+            BrowserSessionRegistry registry,
+            CancellationToken ct) =>
+        {
+            if (!registry.TryGet(id, out var session))
+            {
+                return Results.NotFound();
+            }
+
+            var frame = await session.CaptureFrameAsync(ct).ConfigureAwait(false);
+            return frame.ImageBytes.Length > 0
+                ? Results.File(frame.ImageBytes, frame.ContentType)
+                : Results.NoContent();
+        });
+
         endpoints.MapPost("/api/browser/sessions/{id}/click", async (
             string id,
             BrowserClickRequest request,

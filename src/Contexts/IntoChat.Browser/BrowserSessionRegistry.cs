@@ -99,7 +99,10 @@ public sealed class BrowserSessionRegistry : IAsyncDisposable
     public IBrowserSession CreateSession(string? sessionId = null)
     {
         var id = string.IsNullOrWhiteSpace(sessionId) ? Guid.NewGuid().ToString("N")[..12] : sessionId;
-        var session = new HttpBrowserSession(id);
+        var chromium = ChromiumHeadlessBrowserSession.TryFindLocalChromium();
+        IBrowserSession session = chromium is not null
+            ? new ChromiumHeadlessBrowserSession(id, chromium)
+            : new HttpBrowserSession(id);
         _sessions[id] = session;
         return session;
     }
