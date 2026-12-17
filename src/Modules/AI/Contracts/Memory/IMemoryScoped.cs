@@ -9,7 +9,7 @@ namespace IntoChat.OS.Modules.AI.Memory;
 /// per-scope key (<c>memory/bots/{id}</c>, <c>memory/squads/{id}</c>, <c>memory/apps/{id}</c>) forwards through this
 /// contract to the baseline neuron, which owns every scope in its one aggregate. Not a script-facing contract.
 /// </summary>
-[NeuronAlias("ai.memory.scoped")]
+[NeuronAlias("ai.memory.scoped"), DefaultNeuronType("ai.memory"), DefaultNeuronKey(IMemory.DefaultKey)]
 public interface IMemoryScoped
 {
     [ReadOnlyCall, Interleaves]

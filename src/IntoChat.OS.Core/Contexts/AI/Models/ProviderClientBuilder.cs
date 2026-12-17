@@ -22,7 +22,16 @@ namespace IntoChat.OS.Modules.AI.Models;
 /// </summary>
 internal sealed class ProviderClientBuilder
 {
+    internal const int DefaultOpenAiCompatibleMaxOutputTokens = 8_192;
+
     private static readonly TimeSpan AudioTimeout = TimeSpan.FromMinutes(5);
+
+    internal static bool UsesOpenAiCompatibleMaxTokensDefault(AiProvider provider) => provider is
+        AiProvider.OpenRouter or
+        AiProvider.OpenAICompatible or
+        AiProvider.OpenAI or
+        AiProvider.XAI or
+        AiProvider.AzureFoundry;
 
     private readonly IServiceProvider? _services;
     private readonly IOptionsMonitor<AIOptions>? _options;
@@ -186,6 +195,10 @@ internal sealed class ProviderClientBuilder
             if (resolved.MaxOutputTokens is not null)
             {
                 request.MaxOutputTokens = resolved.MaxOutputTokens;
+            }
+            else if (request.MaxOutputTokens is null && UsesOpenAiCompatibleMaxTokensDefault(resolved.Provider))
+            {
+                request.MaxOutputTokens = DefaultOpenAiCompatibleMaxOutputTokens;
             }
         }).Build();
 

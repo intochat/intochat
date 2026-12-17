@@ -3,6 +3,7 @@ using IntoChat.CiRunners.Hosting;
 using IntoChat.OS.AppHost;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 
 var builder = DistributedApplication.CreateBuilder(args);
 builder.AddIntoChatOSPipelines();
@@ -15,28 +16,34 @@ var livekit = builder.AddLiveKit("livekit").WithExplicitStart();
 var orchestrator = builder.AddDevContainerOrchestrator();
 var ciRunners = builder.AddSelfHostedCiRunners();
 
-var isLocalTopology = string.Equals(
-    builder.Configuration["IntoChatOS:Topology"],
-    "local",
+var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis);
+
+var isCluster = string.Equals(
+    builder.Configuration["IntoChatOS:Cluster"],
+    "true",
     StringComparison.OrdinalIgnoreCase);
 
-var brain = isLocalTopology
-    ? builder.AddDigitalBrain("os", AIProfile.SovereignJarvis)
-    : builder.AddDigitalBrain("os", AIProfile.SovereignJarvis)
-        .WithFast(KnownModels.DeepSeekV41Flash)
-        .WithBalanced(KnownModels.DeepSeekV41Flash)
-        .WithReasoning(KnownModels.DeepSeekV41Flash)
-        .WithCompass(KnownModels.TextEmbedding3Small);
+var hasExplicitReplicas = !string.IsNullOrWhiteSpace(builder.Configuration[AspireModuleHosting.KernelReplicasKey])
+    || builder.Configuration.GetSection(AspireModuleHosting.KernelReplicasKey).GetChildren().Any();
 
-var replicas = !string.IsNullOrWhiteSpace(builder.Configuration[AspireModuleHosting.KernelReplicasKey])
-    || builder.Configuration.GetSection(AspireModuleHosting.KernelReplicasKey).GetChildren().Any()
+var replicas = hasExplicitReplicas
     ? AspireModuleHosting.ResolveKernelInstances(builder.Configuration)
-    : AspireModuleHosting.SovereignClusterInstances;
+    : isCluster
+        ? AspireModuleHosting.SovereignClusterInstances
+        : ["a"];
+
 var kernels = builder.AddIntoChatKernelCluster(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj", replicas)
     .Select(k => k.WithSovereignDeveloperCommands())
     .ToArray();
 
-builder.AddIntoChatGateway(brain.Os, [.. kernels]);
+if (isCluster || kernels.Length > 1)
+{
+    builder.AddIntoChatGateway(brain.Os, [.. kernels]);
+}
+else if (kernels.Length == 1)
+{
+    brain.Os.WithShellFront(builder.CreateResourceBuilder<IResourceWithEndpoints>(kernels[0].Resource));
+}
 
 if (string.Equals(builder.Configuration["IntoChatOS:Dev:PeerLab"], "true", StringComparison.OrdinalIgnoreCase))
 {

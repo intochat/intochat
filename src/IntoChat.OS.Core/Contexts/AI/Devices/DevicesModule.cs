@@ -64,7 +64,10 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
                     if (string.IsNullOrWhiteSpace(section["Ollama:Enabled"])) { options.Ollama.Enabled = false; }
                     if (string.IsNullOrWhiteSpace(section["FoundryLocal:Enabled"])) { options.FoundryLocal.Enabled = false; }
                     if (string.IsNullOrWhiteSpace(section["SherpaOnnx:Enabled"])) { options.SherpaOnnx.Enabled = false; }
-                    if (string.IsNullOrWhiteSpace(section["LlamaCpp:Enabled"])) { options.LlamaCpp.Enabled = false; }
+                    if (string.IsNullOrWhiteSpace(section["LlamaCpp:Enabled"]))
+                    {
+                        options.LlamaCpp.Enabled = HasLocalLlamaCppModels(configuration, options.LlamaCpp.ModelDirectory);
+                    }
                     if (string.IsNullOrWhiteSpace(section["Compute:AllowClientCodeSandbox"])) { options.Compute.AllowClientCodeSandbox = false; }
                 }
 
@@ -218,7 +221,10 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             if (string.IsNullOrWhiteSpace(section["Ollama:Enabled"])) { initial.Ollama.Enabled = false; }
             if (string.IsNullOrWhiteSpace(section["FoundryLocal:Enabled"])) { initial.FoundryLocal.Enabled = false; }
             if (string.IsNullOrWhiteSpace(section["SherpaOnnx:Enabled"])) { initial.SherpaOnnx.Enabled = false; }
-            if (string.IsNullOrWhiteSpace(section["LlamaCpp:Enabled"])) { initial.LlamaCpp.Enabled = false; }
+            if (string.IsNullOrWhiteSpace(section["LlamaCpp:Enabled"]))
+            {
+                initial.LlamaCpp.Enabled = HasLocalLlamaCppModels(configuration, initial.LlamaCpp.ModelDirectory);
+            }
         }
         if (!OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(section["FoundryLocal:Enabled"]))
         {
@@ -273,5 +279,18 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<ILogger<OpenAiCompatRuntime>>()));
         }
+    }
+
+    internal static bool HasLocalLlamaCppModels(IConfiguration configuration, string? configuredModelDirectory)
+    {
+        var modelDir = !string.IsNullOrWhiteSpace(configuredModelDirectory)
+            ? configuredModelDirectory
+            : Path.Combine(
+                StateHome.Resolve(
+                    configuration,
+                    new RuntimeOptions { HomeKey = IntoChatOSNames.HomeKey, DefaultHomeDirectoryName = ".intochat" }).Path,
+                "models",
+                "llama-cpp");
+        return Directory.Exists(modelDir);
     }
 }
