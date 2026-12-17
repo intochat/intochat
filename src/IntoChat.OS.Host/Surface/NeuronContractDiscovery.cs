@@ -6,45 +6,10 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Host.Surface;
 
-/// <summary>Marks an interface as a discoverable typed Neuron contract exposed to Plane 1 code orchestration.</summary>
-[AttributeUsage(AttributeTargets.Interface, Inherited = false)]
-public sealed class NeuronContractAttribute(string? alias = null) : Attribute
-{
-    /// <summary>Optional canonical alias (for example <c>"github"</c> or <c>"notifications"</c>).</summary>
-    public string? Alias { get; } = alias;
-}
-
-/// <summary>One public method discovered on a typed Neuron contract.</summary>
-public sealed record DiscoveredContractMethod(
-    string Name,
-    string Signature,
-    bool RequiresPersonApproval,
-    string? ApprovalReason = null);
-
-/// <summary>Typed metadata for a discoverable Neuron contract callable from sandboxed orchestration scripts.</summary>
-public sealed record DiscoveredNeuronContract(
-    string Alias,
-    string FullName,
-    string ShortName,
-    string? Namespace,
-    string? DefaultNeuronType,
-    string[] AllAliases,
-    DiscoveredContractMethod[] Methods,
-    bool IsSdkBuiltIn);
-
-/// <summary>
-/// Discovers typed Neuron contract interfaces (<see cref="NeuronContractAttribute"/>,
-/// <see cref="PlainNeuronContracts"/>, and <see cref="NeuronAliasAttribute"/>)
-/// and enforces strict least-privilege scope matching for scoped <c>AppToken</c> grants.
-/// </summary>
 public static class NeuronContractDiscovery
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> AuthorityByName = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Returns true when the name names an authority surface that sandboxed scripts may never invoke: a type (by full name or
-    /// simple name) carrying restricted framework access metadata, or a namespace containing such a type.
-    /// </summary>
     public static bool IsAuthorityContract(string? contractName)
     {
         if (string.IsNullOrWhiteSpace(contractName))
@@ -60,9 +25,6 @@ public static class NeuronContractDiscovery
                 return IsAuthorityOrInternal(resolved);
             }
 
-            // "DigitalBrain" is the framework vocabulary root (Brain, Signal, Neuron, NeuronAlias and the contracts helpers):
-            // scripts import it (`using DigitalBrain;`). Its authority contracts live in the DigitalBrain.* sub-namespaces
-            // (Confirmation, Capabilities.Identity/Secrets/Connections.Sealing), which match exactly below.
             var frameworkRoot = string.Equals(name, "DigitalBrain", StringComparison.OrdinalIgnoreCase);
             foreach (var type in LoadedTypes())
             {
@@ -83,12 +45,6 @@ public static class NeuronContractDiscovery
         });
     }
 
-    /// <summary>
-    /// Returns true when <paramref name="type"/> is an authority contract derived from framework access metadata: the interface
-    /// declares <see cref="InternalAttribute"/>, <see cref="PerAccountAttribute"/>, <see cref="PersonOnlyAttribute"/> or any other
-    /// non-public/non-shared <see cref="AccessAttribute"/>. Method-level restricted operations are filtered from the described
-    /// surface and enforced by the kernel access gate at call time.
-    /// </summary>
     public static bool IsAuthorityOrInternal(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -113,8 +69,6 @@ public static class NeuronContractDiscovery
         return false;
     }
 
-    // A contract whose every public operation explicitly declares its access level (and not Public) is an authority surface
-    // even when that level is [Shared] (e.g. cross-brain shared identity contracts): scripts never get a broad grant to it.
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces and methods are preserved at compile time by AotPreservationGenerator.")]
     private static bool DeclaresExplicitNonPublicAccess(Type type)
     {
@@ -175,7 +129,6 @@ public static class NeuronContractDiscovery
         return null;
     }
 
-    /// <summary>Returns true when <paramref name="type"/> is a discoverable Neuron contract interface.</summary>
     public static bool IsDiscoverableContract(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -197,10 +150,6 @@ public static class NeuronContractDiscovery
         return PlainNeuronContracts.Is(type) || type.IsDefined(typeof(NeuronAliasAttribute), inherit: false);
     }
 
-    /// <summary>
-    /// Discovers typed Neuron contracts across the provided assemblies (or currently loaded non-dynamic assemblies),
-    /// optionally restricted to contracts matching <paramref name="filterAliases"/>.
-    /// </summary>
     public static DiscoveredNeuronContract[] Discover(
         IEnumerable<Assembly>? assemblies = null,
         IReadOnlyCollection<string>? filterAliases = null)
@@ -246,7 +195,6 @@ public static class NeuronContractDiscovery
             .ToArray();
     }
 
-    /// <summary>Builds typed contract metadata for a single interface type.</summary>
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron contract interfaces are preserved by AotPreservationGenerator.")]
     public static DiscoveredNeuronContract Describe(Type contractType)
     {
@@ -295,7 +243,6 @@ public static class NeuronContractDiscovery
             IsSdkBuiltIn: false);
     }
 
-    /// <summary>Returns the canonical alias for a contract type.</summary>
     public static string CanonicalAliasOf(Type contractType)
     {
         ArgumentNullException.ThrowIfNull(contractType);
@@ -318,7 +265,6 @@ public static class NeuronContractDiscovery
         return DeriveAliasFromInterfaceName(contractType.Name);
     }
 
-    /// <summary>Returns all normalized scope identifiers that match <paramref name="contractType"/>.</summary>
     public static string[] AliasesOf(Type contractType)
     {
         ArgumentNullException.ThrowIfNull(contractType);
@@ -355,10 +301,6 @@ public static class NeuronContractDiscovery
         return [.. set.Order(StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>
-    /// Enforces strict least-privilege scope matching between a requested contract identifier
-    /// (alias or CLR full name) and a scoped AppToken's <paramref name="allowedScopes"/>.
-    /// </summary>
     public static bool IsContractAllowed(
         string requestedContract,
         Type? resolvedContractType,
@@ -412,7 +354,6 @@ public static class NeuronContractDiscovery
         return MatchesAnyScope(candidates, normalizedAllowed);
     }
 
-    /// <summary>Normalizes and deduplicates a collection of contract scope aliases.</summary>
     public static string[] NormalizeScopeList(IEnumerable<string> scopes)
     {
         ArgumentNullException.ThrowIfNull(scopes);
@@ -424,7 +365,6 @@ public static class NeuronContractDiscovery
             .ToArray();
     }
 
-    /// <summary>Renders a concise, prompt-ready typed C# catalog of discovered Neuron contracts for code generation.</summary>
     public static string FormatPromptCatalog(IReadOnlyList<DiscoveredNeuronContract> contracts)
     {
         ArgumentNullException.ThrowIfNull(contracts);
