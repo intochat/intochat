@@ -695,7 +695,8 @@ class _CallStageViewState extends State<CallStageView> {
         ),
         elapsedMs: _currentElapsed.inMilliseconds,
         onInterrupt:
-            (_session.inoPhase == CallAgentPhase.speaking &&
+            ((_session.inoPhase == CallAgentPhase.speaking ||
+                    _session.inoPhase == CallAgentPhase.thinking) &&
                 _session.capabilities.canInterrupt)
             ? () => unawaited(_session.sendInterrupt())
             : null,

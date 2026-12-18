@@ -1,5 +1,34 @@
 part of 'call_stage_view.dart';
 
+final RegExp _kFencedBlockPattern = RegExp(r'```[\s\S]*?```');
+final RegExp _kToolEnvelopePattern = RegExp(
+  r'<\s*/?\s*tool_call\s*>|"(?:tool_calls|function_call|arguments)"\s*:',
+  caseSensitive: false,
+);
+final RegExp _kWhitespaceRunPattern = RegExp(r'\s+');
+
+/// Sanitizes live voice transcript text for display in `_TranscriptRail`.
+/// Strips fenced code blocks and drops raw JSON or tool-envelope strings,
+/// returning `null` when nothing speakable remains.
+String? sanitizeCallTranscriptText(String raw) {
+  final stripped = raw.replaceAll(_kFencedBlockPattern, ' ').trim();
+  if (stripped.isEmpty) return null;
+  if (_kToolEnvelopePattern.hasMatch(stripped)) return null;
+  final isJsonObject =
+      stripped.startsWith('{') &&
+      stripped.endsWith('}') &&
+      stripped.contains('"') &&
+      stripped.contains(':');
+  final isJsonArray =
+      stripped.startsWith('[') &&
+      stripped.endsWith(']') &&
+      stripped.contains('"') &&
+      stripped.contains(':');
+  if (isJsonObject || isJsonArray) return null;
+  final normalized = stripped.replaceAll(_kWhitespaceRunPattern, ' ').trim();
+  return normalized.isEmpty ? null : normalized;
+}
+
 class _AudioOrbStage extends StatelessWidget {
   const _AudioOrbStage({
     required this.title,
@@ -38,7 +67,8 @@ class _AudioOrbStage extends StatelessWidget {
       CallAgentPhase.connecting => 'Connecting…',
       CallAgentPhase.waiting => 'Waiting for Ino…',
       CallAgentPhase.listening => 'Listening',
-      CallAgentPhase.thinking => 'Thinking',
+      CallAgentPhase.thinking =>
+        onInterrupt != null ? 'Thinking · Tap to interrupt' : 'Thinking',
       CallAgentPhase.speaking =>
         onInterrupt != null ? 'Speaking · Tap to interrupt' : 'Speaking',
       CallAgentPhase.failed => 'Ino unavailable',
@@ -71,6 +101,8 @@ class _AudioOrbStage extends StatelessWidget {
             errorDetail!.toLowerCase().contains('credit') ||
             errorDetail!.toLowerCase().contains('quota') ||
             errorDetail!.toLowerCase().contains('unavailable'));
+    final orbSize = (MediaQuery.sizeOf(context).shortestSide * 0.28)
+        .clamp(180.0, 260.0);
 
     return Center(
       key: const ValueKey('call-audio-stage'),
@@ -81,56 +113,66 @@ class _AudioOrbStage extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (includeIno)
-                KeyedSubtree(
-                  key: const ValueKey('call-orb-tap-target'),
-                  child: InoOrbV2(
-                    personaState: _personaState,
-                    size: 132,
-                    audioLevel: level,
-                    onTap: onInterrupt,
+              GestureDetector(
+                key: const ValueKey('call-orb-tap-target'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onInterrupt,
+                child: MouseRegion(
+                  cursor: onInterrupt != null
+                      ? SystemMouseCursors.click
+                      : MouseCursor.defer,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (includeIno)
+                        InoOrbV2(
+                          personaState: _personaState,
+                          size: orbSize,
+                          audioLevel: level,
+                        )
+                      else
+                        Container(
+                          width: 112,
+                          height: 112,
+                          decoration: BoxDecoration(
+                            color: _kVoiceStageTile,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: phaseColor, width: 1.5),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            title.isNotEmpty ? title[0].toUpperCase() : '?',
+                            style: UiType.displayStyle(
+                              32,
+                              color: Colors.white,
+                              weight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 18),
+                      Text(
+                        title,
+                        style: UiType.textStyle(
+                          16,
+                          weight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _phaseCaption,
+                        style: UiType.textStyle(
+                          13,
+                          weight: FontWeight.w500,
+                          color: isFailed
+                              ? c.error
+                              : (phase == CallAgentPhase.speaking
+                                    ? _kVoiceStagePrimaryOnDark
+                                    : Colors.white.withValues(alpha: 0.68)),
+                        ),
+                      ),
+                    ],
                   ),
-                )
-              else
-                Container(
-                  key: const ValueKey('call-orb-tap-target'),
-                  width: 112,
-                  height: 112,
-                  decoration: BoxDecoration(
-                    color: _kVoiceStageTile,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: phaseColor, width: 1.5),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    title.isNotEmpty ? title[0].toUpperCase() : '?',
-                    style: UiType.displayStyle(
-                      32,
-                      color: Colors.white,
-                      weight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 18),
-              Text(
-                title,
-                style: UiType.textStyle(
-                  16,
-                  weight: FontWeight.w600,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _phaseCaption,
-                style: UiType.textStyle(
-                  13,
-                  weight: FontWeight.w500,
-                  color: isFailed
-                      ? c.error
-                      : (phase == CallAgentPhase.speaking
-                            ? _kVoiceStagePrimaryOnDark
-                            : Colors.white.withValues(alpha: 0.68)),
                 ),
               ),
               if (isFailed) ...[
@@ -230,7 +272,21 @@ class _TranscriptRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final isEmpty = captions.isEmpty && tools.isEmpty;
+    final cleanCaptions = <CallCaptionEntry>[];
+    for (final entry in captions) {
+      final sanitized = sanitizeCallTranscriptText(entry.text);
+      if (sanitized != null) {
+        cleanCaptions.add(
+          CallCaptionEntry(
+            turnId: entry.turnId,
+            speaker: entry.speaker,
+            text: sanitized,
+            isFinal: entry.isFinal,
+          ),
+        );
+      }
+    }
+    final isEmpty = cleanCaptions.isEmpty && tools.isEmpty;
     return Container(
       key: const ValueKey('call-transcript-rail'),
       decoration: BoxDecoration(
@@ -279,27 +335,27 @@ class _TranscriptRail extends StatelessWidget {
                   )
                 : ListView(
                     children: [
-                      for (var i = 0; i < captions.length; i++) ...[
+                      for (var i = 0; i < cleanCaptions.length; i++) ...[
                         if (i > 0) const SizedBox(height: 10),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              captions[i].speaker,
+                              cleanCaptions[i].speaker,
                               style: UiType.textStyle(
                                 11.5,
                                 weight: FontWeight.w600,
-                                color: captions[i].speaker == 'You'
+                                color: cleanCaptions[i].speaker == 'You'
                                     ? c.textMuted
                                     : c.accent,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              captions[i].text,
+                              cleanCaptions[i].text,
                               style: UiType.textStyle(
                                 13,
-                                color: captions[i].isFinal
+                                color: cleanCaptions[i].isFinal
                                     ? c.textStrong
                                     : c.textMuted,
                                 height: 1.4,
@@ -309,7 +365,7 @@ class _TranscriptRail extends StatelessWidget {
                         ),
                       ],
                       if (tools.isNotEmpty) ...[
-                        if (captions.isNotEmpty) const SizedBox(height: 10),
+                        if (cleanCaptions.isNotEmpty) const SizedBox(height: 10),
                         for (final tool in tools)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),

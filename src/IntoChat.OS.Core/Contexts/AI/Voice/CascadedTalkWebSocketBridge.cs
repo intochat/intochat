@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
 using System.Text.Json;
+using System.Threading.Channels;
 using DigitalBrain;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Modules.AI.Calls;
@@ -35,7 +36,7 @@ internal sealed partial class CascadedTalkWebSocketBridge(
 {
     private const int InputSampleRate = TalkEndpoint.ClientInputRate;
     private static readonly TimeSpan SilenceTimeout = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan BargeInDuration = TimeSpan.FromMilliseconds(220);
+    private static readonly TimeSpan BargeInDuration = TimeSpan.FromMilliseconds(120);
     private readonly VoiceLocalePolicy _locale = locale ?? VoiceLocalePolicy.DefaultEnglish;
 
     public async Task RunAsync(CancellationToken sessionLimitCt)
@@ -67,6 +68,30 @@ internal sealed partial class CascadedTalkWebSocketBridge(
         var lastAudioTimestamp = clock.GetTimestamp();
         var buffer = new byte[16 * 1024];
         var turnSeq = 0;
+
+        // Move STT + responder dispatch off the WebSocket receive loop so TalkInterrupt
+        // frames and VAD barge-in are processed immediately without waiting behind STT.
+        var sttChannel = Channel.CreateBounded<(ReadOnlyMemory<byte> Segment, int TurnSeq)>(
+            new BoundedChannelOptions(8)
+            {
+                SingleReader = true,
+                SingleWriter = true,
+                FullMode = BoundedChannelFullMode.DropOldest,
+            });
+
+        var sttWorkerTask = Task.Run(async () =>
+        {
+            try
+            {
+                await foreach (var (segment, seq) in sttChannel.Reader.ReadAllAsync(pumpCts.Token).ConfigureAwait(false))
+                {
+                    await TranscribeAndRespondAsync(segment, seq, responder, callRecord, ledger, ledgerGate, pumpCts.Token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (pumpCts.IsCancellationRequested)
+            {
+            }
+        }, CancellationToken.None);
 
         try
         {
@@ -104,7 +129,7 @@ internal sealed partial class CascadedTalkWebSocketBridge(
                         foreach (var segment in va.Ended)
                         {
                             if (segment.IsEmpty) { continue; }
-                            await TranscribeAndRespondAsync(segment, ++turnSeq, responder, callRecord, ledger, ledgerGate, pumpCts.Token).ConfigureAwait(false);
+                            sttChannel.Writer.TryWrite((segment, ++turnSeq));
                         }
                     }
                     continue;
@@ -140,7 +165,10 @@ internal sealed partial class CascadedTalkWebSocketBridge(
         }
         finally
         {
+            sttChannel.Writer.TryComplete();
             await pumpCts.CancelAsync().ConfigureAwait(false);
+            try { await sttWorkerTask.ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
         }
 
         await transport.CloseSafelyAsync(WebSocketCloseStatus.NormalClosure, "Session ended.").ConfigureAwait(false);

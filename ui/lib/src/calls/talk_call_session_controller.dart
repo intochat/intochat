@@ -59,6 +59,15 @@ class TalkCallSessionController extends ChangeNotifier
   String _replyBuffer = '';
   int _turnSeq = 0;
   String? _activeReplyTurnId;
+  int _turnEpoch = 0;
+  int _interruptedEpoch = -1;
+
+  /// Current monotonic speaking turn epoch.
+  int get turnEpoch => _turnEpoch;
+
+  /// True while incoming PCM frames are gated after an interrupt until a newer
+  /// speaking turn (`_turnEpoch > _interruptedEpoch`) begins.
+  bool get isAudioGated => _interruptedEpoch >= 0 && _turnEpoch <= _interruptedEpoch;
 
   final List<CallCaptionEntry> _captions = <CallCaptionEntry>[];
   final List<CallToolActivity> _activeTools = <CallToolActivity>[];
@@ -250,6 +259,7 @@ class TalkCallSessionController extends ChangeNotifier
 
   void _onAudio(Uint8List pcm16) {
     if (_disposed || _tornDown) return;
+    if (isAudioGated) return;
     if (!_speakerMuted) {
       out.push(pcm16);
     }
@@ -265,6 +275,9 @@ class TalkCallSessionController extends ChangeNotifier
     if (_disposed || _tornDown) return;
     switch (event) {
       case TalkStateEvent(:final state):
+        if (state == TalkPhase.speaking) {
+          _turnEpoch++;
+        }
         _phase = state;
         if (state != TalkPhase.speaking) {
           _remoteAudioLevel = 0.0;
@@ -316,6 +329,7 @@ class TalkCallSessionController extends ChangeNotifier
         );
         _safeNotify();
       case TalkCancelEvent():
+        _interruptedEpoch = _turnEpoch;
         out.flush();
         _phase = TalkPhase.listening;
         _remoteAudioLevel = 0.0;
@@ -468,6 +482,7 @@ class TalkCallSessionController extends ChangeNotifier
   @override
   Future<void> sendInterrupt() async {
     if (_disposed) return;
+    _interruptedEpoch = _turnEpoch;
     _socket?.interrupt();
     out.flush();
     _phase = TalkPhase.listening;
@@ -484,6 +499,8 @@ class TalkCallSessionController extends ChangeNotifier
     _connectedAt = null;
     _localAudioLevel = 0.0;
     _remoteAudioLevel = 0.0;
+    _turnEpoch = 0;
+    _interruptedEpoch = -1;
 
     final micSub = _micSub;
     final eventsSub = _eventsSub;

@@ -458,6 +458,16 @@ class LiveKitCallController extends ChangeNotifier
   bool _agentDispatched = false;
   String? _agentDispatchError;
   String? _inoState;
+  int _currentTurnEpoch = 0;
+  int _interruptedEpoch = -1;
+  bool _inoPlayoutBlockedByInterrupt = false;
+
+  /// Current monotonic speaking turn epoch received on `ino.call.events`.
+  int get currentTurnEpoch => _currentTurnEpoch;
+
+  /// True while Ino's remote audio track is muted after an interrupt until a
+  /// newer speaking turn (`turnEpoch > interruptedEpoch`) begins.
+  bool get isInoPlayoutBlockedByInterrupt => _inoPlayoutBlockedByInterrupt;
   String? _inoError;
   // Null until the kernel says whether this room can answer; false hides Ask Ino instead of
   // offering a button that can never work (captions-only rooms, no voice model).
@@ -858,6 +868,9 @@ class LiveKitCallController extends ChangeNotifier
       ..on<ParticipantDisconnectedEvent>((event) {
         if (isInoParticipant(event.participant)) {
           _inoState = null;
+          _currentTurnEpoch = 0;
+          _interruptedEpoch = -1;
+          _inoPlayoutBlockedByInterrupt = false;
         }
         _safeNotify();
       })
@@ -1063,6 +1076,7 @@ class LiveKitCallController extends ChangeNotifier
     if (_disposed) return;
     if (isInoParticipant(participant)) {
       if (speaking) {
+        if (_inoPlayoutBlockedByInterrupt) return;
         _inoState = 'speaking';
       } else if (_inoState == 'speaking') {
         _inoState = 'listening';
@@ -1094,12 +1108,27 @@ class LiveKitCallController extends ChangeNotifier
       switch (type) {
         case 'state':
           final state = decoded['state'] as String?;
+          final rawEpoch = decoded['turnEpoch'];
+          final epoch = rawEpoch is num ? rawEpoch.toInt() : null;
           if (state == 'listening' ||
               state == 'thinking' ||
               state == 'speaking') {
-            _inoState = state;
-            if (state == 'speaking' && !_speakerMuted) {
-              unawaited(_setInoPlayoutEnabled(true));
+            if (state == 'speaking') {
+              if (epoch != null) {
+                if (epoch <= _interruptedEpoch) {
+                  return;
+                }
+                _currentTurnEpoch = epoch;
+              } else {
+                _currentTurnEpoch++;
+              }
+              _inoPlayoutBlockedByInterrupt = false;
+              _inoState = state;
+              if (!_speakerMuted) {
+                unawaited(_setInoPlayoutEnabled(true));
+              }
+            } else {
+              _inoState = state;
             }
             _safeNotify();
           }
@@ -1362,17 +1391,19 @@ class LiveKitCallController extends ChangeNotifier
     });
   }
 
-  /// Publishes an `interrupt` control payload on `ino.call.control`, briefly flushes WebRTC playout,
-  /// and automatically re-enables remote audio playout so subsequent replies are never left muted.
+  /// Publishes an `interrupt` control payload on `ino.call.control` and keeps
+  /// Ino's remote audio muted until a newer speaking `turnEpoch` arrives.
   @override
   Future<void> sendInterrupt() async {
     if (_disposed) return;
+    _interruptedEpoch = math.max(_interruptedEpoch, _currentTurnEpoch);
+    _inoPlayoutBlockedByInterrupt = true;
     _inoState = 'listening';
     _remoteAudioLevel = 0.0;
     _markActiveInoCaptionInterrupted();
     _activeTools.removeWhere((t) => t.status == 'running');
     _safeNotify();
-    unawaited(_flushAndRestoreInoPlayout());
+    unawaited(_setInoPlayoutEnabled(false));
     await _publishControlPayload(const <String, dynamic>{'type': 'interrupt'});
   }
 
@@ -1391,14 +1422,6 @@ class LiveKitCallController extends ChangeNotifier
         );
         break;
       }
-    }
-  }
-
-  Future<void> _flushAndRestoreInoPlayout() async {
-    await _setInoPlayoutEnabled(false);
-    await Future<void>.delayed(const Duration(milliseconds: 140));
-    if (!_disposed && !_speakerMuted) {
-      await _setInoPlayoutEnabled(true);
     }
   }
 

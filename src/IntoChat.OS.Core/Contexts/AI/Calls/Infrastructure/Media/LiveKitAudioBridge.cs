@@ -1,3 +1,4 @@
+using IntoChat.OS.Modules.Devices.Voice;
 using LiveKit.Rtc;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -25,6 +26,7 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
     /// Kept tight (200ms vs prior 1,000ms) so barge-in cuts buffered PCM almost immediately while still pacing bursty AI chunks into 10ms WebRTC frames.
     /// </summary>
     internal const int DefaultQueueSizeMs = 200;
+    internal static readonly TimeSpan DefaultBargeInDuration = TimeSpan.FromMilliseconds(110);
     private static readonly TimeSpan VideoSampleInterval = TimeSpan.FromSeconds(1);
 
     private const int SpeechEnergyThreshold = 320;
@@ -96,8 +98,13 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
         IRealtimeClientSession? session,
         CancellationToken ct,
         Func<byte[], Task>? onPcmFrameAsync = null,
-        Func<bool>? shouldForwardToRealtime = null)
+        Func<bool>? shouldForwardToRealtime = null,
+        IVoiceActivity? voiceActivity = null,
+        Func<Task>? onBargeInAsync = null,
+        TimeSpan? bargeInDuration = null)
     {
+        var threshold = bargeInDuration ?? DefaultBargeInDuration;
+        var bargeInTriggered = false;
         try
         {
             await using var stream = AudioStream.FromTrack(track, (uint)targetSampleRate, numChannels: 1);
@@ -105,6 +112,14 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
             {
                 var bytes = frameEvent.Frame.DataBytes;
                 if (bytes.Length == 0) { continue; }
+
+                if (voiceActivity is not null && onBargeInAsync is not null)
+                {
+                    if (CheckVadBargeIn(voiceActivity, bytes, threshold, ref bargeInTriggered))
+                    {
+                        await onBargeInAsync().ConfigureAwait(false);
+                    }
+                }
 
                 if (onPcmFrameAsync is not null)
                 {
@@ -127,6 +142,32 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
         {
             _logger.LogDebug(ex, "LiveKit audio stream pump ended.");
         }
+    }
+
+    internal static bool CheckVadBargeIn(
+        IVoiceActivity voiceActivity,
+        ReadOnlySpan<byte> pcm16Le,
+        TimeSpan threshold,
+        ref bool bargeInTriggered)
+    {
+        var va = voiceActivity.Push(pcm16Le);
+        if (va.Speaking && va.SpeakingFor >= threshold)
+        {
+            if (!bargeInTriggered)
+            {
+                bargeInTriggered = true;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (!va.Speaking)
+        {
+            bargeInTriggered = false;
+        }
+
+        return false;
     }
 
     internal static bool HasSpeechEnergy(ReadOnlySpan<byte> pcm16Le)

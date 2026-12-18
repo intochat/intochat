@@ -31,6 +31,10 @@ internal sealed class CascadedBrainResponder(
     ILogger? logger = null) : IAsyncDisposable
 {
     internal const int OutputSampleRate = 24_000;
+    internal const int PcmChunkDurationMs = 20;
+    internal const int PcmChunkBytes = OutputSampleRate * 2 * PcmChunkDurationMs / 1000; // 960 bytes = 10ms, 1920 bytes = 20ms
+    private static readonly TimeSpan PcmChunkDuration = TimeSpan.FromMilliseconds(PcmChunkDurationMs);
+    private const int PrebufferChunkCount = 2;
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ILogger _logger = logger ?? NullLogger.Instance;
@@ -315,7 +319,37 @@ internal sealed class CascadedBrainResponder(
             await eventSink.PublishStateAsync("speaking", sessionCt).ConfigureAwait(false);
         }
 
-        await audioOutput.PublishPcmAsync(pcm, turnCt).ConfigureAwait(false);
+        var chunkIndex = 0;
+        for (var offset = 0; offset < pcm.Length; offset += PcmChunkBytes)
+        {
+            turnCt.ThrowIfCancellationRequested();
+
+            var chunkLen = Math.Min(PcmChunkBytes, pcm.Length - offset);
+            // Ensure even byte count for 16-bit PCM samples.
+            chunkLen &= ~1;
+            if (chunkLen <= 0)
+            {
+                break;
+            }
+
+            var chunk = new byte[chunkLen];
+            Buffer.BlockCopy(pcm, offset, chunk, 0, chunkLen);
+
+            var chunkStart = _clock.GetTimestamp();
+            await audioOutput.PublishPcmAsync(chunk, turnCt).ConfigureAwait(false);
+
+            if (offset + chunkLen < pcm.Length && chunkIndex >= PrebufferChunkCount)
+            {
+                var elapsed = _clock.GetElapsedTime(chunkStart);
+                var remaining = PcmChunkDuration - elapsed;
+                if (remaining > TimeSpan.Zero)
+                {
+                    await Task.Delay(remaining, _clock, turnCt).ConfigureAwait(false);
+                }
+            }
+
+            chunkIndex++;
+        }
     }
 
     private List<ChatMessage> BuildMessages(IChatClient chat, string prompt, string? instructions)

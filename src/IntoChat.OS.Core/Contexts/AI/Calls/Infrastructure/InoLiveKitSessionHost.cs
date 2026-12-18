@@ -12,6 +12,7 @@ using IntoChat.OS.Modules.AI.Calls.Presentation;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Devices.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using LiveKit.Rtc;
@@ -51,7 +52,8 @@ internal sealed class InoLiveKitSessionHost(
     ConversationDefaults? defaults = null,
     IIdentityClient? identity = null,
     CallRecordRecorder? recordRecorder = null,
-    DigitalBrain.Runtime.Http.Surface.NeuronSurface? surface = null) : IInoCallAgentHost, IAsyncDisposable
+    DigitalBrain.Runtime.Http.Surface.NeuronSurface? surface = null,
+    IVoiceActivityDetector? vad = null) : IInoCallAgentHost, IAsyncDisposable
 {
     private string DefaultAgentId => (defaults ?? ConversationDefaults.Generic).DefaultAgentId;
     internal string EventTopic => $"{DefaultAgentId}.call.events";
@@ -242,6 +244,9 @@ internal sealed class InoLiveKitSessionHost(
 
     internal static string BuildStateEventJson(string state)
         => CallDataChannelCodec.EncodeStateJson(state);
+
+    internal static string BuildStateEventJson(string state, int turnEpoch)
+        => $"{{\"type\":\"state\",\"state\":\"{state}\",\"turnEpoch\":{turnEpoch}}}";
 
     internal static string BuildToolEventJson(string callId, string name, string status, string? label)
         => CallDataChannelCodec.EncodeToolJson(callId, name, status, label);
@@ -676,6 +681,8 @@ internal sealed class InoLiveKitSessionHost(
                                 return;
                             }
 
+                            var bargeInVadDetector = cascadedPipeline?.Vad ?? vad;
+                            using var trackVad = bargeInVadDetector?.Open(inputRate);
                             await audioBridge.PumpRemoteAudioAsync(
                                 remoteAudio,
                                 inputRate,
@@ -685,7 +692,20 @@ internal sealed class InoLiveKitSessionHost(
                                 // model transcription is no longer a caption source in any call.
                                 onPcmFrameAsync: bytes => perSpeakerStt.ProcessFrameAsync(bytes, ct),
                                 shouldForwardToRealtime: () =>
-                                    realtimeSession is not null && call.Audience is CallAudience.SoloOwner && call.Answers).ConfigureAwait(false);
+                                    realtimeSession is not null && call.Audience is CallAudience.SoloOwner && call.Answers,
+                                voiceActivity: trackVad,
+                                onBargeInAsync: async () =>
+                                {
+                                    if (cascadedResponder is { IsSpeaking: true })
+                                    {
+                                        cascadedResponder.Interrupt();
+                                        await eventSink.PublishStateAsync("listening", ct).ConfigureAwait(false);
+                                    }
+                                    else if (turnEngine is { IsSpeaking: true } && call.Audience is CallAudience.SoloOwner)
+                                    {
+                                        await turnEngine.InterruptAndNotifyAsync(ct).ConfigureAwait(false);
+                                    }
+                                }).ConfigureAwait(false);
                             await perSpeakerStt.FlushUtteranceAsync(CancellationToken.None).ConfigureAwait(false);
                         },
                         CancellationToken.None));
@@ -1053,8 +1073,18 @@ internal sealed class InoLiveKitSessionHost(
 
     private sealed class RoomEventSink(Room room, string eventTopic, ILogger logger) : ICallEventSink
     {
+        private int _turnEpoch;
+
         public Task PublishStateAsync(string state, CancellationToken ct)
-            => PublishJsonAsync(CallDataChannelCodec.EncodeStateJson(state), ct);
+        {
+            if (string.Equals(state, "speaking", StringComparison.Ordinal))
+            {
+                var epoch = Interlocked.Increment(ref _turnEpoch);
+                return PublishJsonAsync(BuildStateEventJson(state, epoch), ct);
+            }
+
+            return PublishJsonAsync(CallDataChannelCodec.EncodeStateJson(state), ct);
+        }
 
         public Task PublishToolAsync(string callId, string name, string status, string? label, CancellationToken ct)
             => PublishJsonAsync(CallDataChannelCodec.EncodeToolJson(callId, name, status, label), ct);
