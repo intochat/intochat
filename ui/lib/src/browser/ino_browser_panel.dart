@@ -174,6 +174,14 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final chromeSurface = isDark
+        ? const Color(0xFF272729)
+        : const Color(0xFFF5F5F7);
+    final pillSurface = isDark
+        ? const Color(0xFF1D1D1F)
+        : const Color(0xFFFFFFFF);
+    const actionBlue = Color(0xFF0066CC);
     final localTarget = _resolvedApiOrigin;
     final quickLinks = <(String, String)>[
       ('Linear', 'https://linear.app'),
@@ -182,14 +190,14 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
     ];
 
     return ColoredBox(
-      color: c.surfacePage,
+      color: chromeSurface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: c.surfaceCard,
+              color: chromeSurface,
               border: Border(bottom: BorderSide(color: c.borderHairline)),
             ),
             child: LayoutBuilder(
@@ -197,21 +205,22 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
                 final isCompact = constraints.maxWidth < 520;
                 final urlField = Container(
                   height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
-                    color: c.surfacePage,
-                    borderRadius: BorderRadius.circular(tokens.button),
+                    color: pillSurface,
+                    borderRadius: BorderRadius.circular(9999),
                     border: Border.all(
-                      color: _urlFocused ? c.accent : c.borderInput,
+                      color: _urlFocused ? actionBlue : c.borderHairline,
                       width: _urlFocused ? 1.5 : 1,
                     ),
-                    boxShadow: _urlFocused
-                        ? [BoxShadow(color: c.ring, spreadRadius: 2)]
-                        : null,
                   ),
                   child: Row(
                     children: [
-                      Icon(LucideIcons.globe, size: 15, color: c.textMuted),
+                      Icon(
+                        LucideIcons.globe,
+                        size: 14,
+                        color: _urlFocused ? actionBlue : c.textMuted,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
@@ -226,7 +235,7 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
                             enabledBorder: InputBorder.none,
                             focusedBorder: InputBorder.none,
                             contentPadding: EdgeInsets.zero,
-                            hintText: 'Enter URL…',
+                            hintText: 'Search or enter website…',
                             hintStyle: UiType.textStyle(
                               13.5,
                               color: c.textSubtle,
@@ -260,20 +269,20 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
                   ),
                   for (final (label, target) in quickLinks)
                     InkWell(
-                      borderRadius: BorderRadius.circular(tokens.xs),
+                      borderRadius: BorderRadius.circular(9999),
                       onTap: () => unawaited(_navigate(target)),
                       child: Container(
-                        height: 26,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        height: 28,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: _urlController.text == target
-                              ? c.accentTint
-                              : c.surfaceSunk,
-                          borderRadius: BorderRadius.circular(tokens.xs),
+                              ? actionBlue
+                              : pillSurface,
+                          borderRadius: BorderRadius.circular(9999),
                           border: Border.all(
                             color: _urlController.text == target
-                                ? c.accent.withValues(alpha: 0.45)
+                                ? actionBlue
                                 : c.borderHairline,
                           ),
                         ),
@@ -281,9 +290,9 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
                           label,
                           style: UiType.textStyle(
                             12,
-                            weight: FontWeight.w600,
+                            weight: FontWeight.w500,
                             color: _urlController.text == target
-                                ? c.accent
+                                ? Colors.white
                                 : c.textBody,
                           ),
                         ),

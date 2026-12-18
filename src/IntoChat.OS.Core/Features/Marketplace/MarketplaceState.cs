@@ -53,7 +53,8 @@ public sealed record MarketplaceAppState(
     string[]? BoundEntities = null,
     string[]? MissingEntities = null,
     MeshSharedSkillCard[]? SharedSkillCards = null,
-    string? ShareTargetPeerId = null)
+    string? ShareTargetPeerId = null,
+    bool ShowVerificationDrawer = false)
 {
     public MarketplaceAppState() : this(Tab: "all") { }
 }
@@ -80,6 +81,7 @@ public sealed record MarketplaceAppState(
 [Signal("marketplace.update-app")] public sealed record MarketplaceUpdateApp(string? InstalledName = null, string? ConsentDigest = null) : Signal;
 [Signal("marketplace.uninstall-app")] public sealed record MarketplaceUninstallApp(string? InstalledName = null) : Signal;
 [Signal("marketplace.close-consent")] public sealed record MarketplaceCloseConsent : Signal;
+[Signal("marketplace.toggle-verification-drawer")] public sealed record MarketplaceToggleVerificationDrawer : Signal;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(MarketplaceNavArgs))]
@@ -110,4 +112,5 @@ public sealed record MarketplaceAppState(
 [JsonSerializable(typeof(MarketplaceUpdateApp))]
 [JsonSerializable(typeof(MarketplaceUninstallApp))]
 [JsonSerializable(typeof(MarketplaceCloseConsent))]
+[JsonSerializable(typeof(MarketplaceToggleVerificationDrawer))]
 internal sealed partial class MarketplaceAppJsonContext : JsonSerializerContext;

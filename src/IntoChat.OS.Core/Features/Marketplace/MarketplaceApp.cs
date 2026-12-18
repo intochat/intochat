@@ -357,6 +357,13 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
         return Show(State with { ConsentSheet = null, Error = null });
     }
 
+    [On]
+    public Task ToggleVerificationDrawer(MarketplaceToggleVerificationDrawer request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Show(State with { ShowVerificationDrawer = !State.ShowVerificationDrawer });
+    }
+
     [PersonOnly("Installing an Experience requires a signed-in person.")]
     [On]
     public async Task ConfirmInstallExperience(MarketplaceConfirmInstallExperience request)

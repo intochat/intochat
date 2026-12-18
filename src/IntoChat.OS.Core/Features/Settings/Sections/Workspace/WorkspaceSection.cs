@@ -50,7 +50,7 @@ internal sealed class WorkspaceSection : ISettingsSection
             new("team:actions", "Invitations & codes",
                 Below: _ => OverflowSafeActionRow(
                 [
-                    PrimaryButton("Mint 24h friend code", "key-round")
+                    PrimaryButton("Create 24-hour invite code", "key-round")
                         .Key("team:mint-code")
                         .Small()
                         .Sends(new SettingsMintFriendCode())
@@ -68,13 +68,13 @@ internal sealed class WorkspaceSection : ISettingsSection
                 ], maxVisible: 3, automationName: "Team invitation actions")),
             new("team:handle-lookup", "Look up @handle",
                 Below: _ => SettingsControls.FriendHandleForm()),
-            new("team:redeem-code", "Redeem friend code",
+            new("team:redeem-code", "Enter invite code",
                 Below: _ => SettingsControls.FriendRedeemForm()),
         };
         if (!string.IsNullOrWhiteSpace(state.ActiveFriendCode))
         {
-            codeRows.Add(new SettingsRowModel("team:friend-code", "Active 24h friend code",
-                Custom: new SettingsCustomField(ctx => Banner("Active 24h friend code", ctx.App.Workspace.ActiveFriendCode ?? "", tone: "done"))));
+            codeRows.Add(new SettingsRowModel("team:friend-code", "Active 24-hour invite code",
+                Custom: new SettingsCustomField(ctx => Banner("Active 24-hour invite code", ctx.App.Workspace.ActiveFriendCode ?? "", tone: "done"))));
         }
         if (!string.IsNullOrWhiteSpace(state.HandleLookupResult))
         {
@@ -97,20 +97,20 @@ internal sealed class WorkspaceSection : ISettingsSection
         }
 
         var teamSummary = new SettingsCustomField(_ => Grid(2, Space.Sm)[
-            MetricTile("team-members-kpi", "settings", "Workspace Members", $"{memberRows.Length}", delta: $"{roster.Length} connected friend(s)", deltaTone: "done", statusLabel: "E2EE Verified", statusTone: "done"),
+            MetricTile("team-members-kpi", "settings", "Workspace Members", $"{memberRows.Length}", delta: $"{roster.Length} connected friend(s)", deltaTone: "done", statusLabel: "Encrypted", statusTone: "done"),
             MetricTile("team-grants-kpi", "settings", "Active Friend Grants", $"{(state.FriendConnectionGrants ?? []).Length}", delta: "Explicitly scoped", deltaTone: "neutral", statusLabel: "Least privilege", statusTone: "accent")
         ].ToNode());
 
         var groups = new List<SettingsGroupModel>
         {
-            new("friend-codes", "Friend codes & @handle lookup", codeRows,
-                Description: "Mint or redeem a 24h friend code to establish an E2EE cross-brain peer connection"),
+            new("friend-codes", "Invite codes & @handle lookup", codeRows,
+                Description: "Create or enter a 24-hour invite code to connect another device."),
             new("roster", "Members", membersSectionRows,
                 Trailing: _ => StatusPill(StatusKind.Done, $"{memberRows.Length} member(s)")),
             new("access-model", "Ino and apps act as the person who asked",
             [
                 new SettingsRowModel("team:access-note", "Scoped access",
-                    "Nobody gets more access than their connection allows. Friends only reach explicitly offered rooms, posts, and [Shareable] mini-apps."),
+                    "Nobody gets more access than their connection allows. Friends only reach explicitly offered rooms, posts, and Shared apps."),
             ]),
         };
 
@@ -123,7 +123,7 @@ internal sealed class WorkspaceSection : ISettingsSection
         return new SettingsPageModel(
             "team",
             "People & Team",
-            "Manage friends, 24h friend codes, @handle lookup, roles, and connection permissions.",
+            "Manage friends, 24-hour invite codes, @handle lookup, roles, and connection permissions.",
             groups,
             Leading: leading);
     }
