@@ -9,6 +9,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 using IntoChat.OS.Kernel.Mcp;
+using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Kernel.Mcp.Tools;
@@ -27,10 +28,10 @@ internal sealed class ScreenTools(
 {
     private readonly ILogger _logger = logger;
 
-    private const string ListName = "screen_list";
-    private const string ReadName = "screen_read";
-    private const string ActName = "screen_act";
-    private const string ComposeName = "screen_compose";
+    private const string ListName = CanonicalScreenTools.ListName;
+    private const string ReadName = CanonicalScreenTools.ReadName;
+    private const string ActName = CanonicalScreenTools.ActName;
+    private const string ComposeName = CanonicalScreenTools.ComposeName;
 
     private IScreenDirectory Directory(string tool) => brain.Get<IScreenDirectory>(IScreenDirectory.Key(caller.Stamp(tool).Brain.Value));
     private IDynamicScreen DynamicScreen(string tool, string screenId) => brain.Get<IDynamicScreen>(IDynamicScreen.Key(caller.Stamp(tool).Brain.Value, screenId));
@@ -53,7 +54,7 @@ internal sealed class ScreenTools(
         }
     }
 
-    [McpServerTool(Name = ListName), Description("List all available screens (built-in apps, open workspace surfaces, confirmations, and deployed runtime units) with pending approval counts.")]
+    [McpServerTool(Name = ListName), Description(CanonicalScreenTools.ListDescription)]
     public Task<CallToolResult> List(CancellationToken cancellationToken = default)
         => McpToolResults.ExecuteAsync<ScreenTools>(async () =>
         {
@@ -87,7 +88,7 @@ internal sealed class ScreenTools(
             return McpToolResults.Json(screens, KernelMcpJsonContext.Default.IReadOnlyListScreenSummary);
         }, _logger);
 
-    [McpServerTool(Name = ReadName), Description("Read the current rendered UI view, flat interactive controls list, generation token, and pending approvals for an app or runtime unit screen. A pending approval is the person's to answer in the shell; no tool answers it.")]
+    [McpServerTool(Name = ReadName), Description(CanonicalScreenTools.ReadDescription)]
     public Task<CallToolResult> Read(
         [Description("App id or runtime unit alias (for example 'creator', 'settings', 'datastudio', 'tasks', 'ino', 'confirmations', or a deployed unit alias).")] string appId,
         [Description("Optional workspace instance id (defaults to 'main').")] string instanceId = "main",
@@ -101,7 +102,7 @@ internal sealed class ScreenTools(
             return McpToolResults.Json(snapshot, KernelMcpJsonContext.Default.ScreenSnapshot);
         }, _logger);
 
-    [McpServerTool(Name = ActName), Description("Send the command of an interactive control (button click, field submit, navigation item) named by its key in screen_read's controls, with an optional value, through the app's screen (a child's control through its parent), returning the updated screen snapshot.")]
+    [McpServerTool(Name = ActName), Description(CanonicalScreenTools.ActDescription)]
     public Task<CallToolResult> Act(
         [Description("App id or runtime unit alias.")] string appId,
         [Description("Control key from screen_read's controls array.")] string key,
@@ -116,7 +117,7 @@ internal sealed class ScreenTools(
             return McpToolResults.Json(result, KernelMcpJsonContext.Default.ScreenActionResult);
         }, _logger);
 
-    [McpServerTool(Name = ComposeName), Description("Compose and publish a dynamic VibeOS screen (screen.dynamic) from a ComposedViewSpec JSON constrained to the runtime DesignComponentCatalog allow-list (Control/*, Data/*, Display/* + IcSemantic tokens) and explicit ActionBinding[] entries. Fails closed on unbound interactive nodes (dead buttons) or unconsented / [Internal] / [PersonOnly] / pin-vault targets.")]
+    [McpServerTool(Name = ComposeName), Description(CanonicalScreenTools.ComposeDescription)]
     public Task<CallToolResult> Compose(
         [Description("Unique dynamic screen id (for example 'daily-brief' or 'task-triage').")] string screenId,
         [Description("JSON-encoded ComposedViewSpec containing screenId, title, nodes (Control/*, Data/*, Display/*), actions (consented EntityContract bindings), and optional surfaceToken (IcSemantic).")] string specJson,
