@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.SystemLifecycle;
@@ -23,8 +24,23 @@ internal sealed partial class SystemLifecycleJsonContext : JsonSerializerContext
 
 public sealed class SystemLifecycleOptions : IModuleOptions
 {
-    [Setting("HTTPS URL of the signed Sovereign OS release manifest feed.")]
-    public string ReleaseManifestUrl { get; set; } = "https://releases.intochat.com/sovereign-os/stable/manifest.json";
+    [Setting("HTTPS URL of the signed release manifest feed.")]
+    public string ReleaseManifestUrl { get; set; } = VelopackDesktopUpdateApplier.DefaultPublicFeedUrl;
+
+    [Setting("Optional GitHub Releases HTTPS fallback feed URL used when the primary feed is unreachable.")]
+    public string GitHubFallbackFeedUrl { get; set; } = VelopackDesktopUpdateApplier.DefaultGitHubFallbackFeedUrl;
+
+    [Setting("Release update channel (stable or beta).")]
+    public string UpdateChannel { get; set; } = "stable";
+
+    [Setting("Automatically restart to apply staged updates when no voice call, recording, or tool run is active.")]
+    public bool AutoRestartWhenIdle { get; set; }
+
+    [Setting("Enable silent background update checks and delta staging (5 min post-boot, then every 4 hours).")]
+    public bool BackgroundUpdatesEnabled { get; set; } = true;
+
+    [Setting("Disable background network update checks when running offline or in isolated test environments.")]
+    public bool OfflineMode { get; set; }
 
     [Setting("Mount path of the UEFI System Partition (ESP), kept read-only except during atomic +3-0.efi staging.")]
     public string EspMountPath { get; set; } = "/boot";
@@ -37,6 +53,13 @@ public sealed class SystemLifecycleOptions : IModuleOptions
             throw new ArgumentException($"SystemLifecycleOptions.ReleaseManifestUrl must be an https:// URI, got '{ReleaseManifestUrl}'.");
         }
 
+        if (!string.IsNullOrWhiteSpace(GitHubFallbackFeedUrl)
+            && (!Uri.TryCreate(GitHubFallbackFeedUrl, UriKind.Absolute, out var fb) || fb.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException($"SystemLifecycleOptions.GitHubFallbackFeedUrl must be an https:// URI, got '{GitHubFallbackFeedUrl}'.");
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(UpdateChannel);
         ArgumentException.ThrowIfNullOrWhiteSpace(EspMountPath);
     }
 }
@@ -90,11 +113,17 @@ public sealed class SystemLifecycleModule : Module, IHttpModule
             }
 
             var home = sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration);
+            var lifetime = sp.GetService<IHostApplicationLifetime>();
             return new VelopackDesktopUpdateApplier(
                 sp.GetRequiredService<IEgress>(),
                 home,
                 sp.GetService<SystemLifecycleOptions>(),
-                verifier);
+                verifier,
+                requestKernelShutdown: lifetime is null ? null : lifetime.StopApplication);
         });
+
+        services.TryAddSingleton<IUpdateIdleActivityGuard, DelegateUpdateIdleActivityGuard>();
+        services.TryAddSingleton<BackgroundUpdateScheduler>();
+        services.AddHostedService(sp => sp.GetRequiredService<BackgroundUpdateScheduler>());
     }
 }
