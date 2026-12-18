@@ -94,7 +94,7 @@ public sealed class SystemLifecycleModule : Module, IHttpModule
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<SystemLifecycleOptions>>().Value);
 
         services.AddEgressClient(SystemUpdateDownloader.PublicUpdateEgressClient, EgressPolicy.Public);
-        services.TryAddSingleton<Ed25519ReleaseVerifier>();
+        services.TryAddSingleton(_ => new Ed25519ReleaseVerifier());
         services.TryAddSingleton(sp => new SystemUpdateDownloader(sp.GetRequiredService<IEgress>()));
         services.TryAddSingleton<UefiSecureBootKeyEnroller>();
         services.TryAddSingleton<PortablePartitionExpander>();
