@@ -11,6 +11,7 @@ namespace IntoChat.OS.Modules.Flutter.Screens;
 /// and an explicit <see cref="ActionBinding"/> table.
 /// </summary>
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
+[HideFromAgentTools]
 public interface IDynamicScreen : IScreen
 {
     const string TypeName = "screen.dynamic";
@@ -20,11 +21,10 @@ public interface IDynamicScreen : IScreen
         => string.IsNullOrWhiteSpace(screenId) ? $"{brainId}/{DefaultKey}" : $"{brainId}/{screenId.Trim()}";
 
     /// <summary>Validates and publishes a <see cref="ComposedViewSpec"/> fail-closed.</summary>
-    [CoreTool]
     Task<DynamicScreenComposeResult> Compose(ComposedViewSpec spec);
 
     /// <summary>Returns the currently published <see cref="ComposedViewSpec"/>, or null if not yet composed.</summary>
-    [CoreTool, ReadOnlyCall]
+    [ReadOnlyCall]
     Task<ComposedViewSpec?> ReadSpec();
 }
 

@@ -18,16 +18,16 @@ public static class CanonicalScreenTools
     public const string ActName = "screen_act";
 
     public const string ComposeDescription =
-        "Compose and open a live interactive VibeOS dynamic screen (screen.dynamic) from a ComposedViewSpec JSON constrained to the runtime DesignComponentCatalog allow-list (Control/*, Data/*, Display/* + IcSemantic tokens) and explicit ActionBinding[] entries.";
+        "Compose and open a live dynamic screen from a ComposedViewSpec JSON (Control/*, Data/*, Display/* nodes + actions).";
 
     public const string ListDescription =
-        "List all open and available VibeOS screens (built-in apps, open workspace surfaces, dynamic screens, confirmations, and deployed runtime units) with pending approval counts.";
+        "List all open and available screens (built-in apps, dynamic screens, runtime units) with pending approval counts.";
 
     public const string ReadDescription =
-        "Read a VibeOS screen's current rendered UI view, flat interactive controls list, generation token, and pending approvals. A pending approval is the person's to answer in the shell; no tool answers it.";
+        "Read a screen's rendered UI view, interactive controls list, generation token, and pending approvals.";
 
     public const string ActDescription =
-        "Click or submit an interactive control (button click, field submit, navigation item) on a VibeOS screen by its key from screen_read's controls, returning the updated screen snapshot.";
+        "Click or submit an interactive control on a screen by its key from screen_read, returning the updated snapshot.";
 
     /// <summary>
     /// All canonical screen tool descriptors in registration order.

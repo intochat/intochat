@@ -116,11 +116,9 @@ public interface IMemory
     Task<MemoryEpisode> RecordEpisode(string agent, string summary, int importance = 5);
 
     [Description("Record a durable fact about the user or brain.")]
-    [CoreTool]
     Task<MemoryFact> RememberFact(string subject, string text, int importance = 5);
 
     [Description("Store a durable preference, coding convention, or correction under scope ('owner', 'global', or 'repo:<name>').")]
-    [CoreTool]
     Task<MemoryNote> RememberPreference(string scope, string subject, string body, int importance = 8);
 
     [Description("Store a deterministic Slot P2 rule under scope ('owner', 'global', or 'repo:<name>').")]
@@ -157,12 +155,10 @@ public interface IMemory
 
     [Description("Rung 1 of recall: short ranked snippets (lexical, vector, graph, authority and recency) across the scopes this memory may read. Open a hit with ai_memory_expand when its snippet is not enough.")]
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
-    [CoreTool]
     Task<MemorySearchHit[]> Search(string query, int limit = 8, bool ownScopeOnly = false);
 
     [Description("Rung 2 of recall: the full text of one search hit by its ref, with the items linked to it.")]
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
-    [CoreTool]
     Task<MemoryExpansion> Expand(string hitRef, int neighbors = 4);
 
     [Description("Rung 3 of recall: the exact entries of one turn (its run id) of an owner-trusted conversation, with up to 'around' neighbouring turns either side.")]

@@ -5,10 +5,17 @@ using DigitalBrain.UI;
 namespace IntoChat.OS.Modules.Flutter.Screens;
 
 /// <summary>
+/// Marks a neuron contract as hidden from auto-generated agent tools when canonical tools supersede it.
+/// </summary>
+[AttributeUsage(AttributeTargets.Interface, Inherited = false)]
+public sealed class HideFromAgentToolsAttribute : Attribute;
+
+/// <summary>
 /// Unified screen gateway for listing, reading and acting on UI across built-in apps and runtime units. It answers no confirmation:
 /// a person answers one on POST /brains/{id}/confirmations/{planId}.
 /// </summary>
 [NeuronAlias("ui.screens"), DefaultNeuronType("ui.screens"), DefaultNeuronKey(DefaultKey)]
+[HideFromAgentTools]
 public interface IScreenDirectory
 {
     const string TypeName = "ui.screens";

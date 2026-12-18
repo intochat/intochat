@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Neurons;
@@ -31,6 +32,7 @@ internal sealed partial class AgentToolSet
 
     /// <summary>MEAI <see cref="AITool.AdditionalProperties"/> key marking a Tier 0 language-agnostic core OS tool.</summary>
     public const string CoreToolProperty = "intochat.agent.core";
+    public const int LocalModelMaxCoreTools = 8;
     public const int LocalModelMaxActiveTools = 12;
     private const int InlineExternalPackLimit = 24;
     private const int InlineOsToolLimit = 18;
@@ -55,15 +57,24 @@ internal sealed partial class AgentToolSet
             return [];
         }
 
+        // Exclude auto-generated contract tools superseded by canonical descriptors (e.g. [HideFromAgentTools] on IScreenDirectory/IDynamicScreen).
+        var visibleTools = routableTools
+            .Where(static t => !IsHiddenContractTool(t))
+            .ToArray();
+        if (visibleTools.Length == 0)
+        {
+            return [];
+        }
+
         // Partition user-connected external integrations (Muncly CRM, MCP servers) and open workspace app OperationTools
         // from internal OS contract tools so Cyrillic/multilingual prompts never slice active integrations or open apps!
-        var externalSourceTools = routableTools
+        var externalSourceTools = visibleTools
             .Where(static t => t is ToolSourceTools.ToolSourceFunction)
             .ToArray();
-        var openAppOperationTools = routableTools
+        var openAppOperationTools = visibleTools
             .Where(static t => t is OperationTool)
             .ToArray();
-        var internalOsTools = routableTools
+        var internalOsTools = visibleTools
             .Where(static t => t is not ToolSourceTools.ToolSourceFunction and not OperationTool)
             .ToArray();
 
@@ -136,7 +147,7 @@ internal sealed partial class AgentToolSet
             }
         }
 
-        var boosted = Boosted(selected, routableTools, fastPath, preferredToolNames);
+        var boosted = Boosted(selected, visibleTools, fastPath, preferredToolNames);
         if (maxActiveTools is int cap && cap > 0 && boosted.Count > cap)
         {
             return ApplyLocalCap(boosted, fastPath, preferredToolNames, cap);
@@ -186,11 +197,20 @@ internal sealed partial class AgentToolSet
             }
         }
 
+        var coreLimit = Math.Min(LocalModelMaxCoreTools, cap);
+        var coreKept = 0;
+
         foreach (var fn in tools)
         {
-            if (IsCoreTool(fn))
+            if (coreKept >= coreLimit)
+            {
+                break;
+            }
+
+            if (IsTierZeroCoreTool(fn) && !capped.Contains(fn))
             {
                 TryAdd(fn);
+                coreKept++;
             }
         }
 
@@ -210,24 +230,49 @@ internal sealed partial class AgentToolSet
         }
 
         var kept = new List<AITool>(maxTools);
-        void TryKeep(AITool tool)
+        var coreLimit = Math.Min(LocalModelMaxCoreTools, maxTools);
+        var coreKept = 0;
+
+        bool TryKeep(AITool tool, bool countsAsCore = false)
         {
-            if (kept.Count < maxTools && !kept.Contains(tool))
+            if (kept.Count >= maxTools || kept.Contains(tool))
             {
-                kept.Add(tool);
+                return false;
             }
+
+            if (countsAsCore && coreKept >= coreLimit)
+            {
+                return false;
+            }
+
+            kept.Add(tool);
+            if (countsAsCore)
+            {
+                coreKept++;
+            }
+
+            return true;
         }
 
-        // 1. Always preserve tools_search so the local model can widen deferred tools on demand.
+        // 1. Always preserve tools_search so the local model can widen deferred tools on demand (counted inside Tier-0 & 12-tool cap).
         foreach (var tool in activeTools)
         {
             if (tool is AIFunction fn && string.Equals(fn.Name, ToolsSearchName, StringComparison.Ordinal))
             {
-                TryKeep(tool);
+                TryKeep(tool, countsAsCore: true);
             }
         }
 
-        // 2. Preserve System-1 fast-path tool.
+        // 2. Preserve artcraft_activate_studio inside the Tier-0 core & LocalModelMaxActiveTools (12) cap.
+        foreach (var tool in activeTools)
+        {
+            if (tool is AIFunction fn && string.Equals(fn.Name, ActivateArtCraftStudioName, StringComparison.Ordinal))
+            {
+                TryKeep(tool, countsAsCore: true);
+            }
+        }
+
+        // 3. Preserve System-1 fast-path tool.
         if (fastPath is { Tool.Length: > 0 } hint)
         {
             foreach (var tool in activeTools)
@@ -239,16 +284,21 @@ internal sealed partial class AgentToolSet
             }
         }
 
-        // 3. Preserve Tier-0 core OS tools (screen_compose, screen_list, screen_read, screen_act, etc.).
+        // 4. Preserve remaining Tier-0 core OS tools up to LocalModelMaxCoreTools (<= 8) so dynamic slots remain available.
         foreach (var tool in activeTools)
         {
+            if (coreKept >= coreLimit)
+            {
+                break;
+            }
+
             if (tool is AIFunction fn && IsCoreTool(fn))
             {
-                TryKeep(tool);
+                TryKeep(tool, countsAsCore: true);
             }
         }
 
-        // 4. Fill remaining budget in existing priority order.
+        // 5. Fill remaining budget in existing priority order.
         foreach (var tool in activeTools)
         {
             TryKeep(tool);
@@ -298,7 +348,7 @@ internal sealed partial class AgentToolSet
                         nameof(IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen.Compose),
                         wrappedArgs,
                         ct).ConfigureAwait(false);
-                    return result is { } el ? CreateBoxedElement(el) : new { ok = true, screenId = targetId };
+                    return result is { } el ? CreateBoxedElement(el) : new ScreenComposeFallbackResult(true, targetId);
                 }).ConfigureAwait(false);
             },
             new AIFunctionFactoryOptions
@@ -306,6 +356,7 @@ internal sealed partial class AgentToolSet
                 Name = CanonicalScreenTools.ComposeName,
                 Description = CanonicalScreenTools.ComposeDescription,
                 AdditionalProperties = CoreToolProperties,
+                SerializerOptions = AgentToolSetJsonContext.Default.Options,
             });
 
         var listFn = AIFunctionFactory.Create(
@@ -318,13 +369,13 @@ internal sealed partial class AgentToolSet
                         nameof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory.List),
                         "{}",
                         ct).ConfigureAwait(false);
-                    return result is { } el ? CreateBoxedElement(el) : Array.Empty<object>();
+                    return result is { } el ? CreateBoxedElement(el) : Array.Empty<string>();
                 }).ConfigureAwait(false),
             new AIFunctionFactoryOptions
             {
                 Name = CanonicalScreenTools.ListName,
                 Description = CanonicalScreenTools.ListDescription,
-                AdditionalProperties = CoreToolProperties,
+                SerializerOptions = AgentToolSetJsonContext.Default.Options,
             });
 
         var readFn = AIFunctionFactory.Create(
@@ -341,13 +392,14 @@ internal sealed partial class AgentToolSet
                         nameof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory.Read),
                         argsJson,
                         ct).ConfigureAwait(false);
-                    return result is { } el ? CreateBoxedElement(el) : new { found = false, appId };
+                    return result is { } el ? CreateBoxedElement(el) : new ScreenReadFallbackResult(false, appId);
                 }).ConfigureAwait(false),
             new AIFunctionFactoryOptions
             {
                 Name = CanonicalScreenTools.ReadName,
                 Description = CanonicalScreenTools.ReadDescription,
                 AdditionalProperties = CoreToolProperties,
+                SerializerOptions = AgentToolSetJsonContext.Default.Options,
             });
 
         var actFn = AIFunctionFactory.Create(
@@ -366,13 +418,14 @@ internal sealed partial class AgentToolSet
                         nameof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory.Act),
                         argsJson,
                         ct).ConfigureAwait(false);
-                    return result is { } el ? CreateBoxedElement(el) : new { ok = true, appId, key };
+                    return result is { } el ? CreateBoxedElement(el) : new ScreenActFallbackResult(true, appId, key);
                 }).ConfigureAwait(false),
             new AIFunctionFactoryOptions
             {
                 Name = CanonicalScreenTools.ActName,
                 Description = CanonicalScreenTools.ActDescription,
                 AdditionalProperties = CoreToolProperties,
+                SerializerOptions = AgentToolSetJsonContext.Default.Options,
             });
 
         return [composeFn, listFn, readFn, actFn];
@@ -385,6 +438,16 @@ internal sealed partial class AgentToolSet
         => tool.AdditionalProperties is { } properties
             && properties.TryGetValue(CoreToolProperty, out var core)
             && core is true;
+
+    private static bool IsTierZeroCoreTool(AIFunction tool)
+        => IsCoreTool(tool)
+            || string.Equals(tool.Name, ToolsSearchName, StringComparison.Ordinal)
+            || string.Equals(tool.Name, ActivateArtCraftStudioName, StringComparison.Ordinal);
+
+    private static bool IsHiddenContractTool(AIFunction tool)
+        => tool is ContractTool contractTool
+            && (string.Equals(contractTool.Schema.Contract, typeof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory).FullName, StringComparison.Ordinal)
+                || string.Equals(contractTool.Schema.Contract, typeof(IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen).FullName, StringComparison.Ordinal));
 
     public static AIFunction CreateToolsSearchFunction(
         List<AIFunction> routableTools,
@@ -410,10 +473,15 @@ internal sealed partial class AgentToolSet
                     SyncTools(activeTools, turnOptions, FunctionInvokingChatClient.CurrentContext?.Options);
                 }
 
-                return matches.Select(static m => new { name = m.Name, description = m.Description }).ToArray();
+                return matches.Select(static m => new ToolSearchMatchResult(m.Name, m.Description)).ToArray();
             },
-            ToolsSearchName,
-            "Search all available MCP and OS tools by English keywords and enable matching tools immediately for this turn.");
+            new AIFunctionFactoryOptions
+            {
+                Name = ToolsSearchName,
+                Description = "Search all available MCP and OS tools by English keywords and enable matching tools immediately for this turn.",
+                AdditionalProperties = CoreToolProperties,
+                SerializerOptions = AgentToolSetJsonContext.Default.Options,
+            });
 
     public static AIFunction CreateActivateArtCraftStudioFunction(
         NeuronSurface restrictedSurface,
@@ -484,18 +552,21 @@ internal sealed partial class AgentToolSet
                     SyncTools(activeTools, turnOptions, FunctionInvokingChatClient.CurrentContext?.Options);
                 }
 
-                return new
-                {
-                    studio = studioId.Value,
-                    title = studioId.Descriptor.Title,
-                    webUrl = studioId.Descriptor.StaticWebPath,
-                    totalStudioTools = loaded.Count,
-                    activatedCount = selected.Count,
-                    activatedTools = selected.Select(static f => new { name = f.Name, description = f.Description }).ToArray(),
-                };
+                return new ArtCraftActivateStudioResult(
+                    studioId.Value,
+                    studioId.Descriptor.Title,
+                    studioId.Descriptor.StaticWebPath,
+                    loaded.Count,
+                    selected.Count,
+                    selected.Select(static f => new ToolSearchMatchResult(f.Name, f.Description)).ToArray());
             },
-            ActivateArtCraftStudioName,
-            "Connect an ArtCraft creative studio (such as figcraft for UI/Flutter design, vectorcraft for SVG icons, photocraft, effectcraft, etc.) and immediately enable its full native MCP tools with typed JSON schemas in this turn.");
+            new AIFunctionFactoryOptions
+            {
+                Name = ActivateArtCraftStudioName,
+                Description = "Connect an ArtCraft creative studio (figcraft, vectorcraft, photocraft, etc.) and enable its native MCP tools.",
+                AdditionalProperties = CoreToolProperties,
+                SerializerOptions = AgentToolSetJsonContext.Default.Options,
+            });
 
     public static IReadOnlyList<AIFunction> RankLexically(
         IReadOnlyList<AIFunction> pool,
@@ -895,3 +966,27 @@ internal sealed partial class AgentToolSet
     [LoggerMessage(Level = LogLevel.Warning, Message = "listing direct native studio tools for {studioApp}")]
     private static partial void Warn_listing_direct_native_studio_tools_f(ILogger logger, Exception exception, string studioApp);
 }
+
+internal sealed record ScreenComposeFallbackResult(bool Ok, string ScreenId);
+internal sealed record ScreenReadFallbackResult(bool Found, string AppId);
+internal sealed record ScreenActFallbackResult(bool Ok, string AppId, string Key);
+internal sealed record ToolSearchMatchResult(string Name, string Description);
+internal sealed record ArtCraftActivateStudioResult(
+    string Studio,
+    string Title,
+    string WebUrl,
+    int TotalStudioTools,
+    int ActivatedCount,
+    ToolSearchMatchResult[] ActivatedTools);
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(JsonElement))]
+[JsonSerializable(typeof(ScreenComposeFallbackResult))]
+[JsonSerializable(typeof(ScreenReadFallbackResult))]
+[JsonSerializable(typeof(ScreenActFallbackResult))]
+[JsonSerializable(typeof(ToolSearchMatchResult))]
+[JsonSerializable(typeof(ToolSearchMatchResult[]))]
+[JsonSerializable(typeof(ArtCraftActivateStudioResult))]
+internal sealed partial class AgentToolSetJsonContext : JsonSerializerContext;
