@@ -4,7 +4,7 @@ namespace IntoChat.OS.Modules.Flutter.Workspace;
 // tabs. Tab ids are view ids, which CheckViews already bounds and makes unique, so tabs need no mapping.
 internal static class WorkspaceWindows
 {
-    public const int MaxWindows = 8, MaxTabs = 8;
+    public const int MaxWindows = 24, MaxTabs = 8;
 
     public static WorkspaceWindow[] Derive(WorkspaceViewRef[] openViews, string? focusedViewId = null)
         => Reconcile([], openViews, focusedViewId);
@@ -72,7 +72,7 @@ internal static class WorkspaceWindows
     }
 
     // A new single-tab window per view while there is room for windows, then into the first window with room.
-    // If the 8x8 cap is exceeded, evicts the oldest unfocused tab from an unfocused window (MRU eviction).
+    // If the MaxWindows x MaxTabs cap is exceeded, evicts the oldest unfocused tab from an unfocused window (MRU eviction).
     private static WorkspaceWindow[] Place(List<WorkspaceWindow> windows, List<WorkspaceViewRef> views, string? focusedViewId)
     {
         var ids = windows.Select(window => window.Id).ToHashSet(StringComparer.Ordinal);
@@ -101,7 +101,7 @@ internal static class WorkspaceWindows
                 continue;
             }
 
-            // Cap exceeded: all 8 windows have MaxTabs (8 tabs). Evict oldest unfocused tab from oldest unfocused window.
+            // Cap exceeded: all MaxWindows windows have MaxTabs tabs. Evict oldest unfocused tab from oldest unfocused window.
             var unfocusedWinIdx = windows.FindIndex(w => !w.Tabs.Any(t => t.Id == focusedViewId));
             if (unfocusedWinIdx < 0)
             {

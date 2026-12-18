@@ -18,7 +18,7 @@ public static class CanonicalScreenTools
     public const string ActName = "screen_act";
 
     public const string ComposeDescription =
-        "Create and immediately open a live interactive app, calculator, widget, or screen from a ComposedViewSpec JSON (Control/*, Data/*, Display/* nodes + actions).";
+        "Create, fork, and immediately open a live interactive app, calculator, widget, or screen from a ComposedViewSpec JSON or compact <a2ui>...</a2ui> Express DSL (Control/*, Data/*, Display/* nodes + actions).";
 
     public const string ListDescription =
         "List all open and available screens (built-in apps, dynamic screens, runtime units) with pending approval counts.";

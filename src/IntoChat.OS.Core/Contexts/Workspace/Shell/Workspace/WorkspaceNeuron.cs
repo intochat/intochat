@@ -112,10 +112,10 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
 
     private static void CheckWindows(WorkspaceWindow[] windows, WorkspaceViewRef[] openViews)
     {
-        if (windows.Length > 8 || windows.Any(window => window is null || window.Tabs is null || window.Tabs.Length is 0 or > 8
+        if (windows.Length > WorkspaceWindows.MaxWindows || windows.Any(window => window is null || window.Tabs is null || window.Tabs.Length is 0 or > WorkspaceWindows.MaxTabs
             || window.Id is null || !WindowId().IsMatch(window.Id) || window.Tabs.Any(tab => tab is null)
             || !window.Tabs.Any(tab => tab.Id == window.ActiveTabId)))
-        { throw new ArgumentException("Provide at most 8 windows, each with an id, 1 to 8 tabs and an active tab among them."); }
+        { throw new ArgumentException($"Provide at most {WorkspaceWindows.MaxWindows} windows, each with an id, 1 to {WorkspaceWindows.MaxTabs} tabs and an active tab among them."); }
         if (windows.Select(window => window.Id).Distinct(StringComparer.Ordinal).Count() != windows.Length)
         { throw new ArgumentException("Window ids are unique."); }
         var tabs = windows.SelectMany(window => window.Tabs).ToArray();

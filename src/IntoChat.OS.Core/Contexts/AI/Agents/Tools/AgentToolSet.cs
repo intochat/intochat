@@ -341,10 +341,31 @@ internal sealed partial class AgentToolSet
                 [Description("Optional dynamic screen id (defaults to spec.screenId or 'main').")] string? screenId = null,
                 CancellationToken ct = default) =>
             {
+                if (specJson.TrimStart().StartsWith("<a2ui", StringComparison.OrdinalIgnoreCase))
+                {
+                    var dslTargetId = !string.IsNullOrWhiteSpace(screenId)
+                        ? screenId.Trim()
+                        : IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen.DefaultKey;
+                    var dslDynamicKey = string.IsNullOrWhiteSpace(brainId)
+                        ? dslTargetId
+                        : IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen.Key(brainId, dslTargetId);
+                    var dslArgs = $"{{\"dsl\":{QuoteJson(specJson)},\"screenId\":{QuoteJson(dslTargetId)}}}";
+                    return await AgentTools.Marked(edge, conversation, async () =>
+                    {
+                        var result = await restrictedSurface.Call(
+                            typeof(IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen).FullName!,
+                            dslDynamicKey,
+                            nameof(IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen.ComposeDsl),
+                            dslArgs,
+                            ct).ConfigureAwait(false);
+                        return result is { } el ? CreateBoxedElement(el) : new ScreenComposeFallbackResult(true, dslTargetId);
+                    }).ConfigureAwait(false);
+                }
+
                 using var doc = JsonDocument.Parse(specJson);
                 if (doc.RootElement.ValueKind != JsonValueKind.Object)
                 {
-                    throw new ArgumentException("specJson must be a valid ComposedViewSpec JSON object.", nameof(specJson));
+                    throw new ArgumentException("specJson must be a valid ComposedViewSpec JSON object or <a2ui> Express DSL.", nameof(specJson));
                 }
 
                 var specScreenId = doc.RootElement.TryGetProperty("screenId", out var idEl) && idEl.ValueKind == JsonValueKind.String
