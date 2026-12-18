@@ -228,10 +228,6 @@ internal static class MarketplaceViewRenderer
                     ? $"marketplace:app:{state.SelectedId}"
                     : null;
 
-        Node? heroBanner = string.IsNullOrWhiteSpace(state.SearchQuery) && catalogItems.Count > 0
-            ? RenderEditorialHeroBanner(catalogItems[0])
-            : null;
-
         Node catalogListNode = catalogItems.Count == 0
             ? VStack(Space.Md)[
                 Lottie(MotionAssets.EmptyBrain, width: 52, height: 52, fallbackIcon: "sparkles", automationName: "Empty catalog"),
@@ -251,18 +247,11 @@ internal static class MarketplaceViewRenderer
                     onSelect: Sends(new MarketplaceSelectCatalogItem()))
                 : RenderEditorialCardGrid(catalogItems, selectedCompositeId);
 
-        var masterPane = heroBanner is not null
-            ? VStack(Space.Md)[
-                searchNode,
-                tabsNode,
-                heroBanner,
-                catalogListNode
-            ]
-            : VStack(Space.Md)[
-                searchNode,
-                tabsNode,
-                catalogListNode
-            ];
+        var masterPane = VStack(Space.Md)[
+            searchNode,
+            tabsNode,
+            catalogListNode
+        ];
 
         var detailPane = RenderInspector(state, installedMap, installedSkillSet, inhibitedSkillSet, controls);
         Node? bannerStack = banners.Count switch
@@ -281,29 +270,6 @@ internal static class MarketplaceViewRenderer
             headerActions: refreshAction,
             banner: bannerStack,
             masterWidth: 348);
-    }
-
-    private static Node RenderEditorialHeroBanner(ListBoxItem featured)
-    {
-        var ctaLabel = string.Equals(featured.Badge, "Installed", StringComparison.OrdinalIgnoreCase)
-            ? "Open"
-            : string.Equals(featured.Badge, "Update", StringComparison.OrdinalIgnoreCase)
-                ? "Update"
-                : "Get";
-
-        return Card(
-            featured.Title,
-            string.IsNullOrWhiteSpace(featured.Subtitle) ? "Featured in Marketplace." : featured.Subtitle)[
-            HStack(Space.Sm)[
-                MutedText("Featured"),
-                FlexSpacer(),
-                PrimaryButton(ctaLabel)
-                    .Small()
-                    .Key($"marketplace:hero-cta:{featured.Id}")
-                    .Sends(new MarketplaceSelectCatalogItem(featured.Id))
-                    .ToNode()
-            ]
-        ];
     }
 
     private static Node RenderEditorialCardGrid(IReadOnlyList<ListBoxItem> items, string? selectedCompositeId)
@@ -483,7 +449,7 @@ internal static class MarketplaceViewRenderer
 
         if (string.Equals(state.SelectedKind, "experience", StringComparison.Ordinal) && state.SelectedExperience is { } bundle)
         {
-            return RenderExperienceDetail(bundle, state.SelectedFile, installedMap, controls);
+            return RenderExperienceDetail(bundle, state, installedMap, controls);
         }
 
         if (string.Equals(state.SelectedKind, "app", StringComparison.Ordinal) && state.SelectedApp is { } appDetail)
@@ -511,146 +477,137 @@ internal static class MarketplaceViewRenderer
         var normalizedSkillId = SkillIdentityMigration.NormalizeId(manifest.SkillId);
         var isInstalled = installedSkillSet.Contains(normalizedSkillId);
         var isInhibited = inhibitedSkillSet.Contains(normalizedSkillId);
-
         var isMicroModel = manifest.CompiledHeadCount > 0;
-        var actions = new List<Node>();
-        if (!isInstalled)
-        {
-            actions.Add(PrimaryButton(isMicroModel ? "Install Micro-Model" : "Install Skill", "download")
+        var icon = ResolveSkillIcon(manifest);
+        var pitch = string.IsNullOrWhiteSpace(manifest.Summary)
+            ? "Ready-to-use capability for your workspace."
+            : manifest.Summary;
+
+        var firstScriptId = bundle.Scripts?.FirstOrDefault()?.ScriptId;
+        var primaryCta = !isInstalled
+            ? PrimaryButton("Install", "download")
                 .Small()
                 .Key($"marketplace:install-skill:{manifest.SkillId}")
                 .Sends(new MarketplaceInstallSkill(manifest.SkillId, bundle.Sha256))
-                .ToNode());
-        }
-        else
+                .ToNode()
+            : !isMicroModel && !string.IsNullOrWhiteSpace(firstScriptId)
+                ? PrimaryButton("Open", "external-link")
+                    .Small()
+                    .Key("marketplace:open-in-creator")
+                    .WithIntent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(firstScriptId)}")
+                    .ToNode()
+                : PrimaryButton(isInhibited ? "Paused" : "Installed", isInhibited ? "pause-circle" : "check")
+                    .Small()
+                    .Key($"marketplace:installed-skill:{manifest.SkillId}")
+                    .Sends(new MarketplaceRefresh())
+                    .ToNode();
+
+        var secondaryActions = new List<Node>();
+        if (isInstalled)
         {
-            actions.Add(DangerButton("Uninstall", "trash-2")
+            secondaryActions.Add(DangerButton("Uninstall", "trash-2")
                 .Small()
                 .Key($"marketplace:uninstall-skill:{manifest.SkillId}")
                 .Sends(new MarketplaceUninstallSkill(manifest.SkillId))
                 .ToNode());
-
-            if (isMicroModel && !isInhibited)
-            {
-                actions.Add(GhostButton("Inhibit (-1.0f)", "pause-circle")
-                    .Small()
-                    .Key($"marketplace:inhibit-skill:{manifest.SkillId}")
-                    .Sends(new MarketplaceInhibitSkill(manifest.SkillId))
-                    .ToNode());
-            }
-
-            var firstScriptId = bundle.Scripts?.FirstOrDefault()?.ScriptId;
-            if (!isMicroModel && !string.IsNullOrWhiteSpace(firstScriptId))
-            {
-                actions.Add(GhostButton("Edit in Creator ↗", "code")
-                    .Small()
-                    .Key("marketplace:open-in-creator")
-                    .WithIntent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(firstScriptId)}")
-                    .ToNode());
-            }
         }
-
-        actions.Add(GhostButton("Share via Mesh", "share-2")
-            .Small()
-            .Key($"marketplace:share-skill:{manifest.SkillId}")
-            .Sends(new MarketplaceShareSkill(manifest.SkillId, state.ShareTargetPeerId))
-            .ToNode());
-
-        actions.Add(GhostButton("Publish Skill", "upload")
-            .Small()
-            .Key("marketplace:publish-skill")
-            .Sends(new MarketplacePublishSkill(manifest.SkillId, manifest.Version))
-            .ToNode());
-
-        var statusKind = isInhibited ? StatusKind.Working : isInstalled ? StatusKind.Done : StatusKind.Idle;
-        var statusLabel = isInhibited
-            ? "Inhibited (-1.0f)"
-            : isInstalled
-                ? (isMicroModel ? $"Mastered · v{manifest.Version}" : $"Installed · v{manifest.Version}")
-                : $"Ready · v{manifest.Version}";
-        var masteryState = isInhibited ? "inhibited" : isInstalled ? "mastered" : "pending";
-        var masteryBadgeLabel = isInhibited ? "Inhibited (-1.0f)" : isInstalled ? "Mastered" : "Ready";
-        var passGainPp = (cert.HeldOutPassAt1 - cert.BaselinePassAt1) * 100.0;
-        var sizeLabel = FormatBundleSize(manifest.TotalSizeBytes);
-
-        var certMetrics = Grid(4, Space.Sm)[
-            MetricTile(
-                "skill-pass1",
-                "marketplace",
-                "Pass@1",
-                $"{cert.HeldOutPassAt1:P0}",
-                delta: $"+{passGainPp:0}pp",
-                deltaTone: cert.HeldOutPassAt1 >= 0.80 ? "done" : "working",
-                statusLabel: $"ECE {cert.ExpectedCalibrationError:F3}",
-                statusTone: cert.ExpectedCalibrationError <= 0.08 ? "done" : "accent"),
-            MetricTile(
-                "skill-offload",
-                "marketplace",
-                "Speed",
-                $"{cert.OffloadRatio:P0}",
-                delta: isMicroModel ? $"{bundle.CompiledHeads.Length} capability(s)" : $"{bundle.Scripts?.Length ?? 0} tool(s)",
-                deltaTone: "done",
-                statusLabel: isMicroModel ? "Instant local" : "Sandboxed",
-                statusTone: "done"),
-            MetricTile(
-                "skill-bdd",
-                "marketplace",
-                "Quality Checks",
-                $"{cert.BddPassedCount}/{cert.BddTotalCount}",
-                delta: cert.FoilFalsePositives == 0 ? "All checks passed" : $"{cert.FoilFalsePositives} warning(s)",
-                deltaTone: cert.FoilFalsePositives == 0 ? "done" : "error",
-                statusLabel: cert.BddTotalCount > 0 && cert.BddPassedCount == cert.BddTotalCount ? "Verified" : "Pending",
-                statusTone: cert.BddTotalCount > 0 && cert.BddPassedCount == cert.BddTotalCount ? "done" : "working"),
-            MetricTile(
-                "skill-size",
-                "marketplace",
-                "Size",
-                sizeLabel,
-                delta: $"{manifest.ZettelCount} note(s)",
-                deltaTone: "neutral",
-                statusLabel: $"{manifest.RuleCount} rule(s)",
-                statusTone: "neutral")
-        ];
 
         var boundSet = new HashSet<string>(state.BoundEntities ?? [], StringComparer.OrdinalIgnoreCase);
         var missingSet = new HashSet<string>(state.MissingEntities ?? [], StringComparer.OrdinalIgnoreCase);
         var requiredContracts = manifest.RequiredEntityContracts ?? [];
 
-        Node entityRow = requiredContracts.Length == 0
-            ? StatusWord(StatusKind.Done, "Runs locally · No extra permissions needed")
-            : OverflowSafeActionRow(
-                [
-                    .. requiredContracts.Select(contract =>
-                    {
-                        var isBound = boundSet.Contains(contract) && !missingSet.Contains(contract);
-                        var friendly = FormatPermissionLabel(contract);
-                        return (Node)StatusWord(
-                            isBound ? StatusKind.Done : StatusKind.Error,
-                            isBound ? $"Connected · {friendly}" : $"Needs access · {friendly}");
-                    }),
-                ],
-                maxVisible: 4,
-                overflowLabel: "Permissions",
-                automationName: "Required permissions");
+        var capabilities = new List<Node>();
+        if (requiredContracts.Length == 0)
+        {
+            capabilities.Add(StatusChip(StatusKind.Done, "Runs locally — no extra permissions needed"));
+        }
+        else
+        {
+            foreach (var contract in requiredContracts)
+            {
+                var isBound = boundSet.Contains(contract) && !missingSet.Contains(contract);
+                var friendly = FormatPermissionLabel(contract);
+                capabilities.Add(StatusChip(
+                    isBound ? StatusKind.Done : StatusKind.Error,
+                    isBound ? $"Connected · {friendly}" : $"Needs access · {friendly}"));
+            }
+        }
 
-        var permissionsCard = Card(
-            "Permissions",
-            "What this item can access in your workspace.")[entityRow];
+        var highlights = new List<Node>
+        {
+            Text(pitch),
+            OverflowSafeActionRow(
+                capabilities,
+                maxVisible: 4,
+                overflowLabel: "Capabilities",
+                automationName: "What it does capabilities"),
+        };
+
+        if (isInstalled)
+        {
+            highlights.Add(StatusWord(
+                isInhibited ? StatusKind.Working : StatusKind.Done,
+                isInhibited ? "Paused in your workspace" : $"Installed · v{manifest.Version} · {FormatBundleSize(manifest.TotalSizeBytes)}"));
+        }
+        else
+        {
+            highlights.Add(MutedText($"Version {manifest.Version} · {FormatBundleSize(manifest.TotalSizeBytes)} · Verified by IntoChat"));
+        }
+
+        var whatItDoesCard = Card("What it does", $"Capabilities included in {manifest.Title}")[highlights.ToArray()];
 
         var drawerToggle = GhostButton(
-                state.ShowVerificationDrawer ? "Hide EvalCertificate & :7443 Mesh" : "EvalCertificate & :7443 Mesh details",
+                state.ShowVerificationDrawer ? "Hide Developer Details & Source" : "Developer Details & Source",
                 state.ShowVerificationDrawer ? "chevron-up" : "chevron-down")
             .Small()
             .Key("marketplace:toggle-verification-drawer")
             .Sends(new MarketplaceToggleVerificationDrawer())
             .ToNode();
 
-        var sharedCount = state.SharedSkillCards?.Count(c =>
-            string.Equals(c.SkillId, manifest.SkillId, StringComparison.OrdinalIgnoreCase)) ?? 0;
-        var verificationDrawer = state.ShowVerificationDrawer
-            ? Card(
+        var nodes = new List<Node>
+        {
+            RenderStoreHero(
+                icon: icon,
+                title: manifest.Title,
+                subtitle: $"by @{manifest.Publisher} · v{manifest.Version}",
+                pitch: pitch,
+                primaryCta: primaryCta,
+                secondaryActions: secondaryActions,
+                automationName: $"{manifest.Title} actions"),
+            whatItDoesCard,
+            drawerToggle,
+        };
+
+        if (state.ShowVerificationDrawer)
+        {
+            var devActions = new List<Node>();
+            if (isInstalled && isMicroModel && !isInhibited)
+            {
+                devActions.Add(GhostButton("Pause (-1.0f)", "pause-circle")
+                    .Small()
+                    .Key($"marketplace:inhibit-skill:{manifest.SkillId}")
+                    .Sends(new MarketplaceInhibitSkill(manifest.SkillId))
+                    .ToNode());
+            }
+
+            devActions.Add(GhostButton("Share via Mesh", "share-2")
+                .Small()
+                .Key($"marketplace:share-skill:{manifest.SkillId}")
+                .Sends(new MarketplaceShareSkill(manifest.SkillId, state.ShareTargetPeerId))
+                .ToNode());
+
+            devActions.Add(GhostButton("Publish Skill", "upload")
+                .Small()
+                .Key("marketplace:publish-skill")
+                .Sends(new MarketplacePublishSkill(manifest.SkillId, manifest.Version))
+                .ToNode());
+
+            var sharedCount = state.SharedSkillCards?.Count(c =>
+                string.Equals(c.SkillId, manifest.SkillId, StringComparison.OrdinalIgnoreCase)) ?? 0;
+
+            nodes.Add(Card(
                 "EvalCertificate & :7443 Mesh",
-                "Cryptographic verification and peer-to-peer Mesh distribution.")[
+                "Cryptographic verification, quality metrics, and peer-to-peer Mesh distribution.")[
                 RecordCard(
                     "EvalCertificate",
                     manifest.Title,
@@ -660,118 +617,73 @@ internal static class MarketplaceViewRenderer
                         new("Calibration ECE", $"{cert.ExpectedCalibrationError:F3}"),
                         new("Quality Checks", $"{cert.BddPassedCount}/{cert.BddTotalCount} passed"),
                         new(":7443 Mesh", sharedCount > 0 ? $"Shared with {sharedCount} peer(s)" : "Ready to share over :7443 Mesh"),
-                    ])
-            ]
-            : null;
+                    ]),
+                OverflowSafeActionRow(devActions, maxVisible: 3, overflowLabel: "Developer", automationName: "Developer actions")
+            ]);
 
-        var metricsSummary = isMicroModel
-            ? $"{bundle.CompiledHeads.Length} capability(s) · {manifest.ZettelCount} note(s) · {manifest.RuleCount} rule(s)"
-            : $"{bundle.Scripts?.Length ?? 0} tool(s) · {bundle.FeatureFiles?.Length ?? 0} check(s)"
-                + (manifest.ScreenAppKeys is { Length: > 0 } keys ? $" · Screen(s): {string.Join(", ", keys)}" : string.Empty);
-
-        var nodes = new List<Node>
-        {
-            RenderDetailHeader(
-                manifest.Title,
-                $"@{manifest.Publisher} · SHA {ShortSha(bundle.Sha256)}",
-                actions,
-                $"{manifest.Title} actions"),
-            VStack(Space.Xs)[
-                HStack(Space.Sm)[
-                    Lottie(
-                        MotionAssets.SkillMastery,
-                        width: 36,
-                        height: 36,
-                        loop: isInstalled && !isInhibited,
-                        autoplay: true,
-                        fallbackIcon: "sparkles",
-                        automationName: $"{manifest.Title} mastery animation"),
-                    MasteryBadge(
-                        masteryBadgeLabel,
-                        passRate: cert.HeldOutPassAt1,
-                        ece: cert.ExpectedCalibrationError,
-                        state: masteryState,
-                        bddPassed: cert.BddPassedCount,
-                        bddTotal: cert.BddTotalCount,
-                        automationName: $"{manifest.Title} mastery badge")
-                ],
-                HStack(Space.Sm)[
-                    StatusWord(statusKind, statusLabel),
-                    MutedText(metricsSummary)
-                ]
-            ],
-            certMetrics,
-            permissionsCard,
-            drawerToggle,
-            Text(string.IsNullOrWhiteSpace(manifest.Summary) ? "No summary provided." : manifest.Summary),
-        };
-        if (verificationDrawer is not null)
-        {
-            nodes.Insert(nodes.Count - 1, verificationDrawer);
-        }
-
-        var files = new List<(string Key, string Label, string Content, string Language)>();
-        foreach (var script in bundle.Scripts ?? [])
-        {
-            var shortName = script.ScriptId.Contains('/', StringComparison.Ordinal)
-                ? script.ScriptId[(script.ScriptId.LastIndexOf('/') + 1)..]
-                : script.ScriptId;
-            files.Add(($"cs:{script.ScriptId}", $"{shortName}.cs", script.Source, "csharp"));
-        }
-
-        foreach (var feature in bundle.FeatureFiles ?? [])
-        {
-            files.Add(($"feature:{feature.Path}", feature.Path, feature.Content, "gherkin"));
-        }
-
-        if (files.Count > 0)
-        {
-            var active = files.FirstOrDefault(f => string.Equals(f.Key, state.SelectedFile, StringComparison.Ordinal));
-            if (string.IsNullOrEmpty(active.Key))
+            var files = new List<(string Key, string Label, string Content, string Language)>();
+            foreach (var script in bundle.Scripts ?? [])
             {
-                active = files[0];
+                var shortName = script.ScriptId.Contains('/', StringComparison.Ordinal)
+                    ? script.ScriptId[(script.ScriptId.LastIndexOf('/') + 1)..]
+                    : script.ScriptId;
+                files.Add(($"cs:{script.ScriptId}", $"{shortName}.cs", script.Source, "csharp"));
             }
 
-            if (files.Count > 1)
+            foreach (var feature in bundle.FeatureFiles ?? [])
             {
-                var fileTabs = files
-                    .Select(f => new TabStripItem(f.Key, f.Label, Icon: f.Language == "csharp" ? "code" : Icons.FileText))
-                    .ToArray();
-                nodes.Add(controls is { } uiFileTabs
-                    ? uiFileTabs.Tabs("marketplace:files", fileTabs, selectedId: active.Key, onSelect: Sends(new MarketplaceSelectFile()))
-                    : OverflowSafeActionRow(
-                        [
-                            .. files.Select(f =>
-                            {
-                                var isCurrent = string.Equals(f.Key, active.Key, StringComparison.Ordinal);
-                                return (isCurrent ? PrimaryButton(f.Label, "code") : GhostButton(f.Label, "code"))
-                                    .Small()
-                                    .Key($"marketplace:file:{f.Key}")
-                                    .Sends(new MarketplaceSelectFile(f.Key))
-                                    .ToNode();
-                            })
-                        ],
-                        maxVisible: 4,
-                        overflowLabel: "Files",
-                        automationName: "Skill files"));
+                files.Add(($"feature:{feature.Path}", feature.Path, feature.Content, "gherkin"));
             }
 
-            nodes.Add(CodeFeatureBlock(
-                active.Label,
-                active.Content,
-                language: active.Language,
-                showLineNumbers: true,
-                allowCopy: true,
-                maxHeight: 420,
-                automationName: active.Label));
-        }
+            if (files.Count > 0)
+            {
+                var active = files.FirstOrDefault(f => string.Equals(f.Key, state.SelectedFile, StringComparison.Ordinal));
+                if (string.IsNullOrEmpty(active.Key))
+                {
+                    active = files[0];
+                }
 
-        if (bundle.OwnerRules is { Length: > 0 } ownerRules)
-        {
-            nodes.Add(Table(
-                "Standing Rules",
-                ["Subject", "Rule", "Importance"],
-                [.. ownerRules.Select(static r => (IReadOnlyList<string>)[r.Subject, r.RuleText, $"{r.Importance}"])]));
+                if (files.Count > 1)
+                {
+                    var fileTabs = files
+                        .Select(f => new TabStripItem(f.Key, f.Label, Icon: f.Language == "csharp" ? "code" : Icons.FileText))
+                        .ToArray();
+                    nodes.Add(controls is { } uiFileTabs
+                        ? uiFileTabs.Tabs("marketplace:files", fileTabs, selectedId: active.Key, onSelect: Sends(new MarketplaceSelectFile()))
+                        : OverflowSafeActionRow(
+                            [
+                                .. files.Select(f =>
+                                {
+                                    var isCurrent = string.Equals(f.Key, active.Key, StringComparison.Ordinal);
+                                    return (isCurrent ? PrimaryButton(f.Label, "code") : GhostButton(f.Label, "code"))
+                                        .Small()
+                                        .Key($"marketplace:file:{f.Key}")
+                                        .Sends(new MarketplaceSelectFile(f.Key))
+                                        .ToNode();
+                                })
+                            ],
+                            maxVisible: 4,
+                            overflowLabel: "Files",
+                            automationName: "Skill files"));
+                }
+
+                nodes.Add(CodeFeatureBlock(
+                    active.Label,
+                    active.Content,
+                    language: active.Language,
+                    showLineNumbers: true,
+                    allowCopy: true,
+                    maxHeight: 420,
+                    automationName: active.Label));
+            }
+
+            if (bundle.OwnerRules is { Length: > 0 } ownerRules)
+            {
+                nodes.Add(Table(
+                    "Standing Rules",
+                    ["Subject", "Rule", "Importance"],
+                    [.. ownerRules.Select(static r => (IReadOnlyList<string>)[r.Subject, r.RuleText, $"{r.Importance}"])]));
+            }
         }
 
         return VStack(Space.Md, [.. nodes]);
@@ -791,7 +703,7 @@ internal static class MarketplaceViewRenderer
 
     private static Node RenderExperienceDetail(
         ExperienceBundle bundle,
-        string? selectedFile,
+        MarketplaceAppState state,
         IReadOnlyDictionary<string, InstalledExperienceRecord> installedMap,
         ScreenControlKit? controls)
     {
@@ -800,118 +712,136 @@ internal static class MarketplaceViewRenderer
         var isInstalled = installedMap.TryGetValue(normalizedExperienceId, out var installed);
         var hasUpdate = isInstalled && (!string.Equals(installed!.Sha256, bundle.Sha256, StringComparison.OrdinalIgnoreCase)
             || AppVersions.Compare(manifest.Version, installed.Version) > 0);
+        var pitch = string.IsNullOrWhiteSpace(manifest.Summary)
+            ? "Verified workspace skill ready to install."
+            : manifest.Summary;
+        var firstScriptId = installed?.MountedScripts.FirstOrDefault() ?? bundle.Scripts.FirstOrDefault()?.ScriptId;
 
-        var actions = new List<Node>();
-        if (!isInstalled)
-        {
-            actions.Add(PrimaryButton("Install Skill", "download")
+        var primaryCta = !isInstalled
+            ? PrimaryButton("Install", "download")
                 .Small()
                 .Key($"marketplace:install-exp:{manifest.ExperienceId}")
                 .Sends(new MarketplaceOpenExperienceConsent(manifest.ExperienceId, bundle.Sha256))
-                .ToNode());
-        }
-        else
-        {
-            if (hasUpdate)
-            {
-                actions.Add(PrimaryButton("Update Skill", "arrow-up-circle")
+                .ToNode()
+            : hasUpdate
+                ? PrimaryButton("Update", "arrow-up-circle")
                     .Small()
                     .Key($"marketplace:update-exp:{manifest.ExperienceId}")
                     .Sends(new MarketplaceOpenExperienceConsent(manifest.ExperienceId, bundle.Sha256))
-                    .ToNode());
-            }
+                    .ToNode()
+                : !string.IsNullOrWhiteSpace(firstScriptId)
+                    ? PrimaryButton("Open", "external-link")
+                        .Small()
+                        .Key("marketplace:open-in-creator")
+                        .WithIntent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(firstScriptId)}")
+                        .ToNode()
+                    : PrimaryButton("Installed", "check")
+                        .Small()
+                        .Key($"marketplace:installed-exp:{manifest.ExperienceId}")
+                        .Sends(new MarketplaceRefresh())
+                        .ToNode();
 
-            var firstScriptId = installed!.MountedScripts.FirstOrDefault() ?? bundle.Scripts.FirstOrDefault()?.ScriptId;
-            if (!string.IsNullOrWhiteSpace(firstScriptId))
-            {
-                actions.Add(GhostButton("Edit in Creator ↗", "code")
-                    .Small()
-                    .Key("marketplace:open-in-creator")
-                    .WithIntent(IntentKind.OpenWindow, $"os://window/open?app=creator&input={Uri.EscapeDataString(firstScriptId)}")
-                    .ToNode());
-            }
-
-            actions.Add(DangerButton("Uninstall", "trash-2")
+        var secondaryActions = new List<Node>();
+        if (isInstalled)
+        {
+            secondaryActions.Add(DangerButton("Uninstall", "trash-2")
                 .Small()
                 .Key($"marketplace:uninstall-exp:{manifest.ExperienceId}")
                 .Sends(new MarketplaceUninstallExperience(manifest.ExperienceId))
                 .ToNode());
         }
 
-        var statusKind = hasUpdate ? StatusKind.NeedsYou : isInstalled ? StatusKind.Done : StatusKind.Idle;
-        var statusLabel = hasUpdate ? "Update available" : isInstalled ? $"Installed · v{installed!.Version}" : $"v{manifest.Version} · @{manifest.Publisher}";
-        var contractsSummary = bundle.RequiredContracts.Length == 0
-            ? "Local workspace only"
-            : string.Join(", ", bundle.RequiredContracts);
+        var capabilities = bundle.RequiredContracts.Length == 0
+            ? new Node[] { StatusChip(StatusKind.Done, "Runs locally — no extra permissions needed") }
+            : [.. bundle.RequiredContracts.Select(c => (Node)StatusChip(StatusKind.Done, FormatPermissionLabel(c)))];
+
+        var whatItDoesCard = Card("What it does", $"Capabilities included in {manifest.Title}")[
+            Text(pitch),
+            OverflowSafeActionRow(capabilities, maxVisible: 4, overflowLabel: "Capabilities", automationName: "Experience capabilities"),
+            StatusWord(
+                hasUpdate ? StatusKind.NeedsYou : isInstalled ? StatusKind.Done : StatusKind.Idle,
+                hasUpdate ? "Update available" : isInstalled ? $"Installed · v{installed!.Version}" : $"v{manifest.Version} · by @{manifest.Publisher}")
+        ];
+
+        var drawerToggle = GhostButton(
+                state.ShowVerificationDrawer ? "Hide Developer Details & Source" : "Developer Details & Source",
+                state.ShowVerificationDrawer ? "chevron-up" : "chevron-down")
+            .Small()
+            .Key("marketplace:toggle-verification-drawer")
+            .Sends(new MarketplaceToggleVerificationDrawer())
+            .ToNode();
 
         var nodes = new List<Node>
         {
-            RenderDetailHeader(
-                manifest.Title,
-                $"@{manifest.Publisher} · SHA {ShortSha(bundle.Sha256)}",
-                actions,
-                $"{manifest.Title} actions"),
-            HStack(Space.Sm)[
-                StatusWord(statusKind, statusLabel),
-                MutedText($"Capabilities: {contractsSummary}")
-            ],
-            Text(string.IsNullOrWhiteSpace(manifest.Summary) ? "No summary provided." : manifest.Summary),
+            RenderStoreHero(
+                icon: ResolveSkillIcon(manifest),
+                title: manifest.Title,
+                subtitle: $"by @{manifest.Publisher} · v{manifest.Version}",
+                pitch: pitch,
+                primaryCta: primaryCta,
+                secondaryActions: secondaryActions,
+                automationName: $"{manifest.Title} actions"),
+            whatItDoesCard,
+            drawerToggle,
         };
 
-        var files = new List<(string Key, string Label, string Content, string Language)>();
-        foreach (var script in bundle.Scripts)
+        if (state.ShowVerificationDrawer)
         {
-            var shortName = script.ScriptId.Contains('/', StringComparison.Ordinal)
-                ? script.ScriptId[(script.ScriptId.LastIndexOf('/') + 1)..]
-                : script.ScriptId;
-            files.Add(($"cs:{script.ScriptId}", $"{shortName}.cs", script.Source, "csharp"));
-        }
-        foreach (var feature in bundle.FeatureFiles)
-        {
-            files.Add(($"feature:{feature.Path}", feature.Path, feature.Content, "gherkin"));
-        }
-
-        if (files.Count > 0)
-        {
-            var active = files.FirstOrDefault(f => string.Equals(f.Key, selectedFile, StringComparison.Ordinal));
-            if (string.IsNullOrEmpty(active.Key))
+            var files = new List<(string Key, string Label, string Content, string Language)>();
+            foreach (var script in bundle.Scripts)
             {
-                active = files[0];
+                var shortName = script.ScriptId.Contains('/', StringComparison.Ordinal)
+                    ? script.ScriptId[(script.ScriptId.LastIndexOf('/') + 1)..]
+                    : script.ScriptId;
+                files.Add(($"cs:{script.ScriptId}", $"{shortName}.cs", script.Source, "csharp"));
+            }
+            foreach (var feature in bundle.FeatureFiles)
+            {
+                files.Add(($"feature:{feature.Path}", feature.Path, feature.Content, "gherkin"));
             }
 
-            if (files.Count > 1)
+            if (files.Count > 0)
             {
-                var fileTabs = files
-                    .Select(f => new TabStripItem(f.Key, f.Label, Icon: f.Language == "csharp" ? "code" : Icons.FileText))
-                    .ToArray();
-                nodes.Add(controls is { } uiFileTabs
-                    ? uiFileTabs.Tabs("marketplace:files", fileTabs, selectedId: active.Key, onSelect: Sends(new MarketplaceSelectFile()))
-                    : OverflowSafeActionRow(
-                        [
-                            .. files.Select(f =>
-                            {
-                                var isCurrent = string.Equals(f.Key, active.Key, StringComparison.Ordinal);
-                                return (isCurrent ? PrimaryButton(f.Label, "code") : GhostButton(f.Label, "code"))
-                                    .Small()
-                                    .Key($"marketplace:file:{f.Key}")
-                                    .Sends(new MarketplaceSelectFile(f.Key))
-                                    .ToNode();
-                            })
-                        ],
-                        maxVisible: 4,
-                        overflowLabel: "Files",
-                        automationName: "Experience files"));
+                var active = files.FirstOrDefault(f => string.Equals(f.Key, state.SelectedFile, StringComparison.Ordinal));
+                if (string.IsNullOrEmpty(active.Key))
+                {
+                    active = files[0];
+                }
+
+                if (files.Count > 1)
+                {
+                    var fileTabs = files
+                        .Select(f => new TabStripItem(f.Key, f.Label, Icon: f.Language == "csharp" ? "code" : Icons.FileText))
+                        .ToArray();
+                    nodes.Add(controls is { } uiFileTabs
+                        ? uiFileTabs.Tabs("marketplace:files", fileTabs, selectedId: active.Key, onSelect: Sends(new MarketplaceSelectFile()))
+                        : OverflowSafeActionRow(
+                            [
+                                .. files.Select(f =>
+                                {
+                                    var isCurrent = string.Equals(f.Key, active.Key, StringComparison.Ordinal);
+                                    return (isCurrent ? PrimaryButton(f.Label, "code") : GhostButton(f.Label, "code"))
+                                        .Small()
+                                        .Key($"marketplace:file:{f.Key}")
+                                        .Sends(new MarketplaceSelectFile(f.Key))
+                                        .ToNode();
+                                })
+                            ],
+                            maxVisible: 4,
+                            overflowLabel: "Files",
+                            automationName: "Experience files"));
+                }
+
+                nodes.Add(CodeBlock(active.Label, active.Content, language: active.Language, maxHeight: 480));
             }
 
-            nodes.Add(CodeBlock(active.Label, active.Content, language: active.Language, maxHeight: 480));
-        }
-
-        if (bundle.OwnerRules.Length > 0)
-        {
-            nodes.Add(Table(
-                "Standing Rules",
-                ["Subject", "Rule", "Importance"],
-                [.. bundle.OwnerRules.Select(static r => (IReadOnlyList<string>)[r.Subject, r.RuleText, $"{r.Importance}"])]));
+            if (bundle.OwnerRules.Length > 0)
+            {
+                nodes.Add(Table(
+                    "Standing Rules",
+                    ["Subject", "Rule", "Importance"],
+                    [.. bundle.OwnerRules.Select(static r => (IReadOnlyList<string>)[r.Subject, r.RuleText, $"{r.Importance}"])]));
+            }
         }
 
         return VStack(Space.Md, [.. nodes]);
@@ -922,35 +852,37 @@ internal static class MarketplaceViewRenderer
 
     private static Node RenderAppDetail(AppDetail detail)
     {
-        var actions = new List<Node>();
         var isInstalled = detail.Status is "installed" or "update";
-        if (!isInstalled)
-        {
-            actions.Add(PrimaryButton("Install App", "download")
+        var pitch = string.IsNullOrWhiteSpace(detail.Description)
+            ? "Workspace app ready to install."
+            : detail.Description;
+
+        var primaryCta = !isInstalled
+            ? PrimaryButton("Install", "download")
                 .Small()
                 .Key($"marketplace:install-app:{detail.Publisher}/{detail.App}")
                 .Sends(new MarketplaceInstallApp(detail.Publisher, detail.App))
-                .ToNode());
-        }
-        else
-        {
-            if (detail.Status == "update" && !string.IsNullOrWhiteSpace(detail.InstalledName))
-            {
-                actions.Add(PrimaryButton("Update App", "arrow-up-circle")
+                .ToNode()
+            : detail.Status == "update" && !string.IsNullOrWhiteSpace(detail.InstalledName)
+                ? PrimaryButton("Update", "arrow-up-circle")
                     .Small()
                     .Key($"marketplace:update-app:{detail.InstalledName}")
                     .Sends(new MarketplaceUpdateApp(detail.InstalledName))
-                    .ToNode());
-            }
-
-            if (!string.IsNullOrWhiteSpace(detail.InstalledName) && !ShippedApps.Roots.Contains(detail.InstalledName))
-            {
-                actions.Add(DangerButton("Uninstall", "trash-2")
+                    .ToNode()
+                : PrimaryButton("Open", "external-link")
                     .Small()
-                    .Key($"marketplace:uninstall-app:{detail.InstalledName}")
-                    .Sends(new MarketplaceUninstallApp(detail.InstalledName))
-                    .ToNode());
-            }
+                    .Key($"marketplace:open-app:{detail.InstalledName ?? detail.App}")
+                    .WithIntent(IntentKind.OpenWindow, $"os://window/open?app={Uri.EscapeDataString(detail.InstalledName ?? detail.App)}")
+                    .ToNode();
+
+        var secondaryActions = new List<Node>();
+        if (isInstalled && !string.IsNullOrWhiteSpace(detail.InstalledName) && !ShippedApps.Roots.Contains(detail.InstalledName))
+        {
+            secondaryActions.Add(DangerButton("Uninstall", "trash-2")
+                .Small()
+                .Key($"marketplace:uninstall-app:{detail.InstalledName}")
+                .Sends(new MarketplaceUninstallApp(detail.InstalledName))
+                .ToNode());
         }
 
         var reqRights = new List<string>();
@@ -959,49 +891,62 @@ internal static class MarketplaceViewRenderer
         reqRights.AddRange(detail.Requires?.Connectors ?? []);
         reqRights.AddRange(detail.Requires?.Secrets ?? []);
 
+        var capabilities = reqRights.Count == 0
+            ? new Node[] { StatusChip(StatusKind.Done, "Runs locally — no extra permissions needed") }
+            : [.. reqRights.Select(r => (Node)StatusChip(StatusKind.Done, FormatPermissionLabel(r)))];
+
         return VStack(Space.Md)[
-            RenderDetailHeader(
-                detail.Title,
-                $"@{detail.Publisher}/{detail.App}",
-                actions,
-                $"{detail.Title} actions"),
-            Text(string.IsNullOrWhiteSpace(detail.Description) ? "No description provided." : detail.Description),
-            RecordCard(
-                "Package Manifest",
-                detail.Title,
-                [
-                    new("Publisher", detail.Publisher),
-                    new("Latest Version", detail.LatestVersion ?? "—"),
-                    new("Installed Version", detail.InstalledVersion ?? "Not installed"),
-                    new("Capabilities", reqRights.Count == 0 ? "Local workspace only" : string.Join(", ", reqRights)),
-                    new("Slots", detail.Slots.Length == 0 ? "None" : string.Join(", ", detail.Slots.Select(static s => $"{s.Name} ({s.Binds})"))),
-                ])
+            RenderStoreHero(
+                icon: string.IsNullOrWhiteSpace(detail.App) ? "app-window" : detail.App.Trim().ToLowerInvariant(),
+                title: detail.Title,
+                subtitle: $"by @{detail.Publisher} · v{detail.LatestVersion ?? "1.0.0"}",
+                pitch: pitch,
+                primaryCta: primaryCta,
+                secondaryActions: secondaryActions,
+                automationName: $"{detail.Title} actions"),
+            Card("What it does", $"Capabilities included in {detail.Title}")[
+                Text(pitch),
+                OverflowSafeActionRow(capabilities, maxVisible: 4, overflowLabel: "Capabilities", automationName: "App capabilities"),
+                MutedText(isInstalled ? $"Installed · v{detail.InstalledVersion ?? detail.LatestVersion ?? "1.0.0"}" : $"Latest version · v{detail.LatestVersion ?? "1.0.0"}")
+            ]
         ];
     }
 
-    private static Surface RenderDetailHeader(
+    private static Surface RenderStoreHero(
+        string icon,
         string title,
-        string? subtitle,
-        IReadOnlyList<Node> actions,
+        string subtitle,
+        string pitch,
+        Node primaryCta,
+        IReadOnlyList<Node> secondaryActions,
         string automationName)
     {
-        var items = new List<Node>();
-        if (!string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(subtitle))
-        {
-            items.Add(new Heading(title, 4, subtitle));
-        }
+        var actionRow = new List<Node> { primaryCta };
+        actionRow.AddRange(secondaryActions);
 
-        if (actions.Count > 0)
-        {
-            items.Add(OverflowSafeActionRow(
-                actions,
+        var headerRow = HStack(Space.Md)[
+            Lottie(
+                MotionAssets.SkillMastery,
+                width: 44,
+                height: 44,
+                loop: false,
+                autoplay: false,
+                fallbackIcon: string.IsNullOrWhiteSpace(icon) ? "sparkles" : icon,
+                automationName: $"{title} icon"),
+            VStack(Space.Xs)[
+                new Heading(title, 3, subtitle),
+                Text(pitch)
+            ],
+            FlexSpacer(),
+            OverflowSafeActionRow(
+                actionRow,
                 maxVisible: 2,
                 overflowLabel: "More",
-                alignment: "start",
-                automationName: automationName));
-        }
+                alignment: "end",
+                automationName: automationName)
+        ];
 
-        return new Surface([new Column(items) { Gap = Space.Sm }], SurfaceKind.Subtle, Padding: 10);
+        return new Surface([headerRow], SurfaceKind.Subtle, Padding: 14);
     }
 
     private static Node TabPill(string id, string label, string active)

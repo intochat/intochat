@@ -152,11 +152,23 @@ public sealed class MarketplaceViewRendererFacts
             ],
             OwnerRules: []);
 
+        // Collapsed by default: consumer sees clean App Store detail view without raw source code.
+        var collapsedRender = MarketplaceViewRenderer.Render(SampleState() with
+        {
+            SelectedKind = "experience",
+            SelectedId = bundle.Manifest.ExperienceId,
+            SelectedExperience = bundle,
+            ShowVerificationDrawer = false,
+        });
+        Assert.DoesNotContain(AllNodes(collapsedRender).OfType<Surface>(), static s => s.Kind.StartsWith("code:", StringComparison.Ordinal));
+
+        // Expanded Developer Details & Source: shows single selected file instead of stacked code wall.
         var defaultRender = MarketplaceViewRenderer.Render(SampleState() with
         {
             SelectedKind = "experience",
             SelectedId = bundle.Manifest.ExperienceId,
             SelectedExperience = bundle,
+            ShowVerificationDrawer = true,
         });
         var defaultBlocks = AllNodes(defaultRender).OfType<Surface>().Where(static s => s.Kind.StartsWith("code:", StringComparison.Ordinal)).ToArray();
         var singleDefault = Assert.Single(defaultBlocks);
@@ -168,6 +180,7 @@ public sealed class MarketplaceViewRendererFacts
             SelectedId = bundle.Manifest.ExperienceId,
             SelectedExperience = bundle,
             SelectedFile = "feature:swe-delivery.feature",
+            ShowVerificationDrawer = true,
         });
         var featureBlocks = AllNodes(featureRender).OfType<Surface>().Where(static s => s.Kind.StartsWith("code:", StringComparison.Ordinal)).ToArray();
         var singleFeature = Assert.Single(featureBlocks);
@@ -344,18 +357,39 @@ public sealed class MarketplaceViewRendererFacts
     public void Render_SkillDetail_RendersUnifiedCapabilityPackWithEvalCertificateScriptsFeaturesAndOwnerRules()
     {
         var bundle = IntoChat.CreativeStudio.CreativeStudioSkill.Bundle;
-        var rendered = MarketplaceViewRenderer.Render(SampleState() with
+        // Default collapsed consumer view: clean Apple App Store detail without raw source code or EvalCertificate.
+        var collapsedRendered = MarketplaceViewRenderer.Render(SampleState() with
         {
             SelectedKind = "skill",
             SelectedId = bundle.Manifest.SkillId,
             SelectedSkill = bundle,
             BoundEntities = ["ai.llm", "conversation"],
             MissingEntities = [],
+            ShowVerificationDrawer = false,
         });
 
-        var allText = string.Join('\n', AllNodes(rendered).Select(static n => n.ToString() ?? string.Empty));
+        var collapsedText = string.Join('\n', AllNodes(collapsedRendered).Select(static n => n.ToString() ?? string.Empty));
+        Assert.Contains("Creative Studio", collapsedText, StringComparison.Ordinal);
+        Assert.Contains("What it does", collapsedText, StringComparison.Ordinal);
+        Assert.Contains("Install", collapsedText, StringComparison.Ordinal);
+        Assert.Contains("Developer Details & Source", collapsedText, StringComparison.Ordinal);
+        Assert.DoesNotContain("director.cs", collapsedText, StringComparison.Ordinal);
+        Assert.DoesNotContain("EvalCertificate", collapsedText, StringComparison.Ordinal);
+
+        // Expanded Developer Details & Source: shows EvalCertificate, scripts, features, and standing rules.
+        var expandedRendered = MarketplaceViewRenderer.Render(SampleState() with
+        {
+            SelectedKind = "skill",
+            SelectedId = bundle.Manifest.SkillId,
+            SelectedSkill = bundle,
+            BoundEntities = ["ai.llm", "conversation"],
+            MissingEntities = [],
+            ShowVerificationDrawer = true,
+        });
+
+        var allText = string.Join('\n', AllNodes(expandedRendered).Select(static n => n.ToString() ?? string.Empty));
         Assert.Contains("Creative Studio", allText, StringComparison.Ordinal);
-        Assert.Contains("Install Skill", allText, StringComparison.Ordinal);
+        Assert.Contains("EvalCertificate", allText, StringComparison.Ordinal);
         Assert.Contains("Standing Rules", allText, StringComparison.Ordinal);
         Assert.Contains("director.cs", allText, StringComparison.Ordinal);
         Assert.Contains("creative-studio.feature", allText, StringComparison.Ordinal);
