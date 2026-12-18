@@ -19,6 +19,7 @@ internal sealed partial class ScreenTargetResolver(
     IEnumerable<IHostedNeuronTypes>? hostedNeurons = null,
     ILogger<ScreenTargetResolver>? logger = null) : IScreenTargetResolver
 {
+    internal const string DynamicScreenKind = "dynamic";
     private readonly IHostedAppTypes[] _hosted = hosted?.ToArray() ?? [];
     private readonly IHostedNeuronTypes[] _hostedNeurons = hostedNeurons?.ToArray() ?? [];
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ScreenTargetResolver>.Instance;
@@ -76,6 +77,30 @@ internal sealed partial class ScreenTargetResolver(
             if (await Published(() => proxies.Get<IView>(viewId).Read(), $"view of '{appRef.Name}'", ct))
             {
                 return new ScreenTarget(viewId, IScreenTargetResolver.ViewKind);
+            }
+        }
+
+        // A runtime-composed VibeOS dynamic screen (`screen.dynamic`) takes commands directly.
+        if (_hostedNeurons.Length == 0 || IsHostedScreenNeuron(IDynamicScreen.TypeName))
+        {
+            var dynamicKey = normalized.StartsWith(IDynamicScreen.TypeName + "/", StringComparison.Ordinal)
+                ? normalized[(IDynamicScreen.TypeName.Length + 1)..]
+                : normalized;
+            if (!string.IsNullOrWhiteSpace(dynamicKey) && !dynamicKey.Contains('/', StringComparison.Ordinal))
+            {
+                var dynamicId = new NeuronId(brainId, IDynamicScreen.TypeName, dynamicKey);
+                try
+                {
+                    var spec = await proxies.Get<IDynamicScreen>(dynamicId).ReadSpec().WaitAsync(ct);
+                    if (spec is not null)
+                    {
+                        return new ScreenTarget(dynamicId, DynamicScreenKind);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Warn_Could_not_read_dynamic_screen_while_res(_logger, ex, dynamicKey);
+                }
             }
         }
 
@@ -144,6 +169,8 @@ internal sealed partial class ScreenTargetResolver(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read runtime app '{Value0}' while resolving screen target.")]
     private static partial void Warn_Could_not_read_runtime_app_while_res(ILogger logger, Exception exception, object Value0);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read dynamic screen '{Value0}' while resolving screen target.")]
+    private static partial void Warn_Could_not_read_dynamic_screen_while_res(ILogger logger, Exception exception, object Value0);
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read the {what} while resolving screen target.")]
     private static partial void Warn_Could_not_read_the_while_resolving_s(ILogger logger, Exception exception, string what);
 }
