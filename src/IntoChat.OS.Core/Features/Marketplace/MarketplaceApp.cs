@@ -397,11 +397,12 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
                 return;
             }
 
+            var expTitle = State.SelectedExperience?.Manifest.Title ?? expId;
             var refreshed = await LoadCatalogAsync(State with
             {
                 ConsentSheet = null,
                 Error = null,
-                Status = $"Installed '{expId}' ({outcome.MountedScripts?.Length ?? 0} script(s), {outcome.ActivatedScreens?.Length ?? 0} screen(s)).",
+                Status = $"Installed '{expTitle}' — ready to use.",
             });
             refreshed = await SelectExperienceCoreAsync(refreshed, expId, openConsentSha256: null);
             await Show(refreshed);
@@ -506,7 +507,7 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
                 Error = null,
                 BoundEntities = report.BoundEntities,
                 MissingEntities = report.MissingEntities,
-                Status = $"Mastered '{skillId}' ({report.ActivatedHeads} head(s), {report.ActivatedZettels} zettel(s), {report.ActivatedRules} rule(s)).",
+                Status = $"Installed '{bundle.Manifest.Title}' — ready to use.",
             });
             refreshed = await SelectSkillCoreAsync(refreshed, skillId);
             await Show(refreshed);
@@ -539,10 +540,11 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
         try
         {
             var inhibited = await mastery.InhibitAsync(skillId);
+            var skillTitle = State.SelectedSkill?.Manifest.Title ?? skillId;
             var refreshed = await LoadCatalogAsync(State with
             {
                 Error = null,
-                Status = inhibited ? $"Inhibited '{skillId}' (-1.0f 1-turn overlay suppression)." : $"'{skillId}' was not active.",
+                Status = inhibited ? $"Paused '{skillTitle}'." : $"'{skillTitle}' was not active.",
             });
             refreshed = await SelectSkillCoreAsync(refreshed, skillId);
             await Show(refreshed);
@@ -574,11 +576,12 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
             }
 
             var removed = Installations is { } store && await store.Remove(CapabilityRef.Parse(skillId));
+            var skillTitle = State.SelectedSkill?.Manifest.Title ?? skillId;
             var refreshed = await LoadCatalogAsync(State with
             {
                 ConsentSheet = null,
                 Error = null,
-                Status = removed ? $"Uninstalled micro-model '{skillId}' (0 residual pollution)." : $"'{skillId}' was not installed.",
+                Status = removed ? $"Uninstalled '{skillTitle}'." : $"'{skillTitle}' was not installed.",
             });
             refreshed = await SelectSkillCoreAsync(refreshed, skillId);
             await Show(refreshed);
@@ -621,7 +624,7 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
             var refreshed = await LoadCatalogAsync(State with
             {
                 Error = null,
-                Status = $"Published signed '{packed.Bundle.Manifest.SkillId}' ({packed.SafetyScan.InspectedBytes} bytes).",
+                Status = $"Published '{packed.Bundle.Manifest.Title}'.",
             });
             refreshed = await SelectSkillCoreAsync(refreshed, packed.Bundle.Manifest.SkillId);
             await Show(refreshed);
@@ -688,12 +691,12 @@ public sealed partial class MarketplaceApp : AggregateScreen<MarketplaceAppState
             {
                 var receipt = await mesh.ShareSkillToPeer(peerId, card);
                 statusMsg = receipt.DeliveredDirect
-                    ? $"Shared '{card.SkillId}' directly via :7443 Mesh to '{peerId}' ({receipt.Note})."
-                    : $"Prepared verified SkillSharePayload for '{card.SkillId}' -> '{peerId}' (SHA {ShortSha(card.Sha256)}).";
+                    ? $"Shared '{card.Title}' with '{peerId}'."
+                    : $"Ready to share '{card.Title}' with '{peerId}'.";
             }
             else
             {
-                statusMsg = $"Prepared verified SkillSharePayload for '{card.SkillId}' -> '{peerId}' (SHA {ShortSha(card.Sha256)}).";
+                statusMsg = $"Ready to share '{card.Title}' with '{peerId}'.";
             }
 
             var sharePayload = new SkillSharePayload(
