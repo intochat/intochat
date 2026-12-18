@@ -130,11 +130,73 @@ public sealed class ArtCraftMcpToolsFacts
             Assert.NotEqual(true, readResult.IsError);
             using var readDoc = ParseTextJson(readResult);
             Assert.Equal("{\"layers\":[\"accretion\",\"rainbow_wake\"]}", readDoc.RootElement.GetProperty("utf8Text").GetString());
+            Assert.False(readDoc.RootElement.GetProperty("truncated").GetBoolean());
 
             var folderList = await tools.ListWorkspace("vfx/sub", Ct);
             Assert.NotEqual(true, folderList.IsError);
             using var folderDoc = ParseTextJson(folderList);
             Assert.Single(folderDoc.RootElement.GetProperty("entries").EnumerateArray());
+
+            // Nonexistent folder returns error instead of silent []
+            var missingList = await tools.ListWorkspace("vfx/does-not-exist", Ct);
+            Assert.True(missingList.IsError);
+            Assert.Contains("DirectoryNotFoundException", Assert.IsType<TextContentBlock>(Assert.Single(missingList.Content)).Text, StringComparison.Ordinal);
+
+            // File path returns error instead of silent []
+            var fileAsFolderList = await tools.ListWorkspace("vfx/sub/vortex.ecproj", Ct);
+            Assert.True(fileAsFolderList.IsError);
+            Assert.Contains("is a file, not a folder", Assert.IsType<TextContentBlock>(Assert.Single(fileAsFolderList.Content)).Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(rootDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ArtCraftToolsPropagatesUpstreamIsErrorAndReportsReadTruncation()
+    {
+        await using var os = TestOS.Local();
+        var rootDir = Directory.CreateTempSubdirectory("artcraft-tools-hardening-").FullName;
+        try
+        {
+            var brainId = new BrainId(Owner);
+            var fakeOps = new FakeOperations();
+            var diskStorage = new ConfinedDiskStorage(() => [new LocalRoot("workspace", rootDir)], operations: fakeOps);
+            var broker = new FakeCapabilityBroker()
+                .Register<IStorage>(diskStorage, new NeuronId(brainId, "local-cloud", "main").ToString(), "Workspace");
+
+            var fakeStudio = new FakeArtCraftStudio { ReturnError = true };
+            var proxies = new FakeNeuronProxies()
+                .Register<IArtCraftStudio>(new NeuronId(brainId, "artcraft.studio", IArtCraftStudio.StudioKey), fakeStudio);
+
+            var tools = new ArtCraftTools(
+                proxies,
+                CreateCaller(Owner, os),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ArtCraftTools>.Instance,
+                broker,
+                fakeOps);
+
+            // Upstream tool error must set CallToolResult.IsError = true
+            var errCall = await tools.CallStudioTool("effectcraft", "command_run", "{}", cancellationToken: Ct);
+            Assert.True(errCall.IsError);
+            using var errDoc = ParseTextJson(errCall);
+            Assert.True(errDoc.RootElement.GetProperty("isError").GetBoolean());
+            Assert.Contains("upstream-error", errDoc.RootElement.GetProperty("text").GetString(), StringComparison.Ordinal);
+
+            // File larger than 16 MiB must set truncated = true and cap byteLength at 16 MiB
+            const int maxReadBytes = 16 * 1024 * 1024;
+            var largePath = Path.Combine(rootDir, "large.bin");
+            await using (var fs = new FileStream(largePath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                fs.SetLength(maxReadBytes + 64);
+            }
+
+            var readResult = await tools.ReadWorkspaceFile("large.bin", asBase64: true, cancellationToken: Ct);
+            Assert.NotEqual(true, readResult.IsError);
+            using var readDoc = ParseTextJson(readResult);
+            Assert.True(readDoc.RootElement.GetProperty("truncated").GetBoolean());
+            Assert.Equal(maxReadBytes, readDoc.RootElement.GetProperty("byteLength").GetInt64());
         }
         finally
         {
@@ -209,8 +271,12 @@ public sealed class ArtCraftMcpToolsFacts
             return Task.FromResult(matched);
         }
 
+        public bool ReturnError { get; init; }
+
         public Task<ToolResult> RunTool(string app, string toolName, string argsJson = "{}", CancellationToken ct = default)
-            => Task.FromResult(new ToolResult(false, $"{app}:{toolName}:{argsJson}", []));
+            => Task.FromResult(ReturnError
+                ? new ToolResult(true, $"upstream-error:{app}:{toolName}", [])
+                : new ToolResult(false, $"{app}:{toolName}:{argsJson}", []));
 
         public Task<StudioEditResult> EditDocument(string app, string documentPath, string commandId, string paramsJson = "{}", string? outputPath = null, byte[]? inputBytes = null, CancellationToken ct = default)
             => throw new NotSupportedException();

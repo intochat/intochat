@@ -140,7 +140,13 @@ internal sealed class ArtCraftTools(
                 result.IsError,
                 result.Text,
                 result.Blobs ?? []);
-            return McpToolResults.Json(payload, KernelMcpJsonContext.Default.ArtCraftToolCallResult);
+            var callResult = McpToolResults.Json(payload, KernelMcpJsonContext.Default.ArtCraftToolCallResult);
+            if (result.IsError)
+            {
+                callResult.IsError = true;
+            }
+
+            return callResult;
         }, _logger);
 
     [McpServerTool(Name = WorkspaceListName), Description("List files and folders in the brain's ArtCraft workspace, returning both stored (/work/...) and container (/workspaces/brains/{brain}/workspace/...) paths.")]
@@ -152,14 +158,16 @@ internal sealed class ArtCraftTools(
             var stamped = Stamp(WorkspaceListName);
             var storage = await ResolveWorkspaceStorageAsync(stamped.Brain, cancellationToken).ConfigureAwait(false);
             var relativeFolder = NormalizeOptionalFolder(folder);
+            var storedFolder = relativeFolder.Length == 0 ? "/work" : $"/work/{relativeFolder}";
             var target = await WalkAsync(storage, relativeFolder, cancellationToken).ConfigureAwait(false);
-            if (target is not { Kind: ItemKind.Folder })
+            if (target is null)
             {
-                return McpToolResults.Json(new ArtCraftWorkspaceListResult(
-                    stamped.Brain.Value,
-                    relativeFolder.Length == 0 ? "/work" : $"/work/{relativeFolder}",
-                    $"{MountRoot}/brains/{stamped.Brain.Value}/workspace" + (relativeFolder.Length == 0 ? string.Empty : $"/{relativeFolder}"),
-                    []), KernelMcpJsonContext.Default.ArtCraftWorkspaceListResult);
+                throw new DirectoryNotFoundException($"Workspace folder '{storedFolder}' was not found.");
+            }
+
+            if (target.Kind != ItemKind.Folder)
+            {
+                throw new ArgumentException($"Workspace path '{storedFolder}' is a file, not a folder.", nameof(folder));
             }
 
             var children = await ListAllChildrenAsync(storage, target.Id, cancellationToken).ConfigureAwait(false);
@@ -263,8 +271,11 @@ internal sealed class ArtCraftTools(
                 throw new FileNotFoundException($"Workspace file '/work/{relative}' was not found.");
             }
 
-            var content = await storage.Read(item.Id, new ByteRange(0, MaxReadBytes), cancellationToken).ConfigureAwait(false);
-            var bytes = content.Bytes.ToArray();
+            var content = await storage.Read(item.Id, new ByteRange(0, MaxReadBytes + 1), cancellationToken).ConfigureAwait(false);
+            var truncated = (item.Size is > MaxReadBytes) || content.Bytes.Length > MaxReadBytes;
+            var bytes = content.Bytes.Length > MaxReadBytes
+                ? content.Bytes.Slice(0, (int)MaxReadBytes).ToArray()
+                : content.Bytes.ToArray();
             var storedPath = ArtCraftWorkspaceMount.ToStoredPath(relative);
             var containerPath = ArtCraftWorkspaceMount.ToContainerPath(stamped.Brain, relative, MountRoot);
 
@@ -273,7 +284,8 @@ internal sealed class ArtCraftTools(
                 containerPath,
                 bytes.LongLength,
                 asBase64 ? Convert.ToBase64String(bytes) : null,
-                asBase64 ? null : Encoding.UTF8.GetString(bytes)), KernelMcpJsonContext.Default.ArtCraftWorkspaceReadResult);
+                asBase64 ? null : Encoding.UTF8.GetString(bytes),
+                truncated), KernelMcpJsonContext.Default.ArtCraftWorkspaceReadResult);
         }, _logger);
 
     private async Task<IStorage> ResolveWorkspaceStorageAsync(BrainId brainId, CancellationToken ct)
@@ -494,4 +506,5 @@ internal sealed record ArtCraftWorkspaceReadResult(
     string ContainerPath,
     long ByteLength,
     string? Base64Content,
-    string? Utf8Text);
+    string? Utf8Text,
+    bool Truncated = false);
