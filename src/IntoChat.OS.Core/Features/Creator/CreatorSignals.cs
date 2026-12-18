@@ -39,3 +39,6 @@ public sealed record CreatorPackSkill(
 [DigitalBrain.Signal("creator.refresh-observatory")]
 public sealed record CreatorRefreshObservatory : DigitalBrain.Signal;
 
+[DigitalBrain.Signal("creator.toggle-telemetry")]
+public sealed record CreatorToggleTelemetryDrawer(bool? Show = null) : DigitalBrain.Signal;
+

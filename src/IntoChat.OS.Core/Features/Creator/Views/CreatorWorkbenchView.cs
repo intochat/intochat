@@ -63,6 +63,11 @@ public static class CreatorWorkbenchView
         }
 
         var banners = new List<Node>();
+        if (state.ShowTelemetryDrawer)
+        {
+            banners.Add(CreatorView.TelemetryDrawer(state, behavior.ScriptId, behavior.ExperienceId));
+        }
+
         if (behavior.PendingRevision is { } pending)
         {
             banners.Add(RenderPendingSkillApprovalGate(behavior, pending));
@@ -203,15 +208,12 @@ public static class CreatorWorkbenchView
 
     private static Node RenderBehaviorScriptPane(CreatorWorkspaceState state, CreatorBehaviorEntry behavior)
         => state.ShowScriptEditor
-            ? VStack(Space.Xs)[
-                MutedText(CreatorBehaviorVerifier.UiKitAuthoringGuidance),
-                MultilineField(behavior.FileName, "// await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { ... }")
-                    .Key("behavior-script-editor")
-                    .NoLabel()
-                    .Value(behavior.CSharpSource)
-                    .SendsOnChange(new CreatorEditBehaviorScript(behavior.ScriptId))
-            ]
-            : CodeFeatureBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 560);
+            ? MultilineField(behavior.FileName, "// await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { ... }")
+                .Key("behavior-script-editor")
+                .NoLabel()
+                .Value(behavior.CSharpSource)
+                .SendsOnChange(new CreatorEditBehaviorScript(behavior.ScriptId))
+            : CodeFeatureBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 720);
 
     private static Node RenderFeatureSpecPane(
         CreatorBehaviorEntry behavior,
@@ -281,7 +283,7 @@ public static class CreatorWorkbenchView
         var scriptToggles = behaviors.Select(b =>
         {
             var active = included.Contains(b.ScriptId);
-            return GhostButton(active ? $"✓ {b.ScriptId}" : $"+ {b.ScriptId}", active ? Icons.Check : Icons.Plus)
+            return GhostButton(b.ScriptId, active ? Icons.Check : Icons.Plus)
                 .Key($"share-toggle:{b.ScriptId}")
                 .Small()
                 .Style(OsMixStyles.FilterPill(active))

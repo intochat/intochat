@@ -65,6 +65,13 @@ public sealed partial class CreatorApp
     }
 
     [DigitalBrain.Neurons.On]
+    public Task ToggleTelemetryDrawer(CreatorToggleTelemetryDrawer request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Show(State with { ShowTelemetryDrawer = request.Show ?? !State.ShowTelemetryDrawer });
+    }
+
+    [DigitalBrain.Neurons.On]
     public Task SelectSkillTab(CreatorSelectSkillTab request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -215,6 +222,7 @@ public sealed partial class CreatorApp
             await Show(State with
             {
                 Observatory = nextObs,
+                ShowTelemetryDrawer = true,
                 Status = nextObs.ExportedBundleStatus!,
             });
         }
