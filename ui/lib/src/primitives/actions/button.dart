@@ -3,7 +3,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../theme/mix/mix_tokens.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/ui_icon.dart';
 import '../../theme/tokens/ui_shadows.dart';
@@ -372,19 +371,19 @@ final class UiMixButton extends StatelessWidget {
               Color? borderColor,
             ) = switch (preset) {
               UiMixButtonStyle.primary => (
-                hover ? UiMixTokens.accentHover() : UiMixTokens.accent(),
+                hover ? c.accentHover : c.accent,
                 c.onAccent,
                 null,
               ),
               UiMixButtonStyle.secondary => (
-                hover ? UiMixTokens.recessed() : UiMixTokens.surface(),
+                hover ? c.recessed : c.surface,
                 c.textStrong,
                 c.borderInput,
               ),
               UiMixButtonStyle.soft => (
                 hover
                     ? Color.lerp(c.accentTint, c.accent, 0.14)!
-                    : UiMixTokens.accentTint(),
+                    : c.accentTint,
                 c.accentCopy,
                 null,
               ),
@@ -401,7 +400,7 @@ final class UiMixButton extends StatelessWidget {
               UiMixButtonStyle.danger => (
                 hover ? c.errorBg : Colors.transparent,
                 c.textStrong,
-                UiMixTokens.error(),
+                c.error,
               ),
               UiMixButtonStyle.link => (
                 null,
@@ -437,7 +436,7 @@ final class UiMixButton extends StatelessWidget {
               if (focused) {
                 boxStyle = boxStyle.border(
                   BoxBorderMix.all(
-                    BorderSideMix.color(UiMixTokens.accent()).width(1.5),
+                    BorderSideMix.color(c.accent).width(1.5),
                   ),
                 );
               } else if (borderColor != null) {

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:mix/mix.dart';
 
 import '../../theme/colors/ui_colors.dart';
-import '../../theme/mix/mix_tokens.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../core/style.dart';
@@ -50,7 +49,7 @@ final class UiAcrylicSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final cardRadius = UiMixTokens.cardRadius.resolve(context).x;
+    final cardRadius = UiTokens.of(context).card;
     final effectiveRadius =
         borderRadius ?? BorderRadius.circular(radius ?? cardRadius);
     final sigma = sigmaOverride ?? blurSigma ?? c.blurSigma;
@@ -96,8 +95,8 @@ final class UiAcrylicSurface extends StatelessWidget {
 /// Visual elevation tier for [UiMixSurface].
 enum UiMixSurfaceVariant { card, elevated, recessed }
 
-/// Option B `mix` Surface primitive driven by [UiMixTokens], [UiColors], and
-/// [UiTokens] for card, elevated, recessed, and glassmorphic containers.
+/// Surface primitive driven by [UiColors] and [UiTokens] for card, elevated,
+/// recessed, and glassmorphic containers.
 final class UiMixSurface extends StatelessWidget {
   const UiMixSurface({
     super.key,
@@ -127,14 +126,15 @@ final class UiMixSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = UiColors.of(context);
-    final surfaceColor = UiMixTokens.surface.resolve(context);
-    final recessedColor = UiMixTokens.recessed.resolve(context);
-    final spaceMedium = math.max(0.0, UiMixTokens.spaceMedium.resolve(context));
-    final cardPad = math.max(0.0, UiMixTokens.cardPad.resolve(context));
+    final tokens = UiTokens.of(context);
+    final surfaceColor = colors.surface;
+    final recessedColor = colors.recessed;
+    final spaceMedium = tokens.spaceMedium;
+    final cardPad = tokens.cardPad;
     final defaultPad = variant == UiMixSurfaceVariant.recessed
         ? spaceMedium
         : cardPad;
-    final cardRadius = math.max(0.0, UiMixTokens.cardRadius.resolve(context).x);
+    final cardRadius = tokens.card;
 
     final styleShadows =
         shadows ??
@@ -160,7 +160,7 @@ final class UiMixSurface extends StatelessWidget {
           borderColor ??
           (colors.isGlass
               ? colors.specularBorder
-              : UiMixTokens.hairline.resolve(context));
+              : colors.hairline);
       surface = UiAcrylicSurface(
         radius: effectiveRadius,
         color: bg,
@@ -191,8 +191,7 @@ final class UiMixSurface extends StatelessWidget {
         radius ?? style?.radius ?? cardRadius,
       );
       final borderRadius = BorderRadiusGeometryMix.circular(effectiveRadius);
-      final effectiveBorder =
-          borderColor ?? UiMixTokens.hairline.resolve(context);
+      final effectiveBorder = borderColor ?? colors.hairline;
       final px = math.max(0.0, style?.paddingX ?? defaultPad);
       final py = math.max(0.0, style?.paddingY ?? defaultPad);
 

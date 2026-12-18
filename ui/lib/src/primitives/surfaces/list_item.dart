@@ -3,7 +3,6 @@ import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import '../core/focus_stops.dart';
-import '../../theme/mix/mix_tokens.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/ui_icon.dart';
 import '../../theme/mix/ui_theme.dart';
@@ -103,7 +102,7 @@ final class UiListItem extends StatelessWidget {
                   ),
                 )
                 .borderRadius(
-                  BorderRadiusGeometryMix.all(UiMixTokens.controlRadius()),
+                  BorderRadiusGeometryMix.circular(tokens.controlRadius),
                 )
                 .color(fill)
                 .border(BoxBorderMix.all(BorderSideMix.color(borderColor)))

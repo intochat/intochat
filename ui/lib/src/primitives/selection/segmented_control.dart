@@ -3,7 +3,6 @@ import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import '../../theme/colors/ui_colors.dart';
-import '../../theme/mix/mix_tokens.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
@@ -52,7 +51,7 @@ final class UiSegmentedControl<T> extends StatelessWidget {
 
     final track = Box(
       style: BoxStyler()
-          .color(UiMixTokens.recessed())
+          .color(c.recessed)
           .padding(EdgeInsetsGeometryMix.all(3))
           .borderRadius(BorderRadiusGeometryMix.circular(tokens.controlRadius))
           .border(
@@ -113,7 +112,7 @@ final class UiSegmentedControl<T> extends StatelessWidget {
               )
               .color(
                 selected
-                    ? UiMixTokens.surface()
+                    ? c.surface
                     : hovered
                     ? c.hoverOverlay
                     : Colors.transparent,
@@ -122,9 +121,9 @@ final class UiSegmentedControl<T> extends StatelessWidget {
                 BoxBorderMix.all(
                   BorderSideMix.color(
                     focused
-                        ? UiMixTokens.accent()
+                        ? c.accent
                         : selected
-                        ? UiMixTokens.hairline()
+                        ? c.hairline
                         : Colors.transparent,
                   ).width(focused ? 1.5 : 1.0),
                 ),

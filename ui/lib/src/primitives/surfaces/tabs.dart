@@ -3,7 +3,6 @@ import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import '../../theme/colors/ui_colors.dart';
-import '../../theme/mix/mix_tokens.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
@@ -105,14 +104,14 @@ class _UiMixTabsState extends State<UiMixTabs> {
       onChanged: _handleChanged,
       child: Box(
         style: BoxStyler()
-            .color(UiMixTokens.recessed())
+            .color(c.recessed)
             .padding(EdgeInsetsGeometryMix.all(3))
             .borderRadius(
-              BorderRadiusGeometryMix.all(UiMixTokens.controlRadius()),
+              BorderRadiusGeometryMix.circular(UiTokens.of(context).controlRadius),
             )
             .border(
               BoxBorderMix.all(
-                BorderSideMix.color(UiMixTokens.hairline()).width(1.0),
+                BorderSideMix.color(c.hairline).width(1.0),
               ),
             ),
         child: SingleChildScrollView(
@@ -151,9 +150,9 @@ class _UiMixTabsState extends State<UiMixTabs> {
                           style: BoxStyler()
                               .color(
                                 active
-                                    ? UiMixTokens.surface()
+                                    ? c.surface
                                     : focused
-                                    ? UiMixTokens.accentTint()
+                                    ? c.accentTint
                                     : hovered && !off
                                     ? c.recessed.withValues(alpha: 0.6)
                                     : Colors.transparent,
@@ -169,9 +168,9 @@ class _UiMixTabsState extends State<UiMixTabs> {
                                 BoxBorderMix.all(
                                   BorderSideMix.color(
                                     focused
-                                        ? UiMixTokens.focus()
+                                        ? c.focus
                                         : active
-                                        ? UiMixTokens.hairline()
+                                        ? c.hairline
                                         : Colors.transparent,
                                   ).width(focused ? 1.5 : 1.0),
                                 ),

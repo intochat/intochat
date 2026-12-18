@@ -3,7 +3,6 @@ import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import '../../theme/colors/ui_colors.dart';
-import '../../theme/mix/mix_tokens.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../core/breakpoints.dart';
@@ -78,7 +77,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
     return Box(
       key: const ValueKey('ui_adaptive_nav_bottom'),
       style: BoxStyler()
-          .color(UiMixTokens.surface())
+          .color(c.surface)
           .padding(
             EdgeInsetsGeometryMix.fromLTRB(
               tokens.p8,
@@ -89,7 +88,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
           )
           .border(
             BorderMix(
-              top: BorderSideMix.color(UiMixTokens.hairline()).width(1.0),
+              top: BorderSideMix.color(c.hairline).width(1.0),
             ),
           ),
       child: SizedBox(
@@ -119,7 +118,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
       key: const ValueKey('ui_adaptive_nav_rail'),
       style: BoxStyler()
           .width(railWidth)
-          .color(UiMixTokens.surface())
+          .color(c.surface)
           .padding(
             EdgeInsetsGeometryMix.symmetric(
               vertical: tokens.p12,
@@ -128,7 +127,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
           )
           .border(
             BorderMix(
-              right: BorderSideMix.color(UiMixTokens.hairline()).width(1.0),
+              right: BorderSideMix.color(c.hairline).width(1.0),
             ),
           ),
       child: SafeArea(
@@ -182,7 +181,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
             top: -4,
             child: Box(
               style: BoxStyler()
-                  .color(UiMixTokens.error())
+                  .color(c.error)
                   .padding(
                     EdgeInsetsGeometryMix.symmetric(horizontal: 4, vertical: 1),
                   )
@@ -210,9 +209,9 @@ final class UiAdaptiveNavBar extends StatelessWidget {
           final hovered = buttonState.isHovered && enabled;
           final focused = buttonState.isFocused && enabled;
           final bg = active
-              ? UiMixTokens.accentTint()
+              ? c.accentTint
               : hovered
-              ? UiMixTokens.recessed().withValues(alpha: 0.7)
+              ? c.recessed.withValues(alpha: 0.7)
               : UiColors.transparent;
 
           return Opacity(
@@ -233,7 +232,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
                   .border(
                     BoxBorderMix.all(
                       BorderSideMix.color(
-                        focused ? UiMixTokens.focus() : UiColors.transparent,
+                        focused ? c.focus : UiColors.transparent,
                       ).width(1.5),
                     ),
                   )

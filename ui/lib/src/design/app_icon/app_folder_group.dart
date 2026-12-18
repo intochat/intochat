@@ -4,7 +4,6 @@ import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import '../../primitives/primitives.dart';
-import '../../theme/mix/mix_tokens.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/mix/ui_theme.dart';
@@ -393,7 +392,7 @@ class _FolderStudioTile extends StatelessWidget {
         final style = BoxStyler()
             .width(212)
             .padding(EdgeInsetsGeometryMix.all(11))
-            .borderRadius(BorderRadiusGeometryMix.all(UiMixTokens.cardRadius()))
+            .borderRadius(BorderRadiusGeometryMix.circular(tokens.card))
             .color(hovered ? c.accentTint : c.surface)
             .border(
               BoxBorderMix.all(

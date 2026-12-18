@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mix/mix.dart';
 
-import '../../theme/mix/mix_tokens.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/mix/ui_theme.dart';
@@ -317,23 +316,6 @@ abstract final class UiStyleMapper {
         _ => colors.surface,
       };
 
-  /// Returns a lazy Mix 2.5 callable [Color] token reference for [tone],
-  /// resolved at render time via [MixScope] / [ContextToken].
-  static Color resolveToneBackgroundToken(String tone) =>
-      switch (tone.trim().toLowerCase()) {
-        'accent' || 'primary' => UiMixTokens.accent(),
-        'accentstrong' || 'accent-strong' => UiMixTokens.accentHover(),
-        'accenttint' || 'accent-tint' => UiMixTokens.accentTint(),
-        'success' || 'done' => UiMixTokens.done(),
-        'warning' || 'working' => UiMixTokens.working(),
-        'danger' || 'error' => UiMixTokens.error(),
-        'subtle' || 'recessed' => UiMixTokens.recessed(),
-        'elevated' => UiMixTokens.elevated(),
-        'ghost' || 'link' || 'transparent' => Colors.transparent,
-        'canvas' => UiMixTokens.page(),
-        _ => UiMixTokens.surface(),
-      };
-
   static bool _isTransparentTone(String tone) =>
       switch (tone.trim().toLowerCase()) {
         'ghost' || 'link' || 'transparent' => true,
@@ -484,7 +466,7 @@ abstract final class UiStyleMapper {
 
     final isTransparent = _isTransparentTone(resolved.tone);
     final baseBg = resolveToneBackground(colors, resolved.tone);
-    final recessed = UiMixTokens.recessed.resolve(context);
+    final recessed = colors.recessed;
     final Color effectiveBg;
     if (!isEnabled) {
       effectiveBg = isTransparent
@@ -500,11 +482,8 @@ abstract final class UiStyleMapper {
       effectiveBg = baseBg;
     }
 
-    // Resolve concrete non-negative doubles from MixScope / UiTokens (NEVER
-    // arithmetic on `UiMixTokens.<doubleToken>()`, which returns a negative
-    // DoubleRef sentinel in Mix 2.5!).
-    final spaceSmall = math.max(0.0, UiMixTokens.spaceSmall.resolve(context));
-    final spaceMedium = math.max(0.0, UiMixTokens.spaceMedium.resolve(context));
+    final spaceSmall = tokens.spaceSmall;
+    final spaceMedium = tokens.spaceMedium;
     final px = math.max(
       0.0,
       resolved.paddingX ??
@@ -517,7 +496,7 @@ abstract final class UiStyleMapper {
     );
     final resolvedRadius = resolved.radius != null
         ? math.max(0.0, resolved.radius!)
-        : math.max(0.0, UiMixTokens.controlRadius.resolve(context).x);
+        : tokens.controlRadius;
     final borderRadius = BorderRadiusGeometryMix.circular(resolvedRadius);
 
     final normalizedTone = resolved.tone.trim().toLowerCase();
@@ -537,7 +516,7 @@ abstract final class UiStyleMapper {
 
     final Color borderColor;
     if (activeFocus) {
-      borderColor = UiMixTokens.focus.resolve(context);
+      borderColor = colors.focus;
     } else if (isGhostOrLink || isPrimaryFill) {
       borderColor = Colors.transparent;
     } else if (isTintedFill) {
@@ -549,7 +528,7 @@ abstract final class UiStyleMapper {
     } else if (activeHover) {
       borderColor = colors.borderInput;
     } else {
-      borderColor = UiMixTokens.hairline.resolve(context);
+      borderColor = colors.hairline;
     }
 
     var styler = BoxStyler()

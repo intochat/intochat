@@ -4,7 +4,6 @@ import 'package:naked_ui/naked_ui.dart';
 
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/ui_icon.dart';
-import '../../theme/mix/mix_tokens.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../core/style.dart';
 import '../core/ui_control_surface.dart';
@@ -63,11 +62,11 @@ final class UiMixExpander extends StatelessWidget {
                 focused: focused,
               );
               final headerBg = focused
-                  ? UiMixTokens.accentTint()
+                  ? colors.accentTint
                   : pressed
-                  ? UiMixTokens.recessed()
+                  ? colors.recessed
                   : hovered
-                  ? UiMixTokens.recessed().withValues(alpha: 0.6)
+                  ? colors.recessed.withValues(alpha: 0.6)
                   : Colors.transparent;
 
               return Box(
@@ -79,7 +78,7 @@ final class UiMixExpander extends StatelessWidget {
                     .border(
                       BoxBorderMix.all(
                         BorderSideMix.color(
-                          focused ? UiMixTokens.focus() : Colors.transparent,
+                          focused ? colors.focus : Colors.transparent,
                         ).width(focused ? 1.5 : 1.0),
                       ),
                     )

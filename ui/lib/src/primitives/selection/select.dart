@@ -4,7 +4,6 @@ import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
 import '../../theme/colors/ui_colors.dart';
-import '../../theme/mix/mix_tokens.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
@@ -342,7 +341,7 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
     final boxShadows = <BoxShadowMix>[
       if (focused)
         BoxShadowMix(
-          color: UiMixTokens.focus(),
+          color: c.focus,
           spreadRadius: 2.5,
           blurRadius: 0.0,
         ),
@@ -356,14 +355,14 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
     ];
 
     var boxStyle = BoxStyler()
-        .color(hovered ? UiMixTokens.recessed() : UiMixTokens.surface())
+        .color(hovered ? c.recessed : c.surface)
         .height(tokens.inputHeight)
         .padding(EdgeInsetsGeometryMix.symmetric(horizontal: 12))
         .borderRadius(BorderRadiusGeometryMix.circular(radius))
         .border(
           BoxBorderMix.all(
             BorderSideMix.color(
-              focused || state.isOpen ? UiMixTokens.accent() : c.inputBorder,
+              focused || state.isOpen ? c.accent : c.inputBorder,
             ).width(focused || state.isOpen ? 1.5 : 1.0),
           ),
         )
