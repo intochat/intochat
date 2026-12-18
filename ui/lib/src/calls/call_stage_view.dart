@@ -14,6 +14,7 @@ import '../theme/colors/ui_colors.dart';
 import '../theme/mix/ui_theme.dart';
 import '../theme/tokens/ui_shadows.dart';
 import '../theme/tokens/ui_tokens.dart';
+import '../widgets/ino/ino_orb_v2.dart';
 import 'call_api.dart';
 import 'domain/call_turn_model.dart';
 import 'livekit_call_controller.dart';
@@ -47,6 +48,11 @@ bool isParticipantAudioMuted(Participant participant) {
 /// (1:1 PiP or multi-participant grid when local or remote video is active),
 /// with live device pickers, toggleable transcript rail, tool chips, Ask Ino
 /// group controls, and overflow-proof compact layout.
+const Color _kVoiceStageSurface = Color(0xFF272729);
+const Color _kVoiceStageTile = Color(0xFF2A2A2C);
+const Color _kVoiceStagePrimary = Color(0xFF0066CC);
+const Color _kVoiceStagePrimaryOnDark = Color(0xFF2997FF);
+
 class CallStageView extends StatefulWidget {
   const CallStageView({
     super.key,
@@ -59,6 +65,8 @@ class CallStageView extends StatefulWidget {
     this.onMinimize,
     this.onSwitchModel,
     this.onRetry,
+    this.activeControlLabel,
+    this.onTakeOver,
   });
 
   final CallSessionController session;
@@ -70,6 +78,8 @@ class CallStageView extends StatefulWidget {
   final VoidCallback? onMinimize;
   final VoidCallback? onSwitchModel;
   final VoidCallback? onRetry;
+  final String? activeControlLabel;
+  final VoidCallback? onTakeOver;
 
   @override
   State<CallStageView> createState() => _CallStageViewState();
@@ -85,7 +95,7 @@ class _CallStageViewState extends State<CallStageView> {
   int _lastPublishRevision = 0;
   String? _lastRenderSnapshot;
   bool _copiedInvite = false;
-  bool _showTranscript = false;
+  bool _showTranscript = true;
   String? _inviteError;
   _DeviceMenuKind _openMenu = _DeviceMenuKind.none;
 
@@ -412,6 +422,7 @@ class _CallStageViewState extends State<CallStageView> {
         statusError == null;
     final captions = _session.captions;
     final activeTools = _session.activeTools;
+    final takeoverTarget = _resolveTakeoverTarget(activeTools);
 
     return CallbackShortcuts(
       bindings: {
@@ -422,7 +433,7 @@ class _CallStageViewState extends State<CallStageView> {
         },
       },
       child: Material(
-        color: c.surfacePage,
+        color: isVideoStage ? c.surfacePage : _kVoiceStageSurface,
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -531,6 +542,8 @@ class _CallStageViewState extends State<CallStageView> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           _buildTopBar(c, compactWidth: compactWidth),
+                          if (takeoverTarget != null)
+                            _buildTakeoverRibbon(c, takeoverTarget),
                           if (_session.isConnecting)
                             LinearProgressIndicator(
                               minHeight: 2,
@@ -566,6 +579,8 @@ class _CallStageViewState extends State<CallStageView> {
                   : Column(
                       children: [
                         _buildTopBar(c, compactWidth: compactWidth),
+                        if (takeoverTarget != null)
+                          _buildTakeoverRibbon(c, takeoverTarget),
                         if (_session.isConnecting)
                           LinearProgressIndicator(
                             minHeight: 2,
@@ -1292,11 +1307,11 @@ class _CallStageViewState extends State<CallStageView> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       child: Center(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: c.surfaceCard,
-            borderRadius: BorderRadius.circular(tokens.panel),
-            border: Border.all(color: c.borderHairline),
+            color: _kVoiceStageTile.withValues(alpha: 0.92),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
             boxShadow: UiShadows.lg(c),
           ),
           child: Wrap(
@@ -1319,12 +1334,12 @@ class _CallStageViewState extends State<CallStageView> {
                   menuTooltip: 'Switch Microphone',
                 )
               else
-                _ToggleControlPill(
+                _CircularStageControl(
                   key: const ValueKey('call-mic-control'),
                   icon: _session.isMicEnabled
                       ? LucideIcons.mic
                       : LucideIcons.micOff,
-                  label: _session.isMicEnabled ? 'Mic' : 'Muted',
+                  tooltip: _session.isMicEnabled ? 'Mute mic' : 'Unmute mic',
                   active: _session.isMicEnabled,
                   onTap: _session.toggleMic,
                 ),
@@ -1342,16 +1357,17 @@ class _CallStageViewState extends State<CallStageView> {
                   menuTooltip: 'Switch Speaker',
                 )
               else
-                _ToggleControlPill(
+                _CircularStageControl(
                   key: const ValueKey('call-speaker-control'),
                   icon: _session.isSpeakerMuted
                       ? LucideIcons.volumeX
                       : LucideIcons.volume2,
-                  label: _session.isSpeakerMuted ? 'Spkr Off' : 'Speaker',
                   active: !_session.isSpeakerMuted,
                   tooltip: (kIsWeb && caps.canSelectSpeaker)
                       ? 'System default speaker (browser controlled)'
-                      : 'Mute speaker',
+                      : (_session.isSpeakerMuted
+                            ? 'Unmute speaker'
+                            : 'Mute speaker'),
                   onTap: _session.toggleSpeakerMute,
                 ),
               if (caps.canToggleVideo)
@@ -1451,18 +1467,19 @@ class _CallStageViewState extends State<CallStageView> {
                   },
                 ),
               if (showInterruptIno)
-                UiMixButton.preset(
+                _CircularStageControl(
                   key: const ValueKey('interrupt-ino-button'),
-                  label: 'Interrupt',
-                  iconData: LucideIcons.square,
-                  style: UiMixButtonStyle.secondary,
-                  onPressed: () => unawaited(_session.sendInterrupt()),
+                  icon: LucideIcons.square,
+                  tooltip: 'Interrupt Ino',
+                  active: true,
+                  alertWhenInactive: false,
+                  onTap: () => unawaited(_session.sendInterrupt()),
                 ),
               if (showAskIno)
-                _ToggleControlPill(
+                _CircularStageControl(
                   key: const ValueKey('ask-ino-button'),
                   icon: LucideIcons.sparkles,
-                  label: _session.pushToAskActive ? 'Asking Ino' : 'Ask Ino',
+                  tooltip: _session.pushToAskActive ? 'Asking Ino' : 'Ask Ino',
                   active: _session.pushToAskActive,
                   alertWhenInactive: false,
                   onTap: () => unawaited(
@@ -1470,18 +1487,117 @@ class _CallStageViewState extends State<CallStageView> {
                   ),
                 ),
               if (showSummonIno)
-                UiMixButton.preset(
+                _CircularStageControl(
                   key: const ValueKey('invite-ino-button'),
-                  label: 'Invite Ino',
-                  iconData: LucideIcons.sparkles,
-                  style: UiMixButtonStyle.secondary,
-                  onPressed: () => unawaited(_session.summonIno()),
+                  icon: LucideIcons.sparkles,
+                  tooltip: 'Invite Ino',
+                  active: false,
+                  alertWhenInactive: false,
+                  onTap: () => unawaited(_session.summonIno()),
                 ),
-              UiMixButton.preset(
-                label: 'Leave',
-                iconData: LucideIcons.phoneOff,
-                style: UiMixButtonStyle.dangerPrimary,
-                onPressed: _endCall,
+              _CircularStageControl(
+                key: const ValueKey('call-leave-control'),
+                icon: LucideIcons.phoneOff,
+                tooltip: 'Leave call',
+                active: false,
+                danger: true,
+                onTap: _endCall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String? _resolveTakeoverTarget(List<CallToolActivity> activeTools) {
+    final explicit = widget.activeControlLabel?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    if (_session is TalkCallSessionController) {
+      final talk = _session as TalkCallSessionController;
+      if (talk.isScreenSharing) {
+        final name = talk.screenShareSourceName?.trim();
+        return (name != null && name.isNotEmpty) ? name : 'your screen';
+      }
+    }
+    if (_session is LiveKitCallController) {
+      final lk = _session as LiveKitCallController;
+      if (lk.isScreenSharing) return 'your screen';
+    }
+    for (final tool in activeTools.reversed) {
+      if (tool.status == 'running') {
+        final label = tool.label.trim();
+        if (label.isNotEmpty) return label;
+      }
+    }
+    return null;
+  }
+
+  Widget _buildTakeoverRibbon(UiColors c, String target) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Center(
+        child: Container(
+          key: const ValueKey('ino-takeover-ribbon'),
+          padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+          decoration: BoxDecoration(
+            color: _kVoiceStageTile.withValues(alpha: 0.86),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: _kVoiceStagePrimaryOnDark.withValues(alpha: 0.4),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _kVoiceStagePrimaryOnDark,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'Ino is editing $target · ',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: UiType.textStyle(
+                    12,
+                    color: Colors.white.withValues(alpha: 0.92),
+                    weight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                key: const ValueKey('ino-takeover-button'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (widget.onTakeOver != null) {
+                    widget.onTakeOver!();
+                  } else {
+                    unawaited(_session.sendInterrupt());
+                  }
+                },
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
+                    child: Text(
+                      'Take over',
+                      style: UiType.textStyle(
+                        12,
+                        color: _kVoiceStagePrimaryOnDark,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),

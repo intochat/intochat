@@ -248,7 +248,11 @@ class _InoOrbV2State extends State<InoOrbV2>
       InoPersonaState.error => const Duration(milliseconds: 900),
       InoPersonaState.idle => const Duration(milliseconds: 3200),
     };
-    if (!reducedMotion) {
+    final shouldAnimate =
+        !reducedMotion &&
+        _personaState != InoPersonaState.error &&
+        !(_personaState == InoPersonaState.idle && _audioLevel < 0.01);
+    if (shouldAnimate) {
       if (!_pulse.isAnimating) _pulse.repeat();
     } else {
       _pulse.stop();
