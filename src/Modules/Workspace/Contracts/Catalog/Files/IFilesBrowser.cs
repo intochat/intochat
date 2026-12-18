@@ -39,7 +39,8 @@ public sealed record DirectoryEntryDto(
     [property: Id(5)] DateTimeOffset? ModifiedAt,
     [property: Id(6)] string[] Flags,
     [property: Id(7)] string? ContentUrl,
-    [property: Id(8)] string NeuronUri);
+    [property: Id(8)] string NeuronUri,
+    [property: Id(9)] string? DisplayPath = null);
 
 [GenerateSerializer, Alias("files.directory-page")]
 public sealed record DirectoryPageDto(

@@ -58,35 +58,38 @@ internal static class StorageContentHosting
         BrainRoutes.Group(hosted, "/workspace").MapGet("/item", Locate);
     }
 
-    // The workspace file at a path, or where it would go: what a studio page needs to read it and to save it.
+    // The VFS file at a canonical path (/work/..., /local/..., /drive/...), or where it would go: what a studio page needs to read it and to save it.
     private static async Task<IResult> Locate(HttpContext http, string brainId, string? path)
     {
         if (HttpCaller.Current(http) is not { Actor: Actor.Person }) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
-        string relative;
-        try { relative = BrainWorkspaceFiles.Normalize(path ?? ""); }
-        catch (ArgumentException) { return Results.BadRequest(new { error = "That path is not a workspace path." }); }
-        if (relative.Length == 0) { return Results.BadRequest(new { error = "The path names no file." }); }
+        (string Mount, string Relative) parsed;
+        try { parsed = BrainWorkspaceFiles.ParsePath(path ?? ""); }
+        catch (ArgumentException) { return Results.BadRequest(new { error = "That path is not a valid VFS path." }); }
+        if (parsed.Relative.Length == 0) { return Results.BadRequest(new { error = "The path names no file." }); }
 
         var brain = new BrainId(brainId);
         var files = new BrainWorkspaceFiles(http.RequestServices.GetRequiredService<ICapabilityBroker>(), brain);
-        var slash = relative.LastIndexOf('/');
-        var (folderPath, name) = slash < 0 ? ("", relative) : (relative[..slash], relative[(slash + 1)..]);
+        var slash = parsed.Relative.LastIndexOf('/');
+        var (folderPath, name) = slash < 0 ? ("", parsed.Relative) : (parsed.Relative[..slash], parsed.Relative[(slash + 1)..]);
+        string key;
         Item? folder;
         Item? file;
         try
         {
-            folder = await files.Find(folderPath, http.RequestAborted).ConfigureAwait(false);
-            file = await files.Find(relative, http.RequestAborted).ConfigureAwait(false);
+            (key, var resolvedStorage) = await files.ResolveConnection(parsed.Mount, http.RequestAborted).ConfigureAwait(false);
+            folder = await BrainWorkspaceFiles.Walk(resolvedStorage, parsed.Mount, folderPath, http.RequestAborted).ConfigureAwait(false);
+            file = folder is { Kind: ItemKind.Folder }
+                ? await BrainWorkspaceFiles.Child(resolvedStorage, folder.Id, name, http.RequestAborted).ConfigureAwait(false)
+                : null;
         }
-        catch (InvalidOperationException) { return Results.Text("This brain's workspace is not available.", statusCode: StatusCodes.Status503ServiceUnavailable); }
+        catch (InvalidOperationException) { return Results.Text($"This brain's {parsed.Mount} storage is not available.", statusCode: StatusCodes.Status503ServiceUnavailable); }
         if (folder is not { Kind: ItemKind.Folder }) { return Results.NotFound(new { error = "The folder of that path does not exist." }); }
         if (file is { Kind: ItemKind.Folder }) { return Results.BadRequest(new { error = "That path is a folder." }); }
 
-        var key = BrainWorkspaceFiles.ConnectionKey(brain);
         var storage = "/brains/" + Uri.EscapeDataString(brainId) + "/storage/" + StorageContentEndpoints.Segment(key);
         return Results.Ok(new
         {
-            path = BrainWorkspaceFiles.Stored(relative),
+            path = BrainWorkspaceFiles.Stored(parsed.Mount, parsed.Relative),
             name,
             folder = folder.Id.Value,
             id = file?.Id.Value,
