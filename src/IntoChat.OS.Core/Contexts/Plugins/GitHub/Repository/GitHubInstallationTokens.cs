@@ -18,7 +18,20 @@ internal enum GitHubWriteScope
 
 internal sealed class GitHubInstallationTokens : IGitHubInstallationVerifier, IDisposable
 {
+    private static readonly SocketsHttpHandler SharedDefaultHandler = new()
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(15),
+    };
+
+    private static readonly HttpClient SharedDefaultClient = new(SharedDefaultHandler, disposeHandler: false)
+    {
+        Timeout = TimeSpan.FromSeconds(20),
+        MaxResponseContentBufferSize = 65536,
+    };
+
     private readonly HttpClient _http;
+    private readonly bool _ownsHttp;
     private readonly TimeProvider _time;
     private readonly ConcurrentDictionary<string, Slot> _slots = new(StringComparer.Ordinal);
 
@@ -33,12 +46,19 @@ internal sealed class GitHubInstallationTokens : IGitHubInstallationVerifier, ID
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
         _registration = registration;
         _capacity = capacity;
-        _http = new HttpClient(handler ?? CreateDefaultHandler(), disposeHandler: handler is null)
-        { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 65536 };
+        _ownsHttp = handler is not null;
+        _http = handler is null
+            ? SharedDefaultClient
+            : new HttpClient(handler, disposeHandler: false)
+            { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 65536 };
         _time = time ?? TimeProvider.System;
     }
 
-    internal static HttpMessageHandler CreateDefaultHandler() => new HttpClientHandler { AllowAutoRedirect = false };
+    internal static HttpMessageHandler CreateDefaultHandler() => new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(15),
+    };
 
     internal int CachedConnections => _slots.Count;
 
@@ -286,7 +306,10 @@ internal sealed class GitHubInstallationTokens : IGitHubInstallationVerifier, ID
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     public void Dispose()
     {
-        _http.Dispose();
+        if (_ownsHttp)
+        {
+            _http.Dispose();
+        }
         foreach (var slot in _slots.Values)
         {
             slot.Token = null;

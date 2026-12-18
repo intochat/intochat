@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using DigitalBrain.Modules.Configuration;
 
 namespace IntoChat.OS.LocalSetup;
@@ -18,6 +19,7 @@ public interface IPreflightCheck
 public sealed class PreflightContext(IProbeEnvironment environment, PreflightOptions options)
 {
     private static readonly TimeSpan HttpTimeout = TimeSpan.FromSeconds(5);
+    private static readonly ConditionalWeakTable<HttpMessageHandler, HttpClient> SharedClients = new();
     private Task<DockerInfo?>? _docker;
     private int? _uiPort;
 
@@ -33,7 +35,7 @@ public sealed class PreflightContext(IProbeEnvironment environment, PreflightOpt
     // Null on any transport failure or non-success status; bodies are only returned for success.
     public async Task<string?> GetAsync(Uri uri, CancellationToken cancellationToken)
     {
-        using var client = new HttpClient(Environment.Http, disposeHandler: false) { Timeout = HttpTimeout };
+        var client = SharedClients.GetValue(Environment.Http, static handler => new HttpClient(handler, disposeHandler: false) { Timeout = HttpTimeout });
         try
         {
             using var response = await client.GetAsync(uri, cancellationToken).ConfigureAwait(false);
