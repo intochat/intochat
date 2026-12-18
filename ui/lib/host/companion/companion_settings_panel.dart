@@ -257,8 +257,8 @@ class _CompanionSettingsPanelState extends State<CompanionSettingsPanel> {
                       _recordingHotkey
                           ? 'Press a key combination (Esc to cancel)…'
                           : defaultTargetPlatform == TargetPlatform.macOS
-                          ? 'Default: ⌘/ (or Option+Space). Click to record a new shortcut'
-                          : 'Default: Ctrl+/ (or Alt+Space). Click to record a new shortcut',
+                          ? 'Default: ⌘/+/ (double-tap / with ⌘). Click to record a new shortcut'
+                          : 'Default: Ctrl+/+/ (double-tap / with Ctrl). Click to record a new shortcut',
                       style: UiType.textStyle(12, color: c.textMuted),
                     ),
                   ],

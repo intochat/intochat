@@ -156,6 +156,7 @@ class CommandPalette extends StatefulWidget {
     this.onSwitchMascot,
     this.onToggleCompanion,
     this.onCheckForUpdates,
+    this.focusNonce = 0,
   });
 
   final VoidCallback onClose;
@@ -171,6 +172,7 @@ class CommandPalette extends StatefulWidget {
   final ValueChanged<String>? onSwitchMascot;
   final VoidCallback? onToggleCompanion;
   final VoidCallback? onCheckForUpdates;
+  final int focusNonce;
 
   @override
   State<CommandPalette> createState() => _CommandPaletteState();
@@ -186,6 +188,16 @@ class _CommandPaletteState extends State<CommandPalette> {
     super.initState();
     _text.addListener(() => setState(() => _selectedIndex = 0));
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+  }
+
+  @override
+  void didUpdateWidget(covariant CommandPalette oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNonce != widget.focusNonce) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
   }
 
   @override

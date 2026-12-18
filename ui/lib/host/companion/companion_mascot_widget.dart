@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../../src/widgets/ino/ino_orb_v2.dart';
@@ -6,13 +7,16 @@ import '../../src/widgets/ino/ino_orb_v2.dart';
 /// Canonical logical size for the desktop companion overlay (`148×164`).
 const Size kCompanionMascotSize = Size(148, 164);
 
+/// Expanded logical size when the inline Quick Ask prompt bar is open (`340×176`).
+const Size kCompanionMascotExpandedSize = Size(340, 176);
+
 /// Supported mascot identifiers.
 const List<String> kCompanionMascotIds = <String>['ino', 'sizzy', 'yasya'];
 
 /// Frameless transparent desktop companion widget (Option 3B):
 /// animated mascot on top + sleek dark translucent floating pill
-/// `[ ✎ Quick Ask / Chat | 🎙 Live Voice Waveform ]` directly underneath,
-/// with free-drag + magnetic edge-snap, right-click context menu, and a live
+/// `[ ✎ Quick Ask | 🎙 Live Voice ]` that expands inline into a prompt bar,
+/// with OS-native drag (`onStartDrag`), right-click context menu, and a live
 /// `activeToolLabel` badge when `stateName == 'acting'`.
 class CompanionMascotWidget extends StatefulWidget {
   const CompanionMascotWidget({
@@ -22,11 +26,14 @@ class CompanionMascotWidget extends StatefulWidget {
     this.audioLevel = 0.0,
     this.activeToolLabel,
     this.onOpenChat,
+    this.onSubmitPrompt,
+    this.onResizeWindow,
     this.onStartVoice,
     this.onSwitchMascot,
     this.onSleep,
     this.onHideToTray,
     this.onOpenSettings,
+    this.onStartDrag,
     this.onDragDelta,
     this.onSnapToEdge,
   });
@@ -36,11 +43,14 @@ class CompanionMascotWidget extends StatefulWidget {
   final double audioLevel;
   final String? activeToolLabel;
   final VoidCallback? onOpenChat;
+  final ValueChanged<String>? onSubmitPrompt;
+  final ValueChanged<Size>? onResizeWindow;
   final VoidCallback? onStartVoice;
   final ValueChanged<String>? onSwitchMascot;
   final VoidCallback? onSleep;
   final VoidCallback? onHideToTray;
   final VoidCallback? onOpenSettings;
+  final VoidCallback? onStartDrag;
   final ValueChanged<Offset>? onDragDelta;
   final ValueChanged<Offset>? onSnapToEdge;
 
@@ -75,12 +85,51 @@ class CompanionMascotWidget extends StatefulWidget {
 
 class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
   bool _hovered = false;
+  bool _promptExpanded = false;
   Offset _dragAccumulated = Offset.zero;
+  final TextEditingController _promptController = TextEditingController();
+  final FocusNode _promptFocus = FocusNode();
 
   double get _pillOpacity =>
-      (_hovered || CompanionMascotWidget.isVoiceActiveState(widget.stateName))
+      (_hovered ||
+          _promptExpanded ||
+          CompanionMascotWidget.isVoiceActiveState(widget.stateName))
       ? 1.0
       : 0.72;
+
+  @override
+  void dispose() {
+    _promptController.dispose();
+    _promptFocus.dispose();
+    super.dispose();
+  }
+
+  void _expandPrompt() {
+    if (_promptExpanded) {
+      _promptFocus.requestFocus();
+      return;
+    }
+    setState(() => _promptExpanded = true);
+    widget.onResizeWindow?.call(kCompanionMascotExpandedSize);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _promptFocus.requestFocus();
+    });
+  }
+
+  void _collapsePrompt() {
+    if (!_promptExpanded) return;
+    _promptController.clear();
+    _promptFocus.unfocus();
+    setState(() => _promptExpanded = false);
+    widget.onResizeWindow?.call(kCompanionMascotSize);
+  }
+
+  void _submitPrompt(String raw) {
+    final text = raw.trim();
+    _collapsePrompt();
+    if (text.isEmpty) return;
+    widget.onSubmitPrompt?.call(text);
+  }
 
   Future<void> _showContextMenu(Offset globalPosition) async {
     final selected = await showMenu<String>(
@@ -120,6 +169,11 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
     }
   }
 
+  void _handlePanStart(DragStartDetails details) {
+    _dragAccumulated = Offset.zero;
+    widget.onStartDrag?.call();
+  }
+
   void _handlePanUpdate(DragUpdateDetails details) {
     _dragAccumulated += details.delta;
     widget.onDragDelta?.call(details.delta);
@@ -147,6 +201,9 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
     final showToolBadge =
         widget.stateName == 'acting' &&
         (widget.activeToolLabel?.trim().isNotEmpty ?? false);
+    final boxSize = _promptExpanded
+        ? kCompanionMascotExpandedSize
+        : kCompanionMascotSize;
 
     return MouseRegion(
       key: const ValueKey('companion-mascot-hover-region'),
@@ -160,8 +217,8 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
           fit: BoxFit.scaleDown,
           alignment: Alignment.bottomCenter,
           child: SizedBox(
-            width: kCompanionMascotSize.width,
-            height: kCompanionMascotSize.height,
+            width: boxSize.width,
+            height: boxSize.height,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -172,7 +229,9 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
                   ),
                 Expanded(
                   child: GestureDetector(
+                    key: const ValueKey('companion-mascot-drag-handle'),
                     behavior: HitTestBehavior.translucent,
+                    onPanStart: _handlePanStart,
                     onPanUpdate: _handlePanUpdate,
                     onPanEnd: _handlePanEnd,
                     child: Center(
@@ -211,12 +270,22 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
                   key: const ValueKey('companion-pill-opacity'),
                   duration: animDuration,
                   opacity: _pillOpacity,
-                  child: _CompanionActionPill(
-                    voiceActive: voiceActive,
-                    audioLevel: widget.audioLevel,
-                    onOpenChat: widget.onOpenChat,
-                    onStartVoice: widget.onStartVoice,
-                  ),
+                  child: _promptExpanded
+                      ? _InlinePromptBar(
+                          controller: _promptController,
+                          focusNode: _promptFocus,
+                          mascotName: CompanionMascotWidget.displayNameFor(
+                            widget.mascotId,
+                          ),
+                          onSubmit: _submitPrompt,
+                          onCancel: _collapsePrompt,
+                        )
+                      : _CompanionActionPill(
+                          voiceActive: voiceActive,
+                          audioLevel: widget.audioLevel,
+                          onOpenPrompt: _expandPrompt,
+                          onStartVoice: widget.onStartVoice,
+                        ),
                 ),
               ],
             ),
@@ -227,9 +296,92 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
   }
 }
 
+class _InlinePromptBar extends StatelessWidget {
+  const _InlinePromptBar({
+    required this.controller,
+    required this.focusNode,
+    required this.mascotName,
+    required this.onSubmit,
+    required this.onCancel,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final String mascotName;
+  final ValueChanged<String> onSubmit;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('companion-inline-prompt-bar'),
+      width: 320,
+      height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xEB1A1A1D),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0x38FFFFFF)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x42000000),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Focus(
+          onKeyEvent: (_, event) {
+            if (event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.escape) {
+              onCancel();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: Row(
+            children: [
+              const Icon(LucideIcons.pencil, size: 14, color: Colors.white70),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('companion-inline-prompt-input'),
+                  controller: controller,
+                  focusNode: focusNode,
+                  autofocus: true,
+                  style: UiType.textStyle(13, color: Colors.white),
+                  cursorColor: Colors.white,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    hintText: 'Ask $mascotName…',
+                    hintStyle: UiType.textStyle(13, color: Colors.white54),
+                  ),
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: onSubmit,
+                ),
+              ),
+              InkWell(
+                key: const ValueKey('companion-inline-prompt-close'),
+                borderRadius: BorderRadius.circular(999),
+                onTap: onCancel,
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(LucideIcons.x, size: 14, color: Colors.white70),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ToolActivityBadge extends StatelessWidget {
   const _ToolActivityBadge({required this.label});
-
   final String label;
 
   @override
@@ -261,13 +413,13 @@ class _CompanionActionPill extends StatelessWidget {
   const _CompanionActionPill({
     required this.voiceActive,
     required this.audioLevel,
-    this.onOpenChat,
+    this.onOpenPrompt,
     this.onStartVoice,
   });
 
   final bool voiceActive;
   final double audioLevel;
-  final VoidCallback? onOpenChat;
+  final VoidCallback? onOpenPrompt;
   final VoidCallback? onStartVoice;
 
   @override
@@ -296,8 +448,8 @@ class _CompanionActionPill extends StatelessWidget {
           children: [
             _PillButton(
               buttonKey: const ValueKey('companion-pill-chat'),
-              tooltip: 'Quick Ask / Chat',
-              onPressed: onOpenChat,
+              tooltip: 'Quick Ask',
+              onPressed: onOpenPrompt,
               child: const Icon(
                 LucideIcons.pencil,
                 size: 15,

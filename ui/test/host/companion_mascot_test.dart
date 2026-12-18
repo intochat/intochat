@@ -118,6 +118,9 @@ void main() {
     (tester) async {
       var chatTapped = false;
       var voiceTapped = false;
+      var dragStarted = false;
+      String? submittedPrompt;
+      final resizedTo = <Size>[];
 
       await tester.pumpWidget(
         _wrapUi(
@@ -126,6 +129,9 @@ void main() {
             stateName: 'idle',
             onOpenChat: () => chatTapped = true,
             onStartVoice: () => voiceTapped = true,
+            onStartDrag: () => dragStarted = true,
+            onSubmitPrompt: (p) => submittedPrompt = p,
+            onResizeWindow: resizedTo.add,
           ),
         ),
       );
@@ -140,10 +146,35 @@ void main() {
       );
       expect(restOpacity.opacity, closeTo(0.72, 0.001));
 
-      await tester.tap(find.byKey(const ValueKey('companion-pill-chat')));
+      await tester.tap(find.byKey(const ValueKey('ino-companion-orb-button')));
       await tester.tap(find.byKey(const ValueKey('companion-pill-voice')));
       expect(chatTapped, isTrue);
       expect(voiceTapped, isTrue);
+
+      await tester.drag(
+        find.byKey(const ValueKey('companion-mascot-drag-handle')),
+        const Offset(24, 0),
+      );
+      expect(dragStarted, isTrue);
+
+      // Clicking [✎] expands inline prompt bar and resizes to 340x176.
+      await tester.tap(find.byKey(const ValueKey('companion-pill-chat')));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('companion-inline-prompt-input')),
+        findsOneWidget,
+      );
+      expect(resizedTo.last, kCompanionMascotExpandedSize);
+
+      // Submitting prompt sends text and collapses back to 148x164.
+      await tester.enterText(
+        find.byKey(const ValueKey('companion-inline-prompt-input')),
+        'Summarize my notes',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump();
+      expect(submittedPrompt, 'Summarize my notes');
+      expect(resizedTo.last, kCompanionMascotSize);
 
       await tester.pumpWidget(
         _wrapUi(
@@ -468,8 +499,30 @@ void main() {
         findsOneWidget,
       );
 
-      // Tap [✎] Quick Ask / Chat pill button.
+      // Tap [✎] expands inline prompt bar and resizes orb window (does not jump straight to openChat).
       await tester.tap(find.byKey(const ValueKey('companion-pill-chat')));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('companion-inline-prompt-input')),
+        findsOneWidget,
+      );
+      expect(
+        calls.any(
+          (c) =>
+              c.method == 'setOrbWindowSize' &&
+              (c.arguments as Map)['width'] == 340 &&
+              (c.arguments as Map)['height'] == 176,
+        ),
+        isTrue,
+      );
+      expect(calls.any((c) => c.method == 'openChat'), isFalse);
+
+      // Collapse inline prompt bar and tap orb to open Chat.
+      await tester.tap(
+        find.byKey(const ValueKey('companion-inline-prompt-close')),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('ino-companion-orb-button')));
       await tester.pump();
       expect(calls.any((c) => c.method == 'openChat'), isTrue);
 

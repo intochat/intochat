@@ -15,7 +15,9 @@ final class MenuBarController: NSObject {
   private var startAtLoginMenuItem: NSMenuItem?
   private var hotKeyRef: EventHotKeyRef?
   private var hotKeyEventHandler: EventHandlerRef?
-  private var activeHotkeyLabel: String = "⌘/"
+  private var globalKeyMonitor: Any?
+  private var lastCmdSlashTimestamp: TimeInterval = 0
+  private var activeHotkeyLabel: String = "⌘/+/"
   private var activeMascot: String = "Ino"
 
   private let onOpenDeepLink: (String) -> Void
@@ -127,20 +129,27 @@ final class MenuBarController: NSObject {
   // MARK: - Global System-Wide Hotkey (Carbon RegisterEventHotKey)
 
   func registerDefaultGlobalHotkey() {
-    // Primary: Cmd+/ (never hijacks Spotlight Cmd+Space).
-    if registerCarbonHotKey(keyCode: UInt32(kVK_ANSI_Slash), modifiers: UInt32(cmdKey), label: "⌘/") {
-      return
+    unregisterGlobalHotkey()
+    // Primary: Double-tap ⌘ + / + / within 380ms (leaves single ⌘/ untouched for IDEs).
+    activeHotkeyLabel = "⌘/+/"
+    consoleMenuItem?.title = "Open Console (\(activeHotkeyLabel))"
+    globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard let self = self else { return }
+      let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+      if event.keyCode == UInt16(kVK_ANSI_Slash) && flags == .command {
+        let now = Date().timeIntervalSinceReferenceDate
+        if self.lastCmdSlashTimestamp > 0 && (now - self.lastCmdSlashTimestamp) <= 0.38 {
+          self.lastCmdSlashTimestamp = 0
+          DispatchQueue.main.async {
+            self.onSummonConsole()
+          }
+        } else {
+          self.lastCmdSlashTimestamp = now
+        }
+      } else {
+        self.lastCmdSlashTimestamp = 0
+      }
     }
-    // Fallback 1: Option+Space.
-    if registerCarbonHotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey), label: "⌥Space") {
-      return
-    }
-    // Fallback 2: Cmd+Shift+K.
-    _ = registerCarbonHotKey(
-      keyCode: UInt32(kVK_ANSI_K),
-      modifiers: UInt32(cmdKey | shiftKey),
-      label: "⌘⇧K"
-    )
   }
 
   func setGlobalHotkey(combo: String) -> Bool {
@@ -175,6 +184,11 @@ final class MenuBarController: NSObject {
   }
 
   func unregisterGlobalHotkey() {
+    if let monitor = globalKeyMonitor {
+      NSEvent.removeMonitor(monitor)
+      globalKeyMonitor = nil
+    }
+    lastCmdSlashTimestamp = 0
     if let ref = hotKeyRef {
       UnregisterEventHotKey(ref)
       hotKeyRef = nil

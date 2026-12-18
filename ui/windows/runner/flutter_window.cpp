@@ -34,6 +34,37 @@ constexpr UINT_PTR kTrayCmdUpdateReady = 2008;
 constexpr int kHotkeyConsoleId = 3001;
 constexpr ULONG_PTR kCopyDataCompanionState = 0x49434F52;  // 'ICOR'
 constexpr ULONG_PTR kCopyDataHostCommand = 0x49434843;     // 'ICHC'
+constexpr ULONGLONG kDoubleTapWindowMs = 380;
+
+HHOOK g_keyboard_hook = nullptr;
+HWND g_primary_hwnd = nullptr;
+ULONGLONG g_last_ctrl_slash_ms = 0;
+
+LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
+  if (nCode == HC_ACTION &&
+      (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN) && lParam != 0) {
+    const auto* kb = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lParam);
+    const bool ctrl_down = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+    const bool alt_down = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+    const bool shift_down = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+    if (kb->vkCode == VK_OEM_2 && ctrl_down && !alt_down && !shift_down) {
+      const ULONGLONG now = GetTickCount64();
+      if (g_last_ctrl_slash_ms != 0 &&
+          (now - g_last_ctrl_slash_ms) <= kDoubleTapWindowMs) {
+        g_last_ctrl_slash_ms = 0;
+        if (g_primary_hwnd) {
+          PostMessageW(g_primary_hwnd, WM_HOTKEY, kHotkeyConsoleId, 0);
+        }
+        return 1;
+      }
+      g_last_ctrl_slash_ms = now;
+    } else if (kb->vkCode != VK_LCONTROL && kb->vkCode != VK_RCONTROL &&
+               kb->vkCode != VK_CONTROL) {
+      g_last_ctrl_slash_ms = 0;
+    }
+  }
+  return CallNextHookEx(g_keyboard_hook, nCode, wParam, lParam);
+}
 
 UINT ParseVirtualKey(const std::string& key) {
   std::string lower = key;
@@ -196,6 +227,24 @@ std::optional<bool> GetBoolArg(
   }
   if (const auto* val = std::get_if<bool>(&it->second)) {
     return *val;
+  }
+  return std::nullopt;
+}
+
+std::optional<int> GetIntArg(
+    const flutter::EncodableMap& map, const char* key) {
+  auto it = map.find(flutter::EncodableValue(key));
+  if (it == map.end()) {
+    return std::nullopt;
+  }
+  if (const auto* val = std::get_if<int32_t>(&it->second)) {
+    return static_cast<int>(*val);
+  }
+  if (const auto* val = std::get_if<int64_t>(&it->second)) {
+    return static_cast<int>(*val);
+  }
+  if (const auto* val = std::get_if<double>(&it->second)) {
+    return static_cast<int>(std::lround(*val));
   }
   return std::nullopt;
 }
@@ -412,6 +461,38 @@ void FlutterWindow::HandleHostShellCall(
     return;
   }
 
+  if (method == "setOrbWindowSize") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    HWND hwnd = GetHandle();
+    if (args && hwnd && config_.is_orb) {
+      const int logical_w = GetIntArg(*args, "width").value_or(148);
+      const int logical_h = GetIntArg(*args, "height").value_or(164);
+      const double scale = static_cast<double>(GetDpiForWindow(hwnd)) / 96.0;
+      const int phys_w = static_cast<int>(std::lround(logical_w * scale));
+      const int phys_h = static_cast<int>(std::lround(logical_h * scale));
+      RECT rect{};
+      if (GetWindowRect(hwnd, &rect)) {
+        const int cur_cx = (rect.left + rect.right) / 2;
+        int new_x = cur_cx - phys_w / 2;
+        int new_y = rect.bottom - phys_h;
+        HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (GetMonitorInfoW(monitor, &mi)) {
+          new_x = std::clamp(new_x, static_cast<int>(mi.rcWork.left + 8),
+                             static_cast<int>(mi.rcWork.right - phys_w - 8));
+          new_y = std::clamp(new_y, static_cast<int>(mi.rcWork.top + 8),
+                             static_cast<int>(mi.rcWork.bottom - phys_h - 8));
+        }
+        SetWindowPos(hwnd, HWND_TOPMOST, new_x, new_y, phys_w, phys_h,
+                     SWP_SHOWWINDOW);
+        SetForegroundWindow(hwnd);
+      }
+    }
+    result->Success(flutter::EncodableValue(true));
+    return;
+  }
+
   if (method == "snapOrbToEdge") {
     if (config_.is_orb) {
       SnapOrbToScreenEdge();
@@ -604,8 +685,16 @@ bool FlutterWindow::RegisterConsoleHotkey(UINT modifiers, UINT vk,
 }
 
 void FlutterWindow::RegisterDefaultConsoleHotkey() {
-  if (RegisterConsoleHotkey(MOD_CONTROL | MOD_NOREPEAT, VK_OEM_2, "Ctrl+/")) {
-    return;
+  UnregisterConsoleHotkey();
+  if (HWND hwnd = GetHandle()) {
+    g_primary_hwnd = hwnd;
+    g_last_ctrl_slash_ms = 0;
+    g_keyboard_hook = SetWindowsHookExW(
+        WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandleW(nullptr), 0);
+    if (g_keyboard_hook != nullptr) {
+      active_hotkey_label_ = "Ctrl+/+/";
+      return;
+    }
   }
   if (RegisterConsoleHotkey(MOD_ALT | MOD_NOREPEAT, VK_SPACE, "Alt+Space")) {
     return;
@@ -615,6 +704,12 @@ void FlutterWindow::RegisterDefaultConsoleHotkey() {
 }
 
 void FlutterWindow::UnregisterConsoleHotkey() {
+  if (g_keyboard_hook != nullptr) {
+    UnhookWindowsHookEx(g_keyboard_hook);
+    g_keyboard_hook = nullptr;
+    g_primary_hwnd = nullptr;
+    g_last_ctrl_slash_ms = 0;
+  }
   if (!hotkey_registered_) {
     return;
   }
@@ -940,7 +1035,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         } else {
           CenterOnCursorMonitor();
           Focus();
+          SendHostCommand("onConsoleShown");
           SendHostCommand("openConsole");
+        }
+        return 0;
+      }
+      break;
+
+    case WM_EXITSIZEMOVE:
+      if (config_.is_orb) {
+        RECT rect{};
+        if (GetWindowRect(hwnd, &rect)) {
+          SaveOrbPosition(rect.left, rect.top);
         }
         return 0;
       }
