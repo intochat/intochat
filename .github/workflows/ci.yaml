@@ -69,7 +69,6 @@ jobs:
               - 'Directory.*.props'
               - '*.slnx'
               - '*.csproj'
-              - 'src/IntoChat.OS.Desktop/**'
               - 'eng/**'
               - '.github/workflows/{ci,release}.yaml'
             dotnet:

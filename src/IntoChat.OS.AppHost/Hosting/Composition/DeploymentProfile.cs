@@ -104,7 +104,7 @@ public sealed record DeploymentProfile
 }
 
 // Where Aspire dev local state lives: IntoChatOS:Home, or ~/.intochat-aspire
-// (isolated from IntoChat.OS.Desktop's ~/.intochat so their separate master keys and file locks never collide).
+// (isolated from the desktop shell's ~/.intochat so their separate master keys and file locks never collide).
 public static class IntoChatOSHome
 {
     public static string Resolve(IConfiguration configuration) => DigitalBrain.Runtime.Orleans.StateHome.Resolve(configuration,

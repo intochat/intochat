@@ -1020,7 +1020,7 @@ class BrainSessionController extends ChangeNotifier {
     if (!on) {
       _presenceState = null;
       if (_client == null) _unreadNotifications = 0;
-      _presenceSub?.cancel();
+      unawaited(_presenceSub?.cancel());
       _presenceSub = null;
       _presenceReopen?.cancel();
       _presenceReopen = null;

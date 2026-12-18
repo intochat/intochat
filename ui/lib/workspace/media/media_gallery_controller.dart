@@ -78,7 +78,7 @@ final class MediaGalleryController extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
-    _changeSub?.cancel();
+    unawaited(_changeSub?.cancel());
     _changeSub = client.watchChanges().listen((_) {
       unawaited(refresh());
     }, onError: (Object _) {});
@@ -197,7 +197,7 @@ final class MediaGalleryController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _changeSub?.cancel();
+    unawaited(_changeSub?.cancel());
     super.dispose();
   }
 }

@@ -7,16 +7,3 @@ namespace DigitalBrain.State;
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false, Inherited = false)]
 public sealed class ExportableStateAttribute : Attribute;
-
-/// <summary>The seam that keeps stores runtime-free: the runtime supplies the codec.</summary>
-public interface IStateCodec
-{
-    /// <summary>The codec id written with each record.</summary>
-    byte CodecId { get; }
-
-    /// <summary>Encodes a value.</summary>
-    byte[] Serialize<T>(T value);
-
-    /// <summary>Decodes a value.</summary>
-    T Deserialize<T>(ReadOnlySpan<byte> bytes);
-}

@@ -237,7 +237,7 @@ class _ConnectWindowState extends State<ConnectWindow> {
   });
 
   /// Warm Ink & Paper connection card row with status badge and actions.
-  Widget _row(BuildContext context, Map connection) {
+  Widget _row(BuildContext context, Map<String, dynamic> connection) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
     final status = connectionStatus(connection['status']);

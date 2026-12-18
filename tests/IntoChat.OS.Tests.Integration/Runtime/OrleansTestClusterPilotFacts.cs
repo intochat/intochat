@@ -2,7 +2,7 @@ using Orleans;
 using Orleans.TestingHost;
 using Xunit;
 
-namespace IntoChat.OS.Tests.Unit.Runtime;
+namespace IntoChat.OS.Tests.Integration.Runtime;
 
 public interface IPilotCounterGrain : IGrainWithStringKey
 {

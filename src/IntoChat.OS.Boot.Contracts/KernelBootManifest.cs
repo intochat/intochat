@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace IntoChat.OS.Boot.Contracts;
 
 /// <summary>
-/// Typed, AOT-safe boot contract written by <c>IntoChat.OS.Desktop</c> and read by <c>IntoChat.OS.Kernel</c>,
+/// Typed, AOT-safe boot contract written by the desktop shell and read by <c>IntoChat.OS.Kernel</c>,
 /// replacing ad-hoc CLI/environment-variable string bags.
 /// </summary>
 public sealed record KernelBootManifest(

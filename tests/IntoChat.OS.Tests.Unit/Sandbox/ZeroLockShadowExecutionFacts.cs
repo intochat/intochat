@@ -25,12 +25,10 @@ public sealed class ZeroLockShadowExecutionFacts
 
             // Simulate a live Windows process holding a read/no-write lock on the staged binary:
             // overwriting the original artifacts/bin/ file MUST still succeed (zero MSB3027).
-            using (var liveLock = new FileStream(staged["os-a"], FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                File.WriteAllText(sourceDll, "kernel-v2-rebuilt");
-                Assert.Equal("kernel-v2-rebuilt", File.ReadAllText(sourceDll));
-                Assert.True(liveLock.Length > 0);
-            }
+            using var liveLock = new FileStream(staged["os-a"], FileMode.Open, FileAccess.Read, FileShare.Read);
+            File.WriteAllText(sourceDll, "kernel-v2-rebuilt");
+            Assert.Equal("kernel-v2-rebuilt", File.ReadAllText(sourceDll));
+            Assert.True(liveLock.Length > 0);
         }
         finally
         {
@@ -85,12 +83,10 @@ public sealed class ZeroLockShadowExecutionFacts
             Assert.True(File.Exists(shadowPath));
 
             // Simulate a live sandbox worker locking the shadow binary while dotnet build overwrites source.
-            using (var liveLock = new FileStream(shadowPath, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                File.WriteAllText(sourceExe, "sandbox-v2-rebuilt");
-                Assert.Equal("sandbox-v2-rebuilt", File.ReadAllText(sourceExe));
-                Assert.True(liveLock.Length > 0);
-            }
+            using var liveLock = new FileStream(shadowPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            File.WriteAllText(sourceExe, "sandbox-v2-rebuilt");
+            Assert.Equal("sandbox-v2-rebuilt", File.ReadAllText(sourceExe));
+            Assert.True(liveLock.Length > 0);
         }
         finally
         {

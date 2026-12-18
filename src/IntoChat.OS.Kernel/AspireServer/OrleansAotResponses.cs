@@ -102,6 +102,10 @@ internal static class OrleansAotResponses
         AddEnum<IntoChat.CiRunners.CiRunnerSlotTier>(services);
         AddEnum<IntoChat.CiRunners.CiRunnerPodState>(services);
         AddEnum<IntoChat.OS.Host.OciEngine.OciEnginePosture>(services);
+        AddEnum<IntoChat.OS.Modules.AI.Memory.KnowledgeIngestStatus>(services);
+        AddEnum<IntoChat.OS.Modules.Apps.Packages.PackageKind>(services);
+        AddEnum<IntoChat.OS.Modules.Apps.Packages.PackageSettingScope>(services);
+        AddEnum<IntoChat.OS.Modules.Apps.Packages.PackageSettingType>(services);
 
         AddValue<IntoChat.OS.Code>(services);
         AddNullableValue<IntoChat.OS.Code>(services);

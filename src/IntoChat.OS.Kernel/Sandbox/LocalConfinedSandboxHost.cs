@@ -485,7 +485,6 @@ internal sealed class LocalConfinedSandboxHost(
 
             var cleanEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["SPIKE_WINDOWS"] = "0",
                 ["SANDBOX_ENROLL_KEY"] = enrollKey,
             };
 

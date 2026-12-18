@@ -78,7 +78,7 @@ final class _Http1GrpcWebClientConnection implements ClientConnection {
   String get scheme => uri.scheme;
 
   @override
-  void dispatchCall(ClientCall call) {
+  void dispatchCall(ClientCall<dynamic, dynamic> call) {
     call.onConnectionReady(this);
   }
 

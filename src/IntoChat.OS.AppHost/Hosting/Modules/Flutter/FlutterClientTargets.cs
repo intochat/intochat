@@ -62,20 +62,43 @@ internal static class FlutterClientTargets
         {
             if (OperatingSystem.IsWindows())
             {
-                appHost
-                    .AddExecutable(
-                        LinuxResourceName,
-                        "wsl",
-                        uiDir,
-                        "-d",
-                        "Ubuntu-24.04",
-                        "--",
-                        "env",
-                        "INTOCHATOS_DESKTOP_PORT=5080",
-                        "/home/vlad/.intochat/bin/intochat")
-                    .WithExplicitStart()
-                    .ExcludeFromManifest()
-                    .WithParentRelationship(parentResource);
+                var linuxBin = Environment.GetEnvironmentVariable("INTOCHAT_LINUX_BIN");
+                if (!string.IsNullOrWhiteSpace(linuxBin))
+                {
+                    appHost
+                        .AddExecutable(
+                            LinuxResourceName,
+                            "wsl",
+                            uiDir,
+                            "-d",
+                            "Ubuntu-24.04",
+                            "--",
+                            "env",
+                            "INTOCHATOS_DESKTOP_PORT=5080",
+                            linuxBin.Trim())
+                        .WithExplicitStart()
+                        .ExcludeFromManifest()
+                        .WithParentRelationship(parentResource);
+                }
+                else
+                {
+                    appHost
+                        .AddExecutable(
+                            LinuxResourceName,
+                            "wsl",
+                            uiDir,
+                            "-d",
+                            "Ubuntu-24.04",
+                            "--",
+                            "env",
+                            "INTOCHATOS_DESKTOP_PORT=5080",
+                            "sh",
+                            "-lc",
+                            "exec \"${INTOCHAT_LINUX_BIN:-$HOME/.intochat/bin/intochat}\"")
+                        .WithExplicitStart()
+                        .ExcludeFromManifest()
+                        .WithParentRelationship(parentResource);
+                }
             }
             else
             {

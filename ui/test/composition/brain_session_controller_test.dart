@@ -92,7 +92,7 @@ void main() {
           }
           if (method == 'Pending') {
             return {
-              'value': [{}],
+              'value': [<String, Object?>{}],
             };
           }
           return null;

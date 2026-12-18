@@ -617,10 +617,9 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
             using var conn = new SqliteConnection(connStr);
             conn.Open();
             using var cmd = conn.CreateCommand();
-            var syncPragma = _home.Mode == SovereignPersistenceMode.PortableStateful ? "NORMAL" : "NORMAL";
             cmd.CommandText = $"""
                 PRAGMA journal_mode = {(_home.IsInMemory ? "MEMORY" : "WAL")};
-                PRAGMA synchronous = {syncPragma};
+                PRAGMA synchronous = NORMAL;
                 PRAGMA temp_store = MEMORY;
                 PRAGMA busy_timeout = 5000;
 

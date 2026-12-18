@@ -68,7 +68,7 @@ public sealed record EngineerWorkItem(
 [GenerateSerializer, Alias("swe.engineer-state")]
 public sealed record EngineerState(
     [property: Id(0)] EngineerMode Mode = EngineerMode.Flow,
-    [property: Id(1)] string SelectedStoryId = "INT-3312",
+    [property: Id(1)] string SelectedStoryId = "",
     [property: Id(2)] string StatusBanner = "Ready — 3 workers idle",
     [property: Id(3)] string MilestoneSlug = "",
     [property: Id(4)] string DevBoxId = SweExperienceDefaults.DefaultDevBoxKey,
@@ -87,7 +87,7 @@ public sealed record EngineerState(
     public EngineerState()
         : this(
             EngineerMode.Flow,
-            "INT-3312",
+            "",
             "Ready — 3 workers idle",
             "",
             SweExperienceDefaults.DefaultDevBoxKey,
@@ -105,14 +105,7 @@ public sealed record EngineerState(
     {
     }
 
-    public EngineerStoryItem[] EffectiveStories => Stories is { Length: > 0 }
-        ? Stories
-        :
-        [
-            new("INT-3312", "Unified EngineerScreen + Markdraw", "In Progress"),
-            new("INT-3313", "Unified Roster + SplitStageCanvas", "Todo"),
-            new("INT-3314", "Voice Huddle + Calm Homescreen", "Todo"),
-        ];
+    public EngineerStoryItem[] EffectiveStories => Stories ?? [];
 
     public EngineerWorkItem[] EffectiveWorkRuns => WorkRuns ?? [];
 }
@@ -498,7 +491,9 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
                 activeRuns > 0 ? StatusKind.Working : (state.IsApproved ? StatusKind.Done : StatusKind.Idle),
                 activeRuns > 0
                     ? string.Create(CultureInfo.InvariantCulture, $"{activeRuns} active run(s)")
-                    : (state.IsApproved ? $"Released {state.ReleaseBranch}" : state.SelectedStoryId)),
+                    : (state.IsApproved
+                        ? $"Released {state.ReleaseBranch}"
+                        : (string.IsNullOrWhiteSpace(state.SelectedStoryId) ? "No story" : state.SelectedStoryId))),
             string.IsNullOrWhiteSpace(state.Repository)
                 ? SoftButton("Open Current Workspace", "folder-open")
                     .Key("engineer:open-workspace-toolbar")
@@ -540,12 +535,13 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
                 string.Create(CultureInfo.InvariantCulture, $"{r.Done}/{r.Total}"),
             ])).ToArray();
 
+        var storyTitleSuffix = string.IsNullOrWhiteSpace(state.SelectedStoryId) ? string.Empty : $" · {state.SelectedStoryId}";
         Node archCanvas = Child<IMarkdrawCanvas, CanvasProps>(
             "arch-canvas",
-            new CanvasProps(Title: $"Architecture · {state.SelectedStoryId}"));
+            new CanvasProps(Title: $"Architecture{storyTitleSuffix}"));
         Node archStage = !string.IsNullOrWhiteSpace(state.SpecPreview)
             ? SplitPane(
-                CodeFeatureBlock($"{state.SelectedStoryId}.md", state.SpecPreview!, language: "markdown", showLineNumbers: false, allowCopy: true, maxHeight: 480),
+                CodeFeatureBlock(string.IsNullOrWhiteSpace(state.SelectedStoryId) ? "spec.md" : $"{state.SelectedStoryId}.md", state.SpecPreview!, language: "markdown", showLineNumbers: false, allowCopy: true, maxHeight: 480),
                 archCanvas,
                 leadingExtent: 380,
                 sidebarCollapsible: true,
@@ -558,11 +554,11 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
         {
             EngineerMode.Flow => Child<IKanbanControl, KanbanProps>(
                 "kanban-board",
-                new KanbanProps("Flow", FlowColumns, kanbanCards, SelectedCardId: state.SelectedStoryId)),
+                new KanbanProps("Flow", FlowColumns, kanbanCards, SelectedCardId: string.IsNullOrWhiteSpace(state.SelectedStoryId) ? null : state.SelectedStoryId)),
             EngineerMode.Architecture => VStack(Space.Sm)[
                 AdaptiveToolbar(
                     "Architecture",
-                    subtitle: $"{state.SelectedStoryId} · Live Markdraw & Specification",
+                    subtitle: string.IsNullOrWhiteSpace(state.SelectedStoryId) ? "Live Markdraw & Specification" : $"{state.SelectedStoryId} · Live Markdraw & Specification",
                     actions:
                     [
                         new Button("open-markdraw", "Open in Markdraw ↗", Intent: AppSignals.OpenApp("markdraw"))
@@ -577,7 +573,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
                 archStage
             ],
             EngineerMode.Code => VStack(Space.Sm)[
-                AdaptiveToolbar("Semantic Diff", subtitle: $"{state.SelectedStoryId} · Workspace Changes", automationName: "Semantic Diff toolbar"),
+                AdaptiveToolbar("Semantic Diff", subtitle: string.IsNullOrWhiteSpace(state.SelectedStoryId) ? "Workspace Changes" : $"{state.SelectedStoryId} · Workspace Changes", automationName: "Semantic Diff toolbar"),
                 Child<IDiffControl, CodeDiffProps>("code-diff", new CodeDiffProps())
             ],
             _ => VStack(Space.Sm)[
@@ -585,7 +581,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
                     "QA & Release",
                     subtitle: !string.IsNullOrWhiteSpace(state.ReleaseBranch)
                         ? $"Candidate {state.ReleaseBranch} · {state.OTelErrorSpans} error span(s)"
-                        : $"{state.SelectedStoryId} · Verification & Work Runs",
+                        : (string.IsNullOrWhiteSpace(state.SelectedStoryId) ? "Verification & Work Runs" : $"{state.SelectedStoryId} · Verification & Work Runs"),
                     actions: !hasReleaseCandidate
                         ?
                         [

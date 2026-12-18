@@ -275,7 +275,7 @@ void main() {
                     'Status': 'Pending',
                   },
                 ],
-                'OutgoingRequests': const [],
+                'OutgoingRequests': const <Object?>[],
                 'ActiveCodes': [
                   {
                     'Code': {'Value': 'P2Q3-R4S5'},

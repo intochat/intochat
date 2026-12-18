@@ -301,7 +301,7 @@ public sealed partial class WholeBrainGraphService
     }
 
     private static string Truncate(string text, int maxLength)
-        => string.IsNullOrEmpty(text) || text.Length <= maxLength ? text : text[..(maxLength - 1)] + "â€¦";
+        => string.IsNullOrEmpty(text) || text.Length <= maxLength ? text : text[..(maxLength - 1)] + "…";
 
     private static async ValueTask<string> RedactAsync(ISecretRedactor redactor, string value, CancellationToken ct)
         => string.IsNullOrEmpty(value) ? string.Empty : await redactor.Redact(value, ct).ConfigureAwait(false) ?? string.Empty;

@@ -1078,11 +1078,11 @@ public sealed class TestOS : IAsyncDisposable, IBrainObserver
         _ = Capabilities.Unbind<TCapability>(name);
         return this;
     }
+}
 
-    private sealed class EmptyServices : IServiceProvider
-    {
-        internal static readonly EmptyServices Instance = new();
+internal sealed class EmptyServices : IServiceProvider
+{
+    internal static readonly EmptyServices Instance = new();
 
-        public object? GetService(Type serviceType) => null;
-    }
+    public object? GetService(Type serviceType) => null;
 }

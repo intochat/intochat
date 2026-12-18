@@ -661,7 +661,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
     }
     final client = widget.programmingClient!;
     final connection = await client.appRequest(brain, 'connect', body: {});
-    if (connection['root'] case final Map root) {
+    if (connection['root'] case final Map<Object?, Object?> root) {
       final name = root['name'] as String;
       final kind = root['kind'] as String;
       final shellMode = connection['shellMode'] as String?;

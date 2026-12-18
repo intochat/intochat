@@ -115,7 +115,7 @@ void main() {
         httpClient: MockClient((request) async {
           requests.add(request.url);
           return http.Response(
-            jsonEncode({'rows': [], 'status': 'expired'}),
+            jsonEncode({'rows': <Object?>[], 'status': 'expired'}),
             200,
           );
         }),

@@ -61,7 +61,7 @@ void main() {
             jsonEncode({
               'revision': 3,
               'path': ['b1'],
-              'open': [],
+              'open': <Object?>[],
             }),
             200,
           );

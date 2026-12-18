@@ -58,9 +58,9 @@ final class UiMenu extends StatefulWidget {
     this.reference,
   });
 
-  final Map node;
-  final VoidCallback? Function(Map node) action;
-  final Widget Function(Map node)? reference;
+  final Map<Object?, Object?> node;
+  final VoidCallback? Function(Map<Object?, Object?> node) action;
+  final Widget Function(Map<Object?, Object?> node)? reference;
 
   @override
   State<UiMenu> createState() => _UiMenuState();
@@ -90,8 +90,8 @@ class _UiMenuState extends State<UiMenu> {
     final text = node['text'] as String? ?? '';
     final icon = node['icon'] as String?;
     final glyph = icon == null ? null : uiIcon(icon);
-    final children = (node['children'] as List? ?? const [])
-        .whereType<Map>()
+    final children = (node['children'] as List<Object?>? ?? const [])
+        .whereType<Map<Object?, Object?>>()
         .take(512)
         .toList();
 
@@ -221,7 +221,7 @@ class _UiMenuItem extends StatelessWidget {
   });
 
   final int index;
-  final Map node;
+  final Map<Object?, Object?> node;
   final bool enabled;
 
   @override

@@ -3,23 +3,15 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../framework/src/DigitalBrain.Deployment.Pulumi/DigitalBrain.Deployment.Pulumi.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
-    <ProjectReference Include="../../framework/src/DigitalBrain.Testing.Bdd/DigitalBrain.Testing.Bdd.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="CsCheck" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
-    <PackageReference Include="Reqnroll.xUnit.v3" />
-    <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
     <AdditionalFiles Include="../../eng/BannedTimeSymbols.txt" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Modules/Workspace/Authoring/StoredBuild/*" CopyToOutputDirectory="PreserveNewest" Link="StoredBuild/%(Filename)%(Extension)" />
-    <Content Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Orleans.TestingHost" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/IntoChat.OS/IntoChat.OS.csproj" />

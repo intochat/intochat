@@ -289,7 +289,7 @@ function Remove-WindowsShortcut {
 }
 
 function Register-IntoChatProtocolHandler {
-    param([Parameter(Mandatory = $true)][string]$DesktopExePath)
+    param([Parameter(Mandatory = $true)][string]$ShellExePath)
     if (-not (Test-IsWindowsHost)) {
         return
     }
@@ -303,10 +303,10 @@ function Register-IntoChatProtocolHandler {
     Set-ItemProperty -Path $protocolRoot -Name 'URL Protocol' -Value ''
 
     New-Item -Path $iconKey -Force | Out-Null
-    Set-ItemProperty -Path $iconKey -Name '(Default)' -Value "`"$DesktopExePath`",0"
+    Set-ItemProperty -Path $iconKey -Name '(Default)' -Value "`"$ShellExePath`",0"
 
     New-Item -Path $commandKey -Force | Out-Null
-    Set-ItemProperty -Path $commandKey -Name '(Default)' -Value "`"$DesktopExePath`" `"%1`""
+    Set-ItemProperty -Path $commandKey -Name '(Default)' -Value "`"$ShellExePath`" `"%1`""
 }
 
 function Unregister-IntoChatProtocolHandler {
@@ -593,7 +593,7 @@ try {
     }
 
     if (Test-IsWindowsHost -and (Test-Path -LiteralPath $desktopExe -PathType Leaf)) {
-        Register-IntoChatProtocolHandler -DesktopExePath $desktopExe
+        Register-IntoChatProtocolHandler -ShellExePath $desktopExe
         Write-Step "Registered HKCU intochat: protocol handler -> $desktopExe"
     }
 
@@ -642,7 +642,7 @@ try {
         }
     }
 
-    if ((-not $NoLaunch) -and ($env:SPIKE_WINDOWS -ne '0') -and (Test-Path -LiteralPath $desktopExe)) {
+    if ((-not $NoLaunch) -and (Test-Path -LiteralPath $desktopExe)) {
         Write-Step "Starting IntoChat OS..."
         Start-Process -FilePath $desktopExe -WorkingDirectory $binDir | Out-Null
     } else {

@@ -167,7 +167,7 @@ void main() {
           FastChildControlKind.form,
         );
         expect(
-          parseFastChildControlKind('control.form', {'fields': const []}),
+          parseFastChildControlKind('control.form', {'fields': const <Object?>[]}),
           isNull,
         );
         expect(parseFastChildControlKind('control.form', const {}), isNull);
@@ -985,13 +985,13 @@ Feature: Workspace action row
                       'canCall': true,
                     },
                   ],
-                  'pinned': const [],
-                  'today': const [],
-                  'friendsAndRooms': const [],
-                  'archived': const [],
+                  'pinned': const <Object?>[],
+                  'today': const <Object?>[],
+                  'friendsAndRooms': const <Object?>[],
+                  'archived': const <Object?>[],
                   'models': {
                     'defaultModelId': 'openai/gpt-5',
-                    'options': const [],
+                    'options': const <Object?>[],
                   },
                 };
               case 'GetThread':

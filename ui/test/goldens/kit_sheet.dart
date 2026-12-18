@@ -287,12 +287,12 @@ class _ValueTree extends StatelessWidget {
   const _ValueTree(this.root);
   final Map<String, dynamic> root;
 
-  static VoidCallback? _action(Map node) => () {};
+  static VoidCallback? _action(Map<Object?, Object?> node) => () {};
 
-  static Widget _node(Map node) {
+  static Widget _node(Map<Object?, Object?> node) {
     final children = [
-      for (final child in (node['children'] as List? ?? const []))
-        if (child is Map) child,
+      for (final child in (node['children'] as List<Object?>? ?? const []))
+        if (child is Map<Object?, Object?>) child,
     ];
     final text = node['text'] as String? ?? '';
     return switch (node['kind']) {

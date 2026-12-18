@@ -197,7 +197,7 @@ public sealed partial class WholeBrainGraphService(
         // Expose live GI Readiness Scorecard sentinel node under lobe:memory so WholeBrainScene HUD & click-inspection surface System-1 Offload % and D_B.
         if (scorecard.KnotCount > 0 || scorecard.PromotedRuleCount > 0 || delta is not null)
         {
-            var hudSummary = $"S1 {scorecard.System1OffloadPercent:F0}% Â· D_B {scorecard.FractalDimension:F2} Â· {scorecard.PromotedRuleCount} rules";
+            var hudSummary = $"S1 {scorecard.System1OffloadPercent:F0}% · D_B {scorecard.FractalDimension:F2} · {scorecard.PromotedRuleCount} rules";
             graph.UpsertNode(
                 "res:gi:scorecard",
                 $"GI Resonance ({scorecard.System1OffloadPercent:F0}% S1)",

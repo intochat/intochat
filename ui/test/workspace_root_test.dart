@@ -236,11 +236,11 @@ class DesktopServer extends ApplicationServer {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (request.url.path.endsWith('/apps/desktop/projection')) {
       return json({
-        'windows': const [],
+        'windows': const <Object?>[],
         'focusedViewId': null,
-        'pins': const [],
-        'tiles': const [],
-        'openWidgets': const [],
+        'pins': const <Object?>[],
+        'tiles': const <Object?>[],
+        'openWidgets': const <Object?>[],
         'stylePreset': 'default',
         'barLayout': 'bottom',
         'layoutMode': 'smart-desktop',

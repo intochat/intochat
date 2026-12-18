@@ -43,7 +43,7 @@ public sealed class InoAiArchitectureRefactorFacts
 
         var selected = AgentToolSet.SelectInitial(
             pool,
-            "DYD_D�D�D D, D�D_D, D�D�D'D���D, D, D�D�D1D'D, D���D�?D��^D�D,D� D�D�D�D�,D�D, D� D�D�D��?�,D,",
+            "Покажи мои задачи и найди вчерашние заметки в памяти",
             fastPath: null,
             hasMetaDiscovery: true);
 

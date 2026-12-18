@@ -309,7 +309,7 @@ else
     step "Installed IntoChat OS into $BIN_DIR (PATH registration skipped)."
 fi
 
-if [ "$NO_LAUNCH" -eq 0 ] && [ "${SPIKE_WINDOWS:-1}" != "0" ] && [ -x "$BIN_DIR/intochat" ]; then
+if [ "$NO_LAUNCH" -eq 0 ] && [ -x "$BIN_DIR/intochat" ]; then
     if [ "$(uname -s)" = "Darwin" ] || [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
         step "Starting IntoChat OS..."
         "$BIN_DIR/intochat" &

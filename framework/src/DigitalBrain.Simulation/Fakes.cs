@@ -655,11 +655,4 @@ public sealed class FakeNeuronContext : INeuronContext, INeuronSeat
         _deferred.Clear();
         foreach (var item in work) { await item().ConfigureAwait(false); }
     }
-
-    private sealed class EmptyServices : IServiceProvider
-    {
-        internal static readonly EmptyServices Instance = new();
-
-        public object? GetService(Type serviceType) => null;
-    }
 }

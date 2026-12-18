@@ -489,10 +489,10 @@ final class UiThemeSeeds {
 
   /// Builds the `mix` 2.5.0 [MixScope] token map synchronized with [toUiColors]
   /// and [toUiTokens].
-  Map<MixToken, Object> toMixTokens() {
+  Map<MixToken<Object?>, Object> toMixTokens() {
     final c = toUiColors();
     final t = toUiTokens();
-    return <MixToken, Object>{
+    return <MixToken<Object?>, Object>{
       UiMixTokens.accent: c.accent,
       UiMixTokens.accentHover: c.accentHover,
       UiMixTokens.accentTint: c.accentTint,

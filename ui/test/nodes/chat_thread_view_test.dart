@@ -101,11 +101,11 @@ class _TestSink implements WebSocketSink {
   void addError(Object error, [StackTrace? stackTrace]) =>
       _inner.addError(error, stackTrace);
   @override
-  Future addStream(Stream stream) => _inner.addStream(stream);
+  Future<dynamic> addStream(Stream<dynamic> stream) => _inner.addStream(stream);
   @override
-  Future close([int? closeCode, String? closeReason]) => _inner.close();
+  Future<dynamic> close([int? closeCode, String? closeReason]) => _inner.close();
   @override
-  Future get done => _inner.done;
+  Future<dynamic> get done => _inner.done;
 }
 
 class _TestWsChannel extends StreamChannelMixin<dynamic>

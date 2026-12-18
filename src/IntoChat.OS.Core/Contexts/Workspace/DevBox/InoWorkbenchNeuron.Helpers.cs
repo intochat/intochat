@@ -66,7 +66,7 @@ internal sealed partial class InoWorkbenchNeuron
     private static string FormatCommandTitle(string executable, string[] args)
     {
         var joined = args.Length == 0 ? executable.Trim() : $"{executable.Trim()} {string.Join(' ', args)}";
-        return joined.Length <= 80 ? joined : joined[..80] + "â€¦";
+        return joined.Length <= 80 ? joined : joined[..80] + "…";
     }
 
     private async Task<string?> TryBeginWorkAsync(string key, string title, int total, CancellationToken ct)

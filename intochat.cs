@@ -2,7 +2,7 @@
 #:project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
-// Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|gi-scorecard|stage-os|package-desktop|package-mobile|package-release|package-dry-run|package-os|boot-vm|verify-reproducible-os|<config>.json] [-- <AppHost arguments>]` from the repository root.
+// Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|gi-scorecard|stage-os|package-desktop|package-mobile|package-release|package-dry-run|package-os|boot-vm|verify-reproducible-os|verify-os-iso|test-mesh-vms|<config>.json] [-- <AppHost arguments>]` from the repository root.
 using System.Diagnostics;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.LocalSetup;
@@ -14,18 +14,21 @@ var appHost = Path.Combine(root, "src", "IntoChat.OS.AppHost", "IntoChat.OS.AppH
 switch (args)
 {
     case [ReleasePipelineExtensions.StageOsStepName or ReleasePipelineExtensions.PackageDesktopStepName or ReleasePipelineExtensions.PackageMobileStepName or ReleasePipelineExtensions.PackageReleaseStepName or ReleasePipelineExtensions.PackageDryRunStepName, .. var stepArgs]:
-        return await RunAspirePipelineStepAsync(root, appHost, args[0], TranslatePackageFlags(stepArgs));
+        return await RunAspirePipelineStepAsync(root, appHost, args[0], TranslateStepFlags(stepArgs, StepFlags.PackageValues, StepFlags.PackageSwitches));
 
     // Thin aliases: every release/gate command runs the same Aspire pipeline step the AppHost defines, instead of
     // duplicating packaging logic here. --platform/--arch/--version/--output/--profile/--mode map to Release:* config.
     case [ReleasePipelineExtensions.PackageOsStepName, .. var pkgOsArgs]:
-        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.PackageOsStepName, TranslatePackageOsFlags(pkgOsArgs));
+        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.PackageOsStepName, TranslateStepFlags(pkgOsArgs, StepFlags.PackageOsValues));
 
-    case [ReleasePipelineExtensions.VerifyReproducibleOsStepName, .. var reproArgs]:
-        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.VerifyReproducibleOsStepName, TranslateBootArgs(reproArgs));
+    case ["verify-os-iso" or ReleasePipelineExtensions.VerifyReproducibleOsStepName, .. var reproArgs]:
+        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.VerifyReproducibleOsStepName, TranslateStepFlags(reproArgs, StepFlags.BootValues, StepFlags.BootSwitches));
 
     case [ReleasePipelineExtensions.BootVmStepName, .. var vmArgs]:
-        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.BootVmStepName, TranslateBootArgs(vmArgs));
+        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.BootVmStepName, TranslateStepFlags(vmArgs, StepFlags.BootValues, StepFlags.BootSwitches));
+
+    case ["test-mesh-vms", .. var meshArgs]:
+        return await RunMeshVmTestsAsync(root, meshArgs);
 
     case ["gi-scorecard", .. var giArgs]:
         return await RunGiScorecardAsync(giArgs);
@@ -100,6 +103,22 @@ static async Task<int> RunAspirePipelineStepAsync(string repoRoot, string appHos
     return proc.ExitCode;
 }
 
+static async Task<int> RunMeshVmTestsAsync(string repoRoot, string[] extraArgs)
+{
+    var integrationProject = Path.Combine(repoRoot, "tests", "IntoChat.OS.Tests.Integration", "IntoChat.OS.Tests.Integration.csproj");
+    var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = repoRoot, UseShellExecute = false };
+    psi.Environment["CodeGraphRefresh"] = "false";
+    foreach (var arg in (string[])["test", "--project", integrationProject, "-c", "Release", "--", "--filter-class", "IntoChat.OS.Tests.Integration.Mesh.SovereignMeshTwoNodeLiveFacts"])
+    {
+        psi.ArgumentList.Add(arg);
+    }
+    foreach (var arg in extraArgs) { psi.ArgumentList.Add(arg); }
+
+    using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Could not start 'dotnet test' for mesh VM verification.");
+    await proc.WaitForExitAsync();
+    return proc.ExitCode;
+}
+
 static async Task<int> RunAppHostAsync(string appHostProject, IReadOnlyList<string> appHostArguments, bool stopStaleKernel)
 {
     var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetDirectoryName(appHostProject)!, UseShellExecute = false };
@@ -116,34 +135,26 @@ static async Task<int> RunAppHostAsync(string appHostProject, IReadOnlyList<stri
     return appHostProcess.ExitCode;
 }
 
-static List<string> TranslatePackageFlags(string[] rawArgs)
+static List<string> TranslateStepFlags(
+    string[] rawArgs,
+    IReadOnlyDictionary<string, Func<string, string>> valueFlags,
+    IReadOnlyDictionary<string, string>? switchFlags = null)
 {
     var translated = new List<string>();
     for (var i = 0; i < rawArgs.Length; i++)
     {
-        switch (rawArgs[i].ToLowerInvariant())
+        var key = rawArgs[i].ToLowerInvariant();
+        if (valueFlags.TryGetValue(key, out var mapValue) && i + 1 < rawArgs.Length)
         {
-            case "--platform" or "--rid" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:Platform={rawArgs[++i]}");
-                break;
-            case "--version" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:Version={rawArgs[++i]}");
-                break;
-            case "--output" or "--output-dir" or "-o" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:OutputDir={Path.GetFullPath(rawArgs[++i])}");
-                break;
-            case "--bundle-dir" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:BundleDir={Path.GetFullPath(rawArgs[++i])}");
-                break;
-            case "--channel" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:Channel={rawArgs[++i]}");
-                break;
-            case "--skip-flutter" or "--skip-shell":
-                translated.Add("--Release:SkipFlutter=true");
-                break;
-            default:
-                translated.Add(rawArgs[i]);
-                break;
+            translated.Add(mapValue(rawArgs[++i]));
+        }
+        else if (switchFlags is not null && switchFlags.TryGetValue(key, out var mappedSwitch))
+        {
+            translated.Add(mappedSwitch);
+        }
+        else
+        {
+            translated.Add(rawArgs[i]);
         }
     }
     return translated;
@@ -175,67 +186,6 @@ static void StopStaleLocalKernelProcesses()
     }
 }
 
-static List<string> TranslatePackageOsFlags(string[] rawArgs)
-{
-    var translated = new List<string>();
-    for (var i = 0; i < rawArgs.Length; i++)
-    {
-        switch (rawArgs[i].ToLowerInvariant())
-        {
-            case "--platform" or "--rid" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:Platform={rawArgs[++i]}");
-                break;
-            case "--arch" when i + 1 < rawArgs.Length:
-                var arch = rawArgs[++i];
-                translated.Add($"--Release:Platform={(arch.Contains("arm64", StringComparison.OrdinalIgnoreCase) || arch.Contains("aarch64", StringComparison.OrdinalIgnoreCase) ? "sovereign-arm64" : "sovereign-x64")}");
-                break;
-            case "--profile" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:Profile={rawArgs[++i]}");
-                break;
-            case "--version" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:Version={rawArgs[++i].TrimStart('v', 'V')}");
-                break;
-            case "--output" or "--output-dir" or "-o" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:OutputDir={Path.GetFullPath(rawArgs[++i])}");
-                break;
-            default:
-                translated.Add(rawArgs[i]);
-                break;
-        }
-    }
-    return translated;
-}
-
-static List<string> TranslateBootArgs(string[] rawArgs)
-{
-    var translated = new List<string>();
-    for (var i = 0; i < rawArgs.Length; i++)
-    {
-        switch (rawArgs[i].ToLowerInvariant())
-        {
-            case "--mode" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:BootMode={rawArgs[++i]}");
-                break;
-            case "--arch" or "--platform" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:Architecture={rawArgs[++i]}");
-                break;
-            case "--gpu-passthrough" when i + 1 < rawArgs.Length:
-                translated.Add($"--Release:GpuPassthroughBdf={rawArgs[++i]}");
-                break;
-            case "--dry-run":
-                // boot-vm is always a preview command in the pipeline; keep the flag as a recorded config value.
-                translated.Add("--Release:DryRun=true");
-                break;
-            case "--require-all-invariants":
-                // verify-os-iso always evaluates every assertion in the gate report (AllPassed) and exits non-zero on any failure.
-                break;
-            default:
-                translated.Add(rawArgs[i]);
-                break;
-        }
-    }
-    return translated;
-}
 static async Task<int> RunGiScorecardAsync(string[] giArgs)
 {
     string? url = null;
@@ -308,4 +258,51 @@ static async Task<int> RunGiScorecardAsync(string[] giArgs)
     Console.WriteLine($"  System-1 Offload %    : {score.System1OffloadPercent:F1}% ({score.System1FastPathHits} S1 / {score.System2TeacherEscalations} S2)");
     Console.WriteLine($"  Head Merkle Commit    : {score.HeadMerkleCommitCid ?? "(none)"}");
     return 0;
+}
+
+file static class StepFlags
+{
+    public static readonly IReadOnlyDictionary<string, Func<string, string>> PackageValues = new Dictionary<string, Func<string, string>>(StringComparer.Ordinal)
+    {
+        ["--platform"] = static v => $"--Release:Platform={v}",
+        ["--rid"] = static v => $"--Release:Platform={v}",
+        ["--version"] = static v => $"--Release:Version={v}",
+        ["--output"] = static v => $"--Release:OutputDir={Path.GetFullPath(v)}",
+        ["--output-dir"] = static v => $"--Release:OutputDir={Path.GetFullPath(v)}",
+        ["-o"] = static v => $"--Release:OutputDir={Path.GetFullPath(v)}",
+        ["--bundle-dir"] = static v => $"--Release:BundleDir={Path.GetFullPath(v)}",
+        ["--channel"] = static v => $"--Release:Channel={v}",
+    };
+
+    public static readonly IReadOnlyDictionary<string, string> PackageSwitches = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["--skip-flutter"] = "--Release:SkipFlutter=true",
+        ["--skip-shell"] = "--Release:SkipFlutter=true",
+    };
+
+    public static readonly IReadOnlyDictionary<string, Func<string, string>> PackageOsValues = new Dictionary<string, Func<string, string>>(StringComparer.Ordinal)
+    {
+        ["--platform"] = static v => $"--Release:Platform={v}",
+        ["--rid"] = static v => $"--Release:Platform={v}",
+        ["--arch"] = static v => $"--Release:Platform={(v.Contains("arm64", StringComparison.OrdinalIgnoreCase) || v.Contains("aarch64", StringComparison.OrdinalIgnoreCase) ? "sovereign-arm64" : "sovereign-x64")}",
+        ["--profile"] = static v => $"--Release:Profile={v}",
+        ["--version"] = static v => $"--Release:Version={v.TrimStart('v', 'V')}",
+        ["--output"] = static v => $"--Release:OutputDir={Path.GetFullPath(v)}",
+        ["--output-dir"] = static v => $"--Release:OutputDir={Path.GetFullPath(v)}",
+        ["-o"] = static v => $"--Release:OutputDir={Path.GetFullPath(v)}",
+    };
+
+    public static readonly IReadOnlyDictionary<string, Func<string, string>> BootValues = new Dictionary<string, Func<string, string>>(StringComparer.Ordinal)
+    {
+        ["--mode"] = static v => $"--Release:BootMode={v}",
+        ["--arch"] = static v => $"--Release:Architecture={v}",
+        ["--platform"] = static v => $"--Release:Architecture={v}",
+        ["--gpu-passthrough"] = static v => $"--Release:GpuPassthroughBdf={v}",
+    };
+
+    public static readonly IReadOnlyDictionary<string, string> BootSwitches = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["--dry-run"] = "--Release:DryRun=true",
+        ["--require-all-invariants"] = "--Release:RequireAllInvariants=true",
+    };
 }

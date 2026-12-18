@@ -233,8 +233,8 @@ final class OsNotificationList {
 
 // --- src/core/models/scene_models.dart ---
 List<Map<String, dynamic>> _objects(Object? value) =>
-    (value as List? ?? const [])
-        .whereType<Map>()
+    (value as List<Object?>? ?? const [])
+        .whereType<Map<Object?, Object?>>()
         .map((e) => e.cast<String, dynamic>())
         .toList(growable: false);
 
@@ -428,8 +428,8 @@ final class TreeNode {
 
   factory TreeNode.fromJson(Map<String, dynamic> json) => TreeNode(
     kind: json['kind'] as String,
-    children: (json['children'] as List? ?? const [])
-        .whereType<Map>()
+    children: (json['children'] as List<Object?>? ?? const [])
+        .whereType<Map<Object?, Object?>>()
         .map((e) => TreeNode.fromJson(e.cast<String, dynamic>()))
         .toList(growable: false),
     key: json['key'] as String?,
