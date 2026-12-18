@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import Cocoa
 import Foundation
 
@@ -8,8 +9,14 @@ final class MenuBarController: NSObject {
 
   private var statusItem: NSStatusItem?
   private var statusMenuItem: NSMenuItem?
+  private var consoleMenuItem: NSMenuItem?
   private var companionOrbMenuItem: NSMenuItem?
+  private var updateReadyMenuItem: NSMenuItem?
   private var startAtLoginMenuItem: NSMenuItem?
+  private var hotKeyRef: EventHotKeyRef?
+  private var hotKeyEventHandler: EventHandlerRef?
+  private var activeHotkeyLabel: String = "⌥Space"
+  private var activeMascot: String = "Ino"
 
   private let onOpenDeepLink: (String) -> Void
   private let onHostCommand: (String) -> Void
@@ -58,15 +65,26 @@ final class MenuBarController: NSObject {
     voiceItem.target = self
     menu.addItem(voiceItem)
 
-    let consoleItem = NSMenuItem(title: "Open Console (⌘K)", action: #selector(handleOpenConsole), keyEquivalent: "")
+    let consoleItem = NSMenuItem(title: "Open Console (\(activeHotkeyLabel))", action: #selector(handleOpenConsole), keyEquivalent: "")
     consoleItem.target = self
+    self.consoleMenuItem = consoleItem
     menu.addItem(consoleItem)
 
-    let orbItem = NSMenuItem(title: "Show Floating Ino Orb", action: #selector(handleToggleCompanionOrb), keyEquivalent: "")
+    let orbItem = NSMenuItem(title: "Show Floating Companion", action: #selector(handleToggleCompanionOrb), keyEquivalent: "")
     orbItem.target = self
     orbItem.state = .off
     self.companionOrbMenuItem = orbItem
     menu.addItem(orbItem)
+
+    let switchMascotItem = NSMenuItem(title: "Switch Mascot", action: #selector(handleSwitchMascot), keyEquivalent: "")
+    switchMascotItem.target = self
+    menu.addItem(switchMascotItem)
+
+    let updateReadyItem = NSMenuItem(title: "Update Ready · Restart", action: #selector(handleRestartForUpdate), keyEquivalent: "")
+    updateReadyItem.target = self
+    updateReadyItem.isHidden = true
+    self.updateReadyMenuItem = updateReadyItem
+    menu.addItem(updateReadyItem)
 
     menu.addItem(NSMenuItem.separator())
 
@@ -96,6 +114,110 @@ final class MenuBarController: NSObject {
 
     item.menu = menu
     self.statusItem = item
+    registerDefaultGlobalHotkey()
+  }
+
+  deinit {
+    unregisterGlobalHotkey()
+  }
+
+  // MARK: - Global System-Wide Hotkey (Carbon RegisterEventHotKey)
+
+  func registerDefaultGlobalHotkey() {
+    // Primary: Option+Space (never hijacks Spotlight Cmd+Space).
+    if registerCarbonHotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey), label: "⌥Space") {
+      return
+    }
+    // Fallback: Cmd+Shift+K.
+    _ = registerCarbonHotKey(
+      keyCode: UInt32(kVK_ANSI_K),
+      modifiers: UInt32(cmdKey | shiftKey),
+      label: "⌘⇧K"
+    )
+  }
+
+  func setGlobalHotkey(combo: String) -> Bool {
+    let parts = combo.split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+    var mods: UInt32 = 0
+    var keyToken = ""
+    for part in parts {
+      switch part {
+      case "alt", "option", "opt": mods |= UInt32(optionKey)
+      case "cmd", "command", "meta", "super": mods |= UInt32(cmdKey)
+      case "shift": mods |= UInt32(shiftKey)
+      case "ctrl", "control": mods |= UInt32(controlKey)
+      default: keyToken = part
+      }
+    }
+    // Never hijack Spotlight Cmd+Space.
+    if mods == UInt32(cmdKey) && keyToken == "space" {
+      return false
+    }
+    guard mods != 0, !keyToken.isEmpty else { return false }
+    let keyCode: UInt32
+    switch keyToken {
+    case "space": keyCode = UInt32(kVK_Space)
+    case "k": keyCode = UInt32(kVK_ANSI_K)
+    case "j": keyCode = UInt32(kVK_ANSI_J)
+    case "i": keyCode = UInt32(kVK_ANSI_I)
+    case "o": keyCode = UInt32(kVK_ANSI_O)
+    default: keyCode = UInt32(kVK_Space)
+    }
+    return registerCarbonHotKey(keyCode: keyCode, modifiers: mods, label: combo)
+  }
+
+  func unregisterGlobalHotkey() {
+    if let ref = hotKeyRef {
+      UnregisterEventHotKey(ref)
+      hotKeyRef = nil
+    }
+    if let handler = hotKeyEventHandler {
+      RemoveEventHandler(handler)
+      hotKeyEventHandler = nil
+    }
+  }
+
+  private func registerCarbonHotKey(keyCode: UInt32, modifiers: UInt32, label: String) -> Bool {
+    unregisterGlobalHotkey()
+    var eventType = EventTypeSpec(
+      eventClass: OSType(kEventClassKeyboard),
+      eventKind: UInt32(kEventHotKeyPressed)
+    )
+    let selfPtr = Unmanaged.passUnretained(self).toOpaque()
+    let installStatus = InstallEventHandler(
+      GetApplicationEventTarget(),
+      { _, _, userData in
+        guard let userData = userData else { return noErr }
+        let controller = Unmanaged<MenuBarController>.fromOpaque(userData).takeUnretainedValue()
+        DispatchQueue.main.async {
+          controller.showAndActivateMainWindow()
+          controller.onHostCommand("openConsole")
+        }
+        return noErr
+      },
+      1,
+      &eventType,
+      selfPtr,
+      &hotKeyEventHandler
+    )
+    guard installStatus == noErr else { return false }
+
+    let hotKeyID = EventHotKeyID(signature: OSType(0x49434F53), id: 1)  // 'ICOS'
+    let regStatus = RegisterEventHotKey(
+      keyCode,
+      modifiers,
+      hotKeyID,
+      GetApplicationEventTarget(),
+      0,
+      &hotKeyRef
+    )
+    if regStatus == noErr {
+      activeHotkeyLabel = label
+      consoleMenuItem?.title = "Open Console (\(label))"
+      return true
+    }
+    unregisterGlobalHotkey()
+    return false
   }
 
   func showAndActivateMainWindow() {
@@ -110,9 +232,18 @@ final class MenuBarController: NSObject {
   }
 
   func updatePresenceState(state: String, recording: Bool) {
-    let label = recording ? "Recording active" : "Ino: \(state)"
+    let label = recording ? "Recording active" : "\(activeMascot): \(state)"
     statusMenuItem?.title = label
     statusItem?.button?.toolTip = "IntoChat — \(label)"
+  }
+
+  func setActiveMascot(_ mascot: String) {
+    activeMascot = mascot
+    updatePresenceState(state: "Ready", recording: false)
+  }
+
+  func setUpdateReady(_ ready: Bool) {
+    updateReadyMenuItem?.isHidden = !ready
   }
 
   func setCompanionOrbChecked(_ visible: Bool) {
@@ -140,6 +271,15 @@ final class MenuBarController: NSObject {
     let visible = onToggleCompanionOrb()
     setCompanionOrbChecked(visible)
     onHostCommand("toggleCompanionOrb")
+  }
+
+  @objc private func handleSwitchMascot() {
+    onHostCommand("switchMascot")
+  }
+
+  @objc private func handleRestartForUpdate() {
+    showAndActivateMainWindow()
+    onHostCommand("restartForUpdate")
   }
 
   @objc private func handleUnlockSecretVault() {

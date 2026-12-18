@@ -5,6 +5,7 @@ import FlutterMacOS
 class AppDelegate: FlutterAppDelegate {
   private static let deepLinkChannelName = "intochat.os/deep_links"
   private static let hostShellChannelName = "intochat.os/host_shell"
+  private static let companionStateNotification = Notification.Name("io.intochat.os.companionState")
 
   private var menuBarController: MenuBarController?
   private var deepLinkChannel: FlutterMethodChannel?
@@ -70,6 +71,15 @@ class AppDelegate: FlutterAppDelegate {
       self.menuBarController = menuController
     }
 
+    if CommandLine.arguments.contains("--into-window-kind=orb") {
+      DistributedNotificationCenter.default().addObserver(
+        self,
+        selector: #selector(handleCompanionStateNotification(_:)),
+        name: Self.companionStateNotification,
+        object: nil
+      )
+    }
+
     if CommandLine.arguments.contains("--background") && !isSecondaryOrOrb {
       mainFlutterWindow?.orderOut(nil)
     }
@@ -97,6 +107,8 @@ class AppDelegate: FlutterAppDelegate {
   override func applicationWillTerminate(_ notification: Notification) {
     guard !isTerminating else { return }
     isTerminating = true
+    menuBarController?.unregisterGlobalHotkey()
+    DistributedNotificationCenter.default().removeObserver(self)
     terminateChildProcesses()
     if !isSecondaryOrOrb {
       KernelSupervisor.shared.requestGracefulShutdownAndWait()
@@ -154,11 +166,66 @@ class AppDelegate: FlutterAppDelegate {
       if let event = NSApp.currentEvent {
         mainFlutterWindow?.performDrag(with: event)
       }
+      if let mainWin = mainFlutterWindow as? MainFlutterWindow {
+        mainWin.snapOrbToEdge()
+      }
+      result(true)
+
+    case "snapOrbToEdge":
+      if let mainWin = mainFlutterWindow as? MainFlutterWindow {
+        mainWin.snapOrbToEdge()
+      }
+      result(true)
+
+    case "setGlobalHotkey":
+      guard let combo = (args?["hotkey"] as? String) ?? (args?["combo"] as? String) else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing hotkey.", details: nil))
+        return
+      }
+      result(menuBarController?.setGlobalHotkey(combo: combo) ?? false)
+
+    case "pushCompanionState":
+      let persona = (args?["persona"] as? String) ?? "Ino"
+      let state = (args?["state"] as? String) ?? "idle"
+      let tool = (args?["activeToolLabel"] as? String) ?? ""
+      DistributedNotificationCenter.default().postNotificationName(
+        Self.companionStateNotification,
+        object: "\(persona)|\(state)|\(tool)",
+        userInfo: nil,
+        deliverImmediately: true
+      )
+      result(true)
+
+    case "setMascot":
+      let mascot = (args?["mascot"] as? String) ?? "Ino"
+      menuBarController?.setActiveMascot(mascot)
+      DistributedNotificationCenter.default().postNotificationName(
+        Self.companionStateNotification,
+        object: "\(mascot)|idle|",
+        userInfo: nil,
+        deliverImmediately: true
+      )
+      result(true)
+
+    case "setUpdateReady":
+      let ready = (args?["ready"] as? Bool) ?? false
+      menuBarController?.setUpdateReady(ready)
       result(true)
 
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  @objc private func handleCompanionStateNotification(_ notification: Notification) {
+    guard let raw = notification.object as? String else { return }
+    let parts = raw.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+    let payload: [String: Any] = [
+      "persona": parts.count > 0 ? parts[0] : "Ino",
+      "state": parts.count > 1 ? parts[1] : "idle",
+      "activeToolLabel": parts.count > 2 ? parts[2] : ""
+    ]
+    hostShellChannel?.invokeMethod("onCompanionState", arguments: payload)
   }
 
   private func sendHostCommand(_ command: String) {

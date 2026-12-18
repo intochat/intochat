@@ -31,7 +31,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
       self.isMovableByWindowBackground = true
       self.title = "Ino"
-      let orbSize = NSSize(width: 88, height: 88)
+      let orbSize = NSSize(width: 148, height: 164)
       if let visibleFrame = NSScreen.main?.visibleFrame {
         let origin = NSPoint(
           x: visibleFrame.maxX - orbSize.width - 24,
@@ -51,6 +51,22 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     super.awakeFromNib()
+  }
+
+  func snapOrbToEdge() {
+    guard let screenFrame = (self.screen ?? NSScreen.main)?.visibleFrame else { return }
+    let margin: CGFloat = 16
+    let current = self.frame
+    let distLeft = abs(current.minX - screenFrame.minX)
+    let distRight = abs(screenFrame.maxX - current.maxX)
+    let snappedX = distLeft <= distRight
+      ? screenFrame.minX + margin
+      : screenFrame.maxX - current.width - margin
+    let clampedY = min(
+      max(current.minY, screenFrame.minY + margin),
+      screenFrame.maxY - current.height - margin
+    )
+    self.setFrameOrigin(NSPoint(x: snappedX, y: clampedY))
   }
 
   func windowShouldClose(_ sender: NSWindow) -> Bool {

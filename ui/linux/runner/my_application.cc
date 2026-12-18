@@ -1,11 +1,14 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <gio/gio.h>
 #include <signal.h>
 #include <string.h>
 #include <sys/types.h>
 #include <unistd.h>
 #ifdef GDK_WINDOWING_X11
+#include <X11/Xlib.h>
+#include <X11/keysym.h>
 #include <gdk/gdkx.h>
 #endif
 
@@ -20,6 +23,11 @@ struct _MyApplication {
   GtkHeaderBar* header_bar;
   FlMethodChannel* host_shell_channel;
   GPid orb_pid;
+  gboolean x11_hotkey_grabbed;
+  guint x11_hotkey_keycode;
+  guint x11_hotkey_mods;
+  gboolean update_ready;
+  gchar* active_mascot;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -65,6 +73,139 @@ static void kill_orb_if_running(MyApplication* self) {
     g_spawn_close_pid(self->orb_pid);
     self->orb_pid = 0;
   }
+}
+
+static void send_host_command(MyApplication* self, const gchar* command) {
+  if (self->host_shell_channel == nullptr) {
+    return;
+  }
+  g_autoptr(FlValue) payload = fl_value_new_map();
+  fl_value_set_string_take(payload, "command", fl_value_new_string(command));
+  fl_method_channel_invoke_method(self->host_shell_channel, "onHostCommand",
+                                  payload, nullptr, nullptr, nullptr);
+}
+
+static void snap_orb_to_screen_edge(GtkWindow* window) {
+  if (window == nullptr) {
+    return;
+  }
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  GdkWindow* gdk_win = gtk_widget_get_window(GTK_WIDGET(window));
+  if (display == nullptr || gdk_win == nullptr) {
+    return;
+  }
+  GdkMonitor* monitor = gdk_display_get_monitor_at_window(display, gdk_win);
+  if (monitor == nullptr) {
+    return;
+  }
+  GdkRectangle workarea{};
+  gdk_monitor_get_workarea(monitor, &workarea);
+  gint x = 0, y = 0, w = 148, h = 164;
+  gtk_window_get_position(window, &x, &y);
+  gtk_window_get_size(window, &w, &h);
+  constexpr gint kMargin = 16;
+  const gint dist_left = ABS(x - workarea.x);
+  const gint dist_right = ABS((workarea.x + workarea.width) - (x + w));
+  const gint snapped_x = (dist_left <= dist_right)
+                             ? (workarea.x + kMargin)
+                             : (workarea.x + workarea.width - w - kMargin);
+  const gint clamped_y =
+      CLAMP(y, workarea.y + kMargin, workarea.y + workarea.height - h - kMargin);
+  gtk_window_move(window, snapped_x, clamped_y);
+}
+
+#ifdef GDK_WINDOWING_X11
+static GdkFilterReturn x11_hotkey_filter(GdkXEvent* xevent,
+                                         GdkEvent* event,
+                                         gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  XEvent* xev = static_cast<XEvent*>(xevent);
+  if (xev->type == KeyPress && self->x11_hotkey_grabbed &&
+      xev->xkey.keycode == self->x11_hotkey_keycode) {
+    if (self->main_window != nullptr) {
+      gtk_window_present(self->main_window);
+    }
+    send_host_command(self, "openConsole");
+    return GDK_FILTER_REMOVE;
+  }
+  return GDK_FILTER_CONTINUE;
+}
+
+static void unregister_x11_hotkey(MyApplication* self) {
+  if (!self->x11_hotkey_grabbed) {
+    return;
+  }
+  GdkDisplay* display = gdk_display_get_default();
+  if (display != nullptr && GDK_IS_X11_DISPLAY(display)) {
+    Display* xdisplay = gdk_x11_display_get_xdisplay(display);
+    Window root = DefaultRootWindow(xdisplay);
+    XUngrabKey(xdisplay, static_cast<int>(self->x11_hotkey_keycode),
+               self->x11_hotkey_mods, root);
+    gdk_window_remove_filter(nullptr, x11_hotkey_filter, self);
+  }
+  self->x11_hotkey_grabbed = FALSE;
+}
+
+static gboolean register_x11_hotkey(MyApplication* self,
+                                    guint mods,
+                                    KeySym keysym) {
+  GdkDisplay* display = gdk_display_get_default();
+  if (display == nullptr || !GDK_IS_X11_DISPLAY(display)) {
+    return FALSE;
+  }
+  unregister_x11_hotkey(self);
+  Display* xdisplay = gdk_x11_display_get_xdisplay(display);
+  Window root = DefaultRootWindow(xdisplay);
+  KeyCode code = XKeysymToKeycode(xdisplay, keysym);
+  if (code == 0) {
+    return FALSE;
+  }
+  XGrabKey(xdisplay, code, mods, root, True, GrabModeAsync, GrabModeAsync);
+  XSync(xdisplay, False);
+  self->x11_hotkey_keycode = code;
+  self->x11_hotkey_mods = mods;
+  self->x11_hotkey_grabbed = TRUE;
+  gdk_window_add_filter(nullptr, x11_hotkey_filter, self);
+  return TRUE;
+}
+#endif
+
+static gboolean register_portal_or_x11_hotkey(MyApplication* self,
+                                              const gchar* combo) {
+  // Attempt XDG Desktop Portal GlobalShortcuts over session D-Bus first (Wayland).
+  g_autoptr(GError) bus_err = nullptr;
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &bus_err);
+  if (bus != nullptr) {
+    g_autoptr(GError) call_err = nullptr;
+    GVariantBuilder opts;
+    g_variant_builder_init(&opts, G_VARIANT_TYPE("a{sv}"));
+    g_variant_builder_add(&opts, "{sv}", "session_handle_token",
+                          g_variant_new_string("intochat_console_hotkey"));
+    g_autoptr(GVariant) res = g_dbus_connection_call_sync(
+        bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+        "org.freedesktop.portal.GlobalShortcuts", "CreateSession",
+        g_variant_new("(a{sv})", &opts), nullptr, G_DBUS_CALL_FLAGS_NONE, 1000,
+        nullptr, &call_err);
+    if (res != nullptr) {
+      return TRUE;
+    }
+  }
+#ifdef GDK_WINDOWING_X11
+  guint mods = Mod1Mask;
+  KeySym sym = XK_space;
+  if (combo != nullptr && g_strstr_len(combo, -1, "Ctrl") != nullptr) {
+    mods = ControlMask | ShiftMask;
+  }
+  if (register_x11_hotkey(self, mods, sym)) {
+    return TRUE;
+  }
+  return register_x11_hotkey(self, ControlMask | ShiftMask, XK_space);
+#else
+  (void)self;
+  (void)combo;
+  return FALSE;
+#endif
 }
 
 static void host_shell_method_call_cb(FlMethodChannel* channel,
@@ -189,7 +330,45 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
     }
     response = FL_METHOD_RESPONSE(
         fl_method_success_response_new(fl_value_new_bool(TRUE)));
-  } else if (g_strcmp0(method, "updatePresenceState") == 0 ||
+  } else if (g_strcmp0(method, "snapOrbToEdge") == 0) {
+    snap_orb_to_screen_edge(self->main_window);
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "setGlobalHotkey") == 0) {
+    FlValue* combo_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "hotkey")
+            : nullptr;
+    const gchar* combo =
+        (combo_val && fl_value_get_type(combo_val) == FL_VALUE_TYPE_STRING)
+            ? fl_value_get_string(combo_val)
+            : "Alt+Space";
+    gboolean ok = register_portal_or_x11_hotkey(self, combo);
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(ok)));
+  } else if (g_strcmp0(method, "setMascot") == 0) {
+    FlValue* mascot_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "mascot")
+            : nullptr;
+    if (mascot_val && fl_value_get_type(mascot_val) == FL_VALUE_TYPE_STRING) {
+      g_free(self->active_mascot);
+      self->active_mascot = g_strdup(fl_value_get_string(mascot_val));
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "setUpdateReady") == 0) {
+    FlValue* ready_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "ready")
+            : nullptr;
+    if (ready_val && fl_value_get_type(ready_val) == FL_VALUE_TYPE_BOOL) {
+      self->update_ready = fl_value_get_bool(ready_val);
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "pushCompanionState") == 0 ||
+             g_strcmp0(method, "updatePresenceState") == 0 ||
              g_strcmp0(method, "startOrbDrag") == 0) {
     response = FL_METHOD_RESPONSE(
         fl_method_success_response_new(fl_value_new_bool(TRUE)));
@@ -232,7 +411,7 @@ static void my_application_activate(GApplication* application) {
     gtk_window_set_skip_taskbar_hint(window, TRUE);
     gtk_window_set_skip_pager_hint(window, TRUE);
     gtk_window_set_resizable(window, FALSE);
-    gtk_window_set_default_size(window, 88, 88);
+    gtk_window_set_default_size(window, 148, 164);
     gtk_widget_set_app_paintable(GTK_WIDGET(window), TRUE);
     GdkScreen* screen = gtk_widget_get_screen(GTK_WIDGET(window));
     if (screen != nullptr) {
@@ -296,6 +475,10 @@ static void my_application_activate(GApplication* application) {
   fl_method_channel_set_method_call_handler(
       self->host_shell_channel, host_shell_method_call_cb, self, nullptr);
 
+  if (!is_orb && !is_secondary) {
+    register_portal_or_x11_hotkey(self, "Alt+Space");
+  }
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -328,6 +511,9 @@ static void my_application_startup(GApplication* application) {
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+#ifdef GDK_WINDOWING_X11
+  unregister_x11_hotkey(self);
+#endif
   kill_orb_if_running(self);
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
@@ -335,7 +521,11 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+#ifdef GDK_WINDOWING_X11
+  unregister_x11_hotkey(self);
+#endif
   kill_orb_if_running(self);
+  g_clear_pointer(&self->active_mascot, g_free);
   g_clear_object(&self->host_shell_channel);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
@@ -355,6 +545,11 @@ static void my_application_init(MyApplication* self) {
   self->header_bar = nullptr;
   self->host_shell_channel = nullptr;
   self->orb_pid = 0;
+  self->x11_hotkey_grabbed = FALSE;
+  self->x11_hotkey_keycode = 0;
+  self->x11_hotkey_mods = 0;
+  self->update_ready = FALSE;
+  self->active_mascot = g_strdup("Ino");
 }
 
 MyApplication* my_application_new() {

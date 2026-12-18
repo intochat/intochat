@@ -77,7 +77,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       config.title.empty() ? L"IntoChat" : Utf16FromUtf8Arg(config.title);
 
   if (config.is_orb) {
-    Win32Window::Size orb_size(88, 88);
+    Win32Window::Size orb_size(148, 164);
     if (!window.CreateOrb(window_title, orb_size)) {
       ::CoUninitialize();
       return EXIT_FAILURE;
