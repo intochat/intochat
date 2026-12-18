@@ -188,40 +188,65 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         var storedEntities = new List<string>();
         var preflightLines = new List<string>();
 
-        // 1. 0-token IEntityPerception (code-stack-768 / image-spectral-64)
+        // 1. 0-token engineering-intent pre-gate + IEntityPerception (code-stack-768 / image-spectral-64)
         var isImageTurn = _turn.CurrentSaid?.Attachments is { Length: > 0 } atts
             && atts.Any(static a => a.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase));
-        var perception = await InspectPerceptionAsync(query, isImageTurn, cancellationToken);
+        var hasEngineeringIntent = !isImageTurn && ResonanceTurnPipeline.HasEngineeringIntent(query);
+        var perception = await InspectPerceptionAsync(query, isImageTurn, hasEngineeringIntent, cancellationToken);
         _perceptionVector = perception.Vector;
         _perceptionRepresentation = perception.Representation;
-        var sdks = perception.DetectedSdks ?? [];
-        var fanOut = perception.EstimatedFileFanOut;
+        var sdks = hasEngineeringIntent ? (perception.DetectedSdks ?? []) : [];
+        var fanOut = hasEngineeringIntent ? perception.EstimatedFileFanOut : 0;
 
-        // 2. < 1ms IDecisionGate Venn evaluation + mounted skill inspection
+        // 2. < 1ms IDecisionGate batched SIMD Venn evaluation (single RPC, AllowEscalation = false)
         var gate = ResolveDecisionGate();
-        CompiledDecisionHeadDto[] heads = [];
+        var matchedSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (gate is not null)
         {
             try
             {
-                heads = await gate.ReadHeadsAsync(cancellationToken);
+                var batch = await gate.EvaluateBatchAsync(
+                    contextText: query,
+                    featureVector: perception.Vector,
+                    vectorRepresentation: perception.Representation,
+                    includeEngineeringDomains: hasEngineeringIntent,
+                    allowEscalation: false,
+                    ct: cancellationToken);
+
+                _autoCompileVersion = Math.Max(_autoCompileVersion, batch.MaxCompiledVersion);
+                foreach (var match in batch.Matches)
+                {
+                    if (!string.IsNullOrWhiteSpace(match.Head.OwnerSkillId))
+                    {
+                        matchedSkills.Add(match.Head.OwnerSkillId!);
+                    }
+                    else if (match.Head.Domain.Contains('/', StringComparison.Ordinal))
+                    {
+                        matchedSkills.Add(match.Head.Domain);
+                    }
+                }
+
+                if (batch.BestMatch is { Head: var bestHead, Result: var bestResult }
+                    && !bestResult.Abstained
+                    && !string.IsNullOrWhiteSpace(bestResult.ChosenAction))
+                {
+                    _decisionGateDomain = bestHead.Domain;
+                    _decisionGateMode = MapGateSource(bestResult.Source);
+                    _selectedRoute = bestResult.ChosenAction!;
+                    _confidence = bestResult.Confidence;
+                    _activeVennHeadId = !string.IsNullOrWhiteSpace(bestHead.OwnerSkillId)
+                        ? bestHead.OwnerSkillId
+                        : bestHead.HeadId;
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Trace.TraceInformation($"DecisionGate ReadHeadsAsync skipped: {ex.Message}");
+                Trace.TraceInformation($"DecisionGate EvaluateBatchAsync skipped: {ex.Message}");
             }
         }
 
-        _activeSkillIds = DeriveActiveSkillIds(heads);
-        _autoCompileVersion = DeriveMaxHeadVersion(heads);
-
-        if (gate is not null && heads.Length > 0)
-        {
-            await EvaluateMountedHeadsDataDrivenAsync(gate, query, perception, heads, cancellationToken);
-        }
-
         // Apply architecture-plan preflight when coding tasks involve detected SDKs or high file fan-out
-        if (sdks.Length > 0 || fanOut > 2)
+        if (hasEngineeringIntent && (sdks.Length > 0 || fanOut > 2))
         {
             var planAction = !string.IsNullOrWhiteSpace(_selectedRoute) && string.Equals(_decisionGateDomain, "swe.architecture-gate", StringComparison.OrdinalIgnoreCase)
                 ? _selectedRoute
@@ -238,8 +263,8 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
             preflightLines.Add($"[ArchitecturePlanGate: action={planAction}, fanOut={fanOut}, sdks={string.Join(",", sdks)}]");
         }
 
-        // 3. IDocumentationEntity official docs preflight
-        if (sdks.Length > 0 || !string.IsNullOrWhiteSpace(_activeVennHeadId))
+        // 3. IDocumentationEntity official docs preflight (coding turns only)
+        if (hasEngineeringIntent && (sdks.Length > 0 || !string.IsNullOrWhiteSpace(_activeVennHeadId)))
         {
             var docQuery = sdks.Length > 0
                 ? string.Join(' ', sdks)
@@ -386,6 +411,18 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         gateSw.Stop();
         _gateLatencyMs = gateSw.Elapsed.TotalMilliseconds;
         _wokenZettelIds = [.. wokenZettels.Distinct(StringComparer.Ordinal)];
+        foreach (var z in _wokenZettelIds)
+        {
+            if (z.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
+            {
+                var skillId = z["skill:".Length..].Trim();
+                if (!string.IsNullOrWhiteSpace(skillId))
+                {
+                    matchedSkills.Add(skillId);
+                }
+            }
+        }
+        _activeSkillIds = [.. matchedSkills];
         foreach (var prefTool in preferredTools)
         {
             if (!string.IsNullOrWhiteSpace(prefTool))
@@ -404,9 +441,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
 
         _estimatedTokensOffloaded = _pendingFastPath is not null
             ? Math.Max(650, 450 + (_pendingFastPath.PlannedCalls.Length * 220))
-            : (_wokenZettelIds.Length * 120)
-              + (string.Equals(_decisionGateMode, "VennCompiled", StringComparison.Ordinal) ? 250 : 0)
-              + (_storedEntityIds.Count * 80);
+            : 0;
 
         var preflightBlock = preflightLines.Count > 0 ? string.Join('\n', preflightLines) : null;
         var combinedInstructions = ResonanceTurnPipeline.AppendPreflightBlock(resonantBlock, preflightBlock);
@@ -443,7 +478,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
                 WokenZettelCount: _wokenZettelIds.Length,
                 WokenZettelIds: _wokenZettelIds,
                 StoredEntityIds: [.. _storedEntityIds],
-                EstimatedTokensOffloaded: _estimatedTokensOffloaded,
+                EstimatedTokensOffloaded: 0,
                 ActiveSkillIds: _activeSkillIds,
                 OutcomeStatus: context.InvokeException is null ? "Neutral" : "Negative",
                 TriggeredRecompile: false,
@@ -514,14 +549,13 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
                 Trace.TraceInformation($"Graph B episode recording skipped: {ex.Message}");
             }
 
-            // Refresh latest compiled head metadata from DecisionGate (read-only)
+            // Refresh latest compiled head version from DecisionGate (read-only); keep _activeSkillIds scoped to matched/woken skills only
             var gate = ResolveDecisionGate();
             if (gate is not null)
             {
                 try
                 {
                     var heads = await gate.ReadHeadsAsync(cancellationToken);
-                    _activeSkillIds = DeriveActiveSkillIds(heads);
                     _autoCompileVersion = Math.Max(
                         _autoCompileVersion,
                         DeriveAutoCompileVersion(_decisionGateDomain, _activeVennHeadId, heads));
@@ -546,7 +580,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
             WokenZettelCount: _wokenZettelIds.Length,
             WokenZettelIds: _wokenZettelIds,
             StoredEntityIds: [.. _storedEntityIds.Distinct(StringComparer.Ordinal)],
-            EstimatedTokensOffloaded: _estimatedTokensOffloaded,
+            EstimatedTokensOffloaded: _usedSystemOneFastPath ? _estimatedTokensOffloaded : 0,
             ActiveSkillIds: _activeSkillIds,
             OutcomeStatus: outcomeStatus,
             TriggeredRecompile: _triggeredRecompile,
@@ -604,8 +638,19 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
             ct: ct);
     }
 
-    private async Task<EntityPerceptionVector> InspectPerceptionAsync(string query, bool isImageTurn, CancellationToken ct)
+    private async Task<EntityPerceptionVector> InspectPerceptionAsync(string query, bool isImageTurn, bool hasEngineeringIntent, CancellationToken ct)
     {
+        if (!isImageTurn && !hasEngineeringIntent)
+        {
+            return new EntityPerceptionVector(
+                "aligned-384",
+                HybridMemoryEmbedder.LocalDeterministicEmbed(query),
+                0.0,
+                true,
+                [],
+                0);
+        }
+
         var workspacePath = isImageTurn ? string.Empty : await ResolveOpenWorkspaceRepositoryAsync(ct);
         var grain = _turn?.EntityPerception ?? ResolveOptionalGrain<IEntityPerception>("ai.perception", IEntityPerception.DefaultKey);
         if (grain is not null)
@@ -1262,7 +1307,12 @@ internal static class ResonanceTurnPipeline
 
     internal static bool ShouldFallbackToRemoteCompasses(SystemOneGateDecision localDecision, int promotedRuleCount)
     {
-        if (promotedRuleCount > 0 && !string.IsNullOrWhiteSpace(localDecision.WinningRuleId))
+        if (promotedRuleCount <= 0)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(localDecision.WinningRuleId))
         {
             return true;
         }
@@ -1278,7 +1328,46 @@ internal static class ResonanceTurnPipeline
             return false;
         }
 
-        return promotedRuleCount > 0 || string.IsNullOrWhiteSpace(localDecision.ResonantTopologyBlock);
+        return localDecision.Wave.ActiveKnots.Any(static k => k.Activation >= 0.35f);
+    }
+
+    private static readonly string[] EngineeringIntentTokens =
+    [
+        "code", "class", "method", "function", "interface", "struct", "record", "enum", "namespace",
+        "bug", "fix", "error", "exception", "stacktrace", "compile", "build", "test", "unit test",
+        "refactor", "architect", "ddd", "cqrs", "orleans", "grain", "neuron", "aspire", "dotnet",
+        "csharp", "c#", "dart", "flutter", "typescript", "python", "rust", "sql", "sqlite",
+        "git", "branch", "commit", "merge", "pr", "pull request", "diff", "repo", "repository",
+        "file", "folder", "path", "csproj", "slnx", "json", "yaml", "docker", "api", "endpoint",
+        "grpc", "http", "websocket", "mcp", "sdk", "package", "nuget", "aot", "simd", "latency",
+        "benchmark", "profiler", "memory leak", "deadlock", "async", "await", "roslyn", "analyzer",
+        ".cs", ".dart", ".ts", ".js", ".py", ".md", ".csproj", "src/", "tests/"
+    ];
+
+    internal static bool HasEngineeringIntent(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return false;
+        }
+
+        if (query.Contains("```", StringComparison.Ordinal)
+            || query.Contains('\\', StringComparison.Ordinal)
+            || query.Contains("::", StringComparison.Ordinal)
+            || query.Contains("=>", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        foreach (var token in EngineeringIntentTokens)
+        {
+            if (query.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal static async Task<string?> HydrateWokenRefPreviewsCoreAsync(
