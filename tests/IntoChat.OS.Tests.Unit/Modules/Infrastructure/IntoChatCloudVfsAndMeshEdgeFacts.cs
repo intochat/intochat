@@ -308,6 +308,68 @@ public sealed class IntoChatCloudVfsAndMeshEdgeFacts
     }
 
     [Fact]
+    public async Task LocalVfsProjectionService_PropagatesDeletionsViaTombstonesAndStreamsSha256()
+    {
+        var workspaceDir = PathConfinement.Normalize(Directory.CreateTempSubdirectory("vfs-tomb-ws-").FullName);
+        var userCloudDir = PathConfinement.Normalize(Directory.CreateTempSubdirectory("vfs-tomb-user-").FullName);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(workspaceDir, "work"));
+            var wsDoc = Path.Combine(workspaceDir, "work", "notes.md");
+            var projDoc = Path.Combine(userCloudDir, "work", "notes.md");
+            var wsKeep = Path.Combine(workspaceDir, "work", "keep.md");
+            var projKeep = Path.Combine(userCloudDir, "work", "keep.md");
+
+            await File.WriteAllTextAsync(wsDoc, "v1-content", Ct);
+            await File.WriteAllTextAsync(wsKeep, "same-content-for-hash-check", Ct);
+
+            var projection = new LocalVfsProjectionService(userCloudDir);
+            var first = await projection.SyncBidirectionalAsync(workspaceDir, Ct);
+            Assert.Equal(2, first.ExportedToUserFolderCount);
+            Assert.Equal(0, first.DeletedCount);
+            Assert.True(File.Exists(projDoc));
+            Assert.True(File.Exists(projKeep));
+
+            // 1. Delete from user folder -> next sync deletes from workspace instead of resurrecting
+            File.Delete(projDoc);
+            var afterUserDelete = await projection.SyncBidirectionalAsync(workspaceDir, Ct);
+            Assert.Equal(0, afterUserDelete.ExportedToUserFolderCount);
+            Assert.Equal(0, afterUserDelete.ImportedFromUserFolderCount);
+            Assert.Equal(1, afterUserDelete.DeletedCount);
+            Assert.False(File.Exists(wsDoc));
+            Assert.False(File.Exists(projDoc));
+
+            // 2. Delete keep.md from workspace -> next sync deletes from user folder
+            File.Delete(wsKeep);
+            var afterWsDelete = await projection.SyncBidirectionalAsync(workspaceDir, Ct);
+            Assert.Equal(1, afterWsDelete.DeletedCount);
+            Assert.False(File.Exists(wsKeep));
+            Assert.False(File.Exists(projKeep));
+
+            // 3. Recreate notes.md with a newer timestamp -> clears tombstone and syncs
+            await File.WriteAllTextAsync(wsDoc, "recreated-v2", Ct);
+            File.SetLastWriteTimeUtc(wsDoc, DateTime.UtcNow.AddSeconds(5));
+            var afterRecreate = await projection.SyncBidirectionalAsync(workspaceDir, Ct);
+            Assert.Equal(1, afterRecreate.ExportedToUserFolderCount);
+            Assert.Equal(0, afterRecreate.DeletedCount);
+            Assert.True(File.Exists(projDoc));
+            Assert.Equal("recreated-v2", await File.ReadAllTextAsync(projDoc, Ct));
+
+            // 4. Touch mtime with identical content -> streaming SHA-256 detects equality and skips copy
+            File.SetLastWriteTimeUtc(wsDoc, DateTime.UtcNow.AddSeconds(10));
+            var afterTouchSameContent = await projection.SyncBidirectionalAsync(workspaceDir, Ct);
+            Assert.Equal(0, afterTouchSameContent.ExportedToUserFolderCount);
+            Assert.Equal(0, afterTouchSameContent.ImportedFromUserFolderCount);
+            Assert.Equal(0, afterTouchSameContent.DeletedCount);
+        }
+        finally
+        {
+            TryDelete(workspaceDir);
+            TryDelete(userCloudDir);
+        }
+    }
+
+    [Fact]
     public async Task StunHolePuncherAndMeshOwnerEdgeEndpoints_VerifyRfc5389FramingAndOwnerEdgeTunnelAuthorization()
     {
         // 1. RFC 5389 STUN Binding Request + XOR-MAPPED-ADDRESS Response parsing
