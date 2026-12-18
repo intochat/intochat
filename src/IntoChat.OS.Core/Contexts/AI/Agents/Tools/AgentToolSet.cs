@@ -202,6 +202,15 @@ internal sealed partial class AgentToolSet
 
         foreach (var fn in tools)
         {
+            if (string.Equals(fn.Name, ScreenComposeName, StringComparison.Ordinal) && !capped.Contains(fn))
+            {
+                TryAdd(fn);
+                coreKept++;
+            }
+        }
+
+        foreach (var fn in tools)
+        {
             if (coreKept >= coreLimit)
             {
                 break;
@@ -254,7 +263,15 @@ internal sealed partial class AgentToolSet
             return true;
         }
 
-        // 1. Always preserve tools_search so the local model can widen deferred tools on demand (counted inside Tier-0 & 12-tool cap).
+        // 1. Always preserve screen_compose and tools_search inside Tier-0 & LocalModelMaxActiveTools (12) cap.
+        foreach (var tool in activeTools)
+        {
+            if (tool is AIFunction fn && string.Equals(fn.Name, ScreenComposeName, StringComparison.Ordinal))
+            {
+                TryKeep(tool, countsAsCore: true);
+            }
+        }
+
         foreach (var tool in activeTools)
         {
             if (tool is AIFunction fn && string.Equals(fn.Name, ToolsSearchName, StringComparison.Ordinal))

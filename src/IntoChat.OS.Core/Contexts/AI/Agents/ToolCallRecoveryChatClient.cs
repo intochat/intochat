@@ -24,13 +24,13 @@ internal sealed partial class ToolCallRecoveryChatClient(IChatClient inner, ILog
         var msg = resp.Messages.LastOrDefault(static m => m.Role == ChatRole.Assistant);
         if (msg is null || msg.Contents.OfType<FunctionCallContent>().Any() || string.IsNullOrWhiteSpace(msg.Text)) { return resp; }
         if (TryRecover(msg.Text, tools, out var calls, out var clean)) { Apply(msg, calls, clean); return resp; }
-        if (!PseudoCallRx().IsMatch(msg.Text)) { return resp; }
-        logger?.LogDebug("Local model emitted unmounted pseudo-call; retrying once with tool_unavailable feedback.");
+        if (!IsBareToolNameOrPseudoCall(msg.Text, tools)) { return resp; }
+        logger?.LogDebug("Local model emitted unmounted pseudo-call or bare tool name; retrying once with tool_unavailable feedback.");
         var retry = await base.GetResponseAsync([.. messages, msg, Feedback(tools)], opts, cancellationToken).ConfigureAwait(false);
         if (retry.Messages.LastOrDefault(static m => m.Role == ChatRole.Assistant) is { } rMsg && !rMsg.Contents.OfType<FunctionCallContent>().Any() && !string.IsNullOrWhiteSpace(rMsg.Text))
         {
             if (TryRecover(rMsg.Text, tools, out var rCalls, out var rClean)) { Apply(rMsg, rCalls, rClean); }
-            else if (PseudoCallRx().IsMatch(rMsg.Text)) { Apply(rMsg, [], StripPseudoCalls(rMsg.Text)); }
+            else if (IsBareToolNameOrPseudoCall(rMsg.Text, tools)) { Apply(rMsg, [], StripPseudoCalls(rMsg.Text, tools)); }
         }
         return retry;
     }
@@ -57,9 +57,9 @@ internal sealed partial class ToolCallRecoveryChatClient(IChatClient inner, ILog
             yield break;
         }
 
-        if (PseudoCallRx().IsMatch(attempt1.Text))
+        if (IsBareToolNameOrPseudoCall(attempt1.Text, tools))
         {
-            logger?.LogDebug("Local model emitted unmounted pseudo-call in stream; retrying once with tool_unavailable feedback.");
+            logger?.LogDebug("Local model emitted unmounted pseudo-call or bare tool name in stream; retrying once with tool_unavailable feedback.");
             var attempt2 = await BufferStreamingPassAsync([.. messages, new(ChatRole.Assistant, attempt1.Text), Feedback(tools)], opts, cancellationToken).ConfigureAwait(false);
             if (attempt2.HasCall)
             {
@@ -73,9 +73,9 @@ internal sealed partial class ToolCallRecoveryChatClient(IChatClient inner, ILog
                 yield break;
             }
 
-            if (PseudoCallRx().IsMatch(attempt2.Text))
+            if (IsBareToolNameOrPseudoCall(attempt2.Text, tools))
             {
-                var stripped = StripPseudoCalls(attempt2.Text);
+                var stripped = StripPseudoCalls(attempt2.Text, tools);
                 if (!string.IsNullOrWhiteSpace(stripped)) { yield return new(ChatRole.Assistant, stripped); }
                 yield break;
             }
@@ -112,10 +112,42 @@ internal sealed partial class ToolCallRecoveryChatClient(IChatClient inner, ILog
         foreach (var c in calls) { yield return new(ChatRole.Assistant, [c]); }
     }
 
-    private static string StripPseudoCalls(string text) => StripPseudoCallRx().Replace(text, string.Empty).Trim();
+    private static string StripPseudoCalls(string text, IList<AITool>? tools = null)
+    {
+        var stripped = StripPseudoCallRx().Replace(text, string.Empty).Trim();
+        return tools is not null && IsBareToolName(stripped, tools) ? string.Empty : stripped;
+    }
+
+    internal static bool IsBareToolNameOrPseudoCall(string text, IList<AITool> tools)
+        => PseudoCallRx().IsMatch(text) || IsBareToolName(text, tools);
+
+    private static bool IsBareToolName(string text, IList<AITool> tools)
+    {
+        if (string.IsNullOrWhiteSpace(text)) { return false; }
+        var normalized = text.Trim().Trim('`', '"', '\'', ' ', '\t', '\r', '\n');
+        if (normalized.EndsWith("()", StringComparison.Ordinal)) { normalized = normalized[..^2].Trim(); }
+        if (normalized.EndsWith("({})", StringComparison.Ordinal)) { normalized = normalized[..^4].Trim(); }
+        if (normalized.Length == 0 || normalized.Contains(' ', StringComparison.Ordinal)) { return false; }
+        if (string.Equals(normalized, "tools_search", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "neurons_search", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "screen_compose", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (var tool in tools)
+        {
+            if (string.Equals(normalized, tool.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     internal static ChatOptions ClampSampling(ChatOptions options) { var c = options.Clone(); c.Temperature = Math.Min(c.Temperature ?? 0.1f, 0.1f); c.TopP = Math.Min(c.TopP ?? 0.5f, 0.5f); return c; }
-    private static ChatMessage Feedback(IList<AITool> tools) => new(ChatRole.User, $"[tool_unavailable] That tool is not mounted. Call only active tools via native tool calling ({string.Join(", ", tools.Select(static t => t.Name))}), or call tools_search. Never emit code blocks or XML.");
+    private static ChatMessage Feedback(IList<AITool> tools) => new(ChatRole.User, $"[tool_unavailable] Do not reply with a bare tool name, code block, or XML. Call one of the mounted tools directly using native tool calling ({string.Join(", ", tools.Select(static t => t.Name))}), or call tools_search.");
     private static void Apply(ChatMessage msg, List<FunctionCallContent> calls, string clean) { msg.Contents.Clear(); if (!string.IsNullOrWhiteSpace(clean)) { msg.Contents.Add(new TextContent(clean)); } foreach (var c in calls) { msg.Contents.Add(c); } }
     private static bool TryRecover(string text, IList<AITool> tools, out List<FunctionCallContent> calls, out string clean)
     {

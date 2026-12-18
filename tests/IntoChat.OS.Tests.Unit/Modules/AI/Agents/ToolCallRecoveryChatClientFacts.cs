@@ -115,6 +115,84 @@ public sealed class ToolCallRecoveryChatClientFacts
     }
 
     [Fact]
+    public async Task GetResponseAsync_RetriesOnBareToolsSearchEmissionAndNeverReturnsVerbatim()
+    {
+        var inner = new FakeChatClient(
+            "tools_search",
+            "<tool_call>{\"name\":\"screen_compose\",\"arguments\":{\"title\":\"Vibe Calculator\"}}</tool_call>");
+
+        var client = new ToolCallRecoveryChatClient(inner);
+        var options = new ChatOptions
+        {
+            Tools =
+            [
+                AIFunctionFactory.Create((string title) => title, name: "screen_compose"),
+                AIFunctionFactory.Create((string query) => query, name: "tools_search"),
+            ],
+        };
+
+        var response = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "Create a calculator app called vibe calculatro")], options, Ct);
+
+        Assert.Equal(2, inner.CallCount);
+        var msg = Assert.Single(response.Messages);
+        var call = Assert.Single(msg.Contents.OfType<FunctionCallContent>());
+        Assert.Equal("screen_compose", call.Name);
+        Assert.DoesNotContain("tools_search", response.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetStreamingResponseAsync_StripsBareToolsSearchIfRetryAlsoEmitsBareName()
+    {
+        var inner = new FakeChatClient("tools_search", "`tools_search`");
+
+        var client = new ToolCallRecoveryChatClient(inner);
+        var options = new ChatOptions
+        {
+            Tools =
+            [
+                AIFunctionFactory.Create((string title) => title, name: "screen_compose"),
+                AIFunctionFactory.Create((string query) => query, name: "tools_search"),
+            ],
+        };
+
+        var updates = new List<ChatResponseUpdate>();
+        await foreach (var u in client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "Create a calculator app called vibe calculatro")], options, Ct))
+        {
+            updates.Add(u);
+        }
+
+        Assert.Equal(2, inner.CallCount);
+        var combinedText = string.Concat(updates.Select(static u => u.Text));
+        Assert.DoesNotContain("tools_search", combinedText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AgentToolSet_CapForLocalModel_AlwaysPreservesScreenComposeInTierZero()
+    {
+        var coreProps = new AdditionalPropertiesDictionary { [IntoChat.OS.Modules.AI.Agents.Tools.AgentToolSet.CoreToolProperty] = true };
+        var activeTools = new List<AITool>();
+        for (var i = 0; i < 15; i++)
+        {
+            activeTools.Add(AIFunctionFactory.Create(
+                (string x) => x,
+                new AIFunctionFactoryOptions { Name = $"core_tool_{i:D2}", AdditionalProperties = coreProps }));
+        }
+
+        activeTools.Add(AIFunctionFactory.Create(
+            (string specJson) => specJson,
+            new AIFunctionFactoryOptions { Name = IntoChat.OS.Modules.AI.Agents.Tools.AgentToolSet.ScreenComposeName, AdditionalProperties = coreProps }));
+        activeTools.Add(AIFunctionFactory.Create(
+            (string query) => query,
+            new AIFunctionFactoryOptions { Name = IntoChat.OS.Modules.AI.Agents.Tools.AgentToolSet.ToolsSearchName, AdditionalProperties = coreProps }));
+
+        IntoChat.OS.Modules.AI.Agents.Tools.AgentToolSet.CapForLocalModel(activeTools, fastPath: null);
+
+        Assert.True(activeTools.Count <= IntoChat.OS.Modules.AI.Agents.Tools.AgentToolSet.LocalModelMaxActiveTools);
+        Assert.Contains(activeTools.OfType<AIFunction>(), static t => t.Name == IntoChat.OS.Modules.AI.Agents.Tools.AgentToolSet.ScreenComposeName);
+        Assert.Contains(activeTools.OfType<AIFunction>(), static t => t.Name == IntoChat.OS.Modules.AI.Agents.Tools.AgentToolSet.ToolsSearchName);
+    }
+
+    [Fact]
     public async Task GetResponseAsync_EnforcesLowTemperatureAndTopPOnlyWhenToolsAreActive()
     {
         var inner = new FakeChatClient("Hello!");
