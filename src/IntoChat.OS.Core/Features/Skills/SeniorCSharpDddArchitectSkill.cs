@@ -20,7 +20,7 @@ internal static class SeniorCSharpDddArchitectSkill
             headId: "senior-csharp-ddd-architect:plan-gate:v1",
             domain: ArchitectureDomain,
             samples: samples,
-            abstentionThreshold: 0.42f);
+            abstentionThreshold: 0.62f);
 
         GiExportedZettel[] zettels =
         [
@@ -193,12 +193,25 @@ internal static class SeniorCSharpDddArchitectSkill
             "Delegate independent module milestones to parallel OrchestratedSlot lanes after contract freeze #{0}",
         ];
 
-        var list = new List<(string Action, string Prompt)>(96);
+        string[] nonEngineeringTemplates =
+        [
+            "Who are you? #{0}",
+            "Hello, how are you doing today? #{0}",
+            "Good morning Ino, what is the weather like? #{0}",
+            "Can you remind me to call Mom at 5pm? #{0}",
+            "Tell me a quick joke or fun fact #{0}",
+            "What meetings do I have on my calendar today? #{0}",
+            "Summarize my last voice call with Alex #{0}",
+            "Thanks, that sounds great! #{0}",
+        ];
+
+        var list = new List<(string Action, string Prompt)>(128);
         for (var i = 0; i < 32; i++)
         {
             list.Add(("instant-edit", string.Format(instantTemplates[i % instantTemplates.Length], i)));
             list.Add(("architect-plan-required", string.Format(planTemplates[i % planTemplates.Length], i)));
             list.Add(("parallel-orchestrated-slots", string.Format(parallelTemplates[i % parallelTemplates.Length], i)));
+            list.Add(("not-engineering", string.Format(nonEngineeringTemplates[i % nonEngineeringTemplates.Length], i)));
         }
 
         return list;

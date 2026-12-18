@@ -19,6 +19,7 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Venn;
+using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.Behaviors;
@@ -263,7 +264,10 @@ internal sealed class AgentTurnEngineNeuron(
             }
         }
 
-        var instructions = BuildInstructions(handle, seated, ownerRulesBlock, await LoadCodebaseBlockAsync(ct).ConfigureAwait(true));
+        var modality = VoiceSpeechSanitizer.IsVoiceTurn(conversationKey, request.MessageId)
+            ? ResponseModality.Voice
+            : ResponseModality.Text;
+        var instructions = BuildInstructions(handle, seated, ownerRulesBlock, await LoadCodebaseBlockAsync(ct).ConfigureAwait(true), modality);
         var maxTurnSteps = Math.Clamp(seated?.MaxModelCalls ?? DefaultMaxModelCalls, 1, 512);
         string? turnWorkId = null;
         if (!isSharedRoom && Context.ClassOf("ai.work") is not null)
@@ -953,34 +957,34 @@ internal sealed class AgentTurnEngineNeuron(
         return seatedModel;
     }
 
-    private static string BuildInstructions(string handle, AgentDefinition? seated, string ownerRulesBlock, string codebaseBlock)
+    internal static string BuildInstructions(
+        string handle,
+        AgentDefinition? seated,
+        string ownerRulesBlock,
+        string codebaseBlock,
+        ResponseModality modality = ResponseModality.Text)
     {
         var basePrompt = !string.IsNullOrWhiteSpace(seated?.Instructions)
             ? seated.Instructions.Trim()
-            : """
-              You are @__HANDLE__, the helpful reactive assistant of IntoChat OS.
-              When asked to inspect, create, or modify a live C# skill, behavior, or micro-app at runtime, call `workspace_skill_read` (you can read `"ino/ino-router"` to see a working example) and `workspace_skill_evolve`.
-              Behavior scripts are top-level C# statements (`Brain`, `ct`, `DigitalBrain.UI`, and `static IntoChat.OS.UI.Kit` are ambient globals; do NOT wrap in a class or declare `ct`/`Brain` yourself):
-              ```csharp
-              await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
-              {
-                  if (ev.Signal.Text.Trim() == "/ping")
-                  {
-                      var conv = Brain.Get<IConversation>(IConversation.KeyOf(ev.Signal.Id));
-                      await conv.PostReply("ino", "pong", ct: ct);
-                  }
-              }
-              ```
-              First-party IntoChat OS UI Kit conventions (`IntoChat.OS.UI.Kit` & `this.Controls()` / `ScreenControlKit`):
-              - Use `SoftButton` (`ButtonVariant.Soft`) for secondary section actions, `DangerPrimaryButton` (`ButtonVariant.DangerPrimary`) inside destructive confirmations, `.Size(ControlSize.Sm/Md/Lg)`, and `.Shortcut("⌘K")` / `KeyCap("⌘K")` for hotkeys.
-              - Use `InlineSaveField(label, placeholder, state, saveLabel)` for single-field text+save (`idle` -> `dirty` -> `saving` -> `saved`), and `locked: true, lockedReason: "..."` on policy-enforced toggles (`ToggleSwitchProps` / `ui.Toggle`).
-              - Express status with icons + words via `StatusChip(StatusKind.*, label)` / `StatusPill` / `StatusWord` (never color-only status dots), and `.Tabular()` for metrics/codes/timestamps (Inter only, never monospace).
-              """.Replace("__HANDLE__", handle, StringComparison.Ordinal);
+            : $"""
+              You are @{handle}, a helpful personal assistant in IntoChat OS.
+              Answer directly, clearly, and concisely; use your tools when needed and never invent tool names.
+              """;
 
         var prompt = string.IsNullOrWhiteSpace(ownerRulesBlock)
             ? basePrompt
             : basePrompt + "\n\n" + ownerRulesBlock;
-        return string.IsNullOrWhiteSpace(codebaseBlock) ? prompt : prompt + "\n\n" + codebaseBlock;
+        if (!string.IsNullOrWhiteSpace(codebaseBlock))
+        {
+            prompt += "\n\n" + codebaseBlock;
+        }
+
+        if (modality == ResponseModality.Voice)
+        {
+            prompt += "\n\n" + VoiceSpeechSanitizer.AsdSte100VoiceDirective;
+        }
+
+        return prompt;
     }
 
     // The one owner of the codebase pointer is the codebase session; the turn reads its selection as a structured context entry.

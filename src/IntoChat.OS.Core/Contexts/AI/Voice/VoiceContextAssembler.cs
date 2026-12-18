@@ -42,7 +42,8 @@ internal static class VoiceContextAssembler
     {
         var locale = localeOverride ?? await VoiceLocalePolicy.ResolveForBrainAsync(neurons, hostBrain, logger, ct).ConfigureAwait(false);
         var sb = new StringBuilder(TalkEndpoint.DefaultPersona);
-        sb.AppendLine().AppendLine(locale.BuildSystemDirective());
+        sb.AppendLine().AppendLine(VoiceSpeechSanitizer.AsdSte100VoiceDirective);
+        sb.AppendLine(locale.BuildSystemDirective());
         if (isSoloOwnerCall)
         {
             sb.Append($"When greeted at call start, welcome the user briefly in {locale.DisplayLanguage} in one natural sentence.");
