@@ -24,10 +24,10 @@ internal sealed partial class AgentToolSet
 {
     public const string ToolsSearchName = "tools_search";
     public const string ActivateArtCraftStudioName = "artcraft_activate_studio";
-    public const string ScreenComposeName = "screen_compose";
-    public const string ScreenListName = "screen_list";
-    public const string ScreenReadName = "screen_read";
-    public const string ScreenActName = "screen_act";
+    public const string ScreenComposeName = CanonicalScreenTools.ComposeName;
+    public const string ScreenListName = CanonicalScreenTools.ListName;
+    public const string ScreenReadName = CanonicalScreenTools.ReadName;
+    public const string ScreenActName = CanonicalScreenTools.ActName;
 
     /// <summary>MEAI <see cref="AITool.AdditionalProperties"/> key marking a Tier 0 language-agnostic core OS tool.</summary>
     public const string CoreToolProperty = "intochat.agent.core";
@@ -303,8 +303,8 @@ internal sealed partial class AgentToolSet
             },
             new AIFunctionFactoryOptions
             {
-                Name = ScreenComposeName,
-                Description = "Compose and open a live interactive VibeOS dynamic screen (calculator, dashboard, form, etc.) from a ComposedViewSpec JSON.",
+                Name = CanonicalScreenTools.ComposeName,
+                Description = CanonicalScreenTools.ComposeDescription,
                 AdditionalProperties = CoreToolProperties,
             });
 
@@ -322,8 +322,8 @@ internal sealed partial class AgentToolSet
                 }).ConfigureAwait(false),
             new AIFunctionFactoryOptions
             {
-                Name = ScreenListName,
-                Description = "List open and available VibeOS screens.",
+                Name = CanonicalScreenTools.ListName,
+                Description = CanonicalScreenTools.ListDescription,
                 AdditionalProperties = CoreToolProperties,
             });
 
@@ -345,8 +345,8 @@ internal sealed partial class AgentToolSet
                 }).ConfigureAwait(false),
             new AIFunctionFactoryOptions
             {
-                Name = ScreenReadName,
-                Description = "Read a VibeOS screen's current rendered view and interactive controls.",
+                Name = CanonicalScreenTools.ReadName,
+                Description = CanonicalScreenTools.ReadDescription,
                 AdditionalProperties = CoreToolProperties,
             });
 
@@ -370,8 +370,8 @@ internal sealed partial class AgentToolSet
                 }).ConfigureAwait(false),
             new AIFunctionFactoryOptions
             {
-                Name = ScreenActName,
-                Description = "Click or submit an interactive control on a VibeOS screen.",
+                Name = CanonicalScreenTools.ActName,
+                Description = CanonicalScreenTools.ActDescription,
                 AdditionalProperties = CoreToolProperties,
             });
 
