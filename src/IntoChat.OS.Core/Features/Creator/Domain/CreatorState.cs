@@ -39,6 +39,7 @@ public sealed record CreatorWorkspaceState(
     public string SkillTab { get; init; } = "code";
     public CreatorBehaviorEntry[] Behaviors { get; init; } = [];
     public bool ShowScriptEditor { get; init; } = true;
+    public bool ShowTelemetryDrawer { get; init; }
     public CreatorScenarioRunReport? LastScenarioRun { get; init; }
     public CreatorShareSheetState ShareSheet { get; init; } = new();
     public string? PendingMountConsentPlanId { get; init; }

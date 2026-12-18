@@ -119,22 +119,35 @@ public static class CreatorView
             var hasPendingConsent = activeBehavior?.PendingRevision is not null
                 || (!string.IsNullOrWhiteSpace(state.PendingMountConsentPlanId)
                     && string.Equals(state.PendingMountConsentScriptId, behaviorId, StringComparison.Ordinal));
-            var statusWord = hasPendingConsent
-                ? StatusWord(StatusKind.NeedsYou, "Needs Approval")
-                : activeBehavior is { IsMounted: true } mounted
-                    ? StatusWord(
-                        mounted.MountStatus == BehaviorMountStatus.Faulted ? StatusKind.Error : StatusKind.Done,
-                        string.Create(CultureInfo.InvariantCulture, $"Active · v{Math.Max(1, mounted.Version)}"))
-                    : StatusWord(StatusKind.Idle, "Draft");
+            var obs = state.Observatory;
+            var statusLabel = hasPendingConsent
+                ? "Needs Approval"
+                : obs.LatestEvalPassed && obs.LatestEvalPassAt1 is { } passAt1
+                    ? string.Create(CultureInfo.InvariantCulture, $"{passAt1:P0} Pass@1")
+                    : activeBehavior is { IsMounted: true } mounted
+                        ? string.Create(CultureInfo.InvariantCulture, $"Active · v{Math.Max(1, mounted.Version)}")
+                        : "Draft";
+            var statusKind = hasPendingConsent
+                ? StatusKind.NeedsYou
+                : activeBehavior is { IsMounted: true, MountStatus: BehaviorMountStatus.Faulted }
+                    ? StatusKind.Error
+                    : activeBehavior is { IsMounted: true } || obs.LatestEvalPassed
+                        ? StatusKind.Done
+                        : StatusKind.Idle;
+            var statusChip = StatusWord(statusKind, statusLabel);
             var mountLabel = activeBehavior is { IsMounted: true } ? "Remount" : "Mount";
 
-            var studioRow = HStack(Space.Sm)[
+            return HStack(Space.Sm)[
                 lensSwitcher,
-                statusWord,
+                statusChip,
+                GhostButton(state.ShowTelemetryDrawer ? "Hide Telemetry" : "Telemetry", "activity")
+                    .Key("creator:obs:toggle")
+                    .Small()
+                    .Sends(new CreatorToggleTelemetryDrawer(!state.ShowTelemetryDrawer)),
                 FlexSpacer(),
                 OverflowSafeActionRow(
                 [
-                    SoftButton("Run Tests", Icons.Play)
+                    SoftButton("Run", Icons.Play)
                         .Key("behavior-run-scenarios")
                         .Small()
                         .Shortcut("⌘↵")
@@ -170,7 +183,6 @@ public static class CreatorView
                         .ToNode(),
                 ], maxVisible: 3, overflowLabel: "More", automationName: "Creator studio actions")
             ];
-            return VStack(Space.Xs, studioRow, ObservatoryBar(state, behaviorId, activeBehavior?.ExperienceId));
         }
 
         var steps = ReplayScript.Steps(timelineHops);
@@ -244,10 +256,12 @@ public static class CreatorView
         // Extent index 9 gives the replay slider child a compact 144px inline width inside the single <=44px row.
         double[] extents = [0, 0, 0, 0, 0, 0, 0, 0, 0, 144, 0, 0, 0];
         var brainRow = new Row(items) { Gap = Space.Sm, Extents = extents };
-        return VStack(Space.Xs, brainRow, ObservatoryBar(state, state.ActiveBehavior?.ScriptId, state.ActiveBehavior?.ExperienceId));
+        return state.ShowTelemetryDrawer
+            ? VStack(Space.Xs, brainRow, TelemetryDrawer(state, state.ActiveBehavior?.ScriptId, state.ActiveBehavior?.ExperienceId))
+            : brainRow;
     }
 
-    private static Node ObservatoryBar(CreatorWorkspaceState state, string? scriptId, string? experienceId)
+    internal static Node TelemetryDrawer(CreatorWorkspaceState state, string? scriptId, string? experienceId)
     {
         var obs = state.Observatory;
         var targetSkillId = !string.IsNullOrWhiteSpace(experienceId)
@@ -258,48 +272,35 @@ public static class CreatorView
                 CultureInfo.InvariantCulture,
                 $"Eval · {obs.LatestEvalSkillId} {passAt1:P0} Pass@1 (ECE {obs.LatestEvalEce ?? 0.0:0.000}, S1 {obs.LatestEvalOffloadRatio ?? 0.0:P0})")
             : "Eval · Ready to verify";
+        var giLabel = string.Create(
+            CultureInfo.InvariantCulture,
+            $"GI · S1 {obs.System1OffloadPercent:0.#}% · D_B {obs.FractalDimension:0.##} · {obs.PromotedRuleCount} rules · {obs.KnotCount} knots");
 
-        return HStack(
-            Space.Xs,
-            Lottie(
-                MotionAssets.SkillMastery,
-                width: 28,
-                height: 28,
-                loop: obs.LatestEvalPassed,
-                autoplay: true,
-                fallbackIcon: Icons.Sparkles,
-                automationName: "GI skill mastery"),
-            MasteryBadge(
-                obs.LatestEvalPassed ? "Mastered" : "Verifying",
-                passRate: obs.LatestEvalPassAt1 ?? 0d,
-                ece: obs.LatestEvalEce ?? 0d,
-                state: obs.LatestEvalPassed ? "mastered" : "evaluating",
-                automationName: "Creator eval mastery"),
-            StatusPill(
-                obs.PromotedRuleCount > 0 || obs.KnotCount > 0 ? StatusKind.Done : StatusKind.Idle,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"GI · S1 {obs.System1OffloadPercent:0.#}% · D_B {obs.FractalDimension:0.##} · {obs.PromotedRuleCount} rules · {obs.KnotCount} knots")),
-            StatusPill(
-                obs.LatestEvalPassed ? StatusKind.Done : StatusKind.Idle,
-                evalLabel),
-            obs.ExportedBundleStatus is { Length: > 0 } exportStatus
-                ? StatusPill(StatusKind.Working, exportStatus)
-                : null,
-            FlexSpacer(),
-            OverflowSafeActionRow(
-            [
-                GhostButton("Refresh Telemetry", Icons.Sparkles)
-                    .Key("creator:obs:refresh")
-                    .Small()
-                    .Sends(new CreatorRefreshObservatory())
-                    .ToNode(),
-                SoftButton("Export .intochatskill", "package")
-                    .Key("creator:obs:pack-skill")
-                    .Small()
-                    .Sends(new CreatorPackSkill(targetSkillId, PublishToMarketplace: true))
-                    .ToNode(),
-            ], maxVisible: 2, automationName: "Observatory actions"));
+        return Surface(SurfaceKind.Elevated, padding: 12)[
+            VStack(Space.Xs)[
+                HStack(Space.Sm)[
+                    MutedText(giLabel),
+                    MutedText("·"),
+                    MutedText(evalLabel),
+                    obs.ExportedBundleStatus is { Length: > 0 } exportStatus
+                        ? StatusWord(StatusKind.Done, exportStatus)
+                        : null,
+                    FlexSpacer(),
+                    GhostButton("Refresh Telemetry", Icons.Sparkles)
+                        .Key("creator:obs:refresh")
+                        .Small()
+                        .Sends(new CreatorRefreshObservatory()),
+                    SoftButton("Export .intochatskill", "package")
+                        .Key("creator:obs:pack-skill")
+                        .Small()
+                        .Sends(new CreatorPackSkill(targetSkillId, PublishToMarketplace: true)),
+                    GhostButton("Hide", "x")
+                        .Key("creator:obs:close")
+                        .Small()
+                        .Sends(new CreatorToggleTelemetryDrawer(false))
+                ]
+            ]
+        ];
     }
 
     // Creator owns the cursor: the slider draws it (step n of the timeline is value n) and signals where the person let go.
@@ -350,7 +351,7 @@ public static class CreatorView
             HStack(Space.Sm)[
                 SectionHeader("Skills"),
                 FlexSpacer(),
-                GhostButton("+ New", Icons.Plus)
+                GhostButton("New", Icons.Plus)
                     .Key("behavior-new")
                     .Small()
                     .Sends(new CreatorNewBehavior())
@@ -407,7 +408,7 @@ public static class CreatorView
                 query.Length > 0
                     ? $"Nothing in your workspace matched '{query}'."
                     : "Author your first reactive C# skill with a paired BDD .feature spec.",
-                Button("+ New Skill", Icons.Plus)
+                Button("New Skill", Icons.Plus)
                     .Key("behavior-new-empty")
                     .Small()
                     .Sends(new CreatorNewBehavior())
