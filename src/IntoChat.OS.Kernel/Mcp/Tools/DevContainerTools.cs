@@ -112,18 +112,22 @@ internal sealed class DevContainerTools(
         CancellationToken cancellationToken = default)
         => McpToolResults.ExecuteAsync<DevContainerTools>(async () =>
         {
-            _ = AuthorizeBrain(StatusName);
+            var brainId = AuthorizeBrain(StatusName);
+            var brainPrefix = $"brain/{brainId.Value}/";
             var snapshot = await RequirePool().GetPoolSnapshotAsync(project, cancellationToken).ConfigureAwait(false);
+            var scopedSlots = snapshot.Slots
+                .Where(s => s.Holder.StartsWith(brainPrefix, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
             var result = new DevContainerStatusResult(
                 Connected: snapshot.Connected,
                 Paused: snapshot.Paused,
                 PoolRamLimitBytes: snapshot.PoolRamLimitBytes,
                 LiveRamUsedBytes: snapshot.LiveRamUsedBytes,
                 PoolCpuLimitCores: snapshot.PoolCpuLimitCores,
-                ActiveSlots: snapshot.ActiveSlots,
-                ParkedSlots: snapshot.ParkedSlots,
+                ActiveSlots: scopedSlots.Count(static s => s.State == CompartmentSlotState.Active),
+                ParkedSlots: scopedSlots.Count(static s => s.State == CompartmentSlotState.Parked),
                 QueuedExecCount: snapshot.QueuedExecCount,
-                Slots: snapshot.Slots.Select(ToResult).ToArray());
+                Slots: scopedSlots.Select(ToResult).ToArray());
             return McpToolResults.Json(result, KernelMcpJsonContext.Default.DevContainerStatusResult);
         }, _logger);
 
@@ -205,13 +209,18 @@ internal sealed class DevContainerTools(
             ArgumentException.ThrowIfNullOrWhiteSpace(op);
             ArgumentException.ThrowIfNullOrWhiteSpace(target);
 
-            var normalizedOp = op.Trim();
+            var normalizedOp = op.Trim().ToLowerInvariant();
+            if (normalizedOp is not ("read" or "write" or "search" or "diff"))
+            {
+                throw new ArgumentException($"Unsupported filesystem operation '{op}'. Allowed operations: read, write, search, diff.", nameof(op));
+            }
+
             var normalizedTarget = target.Trim();
             var normalizedProject = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
 
             if (string.Equals(normalizedTarget, "@main", StringComparison.OrdinalIgnoreCase))
             {
-                if (string.Equals(normalizedOp, "write", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(normalizedOp, "write", StringComparison.Ordinal))
                 {
                     throw new UnauthorizedAccessException("Write operations are not permitted against '@main'.");
                 }
@@ -219,7 +228,6 @@ internal sealed class DevContainerTools(
             else
             {
                 var scopedHolder = BuildScopedHolder(brainId, holder);
-                var brainPrefix = $"brain/{brainId.Value}/";
                 var ownsSlot = slotPool is DevContainerSlotPoolClient concretePool
                     && concretePool.HasStoredLeaseToken(scopedHolder, normalizedTarget);
 
@@ -228,13 +236,12 @@ internal sealed class DevContainerTools(
                     var snapshot = await RequirePool().GetPoolSnapshotAsync(normalizedProject, cancellationToken).ConfigureAwait(false);
                     ownsSlot = snapshot.Slots.Any(s =>
                         string.Equals(s.SlotId, normalizedTarget, StringComparison.Ordinal)
-                        && (string.Equals(s.Holder, scopedHolder, StringComparison.OrdinalIgnoreCase)
-                            || s.Holder.StartsWith(brainPrefix, StringComparison.OrdinalIgnoreCase)));
+                        && string.Equals(s.Holder, scopedHolder, StringComparison.OrdinalIgnoreCase));
                 }
 
                 if (!ownsSlot)
                 {
-                    throw new UnauthorizedAccessException($"Slot '{normalizedTarget}' is not owned by brain '{brainId.Value}'.");
+                    throw new UnauthorizedAccessException($"Slot '{normalizedTarget}' is not owned by holder '{scopedHolder}'.");
                 }
             }
 
