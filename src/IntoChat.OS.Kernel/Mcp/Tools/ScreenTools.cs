@@ -62,6 +62,26 @@ internal sealed class ScreenTools(
             {
                 screens = [.. screens.Where(screen => GuestSurface.MayOpen(screen.AppId))];
             }
+
+            if (capabilityPolicy is { } policy && screens.Length > 0)
+            {
+                var allowed = new List<ScreenSummary>(screens.Length);
+                foreach (var screen in screens)
+                {
+                    var decision = await policy.EvaluateAsync(
+                        stamp.Brain.Value,
+                        DigitalBrain.Brains.BrainCapability.BuiltInApp,
+                        screen.AppId,
+                        cancellationToken).ConfigureAwait(false);
+                    if (decision.Allowed)
+                    {
+                        allowed.Add(screen);
+                    }
+                }
+
+                screens = [.. allowed];
+            }
+
             return McpToolResults.Json(screens, KernelMcpJsonContext.Default.IReadOnlyListScreenSummary);
         }, _logger);
 

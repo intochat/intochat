@@ -55,20 +55,14 @@ internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions>
         return acting;
     }
 
-    // Who runs the MCP tool weight for this request: a loopback-proved person keeps the person, stood from the membership the
-    // edge decided for its brain; every other proof is the assistant acting for the session's person.
+    // Who runs the MCP tool weight for this request: MCP is always the assistant acting for the session's person,
+    // never the person in person (even on loopback), so autonomous agents can never self-approve [PersonOnly] actions.
     internal static Caller Acting(EdgeAuthority edge, HttpContext http, EdgeSession session)
     {
         ArgumentNullException.ThrowIfNull(edge);
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(session);
-        if (session.Proof != CallerProofKinds.Loopback)
-        {
-            return AsAgent(edge, session.Caller);
-        }
-
-        // The membership the edge decided (BrainRouteGroups.Decide) is held on the context; Stood recomputes the standing from it.
-        return BrainRouteGroups.Stood(http, session.Caller, session.Caller.Brain.Value) ?? session.Caller;
+        return AsAgent(edge, session.Caller);
     }
 
     // MCP is the assistant acting for the session's person, in the brain the edge decided, in the "mcp" conversation.

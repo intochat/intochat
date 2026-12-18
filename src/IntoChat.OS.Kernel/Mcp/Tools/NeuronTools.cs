@@ -17,23 +17,34 @@ internal sealed class NeuronTools(NeuronSurface surface, McpCaller caller, ILogg
 {
     private readonly ILogger _logger = logger;
     [McpServerTool(Name = NeuronSurfaceTools.ListName), Description(NeuronSurfaceTools.ListDescription)]
-    public Task<IReadOnlyList<NeuronInstance>> List([Description("Optional full contract type name to list one type only.")] string? contract = null, CancellationToken cancellationToken = default)
-    {
-        caller.Stamp(NeuronSurfaceTools.ListName);
-        return surface.List(contract, cancellationToken);
-    }
+    public Task<CallToolResult> List(
+        [Description("Optional full contract type name to list one type only.")] string? contract = null,
+        CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<NeuronTools>(async () =>
+        {
+            caller.Stamp(NeuronSurfaceTools.ListName);
+            var instances = await surface.List(contract, cancellationToken).ConfigureAwait(false);
+            return McpToolResults.Json(instances, KernelMcpJsonContext.Default.IReadOnlyListNeuronInstance);
+        }, _logger);
 
     [McpServerTool(Name = NeuronSurfaceTools.SearchName), Description(NeuronSurfaceTools.SearchDescription)]
-    public Task<IReadOnlyList<NeuronTypeHit>> Search(string query, CancellationToken cancellationToken = default)
-    {
-        caller.Stamp(NeuronSurfaceTools.SearchName);
-        return surface.Search(query, cancellationToken);
-    }
+    public Task<CallToolResult> Search(
+        [Description("Case-insensitive search query matching neuron contract names or summaries.")] string query,
+        CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<NeuronTools>(async () =>
+        {
+            caller.Stamp(NeuronSurfaceTools.SearchName);
+            var hits = await surface.Search(query, cancellationToken).ConfigureAwait(false);
+            return McpToolResults.Json(hits, KernelMcpJsonContext.Default.IReadOnlyListNeuronTypeHit);
+        }, _logger);
 
     // A failure the caller can act on returns as an isError result: "{Type}: {Message}"
     // (clipped, never a stack trace). Anything else stays the generic MCP error.
     [McpServerTool(Name = NeuronSurfaceTools.GetName), Description(NeuronSurfaceTools.GetDescription)]
-    public Task<CallToolResult> Get(string contract, string key, CancellationToken cancellationToken = default)
+    public Task<CallToolResult> Get(
+        [Description("Full contract type name of the neuron.")] string contract,
+        [Description("Primary key of the neuron instance.")] string key,
+        CancellationToken cancellationToken = default)
         => McpToolResults.ExecuteAsync<NeuronTools>(async () =>
         {
             caller.Stamp(NeuronSurfaceTools.GetName);
@@ -42,9 +53,9 @@ internal sealed class NeuronTools(NeuronSurface surface, McpCaller caller, ILogg
 
     [McpServerTool(Name = NeuronSurfaceTools.CallName), Description(NeuronSurfaceTools.CallDescription)]
     public Task<CallToolResult> Call(
-        string contract,
-        string key,
-        string method,
+        [Description("Full contract type name of the neuron.")] string contract,
+        [Description("Primary key of the neuron instance.")] string key,
+        [Description("Method name on the neuron contract to invoke.")] string method,
         [Description("JSON object of named arguments (or an array of positional arguments), omitting CancellationToken.")] string arguments = "{}",
         CancellationToken cancellationToken = default)
         => McpToolResults.ExecuteAsync<NeuronTools>(async () =>
