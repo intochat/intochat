@@ -152,6 +152,12 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     public async Task OnNavigatedTo(NavigationArrival<StudioNavArgs> arrival, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(arrival);
+        if (TryParseExportSkillInput(arrival.Args?.TargetId) is { } exportSkillId)
+        {
+            await OpenExportSkillPrefillAsync(exportSkillId);
+            return;
+        }
+
         var next = State.ApplyArrival(arrival.Args);
         if (next != State)
         {
@@ -279,6 +285,12 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     public async Task Open(CreatorOpen request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (TryParseExportSkillInput(request.Input) is { } exportSkillId)
+        {
+            await OpenExportSkillPrefillAsync(exportSkillId);
+            return;
+        }
+
         var next = State.OpenInput(request.Input);
         if (next != State)
         {
@@ -287,6 +299,37 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
 
         await RefreshAsync();
         await InspectAsync();
+    }
+
+    private const string ExportSkillPrefix = "export-skill:";
+
+    private static string? TryParseExportSkillInput(string? rawInput)
+    {
+        if (string.IsNullOrWhiteSpace(rawInput))
+        {
+            return null;
+        }
+
+        var trimmed = rawInput.Trim();
+        if (!trimmed.StartsWith(ExportSkillPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var skillId = trimmed[ExportSkillPrefix.Length..].Trim();
+        return skillId.Length > 0 ? skillId : null;
+    }
+
+    private async Task OpenExportSkillPrefillAsync(string skillId)
+    {
+        var selected = State.SelectBehavior(skillId);
+        if (selected != State)
+        {
+            await Show(selected);
+        }
+
+        await RefreshAsync();
+        await OpenShareExperienceSheet(new CreatorOpenShareExperienceSheet(skillId));
     }
 
     [DigitalBrain.Neurons.On]
