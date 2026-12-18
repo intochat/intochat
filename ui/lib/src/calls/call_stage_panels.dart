@@ -45,26 +45,23 @@ class _AudioOrbStage extends StatelessWidget {
     };
   }
 
+  InoPersonaState get _personaState => switch (phase) {
+    CallAgentPhase.connecting || CallAgentPhase.waiting => InoPersonaState.idle,
+    CallAgentPhase.listening => InoPersonaState.listening,
+    CallAgentPhase.thinking => InoPersonaState.thinking,
+    CallAgentPhase.speaking => InoPersonaState.speaking,
+    CallAgentPhase.failed => InoPersonaState.error,
+  };
+
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final level = audioLevel.clamp(0.0, 1.0);
     final phaseColor = switch (phase) {
-      CallAgentPhase.speaking => c.accent,
+      CallAgentPhase.speaking => _kVoiceStagePrimaryOnDark,
       CallAgentPhase.thinking => c.working,
       CallAgentPhase.failed => c.error,
       _ => c.done,
-    };
-    final lottieAsset = switch (phase) {
-      CallAgentPhase.speaking => 'assets/lottie/ino_speaking.json',
-      CallAgentPhase.thinking => 'assets/lottie/ino_thinking.json',
-      _ => 'assets/lottie/ino_listening.json',
-    };
-    final fallbackIconName = switch (phase) {
-      CallAgentPhase.speaking => 'audioLines',
-      CallAgentPhase.thinking => 'sparkles',
-      CallAgentPhase.failed => 'triangleAlert',
-      _ => 'messagesSquare',
     };
 
     final isFailed = phase == CallAgentPhase.failed;
@@ -77,184 +74,139 @@ class _AudioOrbStage extends StatelessWidget {
 
     return Center(
       key: const ValueKey('call-audio-stage'),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: Container(
-          key: const ValueKey('call-floating-card'),
-          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-          decoration: BoxDecoration(
-            color: c.surfaceCard,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: isFailed
-                  ? c.error.withValues(alpha: 0.45)
-                  : c.borderHairline,
-            ),
-            boxShadow: UiShadows.lg(c),
-          ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GestureDetector(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (includeIno)
+                KeyedSubtree(
                   key: const ValueKey('call-orb-tap-target'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onInterrupt,
-                  child: MouseRegion(
-                    cursor: onInterrupt != null
-                        ? SystemMouseCursors.click
-                        : MouseCursor.defer,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: phaseColor.withValues(
-                              alpha: 0.16 + level * 0.2,
-                            ),
-                            spreadRadius: 4 + level * 10,
-                            blurRadius: 16,
-                          ),
-                        ],
-                      ),
-                      child: includeIno
-                          ? Container(
-                              width: 80,
-                              height: 80,
-                              decoration: BoxDecoration(
-                                color: c.surfaceInk,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: phaseColor.withValues(alpha: 0.75),
-                                  width: 1.5,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: UiLottie(
-                                asset: lottieAsset,
-                                width: 52,
-                                height: 52,
-                                fallbackIcon: fallbackIconName,
-                                fallbackColor: c.onInk,
-                              ),
-                            )
-                          : Container(
-                              width: 80,
-                              height: 80,
-                              decoration: BoxDecoration(
-                                color: c.surfaceSunk,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: phaseColor, width: 1.5),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                title.isNotEmpty ? title[0].toUpperCase() : '?',
-                                style: UiType.displayStyle(
-                                  28,
-                                  color: c.textStrong,
-                                  weight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
+                  child: InoOrbV2(
+                    personaState: _personaState,
+                    size: 132,
+                    audioLevel: level,
+                    onTap: onInterrupt,
+                  ),
+                )
+              else
+                Container(
+                  key: const ValueKey('call-orb-tap-target'),
+                  width: 112,
+                  height: 112,
+                  decoration: BoxDecoration(
+                    color: _kVoiceStageTile,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: phaseColor, width: 1.5),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    title.isNotEmpty ? title[0].toUpperCase() : '?',
+                    style: UiType.displayStyle(
+                      32,
+                      color: Colors.white,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 18),
+              Text(
+                title,
+                style: UiType.textStyle(
+                  16,
+                  weight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _phaseCaption,
+                style: UiType.textStyle(
+                  13,
+                  weight: FontWeight.w500,
+                  color: isFailed
+                      ? c.error
+                      : (phase == CallAgentPhase.speaking
+                            ? _kVoiceStagePrimaryOnDark
+                            : Colors.white.withValues(alpha: 0.68)),
+                ),
+              ),
+              if (isFailed) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: 340,
+                  child: Text(
+                    hasQuotaError
+                        ? 'Your current model returned an account/quota error (HTTP 402). Switch to Free Spark or a local model, or retry.'
+                        : (errorDetail ?? 'Voice session interrupted.'),
+                    textAlign: TextAlign.center,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: UiType.textStyle(
+                      12,
+                      color: Colors.white.withValues(alpha: 0.72),
                     ),
                   ),
                 ),
                 const SizedBox(height: 14),
-                Text(
-                  title,
-                  style: UiType.textStyle(
-                    15,
-                    weight: FontWeight.w600,
-                    color: c.textStrong,
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (onSwitchModel != null)
+                      UiMixButton.preset(
+                        key: const ValueKey('call-recovery-switch-model-btn'),
+                        label: 'Switch Model',
+                        iconData: LucideIcons.sparkles,
+                        style: UiMixButtonStyle.primary,
+                        compact: true,
+                        onPressed: onSwitchModel,
+                      ),
+                    if (onRetry != null)
+                      UiMixButton.preset(
+                        key: const ValueKey('call-recovery-retry-btn'),
+                        label: 'Retry',
+                        iconData: LucideIcons.refreshCw,
+                        style: UiMixButtonStyle.secondary,
+                        compact: true,
+                        onPressed: onRetry,
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  _phaseCaption,
-                  style: UiType.textStyle(
-                    13,
-                    weight: FontWeight.w500,
-                    color: isFailed
-                        ? c.error
-                        : (phase == CallAgentPhase.speaking
-                              ? c.accent
-                              : c.textMuted),
-                  ),
-                ),
-                if (isFailed) ...[
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: 340,
-                    child: Text(
-                      hasQuotaError
-                          ? 'Your current model returned an account/quota error (HTTP 402). Switch to Free Spark or a local model, or retry.'
-                          : (errorDetail ?? 'Voice session interrupted.'),
-                      textAlign: TextAlign.center,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: UiType.textStyle(12, color: c.textMuted),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
+              ] else ...[
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 28,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (onSwitchModel != null)
-                        UiMixButton.preset(
-                          key: const ValueKey('call-recovery-switch-model-btn'),
-                          label: 'Switch Model',
-                          iconData: LucideIcons.sparkles,
-                          style: UiMixButtonStyle.primary,
-                          compact: true,
-                          onPressed: onSwitchModel,
-                        ),
-                      if (onRetry != null)
-                        UiMixButton.preset(
-                          key: const ValueKey('call-recovery-retry-btn'),
-                          label: 'Retry',
-                          iconData: LucideIcons.refreshCw,
-                          style: UiMixButtonStyle.secondary,
-                          compact: true,
-                          onPressed: onRetry,
+                      for (var i = 0; i < 12; i++)
+                        Container(
+                          width: 3.5,
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          height:
+                              5 +
+                              22 *
+                                  (0.12 + level) *
+                                  (0.5 +
+                                          0.5 *
+                                              math.sin(
+                                                elapsedMs / 140 + i * 0.9,
+                                              ))
+                                      .abs(),
+                          decoration: BoxDecoration(
+                            color: phaseColor.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
                     ],
                   ),
-                ] else ...[
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: 36,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (var i = 0; i < 14; i++)
-                          Container(
-                            width: 4,
-                            margin: const EdgeInsets.symmetric(horizontal: 2),
-                            height:
-                                6 +
-                                28 *
-                                    (0.12 + level) *
-                                    (0.5 +
-                                            0.5 *
-                                                math.sin(
-                                                  elapsedMs / 140 + i * 0.9,
-                                                ))
-                                        .abs(),
-                            decoration: BoxDecoration(
-                              color: phaseColor,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),

@@ -57,65 +57,66 @@ class _TopActionPill extends StatelessWidget {
   }
 }
 
-class _ToggleControlPill extends StatelessWidget {
-  const _ToggleControlPill({
+/// 44×44px Apple-minimalist circular control button for the voice stage dock.
+class _CircularStageControl extends StatelessWidget {
+  const _CircularStageControl({
     super.key,
     required this.icon,
-    required this.label,
     required this.active,
     this.tooltip,
     this.onTap,
     this.alertWhenInactive = true,
+    this.danger = false,
   });
 
   final IconData icon;
-  final String label;
   final bool active;
   final String? tooltip;
   final VoidCallback? onTap;
   final bool alertWhenInactive;
+  final bool danger;
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final showAlert = !active && alertWhenInactive;
-    final bg = showAlert
-        ? c.errorBg
-        : (active && !alertWhenInactive ? c.accentTint : c.surfaceSunk);
-    final border = showAlert
-        ? c.error.withValues(alpha: 0.5)
-        : (active && !alertWhenInactive ? c.accent : c.borderHairline);
-    final fg = showAlert
+    final showAlert = !danger && !active && alertWhenInactive;
+    final bg = danger
         ? c.error
-        : (active && !alertWhenInactive ? c.accent : c.textStrong);
+        : (showAlert
+              ? c.errorBg
+              : (active && !alertWhenInactive
+                    ? _kVoiceStagePrimary
+                    : _kVoiceStageSurface));
+    final border = danger
+        ? c.error
+        : (showAlert
+              ? c.error.withValues(alpha: 0.55)
+              : (active && !alertWhenInactive
+                    ? _kVoiceStagePrimaryOnDark
+                    : Colors.white.withValues(alpha: 0.14)));
+    final fg = danger
+        ? Colors.white
+        : (showAlert ? c.error : Colors.white);
 
-    final body = InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(UiRadius.card),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(UiRadius.card),
-          border: Border.all(color: border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: fg),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: UiType.textStyle(13, color: fg, weight: FontWeight.w500),
-            ),
-          ],
+    final circle = SizedBox(
+      width: 44,
+      height: 44,
+      child: Material(
+        color: bg,
+        shape: CircleBorder(side: BorderSide(color: border)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Center(child: Icon(icon, size: 18, color: fg)),
         ),
       ),
     );
-    return tooltip != null ? Tooltip(message: tooltip!, child: body) : body;
+    return tooltip != null ? Tooltip(message: tooltip!, child: circle) : circle;
   }
 }
 
+/// 44×44px circular primary toggle paired with a compact device-picker chevron.
 class _SplitDeviceControl extends StatelessWidget {
   const _SplitDeviceControl({
     super.key,
@@ -142,68 +143,35 @@ class _SplitDeviceControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final showAlert = !active && alertWhenInactive;
-    final bg = showAlert ? c.errorBg : c.surfaceSunk;
-    final border = menuOpen
-        ? c.accent
-        : (showAlert ? c.error.withValues(alpha: 0.5) : c.borderHairline);
-    final fg = showAlert ? c.error : (active ? c.textStrong : c.textMuted);
+    final fg = showAlert ? c.error : Colors.white;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(UiRadius.card),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          InkWell(
-            onTap: onToggle,
-            borderRadius: const BorderRadius.horizontal(
-              left: Radius.circular(UiRadius.card),
-            ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _CircularStageControl(
+          icon: icon,
+          tooltip: label,
+          active: active,
+          alertWhenInactive: alertWhenInactive,
+          onTap: onToggle,
+        ),
+        const SizedBox(width: 2),
+        Tooltip(
+          message: menuTooltip,
+          child: InkWell(
+            onTap: onOpenMenu,
+            borderRadius: BorderRadius.circular(999),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 16, color: fg),
-                  const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: UiType.textStyle(
-                      13,
-                      color: fg,
-                      weight: FontWeight.w500,
-                    ),
-                  ),
-                ],
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+              child: Icon(
+                menuOpen ? LucideIcons.chevronDown : LucideIcons.chevronUp,
+                size: 13,
+                color: menuOpen ? _kVoiceStagePrimaryOnDark : fg,
               ),
             ),
           ),
-          Container(width: 1, height: 22, color: border),
-          Tooltip(
-            message: menuTooltip,
-            child: InkWell(
-              onTap: onOpenMenu,
-              borderRadius: const BorderRadius.horizontal(
-                right: Radius.circular(UiRadius.card),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
-                ),
-                child: Icon(
-                  menuOpen ? LucideIcons.chevronDown : LucideIcons.chevronUp,
-                  size: 14,
-                  color: menuOpen ? c.accent : fg,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
