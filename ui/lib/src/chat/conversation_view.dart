@@ -1017,39 +1017,37 @@ class _ConversationViewState extends State<ConversationView> {
           final isStall = ConversationView.isStallOrTimeoutError(error);
           return Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _maxColumnWidth),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: isStall
-                      ? _StallRecoveryCard(
-                          key: const ValueKey('timeline-stall-recovery-card'),
-                          error: error,
-                          onSwitchToSpark: widget.selectModel != null
-                              ? () => unawaited(_switchToFreeSpark())
-                              : null,
-                          onRetry:
-                              widget.onErrorAction ??
-                              ((error.action != null &&
-                                      error.action!.enabled &&
-                                      widget.ctx.interactive)
-                                  ? () => unawaited(
-                                      pressCommand(
-                                        error.action!.key,
-                                        error.action!.command,
-                                        widget.ctx,
-                                        context,
-                                      ),
-                                    )
-                                  : null),
-                        )
-                      : ErrorLineView(
-                          node: error,
-                          ctx: widget.ctx.deeper(),
-                          onAction: widget.onErrorAction,
-                        ),
-                ),
+            child: UiCenteredTimelineColumn(
+              maxWidth: _maxColumnWidth,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: isStall
+                    ? _StallRecoveryCard(
+                        key: const ValueKey('timeline-stall-recovery-card'),
+                        error: error,
+                        onSwitchToSpark: widget.selectModel != null
+                            ? () => unawaited(_switchToFreeSpark())
+                            : null,
+                        onRetry:
+                            widget.onErrorAction ??
+                            ((error.action != null &&
+                                    error.action!.enabled &&
+                                    widget.ctx.interactive)
+                                ? () => unawaited(
+                                    pressCommand(
+                                      error.action!.key,
+                                      error.action!.command,
+                                      widget.ctx,
+                                      context,
+                                    ),
+                                  )
+                                : null),
+                      )
+                    : ErrorLineView(
+                        node: error,
+                        ctx: widget.ctx.deeper(),
+                        onAction: widget.onErrorAction,
+                      ),
               ),
             ),
           );
@@ -1067,47 +1065,45 @@ class _ConversationViewState extends State<ConversationView> {
         return Padding(
           key: ValueKey('msg:${msg.id}'),
           padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _maxColumnWidth),
-              child: isSelf
-                  ? _UserMessageItem(message: msg, ctx: widget.ctx.deeper())
-                  : isOtherHuman
-                  ? _OtherHumanMessageItem(
-                      message: msg,
-                      sender: sender,
-                      ctx: widget.ctx.deeper(),
-                    )
-                  : _AssistantMessageItem(
-                      message: msg,
-                      ctx: widget.ctx.deeper(),
-                      modelNames: modelNames,
-                      textOverride: pendingText,
-                      readAloud: widget.readAloud,
-                      reading: _conversation.readingMessageId == msg.id,
-                      onReadAloud: (text) => unawaited(
-                        _conversation.toggleReadAloud(msg.id, text),
-                      ),
-                      giReceipt: widget.giReceipts?[msg.id],
-                      onSwitchToSpark: widget.selectModel != null
-                          ? () => unawaited(_switchToFreeSpark())
-                          : null,
-                      onInhibitAndRetry: widget.giReceipts?[msg.id] != null
-                          ? () => unawaited(
-                              _handleInhibitAndRetry(
-                                msg,
-                                widget.giReceipts![msg.id]!,
-                              ),
-                            )
-                          : null,
-                      onExportSkill: widget.giReceipts?[msg.id] != null
-                          ? () => _handleExportSkill(
+          child: UiCenteredTimelineColumn(
+            maxWidth: _maxColumnWidth,
+            child: isSelf
+                ? _UserMessageItem(message: msg, ctx: widget.ctx.deeper())
+                : isOtherHuman
+                ? _OtherHumanMessageItem(
+                    message: msg,
+                    sender: sender,
+                    ctx: widget.ctx.deeper(),
+                  )
+                : _AssistantMessageItem(
+                    message: msg,
+                    ctx: widget.ctx.deeper(),
+                    modelNames: modelNames,
+                    textOverride: pendingText,
+                    readAloud: widget.readAloud,
+                    reading: _conversation.readingMessageId == msg.id,
+                    onReadAloud: (text) => unawaited(
+                      _conversation.toggleReadAloud(msg.id, text),
+                    ),
+                    giReceipt: widget.giReceipts?[msg.id],
+                    onSwitchToSpark: widget.selectModel != null
+                        ? () => unawaited(_switchToFreeSpark())
+                        : null,
+                    onInhibitAndRetry: widget.giReceipts?[msg.id] != null
+                        ? () => unawaited(
+                            _handleInhibitAndRetry(
                               msg,
                               widget.giReceipts![msg.id]!,
-                            )
-                          : null,
-                    ),
-            ),
+                            ),
+                          )
+                        : null,
+                    onExportSkill: widget.giReceipts?[msg.id] != null
+                        ? () => _handleExportSkill(
+                            msg,
+                            widget.giReceipts![msg.id]!,
+                          )
+                        : null,
+                  ),
           ),
         );
       },
@@ -1129,18 +1125,11 @@ class _ConversationViewState extends State<ConversationView> {
 
   Widget _buildBottomDock(BuildContext context, UiColors c, Node? waiting) {
     if (widget.dockedPrompt != null) {
-      return Container(
+      return UiComposerDockSurface(
+        maxWidth: _maxColumnWidth,
         padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
-        decoration: BoxDecoration(
-          color: c.surfacePage,
-          border: Border(top: BorderSide(color: c.borderHairline, width: 0.5)),
-        ),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _maxColumnWidth),
-            child: widget.dockedPrompt!,
-          ),
-        ),
+        gradientFade: false,
+        child: widget.dockedPrompt!,
       );
     }
     final stop = widget.node.stop;
@@ -1152,18 +1141,12 @@ class _ConversationViewState extends State<ConversationView> {
     // Calling and the model live in the header; the composer keeps attach, text and mic.
     final canHoldVoiceNote = widget.ctx.uploadAttachment != null;
 
-    return Container(
+    return UiComposerDockSurface(
+      maxWidth: _maxColumnWidth,
       padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
-      decoration: BoxDecoration(
-        color: c.surfacePage,
-        border: Border(top: BorderSide(color: c.borderHairline, width: 0.5)),
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _maxColumnWidth),
-          child: UiFadeThroughTransition(
-            contentKey: waiting != null && !_chattingAboutWaiting,
-            child: Column(
+      gradientFade: false,
+      contentKey: waiting != null && !_chattingAboutWaiting,
+      child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1318,17 +1301,26 @@ class _ConversationViewState extends State<ConversationView> {
                       if (_stagedAttachments.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: Wrap(
+                          child: UiAttachmentChipWrap(
                             spacing: 8,
-                            runSpacing: 6,
                             children: [
                               for (
                                 var i = 0;
                                 i < _stagedAttachments.length;
                                 i++
                               )
-                                _StagedAttachmentChip(
-                                  attachment: _stagedAttachments[i],
+                                UiAttachmentChip.fromKind(
+                                  key: ValueKey(
+                                    'staged-attachment:${_stagedAttachments[i].id}',
+                                  ),
+                                  kind: _stagedAttachments[i].kind,
+                                  fileName:
+                                      parseAttachmentKind(
+                                            _stagedAttachments[i].kind,
+                                          ) ==
+                                          WireAttachmentKind.voiceNote
+                                      ? 'Voice note'
+                                      : _stagedAttachments[i].fileName,
                                   onRemove: () => setState(
                                     () => _stagedAttachments.removeAt(i),
                                   ),
@@ -1414,11 +1406,11 @@ class _ConversationViewState extends State<ConversationView> {
                                 onAudio: _sendVoiceNote,
                               )
                             else
-                              _SendIconButton(
+                              UiComposerSubmitButton(
                                 key: const ValueKey('composer-send'),
                                 enabled: canSend,
                                 busy: _submitting,
-                                onTap: _submit,
+                                onSend: _submit,
                               ),
                           ],
                         ),
@@ -1427,9 +1419,6 @@ class _ConversationViewState extends State<ConversationView> {
                   ),
               ],
             ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -1952,65 +1941,6 @@ class _ActivityPill extends StatelessWidget {
   }
 }
 
-class _StagedAttachmentChip extends StatelessWidget {
-  const _StagedAttachmentChip({
-    required this.attachment,
-    required this.onRemove,
-  });
-
-  final AttachmentNode attachment;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final t = UiTokens.of(context);
-    final kind = parseAttachmentKind(attachment.kind);
-    final isVoice = kind == WireAttachmentKind.voiceNote;
-    final isImage = kind == WireAttachmentKind.image;
-    return Container(
-      key: ValueKey('staged-attachment:${attachment.id}'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: c.surfaceSunk,
-        borderRadius: BorderRadius.circular(t.button),
-        border: Border.all(color: c.borderHairline),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            isVoice
-                ? LucideIcons.audioLines
-                : (isImage ? LucideIcons.image : LucideIcons.paperclip),
-            size: 14,
-            color: c.accent,
-          ),
-          const SizedBox(width: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 180),
-            child: Text(
-              isVoice ? 'Voice note' : attachment.fileName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: UiType.textStyle(
-                12.5,
-                weight: FontWeight.w500,
-                color: c.textStrong,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          GestureDetector(
-            onTap: onRemove,
-            child: Icon(LucideIcons.x, size: 13, color: c.textMuted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _StopHintBar extends StatelessWidget {
   const _StopHintBar({
     required this.label,
@@ -2064,59 +1994,6 @@ class _StopHintBar extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SendIconButton extends StatelessWidget {
-  const _SendIconButton({
-    super.key,
-    required this.enabled,
-    required this.busy,
-    required this.onTap,
-  });
-
-  final bool enabled;
-  final bool busy;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    // Its own node: without one, the button role, label and disabled state merge
-    // into the enclosing node and mark the whole thread a disabled button.
-    return Semantics(
-      container: true,
-      button: true,
-      enabled: enabled,
-      label: 'Send message',
-      child: MouseRegion(
-        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        child: GestureDetector(
-          onTap: enabled ? onTap : null,
-          child: AnimatedContainer(
-            duration: UiMotion.effectiveDuration(
-              context,
-              UiTokens.of(context).fast,
-            ),
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: enabled ? c.accent : c.surfaceSunk,
-              borderRadius: BorderRadius.circular(UiTokens.of(context).button),
-            ),
-            child: Center(
-              child: busy
-                  ? WorkingSpinner(size: 16, color: c.onAccent)
-                  : Icon(
-                      LucideIcons.arrowUp,
-                      size: 18,
-                      color: enabled ? c.onAccent : c.textSubtle,
-                    ),
             ),
           ),
         ),

@@ -12,11 +12,7 @@ import '../../src/chat/picked_file_bytes.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/composition/shell_activation.dart';
 import '../../src/core/friendly_error_banner.dart';
-import '../../src/design/patterns/controls.dart';
-import '../../src/design/patterns/conversation_patterns.dart';
-import '../../src/design/patterns/prompt_dock_surface.dart';
-import '../../src/design/patterns/session_patterns.dart';
-import '../../src/design/patterns/ui_avatar.dart';
+import '../../src/design/patterns/patterns.dart';
 import '../../src/design/stage/prompt_dock.dart';
 import '../../src/nodes/node_context.dart';
 import '../../src/primitives/primitives.dart';
@@ -1082,64 +1078,10 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                 ),
                 const SizedBox(height: 20),
               ] else if (ctrl.isRunBusy) ...[
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    key: const ValueKey('chat-ino-thinking'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.surfaceCard,
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(UiRadius.bubble),
-                        topRight: Radius.circular(UiRadius.bubble),
-                        bottomRight: Radius.circular(UiRadius.bubble),
-                        bottomLeft: Radius.circular(6),
-                      ),
-                      border: Border.all(color: c.borderHairline),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        UiLottie(
-                          asset: 'assets/lottie/ino_thinking.json',
-                          width: 22,
-                          height: 22,
-                          fallbackIcon: 'sparkles',
-                          fallbackColor: c.accent,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Ino is thinking…',
-                          style: UiType.textStyle(
-                            13.5,
-                            weight: FontWeight.w500,
-                            color: c.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                const UiThinkingBubble(key: ValueKey('chat-ino-thinking')),
                 const SizedBox(height: 20),
               ],
-              if (typing.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      WorkingSpinner(size: 12, color: c.textMuted),
-                      const SizedBox(width: 6),
-                      Text(
-                        '${typing.join(', ')} typing…',
-                        style: UiType.textStyle(12.5, color: c.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
+              if (typing.isNotEmpty) UiTypingIndicator(names: typing),
             ],
           ),
         ),
@@ -1175,20 +1117,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     }
 
     if (entry.kind == ChatEntryKind.system) {
-      return Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: c.surfaceSunk,
-            borderRadius: BorderRadius.circular(UiRadius.pill),
-            border: Border.all(color: c.borderHairline),
-          ),
-          child: Text(
-            entry.text,
-            style: UiType.textStyle(12, color: c.textMuted),
-          ),
-        ),
-      );
+      return UiSystemNoticePill(text: entry.text);
     }
 
     if (entry.isSelf) {
@@ -1199,13 +1128,16 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (entry.attachments.isNotEmpty) ...[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
+              UiAttachmentChipWrap(
                 alignment: WrapAlignment.end,
                 children: [
                   for (final att in entry.attachments)
-                    _AttachmentBadgeChip(attachment: att),
+                    UiAttachmentChip.fromKind(
+                      key: ValueKey('chat-attachment-chip:${att.id}'),
+                      kind: att.kind,
+                      fileName: att.fileName,
+                      compact: true,
+                    ),
                 ],
               ),
               if (entry.text.isNotEmpty) const SizedBox(height: 6),
@@ -1272,12 +1204,15 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (entry.attachments.isNotEmpty) ...[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
+              UiAttachmentChipWrap(
                 children: [
                   for (final att in entry.attachments)
-                    _AttachmentBadgeChip(attachment: att),
+                    UiAttachmentChip.fromKind(
+                      key: ValueKey('chat-attachment-chip:${att.id}'),
+                      kind: att.kind,
+                      fileName: att.fileName,
+                      compact: true,
+                    ),
                 ],
               ),
               if (entry.text.isNotEmpty) const SizedBox(height: 6),
@@ -1458,20 +1393,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           _buildSubThreadPill(c, entryId, threadReplyCount),
         if (reactions.isNotEmpty) _buildReactionRow(c, reactions),
         if (trimmedError != null && trimmedError.isNotEmpty)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: c.errorBg,
-              borderRadius: BorderRadius.circular(UiRadius.sm),
-              border: Border.all(color: c.error.withValues(alpha: 0.35)),
-            ),
-            child: Text(
-              trimmedError,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: UiType.textStyle(12.5, color: c.error, height: 1.35),
-            ),
-          ),
+          UiInlineErrorBanner(message: trimmedError),
       ],
     );
   }
@@ -1541,46 +1463,15 @@ class _ChatThreadViewState extends State<ChatThreadView> {
               _composerFocus.requestFocus();
             },
           );
-      return Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [c.surfacePage.withValues(alpha: 0), c.surfacePage],
-            stops: const [0.0, 0.35],
-          ),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: UiFadeThroughTransition(
-              contentKey: 'docked-prompt',
-              child: promptWidget,
-            ),
-          ),
-        ),
+      return UiComposerDockSurface(
+        contentKey: 'docked-prompt',
+        child: promptWidget,
       );
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [c.surfacePage.withValues(alpha: 0), c.surfacePage],
-          stops: const [0.0, 0.35],
-        ),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: UiFadeThroughTransition(
-            contentKey: 'composer-dock',
-            child: Column(
+    return UiComposerDockSurface(
+      contentKey: 'composer-dock',
+      child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1672,13 +1563,16 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                       if (_stagedAttachments.isNotEmpty) ...[
                         Padding(
                           padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
+                          child: UiAttachmentChipWrap(
                             children: [
                               for (final att in _stagedAttachments)
-                                _AttachmentBadgeChip(
-                                  attachment: att,
+                                UiAttachmentChip.fromKind(
+                                  key: ValueKey(
+                                    'chat-attachment-chip:${att.id}',
+                                  ),
+                                  kind: att.kind,
+                                  fileName: att.fileName,
+                                  compact: true,
                                   onRemove: () => setState(
                                     () => _stagedAttachments.removeWhere(
                                       (a) => a.id == att.id,
@@ -1887,7 +1781,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                               ? ListenableBuilder(
                                   listenable: widget.session!.preferences,
                                   builder: (context, _) =>
-                                      _ComposerSubmitButton(
+                                      UiComposerSubmitButton(
                                         key: const ValueKey(
                                           'chat-composer-send-btn',
                                         ),
@@ -1902,7 +1796,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                                         onStop: () => unawaited(ctrl.stopRun()),
                                       ),
                                 )
-                              : _ComposerSubmitButton(
+                              : UiComposerSubmitButton(
                                   key: const ValueKey('chat-composer-send-btn'),
                                   busy: busy,
                                   enabled: _canSend,
@@ -1964,125 +1858,6 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ComposerSubmitButton extends StatelessWidget {
-  const _ComposerSubmitButton({
-    super.key,
-    required this.busy,
-    required this.enabled,
-    required this.submitLabel,
-    required this.onSend,
-    required this.onStop,
-  });
-
-  final bool busy;
-  final bool enabled;
-  final String? submitLabel;
-  final VoidCallback onSend;
-  final VoidCallback onStop;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final active = busy || enabled;
-    final customLabel =
-        (!busy && submitLabel != null && submitLabel!.isNotEmpty)
-        ? submitLabel
-        : null;
-    return Tooltip(
-      message: busy ? 'Stop reply' : (customLabel ?? 'Send message'),
-      child: Opacity(
-        opacity: active ? 1.0 : 0.45,
-        child: InkWell(
-          onTap: busy ? onStop : (enabled ? onSend : null),
-          borderRadius: BorderRadius.circular(UiRadius.button),
-          child: Container(
-            width: customLabel != null ? null : 38,
-            height: 38,
-            padding: customLabel != null
-                ? const EdgeInsets.symmetric(horizontal: 12)
-                : null,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: busy ? c.surfaceInk : c.accent,
-              borderRadius: BorderRadius.circular(UiRadius.button),
-            ),
-            child: customLabel != null
-                ? Text(
-                    customLabel,
-                    style: UiType.textStyle(
-                      13,
-                      weight: FontWeight.w600,
-                      color: c.onAccent,
-                    ),
-                  )
-                : Icon(
-                    busy ? LucideIcons.square : LucideIcons.arrowUp,
-                    size: busy ? 14 : 18,
-                    color: busy ? c.onInk : c.onAccent,
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AttachmentBadgeChip extends StatelessWidget {
-  const _AttachmentBadgeChip({required this.attachment, this.onRemove});
-
-  final ChatAttachmentDto attachment;
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final icon = switch (attachment.kind) {
-      'image' => LucideIcons.image,
-      'voice-note' => LucideIcons.mic,
-      _ => LucideIcons.fileText,
-    };
-    return Container(
-      key: ValueKey('chat-attachment-chip:${attachment.id}'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: c.surfaceSunk,
-        borderRadius: BorderRadius.circular(UiRadius.sm),
-        border: Border.all(color: c.borderHairline),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: c.accent),
-          const SizedBox(width: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 180),
-            child: Text(
-              attachment.fileName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: UiType.textStyle(
-                12.5,
-                weight: FontWeight.w500,
-                color: c.textStrong,
-              ),
-            ),
-          ),
-          if (onRemove != null) ...[
-            const SizedBox(width: 6),
-            InkWell(
-              onTap: onRemove,
-              child: Icon(LucideIcons.x, size: 13, color: c.textMuted),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }
