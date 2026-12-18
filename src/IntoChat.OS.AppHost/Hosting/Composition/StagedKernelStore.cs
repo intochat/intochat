@@ -64,8 +64,9 @@ public static class StagedKernelStore
     }
 
     /// <summary>
-    /// Stages immutable binaries for every <paramref name="instances"/> replica from <paramref name="sourceBuildDir"/>
-    /// into <c>artifacts/staged-kernel/rev-&lt;sha&gt;/&lt;instance&gt;/</c>.
+    /// Stages immutable binaries once into <c>artifacts/staged-kernel/rev-&lt;sha&gt;/</c> and maps every
+    /// <paramref name="instances"/> replica to that shared immutable entry binary so <c>os-a</c>/<c>os-b</c>
+    /// share one shadow tree while <c>artifacts/bin/</c> remains 100% unlocked for <c>dotnet build</c>.
     /// </summary>
     public static Dictionary<string, string> StageRevision(
         string repoRoot,
@@ -85,6 +86,17 @@ public static class StagedKernelStore
         }
 
         var revTag = NormalizeRevisionTag(revision);
+        var sharedTargetDir = RevisionDirectory(repoRoot, revTag);
+        if (FindKernelEntryBinary(sharedTargetDir) is null)
+        {
+            CopyDirectoryImmutable(fullSource, sharedTargetDir);
+        }
+
+        var entryBinary = FindKernelEntryBinary(sharedTargetDir)
+            ?? throw new FileNotFoundException(
+                $"Staged kernel directory '{sharedTargetDir}' does not contain '{KernelAssemblyName}' or '{KernelExecutableName}'.",
+                Path.Combine(sharedTargetDir, KernelAssemblyName));
+
         var staged = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var instance in instances)
         {
@@ -93,16 +105,48 @@ public static class StagedKernelStore
                 continue;
             }
 
-            var targetDir = InstanceRevisionDirectory(repoRoot, revTag, instance);
-            CopyDirectoryImmutable(fullSource, targetDir);
-            var entryBinary = FindKernelEntryBinary(targetDir)
-                ?? throw new FileNotFoundException(
-                    $"Staged kernel directory '{targetDir}' does not contain '{KernelAssemblyName}' or '{KernelExecutableName}'.",
-                    Path.Combine(targetDir, KernelAssemblyName));
             staged[instance] = entryBinary;
         }
 
         return staged;
+    }
+
+    /// <summary>
+    /// Stages a build output directory into an immutable content-fingerprinted shadow folder
+    /// (<c>artifacts/staged-kernel/rev-&lt;fingerprint&gt;/</c>) so running kernel replicas never lock
+    /// <c>artifacts/bin/IntoChat.OS.Kernel/</c> during <c>dotnet build</c>.
+    /// </summary>
+    public static string StageBuildOutputShadow(string repoRoot, string sourceBuildDir)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceBuildDir);
+
+        var fullSource = Path.GetFullPath(sourceBuildDir);
+        var entryBinary = FindKernelEntryBinary(fullSource)
+            ?? throw new FileNotFoundException(
+                $"Kernel build output directory '{fullSource}' does not contain '{KernelAssemblyName}' or '{KernelExecutableName}'.",
+                Path.Combine(fullSource, KernelAssemblyName));
+
+        var fingerprint = ComputeBuildFingerprint(entryBinary);
+        var revTag = NormalizeRevisionTag(fingerprint);
+        var targetDir = RevisionDirectory(repoRoot, revTag);
+        if (FindKernelEntryBinary(targetDir) is null)
+        {
+            CopyDirectoryImmutable(fullSource, targetDir);
+        }
+
+        return FindKernelEntryBinary(targetDir)
+            ?? throw new FileNotFoundException(
+                $"Shadow kernel directory '{targetDir}' does not contain '{KernelAssemblyName}' or '{KernelExecutableName}'.",
+                Path.Combine(targetDir, KernelAssemblyName));
+    }
+
+    internal static string ComputeBuildFingerprint(string entryBinaryPath)
+    {
+        var info = new FileInfo(entryBinaryPath);
+        var input = $"{info.Name}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input));
+        return Convert.ToHexStringLower(hash)[..12];
     }
 
     public static StagedKernelPointer? ReadPointer(string repoRoot)
@@ -214,10 +258,17 @@ public static class StagedKernelStore
 
         if (!string.IsNullOrWhiteSpace(ptr.Revision))
         {
-            var dir = InstanceRevisionDirectory(repoRoot, ptr.Revision, instanceName);
-            if (FindKernelEntryBinary(dir) is { } found)
+            var sharedDir = RevisionDirectory(repoRoot, ptr.Revision);
+            if (FindKernelEntryBinary(sharedDir) is { } sharedFound)
             {
-                binaryPath = found;
+                binaryPath = sharedFound;
+                return true;
+            }
+
+            var legacyInstanceDir = InstanceRevisionDirectory(repoRoot, ptr.Revision, instanceName);
+            if (FindKernelEntryBinary(legacyInstanceDir) is { } legacyFound)
+            {
+                binaryPath = legacyFound;
                 return true;
             }
         }
