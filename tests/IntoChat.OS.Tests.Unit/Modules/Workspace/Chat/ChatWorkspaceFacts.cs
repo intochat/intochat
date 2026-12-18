@@ -284,4 +284,32 @@ public sealed class ChatWorkspaceFacts
         Assert.Contains(shelf.FriendsAndRooms, r => r.Id == withIno.Id && r.IncludeIno);
         Assert.Contains(shelf.FriendsAndRooms, r => r.Id == withoutIno.Id && !r.IncludeIno);
     }
+
+    [Fact]
+    public async Task SendMessage_AutoRefreshesStaleSeatedPersonaWhilePreservingModel()
+    {
+        await using var os = CreateChatTestOs();
+        using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner));
+
+        var chat = os.Get<IChatWorkspace>(ChatWorkspaceDefaults.Id(OwnerBrain));
+        var session = await chat.CreateInoSession("Legacy Thread", new ModelId("llamacpp/qwen2.5-coder-14b-uncensored"), Ct);
+
+        // Simulate a stale persisted persona from an older conversation state.
+        var convId = new NeuronId(OwnerBrain, IConversation.Type, IConversation.KeyOf(ConversationId.Parse(session.Id)));
+        var conv = os.Get<IConversation>(convId);
+        var staleDef = ChatAssistantDefinition.For(settings: null, new ModelId("llamacpp/qwen2.5-coder-14b-uncensored")) with
+        {
+            Instructions = "You are Knot-GI Jarvis and Principal Software Engineer/Designer.",
+        };
+        await conv.Seat(ChatAssistantDefinition.DefaultAgentId, staleDef);
+
+        // Sending a message with explicitModel == null should auto-refresh Instructions while preserving the seated Model.
+        await chat.SendMessage(session.Id, "vibe me a calculator", model: null, attachments: null, ct: Ct);
+
+        var refreshed = await conv.ReadSeatedAgent(ChatAssistantDefinition.DefaultAgentId, Ct);
+        Assert.NotNull(refreshed);
+        Assert.Equal("llamacpp/qwen2.5-coder-14b-uncensored", refreshed!.Model?.Model);
+        Assert.DoesNotContain("Principal Software Engineer", refreshed.Instructions, StringComparison.Ordinal);
+        Assert.Contains("screen_compose", refreshed.Instructions, StringComparison.Ordinal);
+    }
 }

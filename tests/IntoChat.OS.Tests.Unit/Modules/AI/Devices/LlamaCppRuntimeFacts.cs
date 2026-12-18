@@ -70,6 +70,25 @@ public sealed class LlamaCppRuntimeFacts : IDisposable
     }
 
     [Fact]
+    public void BuildServerArgumentsUsesNativeJinjaTemplateForQwen25Coder14B()
+    {
+        var rtx5080 = new Hardware(64 * GiB, 16 * GiB, [Accelerator.Cpu, Accelerator.Cuda]);
+
+        Assert.Null(LlamaCppModels.Qwen25Coder14BUncensored.ChatTemplate);
+
+        var args = LlamaCppModels.BuildServerArguments(
+            LlamaCppModels.Qwen25Coder14BUncensored,
+            weightsPath: "/models/qwen25-coder-14b.gguf",
+            mmprojPath: null,
+            port: 18081,
+            contextWindowTokens: 32_768,
+            rtx5080);
+
+        Assert.Contains("--jinja", args);
+        Assert.DoesNotContain("--chat-template", args);
+    }
+
+    [Fact]
     public async Task InstallDownloadsBinaryAndGgufVerifiesSha256AndSupportsRemove()
     {
         var (runtime, modelDir, binDir, host) = CreateRuntime();

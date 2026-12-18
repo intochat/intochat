@@ -59,8 +59,7 @@ internal static class LlamaCppModels
             "37767b631dad0cd096953fa1a9c8f0c172cf4df631d0a99fa2f3c1fdbb4797b0"),
         Mmproj: null,
         IsSparseMoe: false,
-        UsesLazyMmap: false,
-        ChatTemplate: "chatml");
+        UsesLazyMmap: false);
 
     public static readonly LlamaCppModelSpec MiniCpm515BA25BUncensored = new(
         Id: KnownModels.MiniCpm515BA25BUncensored.Id,
