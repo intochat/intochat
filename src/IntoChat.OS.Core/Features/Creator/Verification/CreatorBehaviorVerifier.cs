@@ -195,7 +195,11 @@ public static class CreatorBehaviorVerifier
                 Scenarios: [failed]);
         }
 
+#if DEBUG
         var bridge = roslynBridge ?? IRoslynSandboxBridge.TestDefault;
+#else
+        var bridge = roslynBridge;
+#endif
         if (bridge is null)
         {
             totalWatch.Stop();

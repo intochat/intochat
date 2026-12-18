@@ -291,7 +291,9 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
             return;
         }
 
-        var target = string.IsNullOrWhiteSpace(request.Resource) ? "os-b" : request.Resource.Trim();
+        var target = string.IsNullOrWhiteSpace(request.Resource)
+            ? ResolveDefaultRollKernelTarget(State.Observatory)
+            : request.Resource.Trim();
         var aspire = OptionalAspire();
         if (aspire is null)
         {
@@ -315,6 +317,37 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
             Warn_RollKernelFailed(Log, target, ex);
             await Store(State with { LastRollKernelStatus = $"Failed rolling {target}: {ex.Message}" });
         }
+    }
+
+    internal static string ResolveDefaultRollKernelTarget(AspireObservatorySnapshot obs)
+    {
+        var active = string.IsNullOrWhiteSpace(obs.ActiveReplica) ? "os-a" : obs.ActiveReplica.Trim();
+        if (!string.IsNullOrWhiteSpace(obs.ReplicaStatus))
+        {
+            var replicas = obs.ReplicaStatus
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(static entry =>
+                {
+                    var colon = entry.IndexOf(':');
+                    return (colon > 0 ? entry[..colon] : entry).Trim();
+                })
+                .Where(static name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            var standby = replicas.FirstOrDefault(r => !string.Equals(r, active, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(standby))
+            {
+                return standby;
+            }
+
+            if (replicas.Length > 0)
+            {
+                return replicas[0];
+            }
+        }
+
+        return active;
     }
 
     [On]
@@ -492,7 +525,7 @@ public sealed partial class AspireApp : AggregateScreen<AspireAppState>, INaviga
                     Button("roll-kernel", Icons.RefreshCw)
                         .Key("aspire:roll-kernel")
                         .Small()
-                        .Sends(new AspireRollKernel("os-b"))
+                        .Sends(new AspireRollKernel(ResolveDefaultRollKernelTarget(obs)))
                         .ToNode(),
                 ],
                 maxVisible: 4,

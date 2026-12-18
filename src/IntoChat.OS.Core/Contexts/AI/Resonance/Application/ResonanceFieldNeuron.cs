@@ -44,11 +44,17 @@ internal sealed class ResonanceFieldNeuron(
     ILogger<ResonanceFieldNeuron>? logger = null,
     IBrainMindHost? host = null) : Neuron, IResonanceField
 {
+    private static readonly TimeSpan PrepareTurnBudget = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan IdleSleepConsolidationDelay = TimeSpan.FromSeconds(15);
+
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ResonanceFieldNeuron>.Instance;
     private readonly BrainResonanceCoordinator? _coordinator = coordinator;
     private readonly IBrainMindHost? _explicitHost = host;
     private IBrainMindHost? _resolvedHost;
+    private ITimer? _idleSleepTimer;
+    private int _sleepConsolidationPending;
+    private int _sleepConsolidationRunning;
 
     /// <summary>
     /// The single-writer mind for this brain: the <see cref="IBrainMind"/> grain when attached (resolved through the
@@ -335,16 +341,70 @@ internal sealed class ResonanceFieldNeuron(
                     CancellationToken.None).ConfigureAwait(true);
             }
 
-            var arena = await MindHost().ArenaFor(Id.Brain).ConfigureAwait(true);
-            if (arena.PendingDeltaEdgeCount >= 24)
-            {
-                _ = await MindHost().RunSleepConsolidationAsync(Id.Brain, ct: CancellationToken.None).ConfigureAwait(true);
-            }
+            ScheduleIdleSleepConsolidation();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogDebug(ex, "Graph B reactive TurnSettled handling skipped for '{RunId}'.", settled.RunId);
         }
+    }
+
+    private void ScheduleIdleSleepConsolidation()
+    {
+        Interlocked.Exchange(ref _sleepConsolidationPending, 1);
+        if (_idleSleepTimer is null)
+        {
+            _idleSleepTimer = _clock.CreateTimer(
+                static state => ((ResonanceFieldNeuron)state!).OnIdleSleepTimerFired(),
+                this,
+                IdleSleepConsolidationDelay,
+                Timeout.InfiniteTimeSpan);
+        }
+        else
+        {
+            _idleSleepTimer.Change(IdleSleepConsolidationDelay, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void DeferIdleSleepConsolidationForLiveTurn()
+    {
+        if (Volatile.Read(ref _sleepConsolidationPending) != 0)
+        {
+            _idleSleepTimer?.Change(IdleSleepConsolidationDelay, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void OnIdleSleepTimerFired()
+    {
+        if (Interlocked.Exchange(ref _sleepConsolidationPending, 0) == 0)
+        {
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _sleepConsolidationRunning, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var arena = await MindHost().ArenaFor(Id.Brain);
+                if (arena.PendingDeltaEdgeCount >= 24)
+                {
+                    _ = await MindHost().RunSleepConsolidationAsync(Id.Brain, ct: CancellationToken.None);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Background idle sleep consolidation skipped for brain '{Brain}'.", Id.Brain.Value);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _sleepConsolidationRunning, 0);
+            }
+        });
     }
 
     private static string SanitizeKnotToken(string raw)
@@ -399,7 +459,12 @@ internal sealed class ResonanceFieldNeuron(
             return new ExpertiseTurnPack();
         }
 
-        await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
+        DeferIdleSleepConsolidationForLiveTurn();
+
+        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budgetCts.CancelAfter(PrepareTurnBudget);
+        var budgetCt = budgetCts.Token;
+
         var nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
         var ctxRay = new ContextKnot($"ctx:prep:{nowMs}", nowMs, modality, conversationKey);
         var seedTuples = extraCasSeeds is { Length: > 0 }
@@ -414,7 +479,7 @@ internal sealed class ResonanceFieldNeuron(
             seedTuples,
             services?.GetService<IMemoryEmbedder>(),
             services?.GetService<IBrainVectorStore>(),
-            ct).ConfigureAwait(true);
+            budgetCt).ConfigureAwait(true);
         var decision = resolved.Decision;
 
         if (decision.HitFastPath)

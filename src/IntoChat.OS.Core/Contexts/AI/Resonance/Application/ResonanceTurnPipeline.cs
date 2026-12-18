@@ -191,7 +191,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         // 1. 0-token IEntityPerception (code-stack-768 / image-spectral-64)
         var isImageTurn = _turn.CurrentSaid?.Attachments is { Length: > 0 } atts
             && atts.Any(static a => a.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase));
-        var perception = await InspectPerceptionAsync(query, isImageTurn, cancellationToken).ConfigureAwait(false);
+        var perception = await InspectPerceptionAsync(query, isImageTurn, cancellationToken);
         _perceptionVector = perception.Vector;
         _perceptionRepresentation = perception.Representation;
         var sdks = perception.DetectedSdks ?? [];
@@ -204,7 +204,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         {
             try
             {
-                heads = await gate.ReadHeadsAsync(cancellationToken).ConfigureAwait(false);
+                heads = await gate.ReadHeadsAsync(cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -217,7 +217,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
 
         if (gate is not null && heads.Length > 0)
         {
-            await EvaluateMountedHeadsDataDrivenAsync(gate, query, perception, heads, cancellationToken).ConfigureAwait(false);
+            await EvaluateMountedHeadsDataDrivenAsync(gate, query, perception, heads, cancellationToken);
         }
 
         // Apply architecture-plan preflight when coding tasks involve detected SDKs or high file fan-out
@@ -251,7 +251,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
                 {
                     try
                     {
-                        var hits = await docs.SearchOfficialDocsAsync(docQuery, maxResults: 2, cancellationToken).ConfigureAwait(false);
+                        var hits = await docs.SearchOfficialDocsAsync(docQuery, maxResults: 2, cancellationToken);
                         if (hits.Length > 0)
                         {
                             storedEntities.Add("entity.docs.official");
@@ -281,7 +281,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
             _turn.CurrentSaid,
             attachmentStore,
             casStore,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
         foreach (var seed in extraAttachmentSeeds)
         {
             storedEntities.Add(seed.NodeId);
@@ -293,75 +293,93 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
 
         if (_turn.ResonanceField is { } resonanceField)
         {
-            var pack = await resonanceField.PrepareTurn(
-                query,
-                _turn.ConversationKey,
-                _modality,
-                extraAttachmentSeeds.Count > 0 ? [.. extraAttachmentSeeds.Select(static s => s.NodeId)] : null,
-                cancellationToken).ConfigureAwait(false);
-
-            preferredTools = pack.PreferredTools ?? [];
-            if (pack.HitSystemOne)
+            using var prepareCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            prepareCts.CancelAfter(ResonanceTurnPipeline.PrepareTurnBudget);
+            try
             {
-                var plannedWire = (pack.PlannedCalls ?? [])
-                    .Select(static c => new IntoChat.OS.Sandbox.Wire.PlannedRuleCapabilityWire(c.ToolName, c.ArgumentsJson))
-                    .ToArray();
-                var singleTool = plannedWire.Length == 1 ? plannedWire[0].ToolOrContractName : null;
-                var winningRule = pack.WinningRuleId ?? "system1-rule";
-                _pendingFastPath = new PendingSystemOneFastPath(winningRule, plannedWire, pack.GroundedReplyText, singleTool);
-                if (!string.IsNullOrWhiteSpace(pack.WinningRuleId))
+                var pack = await resonanceField.PrepareTurn(
+                    query,
+                    _turn.ConversationKey,
+                    _modality,
+                    extraAttachmentSeeds.Count > 0 ? [.. extraAttachmentSeeds.Select(static s => s.NodeId)] : null,
+                    prepareCts.Token);
+
+                preferredTools = pack.PreferredTools ?? [];
+                if (pack.HitSystemOne)
                 {
-                    wokenZettels.Add(pack.WinningRuleId);
+                    var plannedWire = (pack.PlannedCalls ?? [])
+                        .Select(static c => new IntoChat.OS.Sandbox.Wire.PlannedRuleCapabilityWire(c.ToolName, c.ArgumentsJson))
+                        .ToArray();
+                    var singleTool = plannedWire.Length == 1 ? plannedWire[0].ToolOrContractName : null;
+                    var winningRule = pack.WinningRuleId ?? "system1-rule";
+                    _pendingFastPath = new PendingSystemOneFastPath(winningRule, plannedWire, pack.GroundedReplyText, singleTool);
+                    if (!string.IsNullOrWhiteSpace(pack.WinningRuleId))
+                    {
+                        wokenZettels.Add(pack.WinningRuleId);
+                    }
+                }
+                else
+                {
+                    resonantBlock = pack.ExpertiseInstructionsBlock;
+                    wokenZettels.AddRange(ExtractWokenZettelIds(resonantBlock));
                 }
             }
-            else
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                resonantBlock = pack.ExpertiseInstructionsBlock;
-                wokenZettels.AddRange(ExtractWokenZettelIds(resonantBlock));
+                Trace.TraceWarning($"ResonanceField.PrepareTurn degraded to System-2: {ex.Message}");
             }
         }
         else if (_turn.ScopedServices?.GetService<BrainResonanceCoordinator>()?.HostFor(_turn.Brain) is { } mind)
         {
-            var memoryEmbedder = _turn.ScopedServices?.GetService<IMemoryEmbedder>();
-            var nowUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
-            var ctxRay = new ContextKnot($"ctx:{_turn.ReplyId}", nowUnixMs, _modality, _turn.ConversationKey);
-
-            var resolved = await ResonanceTurnPipeline.ResolveSystemOneAsync(
-                mind,
-                _turn.Brain,
-                query,
-                ctxRay,
-                extraAttachmentSeeds,
-                memoryEmbedder,
-                _turn.ScopedServices?.GetService<IBrainVectorStore>(),
-                cancellationToken).ConfigureAwait(false);
-
-            preferredTools = resolved.PreferredTools;
-            var decision = resolved.Decision;
-            if (decision.HitFastPath)
+            using var prepareCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            prepareCts.CancelAfter(ResonanceTurnPipeline.PrepareTurnBudget);
+            try
             {
-                var plannedWire = decision.PlannedCalls.ToArray();
-                var singleTool = plannedWire.Length == 1 ? plannedWire[0].ToolOrContractName : null;
-                var winningRule = decision.WinningRuleId ?? "system1-rule";
-                _pendingFastPath = new PendingSystemOneFastPath(winningRule, plannedWire, decision.GroundedReplyText, singleTool);
-                if (!string.IsNullOrWhiteSpace(decision.WinningRuleId))
+                var memoryEmbedder = _turn.ScopedServices?.GetService<IMemoryEmbedder>();
+                var nowUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
+                var ctxRay = new ContextKnot($"ctx:{_turn.ReplyId}", nowUnixMs, _modality, _turn.ConversationKey);
+
+                var resolved = await ResonanceTurnPipeline.ResolveSystemOneAsync(
+                    mind,
+                    _turn.Brain,
+                    query,
+                    ctxRay,
+                    extraAttachmentSeeds,
+                    memoryEmbedder,
+                    _turn.ScopedServices?.GetService<IBrainVectorStore>(),
+                    prepareCts.Token);
+
+                preferredTools = resolved.PreferredTools;
+                var decision = resolved.Decision;
+                if (decision.HitFastPath)
                 {
-                    wokenZettels.Add(decision.WinningRuleId);
+                    var plannedWire = decision.PlannedCalls.ToArray();
+                    var singleTool = plannedWire.Length == 1 ? plannedWire[0].ToolOrContractName : null;
+                    var winningRule = decision.WinningRuleId ?? "system1-rule";
+                    _pendingFastPath = new PendingSystemOneFastPath(winningRule, plannedWire, decision.GroundedReplyText, singleTool);
+                    if (!string.IsNullOrWhiteSpace(decision.WinningRuleId))
+                    {
+                        wokenZettels.Add(decision.WinningRuleId);
+                    }
+                }
+                else
+                {
+                    resonantBlock = resolved.InstructionsBlock;
+                    wokenZettels.AddRange(ExtractWokenZettelIds(resonantBlock));
+                }
+
+                foreach (var knot in decision.Wave.ActiveKnots)
+                {
+                    if ((knot.KnotId.StartsWith("zettel:", StringComparison.Ordinal) || knot.KnotId.StartsWith("skill:", StringComparison.Ordinal))
+                        && !wokenZettels.Contains(knot.KnotId, StringComparer.Ordinal))
+                    {
+                        wokenZettels.Add(knot.KnotId);
+                    }
                 }
             }
-            else
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                resonantBlock = resolved.InstructionsBlock;
-                wokenZettels.AddRange(ExtractWokenZettelIds(resonantBlock));
-            }
-
-            foreach (var knot in decision.Wave.ActiveKnots)
-            {
-                if ((knot.KnotId.StartsWith("zettel:", StringComparison.Ordinal) || knot.KnotId.StartsWith("skill:", StringComparison.Ordinal))
-                    && !wokenZettels.Contains(knot.KnotId, StringComparer.Ordinal))
-                {
-                    wokenZettels.Add(knot.KnotId);
-                }
+                Trace.TraceWarning($"ResolveSystemOneAsync degraded to System-2: {ex.Message}");
             }
         }
 
@@ -430,7 +448,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
                 OutcomeStatus: context.InvokeException is null ? "Neutral" : "Negative",
                 TriggeredRecompile: false,
                 AutoCompileVersion: _autoCompileVersion);
-            await base.InvokedCoreAsync(context, cancellationToken).ConfigureAwait(false);
+            await base.InvokedCoreAsync(context, cancellationToken);
             return;
         }
 
@@ -475,7 +493,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
                             -1.0,
                             _perceptionVector,
                             _perceptionRepresentation),
-                        cancellationToken).ConfigureAwait(false);
+                        cancellationToken);
                     _triggeredRecompile = outcomeRes.TriggeredRecompile;
                     _autoCompileVersion = Math.Max(_autoCompileVersion, outcomeRes.AutoCompileVersion);
                 }
@@ -489,7 +507,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         {
             try
             {
-                await RecordSystemTwoEpisodeAsync(fullReplyText, toolTraces, cancellationToken).ConfigureAwait(false);
+                await RecordSystemTwoEpisodeAsync(fullReplyText, toolTraces, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -502,7 +520,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
             {
                 try
                 {
-                    var heads = await gate.ReadHeadsAsync(cancellationToken).ConfigureAwait(false);
+                    var heads = await gate.ReadHeadsAsync(cancellationToken);
                     _activeSkillIds = DeriveActiveSkillIds(heads);
                     _autoCompileVersion = Math.Max(
                         _autoCompileVersion,
@@ -534,7 +552,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
             TriggeredRecompile: _triggeredRecompile,
             AutoCompileVersion: _autoCompileVersion);
 
-        await base.InvokedCoreAsync(context, cancellationToken).ConfigureAwait(false);
+        await base.InvokedCoreAsync(context, cancellationToken);
     }
 
     private async Task RecordSystemTwoEpisodeAsync(
@@ -559,7 +577,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
                 calls,
                 _modality,
                 _turn.ConversationKey,
-                ct).ConfigureAwait(false);
+                ct);
             return;
         }
 
@@ -571,7 +589,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
 
         var memoryEmbedder = _turn.ScopedServices?.GetService<IMemoryEmbedder>();
         var epVec = memoryEmbedder is not null
-            ? await memoryEmbedder.EmbedAsync(_resolvedQuery, ct).ConfigureAwait(false)
+            ? await memoryEmbedder.EmbedAsync(_resolvedQuery, ct)
             : HybridMemoryEmbedder.LocalDeterministicEmbed(_resolvedQuery);
 
         await mind.RecordSystemTwoEpisodeAsync(
@@ -583,20 +601,20 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
             epVec,
             modality: _modality,
             environmentAnchor: _turn.ConversationKey,
-            ct: ct).ConfigureAwait(false);
+            ct: ct);
     }
 
     private async Task<EntityPerceptionVector> InspectPerceptionAsync(string query, bool isImageTurn, CancellationToken ct)
     {
-        var workspacePath = isImageTurn ? string.Empty : await ResolveOpenWorkspaceRepositoryAsync(ct).ConfigureAwait(false);
+        var workspacePath = isImageTurn ? string.Empty : await ResolveOpenWorkspaceRepositoryAsync(ct);
         var grain = _turn?.EntityPerception ?? ResolveOptionalGrain<IEntityPerception>("ai.perception", IEntityPerception.DefaultKey);
         if (grain is not null)
         {
             try
             {
                 return isImageTurn
-                    ? await grain.InspectImageAsync(query, ct).ConfigureAwait(false)
-                    : await grain.InspectCodeTaskAsync(workspacePath, query, ct).ConfigureAwait(false);
+                    ? await grain.InspectImageAsync(query, ct)
+                    : await grain.InspectCodeTaskAsync(workspacePath, query, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -605,8 +623,8 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         }
 
         return isImageTurn
-            ? await _localPerception.InspectImageAsync(query, ct).ConfigureAwait(false)
-            : await _localPerception.InspectCodeTaskAsync(workspacePath, query, ct).ConfigureAwait(false);
+            ? await _localPerception.InspectImageAsync(query, ct)
+            : await _localPerception.InspectCodeTaskAsync(workspacePath, query, ct);
     }
 
     private async Task<string> ResolveOpenWorkspaceRepositoryAsync(CancellationToken ct)
@@ -621,7 +639,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
 
         try
         {
-            return (await codebaseView.Repository(ct).ConfigureAwait(false)) ?? string.Empty;
+            return (await codebaseView.Repository(ct)) ?? string.Empty;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -733,7 +751,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
                     FeatureVector: usePerceptionVector ? perception.Vector : null,
                     VectorRepresentation: usePerceptionVector ? perception.Representation : null);
 
-                var res = await gate.EvaluateAsync(stimulus, ct).ConfigureAwait(false);
+                var res = await gate.EvaluateAsync(stimulus, ct);
                 if (!res.Abstained
                     && !string.IsNullOrWhiteSpace(res.ChosenAction)
                     && (bestResult is null
@@ -962,13 +980,13 @@ internal sealed class SystemOneFastPathChatClient(
                 replyId,
                 seated,
                 onEventAsync,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
             if (exec.Succeeded)
             {
                 resonanceProvider.MarkSystemOneExecuted(fastPath.WinningRuleId, exec.Traces, exec.ReplyText);
                 if (onEventAsync is not null && !string.IsNullOrEmpty(exec.ReplyText))
                 {
-                    await onEventAsync(new AgentTurnEvent.TextChunk(exec.ReplyText), cancellationToken).ConfigureAwait(false);
+                    await onEventAsync(new AgentTurnEvent.TextChunk(exec.ReplyText), cancellationToken);
                 }
 
                 return new ChatResponse(new ChatMessage(ChatRole.Assistant, exec.ReplyText))
@@ -979,7 +997,7 @@ internal sealed class SystemOneFastPathChatClient(
             }
         }
 
-        return await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+        return await base.GetResponseAsync(messages, options, cancellationToken);
     }
 
     public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
@@ -999,13 +1017,13 @@ internal sealed class SystemOneFastPathChatClient(
                 replyId,
                 seated,
                 onEventAsync,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
             if (exec.Succeeded)
             {
                 resonanceProvider.MarkSystemOneExecuted(fastPath.WinningRuleId, exec.Traces, exec.ReplyText);
                 if (onEventAsync is not null && !string.IsNullOrEmpty(exec.ReplyText))
                 {
-                    await onEventAsync(new AgentTurnEvent.TextChunk(exec.ReplyText), cancellationToken).ConfigureAwait(false);
+                    await onEventAsync(new AgentTurnEvent.TextChunk(exec.ReplyText), cancellationToken);
                 }
 
                 yield return new ChatResponseUpdate(ChatRole.Assistant, exec.ReplyText)
@@ -1020,7 +1038,7 @@ internal sealed class SystemOneFastPathChatClient(
             }
         }
 
-        await foreach (var update in base.GetStreamingResponseAsync(messages, options, cancellationToken).ConfigureAwait(false))
+        await foreach (var update in base.GetStreamingResponseAsync(messages, options, cancellationToken))
         {
             yield return update;
         }
@@ -1059,8 +1077,11 @@ internal static class ResonanceTurnPipeline
         string ReplyText,
         List<(string ToolName, string ArgumentsJson, string ResultJson)> Traces);
 
+    internal static readonly TimeSpan PrepareTurnBudget = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan RemoteCompassEmbedBudget = TimeSpan.FromMilliseconds(500);
+
     /// <summary>
-    /// The one pre-turn System-1 evaluation: local compasses, the remote-compass fallback when the wave is weak,
+    /// The one pre-turn System-1 evaluation: local compasses, the bounded remote-compass fallback when the wave is weak,
     /// the GI meter line, woken [Ref Previews], and preferred tool hints. Used by
     /// <see cref="ResonanceFieldNeuron.PrepareTurn"/> and <see cref="ResonanceContextProvider"/>.
     /// </summary>
@@ -1075,30 +1096,43 @@ internal static class ResonanceTurnPipeline
         CancellationToken ct)
     {
         float[][] localCompasses = [HybridMemoryEmbedder.LocalDeterministicEmbed(utterance)];
-        var decision = await mind.TryResolveSystemOneTurnAsync(brain, utterance, localCompasses, contextRay, extraSeeds, ct).ConfigureAwait(false);
-
-        var arena = await mind.ArenaFor(brain).ConfigureAwait(false);
-        if (!decision.HitFastPath
-            && memoryEmbedder is not null
-            && ShouldFallbackToRemoteCompasses(decision, arena))
-        {
-            var remoteCompasses = (await memoryEmbedder.EmbedParallelCompassesAsync(utterance, ct).ConfigureAwait(false))
-                .Select(static c => c.Vector)
-                .ToArray();
-            if (remoteCompasses.Length > 0)
-            {
-                decision = await mind.TryResolveSystemOneTurnAsync(brain, utterance, remoteCompasses, contextRay, extraSeeds, ct).ConfigureAwait(false);
-            }
-        }
+        var decision = await mind.TryResolveSystemOneTurnAsync(brain, utterance, localCompasses, contextRay, extraSeeds, ct);
 
         if (decision.HitFastPath)
         {
             return new SystemOneResolution(decision, string.Empty, decision.PreferredToolHints ?? []);
         }
 
-        var sc = await mind.GetReadinessScorecard(brain).ConfigureAwait(false);
+        var sc = await mind.GetReadinessScorecard(brain);
+        if (memoryEmbedder is not null
+            && ShouldFallbackToRemoteCompasses(decision, sc.PromotedRuleCount))
+        {
+            float[][] remoteCompasses = [];
+            using var embedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            embedCts.CancelAfter(RemoteCompassEmbedBudget);
+            try
+            {
+                remoteCompasses = (await memoryEmbedder.EmbedParallelCompassesAsync(utterance, embedCts.Token))
+                    .Select(static c => c.Vector)
+                    .ToArray();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                Trace.TraceInformation($"EmbedParallelCompassesAsync fell back to local deterministic embedder: {ex.Message}");
+            }
+
+            if (remoteCompasses.Length > 0)
+            {
+                decision = await mind.TryResolveSystemOneTurnAsync(brain, utterance, remoteCompasses, contextRay, extraSeeds, ct);
+                if (decision.HitFastPath)
+                {
+                    return new SystemOneResolution(decision, string.Empty, decision.PreferredToolHints ?? []);
+                }
+            }
+        }
+
         var meterLine = $"[GI Meter: Knots={sc.KnotCount} Edges={sc.EdgeCount} Rules={sc.PromotedRuleCount} Offload={sc.System1OffloadPercent:F1}% Gate={decision.ElapsedMilliseconds:F1}ms. Use woken topology directly.]";
-        var refPreviews = await HydrateWokenRefPreviewsCoreAsync(brain, utterance, decision.Wave, vectorStore, ct).ConfigureAwait(false);
+        var refPreviews = await HydrateWokenRefPreviewsCoreAsync(brain, utterance, decision.Wave, vectorStore, ct);
         var combinedContext = string.IsNullOrWhiteSpace(decision.ResonantTopologyBlock)
             ? meterLine
             : meterLine + "\n" + decision.ResonantTopologyBlock;
@@ -1138,7 +1172,7 @@ internal static class ResonanceTurnPipeline
         }
 
         var perceptionSvc = new IntoChat.OS.Modules.AI.Perception.EntityPerceptionService();
-        var percept = await perceptionSvc.InspectCodeTaskAsync(string.Empty, userQuery, ct).ConfigureAwait(false);
+        var percept = await perceptionSvc.InspectCodeTaskAsync(string.Empty, userQuery, ct);
         var sdks = percept.DetectedSdks ?? [];
         var fanOut = percept.EstimatedFileFanOut;
         if (sdks.Length == 0 && fanOut <= 2)
@@ -1166,7 +1200,7 @@ internal static class ResonanceTurnPipeline
                             CandidateActions: ["instant-edit", "architect-plan-required", "parallel-orchestrated-slots"],
                             FeatureVector: percept.Vector,
                             VectorRepresentation: percept.Representation),
-                        ct).ConfigureAwait(false);
+                        ct);
                     if (!gateRes.Abstained && !string.IsNullOrWhiteSpace(gateRes.ChosenAction))
                     {
                         planAction = gateRes.ChosenAction!;
@@ -1182,7 +1216,7 @@ internal static class ResonanceTurnPipeline
                     try
                     {
                         var docs = proxies.Get<IDocumentationEntity>(new NeuronId(brain, "ai.entity.docs", IDocumentationEntity.DefaultKey));
-                        var hits = await docs.SearchOfficialDocsAsync(string.Join(' ', sdks), maxResults: 2, ct).ConfigureAwait(false);
+                        var hits = await docs.SearchOfficialDocsAsync(string.Join(' ', sdks), maxResults: 2, ct);
                         if (hits.Length > 0)
                         {
                             lines.Add($"[OfficialDocsPreflight: {string.Join("; ", hits.Select(static h => $"{h.Title} ({h.Url})"))}]");
@@ -1224,8 +1258,11 @@ internal static class ResonanceTurnPipeline
     }
 
     internal static bool ShouldFallbackToRemoteCompasses(SystemOneGateDecision localDecision, ResonanceArena arena)
+        => ShouldFallbackToRemoteCompasses(localDecision, arena.Rules.Count);
+
+    internal static bool ShouldFallbackToRemoteCompasses(SystemOneGateDecision localDecision, int promotedRuleCount)
     {
-        if (arena.Rules.Count > 0 && !string.IsNullOrWhiteSpace(localDecision.WinningRuleId))
+        if (promotedRuleCount > 0 && !string.IsNullOrWhiteSpace(localDecision.WinningRuleId))
         {
             return true;
         }
@@ -1241,7 +1278,7 @@ internal static class ResonanceTurnPipeline
             return false;
         }
 
-        return arena.Rules.Count > 0 || string.IsNullOrWhiteSpace(localDecision.ResonantTopologyBlock);
+        return promotedRuleCount > 0 || string.IsNullOrWhiteSpace(localDecision.ResonantTopologyBlock);
     }
 
     internal static async Task<string?> HydrateWokenRefPreviewsCoreAsync(
@@ -1269,7 +1306,7 @@ internal static class ResonanceTurnPipeline
         try
         {
             var localVec = HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery);
-            var hits = await vectorStore.SearchTopKAsync(brain, "gi_ingest_files", localVec, recallQuery, filter: null, topK: 8, ct).ConfigureAwait(false);
+            var hits = await vectorStore.SearchTopKAsync(brain, "gi_ingest_files", localVec, recallQuery, filter: null, topK: 8, ct);
             var matched = hits
                 .Where(h => wokenRefs.Contains(h.EntryId) && !string.IsNullOrWhiteSpace(h.Text))
                 .Take(3)
@@ -1311,14 +1348,14 @@ internal static class ResonanceTurnPipeline
 
         foreach (var att in attachments)
         {
-            var stored = await attachmentStore.TryReadAsync(brain, att.Id, ct).ConfigureAwait(false);
+            var stored = await attachmentStore.TryReadAsync(brain, att.Id, ct);
             if (stored is null || stored.Bytes.Length == 0)
             {
                 continue;
             }
 
             var shaHex = casStore is not null
-                ? await casStore.PutContentAsync(brain, stored.Bytes, ct).ConfigureAwait(false)
+                ? await casStore.PutContentAsync(brain, stored.Bytes, ct)
                 : Convert.ToHexStringLower(SHA256.HashData(stored.Bytes));
             seeds.Add(($"cas:file:{shaHex[..16]}", 0.95f));
         }
@@ -1350,8 +1387,8 @@ internal static class ResonanceTurnPipeline
                 return new ReflexExecutionOutcome(false, string.Empty, traces);
             }
 
-            var callableSurface = await surface.ForCallerAsync(agentCaller, ct).ConfigureAwait(false);
-            var composed = await callableSurface.Contracts(ct).ConfigureAwait(false);
+            var callableSurface = await surface.ForCallerAsync(agentCaller, ct);
+            var composed = await callableSurface.Contracts(ct);
             if (composed.Count == 0)
             {
                 return new ReflexExecutionOutcome(false, string.Empty, traces);
@@ -1385,7 +1422,7 @@ internal static class ResonanceTurnPipeline
                 var argsDict = ParseFlatAIFunctionArgs(resolvedArgsJson);
                 if (onEventAsync is not null)
                 {
-                    await onEventAsync(new AgentTurnEvent.ToolStarted(callId, tool.Name, resolvedArgsJson), ct).ConfigureAwait(false);
+                    await onEventAsync(new AgentTurnEvent.ToolStarted(callId, tool.Name, resolvedArgsJson), ct);
                 }
 
                 try
@@ -1393,7 +1430,7 @@ internal static class ResonanceTurnPipeline
                     object? toolRes;
                     using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
                     {
-                        toolRes = await tool.InvokeAsync(argsDict, ct).ConfigureAwait(false);
+                        toolRes = await tool.InvokeAsync(argsDict, ct);
                     }
 
                     var serialized = ToolJson.Serialize(toolRes);
@@ -1401,14 +1438,14 @@ internal static class ResonanceTurnPipeline
                     traces.Add((tool.Name, resolvedArgsJson, serialized));
                     if (onEventAsync is not null)
                     {
-                        await onEventAsync(new AgentTurnEvent.ToolCompleted(callId, tool.Name, serialized), ct).ConfigureAwait(false);
+                        await onEventAsync(new AgentTurnEvent.ToolCompleted(callId, tool.Name, serialized), ct);
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     if (onEventAsync is not null)
                     {
-                        await onEventAsync(new AgentTurnEvent.ToolFailed(callId, tool.Name, "tool_failed", ex.Message), ct).ConfigureAwait(false);
+                        await onEventAsync(new AgentTurnEvent.ToolFailed(callId, tool.Name, "tool_failed", ex.Message), ct);
                     }
                     return new ReflexExecutionOutcome(false, string.Empty, traces);
                 }

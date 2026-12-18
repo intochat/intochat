@@ -356,6 +356,7 @@ internal sealed class BrainMindNeuron(
         var request = JsonSerializer.Deserialize(gateRequestJson, ResonanceCheckpointJsonContext.Default.BrainMindGateRequest)!;
         return SerializedAsync(async ct =>
         {
+            await Mind.EnsureHydratedAsync(ct).ConfigureAwait(true);
             var decision = await Mind.TryResolveSystemOneTurnAsync(request.Utterance, request.Embeddings, request.ContextRay, request.ExtraSeeds, ct).ConfigureAwait(true);
             return JsonSerializer.Serialize(ToWire(decision), ResonanceCheckpointJsonContext.Default.BrainMindGateOutcomeWire);
         }, CancellationToken.None).AsTask();

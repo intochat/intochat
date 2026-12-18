@@ -533,12 +533,6 @@ public sealed partial class WholeBrainGraphService(
             }
         }
 
-        if (replicas.Count == 0 && isSovereign)
-        {
-            replicas.Add("os-a");
-            replicas.Add("os-b");
-        }
-
         if (replicas.Count == 0)
         {
             replicas.Add(activeReplica);

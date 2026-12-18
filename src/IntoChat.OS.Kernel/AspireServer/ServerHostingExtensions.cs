@@ -149,8 +149,10 @@ public static partial class ServerHostingExtensions
             // defunct-row cleanup for all environments, with an even faster defunct sweep in Development where Aspire restarts
             // constantly (R105).
             var isDevelopment = builder.Environment.IsDevelopment();
-            var isLocalhostSingleSilo = IntoChat.OS.Host.Configuration.IntoChatOSNames.IsSovereignTopology(builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey])
-                || string.Equals(builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey], IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase);
+            var replicaCount = ResolveConfiguredReplicaCount(builder.Configuration);
+            var isLocalhostSingleSilo = replicaCount == 1
+                && (IntoChat.OS.Host.Configuration.IntoChatOSNames.IsSovereignTopology(builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey])
+                    || string.Equals(builder.Configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey], IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase));
             silo.Configure<ClusterMembershipOptions>(membership => ConfigureSingleSiloMembership(membership, isDevelopment, isLocalhostSingleSilo));
             if (isLocalhostSingleSilo)
             {
@@ -426,6 +428,35 @@ public static partial class ServerHostingExtensions
 
     public static TimeSpan ShutdownTimeout(TimeSpan? drainDelay, TimeSpan deactivationTimeout)
         => (drainDelay is { } delay && delay > TimeSpan.Zero ? delay + HealthProbes.ServerStop : TimeSpan.Zero) + deactivationTimeout + ShutdownMargin;
+
+    public static int ResolveConfiguredReplicaCount(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (int.TryParse(configuration["IntoChatOS:Kernel:ReplicaCount"], out var explicitCount) && explicitCount > 0)
+        {
+            return explicitCount;
+        }
+
+        var csvReplicas = configuration["IntoChatOS:Kernel:Replicas"] ?? configuration["INTOCHAT_OS_REPLICAS"];
+        if (!string.IsNullOrWhiteSpace(csvReplicas))
+        {
+            if (int.TryParse(csvReplicas.Trim(), out var parsedCount) && parsedCount > 0)
+            {
+                return parsedCount;
+            }
+
+            var count = csvReplicas
+                .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
+            if (count > 0)
+            {
+                return count;
+            }
+        }
+
+        return 1;
+    }
 
     public static void ConfigureSingleSiloMembership(ClusterMembershipOptions membership, bool isDevelopment, bool isLocalhostSingleSilo = false)
     {

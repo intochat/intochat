@@ -40,7 +40,11 @@ public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandb
             return (true, GenerativeSkillPlanMatcher.ComputeSourceSha256(rule.CSharpExpressionSource), []);
         }
 
+#if DEBUG
         var bridge = sandboxBridge ?? IRoslynSandboxBridge.TestDefault;
+#else
+        var bridge = sandboxBridge;
+#endif
         if (bridge is null)
         {
             return (false, null, ["IRoslynSandboxBridge is required to validate non-declarative C# RuleExpressions."]);
@@ -86,7 +90,11 @@ public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandb
             ? new Dictionary<string, float>(StringComparer.Ordinal)
             : new Dictionary<string, float>(activeFrontier, StringComparer.Ordinal);
 
+#if DEBUG
         var bridge = sandboxBridge ?? IRoslynSandboxBridge.TestDefault;
+#else
+        var bridge = sandboxBridge;
+#endif
         if (bridge is null)
         {
             return new EvaluateRuleWireResponse(

@@ -27,7 +27,9 @@ internal sealed class RoslynNeuron(
     private IRoslynSandboxBridge ResolveBridge()
         => bridge
             ?? services?.GetService(typeof(IRoslynSandboxBridge)) as IRoslynSandboxBridge
+#if DEBUG
             ?? IRoslynSandboxBridge.TestDefault
+#endif
             ?? UnconfiguredRoslynSandboxBridge.Instance;
 
     public async Task<WorkspaceReceipt> Open(OpenWorkspace request)

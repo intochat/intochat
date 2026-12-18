@@ -398,7 +398,11 @@ internal sealed partial class SkillPackagerNeuron(
             return (0, 0, errors, peBlobs);
         }
 
+#if DEBUG
         var bridge = roslynBridge ?? services?.GetService<IRoslynSandboxBridge>() ?? IRoslynSandboxBridge.TestDefault;
+#else
+        var bridge = roslynBridge ?? services?.GetService<IRoslynSandboxBridge>();
+#endif
         var canUseBridge = bridge is not null && bridge is not UnconfiguredRoslynSandboxBridge;
         var passedTotal = 0;
         var scenarioTotal = 0;
