@@ -1,6 +1,5 @@
 // Ported from the design prototype (E:\intochat\design, apps/os chat/conversation.dart). Copied, not depended on.
 import 'package:flutter/material.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/colors/ui_colors.dart';
@@ -10,6 +9,7 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../../primitives/primitives.dart';
 import 'controls.dart';
 import 'ui_avatar.dart';
+import 'ui_markdown.dart';
 
 /// The conversation column is 760 wide; Ino's text 680 (DESIGN.md §13.3).
 const double kUiConversationColumn = 760;
@@ -37,8 +37,9 @@ class UiMessageFrame extends StatelessWidget {
   );
 }
 
-/// The person's own message: an ink bubble (paper in dark), radius 18 with 6
-/// on the speaker's corner, at most 78% of the column.
+/// The person's own message: dark graphite `#2A2A2C` + 1 px hairline in dark
+/// mode, ink in light mode; radius 18 with 6 on the speaker's corner, at most
+/// 78% of the column.
 class UiUserBubble extends StatelessWidget {
   const UiUserBubble({super.key, required this.child});
 
@@ -47,11 +48,7 @@ class UiUserBubble extends StatelessWidget {
   /// The text style a bubble's text uses.
   static TextStyle textStyleOf(BuildContext context) {
     final c = UiColors.of(context);
-    return UiType.textStyle(
-      14,
-      color: c.isDark ? c.surfacePage : c.onInk,
-      height: 1.5,
-    );
+    return UiType.textStyle(14, color: c.userText, height: 1.5);
   }
 
   @override
@@ -65,7 +62,8 @@ class UiUserBubble extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: c.isDark ? c.textStrong : c.surfaceInk,
+            color: c.userBubble,
+            border: c.isDark ? Border.all(color: c.borderHairline) : null,
             borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(UiRadius.bubble),
               topRight: Radius.circular(UiRadius.bubble),
@@ -193,7 +191,9 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
     final touch = MediaQuery.sizeOf(context).width < UiBreakpoints.compact;
     final model = widget.model?.trim();
     final showFooter =
-        (model != null && model.isNotEmpty) || widget.actions.isNotEmpty;
+        (model != null && model.isNotEmpty) ||
+        widget.actions.isNotEmpty ||
+        widget.giReceipt != null;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -209,10 +209,6 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
               child: widget.body,
             ),
             for (final w in widget.below) ...[const SizedBox(height: 10), w],
-            if (widget.giReceipt != null) ...[
-              const SizedBox(height: 8),
-              _GiReceiptBadge(receipt: widget.giReceipt!),
-            ],
             if (showFooter) ...[
               const SizedBox(height: 6),
               SizedBox(
@@ -249,7 +245,13 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
                       // Faded until hover, but still reachable by keyboard and screen readers.
                       alwaysIncludeSemantics: true,
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (widget.giReceipt != null) ...[
+                            _GiReceiptMicroPill(receipt: widget.giReceipt!),
+                            if (widget.actions.isNotEmpty)
+                              const SizedBox(width: 4),
+                          ],
                           for (final a in widget.actions)
                             UiIconBtn(
                               key: a.key,
@@ -272,17 +274,20 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
   }
 }
 
-class _GiReceiptBadge extends StatefulWidget {
-  const _GiReceiptBadge({required this.receipt});
+/// Whisper-quiet hover/footer micro-pill that opens the full GI turn receipt
+/// in an anchored popover on demand.
+class _GiReceiptMicroPill extends StatefulWidget {
+  const _GiReceiptMicroPill({required this.receipt});
 
   final UiGiTurnReceipt receipt;
 
   @override
-  State<_GiReceiptBadge> createState() => _GiReceiptBadgeState();
+  State<_GiReceiptMicroPill> createState() => _GiReceiptMicroPillState();
 }
 
-class _GiReceiptBadgeState extends State<_GiReceiptBadge> {
-  bool _expanded = false;
+class _GiReceiptMicroPillState extends State<_GiReceiptMicroPill> {
+  final OverlayPortalController _portal = OverlayPortalController();
+  final LayerLink _link = LayerLink();
 
   static String _formatLatencyMs(double ms) {
     if (ms <= 0) return '0';
@@ -309,8 +314,7 @@ class _GiReceiptBadgeState extends State<_GiReceiptBadge> {
     };
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildPopover(BuildContext context) {
     final c = UiColors.of(context);
     final r = widget.receipt;
     final pathLabel = r.usedSystemOneFastPath ? 'System-1' : 'System-2';
@@ -330,269 +334,273 @@ class _GiReceiptBadgeState extends State<_GiReceiptBadge> {
     final (outcomeIcon, outcomeFg, outcomeBg) = _outcomeStyle(c, outcomeStatus);
     final hasTurnKey = r.turnId.isNotEmpty;
 
-    return Container(
-      key: hasTurnKey ? ValueKey('gi-receipt:${r.turnId}') : null,
-      decoration: BoxDecoration(
-        color: c.surfaceSunk,
-        borderRadius: BorderRadius.circular(UiRadius.sm),
-        border: Border.all(color: c.borderHairline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(
-            button: true,
-            expanded: _expanded,
-            label: 'GI Receipt $pathLabel',
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: _portal.hide,
+          ),
+        ),
+        CompositedTransformFollower(
+          link: _link,
+          showWhenUnlinked: false,
+          targetAnchor: Alignment.topRight,
+          followerAnchor: Alignment.bottomRight,
+          offset: const Offset(0, -6),
+          child: Material(
+            color: Colors.transparent,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Container(
                 key: hasTurnKey
-                    ? ValueKey('gi-receipt-toggle:${r.turnId}')
+                    ? ValueKey('gi-receipt-details:${r.turnId}')
                     : null,
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _expanded = !_expanded),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: pathBg,
-                                borderRadius: BorderRadius.circular(
-                                  UiRadius.xs,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.surfaceElevated,
+                  borderRadius: BorderRadius.circular(UiRadius.sm),
+                  border: Border.all(color: c.borderHairline),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: pathBg,
+                            borderRadius: BorderRadius.circular(UiRadius.xs),
+                            border: Border.all(
+                              color: pathColor.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(pathIcon, size: 11, color: pathColor),
+                              const SizedBox(width: 4),
+                              Text(
+                                pathLabel,
+                                style: UiType.tabularStyle(
+                                  11.5,
+                                  weight: FontWeight.w600,
+                                  color: pathColor,
                                 ),
-                                border: Border.all(
-                                  color: pathColor.withValues(alpha: 0.28),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (routeSummary != null)
+                          Text(
+                            routeSummary,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: UiType.tabularStyle(
+                              11.5,
+                              weight: FontWeight.w500,
+                              color: c.textBody,
+                            ),
+                          ),
+                        Text(
+                          zettelLabel,
+                          style: UiType.tabularStyle(11.5, color: c.textMuted),
+                        ),
+                        Text(
+                          latencyText,
+                          style: UiType.tabularStyle(11.5, color: c.textMuted),
+                        ),
+                        Text(
+                          offloadLabel,
+                          style: UiType.tabularStyle(11.5, color: c.textMuted),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: outcomeBg,
+                            borderRadius: BorderRadius.circular(UiRadius.xs),
+                            border: Border.all(color: c.borderHairline),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(outcomeIcon, size: 11, color: outcomeFg),
+                              const SizedBox(width: 4),
+                              Text(
+                                outcomeStatus,
+                                style: UiType.tabularStyle(
+                                  11.5,
+                                  weight: FontWeight.w500,
+                                  color: outcomeFg,
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(pathIcon, size: 11, color: pathColor),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    pathLabel,
-                                    style: UiType.tabularStyle(
-                                      11.5,
-                                      weight: FontWeight.w600,
-                                      color: pathColor,
-                                    ),
-                                  ),
-                                ],
+                            ],
+                          ),
+                        ),
+                        if (r.triggeredRecompile)
+                          Container(
+                            key: hasTurnKey
+                                ? ValueKey('gi-receipt-recompile:${r.turnId}')
+                                : null,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.accentTint,
+                              borderRadius: BorderRadius.circular(UiRadius.xs),
+                              border: Border.all(
+                                color: c.accent.withValues(alpha: 0.35),
                               ),
                             ),
-                            if (routeSummary != null)
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 280,
-                                ),
-                                child: Text(
-                                  routeSummary,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: UiType.tabularStyle(
-                                    11.5,
-                                    weight: FontWeight.w500,
-                                    color: c.textBody,
-                                  ),
-                                ),
-                              ),
-                            Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  LucideIcons.layers,
-                                  size: 11,
-                                  color: c.textMuted,
+                                  LucideIcons.refreshCw,
+                                  size: 10.5,
+                                  color: c.accent,
                                 ),
-                                const SizedBox(width: 3),
+                                const SizedBox(width: 4),
                                 Text(
-                                  zettelLabel,
+                                  'v${r.autoCompileVersion}',
                                   style: UiType.tabularStyle(
                                     11.5,
-                                    color: c.textMuted,
+                                    weight: FontWeight.w600,
+                                    color: c.accent,
                                   ),
                                 ),
                               ],
                             ),
-                            Text(
-                              latencyText,
-                              style: UiType.tabularStyle(
-                                11.5,
-                                color: c.textMuted,
-                              ),
-                            ),
-                            Text(
-                              offloadLabel,
-                              style: UiType.tabularStyle(
-                                11.5,
-                                color: c.textMuted,
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: outcomeBg,
-                                borderRadius: BorderRadius.circular(
-                                  UiRadius.xs,
-                                ),
-                                border: Border.all(color: c.borderHairline),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(outcomeIcon, size: 11, color: outcomeFg),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    outcomeStatus,
-                                    style: UiType.tabularStyle(
-                                      11.5,
-                                      weight: FontWeight.w500,
-                                      color: outcomeFg,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (r.triggeredRecompile)
-                              Container(
-                                key: hasTurnKey
-                                    ? ValueKey(
-                                        'gi-receipt-recompile:${r.turnId}',
-                                      )
-                                    : null,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: c.accentTint,
-                                  borderRadius: BorderRadius.circular(
-                                    UiRadius.xs,
-                                  ),
-                                  border: Border.all(
-                                    color: c.accent.withValues(alpha: 0.35),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      LucideIcons.refreshCw,
-                                      size: 10.5,
-                                      color: c.accent,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'v${r.autoCompileVersion}',
-                                      style: UiType.tabularStyle(
-                                        11.5,
-                                        weight: FontWeight.w600,
-                                        color: c.accent,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(
-                        _expanded
-                            ? LucideIcons.chevronUp
-                            : LucideIcons.chevronDown,
-                        size: 13,
-                        color: c.textMuted,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Container(height: 1, color: c.borderHairline),
+                    const SizedBox(height: 8),
+                    _GiDetailRow(
+                      label: 'Execution',
+                      value:
+                          '${r.executionPath} · Gate: ${r.decisionGateMode} · '
+                          'Confidence: ${(r.confidence * 100).clamp(0, 100).toStringAsFixed(0)}%',
+                    ),
+                    const SizedBox(height: 4),
+                    _GiDetailRow(
+                      label: 'Policy',
+                      value:
+                          'Head: ${r.activeVennHeadId?.trim().isNotEmpty == true ? r.activeVennHeadId!.trim() : 'none'} · '
+                          'Route: ${r.selectedRoute}',
+                    ),
+                    if (r.triggeredRecompile) ...[
+                      const SizedBox(height: 4),
+                      _GiDetailRow(
+                        label: 'Compiler',
+                        value: 'Recompiled (v${r.autoCompileVersion})',
                       ),
                     ],
-                  ),
+                    if (r.turnId.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      _GiDetailRow(label: 'Turn', value: r.turnId),
+                    ],
+                    if (r.wokenZettelIds.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _GiIdGroup(
+                        label: 'Woken Zettels',
+                        ids: r.wokenZettelIds,
+                        icon: LucideIcons.layers,
+                      ),
+                    ],
+                    if (r.storedEntityIds.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _GiIdGroup(
+                        label: 'Stored Entities',
+                        ids: r.storedEntityIds,
+                        icon: LucideIcons.database,
+                      ),
+                    ],
+                    if (r.activeSkillIds.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _GiIdGroup(
+                        label: 'Active Skills',
+                        ids: r.activeSkillIds,
+                        icon: LucideIcons.sparkles,
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
           ),
-          if (_expanded) ...[
-            Container(height: 1, color: c.borderHairline),
-            Padding(
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final r = widget.receipt;
+    final pathLabel = r.usedSystemOneFastPath ? 'S1' : 'S2';
+    final pathIcon = r.usedSystemOneFastPath
+        ? LucideIcons.zap
+        : LucideIcons.cpu;
+    final hasTurnKey = r.turnId.isNotEmpty;
+
+    return CompositedTransformTarget(
+      link: _link,
+      child: OverlayPortal(
+        controller: _portal,
+        overlayChildBuilder: _buildPopover,
+        child: Semantics(
+          button: true,
+          expanded: _portal.isShowing,
+          label: 'GI Receipt ${r.usedSystemOneFastPath ? 'System-1' : 'System-2'}',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
               key: hasTurnKey
-                  ? ValueKey('gi-receipt-details:${r.turnId}')
+                  ? ValueKey('gi-receipt-toggle:${r.turnId}')
                   : null,
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _GiDetailRow(
-                    label: 'Execution',
-                    value:
-                        '${r.executionPath} · Gate: ${r.decisionGateMode} · '
-                        'Confidence: ${(r.confidence * 100).clamp(0, 100).toStringAsFixed(0)}%',
-                  ),
-                  const SizedBox(height: 4),
-                  _GiDetailRow(
-                    label: 'Policy',
-                    value:
-                        'Head: ${r.activeVennHeadId?.trim().isNotEmpty == true ? r.activeVennHeadId!.trim() : 'none'} · '
-                        'Route: ${r.selectedRoute}',
-                  ),
-                  if (r.triggeredRecompile) ...[
-                    const SizedBox(height: 4),
-                    _GiDetailRow(
-                      label: 'Compiler',
-                      value: 'Recompiled (v${r.autoCompileVersion})',
+              behavior: HitTestBehavior.opaque,
+              onTap: _portal.toggle,
+              child: Container(
+                key: hasTurnKey ? ValueKey('gi-receipt:${r.turnId}') : null,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: c.surfaceSunk,
+                  borderRadius: BorderRadius.circular(UiRadius.pill),
+                  border: Border.all(color: c.borderHairline),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(pathIcon, size: 10.5, color: c.textMuted),
+                    const SizedBox(width: 3),
+                    Text(
+                      pathLabel,
+                      style: UiType.tabularStyle(
+                        10.5,
+                        weight: FontWeight.w500,
+                        color: c.textMuted,
+                      ),
                     ),
                   ],
-                  if (r.turnId.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    _GiDetailRow(label: 'Turn', value: r.turnId),
-                  ],
-                  if (r.wokenZettelIds.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    _GiIdGroup(
-                      label: 'Woken Zettels',
-                      ids: r.wokenZettelIds,
-                      icon: LucideIcons.layers,
-                    ),
-                  ],
-                  if (r.storedEntityIds.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    _GiIdGroup(
-                      label: 'Stored Entities',
-                      ids: r.storedEntityIds,
-                      icon: LucideIcons.database,
-                    ),
-                  ],
-                  if (r.activeSkillIds.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    _GiIdGroup(
-                      label: 'Active Skills',
-                      ids: r.activeSkillIds,
-                      icon: LucideIcons.sparkles,
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -833,36 +841,7 @@ class UiAssistantMarkdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    return GptMarkdownTheme(
-      gptThemeData: GptMarkdownThemeData(
-        brightness: Theme.of(context).brightness,
-        h1: textTheme.headlineSmall?.copyWith(
-          color: c.textStrong,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h2: textTheme.titleLarge?.copyWith(
-          color: c.textStrong,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h3: textTheme.titleMedium?.copyWith(
-          color: c.textStrong,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h4: textTheme.titleSmall?.copyWith(
-          color: c.textStrong,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        hrLineColor: c.borderHairline,
-        highlightColor: c.surfaceSunk,
-      ),
-      child: GptMarkdown(text, style: UiAssistantMessage.textStyleOf(context)),
-    );
+    return UiMarkdown(text, style: UiAssistantMessage.textStyleOf(context));
   }
 }
 

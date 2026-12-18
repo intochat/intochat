@@ -29,8 +29,8 @@ void main() {
     expect(c.accentCopy, const Color(0xFFFBFAF7));
     expect(c.accentCopyHover, const Color(0xFFF0ECE4));
     expect(c.focus, const Color(0x734B7DFF));
-    expect(c.userBubble, const Color(0xFFFBFAF7));
-    expect(c.userText, const Color(0xFF17140F));
+    expect(c.userBubble, const Color(0xFF2A2A2C));
+    expect(c.userText, const Color(0xFFFFFFFF));
     expect(c.assistant, const Color(0xFF2A251E));
     expect(c.assistantText, const Color(0xFFF0ECE4));
     expect(c.assistantBorder, const Color(0xFF423B31));
@@ -46,8 +46,14 @@ void main() {
       UiColors.nordicTacticalDark,
     ]) {
       expect(c.accentCopy, c.accent);
-      expect(c.userBubble, c.strong);
-      expect(c.userText, c.page);
+      expect(
+        c.userBubble,
+        c.isDark ? const Color(0xFF2A2A2C) : c.strong,
+      );
+      expect(
+        c.userText,
+        c.isDark ? const Color(0xFFFFFFFF) : c.page,
+      );
       expect(c.assistant, c.surface);
       expect(c.assistantText, c.body);
       expect(c.assistantBorder, c.hairline);
