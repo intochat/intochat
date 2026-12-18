@@ -35,6 +35,7 @@ class HostChatFirstShell extends StatefulWidget {
     this.onNewChatSession,
     this.initialGlobalHotkey,
     this.updateReadyPill,
+    this.restorePreviousWindowsOnStartup = false,
   });
 
   final ShellActivationRouter activationRouter;
@@ -46,6 +47,7 @@ class HostChatFirstShell extends StatefulWidget {
   final VoidCallback? onNewChatSession;
   final String? initialGlobalHotkey;
   final Widget? updateReadyPill;
+  final bool restorePreviousWindowsOnStartup;
 
   @override
   State<HostChatFirstShell> createState() => HostChatFirstShellState();
@@ -72,7 +74,12 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
   void initState() {
     super.initState();
     _ownsWindowManager = widget.windowManager == null;
-    _windowManager = widget.windowManager ?? HostWindowManager();
+    _windowManager =
+        widget.windowManager ??
+        HostWindowManager(
+          restorePreviousWindowsOnStartup:
+              widget.restorePreviousWindowsOnStartup,
+        );
     _ownsTrayController = widget.trayController == null;
     _trayController =
         widget.trayController ??

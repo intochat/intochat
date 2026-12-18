@@ -9,6 +9,7 @@ import 'package:intochat_os_flutter_shell/host/host_chat_first_shell.dart';
 import 'package:intochat_os_flutter_shell/host/windowing/host_window_manager.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:intochat_os_flutter_shell/src/calls/call_session_controller.dart';
+import 'package:intochat_os_flutter_shell/src/widgets/ino/ino_orb_v2.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_workspace_client.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_workspace_controller.dart';
 import 'package:intochat_os_flutter_shell/workspace/shell_activation_router.dart';
@@ -388,6 +389,98 @@ void main() {
         Uri.parse('intochat://chat?persona=yasya'),
       );
       expect(tray.mascotId, 'yasya');
+    },
+  );
+
+  testWidgets(
+    'InoCompanionOrbApp switches mascot live (ino -> sizzy -> yasya) and handles pill taps',
+    (tester) async {
+      final calls = <MethodCall>[];
+      const testChannel = MethodChannel('intochat.os/host_shell_orb_test');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        testChannel,
+        (call) async {
+          calls.add(call);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          testChannel,
+          null,
+        ),
+      );
+
+      await tester.pumpWidget(const InoCompanionOrbApp(channel: testChannel));
+      await tester.pump();
+
+      expect(
+        tester.widget<InoOrbV2>(find.byType(InoOrbV2)).effectiveMascot,
+        MascotId.ino,
+      );
+      expect(
+        find.byKey(const ValueKey('assets/lottie/mascots/ino/ino_idle.json')),
+        findsOneWidget,
+      );
+
+      // Right-click orb and switch to Sizzy.
+      final orbCenter = tester.getCenter(
+        find.byKey(const ValueKey('companion-mascot-root')),
+      );
+      await tester.tapAt(orbCenter, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Switch Mascot: Sizzy'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<InoOrbV2>(find.byType(InoOrbV2)).effectiveMascot,
+        MascotId.sizzy,
+      );
+      expect(
+        find.byKey(
+          const ValueKey('assets/lottie/mascots/sizzy/sizzy_idle.json'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        calls.any(
+          (c) =>
+              c.method == 'setMascot' &&
+              (c.arguments as Map)['mascot'] == 'sizzy',
+        ),
+        isTrue,
+      );
+
+      // Right-click orb and switch to Yasya.
+      await tester.tapAt(orbCenter, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Switch Mascot: Yasya'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<InoOrbV2>(find.byType(InoOrbV2)).effectiveMascot,
+        MascotId.yasya,
+      );
+      expect(
+        find.byKey(
+          const ValueKey('assets/lottie/mascots/yasya/yasya_idle.json'),
+        ),
+        findsOneWidget,
+      );
+
+      // Tap [✎] Quick Ask / Chat pill button.
+      await tester.tap(find.byKey(const ValueKey('companion-pill-chat')));
+      await tester.pump();
+      expect(calls.any((c) => c.method == 'openChat'), isTrue);
+
+      // Tap [🎙] Live Voice pill button.
+      await tester.tap(find.byKey(const ValueKey('companion-pill-voice')));
+      await tester.pump();
+      expect(calls.any((c) => c.method == 'startVoiceRecord'), isTrue);
+      expect(
+        tester.widget<InoOrbV2>(find.byType(InoOrbV2)).effectivePersonaState,
+        InoPersonaState.listening,
+      );
     },
   );
 }

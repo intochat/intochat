@@ -180,37 +180,100 @@ void main() {
       },
     );
 
-    test(
-      'syncFromProjection spawns native window for Ino-opened figcraft',
-      () async {
-        final backend = _FakeHostWindowBackend();
-        final manager = HostWindowManager(backend: backend, brainId: 'local');
+    test('syncFromProjection skips old windows on default startup and spawns newly opened windows', () async {
+      final backend = _FakeHostWindowBackend();
+      final manager = HostWindowManager(backend: backend, brainId: 'local');
+      expect(manager.restorePreviousWindowsOnStartup, isFalse);
 
-        await manager.syncFromProjection(
-          const DesktopShellProjection(
-            windows: [
-              DesktopWindowProjection(
-                id: 'w-chat',
-                appId: 'ino',
-                title: 'Ino',
-                viewportUri: 'local/apps/ino',
-                activeTabId: 'w-chat',
-              ),
-              DesktopWindowProjection(
-                id: 'w-fig',
-                appId: 'figcraft',
-                title: 'FigCraft',
-                viewportUri: 'local/apps/figcraft',
-                activeTabId: 'w-fig',
-              ),
-            ],
-          ),
-        );
+      // Initial startup projection with previously persisted windows:
+      // must NOT spawn native OS windows by default (Chat-only startup).
+      await manager.syncFromProjection(
+        const DesktopShellProjection(
+          windows: [
+            DesktopWindowProjection(
+              id: 'w-chat',
+              appId: 'ino',
+              title: 'Ino',
+              viewportUri: 'local/apps/ino',
+              activeTabId: 'w-chat',
+            ),
+            DesktopWindowProjection(
+              id: 'w-old-files',
+              appId: 'files',
+              title: 'Files',
+              viewportUri: 'local/apps/files',
+              activeTabId: 'w-old-files',
+            ),
+          ],
+        ),
+      );
+      expect(backend.opened, isEmpty);
 
-        expect(backend.opened.length, 1);
-        expect(backend.opened.single.appId, 'figcraft');
-      },
-    );
+      // Subsequent projection adding a newly opened window spawns it.
+      await manager.syncFromProjection(
+        const DesktopShellProjection(
+          windows: [
+            DesktopWindowProjection(
+              id: 'w-chat',
+              appId: 'ino',
+              title: 'Ino',
+              viewportUri: 'local/apps/ino',
+              activeTabId: 'w-chat',
+            ),
+            DesktopWindowProjection(
+              id: 'w-old-files',
+              appId: 'files',
+              title: 'Files',
+              viewportUri: 'local/apps/files',
+              activeTabId: 'w-old-files',
+            ),
+            DesktopWindowProjection(
+              id: 'w-fig',
+              appId: 'figcraft',
+              title: 'FigCraft',
+              viewportUri: 'local/apps/figcraft',
+              activeTabId: 'w-fig',
+            ),
+          ],
+        ),
+      );
+
+      expect(backend.opened.length, 1);
+      expect(backend.opened.single.appId, 'figcraft');
+    });
+
+    test('syncFromProjection restores previous windows when restorePreviousWindowsOnStartup is true', () async {
+      final backend = _FakeHostWindowBackend();
+      final manager = HostWindowManager(
+        backend: backend,
+        brainId: 'local',
+        restorePreviousWindowsOnStartup: true,
+      );
+
+      await manager.syncFromProjection(
+        const DesktopShellProjection(
+          windows: [
+            DesktopWindowProjection(
+              id: 'w-chat',
+              appId: 'ino',
+              title: 'Ino',
+              viewportUri: 'local/apps/ino',
+              activeTabId: 'w-chat',
+            ),
+            DesktopWindowProjection(
+              id: 'w-fig',
+              appId: 'figcraft',
+              title: 'FigCraft',
+              viewportUri: 'local/apps/figcraft',
+              activeTabId: 'w-fig',
+            ),
+          ],
+        ),
+      );
+
+      expect(backend.opened.length, 1);
+      expect(backend.opened.single.appId, 'figcraft');
+    });
   });
 
   group('HostChatFirstShell & shortcuts', () {

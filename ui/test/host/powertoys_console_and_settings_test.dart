@@ -235,6 +235,10 @@ void main() {
         isTrue,
       );
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('companion-hotkey-recorder')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('companion-hotkey-recorder')));
       await tester.pump();
       expect(find.text('Listening…'), findsOneWidget);

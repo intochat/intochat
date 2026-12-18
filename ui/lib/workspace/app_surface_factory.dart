@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+import '../host/companion/companion_settings_panel.dart';
 import '../src/browser/ino_browser_panel.dart';
 import 'chat/chat_workspace_controller.dart';
 import 'chat/chat_workspace_window.dart';
@@ -98,6 +99,22 @@ abstract final class AppSurfaceFactory {
           initialMode: ChatWorkspaceMode.people,
           initialFriendsTab: chatInitialFriendsTab,
           navigationNonce: chatNavigationNonce,
+        );
+      case 'settings':
+      case 'companion_settings':
+        surface = SettingsWithCompanionSurface(
+          key: ValueKey('$keyPrefix:settings-shell:$windowId'),
+          initialTabIndex: normalized == 'companion_settings' ? 1 : 0,
+          settingsSurface: ViewHost(
+            key: ValueKey('$keyPrefix:$viewportUri:$reloadEpoch'),
+            kind: 'viewport',
+            name: viewportUri,
+            signals: session.journalFor(viewportUri),
+            overrides: ViewHostOverrides(
+              onActivate: (activation) =>
+                  unawaited(router.activate(activation, sourceAppId: appId)),
+            ),
+          ),
         );
       default:
         surface = ViewHost(

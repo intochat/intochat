@@ -1070,6 +1070,8 @@ class WorkspaceAppState extends State<WorkspaceApp>
         key: ValueKey('host-shell:$_rootName'),
         activationRouter: _activationRouter,
         onTogglePalette: () => setState(() => _paletteOpen = !_paletteOpen),
+        restorePreviousWindowsOnStartup:
+            store.settings.restorePreviousWindowsOnStartup,
       );
     }
 

@@ -155,8 +155,6 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
       child: GestureDetector(
         key: const ValueKey('companion-mascot-root'),
         behavior: HitTestBehavior.translucent,
-        onPanUpdate: _handlePanUpdate,
-        onPanEnd: _handlePanEnd,
         onSecondaryTapDown: (d) => _showContextMenu(d.globalPosition),
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -173,29 +171,34 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
                     child: _ToolActivityBadge(label: widget.activeToolLabel!),
                   ),
                 Expanded(
-                  child: Center(
-                    child: Semantics(
-                      label:
-                          '${CompanionMascotWidget.displayNameFor(widget.mascotId)} Companion (${widget.stateName})',
-                      child: GestureDetector(
-                        key: const ValueKey('ino-companion-orb-button'),
-                        onTap: widget.onOpenChat,
-                        child: AnimatedScale(
-                          duration: animDuration,
-                          scale: widget.stateName == 'happy'
-                              ? 1.06
-                              : widget.stateName == 'sleeping'
-                              ? 0.92
-                              : 1.0,
-                          child: Opacity(
-                            opacity: widget.stateName == 'sleeping'
-                                ? 0.78
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onPanUpdate: _handlePanUpdate,
+                    onPanEnd: _handlePanEnd,
+                    child: Center(
+                      child: Semantics(
+                        label:
+                            '${CompanionMascotWidget.displayNameFor(widget.mascotId)} Companion (${widget.stateName})',
+                        child: GestureDetector(
+                          key: const ValueKey('ino-companion-orb-button'),
+                          onTap: widget.onOpenChat,
+                          child: AnimatedScale(
+                            duration: animDuration,
+                            scale: widget.stateName == 'happy'
+                                ? 1.06
+                                : widget.stateName == 'sleeping'
+                                ? 0.92
                                 : 1.0,
-                            child: InoOrbV2(
-                              mascot: MascotId.fromId(widget.mascotId),
-                              personaState: personaState,
-                              audioLevel: widget.audioLevel,
-                              size: 88,
+                            child: Opacity(
+                              opacity: widget.stateName == 'sleeping'
+                                  ? 0.78
+                                  : 1.0,
+                              child: InoOrbV2(
+                                mascot: MascotId.fromId(widget.mascotId),
+                                personaState: personaState,
+                                audioLevel: widget.audioLevel,
+                                size: 88,
+                              ),
                             ),
                           ),
                         ),
@@ -286,36 +289,39 @@ class _CompanionActionPill extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _PillButton(
-            buttonKey: const ValueKey('companion-pill-chat'),
-            tooltip: 'Quick Ask / Chat',
-            onPressed: onOpenChat,
-            child: const Icon(
-              LucideIcons.pencil,
-              size: 15,
-              color: Colors.white,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _PillButton(
+              buttonKey: const ValueKey('companion-pill-chat'),
+              tooltip: 'Quick Ask / Chat',
+              onPressed: onOpenChat,
+              child: const Icon(
+                LucideIcons.pencil,
+                size: 15,
+                color: Colors.white,
+              ),
             ),
-          ),
-          Container(
-            width: 1,
-            height: 16,
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            color: const Color(0x2EFFFFFF),
-          ),
-          _PillButton(
-            buttonKey: const ValueKey('companion-pill-voice'),
-            tooltip: 'Live Voice',
-            onPressed: onStartVoice,
-            child: _VoiceWaveformGlyph(
-              active: voiceActive,
-              audioLevel: audioLevel,
-              activeColor: c.accent,
+            Container(
+              width: 1,
+              height: 16,
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              color: const Color(0x2EFFFFFF),
             ),
-          ),
-        ],
+            _PillButton(
+              buttonKey: const ValueKey('companion-pill-voice'),
+              tooltip: 'Live Voice',
+              onPressed: onStartVoice,
+              child: _VoiceWaveformGlyph(
+                active: voiceActive,
+                audioLevel: audioLevel,
+                activeColor: c.accent,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

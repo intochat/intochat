@@ -7,10 +7,15 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
 String _text(dynamic value, String fallback) =>
     value is String ? value : fallback;
 
+/// Preference key for persisting whether host mode restores previous windows
+/// on startup (`false` by default — Chat-only launch).
+const String kRestoreWindowsPrefKey = 'intochatos.host.restore_windows';
+
 class WorkspacePreferences {
   String role = '';
   String theme = 'intochat';
   bool reducedMotion = false;
+  bool restorePreviousWindowsOnStartup = false;
   String _density = 'comfortable';
 
   String get density => _density;
@@ -31,6 +36,7 @@ class WorkspacePreferences {
     'role': role,
     'theme': theme,
     'reducedMotion': reducedMotion,
+    'restorePreviousWindowsOnStartup': restorePreviousWindowsOnStartup,
     'compactDensity': compactDensity,
     'density': _density,
   };
@@ -39,7 +45,9 @@ class WorkspacePreferences {
     final prefs = WorkspacePreferences()
       ..role = _text(json['role'], '')
       ..theme = UiTheme.paletteName(_text(json['theme'], 'intochat'))
-      ..reducedMotion = json['reducedMotion'] == true;
+      ..reducedMotion = json['reducedMotion'] == true
+      ..restorePreviousWindowsOnStartup =
+          json['restorePreviousWindowsOnStartup'] == true;
     final rawDensity = json['density'];
     if (rawDensity is String && rawDensity.trim().isNotEmpty) {
       prefs.density = rawDensity;
