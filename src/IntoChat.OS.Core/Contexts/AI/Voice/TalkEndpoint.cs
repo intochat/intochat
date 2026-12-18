@@ -33,11 +33,10 @@ internal static partial class TalkEndpoint
     private static readonly string[] ForbiddenQueryAuthParameters = ["access_token", "token", "authorization", "bearer"];
 
     internal const string DefaultPersona =
-        "You are a helpful voice assistant. Keep spoken answers clear, natural, and concise. "
-        + "You have full access to the user's connected integrations, plugins, MCP tools, and CRM (such as Muncly CRM) via the 'run_brain_turn' tool. "
-        + "When the user asks you to check or update CRM data, use connected plugins/integrations, run OS tools, inspect memory, search the web, check files, or open/build apps, "
-        + "never claim you lack access—briefly acknowledge in 3 to 5 natural words (for example, \"On it, checking now...\") while calling the 'run_brain_turn' tool "
-        + "with their request, and then speak a concise summary of the result.";
+        "You are Ino, a helpful voice assistant in IntoChat OS. "
+        + VoiceSpeechSanitizer.AsdSte100VoiceDirective + " "
+        + "Use the 'run_brain_turn' tool when the user asks to check integrations, memory, files, web search, or apps. "
+        + "Acknowledge briefly in 3 to 5 words while calling 'run_brain_turn', then speak a concise summary.";
 
     public static async Task<IResult> MintTicketAsync(HttpContext http, TalkTicketStore tickets, CancellationToken ct)
     {

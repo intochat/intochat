@@ -21,15 +21,18 @@ public sealed partial class ConversationChatClient : IChatClient
 
     private readonly Func<CancellationToken, Task<(IConversation Conversation, ISignalWatch Watch)>> _open;
     private readonly Func<TalkTool, CancellationToken, Task>? _onToolEvent;
+    private readonly ResponseModality _modality;
     private readonly ILogger _logger;
 
     private ConversationChatClient(
         Func<CancellationToken, Task<(IConversation Conversation, ISignalWatch Watch)>> open,
         Func<TalkTool, CancellationToken, Task>? onToolEvent,
+        ResponseModality modality,
         ILogger<ConversationChatClient>? logger = null)
     {
         _open = open;
         _onToolEvent = onToolEvent;
+        _modality = modality;
         _logger = (ILogger?)logger ?? NullLogger<ConversationChatClient>.Instance;
     }
 
@@ -37,12 +40,15 @@ public sealed partial class ConversationChatClient : IChatClient
         IConversation conversation,
         ISignalWatch watch,
         Func<TalkTool, CancellationToken, Task>? onToolEvent = null,
-        ILogger<ConversationChatClient>? logger = null)
-        : this(_ => Task.FromResult((conversation, watch)), onToolEvent, logger)
+        ILogger<ConversationChatClient>? logger = null,
+        ResponseModality modality = ResponseModality.Voice)
+        : this(_ => Task.FromResult((conversation, watch)), onToolEvent, modality, logger)
     {
         ArgumentNullException.ThrowIfNull(conversation);
         ArgumentNullException.ThrowIfNull(watch);
     }
+
+    public ResponseModality Modality => _modality;
 
     // A client whose conversation is resolved for each turn, for hosts that serve whoever is calling (DevUI's current conversation).
     public static IChatClient PerTurn(
@@ -50,7 +56,7 @@ public sealed partial class ConversationChatClient : IChatClient
         ILogger<ConversationChatClient>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(open);
-        return new ConversationChatClient(open, onToolEvent: null, logger);
+        return new ConversationChatClient(open, onToolEvent: null, ResponseModality.Text, logger);
     }
 
     public async Task<ChatResponse> GetResponseAsync(
@@ -119,8 +125,15 @@ public sealed partial class ConversationChatClient : IChatClient
         {
             await Task.WhenAll(deltaReady.Task, changedReady.Task).WaitAsync(cancellationToken).ConfigureAwait(false);
 
-            var since = (await conversation.Read().WaitAsync(cancellationToken).ConfigureAwait(false)).Revision;
-            var runId = await conversation.Say(text).WaitAsync(cancellationToken).ConfigureAwait(false);
+            var initialView = await conversation.Read().WaitAsync(cancellationToken).ConfigureAwait(false);
+            var since = initialView.Revision;
+            var isVoice = _modality == ResponseModality.Voice;
+            var voiceMessageId = isVoice ? $"{VoiceSpeechSanitizer.VoiceMessageIdPrefix}{Guid.NewGuid():N}" : null;
+            using var voiceTurnScope = isVoice
+                ? VoiceSpeechSanitizer.BeginVoiceTurnScope(
+                    initialView.Id.Value is { Length: > 0 } convId ? $"conversations/{convId}" : null)
+                : null;
+            var runId = await conversation.Say(text, messageId: voiceMessageId).WaitAsync(cancellationToken).ConfigureAwait(false);
             if (runId is null)
             {
                 // A shared thread starts no owner run, so there is no turn to follow.
