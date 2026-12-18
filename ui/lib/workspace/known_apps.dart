@@ -69,11 +69,29 @@ Set<String> knownAppsFor(Iterable<String> installed) => {
     if (normalizeOsAppId(app).isNotEmpty) normalizeOsAppId(app),
 };
 
-/// The intent gate's question: an installed app, or one folded into another
-/// app's surface ([foldedApps]) that opens by id though the launcher hides it.
+/// Returns true when [app] is an explicit dynamic VibeOS screen identifier
+/// (`screen.dynamic/<id>` or `dynamic:<id>`) that can be opened without waiting
+/// for a static compile-time whitelist.
+bool isDynamicScreenAppId(String app) {
+  final norm = normalizeOsAppId(app);
+  if (norm.startsWith('screen.dynamic/')) {
+    return norm.substring('screen.dynamic/'.length).trim().isNotEmpty;
+  }
+  if (norm.startsWith('dynamic:')) {
+    return norm.substring('dynamic:'.length).trim().isNotEmpty;
+  }
+  return false;
+}
+
+/// The intent gate's question: an installed app (including dynamic VibeOS apps
+/// returned by the backend manifest), an explicit dynamic screen id, or one
+/// folded into another app's surface ([foldedApps]) that opens by id though
+/// the launcher hides it.
 bool Function(String app) knowsAppIn(Set<String> known) => (app) {
   final norm = normalizeOsAppId(app);
-  return known.contains(norm) || isFoldedApp(norm);
+  return known.contains(norm) ||
+      isFoldedApp(norm) ||
+      isDynamicScreenAppId(norm);
 };
 
 /// Resolves the canonical [IcAppIconSpec] for any compiled OS app, native

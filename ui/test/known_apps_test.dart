@@ -58,4 +58,17 @@ void main() {
     expect(isDeveloperOrOnDemandApp('aspire'), isTrue);
     expect(isDeveloperOrOnDemandApp('installer'), isTrue);
   });
+
+  test('W1-C: dynamic Vibe app IDs from backend manifest and screen.dynamic pass intent gate', () {
+    final dynamicKnown = knownAppsFor(const ['tasks', 'vibe-calc']);
+    final gate = knowsAppIn(dynamicKnown);
+
+    expect(compiledOsAppIds.contains('vibe-calc'), isFalse);
+    expect(gate('vibe-calc'), isTrue);
+    expect(gate('screen.dynamic/vibe-timer'), isTrue);
+    expect(gate('dynamic:vibe-notes'), isTrue);
+    expect(isDynamicScreenAppId('screen.dynamic/vibe-timer'), isTrue);
+    expect(isDynamicScreenAppId('unknown-app'), isFalse);
+    expect(gate('unknown-app'), isFalse);
+  });
 }

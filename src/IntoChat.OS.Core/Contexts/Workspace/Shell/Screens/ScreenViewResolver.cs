@@ -59,6 +59,7 @@ internal static partial class ScreenViewResolver
                     {
                         IScreenTargetResolver.ConfirmationsKind => new ResolvedScreen(ScreenResolutionKind.Confirmation, resolved.ScreenId),
                         IScreenTargetResolver.CompiledScreenKind => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId, IsAgentApp: false),
+                        ScreenTargetResolver.DynamicScreenKind => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId, IsAgentApp: false),
                         IScreenTargetResolver.AgentAppKind => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId, IsAgentApp: true),
                         IScreenTargetResolver.ViewKind => new ResolvedScreen(ScreenResolutionKind.View, resolved.ScreenId),
                         IScreenTargetResolver.UnitKind => new ResolvedScreen(ScreenResolutionKind.Unit, resolved.ScreenId),

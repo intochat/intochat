@@ -70,6 +70,36 @@ public sealed class ScreenTargetResolverFacts
         Assert.Null(plain);
     }
 
+    [Fact]
+    public async Task ResolvesDynamicScreenAndMapsToScreenResolutionKind()
+    {
+        var dynamicId = new NeuronId(Brain, IDynamicScreen.TypeName, "vibe-calc");
+        var dynamicScreen = new StubDynamicScreen(new ComposedViewSpec(
+            ScreenId: "vibe-calc",
+            Title: "Vibe Calculator",
+            Nodes: [],
+            Actions: []));
+
+        var proxies = new FakeProxies(new Dictionary<NeuronId, object>
+        {
+            [dynamicId] = dynamicScreen,
+        });
+
+        var resolver = new ScreenTargetResolver(proxies, []);
+        var ct = TestContext.Current.CancellationToken;
+
+        var target = await resolver.ResolveAsync(Brain, "vibe-calc", ct);
+        Assert.NotNull(target);
+        Assert.Equal(ScreenTargetResolver.DynamicScreenKind, target.Kind);
+        Assert.Equal(dynamicId, target.ScreenId);
+
+        var resolved = await ScreenViewResolver.ResolveAsync(Brain, "vibe-calc", resolver, hosted: null, ct);
+        Assert.NotNull(resolved);
+        Assert.Equal(ScreenResolutionKind.Screen, resolved.Kind);
+        Assert.Equal(dynamicId, resolved.ScreenId);
+        Assert.False(resolved.IsAgentApp);
+    }
+
     private sealed class FakeHostedAppTypes(IEnumerable<string> loadedNames) : IHostedAppTypes
     {
         private readonly HashSet<string> _loaded = new(loadedNames, StringComparer.Ordinal);
@@ -112,5 +142,16 @@ public sealed class ScreenTargetResolverFacts
         public Task Delete() => throw new NotSupportedException();
         public Task<Guid> Request(string operation, string input) => throw new NotSupportedException();
         public Task<Guid> Emit(string signal, string args) => throw new NotSupportedException();
+    }
+
+    private sealed class StubDynamicScreen(ComposedViewSpec? spec) : IDynamicScreen
+    {
+        public Task<DynamicScreenComposeResult> Compose(ComposedViewSpec newSpec) => throw new NotSupportedException();
+        public Task<ComposedViewSpec?> ReadSpec() => Task.FromResult(spec);
+        public Task<DigitalBrain.Units.PublishedView?> Open() => Task.FromResult<DigitalBrain.Units.PublishedView?>(null);
+        public Task<DigitalBrain.Units.PublishedView?> Read(string? alias = null) => Task.FromResult<DigitalBrain.Units.PublishedView?>(null);
+        public Task Request(string signal, System.Text.Json.JsonElement? args = null) => Task.CompletedTask;
+        public Task<DigitalBrain.Units.PublishedView?> ReadChild(string path) => Task.FromResult<DigitalBrain.Units.PublishedView?>(null);
+        public Task Dispatch(DigitalBrain.UI.Command command) => Task.CompletedTask;
     }
 }
