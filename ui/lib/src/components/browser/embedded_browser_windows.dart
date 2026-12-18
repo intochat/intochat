@@ -76,6 +76,52 @@ bool _isAllowedDirectBrowserUri(String raw) {
 /// ticket via `POST /auth/webview-ticket` so the WebView receives a valid
 /// session cookie via `/auth/webview-enter?ticket=...`, falling back
 /// gracefully to the direct URL if the endpoint is unavailable.
+String _resolveAllowedOrigin() {
+  final uiBase = IntoChatOSHostEnv.resolveUiBaseRaw();
+  final parsedUiBase = uiBase.isNotEmpty
+      ? Uri.tryParse(uiBase)
+      : IntoChatOSUiClient.activeClient?.baseUri;
+  return resolveHttpOrigin(parsedUiBase, fallback: '');
+}
+
+@visibleForTesting
+WebviewPermissionDecision resolveWebviewPermissionDecision(
+  String url,
+  WebviewPermissionKind kind,
+  bool isUserInitiated, {
+  String? allowedOrigin,
+}) {
+  // webview_windows 0.4.0 maps newer WebView2 permission kinds such as
+  // COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE to WebviewPermissionKind.unknown.
+  if (kind != WebviewPermissionKind.clipboardRead &&
+      kind != WebviewPermissionKind.unknown) {
+    return WebviewPermissionDecision.deny;
+  }
+
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null ||
+      !uri.hasAuthority ||
+      uri.host.isEmpty ||
+      (uri.scheme != 'http' && uri.scheme != 'https')) {
+    return WebviewPermissionDecision.deny;
+  }
+
+  final path = uri.path.toLowerCase();
+  if (path != '/artcraft' && !path.startsWith('/artcraft/')) {
+    return WebviewPermissionDecision.deny;
+  }
+
+  final expectedOrigin = allowedOrigin ?? _resolveAllowedOrigin();
+  if (expectedOrigin.isEmpty) {
+    return WebviewPermissionDecision.deny;
+  }
+
+  final requestOrigin = resolveHttpOrigin(uri, fallback: '');
+  return requestOrigin == expectedOrigin
+      ? WebviewPermissionDecision.allow
+      : WebviewPermissionDecision.deny;
+}
+
 Future<String> _resolveDirectUrl(String rawUri) async {
   final trimmed = rawUri.trim();
   if (trimmed.isEmpty) return '';
@@ -294,7 +340,8 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
     if (!_ready) return const Center(child: CircularProgressIndicator());
     return Webview(
       _controller!,
-      permissionRequested: (_, _, _) => WebviewPermissionDecision.deny,
+      permissionRequested: (url, kind, isUserInitiated) =>
+          resolveWebviewPermissionDecision(url, kind, isUserInitiated),
     );
   }
 }

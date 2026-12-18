@@ -177,7 +177,7 @@ public static class ArtCraftCatalog
             "Figma-compatible interface design tool with auto-layout frames, design tokens, component variants, and interactive prototypes.",
             "Studio", "#F43F5E", "artcraft:figcraft", 18094, 18114, "figcraft-cli", "/work/design-system.fig", "/work/design-system.tokens.json",
             "design.exportTokens", "Sync Auto-Layout Components & Export W3C Design Tokens", "{\"format\":\"w3c-dtcg\",\"includeVariants\":true}",
-            [".fig", ".figcraft"],
+            [".fig", ".figcraft", ".svg", ".png", ".jpg", ".jpeg", ".webp"],
             ["Page 1 · Design Tokens & Foundations", "Page 2 · Shell Components"], WebReleaseVersion: "0.20.0"),
         new("texturecraft", "TextureCraft", "3D PBR Texture Painting Studio",
             "Substance Painter-compatible 3D mesh texture painting studio with smart masks, curvature baking, and PBR channel export.",
