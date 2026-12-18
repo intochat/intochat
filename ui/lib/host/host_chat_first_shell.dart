@@ -12,6 +12,7 @@ import '../workspace/chat/chat_workspace_window.dart';
 import '../workspace/friends/friends_controller.dart';
 import '../workspace/shell_activation_router.dart';
 import 'companion/host_tray_and_orb_controller.dart';
+import 'companion/host_voice_action_bridge.dart';
 import 'windowing/host_window_manager.dart';
 
 /// Native-First, Chat-First root shell for macOS, Windows, and Linux
@@ -29,27 +30,35 @@ class HostChatFirstShell extends StatefulWidget {
     required this.onTogglePalette,
     this.windowManager,
     this.trayController,
+    this.voiceBridge,
     this.chatController,
     this.onNewChatSession,
+    this.initialGlobalHotkey,
+    this.updateReadyPill,
   });
 
   final ShellActivationRouter activationRouter;
   final VoidCallback onTogglePalette;
   final HostWindowManager? windowManager;
   final HostTrayAndOrbController? trayController;
+  final HostVoiceActionBridge? voiceBridge;
   final ChatWorkspaceController? chatController;
   final VoidCallback? onNewChatSession;
+  final String? initialGlobalHotkey;
+  final Widget? updateReadyPill;
 
   @override
-  State<HostChatFirstShell> createState() => _HostChatFirstShellState();
+  State<HostChatFirstShell> createState() => HostChatFirstShellState();
 }
 
-class _HostChatFirstShellState extends State<HostChatFirstShell> {
+class HostChatFirstShellState extends State<HostChatFirstShell> {
   late BrainSessionController _session;
   late final HostWindowManager _windowManager;
   late final bool _ownsWindowManager;
   late final HostTrayAndOrbController _trayController;
   late final bool _ownsTrayController;
+  late final HostVoiceActionBridge _voiceBridge;
+  late final bool _ownsVoiceBridge;
   late final DesktopActivationDelegate _delegate;
 
   ChatWorkspaceMode _chatMode = ChatWorkspaceMode.thread;
@@ -68,6 +77,9 @@ class _HostChatFirstShellState extends State<HostChatFirstShell> {
     _trayController =
         widget.trayController ??
         HostTrayAndOrbController(
+          onStartVoiceRecord: () =>
+              unawaited(_voiceBridge.toggleVoiceSession()),
+          onOpenChat: _focusPrimaryChat,
           onOpenConsole: widget.onTogglePalette,
           onOpenSettings: () => unawaited(
             _windowManager.openOrFocusApp(
@@ -75,7 +87,19 @@ class _HostChatFirstShellState extends State<HostChatFirstShell> {
               forceNativeWindow: true,
             ),
           ),
+          onDeepLink: (uri) => unawaited(handleDeepLink(uri)),
         );
+    _ownsVoiceBridge = widget.voiceBridge == null;
+    _voiceBridge =
+        widget.voiceBridge ??
+        HostVoiceActionBridge(
+          trayController: _trayController,
+          windowManager: _windowManager,
+        );
+    final hotkey = widget.initialGlobalHotkey;
+    if (hotkey != null && hotkey.trim().isNotEmpty) {
+      unawaited(_trayController.setGlobalHotkey(hotkey));
+    }
 
     _delegate = DesktopActivationDelegate(
       findOpenWindow: (appId) {
@@ -169,9 +193,34 @@ class _HostChatFirstShellState extends State<HostChatFirstShell> {
   void dispose() {
     widget.activationRouter.detachDesktop(_delegate);
     _sessionOrNull?.removeListener(_onSessionChanged);
+    if (_ownsVoiceBridge) _voiceBridge.dispose();
     if (_ownsWindowManager) _windowManager.dispose();
     if (_ownsTrayController) _trayController.dispose();
     super.dispose();
+  }
+
+  /// Handles `intochat://voice?persona=...` and `intochat://chat?persona=...`
+  /// mobile/desktop deep-links.
+  Future<void> handleDeepLink(Uri uri) async {
+    if (uri.scheme.toLowerCase() != 'intochat') return;
+    final persona = uri.queryParameters['persona'];
+    if (persona != null && persona.trim().isNotEmpty) {
+      await _trayController.setMascot(persona);
+    }
+    switch (uri.host.toLowerCase()) {
+      case 'voice':
+        await _voiceBridge.startVoiceSession(mascotId: persona);
+      case 'chat':
+        _focusPrimaryChat();
+    }
+  }
+
+  void _focusPrimaryChat() {
+    if (!mounted) return;
+    setState(() {
+      _chatMode = ChatWorkspaceMode.thread;
+      _chatNavigationNonce++;
+    });
   }
 
   void _triggerNewSession() {
@@ -246,7 +295,7 @@ class _HostChatFirstShellState extends State<HostChatFirstShell> {
             listenable: _windowManager,
             builder: (context, _) {
               final split = _windowManager.splitPaneWindow;
-              return Row(
+              final content = Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
@@ -281,6 +330,21 @@ class _HostChatFirstShellState extends State<HostChatFirstShell> {
                       ),
                     ),
                   ],
+                ],
+              );
+              final updatePill = widget.updateReadyPill;
+              if (updatePill == null) return content;
+              return Stack(
+                children: [
+                  content,
+                  Positioned(
+                    top: 12,
+                    right: 16,
+                    child: KeyedSubtree(
+                      key: const ValueKey('host-update-ready-pill-slot'),
+                      child: updatePill,
+                    ),
+                  ),
                 ],
               );
             },
