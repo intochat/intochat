@@ -23,6 +23,15 @@ public interface IDynamicScreen : IScreen
     /// <summary>Validates and publishes a <see cref="ComposedViewSpec"/> fail-closed.</summary>
     Task<DynamicScreenComposeResult> Compose(ComposedViewSpec spec);
 
+    /// <summary>Compiles compact <c>&lt;a2ui&gt;...&lt;/a2ui&gt;</c> Express DSL and publishes it fail-closed.</summary>
+    Task<DynamicScreenComposeResult> ComposeDsl(string dsl, string? screenId = null);
+
+    /// <summary>
+    /// Forks an existing dynamic screen into this screen id, preserving consented <see cref="ActionBinding"/>s
+    /// while optionally overriding the title or view specification.
+    /// </summary>
+    Task<DynamicScreenComposeResult> Fork(string sourceScreenId, string? newTitle = null, ComposedViewSpec? overrideSpec = null);
+
     /// <summary>Returns the currently published <see cref="ComposedViewSpec"/>, or null if not yet composed.</summary>
     [ReadOnlyCall]
     Task<ComposedViewSpec?> ReadSpec();
@@ -38,7 +47,9 @@ public sealed record ComposedNodeSpec(
     [property: Id(4)] string? SemanticToken = null,
     [property: Id(5)] string? ActionKey = null,
     [property: Id(6)] bool Enabled = true,
-    [property: Id(7)] string? RowGroup = null);
+    [property: Id(7)] string? RowGroup = null,
+    [property: Id(8)] ComposedNodeSpec[]? Children = null,
+    [property: Id(9)] string? BindPath = null);
 
 /// <summary>An explicit action binding connecting an interactive node to a consented <c>[EntityContract]</c> facade.</summary>
 [GenerateSerializer, Alias("ui.action-binding")]

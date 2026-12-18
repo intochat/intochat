@@ -2,13 +2,12 @@
 # Dynamic Screen
 Role: VibeOS
 Shipped: true
-Operations: compose, act
+Operations: compose, fork, act
 
 Runtime-composed VibeOS dynamic screen neuron (`screen.dynamic`). Accepts a `ComposedViewSpec`
 validated fail-closed by `DynamicScreenGate` against the runtime `DesignComponentCatalog` allow-list
 and explicit consented `[EntityContract]` `ActionBinding` entries.
 */
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
@@ -20,9 +19,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Flutter.Workspace;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
-using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Modules.Flutter.Screens;
 
@@ -43,187 +40,12 @@ public sealed record DynamicScreenState(
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(ComposedViewSpec))]
 [JsonSerializable(typeof(ComposedNodeSpec))]
+[JsonSerializable(typeof(ComposedNodeSpec[]))]
 [JsonSerializable(typeof(ActionBinding))]
+[JsonSerializable(typeof(ActionBinding[]))]
 [JsonSerializable(typeof(DynamicScreenComposeResult))]
 [JsonSerializable(typeof(DynamicScreenAct))]
 public sealed partial class DynamicScreenJsonContext : JsonSerializerContext;
-
-/// <summary>
-/// Fail-closed validation gate for <see cref="ComposedViewSpec"/> at publish time.
-/// Rejects any spec with disallowed components, invalid <c>IcSemantic</c> tokens, unbound interactive nodes
-/// (zero dead buttons), or unconsented / <c>[Internal]</c> / <c>[PersonOnly]</c> / <c>pin-vault</c> targets.
-/// </summary>
-public static class DynamicScreenGate
-{
-    private static readonly string[] ForbiddenTargetTokens =
-    [
-        "pin-vault",
-        "pin_vault",
-        "pinvault",
-        "[internal]",
-        "[persononly]",
-        "person-only",
-        "person_only",
-        "confirmations_decide",
-        "confirmations.decide",
-        "internal.",
-        "kernel.internal",
-        "system.internal",
-    ];
-
-    /// <summary>
-    /// Validates <paramref name="spec"/> against the runtime <see cref="DesignComponentCatalog"/> allow-list,
-    /// zero-dead-button invariant, and Zero-Trust action binding rules.
-    /// </summary>
-    public static string[] Validate(
-        ComposedViewSpec? spec,
-        IReadOnlySet<string>? componentAllowList = null,
-        Func<ActionBinding, bool>? accessGateCheck = null)
-    {
-        if (spec is null)
-        {
-            return ["ComposedViewSpec must not be null."];
-        }
-
-        var violations = new List<string>();
-
-        if (string.IsNullOrWhiteSpace(spec.ScreenId))
-        {
-            violations.Add("ScreenId must not be empty.");
-        }
-
-        if (string.IsNullOrWhiteSpace(spec.Title))
-        {
-            violations.Add("Title must not be empty.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(spec.SurfaceToken) && !DesignComponentCatalog.IsSemanticTokenAllowed(spec.SurfaceToken))
-        {
-            violations.Add($"SurfaceToken '{spec.SurfaceToken}' is not a valid IcSemantic token.");
-        }
-
-        var actions = spec.Actions ?? [];
-        var actionMap = new Dictionary<string, ActionBinding>(StringComparer.Ordinal);
-        foreach (var binding in actions)
-        {
-            if (binding is null)
-            {
-                violations.Add("ActionBinding entry must not be null.");
-                continue;
-            }
-
-            if (string.IsNullOrWhiteSpace(binding.ActionKey))
-            {
-                violations.Add("ActionBinding.ActionKey must not be empty.");
-                continue;
-            }
-
-            if (!actionMap.TryAdd(binding.ActionKey, binding))
-            {
-                violations.Add($"Duplicate ActionBinding.ActionKey '{binding.ActionKey}'.");
-            }
-
-            if (string.IsNullOrWhiteSpace(binding.TargetContract))
-            {
-                violations.Add($"ActionBinding '{binding.ActionKey}' must specify a TargetContract.");
-            }
-
-            if (string.IsNullOrWhiteSpace(binding.Operation))
-            {
-                violations.Add($"ActionBinding '{binding.ActionKey}' must specify an Operation.");
-            }
-
-            if (!binding.Consented)
-            {
-                violations.Add($"ActionBinding '{binding.ActionKey}' targets unconsented contract '{binding.TargetContract}'.");
-            }
-
-            if (IsForbiddenTarget(binding.TargetContract) || IsForbiddenTarget(binding.Operation))
-            {
-                violations.Add($"ActionBinding '{binding.ActionKey}' targets forbidden surface '{binding.TargetContract}.{binding.Operation}'.");
-            }
-
-            if (accessGateCheck is not null && !accessGateCheck(binding))
-            {
-                violations.Add($"ActionBinding '{binding.ActionKey}' was denied by AccessGate for '{binding.TargetContract}.{binding.Operation}'.");
-            }
-        }
-
-        var nodes = spec.Nodes ?? [];
-        if (nodes.Length == 0)
-        {
-            violations.Add("ComposedViewSpec must contain at least one node.");
-        }
-
-        var seenKeys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var node in nodes)
-        {
-            if (node is null)
-            {
-                violations.Add("ComposedNodeSpec entry must not be null.");
-                continue;
-            }
-
-            if (string.IsNullOrWhiteSpace(node.Key))
-            {
-                violations.Add("ComposedNodeSpec.Key must not be empty.");
-            }
-            else if (!seenKeys.Add(node.Key))
-            {
-                violations.Add($"Duplicate node key '{node.Key}'.");
-            }
-
-            if (!DesignComponentCatalog.IsRuntimeComponentAllowed(node.Component, componentAllowList))
-            {
-                violations.Add($"Node '{node.Key}' uses disallowed component '{node.Component}'. Only Control/*, Data/*, and Display/* catalog components are permitted.");
-            }
-
-            if (!string.IsNullOrWhiteSpace(node.SemanticToken) && !DesignComponentCatalog.IsSemanticTokenAllowed(node.SemanticToken))
-            {
-                violations.Add($"Node '{node.Key}' uses invalid IcSemantic token '{node.SemanticToken}'.");
-            }
-
-            var isInteractive = !string.IsNullOrWhiteSpace(node.Component)
-                && node.Component.StartsWith("Control/", StringComparison.Ordinal);
-
-            if (isInteractive)
-            {
-                if (string.IsNullOrWhiteSpace(node.ActionKey))
-                {
-                    violations.Add($"Interactive node '{node.Key}' ({node.Component}) has no ActionKey (dead button rejected).");
-                }
-                else if (!actionMap.ContainsKey(node.ActionKey))
-                {
-                    violations.Add($"Interactive node '{node.Key}' references unknown ActionKey '{node.ActionKey}'.");
-                }
-            }
-            else if (!string.IsNullOrWhiteSpace(node.ActionKey) && !actionMap.ContainsKey(node.ActionKey))
-            {
-                violations.Add($"Node '{node.Key}' references unknown ActionKey '{node.ActionKey}'.");
-            }
-        }
-
-        return [.. violations];
-    }
-
-    private static bool IsForbiddenTarget(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        foreach (var forbidden in ForbiddenTargetTokens)
-        {
-            if (value.Contains(forbidden, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-}
 
 /// <summary>
 /// Runtime-composed VibeOS dynamic screen neuron (<c>screen.dynamic</c>).
@@ -249,23 +71,13 @@ public sealed partial class DynamicScreenNeuron(ILogger<DynamicScreenNeuron>? lo
                 View: null);
         }
 
-        var initialValues = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var node in spec.Nodes)
-        {
-            if (!node.Component.StartsWith("Control/", StringComparison.Ordinal)
-                && !string.IsNullOrWhiteSpace(node.Value))
-            {
-                initialValues[node.Key] = node.Value;
-            }
-        }
-
         var nextGeneration = State.Generation + 1;
         var next = State with
         {
             Spec = spec,
             Generation = nextGeneration,
             LastActionStatus = "composed",
-            Values = initialValues,
+            Values = DynamicScreenReducer.ExtractInitialValues(spec.Nodes),
         };
 
         await Show(next);
@@ -278,6 +90,43 @@ public sealed partial class DynamicScreenNeuron(ILogger<DynamicScreenNeuron>? lo
             Generation: nextGeneration,
             Violations: [],
             View: published);
+    }
+
+    public Task<DynamicScreenComposeResult> ComposeDsl(string dsl, string? screenId = null)
+    {
+        var effectiveId = !string.IsNullOrWhiteSpace(screenId) ? screenId.Trim() : Id.Key;
+        if (!A2uiExpressCompiler.TryCompile(dsl, effectiveId, out var spec, out var error) || spec is null)
+        {
+            return Task.FromResult(new DynamicScreenComposeResult(false, effectiveId, State.Generation, [error ?? "Invalid A2UI Express DSL."], null));
+        }
+
+        return Compose(spec);
+    }
+
+    public async Task<DynamicScreenComposeResult> Fork(string sourceScreenId, string? newTitle = null, ComposedViewSpec? overrideSpec = null)
+    {
+        if (string.IsNullOrWhiteSpace(sourceScreenId))
+        {
+            return new DynamicScreenComposeResult(false, Id.Key, State.Generation, ["sourceScreenId must not be empty."], null);
+        }
+
+        var source = Brain.Get<IDynamicScreen>(IDynamicScreen.Key(Id.Brain.Value, sourceScreenId.Trim()));
+        var sourceSpec = await source.ReadSpec();
+        if (sourceSpec is null && overrideSpec is null)
+        {
+            return new DynamicScreenComposeResult(false, Id.Key, State.Generation, [$"Source screen '{sourceScreenId}' has no published spec to fork."], null);
+        }
+
+        var mergedActions = MergeConsentedActions(sourceSpec?.Actions, overrideSpec?.Actions);
+        var targetScreenId = !string.IsNullOrWhiteSpace(overrideSpec?.ScreenId) ? overrideSpec.ScreenId : Id.Key;
+        var forked = new ComposedViewSpec(
+            ScreenId: targetScreenId,
+            Title: !string.IsNullOrWhiteSpace(newTitle) ? newTitle.Trim() : (overrideSpec?.Title ?? sourceSpec?.Title ?? targetScreenId),
+            Nodes: overrideSpec?.Nodes is { Length: > 0 } ? overrideSpec.Nodes : (sourceSpec?.Nodes ?? []),
+            Actions: mergedActions,
+            SurfaceToken: overrideSpec?.SurfaceToken ?? sourceSpec?.SurfaceToken);
+
+        return await Compose(forked);
     }
 
     [ReadOnlyCall]
@@ -299,160 +148,36 @@ public sealed partial class DynamicScreenNeuron(ILogger<DynamicScreenNeuron>? lo
             return;
         }
 
-        var next = ApplyReducer(State, binding, act.Value);
+        var next = DynamicScreenReducer.Apply(State, binding, act.Value);
         await Show(next);
     }
 
     internal static DynamicScreenState ApplyReducer(DynamicScreenState state, ActionBinding binding, string? value)
+        => DynamicScreenReducer.Apply(state, binding, value);
+
+    protected override View Render(DynamicScreenState state) => DynamicScreenRenderer.Render(state, Sends);
+
+    internal static View RenderView(DynamicScreenState state, Func<DynamicScreenAct, Command>? commandFactory = null)
+        => DynamicScreenRenderer.Render(state, commandFactory);
+
+    private static ActionBinding[] MergeConsentedActions(ActionBinding[]? sourceActions, ActionBinding[]? overrideActions)
     {
-        var values = state.Values is not null
-            ? new Dictionary<string, string>(state.Values, StringComparer.Ordinal)
-            : new Dictionary<string, string>(StringComparer.Ordinal);
-
-        var op = binding.Operation.Trim();
-        var arg = !string.IsNullOrWhiteSpace(value) ? value.Trim() : binding.Argument?.Trim();
-
-        if (op.Equals("calc.digit", StringComparison.OrdinalIgnoreCase)
-            || op.Equals("digit", StringComparison.OrdinalIgnoreCase)
-            || op.Equals("append", StringComparison.OrdinalIgnoreCase))
+        var merged = new Dictionary<string, ActionBinding>(StringComparer.Ordinal);
+        foreach (var action in sourceActions ?? [])
         {
-            var token = arg ?? "0";
-            var current = values.GetValueOrDefault("display", "0");
-            var resetNext = string.Equals(values.GetValueOrDefault("resetNext"), "true", StringComparison.Ordinal);
-            if (resetNext || string.Equals(current, "Error", StringComparison.Ordinal))
+            if (action is not null && action.Consented && !string.IsNullOrWhiteSpace(action.ActionKey))
             {
-                current = token == "." ? "0." : token;
-                values["resetNext"] = "false";
-            }
-            else if (token == ".")
-            {
-                if (!current.Contains('.', StringComparison.Ordinal))
-                {
-                    current += ".";
-                }
-            }
-            else if (current == "0")
-            {
-                current = token;
-            }
-            else
-            {
-                current += token;
-            }
-
-            values["display"] = current;
-        }
-        else if (op.Equals("calc.op", StringComparison.OrdinalIgnoreCase)
-            || op.Equals("op", StringComparison.OrdinalIgnoreCase)
-            || op.Equals("operator", StringComparison.OrdinalIgnoreCase))
-        {
-            var current = values.GetValueOrDefault("display", "0");
-            if (values.TryGetValue("operator", out var pendingOp)
-                && !string.IsNullOrWhiteSpace(pendingOp)
-                && !string.Equals(values.GetValueOrDefault("resetNext"), "true", StringComparison.Ordinal)
-                && values.TryGetValue("accumulator", out var accStr))
-            {
-                current = EvaluateBinary(accStr, pendingOp, current);
-                values["display"] = current;
-            }
-
-            values["accumulator"] = current;
-            values["operator"] = arg ?? "+";
-            values["resetNext"] = "true";
-        }
-        else if (op.Equals("calc.equals", StringComparison.OrdinalIgnoreCase)
-            || op.Equals("equals", StringComparison.OrdinalIgnoreCase)
-            || op.Equals("evaluate", StringComparison.OrdinalIgnoreCase))
-        {
-            var current = values.GetValueOrDefault("display", "0");
-            if (values.TryGetValue("operator", out var pendingOp)
-                && !string.IsNullOrWhiteSpace(pendingOp)
-                && values.TryGetValue("accumulator", out var accStr))
-            {
-                var result = EvaluateBinary(accStr, pendingOp, current);
-                values["display"] = result;
-                values.Remove("operator");
-                values.Remove("accumulator");
-                values["resetNext"] = "true";
+                merged[action.ActionKey] = action;
             }
         }
-        else if (op.Equals("calc.clear", StringComparison.OrdinalIgnoreCase)
-            || op.Equals("clear", StringComparison.OrdinalIgnoreCase)
-            || op.Equals("reset", StringComparison.OrdinalIgnoreCase))
+        foreach (var action in overrideActions ?? [])
         {
-            values["display"] = "0";
-            values.Remove("accumulator");
-            values.Remove("operator");
-            values["resetNext"] = "false";
-        }
-        else if (op.Equals("calc.backspace", StringComparison.OrdinalIgnoreCase)
-            || op.Equals("backspace", StringComparison.OrdinalIgnoreCase))
-        {
-            var current = values.GetValueOrDefault("display", "0");
-            values["display"] = current.Length <= 1 ? "0" : current[..^1];
-        }
-        else if (op.StartsWith("state.set:", StringComparison.OrdinalIgnoreCase))
-        {
-            var targetKey = op["state.set:".Length..].Trim();
-            if (targetKey.Length > 0)
+            if (action is not null && !string.IsNullOrWhiteSpace(action.ActionKey))
             {
-                values[targetKey] = arg ?? string.Empty;
+                merged[action.ActionKey] = action;
             }
         }
-        else if (op.Equals("state.set", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(binding.Argument))
-        {
-            values[binding.Argument] = value ?? string.Empty;
-        }
-
-        return state with
-        {
-            LastActionKey = binding.ActionKey,
-            LastActionStatus = $"dispatched:{binding.TargetContract}.{binding.Operation}",
-            Values = values,
-        };
-    }
-
-    private static string EvaluateBinary(string leftText, string op, string rightText)
-    {
-        if (!double.TryParse(leftText, NumberStyles.Float, CultureInfo.InvariantCulture, out var left)
-            || !double.TryParse(rightText, NumberStyles.Float, CultureInfo.InvariantCulture, out var right))
-        {
-            return "Error";
-        }
-
-        double result;
-        switch (op.Trim())
-        {
-            case "+":
-                result = left + right;
-                break;
-            case "-":
-            case "−":
-                result = left - right;
-                break;
-            case "*":
-            case "×":
-            case "x":
-                result = left * right;
-                break;
-            case "/":
-            case "÷":
-                if (Math.Abs(right) < double.Epsilon)
-                {
-                    return "Error";
-                }
-                result = left / right;
-                break;
-            default:
-                return rightText;
-        }
-
-        if (double.IsNaN(result) || double.IsInfinity(result))
-        {
-            return "Error";
-        }
-
-        return result.ToString("G12", CultureInfo.InvariantCulture);
+        return [.. merged.Values];
     }
 
     private async Task TryOpenWorkspaceWindowAsync(string screenId)
@@ -498,118 +223,5 @@ public sealed partial class DynamicScreenNeuron(ILogger<DynamicScreenNeuron>? lo
         {
             logger?.LogDebug(ex, "Skipped recording resonance pattern for dynamic screen '{ScreenId}'.", spec.ScreenId);
         }
-    }
-
-    protected override View Render(DynamicScreenState state) => RenderView(state, Sends);
-
-    internal static View RenderView(DynamicScreenState state, Func<DynamicScreenAct, Command>? commandFactory = null)
-    {
-        var spec = state.Spec;
-        if (spec is null)
-        {
-            return new View(
-                IDynamicScreen.TypeName,
-                new Column([new Text("Dynamic screen is empty.")]));
-        }
-
-        var children = new List<Node>(spec.Nodes.Length + 1)
-        {
-            new Text(spec.Title),
-        };
-
-        var values = state.Values;
-        var hasDisplayValue = values is not null && values.TryGetValue("display", out _);
-        var usedDisplayFallback = false;
-
-        string? activeRowGroup = null;
-        var rowBuffer = new List<Node>();
-
-        void FlushRow()
-        {
-            if (rowBuffer.Count > 0)
-            {
-                children.Add(new Row([.. rowBuffer]));
-                rowBuffer.Clear();
-            }
-            activeRowGroup = null;
-        }
-
-        foreach (var node in spec.Nodes)
-        {
-            Node rendered;
-            if (node.Component.StartsWith("Control/", StringComparison.Ordinal))
-            {
-                var btn = Button(node.Label).Key(node.Key).Disabled(!node.Enabled);
-                if (commandFactory is not null)
-                {
-                    btn = btn.Sends(commandFactory(new DynamicScreenAct(node.ActionKey!, node.Value)));
-                }
-                rendered = btn;
-            }
-            else
-            {
-                string? liveValue = null;
-                if (values is not null && values.TryGetValue(node.Key, out var byKey))
-                {
-                    liveValue = byKey;
-                }
-                else if (hasDisplayValue && !usedDisplayFallback && node.Component.StartsWith("Display/", StringComparison.Ordinal))
-                {
-                    liveValue = values!["display"];
-                    usedDisplayFallback = true;
-                }
-                else
-                {
-                    liveValue = node.Value;
-                }
-
-                var content = string.IsNullOrWhiteSpace(liveValue)
-                    ? node.Label
-                    : string.Equals(node.Label, liveValue, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(node.Label)
-                        ? liveValue
-                        : $"{node.Label}: {liveValue}";
-                rendered = new Text(content);
-            }
-
-            var group = ResolveRowGroup(node);
-            if (group is not null)
-            {
-                if (activeRowGroup is not null && !string.Equals(activeRowGroup, group, StringComparison.Ordinal))
-                {
-                    FlushRow();
-                }
-                activeRowGroup = group;
-                rowBuffer.Add(rendered);
-            }
-            else
-            {
-                FlushRow();
-                children.Add(rendered);
-            }
-        }
-
-        FlushRow();
-        return new View(spec.ScreenId, new Column([.. children]));
-    }
-
-    private static string? ResolveRowGroup(ComposedNodeSpec node)
-    {
-        if (!string.IsNullOrWhiteSpace(node.RowGroup))
-        {
-            return node.RowGroup.Trim();
-        }
-
-        var underscore = node.Key.IndexOf('_', StringComparison.Ordinal);
-        if (underscore > 1)
-        {
-            var prefix = node.Key[..underscore];
-            if ((prefix.StartsWith("row", StringComparison.OrdinalIgnoreCase) && prefix.Length > 3 && char.IsDigit(prefix[3]))
-                || (prefix.StartsWith("r", StringComparison.OrdinalIgnoreCase) && prefix.Length > 1 && char.IsDigit(prefix[1])))
-            {
-                return prefix;
-            }
-        }
-
-        return null;
     }
 }

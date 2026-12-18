@@ -147,6 +147,8 @@ public sealed class ScreenTargetResolverFacts
     private sealed class StubDynamicScreen(ComposedViewSpec? spec) : IDynamicScreen
     {
         public Task<DynamicScreenComposeResult> Compose(ComposedViewSpec newSpec) => throw new NotSupportedException();
+        public Task<DynamicScreenComposeResult> ComposeDsl(string dsl, string? screenId = null) => throw new NotSupportedException();
+        public Task<DynamicScreenComposeResult> Fork(string sourceScreenId, string? newTitle = null, ComposedViewSpec? overrideSpec = null) => throw new NotSupportedException();
         public Task<ComposedViewSpec?> ReadSpec() => Task.FromResult(spec);
         public Task<DigitalBrain.Units.PublishedView?> Open() => Task.FromResult<DigitalBrain.Units.PublishedView?>(null);
         public Task<DigitalBrain.Units.PublishedView?> Read(string? alias = null) => Task.FromResult<DigitalBrain.Units.PublishedView?>(null);

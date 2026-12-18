@@ -119,8 +119,10 @@ internal sealed class ScreenTools(
 
     [McpServerTool(Name = ComposeName), Description(CanonicalScreenTools.ComposeDescription)]
     public Task<CallToolResult> Compose(
-        [Description("Unique dynamic screen id (for example 'daily-brief' or 'task-triage').")] string screenId,
-        [Description("JSON-encoded ComposedViewSpec containing screenId, title, nodes (Control/*, Data/*, Display/*), actions (consented EntityContract bindings), and optional surfaceToken (IcSemantic).")] string specJson,
+        [Description("Unique dynamic screen id (for example 'daily-brief' or 'jeffs-notes').")] string screenId,
+        [Description("JSON-encoded ComposedViewSpec or compact <a2ui>...</a2ui> Express DSL (optional when forkFromScreenId is set).")] string? specJson = null,
+        [Description("Optional existing dynamic screen id to fork from while preserving consented EntityContract bindings.")] string? forkFromScreenId = null,
+        [Description("Optional override title when forking an existing screen.")] string? title = null,
         CancellationToken cancellationToken = default)
         => McpToolResults.ExecuteAsync<ScreenTools>(async () =>
         {
@@ -129,22 +131,38 @@ internal sealed class ScreenTools(
                 throw new ArgumentException("screenId must not be empty.", nameof(screenId));
             }
 
-            if (string.IsNullOrWhiteSpace(specJson))
+            if (string.IsNullOrWhiteSpace(specJson) && string.IsNullOrWhiteSpace(forkFromScreenId))
             {
-                throw new ArgumentException("specJson must not be empty.", nameof(specJson));
+                throw new ArgumentException("Provide either specJson (JSON or <a2ui> Express DSL) or forkFromScreenId.", nameof(specJson));
             }
 
             await AdmitAsync(ComposeName, IDynamicScreen.TypeName, cancellationToken).ConfigureAwait(false);
 
-            var spec = JsonSerializer.Deserialize(specJson, KernelMcpJsonContext.Default.ComposedViewSpec)
-                ?? throw new ArgumentException("specJson could not be deserialized into a ComposedViewSpec.", nameof(specJson));
-
-            if (!string.Equals(spec.ScreenId, screenId, StringComparison.Ordinal))
+            ComposedViewSpec? spec = null;
+            if (!string.IsNullOrWhiteSpace(specJson))
             {
-                spec = spec with { ScreenId = screenId };
+                if (A2uiExpressCompiler.IsExpressDsl(specJson))
+                {
+                    if (!A2uiExpressCompiler.TryCompile(specJson, screenId, out spec, out var compileError))
+                    {
+                        throw new ArgumentException($"Invalid A2UI Express DSL: {compileError}", nameof(specJson));
+                    }
+                }
+                else
+                {
+                    spec = JsonSerializer.Deserialize(specJson, KernelMcpJsonContext.Default.ComposedViewSpec)
+                        ?? throw new ArgumentException("specJson could not be deserialized into a ComposedViewSpec.", nameof(specJson));
+                }
+
+                if (!string.Equals(spec!.ScreenId, screenId, StringComparison.Ordinal))
+                {
+                    spec = spec with { ScreenId = screenId };
+                }
             }
 
-            var result = await DynamicScreen(ComposeName, screenId).Compose(spec).WaitAsync(cancellationToken).ConfigureAwait(false);
+            var result = !string.IsNullOrWhiteSpace(forkFromScreenId)
+                ? await DynamicScreen(ComposeName, screenId).Fork(forkFromScreenId, title, spec).WaitAsync(cancellationToken).ConfigureAwait(false)
+                : await DynamicScreen(ComposeName, screenId).Compose(spec!).WaitAsync(cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(result, KernelMcpJsonContext.Default.DynamicScreenComposeResult);
         }, _logger);
 }
