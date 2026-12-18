@@ -203,21 +203,14 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
         var metaNames = AgentTools.Meta(null, dummySurface, "conversations/main").Select(static f => f.Name).ToHashSet(StringComparer.Ordinal);
         Assert.Contains(NeuronSurfaceTools.CallName, metaNames);
 
-        // Declarative C#-projected composerSubmitLabel replaces hardcoded Flutter xqcMode widget branching:
+        // Declarative C#-projected composerSubmitLabel:
         var defaultSettings = new UserSettingsState();
         Assert.Null(defaultSettings.ComposerSubmitLabel);
-
-        var xqcSettings = new UserSettingsState
-        {
-            Variables = [new UserVariableEntry("settings.toggle.xqc-mode", "true")],
-        };
-        Assert.Equal("Start Megacoocking", xqcSettings.ComposerSubmitLabel);
 
         var customLabelSettings = new UserSettingsState
         {
             Variables =
             [
-                new UserVariableEntry("settings.toggle.xqc-mode", "true"),
                 new UserVariableEntry("ui.composer.submit-label", "Launch Hyperdrive"),
             ],
         };

@@ -12,6 +12,7 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
+using IntoChat.OS.Modules.Identity.Contracts.Devices;
 using IntoChat.OS.Modules.Infrastructure.Cloud;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
@@ -56,6 +57,38 @@ public sealed class DevicesSettingsDomain(
             PendingEnrollmentServerOrigin = pending?.ServerOrigin.GetLeftPart(UriPartial.Authority),
             PendingEnrollmentExpiresAt = pending?.ExpiresAt,
         };
+
+        if (turn.OptionalNeuron<IDeviceAuthority>(IDeviceAuthority.DefaultKey) is { } authority)
+        {
+            try
+            {
+                var authorityState = await authority.Read();
+                if (!authorityState.MigratedFromLegacy)
+                {
+                    var legacySnapshot = new DeviceConsentState(
+                        AllowClientCodeSandbox: next.AllowClientCodeSandbox,
+                        AllowWindowsFolderGateway: next.AllowWindowsFolderGateway,
+                        AllowConsole: next.AllowConsole,
+                        AllowConnectedEngineering: next.AllowConnectedEngineering,
+                        AllowLanMobile: next.AllowLanMobile,
+                        MigratedFromLegacy: true);
+                    authorityState = await authority.MigrateFromLegacy(legacySnapshot);
+                }
+
+                next = next with
+                {
+                    AllowClientCodeSandbox = authorityState.AllowClientCodeSandbox,
+                    AllowWindowsFolderGateway = authorityState.AllowWindowsFolderGateway,
+                    AllowConsole = authorityState.AllowConsole,
+                    AllowConnectedEngineering = authorityState.AllowConnectedEngineering,
+                    AllowLanMobile = authorityState.AllowLanMobile,
+                };
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                turn.Log.LogDebug(ex, "Skipping IDeviceAuthority.Read.");
+            }
+        }
 
         if (!isCloud && turn.OptionalNeuron<IDeviceLink>("device-link") is { } link)
         {
@@ -333,10 +366,23 @@ public sealed class DevicesSettingsDomain(
             if (await TryCallDeviceLinkAsync(turn, change) is { } refused) { return (state, SettingsActionResult.Refused(refused)); }
         }
 
-        if (!await turn.TrySetToggleVariableAsync(request.Key, on))
+        if (turn.OptionalNeuron<IDeviceAuthority>(IDeviceAuthority.DefaultKey) is { } authority)
         {
-            const string notSaved = "Not saved: your device consent could not be written to this brain.";
-            return (state, SettingsActionResult.Refused(new Rejected("settings.set-device-consent", ["persistence-failed"], [notSaved])));
+            try
+            {
+                await authority.SetConsent(request.Key, on);
+            }
+            catch (UnauthorizedAccessException refused)
+            {
+                turn.Log.LogWarning(refused, "The device consent authority refused a change from Settings.");
+                return (state, SettingsActionResult.Refused(ConsentRefusal));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                turn.Log.LogWarning(ex, "Could not persist device consent {Key} in IDeviceAuthority.", request.Key);
+                const string notSaved = "Not saved: your device consent could not be written to this brain.";
+                return (state, SettingsActionResult.Refused(new Rejected("settings.set-device-consent", ["persistence-failed"], [notSaved])));
+            }
         }
 
         var nextDevices = state.Devices.WithConsent(request.Key, on);

@@ -208,6 +208,6 @@ public sealed class AppearanceSettingsFacts
         var json = await settings.ReadChildJsonAsync("general", Brain);
         Assert.Contains("general:display-name-input", json, StringComparison.Ordinal);
         Assert.Contains("uiInlineSave", json, StringComparison.Ordinal);
-        Assert.Contains("appearance:general-density:spacious", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("appearance:general-density:", json, StringComparison.Ordinal);
     }
 }

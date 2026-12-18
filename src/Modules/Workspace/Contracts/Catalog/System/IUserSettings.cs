@@ -32,7 +32,6 @@ public sealed record UserSettingsState(
     string? NewTabApp = null)
 {
     public const string ComposerSubmitLabelVariableKey = "ui.composer.submit-label";
-    public const string XqcModeToggleVariableKey = "settings.toggle.xqc-mode";
 
     public UserSettingsState() : this("User", "dark", "", [], "warm-paper", "floating-glass", "auto", "cream", "English", "UTC", "17 Oct 2026", "wasm-ui", null, null, null) { }
 
@@ -50,16 +49,6 @@ public sealed record UserSettingsState(
             if (!string.IsNullOrEmpty(explicitLabel))
             {
                 return explicitLabel;
-            }
-
-            var xqcOn = (Variables ?? [])
-                .FirstOrDefault(static v => string.Equals(v.Key, XqcModeToggleVariableKey, StringComparison.OrdinalIgnoreCase))
-                ?.Value?.Trim();
-            if (xqcOn is not null && (string.Equals(xqcOn, "true", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(xqcOn, "1", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(xqcOn, "on", StringComparison.OrdinalIgnoreCase)))
-            {
-                return "Start Megacoocking";
             }
 
             return null;
