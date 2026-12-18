@@ -9,10 +9,85 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../wire/wire.dart';
 
-/// A reply's tool calls folded to one "Used N tools" line; a tap lists them.
-/// While a tool still runs, the line shows it running.
+/// Maps a raw tool identifier (e.g. `tools_search`, `muncly.list_records`)
+/// into a calm, human-readable activity label.
+String formatChatActivityLabel(String rawTitle, {required bool running}) {
+  final trimmed = rawTitle.trim();
+  if (trimmed.isEmpty) return running ? 'Working…' : 'Completed step';
+  if (trimmed.contains(' ') && !trimmed.contains('_')) {
+    return running && !trimmed.endsWith('…') && !trimmed.endsWith('...')
+        ? '$trimmed…'
+        : trimmed;
+  }
+  final norm = trimmed.toLowerCase();
+  final tail = norm.contains('.') ? norm.split('.').last : norm;
+  final known = _knownToolLabels[norm] ?? _knownToolLabels[tail];
+  if (known != null) return running ? known.$1 : known.$2;
+
+  final words = tail.split(RegExp(r'[_-]+')).where((w) => w.isNotEmpty);
+  if (words.isEmpty) return trimmed;
+  final verb = running ? _gerund(words.first) : _capitalize(words.first);
+  final rest = words.skip(1).join(' ');
+  final phrase = rest.isEmpty ? verb : '$verb $rest';
+  return running ? '$phrase…' : phrase;
+}
+
+const _knownToolLabels = <String, (String, String)>{
+  'tools_search': ('Searching tools…', 'Searched tools'),
+  'tool_search': ('Searching tools…', 'Searched tools'),
+  'screen_compose': ('Composing screen…', 'Composed screen'),
+  'compose_screen': ('Composing screen…', 'Composed screen'),
+  'web_search': ('Searching the web…', 'Searched the web'),
+  'search_web': ('Searching the web…', 'Searched the web'),
+  'memory_search': ('Searching memory…', 'Searched memory'),
+  'file_read': ('Reading file…', 'Read file'),
+  'file_write': ('Writing file…', 'Wrote file'),
+  'shell_exec': ('Running command…', 'Ran command'),
+  'list_records': ('Listing records…', 'Listed records'),
+};
+
+String _capitalize(String w) =>
+    w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}';
+
+String _gerund(String v) {
+  if (v.isEmpty) return 'Working';
+  if (v.endsWith('ing')) return _capitalize(v);
+  if (v.endsWith('e') && !v.endsWith('ee') && v.length > 2) {
+    return '${_capitalize(v.substring(0, v.length - 1))}ing';
+  }
+  return '${_capitalize(v)}ing';
+}
+
+String formatElapsedMs(int ms) => ms < 1000
+    ? '$ms ms'
+    : '${(ms / 1000).toStringAsFixed(ms >= 10000 ? 0 : 1)} s';
+
+/// A reply's tool calls folded into a calm, collapsible Apple-minimalist
+/// activity pill. While a tool runs, the pill surfaces the live step; tapping
+/// expands the full tool list with status and elapsed time.
 class ChatToolsSummary extends StatefulWidget {
   const ChatToolsSummary({super.key, required this.activities});
+
+  factory ChatToolsSummary.fromToolNames({
+    Key? key,
+    required List<String> toolNames,
+    bool streaming = false,
+  }) {
+    final activities = [
+      for (final (idx, name) in toolNames.indexed)
+        ActivityNode(
+          id: 'tool-$idx-$name',
+          title: name,
+          status: (streaming && idx == toolNames.length - 1)
+              ? 'running'
+              : 'done',
+          detail: null,
+          icon: null,
+          category: null,
+        ),
+    ];
+    return ChatToolsSummary(key: key, activities: activities);
+  }
 
   final List<ActivityNode> activities;
 
@@ -22,21 +97,57 @@ class ChatToolsSummary extends StatefulWidget {
 
 class _ChatToolsSummaryState extends State<ChatToolsSummary> {
   bool _open = false;
+  final Map<String, DateTime> _startedAt = {};
+  final Map<String, int> _elapsedMs = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTimings(widget.activities);
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatToolsSummary oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncTimings(widget.activities);
+  }
+
+  void _syncTimings(List<ActivityNode> activities) {
+    final now = DateTime.now();
+    for (final act in activities) {
+      if (parseActivityStatus(act.status) == WireActivityStatus.running) {
+        _startedAt.putIfAbsent(act.id, () => now);
+      } else if (_startedAt.remove(act.id) case final started?) {
+        _elapsedMs[act.id] = now.difference(started).inMilliseconds;
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final t = UiTokens.of(context);
+    final type = UiType.of(context);
+    final motion = UiMotion.effectiveDuration(context, t.fast);
     final activities = widget.activities;
-    final running = activities.any(
-      (a) => parseActivityStatus(a.status) == WireActivityStatus.running,
+    final activeNode = activities.cast<ActivityNode?>().lastWhere(
+      (a) => parseActivityStatus(a!.status) == WireActivityStatus.running,
+      orElse: () => null,
     );
+    final running = activeNode != null;
     final failed = activities.any(
       (a) => parseActivityStatus(a.status) == WireActivityStatus.failed,
     );
     final count = activities.length;
     final label = running
-        ? 'Using ${count == 1 ? '1 tool' : '$count tools'}…'
+        ? formatChatActivityLabel(activeNode.title, running: true)
         : 'Used ${count == 1 ? '1 tool' : '$count tools'}';
+    final totalElapsed = _elapsedMs.values.fold<int>(0, (a, b) => a + b);
+    final pillBg = failed ? c.errorBg : (running ? c.workingBg : c.surfaceSunk);
+    final pillBorder = failed
+        ? c.error.withValues(alpha: 0.24)
+        : (running ? c.working.withValues(alpha: 0.24) : c.hairline);
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -47,13 +158,16 @@ class _ChatToolsSummaryState extends State<ChatToolsSummary> {
           label: label,
           child: InkWell(
             key: const ValueKey('msg-tools-toggle'),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(t.pill),
             onTap: () => setState(() => _open = !_open),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: AnimatedContainer(
+              duration: motion,
+              curve: t.ease,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: c.surfaceSunk,
-                borderRadius: BorderRadius.circular(8),
+                color: pillBg,
+                borderRadius: BorderRadius.circular(t.pill),
+                border: Border.all(color: pillBorder),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -62,57 +176,83 @@ class _ChatToolsSummaryState extends State<ChatToolsSummary> {
                     WorkingSpinner(size: 11, color: c.working)
                   else
                     Icon(
-                      failed ? LucideIcons.circleAlert : LucideIcons.wrench,
+                      failed ? LucideIcons.circleAlert : LucideIcons.sparkles,
                       size: 12,
                       color: failed ? c.error : c.textMuted,
                     ),
                   const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: UiType.textStyle(
-                      12,
-                      weight: FontWeight.w500,
-                      color: c.textBody,
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.metaStrong.copyWith(
+                        color: failed
+                            ? c.error
+                            : (running ? c.textStrong : c.textBody),
+                      ),
                     ),
                   ),
+                  if (!running && totalElapsed > 0) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      formatElapsedMs(totalElapsed),
+                      style: type.meta.copyWith(color: c.textSubtle),
+                    ),
+                  ],
                   const SizedBox(width: 4),
-                  Icon(
-                    _open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-                    size: 12,
-                    color: c.textSubtle,
+                  AnimatedRotation(
+                    turns: _open ? 0.25 : 0.0,
+                    duration: motion,
+                    curve: t.ease,
+                    child: Icon(
+                      LucideIcons.chevronRight,
+                      size: 12,
+                      color: c.textSubtle,
+                    ),
                   ),
                 ],
               ),
             ),
           ),
         ),
-        if (_open || running) ...[
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final act in activities)
-                if (_open ||
-                    parseActivityStatus(act.status) ==
-                        WireActivityStatus.running)
-                  ChatActivityPill(activity: act),
-            ],
-          ),
-        ],
+        AnimatedSize(
+          duration: motion,
+          curve: t.ease,
+          alignment: Alignment.topLeft,
+          child: _open
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final act in activities)
+                        ChatActivityPill(
+                          activity: act,
+                          elapsedMs: _elapsedMs[act.id],
+                        ),
+                    ],
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
       ],
     );
   }
 }
 
 class ChatActivityPill extends StatelessWidget {
-  const ChatActivityPill({super.key, required this.activity});
+  const ChatActivityPill({super.key, required this.activity, this.elapsedMs});
 
   final ActivityNode activity;
+  final int? elapsedMs;
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final t = UiTokens.of(context);
+    final type = UiType.of(context);
     final status = parseActivityStatus(activity.status);
     final running = status == WireActivityStatus.running;
     final failed = status == WireActivityStatus.failed;
@@ -122,22 +262,28 @@ class ChatActivityPill extends StatelessWidget {
       activity.icon,
       label: activity.title,
     );
-    final primaryLabel = activity.title.trim();
+    final rawTitle = activity.title.trim();
+    final humanLabel = formatChatActivityLabel(rawTitle, running: running);
+    final showRawToolName = rawTitle.isNotEmpty && rawTitle != humanLabel;
     final rawDetail = activity.detail?.trim();
-    final secondaryDetail = (rawDetail != null && rawDetail.isNotEmpty)
+    final detail = (rawDetail != null && rawDetail.isNotEmpty)
         ? rawDetail
-        : null;
+        : (elapsedMs != null && elapsedMs! > 0
+              ? formatElapsedMs(elapsedMs!)
+              : null);
+    final borderColor = (brandSpec != null && !failed && !running)
+        ? (brandSpec.accent ?? c.accent).withValues(alpha: 0.28)
+        : fg.withValues(alpha: 0.20);
+    final labelColor = (brandSpec != null && !failed) || running
+        ? c.textStrong
+        : fg;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
-        border: Border.all(
-          color: (brandSpec != null && !failed && !running)
-              ? (brandSpec.accent ?? c.accent).withValues(alpha: 0.28)
-              : fg.withValues(alpha: 0.22),
-        ),
+        borderRadius: BorderRadius.circular(t.xs),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -146,36 +292,42 @@ class ChatActivityPill extends StatelessWidget {
             IcBrandIcon(spec: brandSpec, size: 14),
             const SizedBox(width: 6),
           ],
-          if (running) ...[
-            WorkingSpinner(size: 11, color: fg),
-            const SizedBox(width: 5),
-          ] else if (failed) ...[
-            Icon(LucideIcons.circleAlert, size: 12, color: fg),
-            const SizedBox(width: 5),
-          ] else if (brandSpec == null) ...[
+          if (running)
+            WorkingSpinner(size: 11, color: fg)
+          else if (failed)
+            Icon(LucideIcons.circleAlert, size: 12, color: fg)
+          else if (brandSpec == null)
             Icon(LucideIcons.check, size: 12, color: fg),
-            const SizedBox(width: 6),
-          ],
+          if (running || failed || brandSpec == null) const SizedBox(width: 5),
           Flexible(
             child: Text(
-              primaryLabel,
+              humanLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: UiType.textStyle(
-                12,
-                weight: brandSpec != null ? FontWeight.w600 : FontWeight.w500,
-                color: (brandSpec != null && !failed) ? c.textStrong : fg,
+              style: (brandSpec != null ? type.metaStrong : type.meta).copyWith(
+                color: labelColor,
               ),
             ),
           ),
-          if (secondaryDetail != null && secondaryDetail.isNotEmpty) ...[
+          if (showRawToolName) ...[
             const SizedBox(width: 5),
             Flexible(
               child: Text(
-                '· $secondaryDetail',
+                rawTitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: UiType.textStyle(12, weight: FontWeight.w500, color: fg),
+                style: type.meta.copyWith(color: c.textSubtle),
+              ),
+            ),
+          ],
+          if (detail != null) ...[
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                '· $detail',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: type.meta.copyWith(color: fg),
               ),
             ),
           ],
