@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import 'process_environment_stub.dart'
@@ -9,6 +10,14 @@ import 'runtime_surface_io.dart'
 import 'served_config_io.dart'
     if (dart.library.js_interop) 'served_config_web.dart'
     as served;
+
+/// Runtime shell presentation mode.
+///
+/// - [hostOs]: Native-first, chat-first shell on macOS, Windows, and Linux
+///   desktops where the host OS owns window chrome, task switching, and snap.
+/// - [sovereignBareMetal]: Full desktop-in-surface (`LiveDesktopShell` +
+///   `OsBar` + `WindowFrame`) for bare-metal PID 1 DRM images and Web demos.
+enum ShellMode { hostOs, sovereignBareMetal }
 
 abstract final class IntoChatOSHostEnv {
   static const uiBaseVariable = 'INTOCHATOS_UI_BASE';
@@ -79,23 +88,74 @@ abstract final class IntoChatOSHostEnv {
   /// Optional `--presence-token` CLI argument captured in [main].
   static String? cliPresenceToken;
 
-  /// Parses `--presence-token=<token>` or `--presence-token <token>` from CLI [args].
+  /// Optional `--shell-mode=<host|sovereign>` CLI argument captured in [main].
+  static String? cliShellMode;
+
+  /// Optional `--into-window-app=<appId>` CLI argument for secondary native windows.
+  static String? cliWindowApp;
+
+  /// Optional `--into-window-kind=<kind>` CLI argument (e.g. `orb`).
+  static String? cliWindowKind;
+
+  /// Parses `--presence-token`, `--shell-mode`, `--into-window-app`, and
+  /// `--into-window-kind` from CLI [args].
   static void setCliArguments(List<String> args) {
-    cliPresenceToken = parsePresenceTokenArg(args);
+    cliPresenceToken = parseCliOption(args, '--presence-token');
+    cliShellMode = parseCliOption(args, '--shell-mode');
+    cliWindowApp = parseCliOption(args, '--into-window-app');
+    cliWindowKind = parseCliOption(args, '--into-window-kind');
   }
 
-  static String? parsePresenceTokenArg(List<String> args) {
+  static String? parsePresenceTokenArg(List<String> args) =>
+      parseCliOption(args, '--presence-token');
+
+  static String? parseCliOption(List<String> args, String flag) {
+    final prefix = '$flag=';
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
-      if (arg.startsWith('--presence-token=')) {
-        final value = arg.substring('--presence-token='.length).trim();
+      if (arg.startsWith(prefix)) {
+        final value = arg.substring(prefix.length).trim();
         if (value.isNotEmpty) return value;
-      } else if (arg == '--presence-token' && i + 1 < args.length) {
+      } else if (arg == flag && i + 1 < args.length) {
         final value = args[i + 1].trim();
         if (value.isNotEmpty) return value;
       }
     }
     return null;
+  }
+
+  /// Resolves the active [ShellMode]:
+  /// - [ShellMode.sovereignBareMetal] when [isSovereignBareMetal] is true,
+  ///   on Web (`kIsWeb`), or when `--shell-mode=sovereign` /
+  ///   `INTOCHATOS_SHELL=sovereign` is explicitly requested.
+  /// - [ShellMode.hostOs] by default on macOS, Windows, and Linux desktops.
+  static ShellMode resolveShellMode({
+    bool? isWebOverride,
+    String fromDefine = const String.fromEnvironment(shellVariable),
+    Map<String, String>? processEnvironment,
+  }) {
+    final cli = cliShellMode?.trim().toLowerCase() ?? '';
+    if (cli == 'sovereign' || cli == 'sovereign-desktop') {
+      return ShellMode.sovereignBareMetal;
+    }
+    if (cli == 'host' || cli == 'host-native') {
+      return ShellMode.hostOs;
+    }
+    if (isWebOverride ?? kIsWeb) {
+      return ShellMode.sovereignBareMetal;
+    }
+    final process = processEnvironment ?? process_env.readProcessEnvironment();
+    if (isSovereignBareMetal(processEnvironment: process)) {
+      return ShellMode.sovereignBareMetal;
+    }
+    final envShell =
+        (fromDefine.isNotEmpty ? fromDefine : (process[shellVariable] ?? ''))
+            .trim()
+            .toLowerCase();
+    if (envShell == 'sovereign' || envShell == 'sovereign-desktop') {
+      return ShellMode.sovereignBareMetal;
+    }
+    return ShellMode.hostOs;
   }
 
   /// Resolves the desktop presence proof token from CLI args, `--dart-define`,

@@ -73,15 +73,65 @@ class _CommandPaletteState extends State<CommandPalette> {
     super.dispose();
   }
 
+  static const List<String> _heroAppOrder = [
+    'notes',
+    'codebase',
+    'files',
+    'figcraft',
+    'marketplace',
+  ];
+
+  static String _plainHumanName(SmartAppTileSpec spec) {
+    return switch (spec.id.trim().toLowerCase()) {
+      'marketplace' => 'Knowledge Packs',
+      'vault' => 'Secret Vault',
+      'creator' => 'Skill Builder',
+      'notes' || 'rec' => 'Notes & Recorder',
+      'figcraft' => 'FigCraft & Creative Studios',
+      _ => spec.name,
+    };
+  }
+
+  static String _plainHumanDescription(SmartAppTileSpec spec) {
+    return switch (spec.id.trim().toLowerCase()) {
+      'notes' || 'rec' => 'Scratchpad & live voice meeting transcription',
+      'codebase' => 'Edit code, run tests, and review diffs',
+      'files' => 'Browse local and encrypted workspace files',
+      'figcraft' => 'Design UI kits, mockups, and visual assets',
+      'filmcraft' => 'Edit video timelines and trim clips',
+      'photocraft' => 'Retouch and compose images',
+      'artcraft' => 'Paint and illustrate on an infinite canvas',
+      'marketplace' => 'Install and manage Knowledge Packs',
+      'vault' => 'Hardware-locked API keys and credentials',
+      'creator' => 'Save or share a reusable Knowledge Pack',
+      'settings' => 'Models, Memory, Knowledge Packs, and Secret Vault',
+      'ino' || 'chat' => 'Chat with Ino and manage sessions',
+      _ => '${spec.category} tool',
+    };
+  }
+
   List<CommandPaletteEntry> _buildEntries() {
     final q = _text.text.trim().toLowerCase();
+    final sortedApps = List<SmartAppTileSpec>.of(widget.apps);
+    if (q.isEmpty) {
+      sortedApps.sort((a, b) {
+        final aIdx = _heroAppOrder.indexOf(a.id.trim().toLowerCase());
+        final bIdx = _heroAppOrder.indexOf(b.id.trim().toLowerCase());
+        if (aIdx != -1 && bIdx != -1) return aIdx.compareTo(bIdx);
+        if (aIdx != -1) return -1;
+        if (bIdx != -1) return 1;
+        return 0;
+      });
+    }
     final all = <CommandPaletteEntry>[
-      for (final spec in widget.apps)
+      for (final spec in sortedApps)
         CommandPaletteEntry(
           id: 'app:${spec.id}',
-          label: 'Open ${spec.name}',
-          kind: spec.category,
-          detail: spec.neuronUri,
+          label: 'Open ${_plainHumanName(spec)}',
+          kind: _heroAppOrder.contains(spec.id.trim().toLowerCase())
+              ? 'Hero Tool'
+              : spec.category,
+          detail: _plainHumanDescription(spec),
           icon: spec.icon,
           appId: spec.id,
           accentHex: spec.accentHex,
@@ -102,17 +152,18 @@ class _CommandPaletteState extends State<CommandPalette> {
           widget.onJoinCall?.call();
         },
       ),
-      CommandPaletteEntry(
-        id: 'bar:cycle',
-        label: 'Cycle OS Bar Layout',
-        kind: 'Desktop & Dock',
-        detail: 'Floating Glass / Split Top / Classic Bottom / Compact Pill',
-        icon: LucideIcons.panelBottom,
-        onRun: () {
-          widget.onCycleBarLayout?.call();
-          widget.onClose();
-        },
-      ),
+      if (widget.onCycleBarLayout != null)
+        CommandPaletteEntry(
+          id: 'bar:cycle',
+          label: 'Cycle OS Bar Layout',
+          kind: 'Desktop & Dock',
+          detail: 'Floating Glass / Split Top / Classic Bottom / Compact Pill',
+          icon: LucideIcons.panelBottom,
+          onRun: () {
+            widget.onCycleBarLayout?.call();
+            widget.onClose();
+          },
+        ),
       if (widget.onSelectDensity != null)
         for (final density in UiDensity.values)
           CommandPaletteEntry(
@@ -141,7 +192,8 @@ class _CommandPaletteState extends State<CommandPalette> {
                 (e) =>
                     e.label.toLowerCase().contains(q) ||
                     e.kind.toLowerCase().contains(q) ||
-                    (e.detail?.toLowerCase().contains(q) ?? false),
+                    (e.detail?.toLowerCase().contains(q) ?? false) ||
+                    (e.appId?.toLowerCase().contains(q) ?? false),
               )
               .toList();
 
@@ -152,7 +204,7 @@ class _CommandPaletteState extends State<CommandPalette> {
           id: 'ask-ino',
           label: 'Ask Ino: "${_text.text.trim()}"',
           kind: 'Ino Assistant',
-          detail: 'neuron://local/apps/ino',
+          detail: 'Send directly to your active Chat session',
           icon: LucideIcons.sparkles,
           appId: 'ino',
           onRun: () {

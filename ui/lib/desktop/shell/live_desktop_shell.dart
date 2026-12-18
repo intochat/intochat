@@ -5,13 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-import '../../src/browser/ino_browser_panel.dart';
+import '../../workspace/app_surface_factory.dart';
 import '../../workspace/chat/chat_workspace_controller.dart';
-import '../../workspace/chat/chat_workspace_window.dart';
-import '../../workspace/codebase/codebase_workspace_window.dart';
-import '../../workspace/files/files_workspace_window.dart';
 import '../../workspace/friends/friends_controller.dart';
-import '../../workspace/media/media_gallery_window.dart';
 import '../../workspace/shell_activation_router.dart';
 import 'compact_places.dart';
 import 'desktop_adaptive_shell.dart';
@@ -520,107 +516,23 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   Widget _buildWindowViewHost(
     DesktopWindowProjection spec, {
     required String keyPrefix,
-  }) {
-    if (spec.appId == 'codebase' || spec.appId == 'app.codebase') {
-      return WindowStatusScope(
-        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
-        child: CodebaseWorkspaceWindow(
-          key: ValueKey('$keyPrefix:codebase:${spec.id}'),
-          session: _session,
-          viewportUri: spec.viewportUri,
-          onOpenInoThread: (threadId) {
-            _handleChatNavigate(mode: 'thread', threadId: threadId);
-            _launchOrFocusApp('ino');
-          },
-          viewHostOverrides: ViewHostOverrides(
-            onActivate: (activation) => unawaited(
-              _router.activate(activation, sourceAppId: spec.appId),
-            ),
-          ),
-        ),
-      );
-    }
-    if (spec.appId == 'browser' || spec.appId == 'app.browser') {
-      return WindowStatusScope(
-        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
-        child: InoBrowserPanel(
-          key: ValueKey('$keyPrefix:browser:${spec.id}'),
-          apiBaseUrl:
-              _session.client?.baseUri.toString() ?? 'http://127.0.0.1:5000',
-        ),
-      );
-    }
-    if (spec.appId == 'files' || spec.appId == 'app.files') {
-      return WindowStatusScope(
-        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
-        child: FilesWorkspaceWindow(
-          key: ValueKey('$keyPrefix:files:${spec.id}'),
-          session: _session,
-          onAskIno: (item) {
-            _launchOrFocusApp('ino');
-          },
-          onOpenSettings: () => _launchOrFocusApp('settings'),
-          onOpenStudio: (studioId, docPath) =>
-              _launchOrFocusApp(studioId, openInput: docPath),
-        ),
-      );
-    }
-    if (spec.appId == 'media' || spec.appId == 'app.media') {
-      return WindowStatusScope(
-        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
-        child: MediaGalleryWindow(
-          key: ValueKey('$keyPrefix:media:${spec.id}'),
-          session: _session,
-          onOpenStudio: (studioId, docPath) =>
-              _launchOrFocusApp(studioId, openInput: docPath),
-          onRevealInFiles: (_) => _launchOrFocusApp('files'),
-        ),
-      );
-    }
-    if (spec.appId == 'ino' ||
-        spec.appId == 'app.ino' ||
-        spec.appId == 'chat' ||
-        spec.appId == 'app.chat') {
-      return WindowStatusScope(
-        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
-        child: ChatWorkspaceWindow(
-          key: ValueKey('$keyPrefix:chat:${spec.id}'),
-          session: _session,
-          initialMode: _chatInitialMode,
-          initialThreadId: _chatInitialThreadId,
-          initialFriendsTab: _chatInitialFriendsTab,
-          navigationNonce: _chatNavigationNonce,
-        ),
-      );
-    }
-    if (spec.appId == 'friends' || spec.appId == 'app.friends') {
-      return WindowStatusScope(
-        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
-        child: ChatWorkspaceWindow(
-          key: ValueKey('$keyPrefix:friends-chat:${spec.id}'),
-          session: _session,
-          initialMode: ChatWorkspaceMode.people,
-          initialFriendsTab: _chatInitialFriendsTab,
-          navigationNonce: _chatNavigationNonce,
-        ),
-      );
-    }
-    return WindowStatusScope(
-      onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
-      child: ViewHost(
-        key: ValueKey(
-          '$keyPrefix:${spec.viewportUri}:${_windows.stateFor(spec.id)?.reloadEpoch ?? 0}',
-        ),
-        kind: 'viewport',
-        name: spec.viewportUri,
-        signals: _session.journalFor(spec.viewportUri),
-        overrides: ViewHostOverrides(
-          onActivate: (activation) =>
-              unawaited(_router.activate(activation, sourceAppId: spec.appId)),
-        ),
-      ),
-    );
-  }
+  }) => AppSurfaceFactory.build(
+    windowId: spec.id,
+    appId: spec.appId,
+    viewportUri: spec.viewportUri,
+    session: _session,
+    router: _router,
+    onLaunchApp: (appId, {openInput}) =>
+        _launchOrFocusApp(appId, openInput: openInput),
+    keyPrefix: keyPrefix,
+    onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+    onChatNavigate: _handleChatNavigate,
+    chatInitialMode: _chatInitialMode,
+    chatInitialThreadId: _chatInitialThreadId,
+    chatInitialFriendsTab: _chatInitialFriendsTab,
+    chatNavigationNonce: _chatNavigationNonce,
+    reloadEpoch: _windows.stateFor(spec.id)?.reloadEpoch ?? 0,
+  );
 
   Widget _buildPresenceLayer(BrainSessionController session) => PresenceLayer(
     presence: session.presenceStream,
