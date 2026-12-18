@@ -48,8 +48,16 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
   bool _hoverTrafficLights = false;
   late final AnimationController _spinController = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 600),
   );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _spinController.duration = UiMotion.effectiveDuration(
+      context,
+      const Duration(milliseconds: 600),
+    );
+  }
 
   DateTime _lastPointerDown = DateTime(0);
   Offset _lastPointerPos = Offset.zero;
@@ -78,6 +86,10 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
   }
 
   void _triggerReload({bool hard = false}) {
+    _spinController.duration = UiMotion.effectiveDuration(
+      context,
+      const Duration(milliseconds: 600),
+    );
     _spinController.forward(from: 0);
     if (hard) {
       widget.actions.hardRestartSandbox(context);

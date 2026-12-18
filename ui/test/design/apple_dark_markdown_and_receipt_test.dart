@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/src/design/patterns/ui_markdown.dart';
 
 Widget _darkApp(Widget child) => MaterialApp(
   theme: UiTheme.intochat(Brightness.dark),
