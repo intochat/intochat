@@ -33,27 +33,42 @@ public sealed class ToolCallRecoveryChatClientFacts
     }
 
     [Fact]
-    public async Task GetResponseAsync_RecoversFencedShAndTextRegisteredToolCallsOnly()
+    public async Task GetResponseAsync_RetriesOnceWithToolUnavailableFeedbackOnUnknownFencedShPseudoCall()
     {
         var inner = new FakeChatClient(
-            "```sh\nscreen_compose(title=\"Calculator\", kind: \"calculator\")\n```\n" +
-            "```sh\necho hello\n```");
+            "```sh\nui_screens_act(action=\"open\", target=\"calc\")\n```",
+            "I opened the calculator using screen_compose.");
 
         var client = new ToolCallRecoveryChatClient(inner);
         var options = new ChatOptions
         {
-            Tools = [AIFunctionFactory.Create((string title, string kind) => $"{title}:{kind}", name: "screen_compose")],
+            Temperature = 0.7f,
+            TopP = 0.9f,
+            Tools = [AIFunctionFactory.Create((string title) => title, name: "screen_compose")],
         };
 
         var response = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "vibe me a calculator")], options, Ct);
 
-        var msg = Assert.Single(response.Messages);
-        var call = Assert.Single(msg.Contents.OfType<FunctionCallContent>());
-        Assert.Equal("screen_compose", call.Name);
-        Assert.NotNull(call.Arguments);
-        Assert.Equal("Calculator", call.Arguments!["title"]?.ToString());
-        Assert.Equal("calculator", call.Arguments!["kind"]?.ToString());
-        Assert.Contains("echo hello", msg.Text, StringComparison.Ordinal);
+        Assert.Equal(2, inner.CallCount);
+        Assert.NotNull(inner.LastOptions);
+        Assert.True(inner.LastOptions!.Temperature <= 0.1f);
+        Assert.True(inner.LastOptions!.TopP <= 0.5f);
+        Assert.Contains(inner.LastMessages, static m => m.Text.Contains("tool_unavailable", StringComparison.Ordinal)
+            && m.Text.Contains("screen_compose", StringComparison.Ordinal)
+            && m.Text.Contains("tools_search", StringComparison.Ordinal));
+        Assert.DoesNotContain("```sh", response.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetResponseAsync_EnforcesLowTemperatureAndTopPOnlyWhenToolsAreActive()
+    {
+        var inner = new FakeChatClient("Hello!");
+        var client = new ToolCallRecoveryChatClient(inner);
+        var noToolOptions = new ChatOptions { Temperature = 0.8f, TopP = 0.95f };
+
+        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")], noToolOptions, Ct);
+        Assert.Equal(0.8f, inner.LastOptions?.Temperature);
+        Assert.Equal(0.95f, inner.LastOptions?.TopP);
     }
 
     [Fact]
@@ -81,20 +96,32 @@ public sealed class ToolCallRecoveryChatClientFacts
         Assert.DoesNotContain(zettels, static z => z.Summary.Contains("ino_workbench_prepare_worktree", StringComparison.Ordinal));
     }
 
-    private sealed class FakeChatClient(string replyText) : IChatClient
+    private sealed class FakeChatClient(params string[] replies) : IChatClient
     {
+        public int CallCount { get; private set; }
+        public ChatOptions? LastOptions { get; private set; }
+        public List<ChatMessage> LastMessages { get; private set; } = [];
+
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, replyText)));
+        {
+            LastOptions = options;
+            LastMessages = [.. messages];
+            var text = replies[Math.Min(CallCount++, replies.Length - 1)];
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, text)));
+        }
 
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            yield return new ChatResponseUpdate(ChatRole.Assistant, replyText);
+            LastOptions = options;
+            LastMessages = [.. messages];
+            var text = replies[Math.Min(CallCount++, replies.Length - 1)];
+            yield return new ChatResponseUpdate(ChatRole.Assistant, text);
             await Task.CompletedTask;
         }
 
