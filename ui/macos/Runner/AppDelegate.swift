@@ -7,6 +7,7 @@ class AppDelegate: FlutterAppDelegate {
   private static let hostShellChannelName = "intochat.os/host_shell"
   private static let companionStateNotification = Notification.Name("io.intochat.os.companionState")
   private static let consoleSummonNotification = Notification.Name("io.intochat.os.summonConsole")
+  private static let hostCommandNotification = Notification.Name("io.intochat.os.hostCommand")
 
   private var menuBarController: MenuBarController?
   private var deepLinkChannel: FlutterMethodChannel?
@@ -79,6 +80,12 @@ class AppDelegate: FlutterAppDelegate {
       )
       menuController.install()
       self.menuBarController = menuController
+      DistributedNotificationCenter.default().addObserver(
+        self,
+        selector: #selector(handleHostCommandNotification(_:)),
+        name: Self.hostCommandNotification,
+        object: nil
+      )
     }
 
     if CommandLine.arguments.contains("--into-window-kind=orb") {
@@ -155,7 +162,52 @@ class AppDelegate: FlutterAppDelegate {
       result(openOrFocusNativeWindow(appId: appId, title: title, uri: uri))
 
     case "focusMainWindow":
-      menuBarController?.showAndActivateMainWindow()
+      if isSecondaryOrOrb {
+        DistributedNotificationCenter.default().postNotificationName(
+          Self.hostCommandNotification,
+          object: "focusMainWindow",
+          userInfo: nil,
+          deliverImmediately: true
+        )
+      } else {
+        menuBarController?.showAndActivateMainWindow()
+      }
+      result(true)
+
+    case "openChat", "startVoiceRecord", "openSettings":
+      if isSecondaryOrOrb {
+        DistributedNotificationCenter.default().postNotificationName(
+          Self.hostCommandNotification,
+          object: call.method,
+          userInfo: nil,
+          deliverImmediately: true
+        )
+      } else {
+        if call.method == "openChat" || call.method == "openSettings" {
+          menuBarController?.showAndActivateMainWindow()
+        }
+        sendHostCommand(call.method)
+      }
+      result(true)
+
+    case "sendHostCommand":
+      guard let command = args?["command"] as? String, !command.isEmpty else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required command.", details: nil))
+        return
+      }
+      if isSecondaryOrOrb {
+        DistributedNotificationCenter.default().postNotificationName(
+          Self.hostCommandNotification,
+          object: command,
+          userInfo: nil,
+          deliverImmediately: true
+        )
+      } else {
+        if command == "openChat" || command == "openSettings" {
+          menuBarController?.showAndActivateMainWindow()
+        }
+        sendHostCommand(command)
+      }
       result(true)
 
     case "setCompanionOrbVisible":
@@ -411,6 +463,21 @@ class AppDelegate: FlutterAppDelegate {
     request.timeoutInterval = 2.0
     request.setValue(token, forHTTPHeaderField: "X-IntoChat-Presence")
     URLSession.shared.dataTask(with: request) { _, _, _ in }.resume()
+  }
+
+  @objc private func handleHostCommandNotification(_ notification: Notification) {
+    guard let command = notification.object as? String, !command.isEmpty else { return }
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else { return }
+      if command == "focusMainWindow" {
+        self.menuBarController?.showAndActivateMainWindow()
+      } else {
+        if command == "openChat" || command == "openSettings" {
+          self.menuBarController?.showAndActivateMainWindow()
+        }
+        self.sendHostCommand(command)
+      }
+    }
   }
 
   private func flushPendingDeepLinks() {

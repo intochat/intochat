@@ -27,6 +27,9 @@ struct _MyApplication {
   GPid orb_pid;
   GPid console_pid;
   gboolean is_console;
+  gboolean is_orb;
+  gboolean is_secondary;
+  guint dbus_host_cmd_sub_id;
   gboolean x11_hotkey_grabbed;
   guint x11_hotkey_keycode;
   guint x11_hotkey_mods;
@@ -282,12 +285,43 @@ static gboolean register_portal_or_x11_hotkey(MyApplication* self,
     }
   }
 #ifdef GDK_WINDOWING_X11
-  guint mods = Mod1Mask;
-  KeySym sym = XK_space;
-  if (combo != nullptr && g_strstr_len(combo, -1, "Ctrl") != nullptr) {
-    mods = ControlMask | ShiftMask;
+  guint mods = ControlMask;
+  KeySym sym = XK_slash;
+  if (combo != nullptr && combo[0] != '\0') {
+    g_autofree gchar* lower = g_ascii_strdown(combo, -1);
+    guint parsed_mods = 0;
+    if (g_strstr_len(lower, -1, "ctrl") != nullptr ||
+        g_strstr_len(lower, -1, "control") != nullptr) {
+      parsed_mods |= ControlMask;
+    }
+    if (g_strstr_len(lower, -1, "alt") != nullptr ||
+        g_strstr_len(lower, -1, "option") != nullptr) {
+      parsed_mods |= Mod1Mask;
+    }
+    if (g_strstr_len(lower, -1, "shift") != nullptr) {
+      parsed_mods |= ShiftMask;
+    }
+    if (g_strstr_len(lower, -1, "cmd") != nullptr ||
+        g_strstr_len(lower, -1, "super") != nullptr ||
+        g_strstr_len(lower, -1, "meta") != nullptr) {
+      parsed_mods |= Mod4Mask;
+    }
+    if (parsed_mods != 0) {
+      mods = parsed_mods;
+    }
+    if (g_strstr_len(lower, -1, "space") != nullptr) {
+      sym = XK_space;
+    } else if (g_strstr_len(lower, -1, "/") != nullptr ||
+               g_strstr_len(lower, -1, "slash") != nullptr) {
+      sym = XK_slash;
+    } else if (g_str_has_suffix(lower, "+k")) {
+      sym = XK_k;
+    }
   }
   if (register_x11_hotkey(self, mods, sym)) {
+    return TRUE;
+  }
+  if (register_x11_hotkey(self, Mod1Mask, XK_space)) {
     return TRUE;
   }
   return register_x11_hotkey(self, ControlMask | ShiftMask, XK_space);
@@ -296,6 +330,50 @@ static gboolean register_portal_or_x11_hotkey(MyApplication* self,
   (void)combo;
   return FALSE;
 #endif
+}
+
+static void forward_host_command_dbus(const gchar* command) {
+  g_autoptr(GError) err = nullptr;
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &err);
+  if (bus == nullptr) {
+    return;
+  }
+  g_dbus_connection_emit_signal(
+      bus, nullptr, "/io/intochat/os/HostShell", "io.intochat.os.HostShell",
+      "Command", g_variant_new("(s)", command), nullptr);
+}
+
+static void on_dbus_host_command(GDBusConnection* connection,
+                                 const gchar* sender_name,
+                                 const gchar* object_path,
+                                 const gchar* interface_name,
+                                 const gchar* signal_name,
+                                 GVariant* parameters,
+                                 gpointer user_data) {
+  (void)connection;
+  (void)sender_name;
+  (void)object_path;
+  (void)interface_name;
+  (void)signal_name;
+  MyApplication* self = MY_APPLICATION(user_data);
+  const gchar* cmd = nullptr;
+  g_variant_get(parameters, "(&s)", &cmd);
+  if (cmd == nullptr || cmd[0] == '\0') {
+    return;
+  }
+  if (g_strcmp0(cmd, "focusMainWindow") == 0) {
+    if (self->main_window != nullptr) {
+      gtk_window_present(self->main_window);
+    }
+    return;
+  }
+  if (g_strcmp0(cmd, "openChat") == 0 || g_strcmp0(cmd, "openSettings") == 0) {
+    if (self->main_window != nullptr) {
+      gtk_window_present(self->main_window);
+    }
+  }
+  send_host_command(self, cmd);
 }
 
 static void host_shell_method_call_cb(FlMethodChannel* channel,
@@ -415,11 +493,51 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
           fl_method_success_response_new(fl_value_new_bool(TRUE)));
     }
   } else if (g_strcmp0(method, "focusMainWindow") == 0) {
-    if (self->main_window != nullptr) {
+    if (self->is_orb || self->is_console || self->is_secondary) {
+      forward_host_command_dbus("focusMainWindow");
+    } else if (self->main_window != nullptr) {
       gtk_window_present(self->main_window);
     }
     response = FL_METHOD_RESPONSE(
         fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "openChat") == 0 ||
+             g_strcmp0(method, "startVoiceRecord") == 0 ||
+             g_strcmp0(method, "openSettings") == 0) {
+    if (self->is_orb || self->is_console || self->is_secondary) {
+      forward_host_command_dbus(method);
+    } else {
+      if ((g_strcmp0(method, "openChat") == 0 ||
+           g_strcmp0(method, "openSettings") == 0) &&
+          self->main_window != nullptr) {
+        gtk_window_present(self->main_window);
+      }
+      send_host_command(self, method);
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "sendHostCommand") == 0) {
+    FlValue* cmd_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "command")
+            : nullptr;
+    if (cmd_val == nullptr || fl_value_get_type(cmd_val) != FL_VALUE_TYPE_STRING) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "INVALID_ARGS", "Missing required command.", nullptr));
+    } else {
+      const gchar* cmd = fl_value_get_string(cmd_val);
+      if (self->is_orb || self->is_console || self->is_secondary) {
+        forward_host_command_dbus(cmd);
+      } else {
+        if ((g_strcmp0(cmd, "openChat") == 0 ||
+             g_strcmp0(cmd, "openSettings") == 0) &&
+            self->main_window != nullptr) {
+          gtk_window_present(self->main_window);
+        }
+        send_host_command(self, cmd);
+      }
+      response = FL_METHOD_RESPONSE(
+          fl_method_success_response_new(fl_value_new_bool(TRUE)));
+    }
   } else if (g_strcmp0(method, "snapOrbToEdge") == 0) {
     snap_orb_to_screen_edge(self->main_window);
     response = FL_METHOD_RESPONSE(
@@ -432,7 +550,7 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
     const gchar* combo =
         (combo_val && fl_value_get_type(combo_val) == FL_VALUE_TYPE_STRING)
             ? fl_value_get_string(combo_val)
-            : "Alt+Space";
+            : "Ctrl+/";
     gboolean ok = register_portal_or_x11_hotkey(self, combo);
     response = FL_METHOD_RESPONSE(
         fl_method_success_response_new(fl_value_new_bool(ok)));
@@ -510,11 +628,13 @@ static void my_application_activate(GApplication* application) {
   const gboolean is_console =
       has_arg(self->dart_entrypoint_arguments, "--into-window-kind=console");
   self->is_console = is_console;
+  self->is_orb = is_orb;
   const char* custom_title =
       find_arg_value(self->dart_entrypoint_arguments, "--into-window-title=");
   const gboolean is_secondary =
       find_arg_value(self->dart_entrypoint_arguments, "--into-window-app=") !=
       nullptr;
+  self->is_secondary = is_secondary;
   const char* window_title =
       (custom_title != nullptr && custom_title[0] != '\0')
           ? custom_title
@@ -613,7 +733,16 @@ static void my_application_activate(GApplication* application) {
       self->host_shell_channel, host_shell_method_call_cb, self, nullptr);
 
   if (!is_orb && !is_console && !is_secondary) {
-    register_portal_or_x11_hotkey(self, "Alt+Space");
+    register_portal_or_x11_hotkey(self, "Ctrl+/");
+    g_autoptr(GError) bus_err = nullptr;
+    g_autoptr(GDBusConnection) bus =
+        g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &bus_err);
+    if (bus != nullptr) {
+      self->dbus_host_cmd_sub_id = g_dbus_connection_signal_subscribe(
+          bus, nullptr, "io.intochat.os.HostShell", "Command",
+          "/io/intochat/os/HostShell", nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+          on_dbus_host_command, self, nullptr);
+    }
   }
 
   gtk_widget_grab_focus(GTK_WIDGET(view));

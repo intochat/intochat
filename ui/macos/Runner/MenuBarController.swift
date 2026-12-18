@@ -15,7 +15,7 @@ final class MenuBarController: NSObject {
   private var startAtLoginMenuItem: NSMenuItem?
   private var hotKeyRef: EventHotKeyRef?
   private var hotKeyEventHandler: EventHandlerRef?
-  private var activeHotkeyLabel: String = "⌥Space"
+  private var activeHotkeyLabel: String = "⌘/"
   private var activeMascot: String = "Ino"
 
   private let onOpenDeepLink: (String) -> Void
@@ -127,11 +127,15 @@ final class MenuBarController: NSObject {
   // MARK: - Global System-Wide Hotkey (Carbon RegisterEventHotKey)
 
   func registerDefaultGlobalHotkey() {
-    // Primary: Option+Space (never hijacks Spotlight Cmd+Space).
+    // Primary: Cmd+/ (never hijacks Spotlight Cmd+Space).
+    if registerCarbonHotKey(keyCode: UInt32(kVK_ANSI_Slash), modifiers: UInt32(cmdKey), label: "⌘/") {
+      return
+    }
+    // Fallback 1: Option+Space.
     if registerCarbonHotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey), label: "⌥Space") {
       return
     }
-    // Fallback: Cmd+Shift+K.
+    // Fallback 2: Cmd+Shift+K.
     _ = registerCarbonHotKey(
       keyCode: UInt32(kVK_ANSI_K),
       modifiers: UInt32(cmdKey | shiftKey),
@@ -159,6 +163,7 @@ final class MenuBarController: NSObject {
     guard mods != 0, !keyToken.isEmpty else { return false }
     let keyCode: UInt32
     switch keyToken {
+    case "/", "slash": keyCode = UInt32(kVK_ANSI_Slash)
     case "space": keyCode = UInt32(kVK_Space)
     case "k": keyCode = UInt32(kVK_ANSI_K)
     case "j": keyCode = UInt32(kVK_ANSI_J)

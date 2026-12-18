@@ -57,6 +57,7 @@ class FlutterWindow : public Win32Window {
   void SnapOrbToScreenEdge();
   void SaveOrbPosition(int x, int y);
   bool ForwardToOrbWindow(const std::string& payload);
+  bool ForwardCommandToMainWindow(const std::string& command);
 
   bool SummonConsoleWindow();
   void HideConsoleWindow();
@@ -87,7 +88,7 @@ class FlutterWindow : public Win32Window {
   bool orb_visible_ = false;
   bool hotkey_registered_ = false;
   bool update_ready_ = false;
-  std::string active_hotkey_label_ = "Alt+Space";
+  std::string active_hotkey_label_ = "Ctrl+/";
   std::string active_mascot_ = "Ino";
 
   // Tracked child processes (secondary native windows, floating orb, console).

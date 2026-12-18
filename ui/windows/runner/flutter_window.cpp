@@ -33,11 +33,13 @@ constexpr UINT_PTR kTrayCmdUpdateReady = 2008;
 
 constexpr int kHotkeyConsoleId = 3001;
 constexpr ULONG_PTR kCopyDataCompanionState = 0x49434F52;  // 'ICOR'
+constexpr ULONG_PTR kCopyDataHostCommand = 0x49434843;     // 'ICHC'
 
 UINT ParseVirtualKey(const std::string& key) {
   std::string lower = key;
   std::transform(lower.begin(), lower.end(), lower.begin(),
                  [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  if (lower == "/" || lower == "slash") return VK_OEM_2;
   if (lower == "space") return VK_SPACE;
   if (lower == "escape" || lower == "esc") return VK_ESCAPE;
   if (lower == "tab") return VK_TAB;
@@ -306,8 +308,48 @@ void FlutterWindow::HandleHostShellCall(
   }
 
   if (method == "focusMainWindow") {
-    Focus();
-    result->Success(flutter::EncodableValue(true));
+    if (config_.is_orb || config_.is_console || config_.is_secondary) {
+      result->Success(flutter::EncodableValue(
+          ForwardCommandToMainWindow("focusMainWindow")));
+    } else {
+      Focus();
+      result->Success(flutter::EncodableValue(true));
+    }
+    return;
+  }
+
+  if (method == "openChat" || method == "startVoiceRecord" ||
+      method == "openSettings") {
+    if (config_.is_orb || config_.is_console || config_.is_secondary) {
+      result->Success(
+          flutter::EncodableValue(ForwardCommandToMainWindow(method)));
+    } else {
+      if (method == "openChat" || method == "openSettings") {
+        Focus();
+      }
+      SendHostCommand(method);
+      result->Success(flutter::EncodableValue(true));
+    }
+    return;
+  }
+
+  if (method == "sendHostCommand") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    const auto cmd = args ? GetStringArg(*args, "command") : std::nullopt;
+    if (!cmd || cmd->empty()) {
+      result->Error("INVALID_ARGS", "Missing required command.");
+      return;
+    }
+    if (config_.is_orb || config_.is_console || config_.is_secondary) {
+      result->Success(
+          flutter::EncodableValue(ForwardCommandToMainWindow(*cmd)));
+    } else {
+      if (*cmd == "openChat" || *cmd == "openSettings") {
+        Focus();
+      }
+      SendHostCommand(*cmd);
+      result->Success(flutter::EncodableValue(true));
+    }
     return;
   }
 
@@ -562,6 +604,9 @@ bool FlutterWindow::RegisterConsoleHotkey(UINT modifiers, UINT vk,
 }
 
 void FlutterWindow::RegisterDefaultConsoleHotkey() {
+  if (RegisterConsoleHotkey(MOD_CONTROL | MOD_NOREPEAT, VK_OEM_2, "Ctrl+/")) {
+    return;
+  }
   if (RegisterConsoleHotkey(MOD_ALT | MOD_NOREPEAT, VK_SPACE, "Alt+Space")) {
     return;
   }
@@ -730,6 +775,25 @@ bool FlutterWindow::ForwardToOrbWindow(const std::string& payload) {
   return true;
 }
 
+bool FlutterWindow::ForwardCommandToMainWindow(const std::string& command) {
+  HWND target = FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"IntoChat");
+  if (!target || target == GetHandle()) {
+    return false;
+  }
+  DWORD target_pid = 0;
+  GetWindowThreadProcessId(target, &target_pid);
+  if (target_pid != 0) {
+    AllowSetForegroundWindow(target_pid);
+  }
+  COPYDATASTRUCT cds{};
+  cds.dwData = kCopyDataHostCommand;
+  cds.cbData = static_cast<DWORD>(command.size());
+  cds.lpData = const_cast<char*>(command.data());
+  SendMessageW(target, WM_COPYDATA, reinterpret_cast<WPARAM>(GetHandle()),
+               reinterpret_cast<LPARAM>(&cds));
+  return true;
+}
+
 bool FlutterWindow::OpenOrFocusNativeWindow(const std::string& app_id,
                                             const std::string& title,
                                             const std::string& uri) {
@@ -890,10 +954,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       break;
 
     case WM_COPYDATA:
-      if (config_.is_orb && lparam != 0 && host_shell_channel_) {
+      if (lparam != 0 && host_shell_channel_) {
         const auto* cds = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
-        if (cds->dwData == kCopyDataCompanionState && cds->lpData != nullptr &&
-            cds->cbData > 0) {
+        if (config_.is_orb && cds->dwData == kCopyDataCompanionState &&
+            cds->lpData != nullptr && cds->cbData > 0) {
           std::string raw(static_cast<const char*>(cds->lpData), cds->cbData);
           const size_t p1 = raw.find('|');
           const size_t p2 =
@@ -912,6 +976,20 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
           host_shell_channel_->InvokeMethod(
               "onCompanionState",
               std::make_unique<flutter::EncodableValue>(std::move(payload)));
+          return TRUE;
+        }
+        if (!config_.is_orb && !config_.is_console && !config_.is_secondary &&
+            cds->dwData == kCopyDataHostCommand && cds->lpData != nullptr &&
+            cds->cbData > 0) {
+          std::string cmd(static_cast<const char*>(cds->lpData), cds->cbData);
+          if (cmd == "focusMainWindow") {
+            Focus();
+          } else {
+            if (cmd == "openChat" || cmd == "openSettings") {
+              Focus();
+            }
+            SendHostCommand(cmd);
+          }
           return TRUE;
         }
       }
