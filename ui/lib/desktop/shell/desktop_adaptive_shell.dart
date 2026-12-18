@@ -79,24 +79,22 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final Widget? presenceLayer;
   final SovereignHardwareController? sovereignHardware;
 
-  List<UiNavBarItem> _buildAdaptiveNavItems() => [
-    const UiNavBarItem(id: 'today', label: 'Today', icon: LucideIcons.house),
-    const UiNavBarItem(
-      id: 'chat',
-      label: 'Chat',
-      icon: LucideIcons.messageSquare,
-    ),
-    UiNavBarItem(
-      id: 'active',
-      label: 'Active',
-      icon: LucideIcons.layers,
-      badgeCount: visibleWindows.isNotEmpty ? visibleWindows.length : null,
-    ),
-    const UiNavBarItem(id: 'apps', label: 'Apps', icon: LucideIcons.layoutGrid),
-    const UiNavBarItem(id: 'you', label: 'You', icon: LucideIcons.user),
+  /// Minimum interactive hit target on compact `<600px` screens (DESIGN.md §17.4).
+  static const double kCompactTouchTargetMin = 44.0;
+
+  List<UiNavBarItem> _buildAdaptiveNavItems() => const [
+    UiNavBarItem(id: 'home', label: 'Home', icon: LucideIcons.house),
+    UiNavBarItem(id: 'ino', label: 'Ino', icon: LucideIcons.messageSquare),
+    UiNavBarItem(id: 'apps', label: 'Apps', icon: LucideIcons.layoutGrid),
+    UiNavBarItem(id: 'settings', label: 'Settings', icon: LucideIcons.settings),
   ];
 
-  int get _adaptiveSelectedIndex => place.index;
+  int get _adaptiveSelectedIndex => switch (place) {
+    CompactPlace.today => 0,
+    CompactPlace.chat => 1,
+    CompactPlace.apps || CompactPlace.active => 2,
+    CompactPlace.you => 3,
+  };
 
   Widget _buildSinglePaneContent({
     required BuildContext context,
@@ -320,70 +318,79 @@ class DesktopAdaptiveShell extends StatelessWidget {
       key: const ValueKey('adaptive-compact-theme-scope'),
       seeds: compactSeeds,
       child: Builder(
-        builder: (compactCtx) => DecoratedBox(
-          key: const ValueKey('adaptive-shell-compact'),
-          decoration: BoxDecoration(color: c.desktopTone(desktopTone)),
-          child: Column(
-            children: [
-              if (sovereignHardware case final SovereignHardwareController hw)
-                _SovereignPhoneStatusBar(controller: hw),
-              Expanded(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: _buildSinglePaneContent(
-                        context: compactCtx,
-                        onOpenApps: () => onSelectPlace(CompactPlace.apps),
-                      ),
-                    ),
-                    if (place != CompactPlace.today &&
-                        topWindow?.appId != 'ino')
-                      Positioned(
-                        right: 12,
-                        bottom: 12,
-                        child: InoOrbV2(
-                          state: presenceState ?? PresenceState.idle,
-                          size: 48,
-                          semanticsId: 'compact:ino-orb',
-                          onTap: () {
-                            onClearOverlays();
-                            onLaunchApp('ino');
-                          },
+        builder: (compactCtx) => Theme(
+          data: Theme.of(compactCtx).copyWith(
+            materialTapTargetSize: MaterialTapTargetSize.padded,
+            visualDensity: VisualDensity.standard,
+          ),
+          child: DecoratedBox(
+            key: const ValueKey('adaptive-shell-compact'),
+            decoration: BoxDecoration(color: c.desktopTone(desktopTone)),
+            child: Column(
+              children: [
+                if (sovereignHardware case final SovereignHardwareController hw)
+                  _SovereignPhoneStatusBar(controller: hw),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: _buildSinglePaneContent(
+                          context: compactCtx,
+                          onOpenApps: () => onSelectPlace(CompactPlace.apps),
                         ),
                       ),
-                    Positioned.fill(
-                      child: DesktopChromeOverlayHost(guestChrome: guestChrome),
-                    ),
-                  ],
+                      if (place != CompactPlace.today &&
+                          topWindow?.appId != 'ino')
+                        Positioned(
+                          right: 12,
+                          bottom: 12,
+                          child: InoOrbV2(
+                            state: presenceState ?? PresenceState.idle,
+                            size: 48,
+                            semanticsId: 'compact:ino-orb',
+                            onTap: () {
+                              onClearOverlays();
+                              onLaunchApp('ino');
+                            },
+                          ),
+                        ),
+                      Positioned.fill(
+                        child: DesktopChromeOverlayHost(guestChrome: guestChrome),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              UiAdaptiveNavBar(
-                compactBreakpoint: kDesktopCompactBreakpoint,
-                semanticsId: 'desktop-adaptive-nav',
-                items: _buildAdaptiveNavItems(),
-                selectedIndex: _adaptiveSelectedIndex,
-                onSelected: (index) {
-                  switch (index) {
-                    case 0:
-                      onClearOverlays();
-                      onSelectPlace(CompactPlace.today);
-                    case 1:
-                      onClearOverlays();
-                      onSelectPlace(CompactPlace.chat);
-                      onLaunchApp('ino');
-                    case 2:
-                      onClearOverlays();
-                      onSelectPlace(CompactPlace.active);
-                    case 3:
-                      onClearOverlays();
-                      onSelectPlace(CompactPlace.apps);
-                    case 4:
-                      onClearOverlays();
-                      onSelectPlace(CompactPlace.you);
-                  }
-                },
-              ),
-            ],
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: kCompactTouchTargetMin,
+                  ),
+                  child: UiAdaptiveNavBar(
+                    compactBreakpoint: kDesktopCompactBreakpoint,
+                    semanticsId: 'desktop-adaptive-nav',
+                    items: _buildAdaptiveNavItems(),
+                    selectedIndex: _adaptiveSelectedIndex,
+                    onSelected: (index) {
+                      switch (index) {
+                        case 0:
+                          onClearOverlays();
+                          onSelectPlace(CompactPlace.today);
+                        case 1:
+                          onClearOverlays();
+                          onSelectPlace(CompactPlace.chat);
+                          onLaunchApp('ino');
+                        case 2:
+                          onClearOverlays();
+                          onSelectPlace(CompactPlace.apps);
+                        case 3:
+                          onClearOverlays();
+                          onSelectPlace(CompactPlace.you);
+                          onLaunchApp('settings');
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

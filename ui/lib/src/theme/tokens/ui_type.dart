@@ -1,64 +1,92 @@
 import 'package:flutter/material.dart';
 
+import '../../generated/figcraft_tokens.g.dart';
 import '../colors/ui_colors.dart';
 
 /// Text styles for the ambient palette. Colours come from [UiColors.of];
 /// families are IntoChat's bundled `Inter` and `InterDisplay` fonts with
 /// strict `FontFeature.tabularFigures()` (`tnum`) on metrics, counters,
 /// timestamps, table numeric columns, and `neuron://` URIs.
+///
+/// Consolidated onto the 9 semantic FigCraft roles mapped to [IcFoundation]
+/// tokens (`display`, `pageTitle`, `heading`, `sheetTitle`, `cardTitle`,
+/// `body`, `help`, `caption`, `groupLabel`), with semantic aliases preserved
+/// for existing call sites.
 @immutable
 final class UiTypeSet {
   const UiTypeSet({
-    required this.title,
+    required this.display,
+    required this.pageTitle,
     required this.heading,
+    required this.sheetTitle,
     required this.cardTitle,
-    required this.metric,
     required this.body,
     required this.bodyMuted,
+    required this.help,
+    required this.caption,
+    required this.groupLabel,
+    required this.metric,
     required this.meta,
     required this.metaStrong,
-    required this.empty,
     required this.control,
-    required this.fieldLabel,
     required this.menuItem,
-    required this.menuLabel,
-    required this.toast,
     required this.rowTitle,
-    required this.caption,
-    required this.pageTitle,
-    required this.groupLabel,
-    required this.help,
   });
 
-  final TextStyle title;
-  final TextStyle heading;
-  final TextStyle cardTitle;
-  final TextStyle metric;
-  final TextStyle body;
-  final TextStyle bodyMuted;
-  final TextStyle meta;
-  final TextStyle metaStrong;
-  final TextStyle empty;
-  final TextStyle control;
-  final TextStyle fieldLabel;
-  final TextStyle menuItem;
-  final TextStyle menuLabel;
-  final TextStyle toast;
+  /// 40/700 InterDisplay (`IcFoundation.typeDisplayNum`).
+  final TextStyle display;
 
-  /// A 13 px row title.
-  final TextStyle rowTitle;
-
-  /// Caption, 12.5 (DESIGN.md type scale).
-  final TextStyle caption;
-
-  /// A settings or app page title, 30/800 Inter Display.
+  /// 30/600 InterDisplay (`IcFoundation.typePageTitle`).
   final TextStyle pageTitle;
 
-  /// The UPPERCASE label over a group of rows, 11.5/700.
+  /// 28/600 InterDisplay (`IcFoundation.typeHeroTitle`).
+  final TextStyle heading;
+
+  /// 20/600 InterDisplay (`IcFoundation.typeSheetTitle`).
+  final TextStyle sheetTitle;
+
+  /// 15/600 Inter (`IcFoundation.typeCardTitle`).
+  final TextStyle cardTitle;
+
+  /// 14/400 Inter (`IcFoundation.typeBody`).
+  final TextStyle body;
+
+  /// 13/400 Inter muted (`IcFoundation.typeCompact`).
+  final TextStyle bodyMuted;
+
+  /// 13.5/400 Inter muted (`IcFoundation.typeInput`).
+  final TextStyle help;
+
+  /// 12.5/400 Inter (`IcFoundation.typeCaption`).
+  final TextStyle caption;
+
+  /// 11.5/700 Inter uppercase (`IcFoundation.typeGroup`).
   final TextStyle groupLabel;
 
-  /// The help line under a row label, 13.5.
-  final TextStyle help;
+  /// Tabular metric (`IcFoundation.typeApprovalTitle`, w600, tnum).
+  final TextStyle metric;
+
+  /// Tabular metadata (`IcFoundation.typeCompact`, muted, tnum).
+  final TextStyle meta;
+
+  /// Strong tabular metadata (`IcFoundation.typeLabelSm`, w600, tnum).
+  final TextStyle metaStrong;
+
+  /// Interactive control label (`IcFoundation.typeBody`, w600).
+  final TextStyle control;
+
+  /// Menu/list item label (`IcFoundation.typeBody`, w500).
+  final TextStyle menuItem;
+
+  /// Setting/list row title (`IcFoundation.typeCardTitle`, w600).
+  final TextStyle rowTitle;
+
+  // Aliases mapped to the 9 semantic roles.
+  TextStyle get title => cardTitle;
+  TextStyle get empty => sheetTitle;
+  TextStyle get fieldLabel => control;
+  TextStyle get menuLabel => groupLabel;
+  TextStyle get toast => menuItem;
 }
 
 abstract final class UiType {
@@ -75,7 +103,7 @@ abstract final class UiType {
 
   static const tabular = [FontFeature.tabularFigures()];
 
-  /// IntoChat display/heading treatment: `InterDisplay`, w600–w700, -0.35
+  /// IntoChat display/heading treatment: `InterDisplay`, w600-w700, -0.35
   /// letter-spacing, 1.15 line height (`>= 20px`).
   static TextStyle intochatHeading(TextStyle style) => style.copyWith(
     fontFamily: display,
@@ -161,42 +189,143 @@ abstract final class UiType {
 
   static UiTypeSet of(BuildContext context) {
     final c = UiColors.of(context);
-    TextStyle s(
-      TextStyle baseStyle,
+    TextStyle role(
+      double size,
       Color color, {
-      bool isMono = false,
+      FontWeight weight = FontWeight.w400,
+      double? height,
+      double? letterSpacing,
       bool head = false,
       bool tnum = false,
     }) {
-      final isDisplay = head || (baseStyle.fontSize ?? 14) >= 17 && !tnum;
-      final style = baseStyle.copyWith(
-        fontFamily: isDisplay ? display : (isMono ? mono : sans),
+      final isDisplay = head || (size >= 20 && !tnum);
+      final base = TextStyle(
+        fontFamily: isDisplay ? display : sans,
+        fontFamilyFallback: bodyFallback,
+        fontSize: size,
+        fontWeight: weight,
         color: color,
-        fontFeatures: (isMono || tnum) ? tabular : baseStyle.fontFeatures,
+        height: height,
+        letterSpacing: letterSpacing,
+        fontFeatures: tnum ? tabular : null,
       );
-      return withWeightAxis(head ? intochatHeading(style) : style);
+      return withWeightAxis(head ? intochatHeading(base) : base);
     }
 
     return UiTypeSet(
-      title: s(_title, c.strong),
-      heading: s(_heading, c.strong, head: true),
-      cardTitle: s(_cardTitle, c.strong),
-      metric: s(_metric, c.strong, tnum: true),
-      body: s(_body, c.body),
-      bodyMuted: s(_bodyMuted, c.muted),
-      meta: s(_meta, c.muted, tnum: true),
-      metaStrong: s(_metaStrong, c.strong, tnum: true),
-      empty: s(_empty, c.strong, head: true),
-      control: s(_control, c.strong),
-      fieldLabel: s(_fieldLabel, c.strong),
-      menuItem: s(_menuItem, c.body),
-      menuLabel: s(_menuLabel, c.muted),
-      toast: s(_toast, c.body),
-      rowTitle: s(_rowTitle, c.strong),
-      caption: s(_caption, c.body),
-      pageTitle: s(_pageTitle, c.strong, head: true),
-      groupLabel: s(_menuLabel, c.muted),
-      help: s(_help, c.muted),
+      display: role(
+        IcFoundation.typeDisplayNum,
+        c.strong,
+        weight: FontWeight.w700,
+        height: 1.08,
+        letterSpacing: -0.5,
+        head: true,
+        tnum: true,
+      ),
+      pageTitle: role(
+        IcFoundation.typePageTitle,
+        c.strong,
+        weight: FontWeight.w600,
+        height: 1.10,
+        letterSpacing: -0.45,
+        head: true,
+      ),
+      heading: role(
+        IcFoundation.typeHeroTitle,
+        c.strong,
+        weight: FontWeight.w600,
+        height: 1.15,
+        letterSpacing: -0.35,
+        head: true,
+      ),
+      sheetTitle: role(
+        IcFoundation.typeSheetTitle,
+        c.strong,
+        weight: FontWeight.w600,
+        height: 1.20,
+        letterSpacing: -0.25,
+        head: true,
+      ),
+      cardTitle: role(
+        IcFoundation.typeCardTitle,
+        c.strong,
+        weight: FontWeight.w600,
+        height: 1.30,
+        letterSpacing: -0.18,
+      ),
+      body: role(
+        IcFoundation.typeBody,
+        c.body,
+        weight: FontWeight.w400,
+        height: 1.45,
+        letterSpacing: -0.08,
+      ),
+      bodyMuted: role(
+        IcFoundation.typeCompact,
+        c.muted,
+        weight: FontWeight.w400,
+        height: 1.40,
+      ),
+      help: role(
+        IcFoundation.typeInput,
+        c.muted,
+        weight: FontWeight.w400,
+        height: 1.40,
+      ),
+      caption: role(
+        IcFoundation.typeCaption,
+        c.body,
+        weight: FontWeight.w400,
+        height: 1.40,
+      ),
+      groupLabel: role(
+        IcFoundation.typeGroup,
+        c.muted,
+        weight: FontWeight.w700,
+        height: 1.20,
+        letterSpacing: 0.60,
+        tnum: true,
+      ),
+      metric: role(
+        IcFoundation.typeApprovalTitle,
+        c.strong,
+        weight: FontWeight.w600,
+        height: 1.30,
+        letterSpacing: -0.18,
+        tnum: true,
+      ),
+      meta: role(
+        IcFoundation.typeCompact,
+        c.muted,
+        weight: FontWeight.w400,
+        height: 1.40,
+        tnum: true,
+      ),
+      metaStrong: role(
+        IcFoundation.typeLabelSm,
+        c.strong,
+        weight: FontWeight.w600,
+        height: 1.25,
+        tnum: true,
+      ),
+      control: role(
+        IcFoundation.typeBody,
+        c.strong,
+        weight: FontWeight.w600,
+        height: 1.35,
+      ),
+      menuItem: role(
+        IcFoundation.typeBody,
+        c.body,
+        weight: FontWeight.w500,
+        height: 1.35,
+      ),
+      rowTitle: role(
+        IcFoundation.typeCardTitle,
+        c.strong,
+        weight: FontWeight.w600,
+        height: 1.35,
+      ),
     );
   }
 
@@ -205,179 +334,3 @@ abstract final class UiType {
   static const bodyFallback = ['Segoe UI Variable Text', 'Segoe UI', 'Roboto'];
   static const monoFallback = bodyFallback;
 }
-
-final _pageTitle = TextStyle(
-  fontFamily: UiType.display,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 36,
-  fontWeight: FontWeight.w600,
-  letterSpacing: -0.45,
-  height: 1.10,
-  color: UiColors.intochatDark.strong,
-);
-
-final _help = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 13,
-  fontWeight: FontWeight.w400,
-  height: 1.40,
-  color: UiColors.intochatDark.muted,
-);
-
-final _title = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 16,
-  fontWeight: FontWeight.w600,
-  letterSpacing: -0.18,
-  height: 1.30,
-  color: UiColors.intochatDark.strong,
-);
-
-final _heading = TextStyle(
-  fontFamily: UiType.display,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 28,
-  fontWeight: FontWeight.w600,
-  letterSpacing: -0.35,
-  height: 1.15,
-  color: UiColors.intochatDark.strong,
-);
-
-final _cardTitle = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 16,
-  fontWeight: FontWeight.w600,
-  letterSpacing: -0.18,
-  height: 1.30,
-  color: UiColors.intochatDark.strong,
-);
-
-final _metric = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 16,
-  fontWeight: FontWeight.w600,
-  letterSpacing: -0.18,
-  height: 1.30,
-  fontFeatures: UiType.tabular,
-  color: UiColors.intochatDark.strong,
-);
-
-final _body = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 15,
-  fontWeight: FontWeight.w400,
-  letterSpacing: -0.10,
-  height: 1.47,
-  color: UiColors.intochatDark.body,
-);
-
-final _bodyMuted = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 13,
-  fontWeight: FontWeight.w400,
-  height: 1.40,
-  color: UiColors.intochatDark.muted,
-);
-
-final _meta = TextStyle(
-  fontFamily: UiType.mono,
-  fontFamilyFallback: UiType.monoFallback,
-  fontSize: 13,
-  fontWeight: FontWeight.w400,
-  letterSpacing: 0,
-  height: 1.40,
-  fontFeatures: UiType.tabular,
-  color: UiColors.intochatDark.muted,
-);
-
-final _metaStrong = TextStyle(
-  fontFamily: UiType.mono,
-  fontFamilyFallback: UiType.monoFallback,
-  fontSize: 12,
-  fontWeight: FontWeight.w600,
-  letterSpacing: 0,
-  height: 1.25,
-  fontFeatures: UiType.tabular,
-  color: UiColors.intochatDark.strong,
-);
-
-final _empty = TextStyle(
-  fontFamily: UiType.display,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 20,
-  fontWeight: FontWeight.w600,
-  letterSpacing: -0.25,
-  height: 1.20,
-  color: UiColors.intochatDark.strong,
-);
-
-final _control = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 14,
-  fontWeight: FontWeight.w600,
-  height: 1.35,
-  color: UiColors.intochatDark.strong,
-);
-
-final _fieldLabel = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 14,
-  fontWeight: FontWeight.w600,
-  height: 1.35,
-  color: UiColors.intochatDark.strong,
-);
-
-final _menuItem = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 14,
-  fontWeight: FontWeight.w500,
-  height: 1.35,
-  color: UiColors.intochatDark.strong,
-);
-
-final _menuLabel = TextStyle(
-  fontFamily: UiType.mono,
-  fontFamilyFallback: UiType.monoFallback,
-  fontSize: 11,
-  fontWeight: FontWeight.w700,
-  letterSpacing: 0.60,
-  height: 1.20,
-  fontFeatures: UiType.tabular,
-  color: UiColors.intochatDark.strong,
-);
-
-final _rowTitle = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 14,
-  fontWeight: FontWeight.w500,
-  height: 1.35,
-  color: UiColors.intochatDark.strong,
-);
-
-final _caption = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 13,
-  fontWeight: FontWeight.w400,
-  height: 1.40,
-  color: UiColors.intochatDark.body,
-);
-
-final _toast = TextStyle(
-  fontFamily: UiType.sans,
-  fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 14,
-  fontWeight: FontWeight.w500,
-  height: 1.35,
-  color: UiColors.intochatDark.strong,
-);

@@ -241,9 +241,13 @@ class _SovereignControlCenterPopoverState
                       ),
                     ),
                   ),
-                  Text(
-                    snap.gpuSleepingD3Cold ? 'RTX D3cold (0W)' : 'GPU Active',
-                    style: type.meta,
+                  UiStatusChip(
+                    status: snap.gpuSleepingD3Cold
+                        ? IcStatusKind.done
+                        : IcStatusKind.working,
+                    label: snap.gpuSleepingD3Cold
+                        ? 'RTX D3cold (0W)'
+                        : 'GPU Active',
                   ),
                 ],
               ),
@@ -252,14 +256,14 @@ class _SovereignControlCenterPopoverState
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: UiMixButton(
                       key: const ValueKey('sovereign-cc-wifi-button'),
-                      icon: Icon(LucideIcons.wifi, size: 14, color: c.accent),
-                      label: Text(
-                        snap.wifiSsid ?? 'Join Wi-Fi',
-                        overflow: TextOverflow.ellipsis,
-                        style: type.metaStrong,
-                      ),
+                      leading: Icon(LucideIcons.wifi, size: 14, color: c.accent),
+                      label: snap.wifiSsid ?? 'Join Wi-Fi',
+                      preset: _wifiExpanded
+                          ? UiMixButtonStyle.soft
+                          : UiMixButtonStyle.ghost,
+                      size: IcControlSize.sm,
                       onPressed: () {
                         setState(() => _wifiExpanded = !_wifiExpanded);
                         if (_wifiExpanded) {
@@ -270,21 +274,22 @@ class _SovereignControlCenterPopoverState
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: UiMixButton(
                       key: const ValueKey('sovereign-cc-bluetooth-button'),
-                      icon: Icon(
+                      leading: Icon(
                         LucideIcons.bluetooth,
                         size: 14,
                         color: snap.bluetoothPowered ? c.accent : c.textMuted,
                       ),
-                      label: Text(
-                        snap.connectedBluetoothAudio ??
-                            (snap.bluetoothPowered
-                                ? 'Bluetooth On'
-                                : 'Bluetooth'),
-                        overflow: TextOverflow.ellipsis,
-                        style: type.metaStrong,
-                      ),
+                      label:
+                          snap.connectedBluetoothAudio ??
+                          (snap.bluetoothPowered
+                              ? 'Bluetooth On'
+                              : 'Bluetooth'),
+                      preset: snap.bluetoothPowered
+                          ? UiMixButtonStyle.soft
+                          : UiMixButtonStyle.ghost,
+                      size: IcControlSize.sm,
                       onPressed: () async {
                         if (!snap.bluetoothPowered) {
                           await widget.controller.setBluetoothPowered(true);
@@ -320,27 +325,25 @@ class _SovereignControlCenterPopoverState
                             ),
                           ),
                         ),
-                      TextField(
+                      UiMixField(
                         key: const ValueKey('sovereign-wifi-ssid-input'),
                         controller: _wifiSsidCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'SSID',
-                          isDense: true,
-                        ),
+                        label: 'SSID',
+                        placeholder: 'Network name',
                       ),
                       const SizedBox(height: 6),
-                      TextField(
+                      UiMixField(
                         key: const ValueKey('sovereign-wifi-pass-input'),
                         controller: _wifiPassCtrl,
-                        obscureText: true,
-                        decoration: const InputDecoration(
-                          labelText: 'WPA3 Passphrase',
-                          isDense: true,
-                        ),
+                        label: 'WPA3 Passphrase',
+                        placeholder: 'Passphrase',
                       ),
                       const SizedBox(height: 6),
-                      FilledButton(
+                      UiMixButton(
                         key: const ValueKey('sovereign-wifi-connect-submit'),
+                        label: 'Connect WPA3',
+                        preset: UiMixButtonStyle.primary,
+                        size: IcControlSize.sm,
                         onPressed: () async {
                           final ssid = _wifiSsidCtrl.text.trim();
                           if (ssid.isEmpty) return;
@@ -351,7 +354,6 @@ class _SovereignControlCenterPopoverState
                           _wifiPassCtrl.clear();
                           if (mounted) setState(() => _wifiExpanded = false);
                         },
-                        child: const Text('Connect WPA3'),
                       ),
                     ],
                   ),
@@ -378,20 +380,26 @@ class _SovereignControlCenterPopoverState
                               style: type.metaStrong,
                             ),
                           ),
-                          TextButton(
+                          UiMixButton(
                             key: const ValueKey('sovereign-bt-power-off'),
+                            label: 'Turn Off',
+                            preset: UiMixButtonStyle.ghost,
+                            size: IcControlSize.sm,
                             onPressed: () async {
                               setState(() => _bluetoothPairingOpen = false);
                               await widget.controller.setBluetoothPowered(
                                 false,
                               );
                             },
-                            child: const Text('Turn Off'),
                           ),
                         ],
                       ),
-                      OutlinedButton(
+                      const SizedBox(height: 6),
+                      UiMixButton(
                         key: const ValueKey('sovereign-bt-pair-headset'),
+                        label: 'Pair Sovereign Studio Headset',
+                        preset: UiMixButtonStyle.soft,
+                        size: IcControlSize.sm,
                         onPressed: () async {
                           await widget.controller.pairBluetoothDevice(
                             'AA:BB:CC:11:22:33',
@@ -401,7 +409,6 @@ class _SovereignControlCenterPopoverState
                             setState(() => _bluetoothPairingOpen = false);
                           }
                         },
-                        child: const Text('Pair Sovereign Studio Headset'),
                       ),
                     ],
                   ),
@@ -435,14 +442,12 @@ class _SovereignControlCenterPopoverState
               // PipeWire Audio Volume Slider + Mute
               Row(
                 children: [
-                  IconButton(
+                  UiMixIconButton(
                     key: const ValueKey('sovereign-cc-mute-toggle'),
+                    icon: snap.muted ? LucideIcons.volumeX : LucideIcons.volume2,
+                    tooltip: snap.muted ? 'Unmute' : 'Mute',
+                    size: 32,
                     iconSize: 15,
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      snap.muted ? LucideIcons.volumeX : LucideIcons.volume2,
-                      color: c.textBody,
-                    ),
                     onPressed: () => widget.controller.setVolume(
                       snap.volumePercent,
                       muted: !snap.muted,
@@ -476,25 +481,23 @@ class _SovereignControlCenterPopoverState
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    TextButton(
+                    UiMixButton(
                       key: const ValueKey('sovereign-cc-power-cancel'),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
+                      label: 'Cancel',
+                      preset: UiMixButtonStyle.ghost,
+                      size: IcControlSize.sm,
                       onPressed: () =>
                           setState(() => _confirmingPowerOff = false),
-                      child: const Text('Cancel'),
                     ),
-                    FilledButton(
+                    UiMixButton(
                       key: const ValueKey('sovereign-cc-poweroff-confirm'),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
+                      label: 'Confirm Power Off',
+                      preset: UiMixButtonStyle.danger,
+                      size: IcControlSize.sm,
                       onPressed: () async {
                         await widget.controller.requestPowerAction('poweroff');
                         widget.onClose();
                       },
-                      child: const Text('Confirm Power Off'),
                     ),
                   ],
                 )
@@ -505,53 +508,45 @@ class _SovereignControlCenterPopoverState
                   spacing: 4,
                   runSpacing: 6,
                   children: [
-                    TextButton.icon(
+                    UiMixButton(
                       key: const ValueKey('sovereign-cc-lock-button'),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      icon: const Icon(LucideIcons.lock, size: 13),
-                      label: const Text('Lock'),
+                      leading: const Icon(LucideIcons.lock, size: 13),
+                      label: 'Lock',
+                      preset: UiMixButtonStyle.ghost,
+                      size: IcControlSize.sm,
                       onPressed: () async {
                         widget.onClose();
                         await widget.controller.lockSession();
                       },
                     ),
-                    TextButton.icon(
+                    UiMixButton(
                       key: const ValueKey('sovereign-cc-lockdown-button'),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      icon: const Icon(LucideIcons.shieldAlert, size: 13),
-                      label: const Text('Lockdown (PIN)'),
+                      leading: const Icon(LucideIcons.shieldAlert, size: 13),
+                      label: 'Lockdown (PIN)',
+                      preset: UiMixButtonStyle.ghost,
+                      size: IcControlSize.sm,
                       onPressed: () async {
                         widget.onClose();
                         await widget.controller.engageLockdownRequirePin();
                       },
                     ),
-                    TextButton.icon(
+                    UiMixButton(
                       key: const ValueKey('sovereign-cc-reboot-button'),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      icon: const Icon(LucideIcons.refreshCw, size: 13),
-                      label: const Text('Reboot'),
+                      leading: const Icon(LucideIcons.refreshCw, size: 13),
+                      label: 'Reboot',
+                      preset: UiMixButtonStyle.ghost,
+                      size: IcControlSize.sm,
                       onPressed: () async {
                         await widget.controller.requestPowerAction('reboot');
                         widget.onClose();
                       },
                     ),
-                    FilledButton.tonalIcon(
+                    UiMixButton(
                       key: const ValueKey('sovereign-cc-poweroff-button'),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      icon: const Icon(LucideIcons.power, size: 13),
-                      label: const Text('Power Off'),
+                      leading: const Icon(LucideIcons.power, size: 13),
+                      label: 'Power Off',
+                      preset: UiMixButtonStyle.soft,
+                      size: IcControlSize.sm,
                       onPressed: () =>
                           setState(() => _confirmingPowerOff = true),
                     ),

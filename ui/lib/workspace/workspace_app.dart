@@ -292,45 +292,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
         client: client,
         installedApps: _knownApps,
         onActivate: (action) => unawaited(_activate(action)),
-        onRemoteStylePreset: (selected) {
-          if (mounted) {
-            setState(() => _presetOverride = selected);
-          }
-        },
-        onRemoteThemeMode: (mode) {
-          if (mounted) setState(() => _themeMode = mode);
-        },
-        onRemoteBarLayout: (layout) {
-          if (mounted) setState(() => _barLayout = layout);
-        },
-        onRemoteDesktopTone: (tone) {
-          if (mounted) setState(() => _desktopTone = tone);
-        },
-        onRemoteBarNotifications: (show) {
-          if (mounted) setState(() => _showBarNotifications = show);
-        },
-        onRemoteBarCompute: (show) {
-          if (mounted) setState(() => _showBarCompute = show);
-        },
-        onRemoteBarClock: (show) {
-          if (mounted) setState(() => _showBarClock = show);
-        },
-        onRemoteAppearanceExtras: (extras) {
-          if (!mounted) return;
-          final syncedDensity = extras.density;
-          if (syncedDensity != null &&
-              syncedDensity.isNotEmpty &&
-              store.settings.density != UiDensity.fromId(syncedDensity).id) {
-            store.settings.density = syncedDensity;
-            unawaited(store.save());
-          }
-          setState(() {
-            _remoteAccent = extras.accent;
-            _remoteDensity = extras.density;
-            _remoteRadius = extras.radius;
-            _remoteMotion = extras.motion;
-          });
-        },
         onDesktopActionError: (error) {
           if (mounted) {
             final friendly = FriendlyErrorFormatter.format(
@@ -382,14 +343,10 @@ class WorkspaceAppState extends State<WorkspaceApp>
   BarLayout _barLayout = BarLayout.floatingGlass;
   ThemeMode? _themeMode;
   IcStylePreset? _presetOverride;
-  DesktopTone _desktopTone = DesktopTone.cream;
-  bool _showBarNotifications = true;
-  bool _showBarCompute = true;
-  bool _showBarClock = true;
-  String? _remoteAccent;
-  String? _remoteDensity;
-  String? _remoteRadius;
-  String? _remoteMotion;
+  final DesktopTone _desktopTone = DesktopTone.cream;
+  final bool _showBarNotifications = true;
+  final bool _showBarCompute = true;
+  final bool _showBarClock = true;
   Uri? _pendingLocation;
   String? _departureRefusal;
   int _surfaceReloadEpoch = 0;
@@ -400,19 +357,14 @@ class WorkspaceAppState extends State<WorkspaceApp>
 
   void setThemeSeeds(UiThemeSeeds seeds) {
     if (!mounted) return;
-    final densityChanged = store.settings.density != seeds.density.id;
-    if (densityChanged) {
+    if (store.settings.density != seeds.density.id) {
       store.settings.density = seeds.density.id;
       unawaited(store.save());
     }
     setState(() {
       _themeSeeds = seeds;
       _hasCustomThemeSeeds = true;
-      _remoteDensity = seeds.density.id;
     });
-    if (densityChanged) {
-      _persistRemoteDensity(seeds.density);
-    }
   }
 
   void setOsDensity(UiDensity density) {
@@ -422,25 +374,10 @@ class WorkspaceAppState extends State<WorkspaceApp>
       unawaited(store.save());
     }
     setState(() {
-      _remoteDensity = density.id;
       if (_hasCustomThemeSeeds) {
         _themeSeeds = _themeSeeds.copyWith(density: density);
       }
     });
-    _persistRemoteDensity(density);
-  }
-
-  void _persistRemoteDensity(UiDensity density) {
-    if (_session case final session?) {
-      session.preferences.updateOptimistic(
-        (current) => current.copyWith(density: density.id),
-      );
-      unawaited(
-        session.patchPreferences({
-          'appearance': {'density': density.id},
-        }),
-      );
-    }
   }
 
   void resetThemeSeeds() {
@@ -913,26 +850,21 @@ class WorkspaceAppState extends State<WorkspaceApp>
   }
 
   UiThemeSeeds _withRemoteAppearance(UiThemeSeeds seeds) {
+    final prefs = _session?.preferences.value;
+    if (prefs == null) return seeds;
     var next = seeds;
-    final accent = uiAccentColor(_remoteAccent);
+    final accent = uiAccentColor(prefs.accent);
     if (accent != null) next = next.copyWith(accent: accent);
-    if (_remoteDensity != null) {
+    final radius = prefs.radius;
+    if (radius != null && radius.isNotEmpty) {
       next = next.copyWith(
-        density: uiEnumOr(UiDensity.values, _remoteDensity, next.density),
+        radiusScale: uiEnumOr(UiRadiusScale.values, radius, next.radiusScale),
       );
     }
-    if (_remoteRadius != null) {
+    final motion = prefs.motion;
+    if (motion != null && motion.isNotEmpty) {
       next = next.copyWith(
-        radiusScale: uiEnumOr(
-          UiRadiusScale.values,
-          _remoteRadius,
-          next.radiusScale,
-        ),
-      );
-    }
-    if (_remoteMotion != null) {
-      next = next.copyWith(
-        motion: uiEnumOr(UiMotionMode.values, _remoteMotion, next.motion),
+        motion: uiEnumOr(UiMotionMode.values, motion, next.motion),
       );
     }
     return next;

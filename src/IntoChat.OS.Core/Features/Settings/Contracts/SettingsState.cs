@@ -65,8 +65,8 @@ public sealed record SettingsAppState(
 
     // ── Navigation Invariants ────────────────────────────────────────────────
 
-    [Invariant("Active section is always one of the 14 canonical Settings sections."), JsonIgnore]
-    public bool ValidSectionInvariant => SettingsApp.SearchIndex.Any(entry => entry.SectionId == Section);
+    [Invariant("Active section is always one of the canonical Settings sections."), JsonIgnore]
+    public bool ValidSectionInvariant => SettingsSearchIndex.Entries.Any(entry => entry.SectionId == Section);
 
     [Invariant("Navigation history never exceeds 20 entries."), JsonIgnore]
     public bool BoundedHistoryInvariant => (History?.Count ?? 0) <= MaxHistoryDepth;
@@ -181,36 +181,11 @@ public sealed record SettingsAppState(
 
     // ── Section Resolution & Search ──────────────────────────────────────────
 
-    public static string? TryResolveSectionStrict(string? rawSection)
-    {
-        if (string.IsNullOrWhiteSpace(rawSection)) { return null; }
-        var token = rawSection.Contains(':', StringComparison.Ordinal) ? rawSection.Split(':', 2, StringSplitOptions.TrimEntries)[0] : rawSection.Trim();
-        if (string.IsNullOrWhiteSpace(token)) { return null; }
+    public static string? TryResolveSectionStrict(string? rawSection) => SettingsSearchIndex.TryResolveSectionStrict(rawSection);
 
-        return token.ToLowerInvariant() switch
-        {
-            "appearance" or "devices" or "account" or "profile" => "general",
-            "compute" => "billing",
-            "circles" or "friends" => "team",
-            "modules" or "memory" => "apps",
-            "vault" or "secrets" => "vault",
-            "archived" => "files",
-            var s when SettingsApp.SearchIndex.Any(entry => entry.SectionId == s) => s,
-            _ => null,
-        };
-    }
+    public static string NormalizeSection(string? section) => SettingsSearchIndex.NormalizeSection(section);
 
-    public static string NormalizeSection(string? section) => TryResolveSectionStrict(section) ?? "general";
-
-    public static IReadOnlyList<SettingsSearchEntry> FilterSections(string? query)
-    {
-        if (string.IsNullOrWhiteSpace(query)) { return SettingsApp.SearchIndex; }
-        var q = query.Trim();
-        return [.. SettingsApp.SearchIndex.Where(entry =>
-            entry.SectionId.Contains(q, StringComparison.OrdinalIgnoreCase)
-            || entry.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
-            || entry.Keywords.Contains(q, StringComparison.OrdinalIgnoreCase))];
-    }
+    public static IReadOnlyList<SettingsSearchEntry> FilterSections(string? query) => SettingsSearchIndex.FilterSections(query);
 
     public override string ToString()
         => $"{Section}{(SubPage is null ? "" : "/" + SubPage)}{(Sheet is null ? "" : "#" + Sheet)}";
@@ -233,11 +208,7 @@ public sealed record SettingsAppState(
         }
 
         var requestedToken = rawSection?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(rawSubPage) && requestedToken == "devices")
-        {
-            rawSubPage = "devices";
-        }
-        else if (string.IsNullOrWhiteSpace(rawSubPage) && requestedToken == "memory")
+        if (string.IsNullOrWhiteSpace(rawSubPage) && requestedToken == "memory")
         {
             rawSubPage = "memory";
         }

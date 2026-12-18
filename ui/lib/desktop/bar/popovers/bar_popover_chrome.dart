@@ -1,6 +1,6 @@
 part of '../desktop_overlays.dart';
 
-/// Unclipped hover tooltip rendered above the `36px` `OsBar`.
+/// Unclipped hover tooltip rendered above the `48px` `OsBar`.
 class BarTooltip extends StatelessWidget {
   const BarTooltip({
     super.key,
