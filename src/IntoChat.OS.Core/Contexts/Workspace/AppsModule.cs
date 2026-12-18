@@ -52,6 +52,7 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Invocation.RuntimeProtocol.Register(FilesBrowserJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(ChatWorkspaceJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(MarketplaceContractsJson.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Modules.Apps.Packages.PackageJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(FriendsJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(Scripts.BehaviorHostJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(WorkspaceAppsJsonContext.Default);
