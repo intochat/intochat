@@ -1,6 +1,10 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using DigitalBrain;
+using DigitalBrain.Capabilities;
+using DigitalBrain.Capabilities.Storage;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.AspNetCore.Builder;
@@ -129,7 +133,271 @@ internal static partial class ArtCraftWebEndpoints
                 unsubscribe();
             }
         }).AllowAnonymous().WithOrder(-100);
+
+        endpoints.MapGet("/brains/{brain}/studios/{studioId}/recents", static (string brain, string studioId, HttpContext context, CancellationToken ct) =>
+            GetStudioRecentsAsync(brain, studioId, context, ct))
+            .AllowAnonymous()
+            .WithMetadata(OptionalSessionMetadata.Instance)
+            .WithOrder(-100);
+
+        endpoints.MapPost("/brains/{brain}/studios/{studioId}/recents", static (string brain, string studioId, HttpContext context, CancellationToken ct) =>
+            RecordStudioRecentAsync(brain, studioId, context, ct))
+            .AllowAnonymous()
+            .WithMetadata(OptionalSessionMetadata.Instance)
+            .WithOrder(-100);
     }
+
+    internal static async Task<IResult> GetStudioRecentsAsync(
+        string brain,
+        string studioId,
+        HttpContext context,
+        CancellationToken ct = default)
+    {
+        var normalized = ArtCraftCatalog.NormalizeAppId(studioId);
+        if (!ArtCraftCatalog.TryGet(normalized, out var descriptor))
+        {
+            return Results.Json(
+                new WorkspaceErrorResponse($"Unknown ArtCraft studio '{studioId}'."),
+                WorkspaceAppsJsonContext.Default.WorkspaceErrorResponse,
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (string.IsNullOrWhiteSpace(brain))
+        {
+            return Results.BadRequest(new { error = "Brain identifier is required." });
+        }
+
+        var recentsStore = context.RequestServices.GetService(typeof(StudioRecentsStore)) as StudioRecentsStore ?? DefaultRecentsStore;
+        var recents = recentsStore.List(brain, descriptor.Id);
+        var workspaceFiles = await ListWorkspaceStudioFilesAsync(brain, descriptor, context, ct).ConfigureAwait(false);
+
+        var merged = new List<StudioRecentEntry>(recents.Count + workspaceFiles.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in recents)
+        {
+            if (seen.Add(entry.Path))
+            {
+                merged.Add(entry);
+            }
+        }
+        foreach (var file in workspaceFiles)
+        {
+            if (seen.Add(file.Path))
+            {
+                merged.Add(file);
+            }
+        }
+
+        return WriteRecentsJson(brain, descriptor.Id, recents, workspaceFiles, merged);
+    }
+
+    internal static async Task<IResult> RecordStudioRecentAsync(
+        string brain,
+        string studioId,
+        HttpContext context,
+        CancellationToken ct = default)
+    {
+        var normalized = ArtCraftCatalog.NormalizeAppId(studioId);
+        if (!ArtCraftCatalog.TryGet(normalized, out var descriptor))
+        {
+            return Results.Json(
+                new WorkspaceErrorResponse($"Unknown ArtCraft studio '{studioId}'."),
+                WorkspaceAppsJsonContext.Default.WorkspaceErrorResponse,
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (string.IsNullOrWhiteSpace(brain))
+        {
+            return Results.BadRequest(new { error = "Brain identifier is required." });
+        }
+
+        string? rawPath = null;
+        string? rawName = null;
+        try
+        {
+            using var doc = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: ct).ConfigureAwait(false);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                if (doc.RootElement.TryGetProperty("path", out var pathProp) && pathProp.ValueKind == JsonValueKind.String)
+                {
+                    rawPath = pathProp.GetString();
+                }
+                if (doc.RootElement.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String)
+                {
+                    rawName = nameProp.GetString();
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return Results.BadRequest(new { error = "Invalid JSON payload." });
+        }
+
+        if (string.IsNullOrWhiteSpace(rawPath))
+        {
+            return Results.BadRequest(new { error = "Document path is required." });
+        }
+
+        var normalizedPath = rawPath.Trim();
+        var fileName = !string.IsNullOrWhiteSpace(rawName)
+            ? rawName.Trim()
+            : Path.GetFileName(normalizedPath.TrimEnd('/'));
+        var recentsStore = context.RequestServices.GetService(typeof(StudioRecentsStore)) as StudioRecentsStore ?? DefaultRecentsStore;
+        var entry = recentsStore.Record(brain, descriptor.Id, normalizedPath, string.IsNullOrWhiteSpace(fileName) ? normalizedPath : fileName);
+        var recents = recentsStore.List(brain, descriptor.Id);
+
+        var root = new JsonObject
+        {
+            ["ok"] = true,
+            ["brain"] = brain,
+            ["studioId"] = descriptor.Id,
+            ["entry"] = ToRecentJson(entry),
+            ["recents"] = ToRecentsArray(recents)
+        };
+        return Results.Content(root.ToJsonString(), "application/json; charset=utf-8", Encoding.UTF8);
+    }
+
+    private static IResult WriteRecentsJson(
+        string brain,
+        string studioId,
+        IReadOnlyList<StudioRecentEntry> recents,
+        IReadOnlyList<StudioRecentEntry> workspaceFiles,
+        IReadOnlyList<StudioRecentEntry> items)
+    {
+        var root = new JsonObject
+        {
+            ["brain"] = brain,
+            ["studioId"] = studioId,
+            ["recents"] = ToRecentsArray(recents),
+            ["workspaceFiles"] = ToRecentsArray(workspaceFiles),
+            ["items"] = ToRecentsArray(items)
+        };
+        return Results.Content(root.ToJsonString(), "application/json; charset=utf-8", Encoding.UTF8);
+    }
+
+    private static JsonArray ToRecentsArray(IReadOnlyList<StudioRecentEntry> entries)
+    {
+        var arr = new JsonArray();
+        foreach (var entry in entries)
+        {
+            arr.Add((JsonNode)ToRecentJson(entry));
+        }
+        return arr;
+    }
+
+    private static JsonObject ToRecentJson(StudioRecentEntry entry) => new()
+    {
+        ["path"] = entry.Path,
+        ["name"] = entry.Name,
+        ["source"] = entry.Source,
+        ["openedAt"] = entry.OpenedAt.ToString("O")
+    };
+
+    private static async Task<IReadOnlyList<StudioRecentEntry>> ListWorkspaceStudioFilesAsync(
+        string brain,
+        ArtCraftAppDescriptor descriptor,
+        HttpContext context,
+        CancellationToken ct)
+    {
+        if (context.RequestServices.GetService(typeof(ICapabilityBroker)) is not ICapabilityBroker broker)
+        {
+            return [];
+        }
+
+        try
+        {
+            var files = new BrainWorkspaceFiles(broker, new BrainId(brain));
+            var storage = await files.Storage(ct).ConfigureAwait(false);
+            var roots = await storage.Roots(ct).ConfigureAwait(false);
+            if (roots.Count == 0)
+            {
+                return [];
+            }
+
+            var allowedExtensions = new HashSet<string>(descriptor.SupportedExtensions, StringComparer.OrdinalIgnoreCase);
+            var discovered = new List<StudioRecentEntry>();
+            var queue = new Queue<(ItemId FolderId, string Prefix, int Depth)>();
+            queue.Enqueue((roots[0].Id, "", 0));
+
+            while (queue.Count > 0 && discovered.Count < 50)
+            {
+                var (folderId, prefix, depth) = queue.Dequeue();
+                var page = await storage.List(folderId, new ListQuery(PageSize: 100), ct).ConfigureAwait(false);
+                foreach (var item in page.Items)
+                {
+                    if (discovered.Count >= 50)
+                    {
+                        break;
+                    }
+
+                    var relative = string.IsNullOrEmpty(prefix) ? item.Name : $"{prefix}/{item.Name}";
+                    if (item.Kind == ItemKind.Folder && depth < 2)
+                    {
+                        queue.Enqueue((item.Id, relative, depth + 1));
+                    }
+                    else if (item.Kind == ItemKind.File)
+                    {
+                        var ext = Path.GetExtension(item.Name);
+                        if (allowedExtensions.Count == 0 || (!string.IsNullOrEmpty(ext) && allowedExtensions.Contains(ext)))
+                        {
+                            discovered.Add(new StudioRecentEntry(
+                                Path: "/work/" + relative,
+                                Name: item.Name,
+                                Source: "workspace",
+                                OpenedAt: DateTimeOffset.UtcNow));
+                        }
+                    }
+                }
+            }
+
+            return discovered;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    internal sealed record StudioRecentEntry(string Path, string Name, string Source, DateTimeOffset OpenedAt);
+
+    internal sealed class StudioRecentsStore
+    {
+        private const int MaxEntriesPerStudio = 30;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<StudioRecentEntry>> _entries = new(StringComparer.OrdinalIgnoreCase);
+
+        private static string Key(string brain, string studioId) => $"{brain.Trim()}:{ArtCraftCatalog.NormalizeAppId(studioId)}";
+
+        public StudioRecentEntry Record(string brain, string studioId, string path, string name, DateTimeOffset? openedAt = null)
+        {
+            var entry = new StudioRecentEntry(path.Trim(), name.Trim(), "recent", openedAt ?? DateTimeOffset.UtcNow);
+            var list = _entries.GetOrAdd(Key(brain, studioId), static _ => new List<StudioRecentEntry>());
+            lock (list)
+            {
+                list.RemoveAll(e => string.Equals(e.Path, entry.Path, StringComparison.OrdinalIgnoreCase));
+                list.Insert(0, entry);
+                if (list.Count > MaxEntriesPerStudio)
+                {
+                    list.RemoveRange(MaxEntriesPerStudio, list.Count - MaxEntriesPerStudio);
+                }
+            }
+            return entry;
+        }
+
+        public IReadOnlyList<StudioRecentEntry> List(string brain, string studioId)
+        {
+            if (!_entries.TryGetValue(Key(brain, studioId), out var list))
+            {
+                return [];
+            }
+
+            lock (list)
+            {
+                return list.ToArray();
+            }
+        }
+    }
+
+    private static readonly StudioRecentsStore DefaultRecentsStore = new();
 
     public static void PublishStudioDocumentUpdated(string brain, string studioId, string documentPath, string? revision = null)
     {
@@ -215,6 +483,12 @@ internal static partial class ArtCraftWebEndpoints
         }
         // The page is open to anyone; only a person's session gives it a brain whose workspace it reads and saves.
         var brain = DigitalBrain.Runtime.Http.Surface.HttpCaller.Current(context) is { Actor: DigitalBrain.Access.Actor.Person } person ? person.Brain.Value : null;
+        if (!string.IsNullOrWhiteSpace(brain) && !string.IsNullOrWhiteSpace(docQuery))
+        {
+            var recentsStore = context.RequestServices.GetService(typeof(StudioRecentsStore)) as StudioRecentsStore ?? DefaultRecentsStore;
+            var fileName = Path.GetFileName(docQuery.Trim().TrimEnd('/'));
+            recentsStore.Record(brain, descriptor.Id, docQuery.Trim(), string.IsNullOrWhiteSpace(fileName) ? docQuery.Trim() : fileName);
+        }
 
         var bundleDir = ResolveWebRootBundleDirectory(descriptor, env);
         if (bundleDir is not null)
@@ -480,7 +754,36 @@ internal static partial class ArtCraftWebEndpoints
       const supportedExtensions = {{extsJson}};
       const brain = {{brainJson}};
       const params = new URLSearchParams(window.location.search);
-      let activeDocument = params.get('doc') || {{doc}};
+      const initialDocParam = params.get('doc');
+      let activeDocument = initialDocParam || {{doc}};
+      const recentsUrl = brain
+        ? '/brains/' + encodeURIComponent(brain) + '/studios/' + encodeURIComponent(appId) + '/recents'
+        : null;
+      const mimeTypeFor = (fileName) => {
+        const lower = (fileName || '').toLowerCase();
+        if (lower.endsWith('.svg')) return 'image/svg+xml';
+        if (lower.endsWith('.png')) return 'image/png';
+        if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+        if (lower.endsWith('.webp')) return 'image/webp';
+        if (lower.endsWith('.json')) return 'application/json';
+        return 'application/octet-stream';
+      };
+      const fileNameOf = (docPath) => {
+        const cleaned = (docPath || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+        const idx = cleaned.lastIndexOf('/');
+        return idx >= 0 ? cleaned.slice(idx + 1) : (cleaned || 'document.fig');
+      };
+      const dispatchSyntheticDrop = (bytes, docPath) => {
+        const target = document.getElementById('figcraft_canvas') || document.querySelector('canvas') || window;
+        if (!target || typeof DataTransfer !== 'function' || typeof File !== 'function') return false;
+        const name = fileNameOf(docPath);
+        const file = new File([bytes], name, { type: mimeTypeFor(name) });
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        const dropEvent = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+        target.dispatchEvent(dropEvent);
+        return true;
+      };
       const locate = async (path) => {
         if (!brain || typeof path !== 'string' || path.trim().length === 0) return null;
         const res = await fetch('/brains/' + encodeURIComponent(brain) + '/workspace/item?path=' + encodeURIComponent(path.trim()));
@@ -505,12 +808,88 @@ internal static partial class ArtCraftWebEndpoints
           return activeDocument;
         },
         getState: () => ({ appId, title, activeDocument, wasmReady: Boolean(window.wasmBindings) }),
+        listRecents: async () => {
+          if (!recentsUrl) return { recents: [], workspaceFiles: [], items: [] };
+          const res = await fetch(recentsUrl);
+          return res.ok ? await res.json() : { recents: [], workspaceFiles: [], items: [] };
+        },
+        recordRecent: async (docPath) => {
+          if (!recentsUrl || typeof docPath !== 'string' || docPath.trim().length === 0) return null;
+          const res = await fetch(recentsUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: docPath.trim(), name: fileNameOf(docPath) })
+          });
+          return res.ok ? await res.json() : null;
+        },
         loadArtifactBytes: async (docPath) => {
           const found = await locate(docPath || activeDocument);
           if (!found || !found.content) return null;
           const res = await fetch(found.content);
           if (!res.ok) return null;
           return new Uint8Array(await res.arrayBuffer());
+        },
+        openDocument: async (docPath) => {
+          const targetPath = typeof docPath === 'string' && docPath.trim().length > 0 ? docPath.trim() : activeDocument;
+          if (!targetPath) return false;
+          bridge.setActiveDocument(targetPath);
+          bridge.recordRecent(targetPath).catch(() => {});
+          const bytes = await bridge.loadArtifactBytes(targetPath);
+          if (!bytes) return false;
+          const dropped = dispatchSyntheticDrop(bytes, targetPath);
+          window.dispatchEvent(new CustomEvent('artcraft:document-opened', {
+            detail: { appId, activeDocument: targetPath, byteLength: bytes.byteLength, dropped }
+          }));
+          return dropped;
+        },
+        openWorkspacePicker: async () => {
+          if (!brain) return;
+          const existing = document.getElementById('artcraft-vfs-picker');
+          if (existing) existing.remove();
+          const data = await bridge.listRecents();
+          const items = Array.isArray(data.items) ? data.items : [];
+          const overlay = document.createElement('div');
+          overlay.id = 'artcraft-vfs-picker';
+          overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(11,14,20,0.76);display:grid;place-items:center;font-family:Inter,system-ui,sans-serif;color:#f3f4f6';
+          const panel = document.createElement('div');
+          panel.style.cssText = 'width:min(480px,92vw);max-height:75vh;overflow:auto;background:#161c2a;border:1px solid #242e42;border-radius:12px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.5)';
+          const header = document.createElement('div');
+          header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:12px';
+          const heading = document.createElement('strong');
+          heading.textContent = title + ' — Workspace & Recents';
+          const closeBtn = document.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.textContent = 'Close';
+          closeBtn.style.cssText = 'background:#242e42;color:#f3f4f6;border:none;border-radius:6px;padding:4px 10px;cursor:pointer';
+          closeBtn.onclick = () => overlay.remove();
+          header.append(heading, closeBtn);
+          panel.append(header);
+          if (items.length === 0) {
+            const empty = document.createElement('div');
+            empty.style.cssText = 'font-size:13px;color:#9aa7bd;padding:12px 0';
+            empty.textContent = 'No matching workspace or recent files found.';
+            panel.append(empty);
+          } else {
+            for (const item of items) {
+              const row = document.createElement('button');
+              row.type = 'button';
+              row.style.cssText = 'width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;margin-bottom:6px;background:#0e131d;color:#f3f4f6;border:1px solid #242e42;border-radius:8px;cursor:pointer';
+              const label = document.createElement('span');
+              label.textContent = item.name || item.path;
+              const badge = document.createElement('span');
+              badge.style.cssText = 'font-size:11px;color:#9aa7bd';
+              badge.textContent = item.source === 'recent' ? 'Recent' : 'Workspace';
+              row.append(label, badge);
+              row.onclick = async () => {
+                overlay.remove();
+                await bridge.openDocument(item.path);
+              };
+              panel.append(row);
+            }
+          }
+          overlay.onclick = (ev) => { if (ev.target === overlay) overlay.remove(); };
+          overlay.append(panel);
+          document.body.append(overlay);
         },
         saveArtifactBytes: async (bytes, docPath) => {
           const found = await locate(docPath || activeDocument);
@@ -541,11 +920,46 @@ internal static partial class ArtCraftWebEndpoints
         const data = event && event.data;
         if (!data || typeof data !== 'object') return;
         if (data.type === 'artcraft:open' && typeof data.document === 'string') {
-          bridge.setActiveDocument(data.document);
+          bridge.openDocument(data.document).catch(() => {});
+        } else if (data.type === 'artcraft:open-picker') {
+          bridge.openWorkspacePicker().catch(() => {});
         } else if (data.type === 'artcraft:command') {
           bridge.runCommand(data.command, data.params);
         }
       });
+      if (brain && initialDocParam && initialDocParam.trim().length > 0) {
+        const docToOpen = initialDocParam.trim();
+        let booted = false;
+        const tryOpenOnCanvas = () => {
+          if (booted) return true;
+          const canvas = document.getElementById('figcraft_canvas') || document.querySelector('canvas');
+          if (!canvas) return false;
+          booted = true;
+          setTimeout(() => { bridge.openDocument(docToOpen).catch(() => {}); }, 250);
+          return true;
+        };
+        const startCanvasWatch = () => {
+          if (tryOpenOnCanvas()) return;
+          const observer = new MutationObserver(() => {
+            if (tryOpenOnCanvas()) observer.disconnect();
+          });
+          if (document.body) {
+            observer.observe(document.body, { childList: true, subtree: true });
+          }
+          setTimeout(() => {
+            observer.disconnect();
+            if (!booted) {
+              booted = true;
+              bridge.openDocument(docToOpen).catch(() => {});
+            }
+          }, 10000);
+        };
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', startCanvasWatch, { once: true });
+        } else {
+          startCanvasWatch();
+        }
+      }
       if (brain && typeof EventSource === 'function') {
         try {
           const sseUrl = '/brains/' + encodeURIComponent(brain) + '/studios/' + encodeURIComponent(appId) + '/events';
