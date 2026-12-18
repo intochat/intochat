@@ -4,6 +4,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Contracts;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.Behaviors;
@@ -80,9 +81,9 @@ public sealed class RelateGraphReadFacts
     }
 
     [Fact]
-    public async Task ChatAssistantDefinition_AndTheOwnerTrustedAgentSurface_IncludeRelateGraphRead()
+    public async Task InoAssistantDefinition_AndTheOwnerTrustedAgentSurface_IncludeRelateGraphRead()
     {
-        var ino = ChatAssistantDefinition.For(settings: null);
+        var ino = InoAssistantDefinition.For(settings: null);
         Assert.Null(typeof(IntoChat.OS.Modules.AI.Agents.AgentDefinition).GetProperty("Contracts"));
 
         // The caller-derived live surface for an owner-trusted agent includes the RelateDB read contract.

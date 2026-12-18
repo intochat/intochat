@@ -3,6 +3,7 @@ using DigitalBrain.Testing;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Agents;
@@ -223,7 +224,7 @@ public sealed class InoWorkbenchFigCraftAndVramFitFacts
         Assert.Equal(AiProvider.LlamaCpp, ModelPreset.LocalSelfHosted.PrimaryProvider);
         Assert.Equal(KnownModels.Kokoro82M.Id, ModelPreset.LocalSelfHosted.Roles[ModelRole.Speak]);
 
-        var inoDef = ChatAssistantDefinition.For(settings: null);
+        var inoDef = InoAssistantDefinition.For(settings: null);
         Assert.NotNull(inoDef);
         Assert.Null(typeof(IntoChat.OS.Modules.AI.Agents.AgentDefinition).GetProperty("Contracts"));
         var agentContracts = (await AgentSurfaceProbe.OwnerAgentContractsAsync(ct: Ct)).Select(static type => type.FullName!).ToArray();

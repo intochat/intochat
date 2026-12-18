@@ -1,6 +1,7 @@
 using DigitalBrain;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -149,7 +150,7 @@ internal static class ChatWorkspaceDomain
         {
             new(
                 ContactId: "agent:ino",
-                Handle: ChatAssistantDefinition.DefaultHandle,
+                Handle: InoAssistantDefinition.DefaultHandle,
                 DisplayName: "Ino",
                 IsAgent: true,
                 Account: null,
@@ -394,7 +395,7 @@ internal static class ChatWorkspaceDomain
 
         var replyIdsInLog = messages.Select(static m => m.EntryId).ToHashSet(StringComparer.Ordinal);
         var leadAgent = view.SeatedAgents.FirstOrDefault(static a => a.IsLead) ?? view.SeatedAgents.FirstOrDefault();
-        var defaultAgentId = leadAgent?.AgentId ?? ChatAssistantDefinition.DefaultAgentId;
+        var defaultAgentId = leadAgent?.AgentId ?? InoAssistantDefinition.DefaultAgentId;
         var defaultAgentName = leadAgent?.DisplayName ?? "Ino";
 
         foreach (var run in view.Runs)

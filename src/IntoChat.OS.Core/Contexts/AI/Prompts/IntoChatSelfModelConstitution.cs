@@ -1,8 +1,10 @@
 using DigitalBrain;
 using DigitalBrain.Graph;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.OS.Modules.AI.Resonance.Domain;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.OS.Modules.AI.Prompts;
 
 /// <summary>
 /// Content-addressed Constitutional Self-Model of IntoChat OS &amp; DigitalBrain (<c>12 STE-100 Zettel-Knots</c>).
@@ -40,13 +42,13 @@ internal static class IntoChatSelfModelConstitution
             TiedKnotIds:
             [
                 "knot:ui", "knot:screen", "knot:flutter", "knot:replace", "knot:app", "knot:view", "knot:composer",
-                "tool:ui_screens_list", "tool:ui_screens_read", "tool:apps_app2_replace", "tool:apps_installed_list",
+                "tool:screen_compose", "tool:screen_read", "tool:screen_act",
                 "ref:src/Modules/Workspace/Contracts/Shell/Screens/IScreenDirectory.cs",
                 "ref:src/Modules/Workspace/Contracts/Catalog/Apps/IApp.cs",
                 "ref:src/Modules/Workspace/Contracts/Catalog/System/IUserSettings.cs",
             ],
             OutcomeScore: 1.15f,
-            Summary: "Every application UI screen is a C# Neuron ([Neuron(\"app.<id>\")] : AggregateScreen<TState>) emitting declarative IntoChat.OS.UI.Kit View trees rendered by Flutter. Compose dynamic user screens with screen_compose and hot-replace app bundles via apps_app2_replace instead of hardcoding Dart flags."),
+            Summary: "Every application UI screen is a C# Neuron ([Neuron(\"app.<id>\")] : AggregateScreen<TState>) emitting declarative IntoChat.OS.UI.Kit View trees rendered by Flutter. Compose dynamic user screens with screen_compose and inspect or act on them via screen_read and screen_act."),
 
         new(
             PrimaryKnotId: "zettel:arch-skills-and-sandbox",
@@ -163,7 +165,7 @@ internal static class IntoChatSelfModelConstitution
                 "ref:src/IntoChat.OS.Apps/Markdraw/Screens/MarkdrawApp.cs",
             ],
             OutcomeScore: 1.15f,
-            Summary: "Markdraw (app.markdraw) co-draws architecture canvases under /work/*. Unlock markdraw_* tools via tools_search or Graph B PreferredTools; write fenced ```markdraw blocks with 'frame|rect|ellipse|diamond|note \"Label\" id=x at X,Y size WxH' and 'arrow a -> b \"label\"', then sync and save."),
+            Summary: "Markdraw (app.markdraw) co-draws architecture canvases under /work/*. Unlock markdraw_* tools via tools_search or Graph B PreferredTools, then sync and save scenes through native tool calls."),
 
         new(
             PrimaryKnotId: "zettel:arch-figcraft-ui-kit",
@@ -173,7 +175,7 @@ internal static class IntoChatSelfModelConstitution
             TiedKnotIds:
             [
                 "knot:figcraft", "knot:uikit", "knot:design", "knot:statuschip", "knot:button",
-                "tool:artcraft_studio_run_tool",
+                "tool:artcraft_activate_studio",
                 "ref:src/IntoChat.OS.UI/Kit.cs",
             ],
             OutcomeScore: 1.15f,

@@ -8,6 +8,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps;
+using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Conversations;
@@ -227,7 +228,7 @@ public sealed class SoftwareEngineeringComponentFacts
         var secondMounted = await host.ListMounted(ct);
         Assert.Equal(firstMounted.Length, secondMounted.Length);
 
-        var inoDefinition = ChatAssistantDefinition.For(settings: null);
+        var inoDefinition = InoAssistantDefinition.For(settings: null);
         Assert.Contains("web_search", inoDefinition.Instructions, StringComparison.Ordinal);
         Assert.Contains("web_read", inoDefinition.Instructions, StringComparison.Ordinal);
         Assert.Contains("ino_workbench_delegate_mission", inoDefinition.Instructions, StringComparison.Ordinal);

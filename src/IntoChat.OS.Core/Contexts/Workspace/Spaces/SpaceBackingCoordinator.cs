@@ -6,6 +6,7 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.State;
+using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
@@ -101,7 +102,7 @@ internal static class SpaceBackingCoordinator
                     ThreadTrustPosture.OwnerTrusted,
                     ThreadKind.Squad,
                     $"#{channel.Name}",
-                    ChatAssistantDefinition.DefaultAgentId).ConfigureAwait(true);
+                    InoAssistantDefinition.DefaultAgentId).ConfigureAwait(true);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
