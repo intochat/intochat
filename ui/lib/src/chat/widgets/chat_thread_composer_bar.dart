@@ -80,7 +80,7 @@ class ChatThreadComposerBar extends StatelessWidget {
                     : (uploadingAttachment
                           ? 'Uploading attachment…'
                           : 'Attach file'),
-                size: compactComposer ? 34 : 38,
+                size: compactComposer ? 44 : 38,
                 iconSize: compactComposer ? 17 : 18,
                 onPressed: canAttach ? onPickAttachment : null,
               );
