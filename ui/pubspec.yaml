@@ -56,6 +56,9 @@ flutter:
     - assets/icons/
     - assets/illustrations/
     - assets/lottie/
+    - assets/lottie/mascots/ino/
+    - assets/lottie/mascots/sizzy/
+    - assets/lottie/mascots/yasya/
     - lib/src/generated/showcase_catalog.json
   fonts:
     - family: Inter
