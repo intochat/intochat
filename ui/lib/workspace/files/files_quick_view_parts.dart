@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../src/design/patterns/ui_markdown.dart';
 
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';
@@ -83,7 +84,7 @@ class QuickViewReadOnlyTextSurface extends StatelessWidget {
           border: Border.all(color: c.borderHairline),
           boxShadow: UiShadows.md(c),
         ),
-        child: GptMarkdown(
+        child: UiMarkdown(
           text,
           style: UiType.textStyle(13.5, color: c.textBody, height: 1.55),
         ),

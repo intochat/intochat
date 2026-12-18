@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
+
+import '../../design/patterns/ui_markdown.dart';
 
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
@@ -159,44 +160,6 @@ Widget renderMarkdown(MarkdownNode node, NodeContext ctx) => Builder(
       color: c.textBody,
       fontFamily: 'Inter',
     );
-    final headingColor = c.textStrong;
-    return GptMarkdownTheme(
-      gptThemeData: GptMarkdownThemeData(
-        brightness: theme.brightness,
-        h1: theme.textTheme.headlineSmall?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h2: theme.textTheme.titleLarge?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h3: theme.textTheme.titleMedium?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h4: theme.textTheme.titleSmall?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h5: theme.textTheme.bodyLarge?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h6: theme.textTheme.bodyMedium?.copyWith(
-          color: headingColor,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        hrLineColor: c.borderHairline,
-        highlightColor: c.surfaceSunk,
-      ),
-      child: GptMarkdown(node.value, style: baseStyle),
-    );
+    return UiMarkdown(node.value, style: baseStyle);
   },
 );
