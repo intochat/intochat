@@ -452,10 +452,7 @@ void FlutterWindow::HandleHostShellCall(
   if (method == "startOrbDrag") {
     if (HWND hwnd = GetHandle()) {
       ReleaseCapture();
-      SendMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
-      if (config_.is_orb) {
-        SnapOrbToScreenEdge();
-      }
+      PostMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
     }
     result->Success(flutter::EncodableValue(true));
     return;
@@ -494,9 +491,8 @@ void FlutterWindow::HandleHostShellCall(
   }
 
   if (method == "snapOrbToEdge") {
-    if (config_.is_orb) {
-      SnapOrbToScreenEdge();
-    }
+    // Free-floating placement: do not magnetically yank the mascot to the
+    // left/right screen edge when the user drops it.
     result->Success(flutter::EncodableValue(true));
     return;
   }
