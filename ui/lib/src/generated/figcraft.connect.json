@@ -92,7 +92,7 @@
       "template": "// C# Kit: ui.Tabs(key, tabs, selectedId: activeTabId)\nUiMixTabs(labels: labels, index: activeIndex, onChanged: onSelect)"
     },
     {
-      "component": "Data/MetricTile",
+      "component": "Display/MetricTile",
       "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
       "language": "flutter",
       "name": "UiMetricTile",
@@ -230,6 +230,20 @@
       "language": "flutter",
       "name": "UiVaultCustodyPrompt",
       "template": "// C# Kit: VaultCustodyPrompt(\"Seal API key\", \"Encrypted in your personal PIN vault.\", secretName: \"OPENAI_API_KEY\", isUnlocked: false, sealCommand: Sends(new SealKey()))\nUiVaultCustodyPrompt(title: \"{Title}\", description: \"{Description}\", secretName: \"{SecretName}\", isUnlocked: isUnlocked, onSeal: onSeal, onClaimPin: onClaimPin)"
+    },
+    {
+      "component": "Shell/OsBarAndDock",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiMixSurface",
+      "template": "// C# Kit: Shell/OsBarAndDock (48px bar, 40px dock slot, 26px dock icon)\nOsBar(barLayout: BarLayout.classicBottom)"
+    },
+    {
+      "component": "Shell/WindowChrome",
+      "importPath": "package:intochat_os_flutter_shell/intochat_os_ui.dart",
+      "language": "flutter",
+      "name": "UiMixSurface",
+      "template": "// C# Kit: Shell/WindowChrome (38px title bar, 1.5px focus border)\nOsWindowFrame(title: title, child: child)"
     },
     {
       "component": "Surface/CardShell",

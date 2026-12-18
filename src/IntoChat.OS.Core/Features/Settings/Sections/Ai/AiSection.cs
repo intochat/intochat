@@ -1,18 +1,8 @@
 using System.Globalization;
-using System.Text.Json.Serialization;
-using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Apps.Settings.Model;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Flutter.Compute;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
-using IntoChat.OS.Modules.Web;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
@@ -30,7 +20,7 @@ internal sealed class AiSection : ISettingsSection
 
     public Node Render(string pageId, SettingsContext context) => pageId switch
     {
-        "keys" => SettingsPageRenderer.Render(KeysPage(context), context),
+        "keys" => SettingsPageRenderer.Render(AiProvidersSubpage.KeysPage(context), context),
         "billing" => SettingsPageRenderer.Render(BillingPage(context), context),
         _ => RenderModelsPage(context),
     };
@@ -46,16 +36,16 @@ internal sealed class AiSection : ISettingsSection
 
         if (string.Equals(subPage, "local-server", StringComparison.Ordinal))
         {
-            return SettingsPageRenderer.Render(LocalServerPage(context), context);
+            return SettingsPageRenderer.Render(AiLocalRuntimeSubpage.LocalServerPage(context), context);
         }
 
         var state = context.App.Models;
         return SettingsPageRenderer.Render(
             SelectedTab(subPage) switch
             {
-                "providers" => ModelsShell(ProvidersGroups(state), subPage),
-                "voice" => ModelsShell([VoiceRolesAndPersonaGroup(context)], subPage),
-                "web-tools" => ModelsShell([WebSearchGroup(state), SearchKeysGroup(state)], subPage),
+                "providers" => ModelsShell(AiProvidersSubpage.ProvidersGroups(state), subPage),
+                "voice" => ModelsShell([AiLocalRuntimeSubpage.VoiceRolesAndPersonaGroup(context)], subPage),
+                "web-tools" => ModelsShell([AiProvidersSubpage.WebSearchGroup(state), AiProvidersSubpage.SearchKeysGroup(state)], subPage),
                 _ => ModelsShell([PresetGroup(context), ModelsGroup(context), MemoryAndMediaRolesGroup(context)], subPage),
             },
             context);
@@ -143,18 +133,6 @@ internal sealed class AiSection : ISettingsSection
             RoleField(context, ModelRole.Image, "Image generation", "Generates images on demand."),
         ]);
 
-    private static SettingsGroupModel VoiceRolesAndPersonaGroup(SettingsContext context) => SettingsFields.Group(
-        "voice",
-        "Voice & call pipeline",
-        context,
-        [
-            VoiceField(context.App.Models),
-            RoleField(context, ModelRole.Hear, "Captioning & speech-to-text (Hear)", "Transcribes every speaker in 1:1 and group calls into live captions and call memory."),
-            RoleField(context, ModelRole.Speak, "Spoken replies (Speak)", "Synthesizes Ino's voice in group calls, local setups, and DGX Spark."),
-            RoleField(context, ModelRole.Talk, "1:1 native speech-to-speech (Talk · optional)", "Direct voice-to-voice model for 1:1 owner calls; leave unset to use Hear + Conversation + Speak."),
-        ],
-        description: "Group calls and local/DGX nodes use Hear + Conversation + Speak so Ino keeps all tools, rules, and memory.");
-
     private static SettingsPageModel RolesPage(SettingsContext context) => new(
         "models",
         "Model roles",
@@ -181,7 +159,7 @@ internal sealed class AiSection : ISettingsSection
         BackLabel: "Back to AI models",
         Back: _ => Sends(new SettingsGoBack()));
 
-    private static ChoiceField RoleField(SettingsContext context, ModelRole role, string label, string help)
+    internal static ChoiceField RoleField(SettingsContext context, ModelRole role, string label, string help)
     {
         var state = context.App.Models;
         var rolesByKey = (state.Roles ?? []).ToDictionary(static row => row.Role);
@@ -204,305 +182,6 @@ internal sealed class AiSection : ISettingsSection
             selected,
             options,
             Managed: SettingsRules.IsManaged(state.Variables, key));
-    }
-
-    private static ChoiceField VoiceField(ModelsBillingSettingsState state) => new(
-        "models:voice",
-        "Ino's voice",
-        "Used in calls and read-aloud.",
-        SettingsControls.VoicePersona,
-        SettingsControls.ResolveVoicePersona(state),
-        VoiceOptions(state),
-        Managed: SettingsRules.IsManaged(state.Variables, SettingsControls.VoicePersona));
-
-    private static bool InstallsAllowed(ModelsBillingSettingsState state) => !state.IsCloudTopology;
-
-    private static IReadOnlyList<SettingsGroupModel> ProvidersGroups(ModelsBillingSettingsState state) =>
-        InstallsAllowed(state)
-            ? [InferenceNodesGroup(state), ProvidersGroup(state), InstallsGroup(state)]
-            : [InferenceNodesGroup(state), ProvidersGroup(state)];
-
-    private static SettingsGroupModel InferenceNodesGroup(ModelsBillingSettingsState state)
-    {
-        var nodes = state.InferenceNodes ?? [];
-        var rows = new List<SettingsRowModel>(nodes.Length + 1);
-        foreach (var node in nodes)
-        {
-            var (kind, badge) = node.Status switch
-            {
-                ConnectionStatus.Connected => (StatusKind.Done, $"Connected · {node.Models.Length} models"),
-                ConnectionStatus.Expired => (StatusKind.NeedsYou, "Auth expired"),
-                ConnectionStatus.Failing => (StatusKind.Error, string.IsNullOrWhiteSpace(node.Detail) ? "Unreachable" : $"Failing · {node.Detail}"),
-                _ => (StatusKind.Idle, "Disconnected"),
-            };
-            rows.Add(new SettingsRowModel(
-                $"models:node:{node.ConnectionId}",
-                node.Title,
-                $"{node.Endpoint} · {node.Capabilities}",
-                Control: _ => OverflowSafeActionRow(
-                [
-                    StatusPill(kind, badge),
-                    SoftButton("Probe", Icons.RefreshCw)
-                        .Key($"models:node-probe:{node.ConnectionId}")
-                        .Small()
-                        .Sends(new SettingsProbeConnection(IInferenceConnection.ConnectorId, node.ConnectionId))
-                        .ToNode(),
-                    DangerButton("Disconnect", Icons.Trash2)
-                        .Key($"models:node-disconnect:{node.ConnectionId}")
-                        .Small()
-                        .Sends(new SettingsDisconnectConnection(IInferenceConnection.ConnectorId, node.ConnectionId))
-                        .ToNode(),
-                ], maxVisible: 3, automationName: $"{node.Title} node actions")));
-        }
-
-        rows.Add(new SettingsRowModel(
-            "models:node:add",
-            "Connect NVIDIA DGX Spark or OpenAI-compatible server",
-            "Attach vLLM, NVIDIA NIM / Riva, Ollama, or llama.cpp over LAN or Sovereign WireGuard with an optional vault-sealed Bearer key.",
-            Below: ctx => SettingsControls.InferenceNodeAddFormControl(ctx.Children, state)));
-
-        return new SettingsGroupModel(
-            "inference-nodes",
-            "Cluster & LAN inference nodes (DGX Spark · vLLM · NIM)",
-            rows,
-            Description: "Probe discovers /v1/models (including newly fine-tuned LoRA adapters) and makes them available across Chat, Think, Embed, Hear, and Speak.");
-    }
-
-    private static SettingsGroupModel ProvidersGroup(ModelsBillingSettingsState state)
-    {
-        var providers = state.Providers is { Length: > 0 } ? state.Providers : SettingsProviderProjection.DefaultProviders(state);
-        var hardwareLine = !state.IsCloudTopology && state.Device is { Hardware: { } hw }
-            ? SettingsProviderProjection.FormatHardwareLine(hw)
-            : null;
-        var rows = new List<SettingsRowModel>(providers.Length + 1);
-        if (!string.IsNullOrWhiteSpace(hardwareLine))
-        {
-            rows.Add(new SettingsRowModel("models:hardware", "This PC", hardwareLine));
-        }
-        foreach (var provider in providers)
-        {
-            var isReady = provider.Status.StartsWith("Ready", StringComparison.Ordinal);
-            var credDesc = ProviderCredentialCatalog.All.FirstOrDefault(c =>
-                string.Equals(c.Id, provider.Provider.ToString(), StringComparison.OrdinalIgnoreCase));
-            var source = credDesc is not null ? ProviderCredentialCatalog.ResolveSource(state, credDesc) : CredentialSource.Unset;
-
-            rows.Add(new SettingsRowModel(
-                $"models:provider:{provider.Label}",
-                provider.Label,
-                credDesc?.ModelsSummary,
-                Control: _ => StatusPill(isReady ? StatusKind.Done : StatusKind.Idle, provider.Status),
-                Below: credDesc is not null
-                    ? ctx => SettingsControls.ProviderKeyInlineForm(ctx.Children, state, credDesc, hasVaultKey: source == CredentialSource.Vault)
-                    : null,
-                Icon: provider.Icon));
-        }
-
-        return new SettingsGroupModel("providers", "Cloud & on-device runtimes", rows,
-            Description: "Paste a provider API key right inline to seal it into this brain's vault and unlock its models immediately.");
-    }
-
-    private static SettingsGroupModel InstallsGroup(ModelsBillingSettingsState state)
-    {
-        var deviceModels = state.Device?.Models ?? [];
-        var installQueue = state.Device?.Queue ?? [];
-        var rows = new List<SettingsRowModel>(deviceModels.Length + installQueue.Length + 2);
-        foreach (var deviceModel in deviceModels)
-        {
-            var sizeGiB = deviceModel.Card.Bytes is { } b && b > 0
-                ? string.Create(CultureInfo.InvariantCulture, $" · {b / (1024d * 1024d * 1024d):0.##} GB")
-                : string.Empty;
-            rows.Add(new SettingsRowModel(
-                $"models:catalog:{deviceModel.Card.Id.Value}",
-                deviceModel.Card.Name,
-                $"{deviceModel.Card.Id.Value} · {deviceModel.Runtime.Value}{sizeGiB} · Fit: {deviceModel.Fit}",
-                Control: _ => StatusPill(InstallStatusKind(deviceModel.State), deviceModel.State.ToString())));
-        }
-
-        if (installQueue.Length > 0)
-        {
-            foreach (var install in installQueue)
-            {
-                var label = KnownModels.Find(install.Model.Value)?.Name ?? install.Model.Value;
-                rows.Add(new SettingsRowModel(
-                    $"models:install:{install.Model.Value}",
-                    label,
-                    install.Runtime.Value,
-                    Control: _ => StatusPill(InstallStatusKind(install.State), FormatInstallStatus(install))));
-            }
-        }
-        else if (deviceModels.Length == 0)
-        {
-            rows.Add(new SettingsRowModel("models:install:none", "No model installs in progress."));
-        }
-        rows.Add(new SettingsRowModel("models:install:form", "Install a local model",
-            Below: _ => SettingsControls.InstallModelForm(state)));
-
-        return new SettingsGroupModel("installs", "Local installs", rows);
-    }
-    private static SettingsGroupModel WebSearchGroup(ModelsBillingSettingsState state)
-    {
-        var selectedProvider = SettingsControls.ResolveWebSearchProvider(state);
-        var rows = new List<SettingsRowModel>
-        {
-            new("web:provider", "Web search provider", "External pages and MCP results are fenced as untrusted content.",
-                Below: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.WebSearchProvider, "Web search provider", selectedProvider,
-                [
-                    new ComboBoxOption(nameof(SearchProvider.Off), "Off"),
-                    new ComboBoxOption(nameof(SearchProvider.Free), "Free (SearXNG / DuckDuckGo) — built-in, zero key"),
-                    new ComboBoxOption(nameof(SearchProvider.Searxng), "SearXNG — free"),
-                    new ComboBoxOption(nameof(SearchProvider.Brave), "Brave — ≈ $5 / 1k"),
-                    new ComboBoxOption(nameof(SearchProvider.Tavily), "Tavily — 1k free / month"),
-                    new ComboBoxOption(nameof(SearchProvider.Native), "Chat model's own search — billed by the provider"),
-                ])),
-        };
-        if (string.Equals(selectedProvider, nameof(SearchProvider.Searxng), StringComparison.OrdinalIgnoreCase))
-        {
-            rows.Add(new SettingsRowModel("web:searxng-url", "SearXNG endpoint",
-                Below: ctx => SettingsControls.SearxngUrlForm(state, ctx.App.Status, ctx.App.LastRejection)));
-        }
-
-        return new SettingsGroupModel("web-search", "Web search", rows,
-            Description: "Choose how Ino searches the web. External pages and MCP results are fenced as untrusted content.");
-    }
-
-    private static SettingsGroupModel SearchKeysGroup(ModelsBillingSettingsState state)
-    {
-        var braveConfigured = SettingsProviderProjection.IsSecretConfigured(state, "BRAVE_API_KEY");
-        var tavilyConfigured = SettingsProviderProjection.IsSecretConfigured(state, "TAVILY_API_KEY");
-        return new SettingsGroupModel("search-keys", "Search API keys",
-        [
-            new SettingsRowModel("web:brave", "Brave Search", "BRAVE_API_KEY · ≈ $5 / 1k",
-                Control: _ => StatusPill(braveConfigured ? StatusKind.Done : StatusKind.Idle, braveConfigured ? "Configured" : "Not set")),
-            new SettingsRowModel("web:tavily", "Tavily", "TAVILY_API_KEY · 1k free / month",
-                Control: _ => StatusPill(tavilyConfigured ? StatusKind.Done : StatusKind.Idle, tavilyConfigured ? "Configured" : "Not set")),
-            new SettingsRowModel("web:manage", "Keys & MCP",
-                Below: _ => OverflowSafeActionRow(
-                [
-                    SoftButton("API keys & vault", Icons.KeyRound)
-                        .Key("models:open-keys")
-                        .Small()
-                        .Sends(new SettingsNavigate("keys"))
-                        .ToNode(),
-                    SoftButton("Manage MCP servers", "plug")
-                        .Key("models:open-connections")
-                        .Small()
-                        .Sends(new SettingsNavigate("connections"))
-                        .ToNode(),
-                ], maxVisible: 2, automationName: "Keys and MCP actions")),
-        ]);
-    }
-
-    private static SettingsPageModel LocalServerPage(SettingsContext context)
-    {
-        var state = context.App.Models;
-        var heading = "Local Model Server · Ollama & LM Studio";
-        IReadOnlyList<IReadOnlyList<string>> rows =
-        [
-            ["Server", "Ollama Local Server"],
-            ["Endpoint", state.LocalOllamaEndpoint],
-            ["Active local model", state.DefaultModel],
-            ["Reasoning effort", "Medium · Local execution"],
-        ];
-        return new SettingsPageModel(
-            "detail-local-server",
-            heading,
-            "Ollama Local Server · Zero-telemetry local inference endpoint.",
-            [
-                new SettingsGroupModel("details", "AI / local-server",
-                [
-                    new SettingsRowModel("details:table", heading,
-                        Custom: new SettingsCustomField(_ => Table(heading, ["Property", "Value"], rows))),
-                ]),
-            ],
-            BackLabel: "Back to AI",
-            Back: _ => Sends(new SettingsGoBack()));
-    }
-
-    private static SettingsPageModel KeysPage(SettingsContext context)
-    {
-        var state = context.App.Models;
-        var keyRows = ProviderCredentialCatalog.All.Select(provider =>
-        {
-            var source = ProviderCredentialCatalog.ResolveSource(state, provider);
-            var (statusKind, statusLabel) = source switch
-            {
-                CredentialSource.Vault => (StatusKind.Done, "Saved in vault"),
-                CredentialSource.WorkspaceManaged => (StatusKind.Done, "Workspace managed"),
-                _ => (StatusKind.Idle, "Not set"),
-            };
-
-            return new SettingsRowModel(
-                $"keys:{provider.SecretName}",
-                provider.DisplayName,
-                provider.ModelsSummary,
-                Control: _ => StatusPill(statusKind, statusLabel),
-                Below: ctx => SettingsControls.ProviderKeyInlineForm(
-                    ctx.Children,
-                    state,
-                    provider,
-                    hasVaultKey: source == CredentialSource.Vault));
-        }).ToArray();
-
-        var vaultItems = state.ExternalVaults ?? [];
-        var connectedVaults = vaultItems.Count(static v => v.Connected);
-        var configuredCount = ProviderCredentialCatalog.All.Count(p => ProviderCredentialCatalog.ResolveSource(state, p) != CredentialSource.Unset);
-        var pinEntries = context.App.PinVaultSnapshot?.Entries ?? [];
-        var unlockedPinCount = pinEntries.Count(static e => e.UnlockedInRam);
-        var pinUnlocked = pinEntries.Length > 0 && unlockedPinCount == pinEntries.Length;
-
-        var summaryGrid = new SettingsCustomField(_ => VStack(Space.Md)[
-            Grid(3, Space.Sm)[
-                MetricTile("keys-configured", "settings", "Configured Keys", $"{configuredCount}/{ProviderCredentialCatalog.All.Length}", delta: "7 supported providers", deltaTone: configuredCount > 0 ? "done" : "neutral", statusLabel: configuredCount > 0 ? "Ready" : "Unset", statusTone: configuredCount > 0 ? "done" : "neutral"),
-                MetricTile("keys-pin-custody", "settings", "PIN Vault Custody", pinEntries.Length > 0 ? $"{unlockedPinCount}/{pinEntries.Length} RAM" : "Sealed", delta: "secret:// isolation", deltaTone: pinUnlocked ? "done" : "accent", statusLabel: pinUnlocked ? "Unlocked" : "Protected", statusTone: pinUnlocked ? "done" : "accent"),
-                MetricTile("keys-external-vaults", "settings", "External Vaults", $"{connectedVaults}", delta: "1Password · Vaultwarden", deltaTone: connectedVaults > 0 ? "done" : "neutral", statusLabel: connectedVaults > 0 ? "Linked" : "Optional", statusTone: connectedVaults > 0 ? "done" : "neutral")
-            ],
-            VaultCustodyPrompt(
-                "Personal encrypted PIN vault",
-                "All 7 provider credentials seal directly into your encrypted brain vault via control.form; secret values never return to the UI.",
-                secretName: "PROVIDER_API_KEYS",
-                isUnlocked: pinUnlocked,
-                keyPrefix: "keys-pin-custody")
-        ]);
-
-        var vaultRows = new List<SettingsRowModel>
-        {
-            new(
-                "keys:seal-custom-secret",
-                "Personal encrypted vault",
-                "Seal any custom secret or token directly into your brain vault; apps only ever receive its secret:// reference.",
-                Control: _ => SoftButton("Seal custom secret", Icons.KeyRound)
-                    .Key("keys:open-secret-vault")
-                    .Small()
-                    .WithIntent(IntentKind.OpenWindow, "os://window/secure")),
-            new(
-                "keys:external-vault",
-                "External credential vault",
-                connectedVaults > 0
-                    ? $"{connectedVaults} provider(s) linked; item references resolve at use."
-                    : "Link 1Password Connect or Vaultwarden on the Vault page.",
-                Control: _ => SoftButton("Open vault", Icons.KeyRound)
-                    .Key("keys:open-vault")
-                    .Small()
-                    .Sends(new SettingsNavigate(VaultSection.SectionId))),
-        };
-        foreach (var vault in vaultItems.Where(static v => v.Items.Count > 0))
-        {
-            IReadOnlyList<string>[] itemTable = [.. vault.Items.Select(static i => (IReadOnlyList<string>)[i.Title, i.VaultName, i.Category])];
-            vaultRows.Add(new SettingsRowModel(
-                $"keys:vault-table:{vault.Provider}",
-                $"{vault.Title} items",
-                Custom: new SettingsCustomField(_ => Table($"{vault.Title} items", ["Item", "Vault", "Category"], itemTable))));
-        }
-
-        return new SettingsPageModel(
-            "keys",
-            "API keys",
-            "Use your own provider keys in your encrypted vault, seal custom secrets, or link 1Password Connect / Vaultwarden.",
-            [
-                new SettingsGroupModel("vault-keys", "Provider keys", keyRows),
-                new SettingsGroupModel("credential-vault", "Secret vault", vaultRows),
-            ],
-            Leading: [summaryGrid]);
     }
 
     private static SettingsPageModel BillingPage(SettingsContext context)
@@ -583,68 +262,4 @@ internal sealed class AiSection : ISettingsSection
             .Guard(SettingsRules.ValidateBudget(micros))
             .Sends(new SettingsSetBudget(micros));
     }
-
-    private static ComboBoxOption[] VoiceOptions(ModelsBillingSettingsState state) => state.IsCloudTopology
-        ?
-        [
-            new ComboBoxOption("default", "Default"),
-            new ComboBoxOption("marin", "Marin (OpenAI / Foundry)"),
-            new ComboBoxOption("cedar", "Cedar (OpenAI / Foundry)"),
-            new ComboBoxOption("coral", "Coral (OpenAI / Foundry)"),
-            new ComboBoxOption("sage", "Sage (OpenAI / Foundry)"),
-            new ComboBoxOption("alloy", "Alloy (OpenAI / Foundry)"),
-            new ComboBoxOption("verse", "Verse (OpenAI / Foundry)"),
-            new ComboBoxOption("Kore", "Kore (Gemini)"),
-            new ComboBoxOption("Puck", "Puck (Gemini)"),
-            new ComboBoxOption("Aoede", "Aoede (Gemini)"),
-            new ComboBoxOption("Charon", "Charon (Gemini)"),
-            new ComboBoxOption("Fenrir", "Fenrir (Gemini)"),
-        ]
-        :
-        [
-            new ComboBoxOption("default", "Default"),
-            new ComboBoxOption("Heart", "Heart (Local Kokoro · Warm EN)"),
-            new ComboBoxOption("Bella", "Bella (Local Kokoro · EN)"),
-            new ComboBoxOption("Emma", "Emma (Local Kokoro · British EN)"),
-            new ComboBoxOption("George", "George (Local Kokoro · British EN)"),
-            new ComboBoxOption("F1", "F1 (Local Supertonic 3 · EN/UK/RU)"),
-            new ComboBoxOption("F2", "F2 (Local Supertonic 3 · EN/UK/RU)"),
-            new ComboBoxOption("M1", "M1 (Local Supertonic 3 · EN/UK/RU)"),
-            new ComboBoxOption("M2", "M2 (Local Supertonic 3 · EN/UK/RU)"),
-            new ComboBoxOption("marin", "Marin (OpenAI)"),
-            new ComboBoxOption("cedar", "Cedar (OpenAI)"),
-            new ComboBoxOption("coral", "Coral (OpenAI)"),
-            new ComboBoxOption("sage", "Sage (OpenAI)"),
-            new ComboBoxOption("alloy", "Alloy (OpenAI)"),
-            new ComboBoxOption("verse", "Verse (OpenAI)"),
-            new ComboBoxOption("Kore", "Kore (Gemini)"),
-            new ComboBoxOption("Puck", "Puck (Gemini)"),
-            new ComboBoxOption("Aoede", "Aoede (Gemini)"),
-            new ComboBoxOption("Charon", "Charon (Gemini)"),
-            new ComboBoxOption("Fenrir", "Fenrir (Gemini)"),
-        ];
-
-    private static string FormatInstallStatus(Install install)
-    {
-        var pct = (int)Math.Floor(Math.Clamp(install.Percent, 0d, 100d));
-        return install.State switch
-        {
-            InstallState.Queued => "Queued",
-            InstallState.Downloading => string.Create(CultureInfo.InvariantCulture, $"Downloading {pct}%"),
-            InstallState.Verifying => "Verifying",
-            InstallState.Ready => "Ready",
-            InstallState.Loaded => "Loaded",
-            InstallState.Failed => string.IsNullOrWhiteSpace(install.Error) ? "Failed" : $"Failed · {install.Error}",
-            InstallState.Cancelled => "Cancelled",
-            _ => install.State.ToString(),
-        };
-    }
-
-    private static StatusKind InstallStatusKind(InstallState state) => state switch
-    {
-        InstallState.Ready or InstallState.Loaded => StatusKind.Done,
-        InstallState.Queued or InstallState.Downloading or InstallState.Verifying => StatusKind.Working,
-        InstallState.Failed => StatusKind.Error,
-        _ => StatusKind.Idle,
-    };
 }

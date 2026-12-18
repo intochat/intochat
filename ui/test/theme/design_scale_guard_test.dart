@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// The DESIGN.md type scale is closed: page title 30, hero 28, sheet 20,
-/// card title 15, body 14, help 13.5, secondary 13, caption 12.5, label 12,
-/// group label 11.5. Any other literal size is a bug.
+/// The DESIGN.md / IcFoundation type scale is closed:
+/// micro 11, group 11.5, labelSm 12, caption 12.5, compact 13, input 13.5,
+/// body 14, documentBody 14.5, cardTitle 15, approvalTitle 16, popoverTitle 17,
+/// sheetTitle 20, heroTitle 28, pageTitle 30, displayNum 40.
+/// Any other literal size is a bug.
 const _typeScale = {
   '11',
   '11.5',
@@ -13,12 +15,14 @@ const _typeScale = {
   '13',
   '13.5',
   '14',
+  '14.5',
   '15',
   '16',
+  '17',
   '20',
   '28',
   '30',
-  '36',
+  '40',
 };
 
 /// Colours are tokens (src/theme). All legacy literal colours have been migrated.

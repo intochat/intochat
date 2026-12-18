@@ -86,12 +86,6 @@ public readonly partial struct ScreenControlKit
         => _mount(typeof(IComboBoxControl), key, new ComboBoxProps(header, options, enabled, automationName, selectedId, onSelect));
 
     /// <summary>Mounts an <see cref="IListBoxControl"/> icon-rich navigation or catalog list neuron.</summary>
-    [DesignComponent(
-        "Control/Radio",
-        flutterSymbol: "UiMixRadio",
-        csharpSnippet: """ui.ListView(key, items, selectedId: selectedId, onSelect: onSelect)""",
-        flutterTemplate: """UiMixRadio(value: id, groupValue: current, onChanged: onSelect)""",
-        CatalogKind = "listBox")]
     public NeuronRef ListView(
         string key,
         IReadOnlyList<ListBoxItem> items,

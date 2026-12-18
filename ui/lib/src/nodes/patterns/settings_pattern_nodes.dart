@@ -6,7 +6,6 @@ import '../../design/patterns/patterns.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/ui_icon.dart';
 import '../../theme/mix/ui_theme.dart';
-import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../actions/button_nodes.dart';
 import '../core/node_renderer.dart';
@@ -136,23 +135,11 @@ Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
                 color: c.surfaceCard,
                 borderRadius: BorderRadius.circular(UiRadius.card),
                 border: Border.all(color: c.borderHairline),
-                boxShadow: UiShadows.xs(c),
               ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(UiRadius.card),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0.0, 0.08],
-                    colors: [c.cardSpecularTop, c.cardSpecularBottom],
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: crossAxis,
-                  mainAxisSize: MainAxisSize.min,
-                  children: rows,
-                ),
+              child: Column(
+                crossAxisAlignment: crossAxis,
+                mainAxisSize: MainAxisSize.min,
+                children: rows,
               ),
             ),
           if (node.description case final d? when d.trim().isNotEmpty)

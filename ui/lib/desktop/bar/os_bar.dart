@@ -16,7 +16,7 @@ const double kOsBarHeight = IcFoundation.osBarHeight;
 class OsBar extends StatelessWidget {
   const OsBar({
     super.key,
-    this.barLayout = BarLayout.floatingGlass,
+    this.barLayout = BarLayout.classicBottom,
     this.apps = const [],
     this.totalAppsCount,
     this.openAppIds = const {'ino'},

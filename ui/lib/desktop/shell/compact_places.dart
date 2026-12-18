@@ -92,8 +92,8 @@ final class CompactActivePage extends StatelessWidget {
                             UiMixIconButton(
                               icon: LucideIcons.x,
                               tooltip: 'Close ${windows[i].title}',
-                              size: 28,
-                              iconSize: 15,
+                              size: 44,
+                              iconSize: 16,
                               onPressed: () => onClose(windows[i]),
                             ),
                           ],

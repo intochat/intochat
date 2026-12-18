@@ -43,9 +43,6 @@ void main() {
 
       final brain1LoadCompleter = Completer<DesktopShellProjection>();
       final loadedBrains = <String>[];
-      final remotePresets = <IcStylePreset>[];
-      final remoteThemeModes = <ThemeMode>[];
-      final remoteBarLayouts = <BarLayout>[];
 
       final controller = BrainSessionController(
         brainId: 'brain-1',
@@ -100,9 +97,6 @@ void main() {
           }
           return null;
         },
-        onRemoteStylePreset: remotePresets.add,
-        onRemoteThemeMode: remoteThemeModes.add,
-        onRemoteBarLayout: remoteBarLayouts.add,
         desktopEnabled: true,
       );
       addTearDown(controller.dispose);
@@ -111,9 +105,9 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
 
-      expect(remotePresets, [IcStylePreset.cyberSynaptic]);
-      expect(remoteThemeModes, [ThemeMode.dark]);
-      expect(remoteBarLayouts, [BarLayout.splitTop]);
+      expect(controller.preferences.value.stylePreset, IcStylePreset.cyberSynaptic);
+      expect(controller.preferences.value.themeMode, ThemeMode.dark);
+      expect(controller.preferences.value.barLayout, BarLayout.splitTop);
 
       final brain1Subs = List<String>.from(openedKeys);
       expect(brain1Subs, hasLength(5));

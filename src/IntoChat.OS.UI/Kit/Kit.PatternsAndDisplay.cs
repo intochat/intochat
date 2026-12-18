@@ -180,12 +180,6 @@ public static partial class Kit
         => Ui.NavItem(key, label, icon, action, selected, badge, command, string.IsNullOrWhiteSpace(automationName) ? label : automationName, subtitle);
 
     /// <summary>A settings or app page: the page anatomy every Settings and app page uses.</summary>
-    [DesignComponent(
-        "Surface/SheetFrame",
-        flutterSymbol: "UiSheet",
-        csharpSnippet: """SettingsPage(key, title, sections)""",
-        flutterTemplate: """UiSheet(title: title, child: {Body}, footer: {Footer})""",
-        CatalogKind = "settingsPage")]
     public static SettingsPageNode SettingsPage(string key, string title, IReadOnlyList<Node> sections, string? line = null,
         string? backLabel = null, Command? back = null, Node? meta = null, Node? trailing = null, bool danger = false)
         => Ui.SettingsPage(key, title, sections, line, backLabel, back, meta, trailing, danger);

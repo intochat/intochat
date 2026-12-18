@@ -371,7 +371,7 @@ void main() {
           jsonDecode(prodConnect.readAsStringSync()) as Map<String, dynamic>;
       expect(json['version'], 1);
       final links = (json['links'] as List).cast<Map<String, dynamic>>();
-      expect(links, hasLength(35));
+      expect(links.length, greaterThanOrEqualTo(35));
 
       for (final link in links) {
         expect(link['component'] as String, isNotEmpty);

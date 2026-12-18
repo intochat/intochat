@@ -100,6 +100,20 @@ public static partial class Kit
         params Node?[] children)
         => new(kind, title, subtitle, padding, children);
 
+    /// <summary>Modal sheet frame container (<see cref="DigitalBrain.UI.Surface"/> with <c>kind: "sheet"</c>).</summary>
+    [DesignComponent(
+        "Surface/SheetFrame",
+        flutterSymbol: "UiSheet",
+        csharpSnippet: """Sheet(title, subtitle)[ body ]""",
+        flutterTemplate: """UiSheet(title: title, child: {Body}, footer: {Footer})""",
+        CatalogKind = "surface")]
+    public static SurfaceBuilder Sheet(
+        string title,
+        string? subtitle = null,
+        double padding = 20,
+        params Node?[] children)
+        => new("sheet", title, subtitle, padding, children);
+
     /// <summary>Standard window/section header bar pairing a display heading with trailing action controls.</summary>
     public static Row HeaderBar(string title, string? subtitle = null, params Node?[] actions)
     {
@@ -131,7 +145,7 @@ public static partial class Kit
 
     /// <summary>Overflow-safe horizontal action row (<see cref="ActionRowNode"/>) preserving intrinsic button label widths and spilling trailing actions into an overflow menu.</summary>
     [DesignComponent(
-        "Layout/OverflowSafeActionRow",
+        "Actions/OverflowSafeActionRow",
         flutterSymbol: "UiOverflowSafeActionRow",
         csharpSnippet: """OverflowSafeActionRow([PrimaryButton("Install"), Button("Inspect"), DangerButton("Uninstall")], maxVisible: 2)""",
         flutterTemplate: """UiOverflowSafeActionRow(actions: actions, maxVisible: {MaxVisible}, overflowLabel: "{OverflowLabel}")""",

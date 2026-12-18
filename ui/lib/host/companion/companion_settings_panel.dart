@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -6,10 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../../src/widgets/ino/ino_orb_v2.dart';
-import '../../workspace/workspace_preferences_io.dart'
-    if (dart.library.js_interop) '../../workspace/workspace_preferences_web.dart'
-    as preferences;
-import '../../workspace/workspace_store.dart';
 import '../windowing/host_window_manager.dart';
 import 'host_tray_and_orb_controller.dart';
 
@@ -255,7 +251,7 @@ class _CompanionSettingsPanelState extends State<CompanionSettingsPanel> {
                     const SizedBox(height: 2),
                     Text(
                       _recordingHotkey
-                          ? 'Press a key combination (Esc to cancel)…'
+                          ? 'Press a key combination (Esc to cancel)â€¦'
                           : defaultTargetPlatform == TargetPlatform.macOS
                           ? 'Default: ⌘/+/ (double-tap / with ⌘). Click to record a new shortcut'
                           : 'Default: Ctrl+/+/ (double-tap / with Ctrl). Click to record a new shortcut',
@@ -293,7 +289,7 @@ class _CompanionSettingsPanelState extends State<CompanionSettingsPanel> {
                       ),
                       child: Text(
                         _recordingHotkey
-                            ? 'Listening…'
+                            ? 'Listeningâ€¦'
                             : widget.controller.globalHotkey,
                         style: UiType.textStyle(
                           12.5,
@@ -430,173 +426,6 @@ class _ToggleRow extends StatelessWidget {
           const SizedBox(width: 12),
           Switch.adaptive(key: switchKey, value: value, onChanged: onChanged),
         ],
-      ),
-    );
-  }
-}
-
-/// Wraps the Settings `ViewHost` with a crisp top tab bar exposing
-/// `Companion & Shortcuts` (Ino / Sizzy / Yasya mascot picker, floating
-/// companion toggle, Start at Login, Restore previous windows on startup, and
-/// Global Console Hotkey recorder).
-class SettingsWithCompanionSurface extends StatefulWidget {
-  const SettingsWithCompanionSurface({
-    super.key,
-    required this.settingsSurface,
-    this.initialTabIndex = 0,
-    this.controller,
-  });
-
-  final Widget settingsSurface;
-  final int initialTabIndex;
-  final HostTrayAndOrbController? controller;
-
-  @override
-  State<SettingsWithCompanionSurface> createState() =>
-      _SettingsWithCompanionSurfaceState();
-}
-
-class _SettingsWithCompanionSurfaceState
-    extends State<SettingsWithCompanionSurface> {
-  late int _tabIndex = widget.initialTabIndex;
-  late final HostTrayAndOrbController _controller;
-  late final bool _ownsController;
-  bool _restoreWindows = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ownsController = widget.controller == null;
-    _controller = widget.controller ?? HostTrayAndOrbController();
-    unawaited(_loadRestorePref());
-  }
-
-  Future<void> _loadRestorePref() async {
-    try {
-      final raw = await preferences.readPreferences(kRestoreWindowsPrefKey);
-      if (mounted && raw != null) {
-        setState(() => _restoreWindows = raw.trim() == 'true');
-      }
-    } catch (_) {
-      // Ignore storage errors in headless tests.
-    }
-  }
-
-  Future<void> _saveRestorePref(bool enabled) async {
-    setState(() => _restoreWindows = enabled);
-    try {
-      await preferences.writePreferences(
-        kRestoreWindowsPrefKey,
-        enabled ? 'true' : 'false',
-      );
-    } catch (_) {
-      // Ignore storage errors in headless tests.
-    }
-  }
-
-  @override
-  void dispose() {
-    if (_ownsController) _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final tokens = UiTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: c.surfaceSunk,
-            border: Border(bottom: BorderSide(color: c.borderHairline)),
-          ),
-          child: Row(
-            children: [
-              _SettingsTabChip(
-                chipKey: const ValueKey('settings-tab-general'),
-                label: 'General & OS Settings',
-                selected: _tabIndex == 0,
-                onTap: () => setState(() => _tabIndex = 0),
-                radius: tokens.button,
-              ),
-              const SizedBox(width: 8),
-              _SettingsTabChip(
-                chipKey: const ValueKey('settings-tab-companion'),
-                label: 'Companion & Shortcuts',
-                selected: _tabIndex == 1,
-                onTap: () => setState(() => _tabIndex = 1),
-                radius: tokens.button,
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: _tabIndex == 0
-              ? widget.settingsSurface
-              : SingleChildScrollView(
-                  key: const ValueKey('settings-companion-scroll'),
-                  padding: const EdgeInsets.all(24),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 680),
-                      child: CompanionSettingsPanel(
-                        controller: _controller,
-                        initialRestorePreviousWindowsOnStartup: _restoreWindows,
-                        onRestorePreviousWindowsChanged: (v) =>
-                            unawaited(_saveRestorePref(v)),
-                      ),
-                    ),
-                  ),
-                ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SettingsTabChip extends StatelessWidget {
-  const _SettingsTabChip({
-    required this.chipKey,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    required this.radius,
-  });
-
-  final Key chipKey;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return GestureDetector(
-      key: chipKey,
-      onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: selected ? c.selectedOverlay : Colors.transparent,
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: selected ? c.accent : Colors.transparent),
-          ),
-          child: Text(
-            label,
-            style: UiType.textStyle(
-              13,
-              weight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected ? c.textStrong : c.textMuted,
-            ),
-          ),
-        ),
       ),
     );
   }
