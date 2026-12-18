@@ -20,10 +20,16 @@ internal sealed class BrainMindRepository(
     IBrainGraphStore? graphStore = null,
     SovereignGraphBCsrStore? csrStore = null,
     IBrainCasStore? casStore = null,
-    TimeProvider? clock = null)
+    TimeProvider? clock = null,
+    IBrainStateStore? stateStore = null)
 {
     private const int FastCdcChunkMin = 4096;
     private const int FastCdcChunkMax = 32768;
+    private const string GiStateGrainType = "gi_state";
+    private const string ZettelsJournalKey = "gi_zettels";
+    private const string EpisodeJournalKey = "gi_episode_journal";
+    private const string OverridesJournalKey = "gi_overrides";
+    private const string CommitsJournalKey = "gi_commits";
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -31,6 +37,7 @@ internal sealed class BrainMindRepository(
     public IBrainGraphStore? GraphStore => graphStore;
     public SovereignGraphBCsrStore? CsrStore => csrStore;
     public IBrainCasStore? CasStore => casStore;
+    public IBrainStateStore? StateStore => stateStore;
 
     public async ValueTask HydrateAggregateAsync(BrainId brain, BrainMindAggregate aggregate, CancellationToken ct)
     {
@@ -48,31 +55,27 @@ internal sealed class BrainMindRepository(
             }
         }
 
-        if (vectorStore is null)
-        {
-            return;
-        }
+        var hydratedZettels = 0;
+        var hydratedEpisodes = 0;
+        var hydratedOverrides = 0;
+        var hydratedCommits = 0;
 
-        try
+        if (stateStore is not null)
         {
-            var storedZettels = await vectorStore.SearchTopKAsync(brain, "gi_zettels", ReadOnlyMemory<float>.Empty, null, null, 256, ct).ConfigureAwait(false);
-            foreach (var hit in storedZettels)
+            try
             {
-                if (hit.Metadata is not null && hit.Metadata.TryGetValue("zettelJson", out var zJson) && !string.IsNullOrWhiteSpace(zJson))
+                await foreach (var seg in stateStore.ReadWalSegmentsAsync(brain, GiStateGrainType, ZettelsJournalKey, ct).ConfigureAwait(false))
                 {
-                    if (JsonSerializer.Deserialize(zJson, ResonanceCheckpointJsonContext.Default.ZettelKnotRecord) is { } zettel)
+                    if (JsonSerializer.Deserialize(seg.Span, ResonanceCheckpointJsonContext.Default.ZettelKnotRecord) is { } zettel)
                     {
                         aggregate.RestoreZettel(zettel);
+                        hydratedZettels++;
                     }
                 }
-            }
 
-            var storedEpisodes = await vectorStore.SearchTopKAsync(brain, "gi_episode_journal", ReadOnlyMemory<float>.Empty, null, null, 512, ct).ConfigureAwait(false);
-            foreach (var hit in storedEpisodes.OrderBy(static h => h.OccurredAtUnixMs))
-            {
-                if (hit.Metadata is not null && hit.Metadata.TryGetValue("episodeTraceJson", out var epJson) && !string.IsNullOrWhiteSpace(epJson))
+                await foreach (var seg in stateStore.ReadWalSegmentsAsync(brain, GiStateGrainType, EpisodeJournalKey, ct).ConfigureAwait(false))
                 {
-                    if (JsonSerializer.Deserialize(epJson, ResonanceCheckpointJsonContext.Default.PersistedEpisodeJournalWire) is { } ep)
+                    if (JsonSerializer.Deserialize(seg.Span, ResonanceCheckpointJsonContext.Default.PersistedEpisodeJournalWire) is { } ep)
                     {
                         aggregate.RecordEpisode(new CognitiveEpisodeTrace(
                             ep.EpisodeId,
@@ -82,30 +85,103 @@ internal sealed class BrainMindRepository(
                             ep.ActiveKnotIds ?? [],
                             ep.CanonicalEmbedding ?? [],
                             ep.TimestampUnixMs));
+                        hydratedEpisodes++;
                     }
                 }
-            }
 
-            var storedOverrides = await vectorStore.SearchTopKAsync(brain, "gi_overrides", ReadOnlyMemory<float>.Empty, null, null, 128, ct).ConfigureAwait(false);
-            foreach (var hit in storedOverrides.OrderBy(static h => h.OccurredAtUnixMs))
-            {
-                if (hit.Metadata is not null && hit.Metadata.TryGetValue("overrideJson", out var ovJson) && !string.IsNullOrWhiteSpace(ovJson))
+                await foreach (var seg in stateStore.ReadWalSegmentsAsync(brain, GiStateGrainType, OverridesJournalKey, ct).ConfigureAwait(false))
                 {
-                    if (JsonSerializer.Deserialize(ovJson, ResonanceCheckpointJsonContext.Default.PersistedOverrideTriggerWire) is { } ov)
+                    if (JsonSerializer.Deserialize(seg.Span, ResonanceCheckpointJsonContext.Default.PersistedOverrideTriggerWire) is { } ov)
                     {
                         aggregate.RestoreOverride(ov.OverrideId, ov.TriggerKnots ?? [], ov.InhibitedRules ?? [], ov.RawText, ov.TimestampUnixMs, !loadedFromCsr);
+                        hydratedOverrides++;
+                    }
+                }
+
+                await foreach (var seg in stateStore.ReadWalSegmentsAsync(brain, GiStateGrainType, CommitsJournalKey, ct).ConfigureAwait(false))
+                {
+                    if (JsonSerializer.Deserialize(seg.Span, ResonanceCheckpointJsonContext.Default.ConsciousnessDagCommit) is { } cm)
+                    {
+                        aggregate.RestoreCommit(cm);
+                        hydratedCommits++;
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+
+        if (vectorStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (hydratedZettels == 0)
+            {
+                var storedZettels = await vectorStore.SearchTopKAsync(brain, "gi_zettels", ReadOnlyMemory<float>.Empty, null, null, 256, ct).ConfigureAwait(false);
+                foreach (var hit in storedZettels)
+                {
+                    if (hit.Metadata is not null && hit.Metadata.TryGetValue("zettelJson", out var zJson) && !string.IsNullOrWhiteSpace(zJson))
+                    {
+                        if (JsonSerializer.Deserialize(zJson, ResonanceCheckpointJsonContext.Default.ZettelKnotRecord) is { } zettel)
+                        {
+                            aggregate.RestoreZettel(zettel);
+                        }
                     }
                 }
             }
 
-            var storedCommits = await vectorStore.SearchTopKAsync(brain, "gi_commits", ReadOnlyMemory<float>.Empty, null, null, 128, ct).ConfigureAwait(false);
-            foreach (var hit in storedCommits)
+            if (hydratedEpisodes == 0)
             {
-                if (hit.Metadata is not null && hit.Metadata.TryGetValue("commitJson", out var cmJson) && !string.IsNullOrWhiteSpace(cmJson))
+                var storedEpisodes = await vectorStore.SearchTopKAsync(brain, "gi_episode_journal", ReadOnlyMemory<float>.Empty, null, null, 512, ct).ConfigureAwait(false);
+                foreach (var hit in storedEpisodes.OrderBy(static h => h.OccurredAtUnixMs))
                 {
-                    if (JsonSerializer.Deserialize(cmJson, ResonanceCheckpointJsonContext.Default.ConsciousnessDagCommit) is { } cm)
+                    if (hit.Metadata is not null && hit.Metadata.TryGetValue("episodeTraceJson", out var epJson) && !string.IsNullOrWhiteSpace(epJson))
                     {
-                        aggregate.RestoreCommit(cm);
+                        if (JsonSerializer.Deserialize(epJson, ResonanceCheckpointJsonContext.Default.PersistedEpisodeJournalWire) is { } ep)
+                        {
+                            aggregate.RecordEpisode(new CognitiveEpisodeTrace(
+                                ep.EpisodeId,
+                                ep.Utterance,
+                                ep.ReplyText,
+                                [.. (ep.ToolCalls ?? []).Select(static t => (t.ToolName, t.ArgumentsJson, t.ResultJson))],
+                                ep.ActiveKnotIds ?? [],
+                                ep.CanonicalEmbedding ?? [],
+                                ep.TimestampUnixMs));
+                        }
+                    }
+                }
+            }
+
+            if (hydratedOverrides == 0)
+            {
+                var storedOverrides = await vectorStore.SearchTopKAsync(brain, "gi_overrides", ReadOnlyMemory<float>.Empty, null, null, 128, ct).ConfigureAwait(false);
+                foreach (var hit in storedOverrides.OrderBy(static h => h.OccurredAtUnixMs))
+                {
+                    if (hit.Metadata is not null && hit.Metadata.TryGetValue("overrideJson", out var ovJson) && !string.IsNullOrWhiteSpace(ovJson))
+                    {
+                        if (JsonSerializer.Deserialize(ovJson, ResonanceCheckpointJsonContext.Default.PersistedOverrideTriggerWire) is { } ov)
+                        {
+                            aggregate.RestoreOverride(ov.OverrideId, ov.TriggerKnots ?? [], ov.InhibitedRules ?? [], ov.RawText, ov.TimestampUnixMs, !loadedFromCsr);
+                        }
+                    }
+                }
+            }
+
+            if (hydratedCommits == 0)
+            {
+                var storedCommits = await vectorStore.SearchTopKAsync(brain, "gi_commits", ReadOnlyMemory<float>.Empty, null, null, 128, ct).ConfigureAwait(false);
+                foreach (var hit in storedCommits)
+                {
+                    if (hit.Metadata is not null && hit.Metadata.TryGetValue("commitJson", out var cmJson) && !string.IsNullOrWhiteSpace(cmJson))
+                    {
+                        if (JsonSerializer.Deserialize(cmJson, ResonanceCheckpointJsonContext.Default.ConsciousnessDagCommit) is { } cm)
+                        {
+                            aggregate.RestoreCommit(cm);
+                        }
                     }
                 }
             }
@@ -153,8 +229,21 @@ internal sealed class BrainMindRepository(
         CancellationToken ct)
     {
         var serialized = JsonSerializer.Serialize(zettel, ResonanceCheckpointJsonContext.Default.ZettelKnotRecord);
+        if (stateStore is not null)
+        {
+            await stateStore.AppendWalSegmentAsync(
+                brain,
+                GiStateGrainType,
+                ZettelsJournalKey,
+                Encoding.UTF8.GetBytes(serialized),
+                ct).ConfigureAwait(false);
+        }
+
         if (vectorStore is not null && vec.Length > 0)
         {
+            var meta = stateStore is null
+                ? new Dictionary<string, string>(StringComparer.Ordinal) { ["zettelJson"] = serialized }
+                : null;
             await vectorStore.UpsertBatchAsync(
                 brain,
                 "gi_zettels",
@@ -166,7 +255,7 @@ internal sealed class BrainMindRepository(
                         summaryBody,
                         vec,
                         nowMs,
-                        new Dictionary<string, string>(StringComparer.Ordinal) { ["zettelJson"] = serialized }),
+                        meta),
                 ],
                 ct).ConfigureAwait(false);
         }
@@ -255,20 +344,34 @@ internal sealed class BrainMindRepository(
         CognitiveEpisodeTrace trace,
         CancellationToken ct)
     {
+        var journalWire = new PersistedEpisodeJournalWire(
+            trace.EpisodeId,
+            trace.Utterance,
+            trace.ReplyText,
+            [.. trace.ToolCalls.Select(static t => new PersistedToolCallWire(t.ToolName, t.ArgumentsJson, t.ResultJson))],
+            [.. trace.ActiveKnotIds],
+            trace.CanonicalEmbedding,
+            trace.TimestampUnixMs);
+        var serializedTrace = JsonSerializer.Serialize(journalWire, ResonanceCheckpointJsonContext.Default.PersistedEpisodeJournalWire);
+
+        if (stateStore is not null)
+        {
+            await stateStore.AppendWalSegmentAsync(
+                brain,
+                GiStateGrainType,
+                EpisodeJournalKey,
+                Encoding.UTF8.GetBytes(serializedTrace),
+                ct).ConfigureAwait(false);
+        }
+
         if (vectorStore is not null && trace.CanonicalEmbedding.Length > 0)
         {
-            var journalWire = new PersistedEpisodeJournalWire(
-                trace.EpisodeId,
-                trace.Utterance,
-                trace.ReplyText,
-                [.. trace.ToolCalls.Select(static t => new PersistedToolCallWire(t.ToolName, t.ArgumentsJson, t.ResultJson))],
-                [.. trace.ActiveKnotIds],
-                trace.CanonicalEmbedding,
-                trace.TimestampUnixMs);
-            var serializedTrace = JsonSerializer.Serialize(journalWire, ResonanceCheckpointJsonContext.Default.PersistedEpisodeJournalWire);
             var journalBody = string.IsNullOrWhiteSpace(trace.ReplyText)
                 ? trace.Utterance
                 : $"Q: {trace.Utterance}\nA: {(trace.ReplyText.Length <= 1800 ? trace.ReplyText : trace.ReplyText[..1800])}";
+            var meta = stateStore is null
+                ? new Dictionary<string, string>(StringComparer.Ordinal) { ["episodeTraceJson"] = serializedTrace }
+                : null;
             await vectorStore.UpsertBatchAsync(
                 brain,
                 "gi_episode_journal",
@@ -280,7 +383,7 @@ internal sealed class BrainMindRepository(
                         journalBody,
                         trace.CanonicalEmbedding,
                         trace.TimestampUnixMs,
-                        new Dictionary<string, string>(StringComparer.Ordinal) { ["episodeTraceJson"] = serializedTrace }),
+                        meta),
                 ],
                 ct).ConfigureAwait(false);
         }
@@ -330,10 +433,24 @@ internal sealed class BrainMindRepository(
         long nowMs,
         CancellationToken ct)
     {
+        var ovWire = new PersistedOverrideTriggerWire(overrideCtxId, triggers, inhibitedTargets, overrideUtterance, nowMs);
+        var ovJson = JsonSerializer.Serialize(ovWire, ResonanceCheckpointJsonContext.Default.PersistedOverrideTriggerWire);
+
+        if (stateStore is not null)
+        {
+            await stateStore.AppendWalSegmentAsync(
+                brain,
+                GiStateGrainType,
+                OverridesJournalKey,
+                Encoding.UTF8.GetBytes(ovJson),
+                ct).ConfigureAwait(false);
+        }
+
         if (vectorStore is not null)
         {
-            var ovWire = new PersistedOverrideTriggerWire(overrideCtxId, triggers, inhibitedTargets, overrideUtterance, nowMs);
-            var ovJson = JsonSerializer.Serialize(ovWire, ResonanceCheckpointJsonContext.Default.PersistedOverrideTriggerWire);
+            var meta = stateStore is null
+                ? new Dictionary<string, string>(StringComparer.Ordinal) { ["overrideJson"] = ovJson }
+                : null;
             await vectorStore.UpsertBatchAsync(
                 brain,
                 "gi_overrides",
@@ -345,7 +462,7 @@ internal sealed class BrainMindRepository(
                         overrideUtterance,
                         vec,
                         nowMs,
-                        new Dictionary<string, string>(StringComparer.Ordinal) { ["overrideJson"] = ovJson }),
+                        meta),
                 ],
                 ct).ConfigureAwait(false);
         }
@@ -433,9 +550,22 @@ internal sealed class BrainMindRepository(
             PromotedRulesCount: newlyPromotedRules,
             ShardCids: shardCids);
 
+        var commitJson = JsonSerializer.Serialize(commit, ResonanceCheckpointJsonContext.Default.ConsciousnessDagCommit);
+        if (stateStore is not null)
+        {
+            await stateStore.AppendWalSegmentAsync(
+                brain,
+                GiStateGrainType,
+                CommitsJournalKey,
+                Encoding.UTF8.GetBytes(commitJson),
+                ct).ConfigureAwait(false);
+        }
+
         if (vectorStore is not null)
         {
-            var commitJson = JsonSerializer.Serialize(commit, ResonanceCheckpointJsonContext.Default.ConsciousnessDagCommit);
+            var meta = stateStore is null
+                ? new Dictionary<string, string>(StringComparer.Ordinal) { ["commitJson"] = commitJson }
+                : null;
             await vectorStore.UpsertBatchAsync(
                 brain,
                 "gi_commits",
@@ -447,7 +577,7 @@ internal sealed class BrainMindRepository(
                         commitMaterial,
                         HybridMemoryEmbedder.LocalDeterministicEmbed(commitCid),
                         nowMs,
-                        new Dictionary<string, string>(StringComparer.Ordinal) { ["commitJson"] = commitJson }),
+                        meta),
                 ],
                 ct).ConfigureAwait(false);
         }

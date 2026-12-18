@@ -11,7 +11,7 @@ internal readonly struct SqliteRow(SqliteDataReader? reader, string?[]? cells = 
         ? (reader.IsDBNull(i) ? null : Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture))
         : (cells is not null && i < cells.Length ? cells[i] : null);
     public string? Text(int i) => Raw(i) is { } s && !string.IsNullOrWhiteSpace(s) ? s.Trim() : null;
-    public long Int64(int i) => MemoryArchiveProjections.ParseLong(Raw(i));
+    public long Int64(int i) => long.TryParse(Raw(i), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 0L;
     public bool Bool(int i) => Raw(i) == "1";
 }
 
@@ -37,14 +37,6 @@ internal sealed record SqliteSchema(IReadOnlyDictionary<string, IReadOnlySet<str
 internal interface ISqliteArchiveFactory
 {
     Task<SqliteArchive> OpenAsync(BrainId brain, string attachmentId, Func<IAttachments> fallback, CancellationToken ct);
-}
-
-internal sealed class SqliteArchiveFactory(FileAttachmentStore? files = null) : ISqliteArchiveFactory
-{
-    public async Task<SqliteArchive> OpenAsync(BrainId brain, string attachmentId, Func<IAttachments> fallback, CancellationToken ct)
-        => files is not null && await files.TryReadMetadataAsync(brain, attachmentId, ct).ConfigureAwait(true) is { } m
-            && AttachmentValidator.IsSqliteMediaType(m.MediaType) && await files.TryResolveBlobPathAsync(brain, attachmentId, ct).ConfigureAwait(true) is { } p
-                ? SqliteArchive.FromFile(p) : SqliteArchive.FromAttachments(fallback(), attachmentId);
 }
 
 internal sealed class SqliteArchive(string? connectionString, (IAttachments Port, string Id)? fallback = null) : IAsyncDisposable, IDisposable
