@@ -61,6 +61,60 @@ public sealed class ToolCallRecoveryChatClientFacts
     }
 
     [Fact]
+    public async Task GetStreamingResponseAsync_RetryRecoversValidToolCallWithoutConcatenatingAttemptOneText()
+    {
+        var inner = new FakeChatClient(
+            "Let me open that for you.\n```json\n{\"name\":\"ui_screens_open\",\"arguments\":{\"screen\":\"calc\"}}\n```",
+            "```json\n{\"name\":\"screen_compose\",\"arguments\":{\"title\":\"Vibe Calculator\"}}\n```");
+
+        var client = new ToolCallRecoveryChatClient(inner);
+        var options = new ChatOptions
+        {
+            Tools = [AIFunctionFactory.Create((string title) => title, name: "screen_compose")],
+        };
+
+        var updates = new List<ChatResponseUpdate>();
+        await foreach (var u in client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "build a Vibe Calculator and open it")], options, Ct))
+        {
+            updates.Add(u);
+        }
+
+        Assert.Equal(2, inner.CallCount);
+        var call = Assert.Single(updates.SelectMany(static u => u.Contents.OfType<FunctionCallContent>()));
+        Assert.Equal("screen_compose", call.Name);
+        var combinedText = string.Concat(updates.Select(static u => u.Text));
+        Assert.DoesNotContain("Let me open that for you.", combinedText, StringComparison.Ordinal);
+        Assert.DoesNotContain("```json", combinedText, StringComparison.Ordinal);
+        Assert.DoesNotContain("ui_screens_open", combinedText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetStreamingResponseAsync_StripsRemainingUnmountedPseudoCallBlocksAfterRetry()
+    {
+        var inner = new FakeChatClient(
+            "```sh\nui_screens_act(action=\"open\")\n```",
+            "Opening the calculator now.\n```json\n{\"name\":\"ui_screens_open\",\"arguments\":{\"id\":\"calc\"}}\n```");
+
+        var client = new ToolCallRecoveryChatClient(inner);
+        var options = new ChatOptions
+        {
+            Tools = [AIFunctionFactory.Create((string title) => title, name: "screen_compose")],
+        };
+
+        var updates = new List<ChatResponseUpdate>();
+        await foreach (var u in client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "build a Vibe Calculator and open it")], options, Ct))
+        {
+            updates.Add(u);
+        }
+
+        Assert.Equal(2, inner.CallCount);
+        var combinedText = string.Concat(updates.Select(static u => u.Text));
+        Assert.Contains("Opening the calculator now.", combinedText, StringComparison.Ordinal);
+        Assert.DoesNotContain("```json", combinedText, StringComparison.Ordinal);
+        Assert.DoesNotContain("ui_screens_open", combinedText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task GetResponseAsync_EnforcesLowTemperatureAndTopPOnlyWhenToolsAreActive()
     {
         var inner = new FakeChatClient("Hello!");

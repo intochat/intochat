@@ -13,6 +13,9 @@ internal sealed partial class ToolCallRecoveryChatClient(IChatClient inner, ILog
     private static partial Regex JsonCallRx();
     [GeneratedRegex(@"<tool_call\b|```(?:sh|bash|shell|text|txt|json|tool_call)?\s*\r?\n[\s\S]*?\r?\n```", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex PseudoCallRx();
+    [GeneratedRegex(@"<tool_call>[\s\S]*?</tool_call>|```(?:sh|bash|shell|text|txt|json|tool_call)?\s*\r?\n[\s\S]*?\r?\n```", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex StripPseudoCallRx();
+
     public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
         if (options?.Tools is not { Count: > 0 } tools) { return await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false); }
@@ -24,26 +27,92 @@ internal sealed partial class ToolCallRecoveryChatClient(IChatClient inner, ILog
         if (!PseudoCallRx().IsMatch(msg.Text)) { return resp; }
         logger?.LogDebug("Local model emitted unmounted pseudo-call; retrying once with tool_unavailable feedback.");
         var retry = await base.GetResponseAsync([.. messages, msg, Feedback(tools)], opts, cancellationToken).ConfigureAwait(false);
-        if (retry.Messages.LastOrDefault(static m => m.Role == ChatRole.Assistant) is { } rMsg && !rMsg.Contents.OfType<FunctionCallContent>().Any() && TryRecover(rMsg.Text, tools, out var rCalls, out var rClean)) { Apply(rMsg, rCalls, rClean); }
+        if (retry.Messages.LastOrDefault(static m => m.Role == ChatRole.Assistant) is { } rMsg && !rMsg.Contents.OfType<FunctionCallContent>().Any() && !string.IsNullOrWhiteSpace(rMsg.Text))
+        {
+            if (TryRecover(rMsg.Text, tools, out var rCalls, out var rClean)) { Apply(rMsg, rCalls, rClean); }
+            else if (PseudoCallRx().IsMatch(rMsg.Text)) { Apply(rMsg, [], StripPseudoCalls(rMsg.Text)); }
+        }
         return retry;
     }
+
     public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        if (options?.Tools is not { Count: > 0 } tools) { await foreach (var u in base.GetStreamingResponseAsync(messages, options, cancellationToken).ConfigureAwait(false)) { yield return u; } yield break; }
+        if (options?.Tools is not { Count: > 0 } tools)
+        {
+            await foreach (var u in base.GetStreamingResponseAsync(messages, options, cancellationToken).ConfigureAwait(false)) { yield return u; }
+            yield break;
+        }
+
         var opts = ClampSampling(options);
-        var buf = new List<ChatResponseUpdate>(); var sb = new StringBuilder(); bool buffering = false, hasCall = false;
+        var attempt1 = await BufferStreamingPassAsync(messages, opts, cancellationToken).ConfigureAwait(false);
+        if (attempt1.HasCall)
+        {
+            foreach (var u in attempt1.Updates) { yield return u; }
+            yield break;
+        }
+
+        if (TryRecover(attempt1.Text, tools, out var calls, out var clean))
+        {
+            foreach (var u in ToRecoveredUpdates(calls, clean)) { yield return u; }
+            yield break;
+        }
+
+        if (PseudoCallRx().IsMatch(attempt1.Text))
+        {
+            logger?.LogDebug("Local model emitted unmounted pseudo-call in stream; retrying once with tool_unavailable feedback.");
+            var attempt2 = await BufferStreamingPassAsync([.. messages, new(ChatRole.Assistant, attempt1.Text), Feedback(tools)], opts, cancellationToken).ConfigureAwait(false);
+            if (attempt2.HasCall)
+            {
+                foreach (var u in attempt2.Updates) { yield return u; }
+                yield break;
+            }
+
+            if (TryRecover(attempt2.Text, tools, out var rCalls, out var rClean))
+            {
+                foreach (var u in ToRecoveredUpdates(rCalls, rClean)) { yield return u; }
+                yield break;
+            }
+
+            if (PseudoCallRx().IsMatch(attempt2.Text))
+            {
+                var stripped = StripPseudoCalls(attempt2.Text);
+                if (!string.IsNullOrWhiteSpace(stripped)) { yield return new(ChatRole.Assistant, stripped); }
+                yield break;
+            }
+
+            foreach (var u in attempt2.Updates) { yield return u; }
+            yield break;
+        }
+
+        foreach (var u in attempt1.Updates) { yield return u; }
+    }
+
+    private async Task<(List<ChatResponseUpdate> Updates, string Text, bool HasCall)> BufferStreamingPassAsync(
+        IEnumerable<ChatMessage> messages,
+        ChatOptions opts,
+        CancellationToken cancellationToken)
+    {
+        var updates = new List<ChatResponseUpdate>();
+        var sb = new StringBuilder();
+        var hasCall = false;
         await foreach (var u in base.GetStreamingResponseAsync(messages, opts, cancellationToken).ConfigureAwait(false))
         {
             hasCall |= u.Contents.OfType<FunctionCallContent>().Any();
-            if (!hasCall && !string.IsNullOrEmpty(u.Text)) { sb.Append(u.Text); buffering |= sb.ToString() is var s && (s.Contains("<tool_call", StringComparison.OrdinalIgnoreCase) || s.Contains("```", StringComparison.Ordinal)); }
-            if (buffering && !hasCall) { buf.Add(u); } else { foreach (var b in buf) { yield return b; } buf.Clear(); yield return u; }
+            if (!string.IsNullOrEmpty(u.Text)) { sb.Append(u.Text); }
+            updates.Add(u);
         }
-        if (buf.Count == 0) { yield break; }
-        var text = sb.ToString();
-        if (!hasCall && TryRecover(text, tools, out var calls, out var clean)) { if (!string.IsNullOrWhiteSpace(clean)) { yield return new(ChatRole.Assistant, clean); } foreach (var c in calls) { yield return new(ChatRole.Assistant, [c]); } yield break; }
-        if (!hasCall && PseudoCallRx().IsMatch(text)) { await foreach (var u in base.GetStreamingResponseAsync([.. messages, new(ChatRole.Assistant, text), Feedback(tools)], opts, cancellationToken).ConfigureAwait(false)) { yield return u; } yield break; }
-        foreach (var b in buf) { yield return b; }
+
+        return (updates, sb.ToString(), hasCall);
     }
+
+    private static IEnumerable<ChatResponseUpdate> ToRecoveredUpdates(List<FunctionCallContent> calls, string clean)
+    {
+        var stripped = StripPseudoCalls(clean);
+        if (!string.IsNullOrWhiteSpace(stripped)) { yield return new(ChatRole.Assistant, stripped); }
+        foreach (var c in calls) { yield return new(ChatRole.Assistant, [c]); }
+    }
+
+    private static string StripPseudoCalls(string text) => StripPseudoCallRx().Replace(text, string.Empty).Trim();
 
     internal static ChatOptions ClampSampling(ChatOptions options) { var c = options.Clone(); c.Temperature = Math.Min(c.Temperature ?? 0.1f, 0.1f); c.TopP = Math.Min(c.TopP ?? 0.5f, 0.5f); return c; }
     private static ChatMessage Feedback(IList<AITool> tools) => new(ChatRole.User, $"[tool_unavailable] That tool is not mounted. Call only active tools via native tool calling ({string.Join(", ", tools.Select(static t => t.Name))}), or call tools_search. Never emit code blocks or XML.");

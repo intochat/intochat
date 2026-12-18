@@ -11,6 +11,7 @@ using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance.Application;
+using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Workspace.DevBox;
@@ -275,6 +276,15 @@ public sealed class EntityPerceptionAndContractFacts
         Assert.NotNull(perception.DetectedSdks);
         Assert.NotEmpty(perception.DetectedSdks!);
         Assert.True(perception.EstimatedFileFanOut > 0);
+    }
+
+    [Fact]
+    public void GiPreflightService_RoutesVibeOsCalculatorAwayFromEngineeringIntent()
+    {
+        Assert.False(GiPreflightService.HasEngineeringIntent("build a Vibe Calculator and open it"));
+        Assert.True(GiPreflightService.HasVibeOsScreenIntent("build a Vibe Calculator and open it"));
+        Assert.False(GiPreflightService.HasEngineeringIntent("make a timer widget"));
+        Assert.True(GiPreflightService.HasEngineeringIntent("build a C# Orleans grain in src/App.cs"));
     }
 
     private static byte[] BuildUncompressedRgbaPng(int width, int height, Func<int, int, (byte R, byte G, byte B, byte A)> pixel)

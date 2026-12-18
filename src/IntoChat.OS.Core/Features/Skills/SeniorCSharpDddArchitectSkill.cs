@@ -203,6 +203,12 @@ internal static class SeniorCSharpDddArchitectSkill
             "What meetings do I have on my calendar today? #{0}",
             "Summarize my last voice call with Alex #{0}",
             "Thanks, that sounds great! #{0}",
+            "Build a calculator #{0}",
+            "Build a Vibe Calculator and open it #{0}",
+            "Create a vibe calculator and open it #{0}",
+            "Make a timer widget #{0}",
+            "Create a habit tracker dashboard screen #{0}",
+            "Open a quick unit converter app #{0}",
         ];
 
         var list = new List<(string Action, string Prompt)>(128);

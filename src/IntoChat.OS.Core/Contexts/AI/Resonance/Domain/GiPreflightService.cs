@@ -20,7 +20,7 @@ internal static class GiPreflightService
     private static readonly string[] EngineeringIntentTokens =
     [
         "code", "class", "method", "function", "interface", "struct", "record", "enum", "namespace",
-        "bug", "fix", "error", "exception", "stacktrace", "compile", "build", "test", "unit test",
+        "bug", "fix", "error", "exception", "stacktrace", "compile", "test", "unit test",
         "refactor", "architect", "ddd", "cqrs", "orleans", "grain", "neuron", "aspire", "dotnet",
         "csharp", "c#", "dart", "flutter", "typescript", "python", "rust", "sql", "sqlite",
         "git", "branch", "commit", "merge", "pr", "pull request", "diff", "repo", "repository",
@@ -30,18 +30,66 @@ internal static class GiPreflightService
         ".cs", ".dart", ".ts", ".js", ".py", ".md", ".csproj", "src/", "tests/"
     ];
 
+    private static readonly string[] VibeOsActionTokens =
+    [
+        "build", "create", "make", "open", "vibe", "compose"
+    ];
+
+    private static readonly string[] VibeOsScreenTokens =
+    [
+        "calculator", "app", "screen", "widget", "dashboard", "timer", "tracker"
+    ];
+
     public sealed record SystemTwoGroundingResult(
         string? OfficialDocsLine,
         string? RefPreviewsBlock,
         string[] StoredDocEntities);
 
-    public static bool HasEngineeringIntent(string? query)
+    public static bool HasVibeOsScreenIntent(string? query)
     {
-        if (string.IsNullOrWhiteSpace(query))
+        if (string.IsNullOrWhiteSpace(query) || HasExplicitEngineeringSignal(query))
         {
             return false;
         }
 
+        var hasAction = false;
+        foreach (var token in VibeOsActionTokens)
+        {
+            if (query.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                hasAction = true;
+                break;
+            }
+        }
+
+        if (!hasAction)
+        {
+            return false;
+        }
+
+        foreach (var token in VibeOsScreenTokens)
+        {
+            if (query.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool HasEngineeringIntent(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query) || HasVibeOsScreenIntent(query))
+        {
+            return false;
+        }
+
+        return HasExplicitEngineeringSignal(query);
+    }
+
+    private static bool HasExplicitEngineeringSignal(string query)
+    {
         if (query.Contains("```", StringComparison.Ordinal)
             || query.Contains('\\', StringComparison.Ordinal)
             || query.Contains("::", StringComparison.Ordinal)
