@@ -23,14 +23,16 @@ public sealed class Brain : DigitalBrain.IBrain, IDisposable
     private readonly NeuronsEdge _edge;
     private readonly string _brain;
     private readonly string _script;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>Connects as the script <paramref name="script"/>: its position in the brain and its grants are kept under that name.</summary>
-    public Brain(string script, Uri? address = null, string? brain = null, CliProof? proof = null)
+    public Brain(string script, Uri? address = null, string? brain = null, CliProof? proof = null, TimeProvider? timeProvider = null)
     {
         _script = IScriptCursor.Name(script);
         static string? Env(string name) => Environment.GetEnvironmentVariable(name);
         _brain = brain ?? Env("INTOCHAT_BRAIN") ?? "owner";
         _edge = new NeuronsEdge(address ??= new Uri(Env("INTOCHAT_BASE") ?? CliProof.DefaultBase), _brain, proof ?? CliProof.From(Env, address), app: "script." + script);
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
@@ -258,7 +260,7 @@ public sealed class Brain : DigitalBrain.IBrain, IDisposable
 
             stream.Dispose();
             // The kernel went away or the stream ended: continue from the position the brain kept.
-            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            await Task.Delay(TimeSpan.FromSeconds(1), _timeProvider, ct);
         }
     }
 

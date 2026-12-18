@@ -151,7 +151,12 @@ internal sealed class AspireBridgeServer(
     private async Task StreamSnapshotsAsync(StreamWriter writer, CancellationToken ct)
     {
         var id = Guid.NewGuid();
-        var channel = Channel.CreateUnbounded<BridgeSnapshot>(new UnboundedChannelOptions { SingleReader = true });
+        var channel = Channel.CreateBounded<BridgeSnapshot>(new BoundedChannelOptions(1)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = false,
+            SingleWriter = false,
+        });
         _subscribers[id] = channel;
         try
         {

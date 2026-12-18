@@ -504,12 +504,15 @@ internal static partial class SandboxSkillVerifier
     internal static async Task<bool> WaitUntilOrSettledAsync(
         TestOsBddContext ctx,
         Func<Task<bool>> predicate,
-        CancellationToken ct)
+        CancellationToken ct,
+        TimeProvider? timeProvider = null)
     {
+        var clock = timeProvider ?? TimeProvider.System;
         var totalWatch = Stopwatch.StartNew();
         var quietWatch = Stopwatch.StartNew();
         var lastSignalCount = -1;
         var lastProcessedTotal = -1L;
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(15), clock);
 
         while (totalWatch.Elapsed < TimeSpan.FromSeconds(4))
         {
@@ -546,7 +549,10 @@ internal static partial class SandboxSkillVerifier
                 return false;
             }
 
-            await Task.Delay(15, ct).ConfigureAwait(false);
+            if (!await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                break;
+            }
         }
 
         await ctx.IdleAsync().ConfigureAwait(false);

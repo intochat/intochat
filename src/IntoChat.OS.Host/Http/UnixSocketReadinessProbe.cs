@@ -1,5 +1,4 @@
 // os-only: Sub-millisecond Unix Domain Socket readiness probe and URI connector helpers for Kernel <-> Shell and Sandbox IPC.
-using System.Diagnostics;
 using System.Net.Sockets;
 
 namespace IntoChat.OS.Host.Http;
@@ -118,14 +117,16 @@ public static class UnixSocketReadinessProbe
     public static async ValueTask<bool> WaitUntilListeningAsync(
         string socketPath,
         TimeSpan timeout,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        TimeProvider? timeProvider = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(socketPath);
         var fullPath = Path.GetFullPath(socketPath);
-        var sw = Stopwatch.StartNew();
+        var clock = timeProvider ?? TimeProvider.System;
+        var started = clock.GetTimestamp();
         var delayMs = 2;
 
-        while (sw.Elapsed <= timeout)
+        while (clock.GetElapsedTime(started) <= timeout)
         {
             ct.ThrowIfCancellationRequested();
 
@@ -143,12 +144,12 @@ public static class UnixSocketReadinessProbe
                 }
             }
 
-            if (sw.Elapsed >= timeout)
+            if (clock.GetElapsedTime(started) >= timeout)
             {
                 break;
             }
 
-            await Task.Delay(delayMs, ct).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(delayMs), clock, ct).ConfigureAwait(false);
             delayMs = Math.Min(25, delayMs + 3);
         }
 

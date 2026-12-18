@@ -29,7 +29,11 @@ public sealed class InterleavesWhenAttribute(string predicate) : Attribute
 
 /// <summary>Opts a neuron class into reentrancy: any call may interleave with any other.</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = true)]
-public sealed class ReentrantAttribute : Attribute;
+public sealed class ReentrantAttribute : Attribute
+{
+    /// <summary>Explains why concurrent turn interleaving is safe (minimum 10 characters).</summary>
+    public string? Justification { get; init; }
+}
 
 /// <summary>Marks a neuron class that keeps no state: the host may run many activations of it and route calls to any.</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]

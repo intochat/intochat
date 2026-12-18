@@ -29,6 +29,7 @@ public sealed partial class IntoChatClient : IBrain
     private string _appToken;
     private readonly HttpClient _httpClient;
     private readonly ILogger? _logger;
+    private readonly TimeProvider _timeProvider;
     private readonly BrainId _neuronBrainId;
     private readonly SandboxInvocationSink _sink;
     private readonly Lock _signalLock = new();
@@ -45,7 +46,8 @@ public sealed partial class IntoChatClient : IBrain
         Uri kernelBaseUri,
         string appToken,
         HttpClient httpClient,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         ArgumentException.ThrowIfNullOrWhiteSpace(appKey);
@@ -58,6 +60,7 @@ public sealed partial class IntoChatClient : IBrain
         _appToken = appToken ?? string.Empty;
         _httpClient = httpClient;
         _logger = logger;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _neuronBrainId = DigitalBrain.BrainId.IsValid(brainId) ? new BrainId(brainId) : DigitalBrain.BrainId.Kernel;
         _sink = new SandboxInvocationSink(this);
     }
@@ -140,14 +143,18 @@ public sealed partial class IntoChatClient : IBrain
 
     internal async Task WaitForSubscriptionOrExitAsync(Task behaviorTask, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        delayCts.CancelAfter(timeout);
+        using var timeoutCts = new CancellationTokenSource(timeout, _timeProvider);
+        using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
         try
         {
-            await await Task.WhenAny(_subscribedTcs.Task, behaviorTask, Task.Delay(Timeout.InfiniteTimeSpan, delayCts.Token)).ConfigureAwait(false);
+            await await Task.WhenAny(_subscribedTcs.Task, behaviorTask, Task.Delay(Timeout.InfiniteTimeSpan, _timeProvider, delayCts.Token)).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+        }
+        finally
+        {
+            await delayCts.CancelAsync().ConfigureAwait(false);
         }
     }
 

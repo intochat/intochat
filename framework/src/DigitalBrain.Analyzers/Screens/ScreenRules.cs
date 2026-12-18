@@ -7,7 +7,6 @@ namespace DigitalBrain.Analyzers.Screens;
 public static class ScreenRules
 {
     public const string Category = "DigitalBrain.Screens";
-    private const string Help = "https://github.com/digitalbrain/handbook/blob/main/reference/app-convention.md#";
 
     public static readonly DiagnosticDescriptor SwallowingCatch = Create(
         "DB0022", "Empty or swallow-only catch",
@@ -18,8 +17,8 @@ public static class ScreenRules
         "Screen '{0}' writes JSON by hand with '{1}'; use typed records", DiagnosticSeverity.Warning);
 
     public static readonly DiagnosticDescriptor MissingSpec = Create(
-        "DB0027", "Missing spec comment",
-        "Screen '{0}' has no leading spec comment and no sibling '{0}.spec.md'", DiagnosticSeverity.Error);
+        "DB0027", "Missing spec file",
+        "Screen '{0}' has no sibling '{0}.spec.md' AdditionalFiles entry", DiagnosticSeverity.Error);
 
     public static readonly DiagnosticDescriptor Suppression = Create(
         "DB0028", "Suppressing a DigitalBrain rule",
@@ -62,5 +61,5 @@ public static class ScreenRules
     }
 
     private static DiagnosticDescriptor Create(string id, string title, string message, DiagnosticSeverity severity, params string[] customTags)
-        => new(id, title, message, Category, severity, isEnabledByDefault: true, helpLinkUri: Help + id.ToLowerInvariant(), customTags: customTags);
+        => new(id, title, message, Category, severity, isEnabledByDefault: true, customTags: customTags);
 }

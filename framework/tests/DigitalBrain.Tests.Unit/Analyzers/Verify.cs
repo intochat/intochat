@@ -20,7 +20,7 @@ internal static class Verify<TAnalyzer> where TAnalyzer : DiagnosticAnalyzer, ne
             public sealed class ReadOnlyCallAttribute : System.Attribute;
             public sealed class OneWayCallAttribute : System.Attribute;
             public sealed class CallTimeoutAttribute(int milliseconds) : System.Attribute { public int Milliseconds { get; } = milliseconds; }
-            public sealed class ReentrantAttribute : System.Attribute;
+            public sealed class ReentrantAttribute : System.Attribute { public string? Justification { get; init; } }
             public abstract class Module { }
             public interface IScreen { }
             public abstract class Screen<TState> : Neuron, IScreen where TState : class, new()

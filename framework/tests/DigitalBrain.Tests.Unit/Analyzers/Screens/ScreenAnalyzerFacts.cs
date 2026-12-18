@@ -1,12 +1,18 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
+using DigitalBrain.Analyzers.CodeFixes;
 using DigitalBrain.Analyzers.Screens;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeActions;
+using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Testing;
+using Microsoft.CodeAnalysis.Text;
 using Xunit;
 
 namespace DigitalBrain.Analyzers.Tests.Unit.Screens;
@@ -150,11 +156,12 @@ public sealed class SpecCommentAnalyzerFacts
     [Fact]
     public async Task Spec_comment_analyzer_enforces_DB0027()
     {
-        await Screen_without_spec_comment_reports_DB0027();
-        await Screen_with_leading_spec_comment_reports_nothing();
+        await Screen_without_spec_file_reports_DB0027();
+        await Screen_with_leading_comment_only_reports_DB0027();
+        await Screen_with_spec_md_additional_file_reports_nothing();
     }
 
-    private static Task Screen_without_spec_comment_reports_DB0027() => Verify<SpecCommentAnalyzer>.Diagnostics("""
+    private static Task Screen_without_spec_file_reports_DB0027() => Verify<SpecCommentAnalyzer>.Diagnostics("""
         using DigitalBrain;
         using DigitalBrain.UI;
         public sealed class SState { }
@@ -164,21 +171,77 @@ public sealed class SpecCommentAnalyzerFacts
         }
         """);
 
-    private static Task Screen_with_leading_spec_comment_reports_nothing() => Verify<SpecCommentAnalyzer>.Diagnostics("""
+    private static Task Screen_with_leading_comment_only_reports_DB0027() => Verify<SpecCommentAnalyzer>.Diagnostics("""
         /*
-        # Calculator
+        # Legacy
         Role: Example
         Shipped: true
-        A calculator.
         */
         using DigitalBrain;
         using DigitalBrain.UI;
-        public sealed class CalculatorState { }
-        public sealed class Calculator : Screen<CalculatorState>
+        public sealed class LegacyState { }
+        public sealed class {|DB0027:Legacy|} : Screen<LegacyState>
         {
-            protected override View Render(CalculatorState state) => new("Calculator", 1);
+            protected override View Render(LegacyState state) => new("Legacy", 1);
         }
         """);
+
+    private static Task Screen_with_spec_md_additional_file_reports_nothing()
+    {
+        var test = Verify<SpecCommentAnalyzer>.Create("""
+            using DigitalBrain;
+            using DigitalBrain.UI;
+            public sealed class CalculatorState { }
+            public sealed class Calculator : Screen<CalculatorState>
+            {
+                protected override View Render(CalculatorState state) => new("Calculator", 1);
+            }
+            """);
+        test.TestState.AdditionalFiles.Add(("Calculator.spec.md", """
+            # Calculator
+            Role: Example
+            Shipped: true
+            A calculator.
+            """));
+        return test.RunAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task SpecCommentFix_scaffolds_spec_md_additional_document()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var references = await ReferenceAssemblies.Net.Net80.ResolveAsync(LanguageNames.CSharp, ct);
+        using var workspace = new AdhocWorkspace();
+        var project = workspace.AddProject(ProjectInfo.Create(ProjectId.CreateNewId(), VersionStamp.Default, "App", "App", LanguageNames.CSharp,
+            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+            parseOptions: new CSharpParseOptions(LanguageVersion.Latest),
+            metadataReferences: references));
+        project = project.AddDocument("Stubs.cs", SourceText.From(Verify<SpecCommentAnalyzer>.Stubs)).Project;
+        var document = project.AddDocument("NotesScreen.cs", SourceText.From("""
+            using System.Threading.Tasks;
+            using DigitalBrain;
+            using DigitalBrain.UI;
+            public sealed class NotesState { }
+            public sealed class NotesScreen : Screen<NotesState>
+            {
+                protected override View Render(NotesState state) => new("Notes", 1);
+                [On]
+                public Task Open() => Task.CompletedTask;
+            }
+            """));
+        var compilation = (await document.Project.GetCompilationAsync(ct))!;
+        var diagnostics = await compilation.WithAnalyzers([new SpecCommentAnalyzer()]).GetAnalyzerDiagnosticsAsync(ct);
+        var diagnostic = Assert.Single(diagnostics);
+        var actions = new List<CodeAction>();
+        await new SpecCommentFix().RegisterCodeFixesAsync(new CodeFixContext(document, diagnostic, (a, _) => actions.Add(a), ct));
+        var operations = await Assert.Single(actions).GetOperationsAsync(ct);
+        var updatedProject = operations.OfType<ApplyChangesOperation>().Single().ChangedSolution.GetProject(document.Project.Id)!;
+        var specDoc = Assert.Single(updatedProject.AdditionalDocuments);
+        Assert.Equal("NotesScreen.spec.md", specDoc.Name);
+        var text = (await specDoc.GetTextAsync(ct)).ToString();
+        Assert.Contains("# NotesScreen", text, StringComparison.Ordinal);
+        Assert.Contains("Operations: open", text, StringComparison.Ordinal);
+    }
 }
 
 public sealed class SuppressionAnalyzerFacts

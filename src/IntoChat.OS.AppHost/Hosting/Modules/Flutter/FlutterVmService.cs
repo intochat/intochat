@@ -26,12 +26,18 @@ internal static class FlutterVmService
         }
     }
 
-    public static async Task WaitUntilReadyAsync(int ddsPort, TimeSpan timeout, CancellationToken cancellationToken, ILogger? logger = null)
+    public static async Task WaitUntilReadyAsync(
+        int ddsPort,
+        TimeSpan timeout,
+        CancellationToken cancellationToken,
+        ILogger? logger = null,
+        TimeProvider? timeProvider = null)
     {
         var log = logger ?? NullLogger.Instance;
-        var deadline = DateTime.UtcNow + timeout;
+        var clock = timeProvider ?? TimeProvider.System;
+        var deadline = clock.GetUtcNow() + timeout;
         Exception? last = null;
-        while (DateTime.UtcNow < deadline)
+        while (clock.GetUtcNow() < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -44,7 +50,7 @@ internal static class FlutterVmService
             {
                 last = ex;
                 log.LogDebug(ex, "Waiting for Flutter VM service on 127.0.0.1:{Port}.", ddsPort);
-                await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(500), clock, cancellationToken).ConfigureAwait(false);
             }
         }
 

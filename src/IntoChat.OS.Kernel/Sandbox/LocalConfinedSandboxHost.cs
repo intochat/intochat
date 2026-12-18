@@ -18,9 +18,12 @@ internal sealed class LocalConfinedSandboxHost(
     IServiceProvider services,
     ILogger logger,
     IConfinedProcessRunner? confinedProcessRunner = null,
-    ILoggerFactory? loggerFactory = null) : IAsyncDisposable
+    ILoggerFactory? loggerFactory = null,
+    TimeProvider? timeProvider = null) : IAsyncDisposable
 {
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(15);
+
+    private readonly TimeProvider _timeProvider = timeProvider ?? services.GetService<TimeProvider>() ?? TimeProvider.System;
 
     private readonly SemaphoreSlim _lock = new(1, 1);
     private LocalWorkerSession? _session;
@@ -88,6 +91,7 @@ internal sealed class LocalConfinedSandboxHost(
                 kernelCallbackUrl,
                 runner,
                 logger,
+                _timeProvider,
                 cancellationToken,
                 workspaceRoots).ConfigureAwait(false);
             _session = started;
@@ -430,6 +434,7 @@ internal sealed class LocalConfinedSandboxHost(
         private readonly ConfinedProcessSession _session;
         private readonly string _workingDirectory;
         private readonly ILogger _logger;
+        private readonly TimeProvider _timeProvider;
         private readonly TaskCompletionSource<string> _listeningTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly ConcurrentQueue<string> _recentOutput = new();
         private readonly CancellationTokenSource _cts = new();
@@ -441,12 +446,14 @@ internal sealed class LocalConfinedSandboxHost(
             ConfinedProcessSession session,
             string workingDirectory,
             string enrollKey,
-            ILogger logger)
+            ILogger logger,
+            TimeProvider timeProvider)
         {
             _session = session;
             _workingDirectory = workingDirectory;
             EnrollKey = enrollKey;
             _logger = logger;
+            _timeProvider = timeProvider;
             _stdoutTask = Task.Run(() => ReadStreamLoopAsync(_session.StandardOutput, isStdout: true, _cts.Token));
             _stderrTask = Task.Run(() => ReadStreamLoopAsync(_session.StandardError, isStdout: false, _cts.Token));
         }
@@ -607,6 +614,7 @@ internal sealed class LocalConfinedSandboxHost(
             string? kernelCallbackUrl,
             IConfinedProcessRunner runner,
             ILogger logger,
+            TimeProvider timeProvider,
             CancellationToken cancellationToken,
             IReadOnlyList<string>? workspaceRoots = null)
         {
@@ -635,7 +643,7 @@ internal sealed class LocalConfinedSandboxHost(
                     processSession.EffectiveMode,
                     sandboxId);
 
-                worker = new LocalWorkerSession(processSession, sessionWorkingDirectory, enrollKey, logger);
+                worker = new LocalWorkerSession(processSession, sessionWorkingDirectory, enrollKey, logger, timeProvider);
 
                 using var startupCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 startupCts.CancelAfter(StartupTimeout);
@@ -650,7 +658,7 @@ internal sealed class LocalConfinedSandboxHost(
                 }
                 else
                 {
-                    TryDeleteWorkingDirectory(sessionWorkingDirectory, logger);
+                    await TryDeleteWorkingDirectoryAsync(sessionWorkingDirectory, logger, timeProvider).ConfigureAwait(false);
                 }
 
                 throw;
@@ -794,11 +802,11 @@ internal sealed class LocalConfinedSandboxHost(
             }
 
             await _session.DisposeAsync().ConfigureAwait(false);
-            TryDeleteWorkingDirectory(_workingDirectory, _logger);
+            await TryDeleteWorkingDirectoryAsync(_workingDirectory, _logger, _timeProvider).ConfigureAwait(false);
             _cts.Dispose();
         }
 
-        private static void TryDeleteWorkingDirectory(string directory, ILogger logger)
+        private static async ValueTask TryDeleteWorkingDirectoryAsync(string directory, ILogger logger, TimeProvider timeProvider)
         {
             if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
             {
@@ -825,7 +833,7 @@ internal sealed class LocalConfinedSandboxHost(
                         return;
                     }
 
-                    Thread.Sleep(25 * (attempt + 1));
+                    await Task.Delay(TimeSpan.FromMilliseconds(25 * (attempt + 1)), timeProvider).ConfigureAwait(false);
                 }
             }
         }

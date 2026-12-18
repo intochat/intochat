@@ -65,13 +65,21 @@ switch (args)
 }
 var command = LauncherCommand.Parse(args);
 if (command.ImmediateExitCode is { } immediate) { Console.Error.WriteLine(command.Error); return immediate; }
-if (command.Kind == LauncherKind.Preflight) { return await Preflight.RunAsync(args, Console.Out, CancellationToken.None); }
+var modelHooks = new PreflightModelHooks(
+    static (output, ct) => IntoChat.OS.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync([], output, ct),
+    static (http, endpoint, model, ct) => IntoChat.OS.Modules.Devices.OllamaRuntime.Pull(
+        new HttpClientMessageHandler(http),
+        endpoint,
+        new IntoChat.OS.Modules.AI.Models.ModelId(model),
+        ct));
+Preflight.ConfigureModelHooks(modelHooks);
+if (command.Kind == LauncherKind.Preflight) { return await Preflight.RunAsync(args, Console.Out, CancellationToken.None, modelHooks); }
 
 IReadOnlyList<string> appHostArguments;
 switch (command.Kind)
 {
     case LauncherKind.Local:
-        var launch = await Preflight.PrepareLocalAsync(command, Console.Out, CancellationToken.None);
+        var launch = await Preflight.PrepareLocalAsync(command, Console.Out, CancellationToken.None, modelHooks);
         if (launch.ExitCode != 0) { return launch.ExitCode; }
         appHostArguments = launch.Arguments;
         break;
@@ -305,4 +313,10 @@ file static class StepFlags
         ["--dry-run"] = "--Release:DryRun=true",
         ["--require-all-invariants"] = "--Release:RequireAllInvariants=true",
     };
+}
+
+file sealed class HttpClientMessageHandler(HttpClient client) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        => client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 }

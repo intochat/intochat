@@ -1,12 +1,3 @@
-/*
-# ArtCraft Standalone Studio Window Base
-Role: Default
-Shipped: true
-Operations: open, edit, run-command, apply-preset, toggle-layer, switch-mode, ensure-bundle
-
-Parameterized standalone full-bleed frameless OS window base shared by all 16 ArtCraft craft studios.
-Each studio opens in its own independent OS window with zero redundant inner chrome.
-*/
 using DigitalBrain;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.UI;

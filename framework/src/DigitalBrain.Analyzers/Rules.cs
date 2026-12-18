@@ -74,8 +74,8 @@ internal static class Rules
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor ReentrancyJustification = new(
-        "DB0032", "Neuron reentrancy requires explicit justification comment",
-        "Neuron class '{0}' is marked [Reentrant] without an explicit design justification comment explaining why concurrent turn interleaving is safe",
+        "DB0032", "Neuron reentrancy requires explicit Justification",
+        "Neuron class '{0}' is marked [Reentrant] without a Justification of at least 10 characters explaining why concurrent turn interleaving is safe",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor CallCycle = new(
@@ -98,6 +98,31 @@ internal static class Rules
         "DB0053", "Context names an implementation type of a context the DAG does not allow",
         "'{0}' names '{2}' from context '{1}'; cross a context boundary through a */Contracts assembly or a [Signal], never another Contexts/<Name> implementation",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor ZeroComments = new(
+        "DB0060", "Hand-written comments are disallowed",
+        "Remove comment in '{0}'; express intent through clear names, types, and .spec.md files",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor FileLength = new(
+        "DB0061", "Source file exceeds 250 lines",
+        "File '{0}' has {1} lines, exceeding the 250-line limit",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor MethodLength = new(
+        "DB0062", "Method exceeds 30 lines",
+        "'{0}' spans {1} lines, exceeding the 30-line limit",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor SealedTestClass = new(
+        "DB0063", "Test class must be sealed",
+        "Test class '{0}' contains [Fact] or [Theory] methods and must be declared sealed",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor SuppressionAndEmptyCatch = new(
+        "DB0064", "Pragma warning disable or empty catch block",
+        "Remove '{0}'; do not suppress warnings with #pragma or leave catch blocks empty",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
     public const string SignalType = "DigitalBrain.Signal";
     public const string NeuronType = "DigitalBrain.Neurons.Neuron";

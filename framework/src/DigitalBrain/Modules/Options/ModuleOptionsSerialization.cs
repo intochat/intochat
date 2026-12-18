@@ -28,9 +28,17 @@ public static class ModuleOptionsSerialization
         var section = configuration.GetSection(OptionsKey(moduleName));
         var options = !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported
             ? BindSectionAot<TOptions>(section)
-            : section.Get<TOptions>() ?? new TOptions();
+            : (TOptions?)DynamicGet(section, typeof(TOptions)) ?? new TOptions();
         Validate(options, moduleName);
         return options;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "JIT fallback only; Native AOT binds module options via BindSectionAot over AotPreservationGenerator-rooted option types.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "JIT fallback only; Native AOT binds module options via BindSectionAot without dynamic code generation.")]
+    private static object? DynamicGet(IConfigurationSection section, Type type)
+    {
+        Func<IConfiguration, Type, object?> bind = Microsoft.Extensions.Configuration.ConfigurationBinder.Get;
+        return bind(section, type);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Module option types and nested record properties are preserved at compile time by AotPreservationGenerator.")]

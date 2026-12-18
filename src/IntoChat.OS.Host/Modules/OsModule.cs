@@ -141,7 +141,8 @@ public sealed class OsModule
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "OptionsType is preserved via Setting.Of<TOptions>().")]
     private static void Bind<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TOptions>(IServiceCollection services, string section, string moduleId) where TOptions : class
     {
-        var builder = services.AddOptions<TOptions>().BindConfiguration(section);
+        Action<IConfiguration, object?> bind = Microsoft.Extensions.Configuration.ConfigurationBinder.Bind;
+        var builder = services.AddOptions<TOptions>().Configure<IConfiguration>((options, config) => bind(config.GetSection(section), options));
         if (!typeof(IModuleOptions).IsAssignableFrom(typeof(TOptions))) { return; }
         builder.Validate(options =>
         {

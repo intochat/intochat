@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using DigitalBrain.Analyzers.Contracts;
+using DigitalBrain.Analyzers.Hygiene;
 using DigitalBrain.Analyzers.Log;
 using DigitalBrain.Analyzers.Neurons;
 using DigitalBrain.Analyzers.Reactions;
@@ -32,7 +33,12 @@ public static class AnalyzerSet
         new BareInvariantAnalyzer(),
         new TurnContinuationAnalyzer(),
         new CustodyAndStatePathAnalyzer(),
-        new ContextBoundaryAnalyzer());
+        new ContextBoundaryAnalyzer(),
+        new ZeroCommentsAnalyzer(),
+        new FileLengthAnalyzer(),
+        new MethodLengthAnalyzer(),
+        new SealedTestClassAnalyzer(),
+        new SuppressionAndEmptyCatchAnalyzer());
 
     /// <summary>The synapse analyzers: DB0041-DB0045, applied by the synapse compiler on top of <see cref="All"/>.</summary>
     public static ImmutableArray<DiagnosticAnalyzer> Synapses { get; } = ImmutableArray.Create<DiagnosticAnalyzer>(

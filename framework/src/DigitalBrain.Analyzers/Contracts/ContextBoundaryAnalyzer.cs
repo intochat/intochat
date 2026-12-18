@@ -30,6 +30,7 @@ public sealed class ContextBoundaryAnalyzer : DiagnosticAnalyzer
     {
         new KeyValuePair<string, ImmutableHashSet<string>>("Infrastructure", ImmutableHashSet.Create<string>(StringComparer.Ordinal)),
         new KeyValuePair<string, ImmutableHashSet<string>>("Identity", Infrastructure),
+        new KeyValuePair<string, ImmutableHashSet<string>>("Release", Infrastructure),
         new KeyValuePair<string, ImmutableHashSet<string>>("Roslyn", Lowest),
         new KeyValuePair<string, ImmutableHashSet<string>>("Mesh", Lowest),
         new KeyValuePair<string, ImmutableHashSet<string>>("ComputeFabric", Lowest),
@@ -59,6 +60,8 @@ public sealed class ContextBoundaryAnalyzer : DiagnosticAnalyzer
     private static void Analyze(SyntaxNodeAnalysisContext context, SimpleNameSyntax node)
     {
         if (ContextOfPath(node.SyntaxTree.FilePath) is not { } from) { return; }
+
+        if (node.Parent is MemberAccessExpressionSyntax { Expression: ObjectCreationExpressionSyntax } ma && ma.Name == node) { return; }
 
         if (context.SemanticModel.GetSymbolInfo(node, context.CancellationToken).Symbol is not { } symbol) { return; }
 
@@ -110,9 +113,17 @@ public sealed class ContextBoundaryAnalyzer : DiagnosticAnalyzer
     {
         if (string.IsNullOrEmpty(path)) { return null; }
         var normalized = path!.Replace('\\', '/');
-        var index = normalized.IndexOf(ContextsSegment, StringComparison.OrdinalIgnoreCase);
-        if (index < 0) { return null; }
-        var start = index + ContextsSegment.Length;
+        int start;
+        if (normalized.StartsWith("Contexts/", StringComparison.OrdinalIgnoreCase))
+        {
+            start = "Contexts/".Length;
+        }
+        else
+        {
+            var index = normalized.IndexOf(ContextsSegment, StringComparison.OrdinalIgnoreCase);
+            if (index < 0) { return null; }
+            start = index + ContextsSegment.Length;
+        }
         var end = normalized.IndexOf('/', start);
         if (end <= start) { return null; }
         return normalized.Substring(start, end - start);

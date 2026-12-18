@@ -11,22 +11,25 @@ internal sealed class FlutterHotReloadWatch : IDisposable
     private readonly Lock _reloadGate = new();
     private readonly ILogger _logger;
     private readonly int _ddsPort;
+    private readonly TimeProvider _timeProvider;
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _debounce;
     private bool _reloadQueued;
     private int _disposed;
 
-    private FlutterHotReloadWatch(int ddsPort, ILogger logger)
+    private FlutterHotReloadWatch(int ddsPort, ILogger logger, TimeProvider? timeProvider)
     {
         _ddsPort = ddsPort;
         _logger = logger;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public static void Start(
         IReadOnlyList<string> watchRoots,
         int ddsPort,
         ILogger logger,
-        CancellationToken applicationStopping)
+        CancellationToken applicationStopping,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(watchRoots);
         ArgumentNullException.ThrowIfNull(logger);
@@ -34,7 +37,7 @@ internal sealed class FlutterHotReloadWatch : IDisposable
         lock (Gate)
         {
             Active?.Dispose();
-            var watch = new FlutterHotReloadWatch(ddsPort, logger);
+            var watch = new FlutterHotReloadWatch(ddsPort, logger, timeProvider);
             applicationStopping.Register(watch.Dispose);
             watch.Arm(watchRoots);
             Active = watch;
@@ -74,7 +77,7 @@ internal sealed class FlutterHotReloadWatch : IDisposable
         try
         {
             await FlutterVmService
-                .WaitUntilReadyAsync(_ddsPort, TimeSpan.FromMinutes(2), _lifetime.Token, _logger)
+                .WaitUntilReadyAsync(_ddsPort, TimeSpan.FromMinutes(2), _lifetime.Token, _logger, _timeProvider)
                 .ConfigureAwait(false);
             _logger.LogInformation(
                 "Flutter hot reload is armed on 127.0.0.1:{Port}. Dart edits under lib/ reload the running window.",
@@ -113,7 +116,7 @@ internal sealed class FlutterHotReloadWatch : IDisposable
     {
         try
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(400), token).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(400), _timeProvider, token).ConfigureAwait(false);
             await ReloadAsync(token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)

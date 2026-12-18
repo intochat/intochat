@@ -169,8 +169,9 @@ internal sealed partial class ReactiveWaitTools(
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
         var waitCt = linkedCts.Token;
 
-        var events = Channel.CreateUnbounded<WorkChanged?>(new UnboundedChannelOptions
+        var events = Channel.CreateBounded<WorkChanged?>(new BoundedChannelOptions(256)
         {
+            FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
             SingleWriter = false,
         });
@@ -268,8 +269,9 @@ internal sealed partial class ReactiveWaitTools(
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
         var waitCt = linkedCts.Token;
 
-        var events = Channel.CreateUnbounded<ConversationChanged?>(new UnboundedChannelOptions
+        var events = Channel.CreateBounded<ConversationChanged?>(new BoundedChannelOptions(256)
         {
+            FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
             SingleWriter = false,
         });

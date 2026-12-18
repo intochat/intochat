@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Composition;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +14,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Formatting;
 using Microsoft.CodeAnalysis.Simplification;
+using Microsoft.CodeAnalysis.Text;
 using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 
 namespace DigitalBrain.Analyzers.CodeFixes;
@@ -126,12 +129,12 @@ public sealed class TypedRecordFix : CodeFixProvider
     }
 }
 
-/// <summary>DB0027 fix: insert a spec comment stub (<c>Role: Optional</c>, <c>Shipped: false</c>, the <c>[On]</c> operations) at the top of the file.</summary>
+/// <summary>DB0027 fix: scaffold a <c>&lt;ScreenName&gt;.spec.md</c> AdditionalDocument (<c>Role: Optional</c>, <c>Shipped: false</c>, the <c>[On]</c> operations).</summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(SpecCommentFix)), Shared]
 public sealed class SpecCommentFix : CodeFixProvider
 {
     /// <summary>The equivalence key of the action.</summary>
-    public const string Key = "DB0027.InsertSpecComment";
+    public const string Key = "DB0027.CreateSpecFile";
 
     /// <inheritdoc />
     public override ImmutableArray<string> FixableDiagnosticIds => ImmutableArray.Create(ScreenRules.MissingSpec.Id);
@@ -146,7 +149,10 @@ public sealed class SpecCommentFix : CodeFixProvider
         foreach (var diagnostic in context.Diagnostics)
         {
             if (root?.FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<TypeDeclarationSyntax>() is not { } type) { continue; }
-            context.RegisterCodeFix(CodeAction.Create("Insert a spec comment", ct => Fix(context.Document, type, ct), Key), diagnostic);
+            var name = type.Identifier.ValueText;
+            context.RegisterCodeFix(
+                CodeAction.Create("Create " + name + ".spec.md", ct => Fix(context.Document, type, ct), Key),
+                diagnostic);
         }
     }
 
@@ -154,32 +160,41 @@ public sealed class SpecCommentFix : CodeFixProvider
     public static string Stub(string name, IEnumerable<string> operations)
     {
         var list = string.Join(", ", operations);
-        return "/*\n# " + name + "\n\nRole: Optional\nShipped: false\n" + (list.Length > 0 ? "Operations: " + list + "\n" : string.Empty)
-            + "\nDescribe what " + name + " does and add one \"## Scenario:\" section per behaviour.\n*/\n";
+        return "# " + name + "\n\nRole: Optional\nShipped: false\n" + (list.Length > 0 ? "Operations: " + list + "\n" : string.Empty)
+            + "\nDescribe what " + name + " does and add one \"## Scenario:\" section per behaviour.\n";
     }
 
-    private static async Task<Document> Fix(Document document, TypeDeclarationSyntax type, CancellationToken cancellation)
+    private static async Task<Solution> Fix(Document document, TypeDeclarationSyntax type, CancellationToken cancellation)
     {
-        var root = await document.GetSyntaxRootAsync(cancellation).ConfigureAwait(false);
         var model = await document.GetSemanticModelAsync(cancellation).ConfigureAwait(false);
-        if (root is null) { return document; }
         var operations = new List<string>();
         if (model?.GetDeclaredSymbol(type, cancellation) is { } symbol)
         {
             foreach (var method in symbol.GetMembers().OfType<IMethodSymbol>())
             {
-                if (method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "DigitalBrain.OnAttribute"))
+                if (method.GetAttributes().Any(a =>
+                    a.AttributeClass?.ToDisplayString() is "DigitalBrain.OnAttribute" or "DigitalBrain.Neurons.OnAttribute"))
                 {
                     operations.Add(DigitalBrain.Screens.SpecComment.NormalizeOperation(method.Name));
                 }
             }
         }
-        var newline = root.DescendantTrivia().FirstOrDefault(t => t.IsKind(SyntaxKind.EndOfLineTrivia)).ToString();
-        if (newline.Length == 0) { newline = "\n"; }
-        var stub = Stub(type.Identifier.ValueText, operations).Replace("\n", newline);
-        var first = root.GetFirstToken(includeZeroWidth: true);
-        var leading = ParseLeadingTrivia(stub).AddRange(first.LeadingTrivia);
-        return document.WithSyntaxRoot(root.ReplaceToken(first, first.WithLeadingTrivia(leading)));
+
+        var name = type.Identifier.ValueText;
+        var fileName = name + ".spec.md";
+        var directory = Path.GetDirectoryName(document.FilePath);
+        var filePath = string.IsNullOrEmpty(directory) ? fileName : Path.Combine(directory, fileName);
+        var existing = document.Project.AdditionalDocuments.FirstOrDefault(d =>
+            string.Equals(d.Name, fileName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(d.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            return document.Project.Solution;
+        }
+
+        var stub = Stub(name, operations);
+        var added = document.Project.AddAdditionalDocument(fileName, SourceText.From(stub), document.Folders, filePath);
+        return added.Project.Solution;
     }
 }
 

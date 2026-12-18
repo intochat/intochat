@@ -155,51 +155,6 @@ sealed class SpecComment
         return false;
     }
 
-    /// <summary>
-    /// The leading comments of a C# source, before its first token, without their delimiters; null when there are none.
-    /// Reading stops at the first token that is not a comment and after <see cref="MaxLength"/> characters.
-    /// </summary>
-    /// <param name="source">C# source text, or the leading trivia of a declaration.</param>
-    public static string? Extract(string source)
-    {
-        if (source is null) { throw new ArgumentNullException(nameof(source)); }
-        var lines = new List<string>();
-        var i = 0;
-        var read = 0;
-        while (i < source.Length && read < MaxLength)
-        {
-            var c = source[i];
-            if (char.IsWhiteSpace(c) || c == '﻿') { i++; continue; }
-            if (c == '/' && i + 1 < source.Length && source[i + 1] == '*')
-            {
-                var end = source.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                if (end < 0) { break; }
-                var body = source.Substring(i + 2, end - i - 2);
-                if (body.StartsWith("*", StringComparison.Ordinal) && !body.StartsWith("**", StringComparison.Ordinal)) { body = body.Substring(1); }
-                lines.Add(body);
-                read += body.Length;
-                i = end + 2;
-                continue;
-            }
-            if (c == '/' && i + 1 < source.Length && source[i + 1] == '/')
-            {
-                var end = source.IndexOf('\n', i);
-                if (end < 0) { end = source.Length; }
-                var line = source.Substring(i + 2, end - i - 2).TrimEnd('\r');
-                if (line.StartsWith("/", StringComparison.Ordinal)) { line = line.Substring(1); }
-                if (line.StartsWith(" ", StringComparison.Ordinal)) { line = line.Substring(1); }
-                lines.Add(line);
-                read += line.Length;
-                i = end;
-                continue;
-            }
-            break;
-        }
-        if (lines.Count == 0) { return null; }
-        var text = string.Join("\n", lines).Replace("\r\n", "\n").Trim('\n');
-        return text.Trim().Length == 0 ? null : text;
-    }
-
     /// <summary>Parses a spec comment (the text inside the delimiters, or a <c>.spec.md</c> file).</summary>
     /// <param name="text">The comment text.</param>
     public static SpecComment Parse(string text)

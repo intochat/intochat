@@ -20,12 +20,14 @@ internal sealed class HttpSandboxWorkerClient(
     IServiceProvider services,
     ILogger logger,
     int maxAttempts = HttpSandboxWorkerClient.DefaultMaxAttempts,
-    TimeSpan? retryDelay = null) : IDisposable
+    TimeSpan? retryDelay = null,
+    TimeProvider? timeProvider = null) : IDisposable
 {
     internal const int DefaultMaxAttempts = 20;
 
     private readonly int _maxAttempts = Math.Max(1, maxAttempts);
     private readonly TimeSpan _retryDelay = retryDelay ?? TimeSpan.FromMilliseconds(500);
+    private readonly TimeProvider _timeProvider = timeProvider ?? services.GetService<TimeProvider>() ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, HttpClient> _unixClients = new(StringComparer.Ordinal);
     private int _disposed;
 
@@ -247,7 +249,7 @@ internal sealed class HttpSandboxWorkerClient(
                     path,
                     attempt,
                     _maxAttempts);
-                await Task.Delay(_retryDelay, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(_retryDelay, _timeProvider, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 

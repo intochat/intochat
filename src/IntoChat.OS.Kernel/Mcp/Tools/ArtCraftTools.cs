@@ -28,7 +28,8 @@ internal sealed class ArtCraftTools(
     ICapabilityBroker? broker = null,
     IOperationsQuery? operations = null,
     IOptions<ArtCraftModuleOptions>? artCraftOptions = null,
-    IStudioDocumentNotifier? notifier = null)
+    IStudioDocumentNotifier? notifier = null,
+    TimeProvider? timeProvider = null)
 {
     private const long MaxReadBytes = 16 * 1024 * 1024;
     private const string WorkspaceNeuronType = "local-cloud";
@@ -41,6 +42,7 @@ internal sealed class ArtCraftTools(
     internal const string WorkspaceReadName = "artcraft_workspace_read";
 
     private readonly ILogger _logger = logger;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     private Caller Stamp(string tool)
     {
@@ -376,7 +378,7 @@ internal sealed class ArtCraftTools(
             {
                 for (var attempt = 0; attempt < 5 && created is not { Kind: ItemKind.Folder }; attempt++)
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(25 * (attempt + 1)), ct).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromMilliseconds(25 * (attempt + 1)), _timeProvider, ct).ConfigureAwait(false);
                     created = await FindChildAsync(storage, current.Id, segment, ct).ConfigureAwait(false);
                 }
             }

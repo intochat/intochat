@@ -1,3 +1,7 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
 using IntoChat.OS.LocalSetup.Checks;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
@@ -17,15 +21,22 @@ public sealed record PreflightReport(IReadOnlyList<CheckResult> Results)
 
     public bool FlutterAvailable => Results.Any(result => result.Id == "flutter" && result.Status == CheckStatus.Pass);
 
-    // 0 for pass or warnings, 1 for any hard failure (unless forced to 0).
     public int ExitCode(bool noFail = false) => HasFailure && !noFail ? 1 : 0;
 }
 
 public sealed record LocalLaunch(int ExitCode, IReadOnlyList<string> Arguments);
 
+public sealed record PreflightModelHooks(
+    Func<TextWriter, CancellationToken, Task<int>> EnsureReadyAsync,
+    Func<HttpClient, Uri, string, CancellationToken, IAsyncEnumerable<InstallProgress>> PullAsync);
+
 public static class Preflight
 {
     public const int UsageExitCode = 2;
+    private static PreflightModelHooks? s_modelHooks;
+
+    public static void ConfigureModelHooks(PreflightModelHooks? modelHooks)
+        => Volatile.Write(ref s_modelHooks, modelHooks);
 
     public static IReadOnlyList<IPreflightCheck> Checks { get; } =
     [
@@ -44,8 +55,7 @@ public static class Preflight
         return new PreflightReport(results);
     }
 
-    // `preflight [--json] [--no-fail] [--fake <fixture.json>] [--model <tag>] [--endpoint <url>]`; exit 0, 1 or 2 (usage).
-    public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellationToken)
+    public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellationToken, PreflightModelHooks? modelHooks = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         var command = LauncherCommand.Parse(args);
@@ -71,13 +81,11 @@ public static class Preflight
         var report = await CollectAsync(environment, options, cancellationToken).ConfigureAwait(false);
         var exitCode = report.ExitCode(command.NoFail);
         PreflightRenderer.Render(report, exitCode, command.Json, output);
-        var pullExit = await PullIfRequestedAsync(environment, command, report, output, cancellationToken).ConfigureAwait(false);
+        var pullExit = await PullIfRequestedAsync(environment, command, report, output, cancellationToken, modelHooks).ConfigureAwait(false);
         return command.NoFail ? exitCode : Math.Max(exitCode, pullExit);
     }
 
-    // `local`: preflight with the model pull enabled, then the AppHost arguments the detected host calls for (the shell
-    // only when Flutter is available). ExitCode is non-zero when the run must not start the AppHost.
-    public static async Task<LocalLaunch> PrepareLocalAsync(LauncherCommand command, TextWriter output, CancellationToken cancellationToken)
+    public static async Task<LocalLaunch> PrepareLocalAsync(LauncherCommand command, TextWriter output, CancellationToken cancellationToken, PreflightModelHooks? modelHooks = null)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(output);
@@ -93,19 +101,21 @@ public static class Preflight
         var report = await CollectAsync(environment, options, cancellationToken).ConfigureAwait(false);
         var exitCode = report.ExitCode(command.NoFail);
         PreflightRenderer.Render(report, exitCode, command.Json, output);
-        var pullExit = await PullIfRequestedAsync(environment, command with { Pull = true }, report, output, cancellationToken).ConfigureAwait(false);
+        var pullExit = await PullIfRequestedAsync(environment, command with { Pull = true }, report, output, cancellationToken, modelHooks).ConfigureAwait(false);
         exitCode = command.NoFail ? exitCode : Math.Max(exitCode, pullExit);
         if (exitCode == 0 && command.Fake is null && !command.Json)
         {
-            // Best-effort bootstrap of local Speak (Kokoro-82M + Silero VAD), Compass (embeddinggemma), and Hear STT so /ai/talk works offline.
-            _ = await LocalModelReadinessBootstrap.RunAsync([], output, cancellationToken).ConfigureAwait(false);
+            var hooks = modelHooks ?? Volatile.Read(ref s_modelHooks);
+            if (hooks?.EnsureReadyAsync is { } ensureReady)
+            {
+                _ = await ensureReady(output, cancellationToken).ConfigureAwait(false);
+            }
             _ = await CompanionToolchainBootstrap.EnsureHostCompanionsAsync(Directory.GetCurrentDirectory(), output, cancellationToken).ConfigureAwait(false);
         }
         return new LocalLaunch(exitCode, exitCode == 0 ? command.LocalAppHostArguments(report.FlutterAvailable) : []);
     }
 
-    // `--pull`: download the configured model when Ollama is up and the tag is missing, printing progress. 0 or 1.
-    public static async Task<int> PullIfRequestedAsync(IProbeEnvironment environment, LauncherCommand command, PreflightReport report, TextWriter output, CancellationToken cancellationToken)
+    public static async Task<int> PullIfRequestedAsync(IProbeEnvironment environment, LauncherCommand command, PreflightReport report, TextWriter output, CancellationToken cancellationToken, PreflightModelHooks? modelHooks = null)
     {
         ArgumentNullException.ThrowIfNull(environment);
         ArgumentNullException.ThrowIfNull(command);
@@ -130,18 +140,165 @@ public static class Preflight
         }
         var progress = new ConsolePullProgress(output);
         InstallProgress? last = null;
-        await foreach (var update in OllamaRuntime.Pull(environment.Http, command.ModelOptions.EndpointUri, new ModelId(command.ModelOptions.Model), cancellationToken).ConfigureAwait(false))
+        var hooks = modelHooks ?? Volatile.Read(ref s_modelHooks);
+        if (hooks?.PullAsync is { } pullAsync)
         {
-            progress.Report(update);
-            last = update;
+            using var http = new HttpClient(environment.Http, disposeHandler: false)
+            {
+                BaseAddress = command.ModelOptions.EndpointUri,
+                Timeout = Timeout.InfiniteTimeSpan,
+            };
+            await foreach (var update in pullAsync(http, command.ModelOptions.EndpointUri, command.ModelOptions.Model, cancellationToken).ConfigureAwait(false))
+            {
+                progress.Report(update);
+                last = update;
+            }
+        }
+        else
+        {
+            await foreach (var update in PullViaOllamaApiAsync(environment.Http, command.ModelOptions.EndpointUri, new ModelId(command.ModelOptions.Model), cancellationToken).ConfigureAwait(false))
+            {
+                progress.Report(update);
+                last = update;
+            }
         }
         if (last?.State == InstallState.Ready) { return 0; }
         await output.WriteLineAsync("Model pull failed: " + (last?.Error ?? "The pull stream ended before Ollama reported success."), cancellationToken).ConfigureAwait(false);
         return 1;
     }
+
+    private static async IAsyncEnumerable<InstallProgress> PullViaOllamaApiAsync(
+        HttpMessageHandler handler,
+        Uri endpoint,
+        ModelId model,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        using var http = new HttpClient(handler, disposeHandler: false)
+        {
+            BaseAddress = endpoint,
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("model", model.Value);
+            writer.WriteBoolean("stream", true);
+            writer.WriteEndObject();
+        }
+        using var content = new ByteArrayContent(buffer.WrittenMemory.ToArray());
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "/api/pull")) { Content = content };
+
+        HttpResponseMessage? response = null;
+        string? requestError = null;
+        try
+        {
+            response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                requestError = $"Ollama answered {(int)response.StatusCode} to the pull request.";
+            }
+        }
+        catch (HttpRequestException error)
+        {
+            requestError = "Could not reach Ollama: " + error.Message;
+        }
+
+        if (requestError is not null || response is null)
+        {
+            response?.Dispose();
+            yield return new InstallProgress(model, InstallState.Failed, 0, 0, 0, requestError ?? "Ollama returned no response.");
+            yield break;
+        }
+
+        using var ownedResponse = response;
+        await using var stream = await ownedResponse.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var layers = new Dictionary<string, (long Total, long Completed)>(StringComparer.Ordinal);
+        double lastPercent = 0;
+        long lastCompleted = 0;
+        long lastTotal = 0;
+
+        while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) { continue; }
+            var update = ParseOllamaPullLine(line, model, layers, ref lastPercent, ref lastCompleted, ref lastTotal);
+            if (update is null) { continue; }
+            yield return update;
+            if (update.State is InstallState.Ready or InstallState.Failed) { yield break; }
+        }
+
+        yield return new InstallProgress(
+            model,
+            InstallState.Failed,
+            lastPercent,
+            lastCompleted,
+            lastTotal,
+            "The pull stream ended before Ollama reported success.");
+    }
+
+    private static InstallProgress? ParseOllamaPullLine(
+        string line,
+        ModelId model,
+        Dictionary<string, (long Total, long Completed)> layers,
+        ref double lastPercent,
+        ref long lastCompleted,
+        ref long lastTotal)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("error", out var errorProp) && errorProp.ValueKind == JsonValueKind.String && errorProp.GetString() is { Length: > 0 } errorText)
+            {
+                return new InstallProgress(model, InstallState.Failed, lastPercent, lastCompleted, lastTotal, errorText);
+            }
+
+            var status = root.TryGetProperty("status", out var statusProp) && statusProp.ValueKind == JsonValueKind.String
+                ? statusProp.GetString() ?? string.Empty
+                : string.Empty;
+            if (string.Equals(status, "success", StringComparison.OrdinalIgnoreCase))
+            {
+                return new InstallProgress(model, InstallState.Ready, 100, lastTotal, lastTotal);
+            }
+            if (status.StartsWith("verifying", StringComparison.OrdinalIgnoreCase) || status.StartsWith("writing", StringComparison.OrdinalIgnoreCase))
+            {
+                lastPercent = 100;
+                return new InstallProgress(model, InstallState.Verifying, 100, lastCompleted, lastTotal);
+            }
+            if (status.StartsWith("pulling", StringComparison.OrdinalIgnoreCase))
+            {
+                var total = root.TryGetProperty("total", out var totalProp) && totalProp.TryGetInt64(out var t) ? t : 0L;
+                var completed = root.TryGetProperty("completed", out var compProp) && compProp.TryGetInt64(out var c) ? c : 0L;
+                if (total > 0)
+                {
+                    var key = root.TryGetProperty("digest", out var digestProp) && digestProp.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(digestProp.GetString())
+                        ? digestProp.GetString()!
+                        : status;
+                    layers[key] = (total, Math.Clamp(completed, 0, total));
+                }
+                long sumTotal = 0;
+                long sumCompleted = 0;
+                foreach (var layer in layers.Values)
+                {
+                    sumTotal += layer.Total;
+                    sumCompleted += layer.Completed;
+                }
+                lastTotal = sumTotal;
+                lastCompleted = sumCompleted;
+                lastPercent = sumTotal > 0 ? Math.Clamp(sumCompleted * 100.0 / sumTotal, 0, 100) : 0;
+                return new InstallProgress(model, InstallState.Downloading, lastPercent, sumCompleted, sumTotal);
+            }
+            return null;
+        }
+        catch (JsonException)
+        {
+            return new InstallProgress(model, InstallState.Failed, lastPercent, lastCompleted, lastTotal, "Ollama sent a malformed progress line.");
+        }
+    }
 }
 
-// Prints a pull progress line only when its text changes, so a fast stream does not flood the console.
 public sealed class ConsolePullProgress(TextWriter output) : IProgress<InstallProgress>
 {
     private string? _last;

@@ -4,10 +4,7 @@ using DigitalBrain.Runtime.Orleans.Capabilities;
 
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
 
-// A plain neuron since 06-06d, reentrant as the grain was. The browser lives in this activation, so the activation is kept alive
-// with an ITimers keep-alive timer (04-18) where the grain delayed its deactivation: five minutes for a managed session that
-// was just started, for as long as a desktop attachment lasts, and released when the session ends.
-[DigitalBrain.Neurons.Neuron("playwright"), Reentrant]
+[DigitalBrain.Neurons.Neuron("playwright"), Reentrant(Justification = "Browser session operations are guarded by monotonic _generation counters and ITimers keep-alive lifetimes across concurrent turns.")]
 internal sealed class PlaywrightNeuron(IBrowserSessionProvider provider) : DigitalBrain.Neurons.Neuron, IPlaywright
 {
     private const string KeepAlive = "playwright.session";

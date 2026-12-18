@@ -413,7 +413,7 @@ public sealed partial class WholeBrainGraphService(
         var tasks = new List<Task>(2);
         if (subscription is not null && _hub is not null)
         {
-            tasks.Add(RunFlightPumpAsync(subscription, _hub, responseStream, writeGate, stopToken));
+            tasks.Add(RunFlightPumpAsync(subscription, _hub, responseStream, writeGate, _time, stopToken));
         }
 
         tasks.Add(RunTopologyDeltaLoopAsync(
@@ -515,6 +515,7 @@ public sealed partial class WholeBrainGraphService(
         BrainActivityHub hub,
         IServerStreamWriter<BrainActivityFrameProto> responseStream,
         SemaphoreSlim writeGate,
+        TimeProvider time,
         CancellationToken ct)
     {
         var reader = subscription.Reader;
@@ -529,7 +530,7 @@ public sealed partial class WholeBrainGraphService(
 
             if (batch.Count < MaxFlightBatchSize)
             {
-                await Task.Delay(BrainActivityHub.MicroBatchWindow, ct).ConfigureAwait(false);
+                await Task.Delay(BrainActivityHub.MicroBatchWindow, time, ct).ConfigureAwait(false);
                 while (batch.Count < MaxFlightBatchSize && reader.TryRead(out var item))
                 {
                     batch.Add(item);
@@ -579,9 +580,9 @@ public sealed partial class WholeBrainGraphService(
         var lastResonanceTick = await LatestResonanceTickAsync(coordinator, targetBrain).ConfigureAwait(false);
         var lastRefresh = _time.GetUtcNow();
 
-        while (!ct.IsCancellationRequested)
+        using var timer = new PeriodicTimer(TopologyCheckTick, _time);
+        while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
         {
-            await Task.Delay(TopologyCheckTick, ct).ConfigureAwait(false);
             var now = _time.GetUtcNow();
             var version = _hub?.GetTopologyVersion(brainId) ?? 0;
             var resTick = await LatestResonanceTickAsync(coordinator, targetBrain).ConfigureAwait(false);

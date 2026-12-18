@@ -3,6 +3,7 @@ using System.Security.Claims;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Modules.Identity;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Authentication;
@@ -86,7 +87,7 @@ internal static class GoogleOAuthSignIn
         var returnUrl = request.Query["returnUrl"].FirstOrDefault() ?? "/";
         if (!new ReturnUrlValidator(auth.Value.ExternalReturnOrigins).IsAllowed(returnUrl))
         {
-            return Results.BadRequest(new { error = "Invalid returnUrl." });
+            return Results.Json(new IdentityErrorPayload("Invalid returnUrl."), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status400BadRequest);
         }
 
         var properties = new AuthenticationProperties { RedirectUri = CompletePath };

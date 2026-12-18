@@ -113,12 +113,13 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.TypeInfoResolverChain.Insert(0, DevBoxWireJson.Default);
     options.SerializerOptions.TypeInfoResolverChain.Insert(0, RoslynWireJsonContext.Default);
     options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxWireJsonContext.Default);
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxHostJsonContext.Default);
 });
 
 var app = builder.Build();
 
 static IResult HealthStatus(AppSandboxHost host)
-    => Results.Ok(new { status = "ok", loadedApps = host.LoadedAppCount });
+    => Results.Json(new SandboxStatusResponse("ok", host.LoadedAppCount), SandboxHostJsonContext.Default.SandboxStatusResponse);
 
 app.MapGet("/health", HealthStatus);
 app.MapGet("/alive", HealthStatus);
@@ -162,7 +163,10 @@ apps.MapPost("/deploy", async (DeployAppRequest request, AppSandboxHost host, Ca
         || string.IsNullOrWhiteSpace(request.AppKey)
         || string.IsNullOrWhiteSpace(request.AssemblyBase64))
     {
-        return Results.BadRequest(new { error = "BrainId, AppKey, and AssemblyBase64 are required." });
+        return Results.Json(
+            new SandboxErrorResponse("BrainId, AppKey, and AssemblyBase64 are required."),
+            SandboxHostJsonContext.Default.SandboxErrorResponse,
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     try
@@ -172,11 +176,17 @@ apps.MapPost("/deploy", async (DeployAppRequest request, AppSandboxHost host, Ca
     }
     catch (FileLoadException error)
     {
-        return Results.UnprocessableEntity(new { error = error.Message, kind = "DisallowedAssembly", fileName = error.FileName });
+        return Results.Json(
+            new SandboxDisallowedAssemblyResponse(error.Message, "DisallowedAssembly", error.FileName),
+            SandboxHostJsonContext.Default.SandboxDisallowedAssemblyResponse,
+            statusCode: StatusCodes.Status422UnprocessableEntity);
     }
     catch (Exception error) when (error is BadImageFormatException or InvalidOperationException or ArgumentException)
     {
-        return Results.BadRequest(new { error = error.Message, kind = error.GetType().Name });
+        return Results.Json(
+            new SandboxTypedErrorResponse(error.Message, error.GetType().Name),
+            SandboxHostJsonContext.Default.SandboxTypedErrorResponse,
+            statusCode: StatusCodes.Status400BadRequest);
     }
 });
 
@@ -186,7 +196,10 @@ apps.MapPost("/dispatch", async (DispatchAppRequest request, AppSandboxHost host
         || string.IsNullOrWhiteSpace(request.AppKey)
         || string.IsNullOrWhiteSpace(request.Kind))
     {
-        return Results.BadRequest(new { error = "BrainId, AppKey, and Kind are required." });
+        return Results.Json(
+            new SandboxErrorResponse("BrainId, AppKey, and Kind are required."),
+            SandboxHostJsonContext.Default.SandboxErrorResponse,
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     try
@@ -196,7 +209,10 @@ apps.MapPost("/dispatch", async (DispatchAppRequest request, AppSandboxHost host
     }
     catch (KeyNotFoundException ex)
     {
-        return Results.NotFound(new { error = ex.Message });
+        return Results.Json(
+            new SandboxErrorResponse(ex.Message),
+            SandboxHostJsonContext.Default.SandboxErrorResponse,
+            statusCode: StatusCodes.Status404NotFound);
     }
 });
 
@@ -204,7 +220,10 @@ apps.MapPost("/unload", async (UnloadAppRequest request, AppSandboxHost host, Ca
 {
     if (string.IsNullOrWhiteSpace(request.BrainId) || string.IsNullOrWhiteSpace(request.AppKey))
     {
-        return Results.BadRequest(new { error = "BrainId and AppKey are required." });
+        return Results.Json(
+            new SandboxErrorResponse("BrainId and AppKey are required."),
+            SandboxHostJsonContext.Default.SandboxErrorResponse,
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     var response = await host.UnloadAsync(request.BrainId, request.AppKey, cancellationToken).ConfigureAwait(false);

@@ -33,6 +33,33 @@ public sealed class ContextBoundaryAnalyzerFacts
         Assert.True(ContextBoundaryAnalyzer.IsAllowed("Workspace", "Plugins"));
         Assert.True(ContextBoundaryAnalyzer.IsAllowed("Plugins", "AI"));
         Assert.True(ContextBoundaryAnalyzer.IsAllowed("AI", "Identity"));
+        Assert.True(ContextBoundaryAnalyzer.IsAllowed("Release", "Infrastructure"));
+        Assert.False(ContextBoundaryAnalyzer.IsAllowed("Release", "AI"));
+        Assert.False(ContextBoundaryAnalyzer.IsAllowed("Release", "Workspace"));
+    }
+
+    [Fact]
+    public Task ReleaseMayNameInfrastructureAndNotHigherContexts()
+    {
+        var test = Verify<ContextBoundaryAnalyzer>.Create("");
+        test.TestState.Sources.Add(("Contexts/Infrastructure/InfraProbe.cs", """
+            public sealed class InfraProbe { }
+            """));
+        test.TestState.Sources.Add(("Contexts/AI/AiProbe.cs", """
+            public sealed class AiProbe { }
+            """));
+        test.TestState.Sources.Add(("Contexts/Workspace/WorkspaceProbe.cs", """
+            public sealed class WorkspaceProbe { }
+            """));
+        test.TestState.Sources.Add(("Contexts/Release/ReleaseProbe.cs", """
+            public sealed class ReleaseProbe
+            {
+                public InfraProbe? Infra { get; }
+                public {|DB0053:AiProbe|}? Ai { get; }
+                public {|DB0053:WorkspaceProbe|}? Workspace { get; }
+            }
+            """));
+        return test.RunAsync(TestContext.Current.CancellationToken);
     }
 
     [Theory]

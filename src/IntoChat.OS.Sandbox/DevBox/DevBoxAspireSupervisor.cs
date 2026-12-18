@@ -6,6 +6,7 @@ using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 
@@ -192,13 +193,19 @@ internal sealed class DevBoxAspireSupervisor(
     {
         if (!_sessions.TryGetValue(sessionKey, out var session))
         {
-            return Results.NotFound(new { error = $"No running Aspire session '{sessionKey}'." });
+            return Results.Json(
+                new SandboxErrorResponse($"No running Aspire session '{sessionKey}'."),
+                SandboxHostJsonContext.Default.SandboxErrorResponse,
+                statusCode: StatusCodes.Status404NotFound);
         }
 
         var targetBase = session.FindEndpointForResource(resourceName);
         if (string.IsNullOrWhiteSpace(targetBase) || !Uri.TryCreate(targetBase, UriKind.Absolute, out var baseUri))
         {
-            return Results.NotFound(new { error = $"No HTTP endpoint discovered for resource '{resourceName}'." });
+            return Results.Json(
+                new SandboxErrorResponse($"No HTTP endpoint discovered for resource '{resourceName}'."),
+                SandboxHostJsonContext.Default.SandboxErrorResponse,
+                statusCode: StatusCodes.Status404NotFound);
         }
 
         var relative = string.IsNullOrWhiteSpace(restPath) ? "/" : "/" + restPath.TrimStart('/');
@@ -619,7 +626,10 @@ internal sealed class DevBoxAspireSupervisor(
                 catch (JsonException ex)
                 {
                     logger.LogWarning("Rejected malformed OTLP trace payload: {Message}", ex.Message);
-                    return Results.BadRequest(new { error = "malformed telemetry" });
+                    return Results.Json(
+                        new SandboxErrorResponse("malformed telemetry"),
+                        SandboxHostJsonContext.Default.SandboxErrorResponse,
+                        statusCode: StatusCodes.Status400BadRequest);
                 }
             });
 
@@ -640,7 +650,10 @@ internal sealed class DevBoxAspireSupervisor(
                 catch (JsonException ex)
                 {
                     logger.LogWarning("Rejected malformed OTLP log payload: {Message}", ex.Message);
-                    return Results.BadRequest(new { error = "malformed telemetry" });
+                    return Results.Json(
+                        new SandboxErrorResponse("malformed telemetry"),
+                        SandboxHostJsonContext.Default.SandboxErrorResponse,
+                        statusCode: StatusCodes.Status400BadRequest);
                 }
             });
 

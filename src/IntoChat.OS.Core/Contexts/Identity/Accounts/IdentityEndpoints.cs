@@ -1,5 +1,7 @@
 using DigitalBrain.Access;
 using System.Security.Claims;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Http;
@@ -96,7 +98,7 @@ internal static class IdentityEndpoints
         var owner = await identity.ReadAccount(account).WaitAsync(ct);
         if (owner?.OwnerPrincipalId != principal) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
         var operationId = http.Request.Headers["Idempotency-Key"].FirstOrDefault() ?? Guid.NewGuid().ToString("N");
-        if (operationId.Length > 200) { return Results.BadRequest(new { error = "Idempotency-Key is too long." }); }
+        if (operationId.Length > 200) { return Results.Json(new IdentityErrorPayload("Idempotency-Key is too long."), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status400BadRequest); }
         var created = await births.Born(await identity.CreateBrain(account, principal, operationId, owner.Name, BrainKind.Personal).WaitAsync(ct));
         return Results.Ok(created);
     }
@@ -154,10 +156,10 @@ internal static class IdentityEndpoints
     private static async Task<IResult> RegisterAsync(RegisterRequest input, HttpContext http, [FromServices] PrincipalPasswords passwords,
         IOptions<AuthOptions> auth, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(input.PrincipalId)) { return Results.BadRequest(new { error = "Username is required." }); }
+        if (string.IsNullOrWhiteSpace(input.PrincipalId)) { return Results.Json(new IdentityErrorPayload("Username is required."), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status400BadRequest); }
         // The Basic bootstrap credential's name belongs to it.
         if (!string.IsNullOrEmpty(auth.Value.Username) && string.Equals(input.PrincipalId, auth.Value.Username, StringComparison.OrdinalIgnoreCase))
-        { return Results.Conflict(new { error = "This username is reserved." }); }
+        { return Results.Json(new IdentityErrorPayload("This username is reserved."), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status409Conflict); }
         try
         {
             var claimService = http.RequestServices.GetService<BrainClaimService>();
@@ -167,8 +169,8 @@ internal static class IdentityEndpoints
                 : await passwords.Register(input.PrincipalId, input.Password ?? "", input.DisplayName ?? input.PrincipalId).WaitAsync(ct);
             return await IssueSessionAsync(member, http);
         }
-        catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message }); }
-        catch (InvalidOperationException error) { return Results.Conflict(new { error = error.Message }); }
+        catch (ArgumentException error) { return Results.Json(new IdentityErrorPayload(error.Message), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status400BadRequest); }
+        catch (InvalidOperationException error) { return Results.Json(new IdentityErrorPayload(error.Message), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status409Conflict); }
     }
 
     private static async Task<IResult> ClaimAsync(ClaimBrainRequest input, HttpContext http, [FromServices] PrincipalPasswords passwords,
@@ -181,17 +183,20 @@ internal static class IdentityEndpoints
         var ephemeralBrainId = claimService.ActiveEphemeralBrainId(http);
         if (ephemeralBrainId is null)
         {
-            return Results.Conflict(new { code = "NO_EPHEMERAL_BRAIN", error = "No active ephemeral brain is bound to this session." });
+            return Results.Json(
+                new IdentityCodeErrorPayload("NO_EPHEMERAL_BRAIN", "No active ephemeral brain is bound to this session."),
+                IdentityAuthJsonContext.Default.IdentityCodeErrorPayload,
+                statusCode: StatusCodes.Status409Conflict);
         }
 
         if (!identityOptions.Value.BuiltInPasswordEndpoints)
         {
-            return Results.BadRequest(new { error = "Use external sign-in to claim this workspace." });
+            return Results.Json(new IdentityErrorPayload("Use external sign-in to claim this workspace."), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (string.IsNullOrWhiteSpace(input.PrincipalId)) { return Results.BadRequest(new { error = "Username is required." }); }
+        if (string.IsNullOrWhiteSpace(input.PrincipalId)) { return Results.Json(new IdentityErrorPayload("Username is required."), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status400BadRequest); }
         if (!string.IsNullOrEmpty(auth.Value.Username) && string.Equals(input.PrincipalId, auth.Value.Username, StringComparison.OrdinalIgnoreCase))
-        { return Results.Conflict(new { error = "This username is reserved." }); }
+        { return Results.Json(new IdentityErrorPayload("This username is reserved."), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status409Conflict); }
 
         try
         {
@@ -214,18 +219,18 @@ internal static class IdentityEndpoints
             await http.RequestServices.GetRequiredService<ISessionIssuer>()
                 .IssueAsync(http, SessionFor(member, carried: null), http.RequestAborted);
             var snapshot = SnapshotFor(http, member.BrainId, member.PrincipalId);
-            return Results.Ok(new
-            {
-                principalId = member.PrincipalId,
-                accountId = member.AccountId,
-                brainId = member.BrainId,
-                displayName = member.DisplayName,
-                claimed = true,
-                residency = FormatResidency(snapshot),
-            });
+            return Results.Json(
+                new IdentityClaimResponse(
+                    member.PrincipalId,
+                    member.AccountId,
+                    member.BrainId,
+                    member.DisplayName,
+                    true,
+                    FormatResidency(snapshot)),
+                IdentityAuthJsonContext.Default.IdentityClaimResponse);
         }
-        catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message }); }
-        catch (InvalidOperationException error) { return Results.Conflict(new { error = error.Message }); }
+        catch (ArgumentException error) { return Results.Json(new IdentityErrorPayload(error.Message), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status400BadRequest); }
+        catch (InvalidOperationException error) { return Results.Json(new IdentityErrorPayload(error.Message), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status409Conflict); }
         catch (UnauthorizedAccessException error) { return Results.Json(new IdentityErrorPayload(error.Message), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status403Forbidden); }
     }
 
@@ -307,21 +312,21 @@ internal static class IdentityEndpoints
         var topology = IntoChat.OS.Host.Configuration.IntoChatOSNames.CanonicalTopology(
             config?[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]);
 
-        return Results.Ok(new
-        {
-            principalId = person.Principal,
-            accountId = person.Account,
-            brainId = caller.Brain.Value,
-            appId = caller.Actor is Actor.App app ? app.Key : null,
-            conversationId = caller.Conversation,
-            displayName,
-            email,
-            avatarUrl,
-            amr,
-            idp,
-            topology,
-            residency = FormatResidency(snapshot),
-        });
+        return Results.Json(
+            new IdentitySessionResponse(
+                person.Principal,
+                person.Account,
+                caller.Brain.Value,
+                caller.Actor is Actor.App app ? app.Key : null,
+                caller.Conversation,
+                displayName,
+                email,
+                avatarUrl,
+                amr,
+                idp,
+                topology,
+                FormatResidency(snapshot)),
+            IdentityAuthJsonContext.Default.IdentitySessionResponse);
     }
 
     private static IResult Residency(HttpContext http, IOptions<AuthOptions> auth)
@@ -329,16 +334,16 @@ internal static class IdentityEndpoints
         var caller = AccountSession.ResolveCaller(http, auth.Value);
         if (caller?.For is not { } person) { return Results.NoContent(); }
         var snapshot = SnapshotFor(http, caller.Brain.Value, person.Principal);
-        return Results.Ok(new
-        {
-            brainId = caller.Brain.Value,
-            isEphemeral = snapshot.IsEphemeral,
-            ttlSeconds = snapshot.TtlSeconds,
-            remainingTurns = snapshot.RemainingTurns,
-            memoryUsedBytes = snapshot.MemoryUsedBytes,
-            memoryLimitBytes = snapshot.MemoryLimitBytes,
-            ownerPrincipalId = snapshot.OwnerPrincipalId,
-        });
+        return Results.Json(
+            new IdentityBrainResidencyResponse(
+                caller.Brain.Value,
+                snapshot.IsEphemeral,
+                snapshot.TtlSeconds,
+                snapshot.RemainingTurns,
+                snapshot.MemoryUsedBytes,
+                snapshot.MemoryLimitBytes,
+                snapshot.OwnerPrincipalId),
+            IdentityAuthJsonContext.Default.IdentityBrainResidencyResponse);
     }
 
     private static BrainResidencySnapshot SnapshotFor(HttpContext http, string brainId, string principalId)
@@ -359,15 +364,13 @@ internal static class IdentityEndpoints
             memoryUsedBytes: storage?.GetMemoryUsedBytes(brainId) ?? 0);
     }
 
-    private static object FormatResidency(BrainResidencySnapshot snapshot) => new
-    {
-        isEphemeral = snapshot.IsEphemeral,
-        ttlSeconds = snapshot.TtlSeconds,
-        remainingTurns = snapshot.RemainingTurns,
-        memoryUsedBytes = snapshot.MemoryUsedBytes,
-        memoryLimitBytes = snapshot.MemoryLimitBytes,
-        ownerPrincipalId = snapshot.OwnerPrincipalId,
-    };
+    private static IdentityResidencyPayload FormatResidency(BrainResidencySnapshot snapshot) => new(
+        snapshot.IsEphemeral,
+        snapshot.TtlSeconds,
+        snapshot.RemainingTurns,
+        snapshot.MemoryUsedBytes,
+        snapshot.MemoryLimitBytes,
+        snapshot.OwnerPrincipalId);
 
     private static IResult ExchangeLocalPresence(LocalPresenceRequest input, HttpContext http, IOptions<AuthOptions> auth)
     {
@@ -390,7 +393,7 @@ internal static class IdentityEndpoints
                 Path = "/",
                 IsEssential = true,
             });
-        return Results.Ok(new { ok = true });
+        return Results.Json(new IdentityOkResponse(true), IdentityAuthJsonContext.Default.IdentityOkResponse);
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext http, [FromServices] ISessionIssuer issuer)
@@ -407,4 +410,50 @@ internal static class IdentityEndpoints
     internal sealed record ClaimBrainRequest(string PrincipalId, string? Password = null, string? DisplayName = null, string? Mode = null);
     internal sealed record RevokeGrant(string? Id = null, string? GrantId = null, string? AppId = null, string? SemanticTypeId = null, GrantMode Mode = GrantMode.Always);
     internal sealed record BrainView(string Id, string Kind);
+    internal sealed record IdentityCodeErrorPayload(string Code, string Error);
+    internal sealed record IdentityOkResponse(bool Ok);
+    internal sealed record IdentityResidencyPayload(
+        bool IsEphemeral,
+        long? TtlSeconds,
+        int? RemainingTurns,
+        long MemoryUsedBytes,
+        long? MemoryLimitBytes,
+        string? OwnerPrincipalId);
+    internal sealed record IdentityClaimResponse(
+        string PrincipalId,
+        string AccountId,
+        string BrainId,
+        string DisplayName,
+        bool Claimed,
+        IdentityResidencyPayload Residency);
+    internal sealed record IdentitySessionResponse(
+        string PrincipalId,
+        string AccountId,
+        string BrainId,
+        string? AppId,
+        string? ConversationId,
+        string DisplayName,
+        string? Email,
+        string? AvatarUrl,
+        string? Amr,
+        string? Idp,
+        string? Topology,
+        IdentityResidencyPayload Residency);
+    internal sealed record IdentityBrainResidencyResponse(
+        string BrainId,
+        bool IsEphemeral,
+        long? TtlSeconds,
+        int? RemainingTurns,
+        long MemoryUsedBytes,
+        long? MemoryLimitBytes,
+        string? OwnerPrincipalId);
 }
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(IdentityEndpoints.IdentityCodeErrorPayload))]
+[JsonSerializable(typeof(IdentityEndpoints.IdentityOkResponse))]
+[JsonSerializable(typeof(IdentityEndpoints.IdentityResidencyPayload))]
+[JsonSerializable(typeof(IdentityEndpoints.IdentityClaimResponse))]
+[JsonSerializable(typeof(IdentityEndpoints.IdentitySessionResponse))]
+[JsonSerializable(typeof(IdentityEndpoints.IdentityBrainResidencyResponse))]
+internal sealed partial class IdentityAuthJsonContext : JsonSerializerContext;

@@ -11,9 +11,7 @@ using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Modules.Flutter.WebBrowser;
 
-// Reentrancy is safe because all state updates and driver operations are sequenced using monotonic generation counters (_generation)
-// and idempotent connection status transitions, preventing race conditions or corruptions during concurrent turn interleaving.
-[Neuron(UIVocabulary.WebBrowserType), Reentrant]
+[Neuron(UIVocabulary.WebBrowserType), Reentrant(Justification = "All state updates and driver operations are sequenced using monotonic _generation counters and idempotent connection transitions.")]
 internal sealed partial class WebBrowserNeuron(
     ILogger<WebBrowserNeuron> logger)
     : UiNeuron<WebBrowserState>, IWebBrowser, IWebBrowserConnector

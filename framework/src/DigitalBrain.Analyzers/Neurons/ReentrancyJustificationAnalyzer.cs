@@ -1,18 +1,14 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Neurons;
 
-/// <summary>
-/// DB0032: Neuron reentrancy requires explicit justification comment explaining why concurrent turn interleaving is safe.
-/// Excludes test assemblies.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ReentrancyJustificationAnalyzer : DiagnosticAnalyzer
 {
     private const string ReentrantAttribute = "DigitalBrain.Neurons.ReentrantAttribute";
+    private const int MinJustificationLength = 10;
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.ReentrancyJustification);
@@ -28,7 +24,8 @@ public sealed class ReentrancyJustificationAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeNamedType(SymbolAnalysisContext context)
     {
         var type = (INamedTypeSymbol)context.Symbol;
-        if (!Rules.Has(type, ReentrantAttribute) && !Rules.Has(type, "DigitalBrain.ReentrantAttribute"))
+        var reentrantData = FindReentrantAttribute(type);
+        if (reentrantData is null)
         {
             return;
         }
@@ -39,37 +36,39 @@ public sealed class ReentrancyJustificationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var hasJustification = false;
-        foreach (var syntaxRef in type.DeclaringSyntaxReferences)
+        if (HasValidJustification(reentrantData))
         {
-            var syntax = syntaxRef.GetSyntax(context.CancellationToken);
-            var triviaList = syntax.GetLeadingTrivia();
-            foreach (var trivia in triviaList)
-            {
-                if (trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) ||
-                    trivia.IsKind(SyntaxKind.MultiLineCommentTrivia) ||
-                    trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia) ||
-                    trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia))
-                {
-                    var text = trivia.ToFullString().Trim();
-                    if (text.Length > 2)
-                    {
-                        hasJustification = true;
-                        break;
-                    }
-                }
-            }
-
-            if (hasJustification)
-            {
-                break;
-            }
+            return;
         }
 
-        if (!hasJustification)
+        var loc = type.Locations.Length > 0 ? type.Locations[0] : Location.None;
+        context.ReportDiagnostic(Diagnostic.Create(Rules.ReentrancyJustification, loc, type.Name));
+    }
+
+    private static AttributeData? FindReentrantAttribute(INamedTypeSymbol type)
+    {
+        foreach (var data in type.GetAttributes())
         {
-            var loc = type.Locations.Length > 0 ? type.Locations[0] : Location.None;
-            context.ReportDiagnostic(Diagnostic.Create(Rules.ReentrancyJustification, loc, type.Name));
+            var name = Rules.FullName(data.AttributeClass);
+            if (name == ReentrantAttribute || name == "DigitalBrain.ReentrantAttribute")
+            {
+                return data;
+            }
         }
+        return null;
+    }
+
+    private static bool HasValidJustification(AttributeData data)
+    {
+        foreach (var named in data.NamedArguments)
+        {
+            if (named.Key == "Justification" &&
+                named.Value.Value is string text &&
+                text.Trim().Length >= MinJustificationLength)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }
