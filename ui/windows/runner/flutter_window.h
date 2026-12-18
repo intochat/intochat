@@ -19,6 +19,7 @@ class FlutterWindow : public Win32Window {
  public:
   struct LaunchConfig {
     bool is_orb = false;
+    bool is_console = false;
     bool is_secondary = false;
     bool start_hidden = false;
     bool quit_on_close = false;
@@ -54,7 +55,13 @@ class FlutterWindow : public Win32Window {
   void RegisterDefaultConsoleHotkey();
   void UnregisterConsoleHotkey();
   void SnapOrbToScreenEdge();
+  void SaveOrbPosition(int x, int y);
   bool ForwardToOrbWindow(const std::string& payload);
+
+  bool SummonConsoleWindow();
+  void HideConsoleWindow();
+  bool SetStartAtLogin(bool enabled);
+  bool GetStartAtLogin() const;
 
   bool OpenOrFocusNativeWindow(const std::string& app_id,
                                const std::string& title,
@@ -83,9 +90,10 @@ class FlutterWindow : public Win32Window {
   std::string active_hotkey_label_ = "Alt+Space";
   std::string active_mascot_ = "Ino";
 
-  // Tracked child processes (secondary native windows & floating orb).
+  // Tracked child processes (secondary native windows, floating orb, console).
   std::unordered_map<std::string, PROCESS_INFORMATION> spawned_windows_;
   PROCESS_INFORMATION orb_process_{};
+  PROCESS_INFORMATION console_process_{};
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

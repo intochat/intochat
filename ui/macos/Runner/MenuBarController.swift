@@ -20,17 +20,20 @@ final class MenuBarController: NSObject {
 
   private let onOpenDeepLink: (String) -> Void
   private let onHostCommand: (String) -> Void
+  private let onSummonConsole: () -> Void
   private let onToggleCompanionOrb: () -> Bool
   private let onExplicitQuit: () -> Void
 
   init(
     onOpenDeepLink: @escaping (String) -> Void,
     onHostCommand: @escaping (String) -> Void,
+    onSummonConsole: @escaping () -> Void,
     onToggleCompanionOrb: @escaping () -> Bool,
     onExplicitQuit: @escaping () -> Void
   ) {
     self.onOpenDeepLink = onOpenDeepLink
     self.onHostCommand = onHostCommand
+    self.onSummonConsole = onSummonConsole
     self.onToggleCompanionOrb = onToggleCompanionOrb
     self.onExplicitQuit = onExplicitQuit
     super.init()
@@ -190,8 +193,7 @@ final class MenuBarController: NSObject {
         guard let userData = userData else { return noErr }
         let controller = Unmanaged<MenuBarController>.fromOpaque(userData).takeUnretainedValue()
         DispatchQueue.main.async {
-          controller.showAndActivateMainWindow()
-          controller.onHostCommand("openConsole")
+          controller.onSummonConsole()
         }
         return noErr
       },
@@ -263,8 +265,7 @@ final class MenuBarController: NSObject {
   }
 
   @objc private func handleOpenConsole() {
-    showAndActivateMainWindow()
-    onHostCommand("openConsole")
+    onSummonConsole()
   }
 
   @objc private func handleToggleCompanionOrb() {
@@ -291,18 +292,27 @@ final class MenuBarController: NSObject {
     onHostCommand("openSettings")
   }
 
-  @objc private func handleToggleStartAtLogin() {
-    let currentlyInstalled = isLaunchAgentInstalled()
+  func isStartAtLoginEnabled() -> Bool {
+    return isLaunchAgentInstalled()
+  }
+
+  func setStartAtLogin(_ enabled: Bool) -> Bool {
     do {
-      if currentlyInstalled {
-        try removeLaunchAgent()
-      } else {
+      if enabled {
         try writeLaunchAgent()
+      } else {
+        try removeLaunchAgent()
       }
+      startAtLoginMenuItem?.state = isLaunchAgentInstalled() ? .on : .off
+      return true
     } catch {
       NSLog("[IntoChatOS] Failed to update Start at Login LaunchAgent: %@", String(describing: error))
+      return false
     }
-    startAtLoginMenuItem?.state = isLaunchAgentInstalled() ? .on : .off
+  }
+
+  @objc private func handleToggleStartAtLogin() {
+    _ = setStartAtLogin(!isLaunchAgentInstalled())
   }
 
   @objc private func handleCheckForUpdates() {
