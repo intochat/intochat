@@ -144,17 +144,87 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
+  is_orb_ = false;
   UpdateTheme(window);
 
   return OnCreate();
 }
 
+bool Win32Window::CreateOrb(const std::wstring& title, const Size& size) {
+  Destroy();
+
+  const wchar_t* window_class =
+      WindowClassRegistrar::GetInstance()->GetWindowClass();
+
+  RECT work_area{};
+  if (!SystemParametersInfo(SPI_GETWORKAREA, 0, &work_area, 0)) {
+    work_area = {0, 0, GetSystemMetrics(SM_CXSCREEN),
+                 GetSystemMetrics(SM_CYSCREEN)};
+  }
+
+  const POINT target_point = {work_area.right - 1, work_area.bottom - 1};
+  HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
+  UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+  double scale_factor = dpi / 96.0;
+
+  const int scaled_width = Scale(size.width, scale_factor);
+  const int scaled_height = Scale(size.height, scale_factor);
+  const int margin = Scale(24, scale_factor);
+  const int origin_x = work_area.right - scaled_width - margin;
+  const int origin_y = work_area.bottom - scaled_height - margin;
+
+  HWND window = CreateWindowEx(
+      WS_EX_TOPMOST | WS_EX_TOOLWINDOW, window_class, title.c_str(), WS_POPUP,
+      origin_x, origin_y, scaled_width, scaled_height, nullptr, nullptr,
+      GetModuleHandle(nullptr), this);
+
+  if (!window) {
+    return false;
+  }
+
+  is_orb_ = true;
+  MARGINS margins = {-1, -1, -1, -1};
+  DwmExtendFrameIntoClientArea(window, &margins);
+
+  return OnCreate();
+}
+
 bool Win32Window::Show() {
+  if (is_orb_) {
+    ShowWindow(window_handle_, SW_SHOWNOACTIVATE);
+    UpdateWindow(window_handle_);
+    return true;
+  }
   ShowWindow(window_handle_, SW_SHOWDEFAULT);
   ShowWindow(window_handle_, SW_SHOWNORMAL);
   UpdateWindow(window_handle_);
   SetForegroundWindow(window_handle_);
   return true;
+}
+
+void Win32Window::Hide() {
+  if (window_handle_) {
+    ShowWindow(window_handle_, SW_HIDE);
+  }
+}
+
+void Win32Window::Focus() {
+  if (!window_handle_) {
+    return;
+  }
+  if (IsIconic(window_handle_)) {
+    ShowWindow(window_handle_, SW_RESTORE);
+  } else {
+    ShowWindow(window_handle_, SW_SHOW);
+  }
+  UpdateWindow(window_handle_);
+  SetForegroundWindow(window_handle_);
+}
+
+void Win32Window::SetTitle(const std::wstring& title) {
+  if (window_handle_) {
+    SetWindowTextW(window_handle_, title.c_str());
+  }
 }
 
 // static
@@ -183,6 +253,13 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_CLOSE:
+      if (hide_on_close_) {
+        Hide();
+        return 0;
+      }
+      break;
+
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();
@@ -265,6 +342,10 @@ HWND Win32Window::GetHandle() {
 
 void Win32Window::SetQuitOnClose(bool quit_on_close) {
   quit_on_close_ = quit_on_close;
+}
+
+void Win32Window::SetHideOnClose(bool hide_on_close) {
+  hide_on_close_ = hide_on_close;
 }
 
 bool Win32Window::OnCreate() {

@@ -4,10 +4,21 @@ import FlutterMacOS
 @main
 class AppDelegate: FlutterAppDelegate {
   private static let deepLinkChannelName = "intochat.os/deep_links"
+  private static let hostShellChannelName = "intochat.os/host_shell"
+
   private var menuBarController: MenuBarController?
   private var deepLinkChannel: FlutterMethodChannel?
+  private var hostShellChannel: FlutterMethodChannel?
   private var pendingDeepLinks: [String] = []
+  private var spawnedWindows: [String: Process] = [:]
+  private var orbProcess: Process?
   private var isTerminating = false
+
+  private var isSecondaryOrOrb: Bool {
+    let args = CommandLine.arguments
+    return args.contains("--into-window-kind=orb") ||
+      args.contains { $0.hasPrefix("--into-window-app=") }
+  }
 
   override func applicationWillFinishLaunching(_ notification: Notification) {
     KernelSupervisor.shared.bootstrapConcurrently()
@@ -19,32 +30,53 @@ class AppDelegate: FlutterAppDelegate {
 
     if let window = mainFlutterWindow,
        let controller = window.contentViewController as? FlutterViewController {
-      let channel = FlutterMethodChannel(
+      let deepChannel = FlutterMethodChannel(
         name: Self.deepLinkChannelName,
         binaryMessenger: controller.engine.binaryMessenger
       )
-      self.deepLinkChannel = channel
+      self.deepLinkChannel = deepChannel
       flushPendingDeepLinks()
+
+      let shellChannel = FlutterMethodChannel(
+        name: Self.hostShellChannelName,
+        binaryMessenger: controller.engine.binaryMessenger
+      )
+      shellChannel.setMethodCallHandler { [weak self] call, result in
+        self?.handleHostShellCall(call, result: result)
+      }
+      self.hostShellChannel = shellChannel
     }
 
-    let menuController = MenuBarController(
-      onOpenDeepLink: { [weak self] urlString in
-        self?.forwardDeepLink(urlString)
-      },
-      onExplicitQuit: {
-        NSApp.terminate(nil)
-      }
-    )
-    menuController.install()
-    self.menuBarController = menuController
+    if !isSecondaryOrOrb {
+      let menuController = MenuBarController(
+        onOpenDeepLink: { [weak self] urlString in
+          self?.forwardDeepLink(urlString)
+        },
+        onHostCommand: { [weak self] command in
+          self?.sendHostCommand(command)
+        },
+        onToggleCompanionOrb: { [weak self] in
+          guard let self = self else { return false }
+          let nextVisible = !(self.orbProcess?.isRunning ?? false)
+          _ = self.setCompanionOrbVisible(nextVisible)
+          return nextVisible
+        },
+        onExplicitQuit: { [weak self] in
+          self?.terminateChildProcesses()
+          NSApp.terminate(nil)
+        }
+      )
+      menuController.install()
+      self.menuBarController = menuController
+    }
 
-    if CommandLine.arguments.contains("--background") {
+    if CommandLine.arguments.contains("--background") && !isSecondaryOrOrb {
       mainFlutterWindow?.orderOut(nil)
     }
   }
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-    return false
+    return isSecondaryOrOrb
   }
 
   override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -65,13 +97,151 @@ class AppDelegate: FlutterAppDelegate {
   override func applicationWillTerminate(_ notification: Notification) {
     guard !isTerminating else { return }
     isTerminating = true
-    KernelSupervisor.shared.requestGracefulShutdownAndWait()
+    terminateChildProcesses()
+    if !isSecondaryOrOrb {
+      KernelSupervisor.shared.requestGracefulShutdownAndWait()
+    }
     super.applicationWillTerminate(notification)
   }
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
   }
+
+  // MARK: - intochat.os/host_shell MethodChannel
+
+  private func handleHostShellCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = call.arguments as? [String: Any]
+
+    switch call.method {
+    case "openNativeWindow":
+      guard let appId = args?["appId"] as? String, !appId.isEmpty else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required appId.", details: nil))
+        return
+      }
+      let title = (args?["title"] as? String) ?? "IntoChat"
+      let uri = args?["uri"] as? String
+      result(openOrFocusNativeWindow(appId: appId, title: title, uri: uri))
+
+    case "focusMainWindow":
+      menuBarController?.showAndActivateMainWindow()
+      result(true)
+
+    case "setCompanionOrbVisible":
+      guard let visible = args?["visible"] as? Bool else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required visible bool.", details: nil))
+        return
+      }
+      let ok = setCompanionOrbVisible(visible)
+      menuBarController?.setCompanionOrbChecked(visible && ok)
+      result(ok)
+
+    case "updatePresenceState":
+      let state = (args?["state"] as? String) ?? "Ready"
+      let recording = (args?["recording"] as? Bool) ?? false
+      menuBarController?.updatePresenceState(state: state, recording: recording)
+      result(true)
+
+    case "setWindowTitle":
+      guard let title = args?["title"] as? String else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required title.", details: nil))
+        return
+      }
+      mainFlutterWindow?.title = title
+      result(true)
+
+    case "startOrbDrag":
+      if let event = NSApp.currentEvent {
+        mainFlutterWindow?.performDrag(with: event)
+      }
+      result(true)
+
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func sendHostCommand(_ command: String) {
+    hostShellChannel?.invokeMethod("onHostCommand", arguments: ["command": command])
+  }
+
+  private func openOrFocusNativeWindow(appId: String, title: String, uri: String?) -> Bool {
+    if let existing = spawnedWindows[appId] {
+      if existing.isRunning {
+        if let app = NSRunningApplication(processIdentifier: existing.processIdentifier) {
+          app.activate(options: .activateIgnoringOtherApps)
+          return true
+        }
+      } else {
+        spawnedWindows.removeValue(forKey: appId)
+      }
+    }
+
+    guard let executablePath = Bundle.main.executablePath else { return false }
+    let proc = Process()
+    proc.executableURL = URL(fileURLWithPath: executablePath)
+    var arguments = [
+      "--into-window-app=\(appId)",
+      "--into-window-title=\(title)"
+    ]
+    if let uri = uri, !uri.isEmpty {
+      arguments.append("--into-window-uri=\(uri)")
+    }
+    proc.arguments = arguments
+    proc.environment = ProcessInfo.processInfo.environment
+
+    do {
+      try proc.run()
+      spawnedWindows[appId] = proc
+      return true
+    } catch {
+      NSLog("[IntoChatOS] Failed to spawn native window %@: %@", appId, String(describing: error))
+      return false
+    }
+  }
+
+  private func setCompanionOrbVisible(_ visible: Bool) -> Bool {
+    if visible {
+      if let existing = orbProcess, existing.isRunning {
+        NSRunningApplication(processIdentifier: existing.processIdentifier)?
+          .activate(options: .activateIgnoringOtherApps)
+        return true
+      }
+      guard let executablePath = Bundle.main.executablePath else { return false }
+      let proc = Process()
+      proc.executableURL = URL(fileURLWithPath: executablePath)
+      proc.arguments = ["--into-window-kind=orb"]
+      proc.environment = ProcessInfo.processInfo.environment
+      do {
+        try proc.run()
+        self.orbProcess = proc
+        return true
+      } catch {
+        NSLog("[IntoChatOS] Failed to spawn companion orb: %@", String(describing: error))
+        return false
+      }
+    }
+
+    if let existing = orbProcess, existing.isRunning {
+      existing.terminate()
+    }
+    orbProcess = nil
+    return true
+  }
+
+  private func terminateChildProcesses() {
+    if let orb = orbProcess, orb.isRunning {
+      orb.terminate()
+    }
+    orbProcess = nil
+
+    for (_, proc) in spawnedWindows where proc.isRunning {
+      proc.terminate()
+    }
+    spawnedWindows.removeAll()
+  }
+
+  // MARK: - Deep Links
 
   private func forwardDeepLink(_ rawUrl: String) {
     if let channel = deepLinkChannel {

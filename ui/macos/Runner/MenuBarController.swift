@@ -1,18 +1,30 @@
 import Cocoa
 import Foundation
 
-/// Native macOS Menu Bar controller (`NSStatusItem`) keeping IntoChat OS, the `:7443` Mesh,
+/// Native macOS Menu Bar controller (`NSStatusItem`) keeping IntoChat, the `:7443` Mesh,
 /// and `self-hosted-ci-runners` reachable when the main window is closed (`⌘W`).
 final class MenuBarController: NSObject {
   static let launchAgentLabel = "io.intochat.os"
 
   private var statusItem: NSStatusItem?
+  private var statusMenuItem: NSMenuItem?
+  private var companionOrbMenuItem: NSMenuItem?
   private var startAtLoginMenuItem: NSMenuItem?
+
   private let onOpenDeepLink: (String) -> Void
+  private let onHostCommand: (String) -> Void
+  private let onToggleCompanionOrb: () -> Bool
   private let onExplicitQuit: () -> Void
 
-  init(onOpenDeepLink: @escaping (String) -> Void, onExplicitQuit: @escaping () -> Void) {
+  init(
+    onOpenDeepLink: @escaping (String) -> Void,
+    onHostCommand: @escaping (String) -> Void,
+    onToggleCompanionOrb: @escaping () -> Bool,
+    onExplicitQuit: @escaping () -> Void
+  ) {
     self.onOpenDeepLink = onOpenDeepLink
+    self.onHostCommand = onHostCommand
+    self.onToggleCompanionOrb = onToggleCompanionOrb
     self.onExplicitQuit = onExplicitQuit
     super.init()
   }
@@ -20,30 +32,51 @@ final class MenuBarController: NSObject {
   func install() {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     if let button = item.button {
-      if let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "IntoChat OS") {
+      if let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "IntoChat") {
         symbol.isTemplate = true
         button.image = symbol
       } else {
         button.title = "IC"
       }
-      button.toolTip = "IntoChat OS"
+      button.toolTip = "IntoChat — Ino: Ready"
     }
 
-    let menu = NSMenu(title: "IntoChat OS")
+    let menu = NSMenu(title: "IntoChat")
 
-    let openItem = NSMenuItem(title: "Open IntoChat OS", action: #selector(handleOpenMainWindow), keyEquivalent: "")
-    openItem.target = self
-    menu.addItem(openItem)
-
-    let askInoItem = NSMenuItem(title: "Ask @Ino (⌘Space)", action: #selector(handleAskIno), keyEquivalent: "")
-    askInoItem.target = self
-    menu.addItem(askInoItem)
+    let statusEntry = NSMenuItem(title: "Ino: Ready", action: nil, keyEquivalent: "")
+    statusEntry.isEnabled = false
+    self.statusMenuItem = statusEntry
+    menu.addItem(statusEntry)
 
     menu.addItem(NSMenuItem.separator())
 
-    let unlockVaultItem = NSMenuItem(title: "Unlock PinVault", action: #selector(handleUnlockPinVault), keyEquivalent: "")
+    let openChatItem = NSMenuItem(title: "Open Chat", action: #selector(handleOpenChat), keyEquivalent: "")
+    openChatItem.target = self
+    menu.addItem(openChatItem)
+
+    let voiceItem = NSMenuItem(title: "Start Voice / Record", action: #selector(handleStartVoiceRecord), keyEquivalent: "")
+    voiceItem.target = self
+    menu.addItem(voiceItem)
+
+    let consoleItem = NSMenuItem(title: "Open Console (⌘K)", action: #selector(handleOpenConsole), keyEquivalent: "")
+    consoleItem.target = self
+    menu.addItem(consoleItem)
+
+    let orbItem = NSMenuItem(title: "Show Floating Ino Orb", action: #selector(handleToggleCompanionOrb), keyEquivalent: "")
+    orbItem.target = self
+    orbItem.state = .off
+    self.companionOrbMenuItem = orbItem
+    menu.addItem(orbItem)
+
+    menu.addItem(NSMenuItem.separator())
+
+    let unlockVaultItem = NSMenuItem(title: "Unlock Secret Vault", action: #selector(handleUnlockSecretVault), keyEquivalent: "")
     unlockVaultItem.target = self
     menu.addItem(unlockVaultItem)
+
+    let settingsItem = NSMenuItem(title: "Settings (⌘,)", action: #selector(handleOpenSettings), keyEquivalent: ",")
+    settingsItem.target = self
+    menu.addItem(settingsItem)
 
     let loginItem = NSMenuItem(title: "Start at Login", action: #selector(handleToggleStartAtLogin), keyEquivalent: "")
     loginItem.target = self
@@ -57,7 +90,7 @@ final class MenuBarController: NSObject {
 
     menu.addItem(NSMenuItem.separator())
 
-    let quitItem = NSMenuItem(title: "Quit IntoChat OS", action: #selector(handleQuitIntoChat), keyEquivalent: "q")
+    let quitItem = NSMenuItem(title: "Quit IntoChat", action: #selector(handleQuitIntoChat), keyEquivalent: "q")
     quitItem.target = self
     menu.addItem(quitItem)
 
@@ -76,19 +109,46 @@ final class MenuBarController: NSObject {
     }
   }
 
+  func updatePresenceState(state: String, recording: Bool) {
+    let label = recording ? "Recording active" : "Ino: \(state)"
+    statusMenuItem?.title = label
+    statusItem?.button?.toolTip = "IntoChat — \(label)"
+  }
+
+  func setCompanionOrbChecked(_ visible: Bool) {
+    companionOrbMenuItem?.state = visible ? .on : .off
+  }
+
   // MARK: - Menu Actions
 
-  @objc private func handleOpenMainWindow() {
+  @objc private func handleOpenChat() {
     showAndActivateMainWindow()
+    onHostCommand("openChat")
   }
 
-  @objc private func handleAskIno() {
+  @objc private func handleStartVoiceRecord() {
     showAndActivateMainWindow()
-    onOpenDeepLink("intochat://open?app=chat&target=ino")
+    onHostCommand("startVoiceRecord")
   }
 
-  @objc private func handleUnlockPinVault() {
+  @objc private func handleOpenConsole() {
+    showAndActivateMainWindow()
+    onHostCommand("openConsole")
+  }
+
+  @objc private func handleToggleCompanionOrb() {
+    let visible = onToggleCompanionOrb()
+    setCompanionOrbChecked(visible)
+    onHostCommand("toggleCompanionOrb")
+  }
+
+  @objc private func handleUnlockSecretVault() {
     KernelSupervisor.shared.triggerPinVaultGuiUnlock()
+  }
+
+  @objc private func handleOpenSettings() {
+    showAndActivateMainWindow()
+    onHostCommand("openSettings")
   }
 
   @objc private func handleToggleStartAtLogin() {
