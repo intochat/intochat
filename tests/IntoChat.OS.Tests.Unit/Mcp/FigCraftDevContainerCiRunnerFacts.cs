@@ -229,6 +229,37 @@ public sealed class FigCraftDevContainerCiRunnerFacts
         Assert.Contains("UnauthorizedAccessException", GetText(denied), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task CiRunnerTools_Dispatch_ReturnsNotDispatched_WhenTierMissingOrZeroConfiguredSlots()
+    {
+        await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
+        os.Register<FakeZeroAndMissingTierCiRunnerPoolNeuron>();
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+
+        var (ownerCaller, ownerHttp) = CreateMcpCaller(os, isGuest: false);
+        var tools = new CiRunnerTools(os.Proxies, ownerCaller, NullLogger<CiRunnerTools>.Instance, ownerHttp);
+
+        // Tier present with 0 configured slots
+        var zeroRes = await tools.Dispatch("hanzhad/intochat", "ci.yaml", tier: "big", resumeIfPaused: true, cancellationToken: Ct);
+        Assert.False(zeroRes.IsError ?? false, GetText(zeroRes));
+        using (var doc = JsonDocument.Parse(GetText(zeroRes)))
+        {
+            Assert.False(doc.RootElement.GetProperty("dispatched").GetBoolean());
+            Assert.Equal(0, doc.RootElement.GetProperty("configuredSlots").GetInt32());
+            Assert.Contains("no configured slots", doc.RootElement.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Tier missing from snapshot (budget is null)
+        var missingRes = await tools.Dispatch("hanzhad/intochat", "nightly.yaml", tier: "mega", resumeIfPaused: true, cancellationToken: Ct);
+        Assert.False(missingRes.IsError ?? false, GetText(missingRes));
+        using (var doc = JsonDocument.Parse(GetText(missingRes)))
+        {
+            Assert.False(doc.RootElement.GetProperty("dispatched").GetBoolean());
+            Assert.Equal(0, doc.RootElement.GetProperty("configuredSlots").GetInt32());
+            Assert.Contains("no configured slots", doc.RootElement.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     private static string GetText(CallToolResult result)
         => result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text ?? string.Empty;
 
@@ -392,6 +423,53 @@ public sealed class FigCraftDevContainerCiRunnerFacts
                     new CiRunnerTierBudget(CiRunnerSlotTier.Little, 4, 0, 0, 2048),
                     new CiRunnerTierBudget(CiRunnerSlotTier.Big, 2, 0, 0, 8192),
                     new CiRunnerTierBudget(CiRunnerSlotTier.Mega, 1, 0, 0, 16384),
+                ],
+                Pods: []);
+    }
+
+    [Neuron(ICiRunnerPool.ModuleId)]
+    private sealed class FakeZeroAndMissingTierCiRunnerPoolNeuron : Neuron, ICiRunnerPool
+    {
+        private string[] _repos = [];
+
+        public Task<CiRunnerPoolSnapshot> Status(CancellationToken ct = default)
+            => Task.FromResult(Snapshot());
+
+        public Task<string> DoctorJson(CancellationToken ct = default)
+            => Task.FromResult("{\"status\":\"doctor-ok\"}");
+
+        public Task<string> ReadJobLogs(string podOrJobId, int tailLines = 200, CancellationToken ct = default)
+            => Task.FromResult(string.Empty);
+
+        public Task<CiRunnerPoolSnapshot> ConfigureRepositories(string[] repositories, CancellationToken ct = default)
+        {
+            _repos = repositories;
+            return Task.FromResult(Snapshot());
+        }
+
+        public Task<CiRunnerPoolSnapshot> Pause(string? reason = null, CancellationToken ct = default)
+            => Task.FromResult(Snapshot());
+
+        public Task<CiRunnerPoolSnapshot> Resume(CancellationToken ct = default)
+            => Task.FromResult(Snapshot());
+
+        public Task<bool> TriggerGuiUnlock(CancellationToken ct = default)
+            => Task.FromResult(true);
+
+        private CiRunnerPoolSnapshot Snapshot()
+            => new(
+                SchemaVersion: 1,
+                DaemonReachable: true,
+                Paused: false,
+                TokenUnlockedInRam: true,
+                IsolationBackend: "sysbox",
+                CacheBytes: 1024,
+                MemoryAvailableMiB: 16384,
+                LoadAverage1m: 0.5,
+                MonitoredRepositories: _repos,
+                Tiers:
+                [
+                    new CiRunnerTierBudget(CiRunnerSlotTier.Big, 0, 0, 0, 8192),
                 ],
                 Pods: []);
     }

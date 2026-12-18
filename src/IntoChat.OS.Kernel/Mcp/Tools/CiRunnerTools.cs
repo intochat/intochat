@@ -90,10 +90,10 @@ internal sealed class CiRunnerTools(
                 KernelMcpJsonContext.Default.CiRunnerLogsResult);
         }, _logger);
 
-    [McpServerTool(Name = DispatchName), Description("Prepare and dispatch a self-hosted CI runner target (little/big/mega) for a repository and workflow, ensuring the repository is registered and optionally resuming a paused pool.")]
+    [McpServerTool(Name = DispatchName), Description("Prepare the self-hosted CI runner pool (little/big/mega) to accept jobs for a repository and workflow by registering the repository, optionally resuming a paused pool, and verifying configured slot availability. Returns runnerLabels to target in your workflow; does not trigger the remote workflow run itself.")]
     public Task<CallToolResult> Dispatch(
         [Description("Target repository in 'owner/repo' format (for example 'hanzhad/intochat').")] string repository,
-        [Description("Workflow filename or job name to dispatch (for example 'ci.yaml' or 'nightly-e2e.yaml').")] string workflow,
+        [Description("Workflow filename or job name being prepared for (for example 'ci.yaml' or 'nightly-e2e.yaml').")] string workflow,
         [Description("Target runner tier: 'little', 'big', or 'mega' (default 'big').")] string tier = "big",
         [Description("When true, resume the CI runner pool if it is currently paused.")] bool resumeIfPaused = true,
         CancellationToken cancellationToken = default)
@@ -121,12 +121,14 @@ internal sealed class CiRunnerTools(
             }
 
             var budget = snapshot.Tiers.FirstOrDefault(t => t.Tier == normalizedTier);
-            var dispatched = snapshot.DaemonReachable && !snapshot.Paused && (budget is null || budget.ConfiguredSlots > 0);
+            var dispatched = snapshot.DaemonReachable && !snapshot.Paused && budget is { ConfiguredSlots: > 0 };
             var message = !snapshot.DaemonReachable
                 ? "CI runner orchestrator daemon is not reachable."
                 : snapshot.Paused
                     ? "CI runner pool is paused; pass resumeIfPaused=true to resume."
-                    : $"Runner pool ready for '{repo}' ({wf}) on tier '{tierLabel}'.";
+                    : budget is not { ConfiguredSlots: > 0 }
+                        ? $"CI runner tier '{tierLabel}' has no configured slots."
+                        : $"Runner pool prepared for '{repo}' ({wf}) on tier '{tierLabel}'. Trigger the workflow using the returned runnerLabels to run on this pool.";
 
             var result = new CiRunnerDispatchResult(
                 Dispatched: dispatched,
