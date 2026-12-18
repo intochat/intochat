@@ -119,16 +119,32 @@ class HostWindowManager extends ChangeNotifier {
     HostWindowBackend? backend,
     this.brainId = 'local',
     this.splitPaneMinWidth = 1200,
-  }) : _backend = backend ?? const MethodChannelHostWindowBackend();
+    bool restorePreviousWindowsOnStartup = false,
+  }) : _backend = backend ?? const MethodChannelHostWindowBackend() {
+    _restorePreviousWindowsOnStartup = restorePreviousWindowsOnStartup;
+  }
 
   final HostWindowBackend _backend;
   final String brainId;
   final double splitPaneMinWidth;
 
+  late bool _restorePreviousWindowsOnStartup;
+  bool _initialProjectionSynced = false;
   final Map<String, HostWindowSpec> _openNativeWindows = {};
   final Set<String> _syncedProjectionIds = {};
   HostWindowSpec? _splitPaneWindow;
   int _nextWindowSeq = 0;
+
+  /// When `false` (the default), the initial projection on startup records
+  /// previously persisted window IDs without spawning native OS windows so
+  /// IntoChat opens cleanly into Chat only.
+  bool get restorePreviousWindowsOnStartup => _restorePreviousWindowsOnStartup;
+
+  set restorePreviousWindowsOnStartup(bool value) {
+    if (_restorePreviousWindowsOnStartup == value) return;
+    _restorePreviousWindowsOnStartup = value;
+    notifyListeners();
+  }
 
   /// All currently tracked secondary native OS windows, keyed by normalized appId.
   Map<String, HostWindowSpec> get openNativeWindows =>
@@ -307,6 +323,15 @@ class HostWindowManager extends ChangeNotifier {
     bool allowSplitPane = true,
   }) async {
     if (projection == null) return;
+    if (!_initialProjectionSynced) {
+      _initialProjectionSynced = true;
+      if (!_restorePreviousWindowsOnStartup) {
+        for (final win in projection.windows) {
+          _syncedProjectionIds.add(win.id);
+        }
+        return;
+      }
+    }
     for (final win in projection.windows) {
       if (_syncedProjectionIds.contains(win.id)) continue;
       _syncedProjectionIds.add(win.id);
