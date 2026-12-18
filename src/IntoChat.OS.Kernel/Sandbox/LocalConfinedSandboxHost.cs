@@ -70,7 +70,8 @@ internal sealed class LocalConfinedSandboxHost(
                 await stale.DisposeAsync().ConfigureAwait(false);
             }
 
-            var assemblyPath = ResolveAssemblyPath(options.Value.UnitHostAssemblyPath);
+            var resolvedAssemblyPath = ResolveAssemblyPath(options.Value.UnitHostAssemblyPath);
+            var assemblyPath = StageShadowAssembly(resolvedAssemblyPath);
             var sandboxDir = Path.GetDirectoryName(assemblyPath) ?? AppContext.BaseDirectory;
             var baseContractsDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             var contractsDir = File.Exists(Path.Combine(baseContractsDir, "DigitalBrain.dll"))
@@ -284,6 +285,66 @@ internal sealed class LocalConfinedSandboxHost(
     }
 
     internal static string NewOperationId() => Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    /// Stages <c>IntoChat.OS.Sandbox</c> binaries into an immutable content-fingerprinted shadow directory
+    /// so running sandbox workers never hold Windows <c>MSB3027</c> file locks on <c>artifacts/bin/</c> during <c>dotnet build</c>.
+    /// </summary>
+    internal static string StageShadowAssembly(string assemblyPath, string? shadowRoot = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(assemblyPath);
+        var fullAssemblyPath = Path.GetFullPath(assemblyPath);
+        var sourceDir = Path.GetDirectoryName(fullAssemblyPath);
+        if (string.IsNullOrWhiteSpace(sourceDir) || !Directory.Exists(sourceDir) || !File.Exists(fullAssemblyPath))
+        {
+            return fullAssemblyPath;
+        }
+
+        var info = new FileInfo(fullAssemblyPath);
+        var fingerprintInput = $"{info.Name}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+        var fingerprint = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fingerprintInput)))[..12];
+
+        var root = string.IsNullOrWhiteSpace(shadowRoot)
+            ? Path.Combine(Path.GetTempPath(), "intochat-sandbox", "shadow")
+            : Path.GetFullPath(shadowRoot);
+        var targetDir = Path.Combine(root, "rev-" + fingerprint);
+        var targetAssemblyPath = Path.Combine(targetDir, info.Name);
+
+        if (!File.Exists(targetAssemblyPath))
+        {
+            CopyDirectoryForShadow(sourceDir, targetDir);
+        }
+
+        return File.Exists(targetAssemblyPath) ? targetAssemblyPath : fullAssemblyPath;
+    }
+
+    private static void CopyDirectoryForShadow(string sourceDir, string targetDir)
+    {
+        Directory.CreateDirectory(targetDir);
+        foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.TopDirectoryOnly))
+        {
+            var dest = Path.Combine(targetDir, Path.GetFileName(file));
+            if (File.Exists(dest))
+            {
+                continue;
+            }
+
+            try
+            {
+                File.Copy(file, dest, overwrite: false);
+            }
+            catch (IOException) when (File.Exists(dest))
+            {
+                // Another worker concurrently populated the same immutable shadow file.
+            }
+        }
+
+        foreach (var subDir in Directory.EnumerateDirectories(sourceDir, "*", SearchOption.TopDirectoryOnly))
+        {
+            var name = Path.GetFileName(subDir);
+            CopyDirectoryForShadow(subDir, Path.Combine(targetDir, name));
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {

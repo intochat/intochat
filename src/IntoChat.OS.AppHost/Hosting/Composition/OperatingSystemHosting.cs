@@ -402,6 +402,18 @@ public static class OperatingSystemHosting
             return stagedBinary;
         }
 
+        // Zero-lock shadow execution: when a prebuilt kernel output exists under artifacts/bin/IntoChat.OS.Kernel/,
+        // stage it into an immutable content-fingerprinted shadow folder under artifacts/staged-kernel/rev-<hash>/
+        // so live os-a/os-b replicas never hold Windows MSB3027 locks on artifacts/bin/ during `dotnet build`.
+        var disableShadow = string.Equals(
+            builder.Configuration["IntoChatOS:Kernel:DisableShadow"],
+            "true",
+            StringComparison.OrdinalIgnoreCase);
+        if (!disableShadow && StagedKernelStore.FindDefaultBuildOutputDirectory(repoRoot, "Debug") is { } buildOutputDir)
+        {
+            return StagedKernelStore.StageBuildOutputShadow(repoRoot, buildOutputDir);
+        }
+
         return null;
     }
 
