@@ -16,11 +16,17 @@ class SkillBundleCard extends StatelessWidget {
     required this.embed,
     this.installed = false,
     this.onInstall,
+    this.onDoItDifferently,
+    this.onExportSkill,
   });
+
+  static const Color _appleLinkBlue = Color(0xFF2997FF);
 
   final RichEmbedDto embed;
   final bool installed;
   final ValueChanged<RichEmbedDto>? onInstall;
+  final ValueChanged<RichEmbedDto>? onDoItDifferently;
+  final ValueChanged<RichEmbedDto>? onExportSkill;
 
   @override
   Widget build(BuildContext context) {
@@ -143,6 +149,61 @@ class SkillBundleCard extends StatelessWidget {
                   ),
               ],
             ),
+            if (isSkill &&
+                (onDoItDifferently != null || onExportSkill != null)) ...[
+              SizedBox(height: tokens.p8),
+              Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (onDoItDifferently != null)
+                    Semantics(
+                      button: true,
+                      label: 'Do it differently',
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          key: ValueKey(
+                            'skill-bundle-inhibit:${embed.targetId ?? embed.title}',
+                          ),
+                          onTap: () => onDoItDifferently!(embed),
+                          child: Text(
+                            'Do it differently',
+                            style: UiType.textStyle(
+                              12,
+                              weight: FontWeight.w500,
+                              color: _appleLinkBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (onExportSkill != null)
+                    Semantics(
+                      button: true,
+                      label: 'Export skill',
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          key: ValueKey(
+                            'skill-bundle-export:${embed.targetId ?? embed.title}',
+                          ),
+                          onTap: () => onExportSkill!(embed),
+                          child: Text(
+                            'Export skill',
+                            style: UiType.textStyle(
+                              12,
+                              weight: FontWeight.w500,
+                              color: _appleLinkBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ],
         ],
       ),

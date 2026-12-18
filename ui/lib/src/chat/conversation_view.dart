@@ -68,7 +68,23 @@ class ConversationView extends StatefulWidget {
     this.onStageClose,
     this.huddleStrip,
     this.callApi,
+    this.giReceipts,
+    this.onInhibitAndRetry,
+    this.onExportSkill,
   });
+
+  /// Optional per-message GI turn receipts keyed by [MessageNode.id].
+  final Map<String, UiGiTurnReceipt>? giReceipts;
+
+  /// Optional override for the inline "Do it differently" (-1.0f inhibition)
+  /// action on a compounded GI reply.
+  final Future<void> Function(MessageNode message, UiGiTurnReceipt receipt)?
+  onInhibitAndRetry;
+
+  /// Optional override for the inline "Export skill" 1-click CreatorApp launch
+  /// on a compounded GI reply.
+  final void Function(MessageNode message, UiGiTurnReceipt receipt)?
+  onExportSkill;
 
   /// Optional CallApi (`POST /ai/calls/start`, LiveKit rooms & invites).
   final CallApi? callApi;
@@ -133,6 +149,20 @@ class ConversationView extends StatefulWidget {
   /// Reads the full `ConversationView` (`IConversation.Read(sinceRevision: null)`)
   /// when a delta offset indicates a gap.
   final Future<Map<String, dynamic>?> Function()? readConversation;
+
+  static final RegExp _stallTimeoutPattern = RegExp(
+    r'timed?\s*out|timeout|took too long|stalled|stall\b|response did not arrive on time|deadline exceeded|IsAlwaysInterleave',
+    caseSensitive: false,
+  );
+
+  /// Returns true when [error] represents a local-model stall or request
+  /// timeout that should render the P4.1 Stall Recovery Card.
+  @visibleForTesting
+  static bool isStallOrTimeoutError(ErrorLineNode error) {
+    final combined = '${error.what} ${error.detail ?? ''}'.trim();
+    if (combined.isEmpty) return false;
+    return _stallTimeoutPattern.hasMatch(combined);
+  }
 
   static String _normalizeTranscriptText(String text) =>
       text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
@@ -895,6 +925,75 @@ class _ConversationViewState extends State<ConversationView> {
     );
   }
 
+  String _resolveFreeSparkModelId() {
+    final models = widget.models;
+    if (models != null) {
+      for (final choice in models) {
+        final id = choice.id.toLowerCase();
+        final label = choice.label.toLowerCase();
+        if (id.contains('spark') || label.contains('free spark')) {
+          return choice.id;
+        }
+      }
+    }
+    return 'intochat/spark-free';
+  }
+
+  Future<void> _switchToFreeSpark() async {
+    final picker = widget.selectModel;
+    if (picker == null) return;
+    await _selectModel(picker, _resolveFreeSparkModelId());
+  }
+
+  static String _resolveReceiptSkillId(
+    MessageNode message,
+    UiGiTurnReceipt receipt,
+  ) {
+    final head = receipt.activeVennHeadId?.trim();
+    if (head != null && head.isNotEmpty) return head;
+    final route = receipt.selectedRoute.trim();
+    if (route.isNotEmpty && route != 'none') return route;
+    return message.id;
+  }
+
+  Future<void> _handleInhibitAndRetry(
+    MessageNode message,
+    UiGiTurnReceipt receipt,
+  ) async {
+    if (widget.onInhibitAndRetry != null) {
+      await widget.onInhibitAndRetry!(message, receipt);
+      return;
+    }
+    final skillId = _resolveReceiptSkillId(message, receipt);
+    if (widget.ctx.callNeuron != null) {
+      await widget.ctx.callNeuron!(
+        'ai.decision-gate',
+        'main',
+        'InhibitSkillHeadAsync',
+        [skillId, true],
+      );
+    }
+    final retry = message.retry;
+    if (retry != null && retry.enabled && widget.ctx.interactive && mounted) {
+      await pressCommand(retry.key, retry.command, widget.ctx, context);
+    }
+  }
+
+  void _handleExportSkill(MessageNode message, UiGiTurnReceipt receipt) {
+    if (widget.onExportSkill != null) {
+      widget.onExportSkill!(message, receipt);
+      return;
+    }
+    final skillId = _resolveReceiptSkillId(message, receipt);
+    widget.ctx.onActivate?.call(
+      WorkspaceAppActivation(
+        application: 'creator',
+        operation: 'open',
+        input: 'export-skill:$skillId',
+      ),
+    );
+  }
+
   Widget _buildTimeline(
     BuildContext context,
     List<MessageNode> messages,
@@ -915,6 +1014,7 @@ class _ConversationViewState extends State<ConversationView> {
       itemCount: itemCount,
       itemBuilder: (context, reversedIndex) {
         if (hasError && reversedIndex == 0) {
+          final isStall = ConversationView.isStallOrTimeoutError(error);
           return Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Center(
@@ -922,11 +1022,33 @@ class _ConversationViewState extends State<ConversationView> {
                 constraints: const BoxConstraints(maxWidth: _maxColumnWidth),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: ErrorLineView(
-                    node: error,
-                    ctx: widget.ctx.deeper(),
-                    onAction: widget.onErrorAction,
-                  ),
+                  child: isStall
+                      ? _StallRecoveryCard(
+                          key: const ValueKey('timeline-stall-recovery-card'),
+                          error: error,
+                          onSwitchToSpark: widget.selectModel != null
+                              ? () => unawaited(_switchToFreeSpark())
+                              : null,
+                          onRetry:
+                              widget.onErrorAction ??
+                              ((error.action != null &&
+                                      error.action!.enabled &&
+                                      widget.ctx.interactive)
+                                  ? () => unawaited(
+                                      pressCommand(
+                                        error.action!.key,
+                                        error.action!.command,
+                                        widget.ctx,
+                                        context,
+                                      ),
+                                    )
+                                  : null),
+                        )
+                      : ErrorLineView(
+                          node: error,
+                          ctx: widget.ctx.deeper(),
+                          onAction: widget.onErrorAction,
+                        ),
                 ),
               ),
             ),
@@ -966,6 +1088,24 @@ class _ConversationViewState extends State<ConversationView> {
                       onReadAloud: (text) => unawaited(
                         _conversation.toggleReadAloud(msg.id, text),
                       ),
+                      giReceipt: widget.giReceipts?[msg.id],
+                      onSwitchToSpark: widget.selectModel != null
+                          ? () => unawaited(_switchToFreeSpark())
+                          : null,
+                      onInhibitAndRetry: widget.giReceipts?[msg.id] != null
+                          ? () => unawaited(
+                              _handleInhibitAndRetry(
+                                msg,
+                                widget.giReceipts![msg.id]!,
+                              ),
+                            )
+                          : null,
+                      onExportSkill: widget.giReceipts?[msg.id] != null
+                          ? () => _handleExportSkill(
+                              msg,
+                              widget.giReceipts![msg.id]!,
+                            )
+                          : null,
                     ),
             ),
           ),
@@ -1427,6 +1567,10 @@ class _AssistantMessageItem extends StatelessWidget {
     this.readAloud = false,
     this.reading = false,
     this.onReadAloud,
+    this.giReceipt,
+    this.onSwitchToSpark,
+    this.onInhibitAndRetry,
+    this.onExportSkill,
   });
 
   final MessageNode message;
@@ -1436,6 +1580,10 @@ class _AssistantMessageItem extends StatelessWidget {
   final bool readAloud;
   final bool reading;
   final ValueChanged<String>? onReadAloud;
+  final UiGiTurnReceipt? giReceipt;
+  final VoidCallback? onSwitchToSpark;
+  final VoidCallback? onInhibitAndRetry;
+  final VoidCallback? onExportSkill;
 
   // The provider's mark before the model's name, when the wire names a known one.
   static Widget? _modelIcon(String? providerIcon, String? label) {
@@ -1483,6 +1631,7 @@ class _AssistantMessageItem extends StatelessWidget {
         model: modelName,
         modelKey: ValueKey('msg-model:${message.id}'),
         modelIcon: _modelIcon(message.providerIcon, formattedChipLabel),
+        giReceipt: giReceipt,
         actions: [
           if (copyText.isNotEmpty && !isRunning)
             UiMessageAction(
@@ -1560,18 +1709,46 @@ class _AssistantMessageItem extends StatelessWidget {
                 ? VoiceClipCard(attachment: a, ctx: ctx)
                 : AttachmentPreviewCard(attachment: a, ctx: ctx),
           for (final card in cards) NodeRenderer.render(card, ctx),
-          if (message.error case final error?)
-            // Why the reply failed; the retry below asks for this turn again.
-            ErrorLineView(
-              key: ValueKey('msg-error:${message.id}'),
-              node: ErrorLineNode(
-                what: error.what,
-                detail: error.detail,
-                action: null,
-              ),
-              ctx: ctx,
+          if (giReceipt != null && !isRunning)
+            _GiReceiptInlineActions(
+              messageId: message.id,
+              receipt: giReceipt!,
+              onInhibitAndRetry: onInhibitAndRetry,
+              onExportSkill: onExportSkill,
             ),
-          if (failedRetry != null)
+          if (message.error case final error?)
+            if (ConversationView.isStallOrTimeoutError(error))
+              _StallRecoveryCard(
+                key: ValueKey('msg-stall-recovery:${message.id}'),
+                error: error,
+                onSwitchToSpark: onSwitchToSpark,
+                onRetry: failedRetry != null &&
+                        failedRetry.enabled &&
+                        ctx.interactive
+                    ? () => unawaited(
+                        pressCommand(
+                          failedRetry.key,
+                          failedRetry.command,
+                          ctx,
+                          context,
+                        ),
+                      )
+                    : null,
+              )
+            else
+              // Why the reply failed; the retry below asks for this turn again.
+              ErrorLineView(
+                key: ValueKey('msg-error:${message.id}'),
+                node: ErrorLineNode(
+                  what: error.what,
+                  detail: error.detail,
+                  action: null,
+                ),
+                ctx: ctx,
+              ),
+          if (failedRetry != null &&
+              (message.error == null ||
+                  !ConversationView.isStallOrTimeoutError(message.error!)))
             keyedControl(
               failedRetry.key,
               UiMixButton.preset(
@@ -2003,6 +2180,286 @@ class _ActiveContextChip extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// P4.1 Apple-minimalist dark utility card (`#2a2a2c`, `18px` radius) shown
+/// when a local model stalls or times out, offering 1-click failover to Free
+/// Spark (`#0066cc`), Retry, and a collapsed Details disclosure.
+class _StallRecoveryCard extends StatefulWidget {
+  const _StallRecoveryCard({
+    super.key,
+    required this.error,
+    this.onSwitchToSpark,
+    this.onRetry,
+  });
+
+  final ErrorLineNode error;
+  final VoidCallback? onSwitchToSpark;
+  final VoidCallback? onRetry;
+
+  @override
+  State<_StallRecoveryCard> createState() => _StallRecoveryCardState();
+}
+
+class _StallRecoveryCardState extends State<_StallRecoveryCard> {
+  static const Color _cardBg = Color(0xFF2A2A2C);
+  static const Color _sparkBlue = Color(0xFF0066CC);
+  static const Color _cardBorder = Color(0x26FFFFFF);
+  static const Color _secondaryBg = Color(0x1AFFFFFF);
+  static const Color _titleInk = Color(0xFFF5F5F7);
+  static const Color _mutedInk = Color(0xFFA1A1A6);
+
+  bool _detailsOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final detailText = [
+      if (widget.error.what.trim().isNotEmpty) widget.error.what.trim(),
+      if (widget.error.detail != null && widget.error.detail!.trim().isNotEmpty)
+        widget.error.detail!.trim(),
+    ].join('\n');
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                LucideIcons.clockAlert,
+                size: 16,
+                color: _mutedInk,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Local model took too long',
+                  style: UiType.textStyle(
+                    14,
+                    weight: FontWeight.w600,
+                    color: _titleInk,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (widget.onSwitchToSpark != null)
+                Semantics(
+                  button: true,
+                  label: 'Switch to Free Spark',
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      key: const ValueKey('stall-switch-to-spark'),
+                      onTap: widget.onSwitchToSpark,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _sparkBlue,
+                          borderRadius: BorderRadius.circular(980),
+                        ),
+                        child: Text(
+                          'Switch to Free Spark',
+                          style: UiType.textStyle(
+                            12.5,
+                            weight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (widget.onRetry != null)
+                Semantics(
+                  button: true,
+                  label: 'Retry',
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      key: const ValueKey('stall-retry'),
+                      onTap: widget.onRetry,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _secondaryBg,
+                          borderRadius: BorderRadius.circular(980),
+                        ),
+                        child: Text(
+                          'Retry',
+                          style: UiType.textStyle(
+                            12.5,
+                            weight: FontWeight.w500,
+                            color: _titleInk,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (detailText.isNotEmpty)
+                Semantics(
+                  button: true,
+                  expanded: _detailsOpen,
+                  label: 'Details',
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      key: const ValueKey('stall-details-toggle'),
+                      onTap: () => setState(() => _detailsOpen = !_detailsOpen),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Details',
+                              style: UiType.textStyle(
+                                12,
+                                weight: FontWeight.w500,
+                                color: _mutedInk,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              _detailsOpen
+                                  ? LucideIcons.chevronUp
+                                  : LucideIcons.chevronDown,
+                              size: 13,
+                              color: _mutedInk,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (_detailsOpen && detailText.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              key: const ValueKey('stall-details-body'),
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1D1D1F),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: _cardBorder),
+              ),
+              child: SelectableText(
+                detailText,
+                style: UiType.tabularStyle(11.5, color: _mutedInk),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// P4.4 Quiet inline actions on a compounded GI reply (`Learned · 0 tokens`):
+/// - "Do it differently" (`#2997ff`) -> 1-turn `-1.0f` inhibition + LLM re-run
+/// - "Export skill" (`#2997ff`) -> 1-click open `CreatorApp` pre-filled with
+///   the crystallized `.intochatskill` bundle
+class _GiReceiptInlineActions extends StatelessWidget {
+  const _GiReceiptInlineActions({
+    required this.messageId,
+    required this.receipt,
+    this.onInhibitAndRetry,
+    this.onExportSkill,
+  });
+
+  static const Color _appleLinkBlue = Color(0xFF2997FF);
+
+  final String messageId;
+  final UiGiTurnReceipt receipt;
+  final VoidCallback? onInhibitAndRetry;
+  final VoidCallback? onExportSkill;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final summaryLabel = receipt.usedSystemOneFastPath
+        ? 'Learned · 0 tokens'
+        : 'Learned · ${receipt.estimatedTokensOffloaded} tokens offloaded';
+
+    return Wrap(
+      key: ValueKey('gi-receipt-actions:$messageId'),
+      spacing: 12,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          summaryLabel,
+          style: UiType.textStyle(12, color: c.textMuted),
+        ),
+        if (onInhibitAndRetry != null)
+          Semantics(
+            button: true,
+            label: 'Do it differently',
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                key: ValueKey('gi-receipt-inhibit:$messageId'),
+                onTap: onInhibitAndRetry,
+                child: Text(
+                  'Do it differently',
+                  style: UiType.textStyle(
+                    12,
+                    weight: FontWeight.w500,
+                    color: _appleLinkBlue,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (onExportSkill != null)
+          Semantics(
+            button: true,
+            label: 'Export skill',
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                key: ValueKey('gi-receipt-export:$messageId'),
+                onTap: onExportSkill,
+                child: Text(
+                  'Export skill',
+                  style: UiType.textStyle(
+                    12,
+                    weight: FontWeight.w500,
+                    color: _appleLinkBlue,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
