@@ -103,6 +103,20 @@ internal static class KnotSourceIngestionPipeline
 
             var text = Encoding.UTF8.GetString(rawBytes);
             var preview = text.Length <= 600 ? text : text[..600];
+            var gateEnvelope = new KnowledgeEnvelope(
+                BrainId: brain.Value,
+                SourceId: $"ref:{relPath}",
+                SourceKind: "knot_source",
+                Collection: "gi_source_code",
+                Title: relPath,
+                Text: preview,
+                OccurredAt: DateTimeOffset.FromUnixTimeMilliseconds(nowMs),
+                ContentSha256: sha256);
+            if (new OsKnowledgeIngestor().IsBlockedByVaultOrPiiGate(gateEnvelope, out _))
+            {
+                continue;
+            }
+
             var refKnotId = $"ref:{relPath}";
             var casKnotId = $"cas:{sha256[..16]}";
             var tokens = ConceptTokenizer.ExtractStructuralTokens($"{relPath} {preview}").Take(12).ToArray();
