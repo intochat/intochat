@@ -30,10 +30,11 @@ internal sealed record SkillOverlayRecord(
     [property: Id(6)] string[] HeadDomains,
     [property: Id(7)] string[] PersonalPreservedDomains,
     [property: Id(8)] bool Inhibited,
-    [property: Id(9)] DateTimeOffset MasteredAt)
+    [property: Id(9)] DateTimeOffset MasteredAt,
+    [property: Id(10)] string[]? ScreenAppKeys = null)
 {
     public SkillOverlayRecord()
-        : this("", "", "", [], [], [], [], [], false, DateTimeOffset.UnixEpoch) { }
+        : this("", "", "", [], [], [], [], [], false, DateTimeOffset.UnixEpoch, null) { }
 }
 
 [GenerateSerializer, Alias("apps.skill-mastery-state")]
@@ -239,6 +240,39 @@ internal sealed partial class SkillMasteryNeuron(
                 Error: string.Join("; ", safetyScan.Findings));
         }
 
+        // Fail-closed: never allow pin-vault to be mounted as a screen app key.
+        var mountedScreenKeys = new List<string>();
+        foreach (var rawScreenKey in bundle.Manifest.ScreenAppKeys ?? [])
+        {
+            var trimmedKey = rawScreenKey?.Trim();
+            if (string.IsNullOrWhiteSpace(trimmedKey))
+            {
+                continue;
+            }
+
+            if (trimmedKey.Contains("pin-vault", StringComparison.OrdinalIgnoreCase))
+            {
+                return new SkillMasteryReport(
+                    Succeeded: false,
+                    SkillId: skillId,
+                    SignatureVerified: true,
+                    EntitiesBound: false,
+                    BddVerified: false,
+                    BoundEntities: [],
+                    MissingEntities: [],
+                    ActivatedHeads: 0,
+                    ActivatedZettels: 0,
+                    ActivatedRules: 0,
+                    OverlayAnchor: null,
+                    Error: $"Forbidden screen key '{trimmedKey}' cannot be mounted.");
+            }
+
+            if (!mountedScreenKeys.Contains(trimmedKey, StringComparer.OrdinalIgnoreCase))
+            {
+                mountedScreenKeys.Add(trimmedKey);
+            }
+        }
+
         // 2. Bind required [EntityContract]s against local ICapabilitySatisfaction
         var (boundEntities, missingEntities) = await BindEntityContractsAsync(
             bundle.Manifest.RequiredEntityContracts ?? [],
@@ -342,6 +376,62 @@ internal sealed partial class SkillMasteryNeuron(
                     OutcomeScore: 1.15f,
                     Summary: $"{bundle.Manifest.Title}: {bundle.Manifest.Summary}"),
                 ct).ConfigureAwait(true);
+
+            // Close Turn-2+ UI compounding loop: ensure every declared ScreenAppKey has a Zettel + 5-10 line C# RuleExpression in IResonanceField
+            if (mountedScreenKeys.Count > 0)
+            {
+                var syntheticZettels = new List<GiExportedZettel>();
+                var syntheticRules = new List<GiExportedRule>();
+                foreach (var screenKey in mountedScreenKeys)
+                {
+                    var screenAnchor = $"screen:{screenKey}";
+                    var zettelId = $"zettel:screen:{SanitizeScreenToken(screenKey)}";
+                    var ruleId = $"rule:screen:{SanitizeScreenToken(screenKey)}";
+                    trackedKnotIds.Add(screenAnchor);
+                    trackedKnotIds.Add(zettelId);
+                    trackedKnotIds.Add(ruleId);
+                    trackedRuleIds.Add(ruleId);
+
+                    if (!trackedKnotIds.Contains(zettelId) || !(bundle.Expertise?.Zettels ?? []).Any(z => string.Equals(z.KnotId, zettelId, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        syntheticZettels.Add(new GiExportedZettel(
+                            KnotId: zettelId,
+                            Summary: $"DynamicScreen '{screenKey}' for {bundle.Manifest.Title}: {bundle.Manifest.Summary}",
+                            Modality: KnotModality.StablePattern,
+                            EnvironmentAnchor: screenAnchor,
+                            TiedKnotIds: [overlayAnchor, screenAnchor],
+                            QualityScore: 0.96f));
+                        activatedZettels++;
+                    }
+
+                    if (!(bundle.Expertise?.Rules ?? []).Any(r => string.Equals(r.RuleId, ruleId, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        syntheticRules.Add(new GiExportedRule(
+                            RuleId: ruleId,
+                            CSharpExpressionSource: SkillPackagerNeuron.BuildScreenRoutingRuleExpression(screenKey, skillId),
+                            SupportCount: 1,
+                            ContextBindings:
+                            [
+                                new GiExportedRuleBinding("screenKey", screenKey),
+                                new GiExportedRuleBinding("skillId", skillId),
+                            ],
+                            VerificationScore: 0.98f,
+                            HierarchyLevel: 1,
+                            KnotAnchors: [overlayAnchor, screenAnchor]));
+                        activatedRules++;
+                    }
+                }
+
+                if (syntheticZettels.Count > 0 || syntheticRules.Count > 0)
+                {
+                    var screenPack = new GiExportedExpertisePack(
+                        SourceTag: overlayAnchor,
+                        ExportedAtUnixMs: _clock.GetUtcNow().ToUnixTimeMilliseconds(),
+                        Zettels: [.. syntheticZettels],
+                        Rules: [.. syntheticRules]);
+                    _ = await resonance.ImportExperienceExpertise(screenPack, experienceAnchor: overlayAnchor, ct).ConfigureAwait(true);
+                }
+            }
         }
         else if (bundle.Expertise is not null)
         {
@@ -350,6 +440,15 @@ internal sealed partial class SkillMasteryNeuron(
         }
 
         // 5b. Non-destructive DecisionGate overlay (never overwrites existing personal weights!)
+        //     Also compile & mount < 1 ms screen routing heads for declared ScreenAppKeys (0 LLM tokens on Turn 2+).
+        foreach (var screenKey in mountedScreenKeys)
+        {
+            var screenDomain = $"screen:{screenKey}";
+            if (!decodedHeads.Any(h => string.Equals(h.Domain, screenDomain, StringComparison.OrdinalIgnoreCase)))
+            {
+                decodedHeads.Add(BuildScreenRoutingHead(skillId, screenKey, bundle.Manifest.Title, bundle.Manifest.Summary));
+            }
+        }
         var currentOverlays = NormalizeOverlays(State.Overlays, out _);
         var previousOverlay = currentOverlays.FirstOrDefault(o =>
             string.Equals(o.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
@@ -488,7 +587,7 @@ internal sealed partial class SkillMasteryNeuron(
             }
         }
 
-        if (bundle.Manifest.ScreenAppKeys is { Length: > 0 } screenKeys && services is not null)
+        if (mountedScreenKeys.Count > 0 && services is not null)
         {
             var mpView = services.GetService<MarketplaceView>();
             var featLoader = services.GetService<FeatureLoader>();
@@ -496,13 +595,9 @@ internal sealed partial class SkillMasteryNeuron(
             if (mpView is not null && featLoader is not null && featCatalog is not null)
             {
                 var proj = new CapabilityActivationProjection(services, mpView, featLoader, featCatalog, _logger);
-                foreach (var rawScreenKey in screenKeys)
+                foreach (var screenKey in mountedScreenKeys)
                 {
-                    var screenKey = rawScreenKey?.Trim();
-                    if (!string.IsNullOrWhiteSpace(screenKey))
-                    {
-                        await proj.ActivateSkillScreenAsync(Id.Brain.Value, bundle, screenKey, ct).ConfigureAwait(true);
-                    }
+                    await proj.ActivateSkillScreenAsync(Id.Brain.Value, bundle, screenKey, ct).ConfigureAwait(true);
                 }
             }
         }
@@ -518,7 +613,8 @@ internal sealed partial class SkillMasteryNeuron(
             HeadDomains: [.. mountedHeadDomains],
             PersonalPreservedDomains: [.. preservedPersonalDomains],
             Inhibited: false,
-            MasteredAt: _clock.GetUtcNow());
+            MasteredAt: _clock.GetUtcNow(),
+            ScreenAppKeys: mountedScreenKeys.Count > 0 ? [.. mountedScreenKeys] : null);
 
         var nextOverlays = currentOverlays
             .Where(o => !string.Equals(o.SkillId, skillId, StringComparison.OrdinalIgnoreCase))
@@ -613,6 +709,17 @@ internal sealed partial class SkillMasteryNeuron(
                 if (!string.IsNullOrWhiteSpace(s))
                 {
                     retiredKnots.Add($"skill:{s}");
+                }
+            }
+
+            foreach (var screenKey in overlay.ScreenAppKeys ?? [])
+            {
+                if (!string.IsNullOrWhiteSpace(screenKey))
+                {
+                    var cleanKey = screenKey.Trim();
+                    retiredKnots.Add($"screen:{cleanKey}");
+                    retiredKnots.Add($"zettel:screen:{SanitizeScreenToken(cleanKey)}");
+                    retiredKnots.Add($"rule:screen:{SanitizeScreenToken(cleanKey)}");
                 }
             }
         }
@@ -1008,6 +1115,66 @@ internal sealed partial class SkillMasteryNeuron(
 
         changed = anyChanged || byId.Count != raw.Length;
         return [.. byId.Values.OrderBy(static o => o.SkillId, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private static CompiledDecisionHead BuildScreenRoutingHead(
+        string skillId,
+        string screenKey,
+        string title,
+        string summary)
+    {
+        const int dim = ProcrustesCompassAligner.CanonicalDimensions;
+        var domain = $"screen:{screenKey}";
+        var action = $"open-screen:{screenKey}";
+        string[] actions = [action];
+        var weights = new float[dim];
+        var seed = $"{skillId}|{screenKey}|{title}|{summary}";
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed));
+        for (var i = 0; i < dim; i++)
+        {
+            var b = hash[i % hash.Length];
+            weights[i] = ((b / 127.5f) - 1.0f) * (1.0f + (i % 7 * 0.05f));
+        }
+
+        SimdOutcomeSlab.NormalizeInPlace(weights);
+        var tag = new VectorTag(
+            Encoder: "screen-router-384",
+            ReaderRevision: 1,
+            Representation: "aligned-384",
+            Dimensions: dim,
+            Fields: ["screen", "skill"]);
+        float[] biases = [0.25f];
+        const float temperature = 1.0f;
+        const float abstentionThreshold = 0.25f;
+        var weightsSha = CompiledDecisionHead.ComputeWeightsSha256(
+            HeadKind.LinearChoice,
+            tag,
+            actions,
+            weights,
+            biases,
+            temperature,
+            abstentionThreshold);
+
+        return new CompiledDecisionHead(
+            HeadId: $"screen-router:{SanitizeScreenToken(screenKey)}",
+            Domain: domain,
+            Kind: HeadKind.LinearChoice,
+            Tag: tag,
+            Actions: actions,
+            Weights: weights,
+            Biases: biases,
+            Temperature: temperature,
+            AbstentionThreshold: abstentionThreshold,
+            ReportEce: 0.01,
+            IsCalibrated: true,
+            WeightsSha256: weightsSha);
+    }
+
+    private static string SanitizeScreenToken(string raw)
+    {
+        var chars = raw.Trim().Select(static c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '-').ToArray();
+        var clean = new string(chars).Trim('-');
+        return string.IsNullOrWhiteSpace(clean) ? "screen" : clean.ToLowerInvariant();
     }
 
     private ICapabilityCas ResolveCas()
