@@ -3,6 +3,7 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Packages;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
 using static IntoChat.OS.UI.Kit;
@@ -103,6 +104,21 @@ internal sealed class AppsSection : ISettingsSection
                 .Small()
                 .WithIntent(IntentKind.OpenWindow, $"os://window/open?app={Uri.EscapeDataString(appId)}"),
             Leading: leading);
+    }
+
+    internal static SettingsGroupModel RenderPackageSchemaGroup(
+        AppsSettingsState state,
+        string appId,
+        PackageSettingSchema schema,
+        IReadOnlyDictionary<string, string>? currentValues = null)
+    {
+        var section = AppSettingsSchemaValidator.BuildSettingsSection(
+            sectionId: $"package-schema-{appId}",
+            title: "Package settings",
+            schema: schema,
+            currentValues: currentValues,
+            description: "Declarative settings defined by intochat.package.json.");
+        return AppSectionGroup(state, appId, section);
     }
 
     private static SettingsGroupModel AppSectionGroup(AppsSettingsState state, string appId, AppSettingsSection section)
