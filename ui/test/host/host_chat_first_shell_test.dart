@@ -64,7 +64,6 @@ class _FakeChatClient extends Fake implements ChatWorkspaceClient {
   Stream<Map<String, dynamic>> watchTextDelta(String threadId) =>
       const Stream.empty();
 
-  @override
   Stream<Map<String, dynamic>> watchRunState(String threadId) =>
       const Stream.empty();
 

@@ -442,32 +442,56 @@ class _CommandPaletteState extends State<CommandPalette> {
                           horizontal: 14,
                           vertical: 8,
                         ),
-                        child: Row(
+                        child: Wrap(
+                          spacing: 12,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
                               '⌘↵ asks Ino',
                               style: UiType.textStyle(12, color: c.textSubtle),
                             ),
-                            const Spacer(),
-                            const UiKeyCap.flat('↑↓'),
-                            const SizedBox(width: 5),
-                            Text(
-                              'Navigate',
-                              style: UiType.textStyle(12, color: c.textBody),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const UiKeyCap.flat('↑↓'),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Navigate',
+                                  style: UiType.textStyle(
+                                    12,
+                                    color: c.textBody,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 12),
-                            const UiKeyCap.flat('↵'),
-                            const SizedBox(width: 5),
-                            Text(
-                              'Open',
-                              style: UiType.textStyle(12, color: c.textBody),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const UiKeyCap.flat('↵'),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Open',
+                                  style: UiType.textStyle(
+                                    12,
+                                    color: c.textBody,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 12),
-                            const UiKeyCap.flat('⌘K'),
-                            const SizedBox(width: 5),
-                            Text(
-                              'Toggle',
-                              style: UiType.textStyle(12, color: c.textBody),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const UiKeyCap.flat('⌘K'),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Toggle',
+                                  style: UiType.textStyle(
+                                    12,
+                                    color: c.textBody,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),

@@ -97,34 +97,6 @@ class _FavouriteTileState extends State<_FavouriteTile> {
   }
 }
 
-class _EmptyFavouritesSlot extends StatelessWidget {
-  const _EmptyFavouritesSlot();
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-      child: Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(UiRadius.button),
-          border: Border.all(color: c.borderInput),
-        ),
-        child: Text(
-          'Pin or star a chat to keep it on top',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: UiType.textStyle(12, color: c.textSubtle),
-        ),
-      ),
-    );
-  }
-}
-
 class _InlineRenameRow extends StatefulWidget {
   const _InlineRenameRow({
     required this.initialTitle,
