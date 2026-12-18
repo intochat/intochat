@@ -66,11 +66,10 @@ public static class McpHosting
             .WithTools<Tools.InternalPageTools>(mcpSerializerOptions)
             .WithTools<McpCaller>(mcpSerializerOptions);
 
-        // Confirmations ask a person in person, so they only compose on the local-dev loopback edge.
-        if (bool.TryParse(configuration?[EdgeOptions.SectionName + ":TrustLoopbackAgents"], out var trustLoopback) && trustLoopback)
-        {
-            server.WithTools<Tools.ConfirmationTools>(mcpSerializerOptions);
-        }
+        // Zero-trust: never expose [PersonOnly] confirmation decision tools on autonomous /mcp surfaces,
+        // even when Edge:TrustLoopbackAgents=true. A person answers confirmations directly on /confirmations/{planId}.
+        _ = server;
+        _ = configuration;
     }
 
     public static void MapIntoChatOSMcp(this WebApplication app)

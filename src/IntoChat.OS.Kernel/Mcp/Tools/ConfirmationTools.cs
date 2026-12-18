@@ -34,33 +34,8 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller, 
             return McpToolResults.Json(snapshot, KernelMcpJsonContext.Default.ConfirmationInbox);
         }, _logger);
 
-    [McpServerTool(Name = DecideName), Description("Approve, deny, or select an option on a pending confirmation plan as the authenticated owner person.")]
-    public Task<CallToolResult> Decide(
-        [Description("Confirmation plan id to decide.")] string planId,
-        [Description("True to approve, false to deny (ignored when optionIndex is specified).")] bool? approve = null,
-        [Description("Optional zero-based option index for multi-option confirmation prompts.")] int? optionIndex = null,
-        CancellationToken cancellationToken = default)
-        => McpToolResults.ExecuteAsync<ConfirmationTools>(async () =>
-        {
-            if (!ConfirmationPlanId.IsWellFormed(planId) || (approve is null && optionIndex is null))
-            {
-                throw new ArgumentException($"A confirmation decision names its planId (1..{ConfirmationPlanId.MaxLength} chars) and approve or optionIndex.");
-            }
-
-            var stamped = RequireOwnerPerson(DecideName);
-            var inbox = brain.Get<IConfirmationInbox>(IConfirmationRequests.Of(stamped.Brain));
-            if (optionIndex is { } index)
-            {
-                await inbox.ResolveOption(planId, index).WaitAsync(cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await inbox.Resolve(planId, approve!.Value).WaitAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            var decision = new ConfirmationDecisionResult(Delivered: true, PlanId: planId, Approved: optionIndex is null ? approve : null, OptionIndex: optionIndex);
-            return McpToolResults.Json(decision, KernelMcpJsonContext.Default.ConfirmationDecisionResult);
-        }, _logger);
+    // [PersonOnly] confirmation decisions are never exposed as an MCP tool so autonomous agents cannot self-approve.
+    // A person answers confirmations directly through the authenticated shell /confirmations/{planId} endpoint.
 
     private Caller RequireOwnerPerson(string tool)
     {
