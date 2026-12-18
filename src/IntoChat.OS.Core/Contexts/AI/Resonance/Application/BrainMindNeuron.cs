@@ -24,24 +24,24 @@ namespace IntoChat.OS.Modules.AI.Resonance.Application;
 [DefaultNeuronType(BrainMindNeuron.NeuronType), DefaultNeuronKey(BrainMindNeuron.DefaultKey)]
 internal interface IBrainMindWire
 {
-    Task<byte[]> ArenaCsr();
-    Task<string?> LatestVizDeltaJson();
-    Task<string> RegisteredZettelsJson();
-    Task<string> ScorecardJson();
-    Task<bool> Hydrated();
-    Task<string> ObserveJson(string observationJson);
-    Task<int> InhibitJson(string inhibitionJson);
-    Task<string> IngestReactiveSkillJson(string snapshotJson);
-    Task<string> ResonateJson(string resonanceRequestJson);
-    Task<string> TryResolveSystemOneJson(string gateRequestJson);
-    Task<string> SleepJson(int minClusterEpisodes);
-    Task<int> ConsolidateToLongTermGraph(float minPromotionCohesion);
-    Task<bool> RollbackCommit(string commitCid);
-    Task<string> ExportSkillBundleJson();
-    Task<int> ImportSkillBundleJson(string bundleJson);
-    Task<string> IngestSourceJson(string ingestRequestJson);
-    Task<string> StartProjectXRayJson(string xrayRequestJson);
-    Task<bool> RecordEpisodeJson(string episodeJson);
+    [Interleaves] Task<byte[]> ArenaCsr();
+    [Interleaves] Task<string?> LatestVizDeltaJson();
+    [Interleaves] Task<string> RegisteredZettelsJson();
+    [Interleaves] Task<string> ScorecardJson();
+    [Interleaves] Task<bool> Hydrated();
+    [Interleaves] Task<string> ObserveJson(string observationJson);
+    [Interleaves] Task<int> InhibitJson(string inhibitionJson);
+    [Interleaves] Task<string> IngestReactiveSkillJson(string snapshotJson);
+    [Interleaves] Task<string> ResonateJson(string resonanceRequestJson);
+    [Interleaves] Task<string> TryResolveSystemOneJson(string gateRequestJson);
+    [Interleaves] Task<string> SleepJson(int minClusterEpisodes);
+    [Interleaves] Task<int> ConsolidateToLongTermGraph(float minPromotionCohesion);
+    [Interleaves] Task<bool> RollbackCommit(string commitCid);
+    [Interleaves] Task<string> ExportSkillBundleJson();
+    [Interleaves] Task<int> ImportSkillBundleJson(string bundleJson);
+    [Interleaves] Task<string> IngestSourceJson(string ingestRequestJson);
+    [Interleaves] Task<string> StartProjectXRayJson(string xrayRequestJson);
+    [Interleaves] Task<bool> RecordEpisodeJson(string episodeJson);
 }
 
 internal sealed record BrainMindEpisodeWire(

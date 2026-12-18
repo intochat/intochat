@@ -80,7 +80,11 @@ internal sealed class MarketplaceBlobStore(IBrainCasStore? cas = null)
 /// Metadata index for Experience payloads: the manifest and CAS pointer, never the bundle's scripts/rules/features inline.
 /// Stored in the Marketplace grain state alongside the listings.
 /// </summary>
-public sealed record ExperienceIndexEntry(ExperienceManifest Manifest, string CasHash, string Digest);
+[GenerateSerializer, Alias("apps.experience-index-entry")]
+public sealed record ExperienceIndexEntry(
+    [property: Id(0)] ExperienceManifest Manifest,
+    [property: Id(1)] string CasHash,
+    [property: Id(2)] string Digest);
 
 /// <summary>
 /// Metadata index for <c>.intochatskill</c> payloads: the manifest and CAS pointer, keeping weight blobs and

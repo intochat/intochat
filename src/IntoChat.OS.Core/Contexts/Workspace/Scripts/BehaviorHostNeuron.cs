@@ -522,18 +522,17 @@ internal sealed class BehaviorHostNeuron(
                     foreach (var sig in page.Signals)
                     {
                         var payloadJson = System.Text.Encoding.UTF8.GetString(sig.Json.Span);
-                        var dispatch = await remoteExecutor.DispatchBehaviorSignalAsync(
-                            Id.Brain.Value,
-                            instance.ScriptId,
+                        var delivered = await DispatchRemoteSignalWithRetryAsync(
+                            instance,
+                            remoteExecutor,
                             sig.Alias,
                             payloadJson,
                             loopCt).ConfigureAwait(true);
-                        if (!string.IsNullOrWhiteSpace(dispatch.Error))
-                        {
-                            throw new InvalidOperationException(dispatch.Error);
-                        }
 
-                        await AckStreamAsync(instance, streamKey, aliases, sig.Alias, null, sig.Position, loopCt).ConfigureAwait(true);
+                        if (delivered)
+                        {
+                            await AckStreamAsync(instance, streamKey, aliases, sig.Alias, null, sig.Position, loopCt).ConfigureAwait(true);
+                        }
                     }
 
                     after = page.Read;
@@ -555,18 +554,18 @@ internal sealed class BehaviorHostNeuron(
 
                         var payloadJson = System.Text.Encoding.UTF8.GetString(
                             RuntimeProtocol.SerializeToUtf8Bytes(entry.Signal, entry.Signal.GetType()));
-                        var dispatch = await remoteExecutor.DispatchBehaviorSignalAsync(
-                            Id.Brain.Value,
-                            instance.ScriptId,
+                        var delivered = await DispatchRemoteSignalWithRetryAsync(
+                            instance,
+                            remoteExecutor,
                             alias,
                             payloadJson,
                             loopCt).ConfigureAwait(true);
-                        if (!string.IsNullOrWhiteSpace(dispatch.Error))
+
+                        if (delivered)
                         {
-                            throw new InvalidOperationException(dispatch.Error);
+                            await AckStreamAsync(instance, streamKey, aliases, alias, null, entry.Sequence, loopCt).ConfigureAwait(true);
                         }
 
-                        await AckStreamAsync(instance, streamKey, aliases, alias, null, entry.Sequence, loopCt).ConfigureAwait(true);
                         after = Math.Max(after, entry.Sequence);
                     }
                 }
@@ -581,6 +580,93 @@ internal sealed class BehaviorHostNeuron(
             instance.Status = BehaviorMountStatus.Faulted;
             _logger.LogWarning(error, "Remote behavior pump '{ScriptId}' faulted on brain '{Brain}'.", instance.ScriptId, Id.Brain.Value);
         }
+    }
+
+    private async Task<bool> DispatchRemoteSignalWithRetryAsync(
+        MountedBehaviorInstance instance,
+        IBehaviorSandboxExecutor remoteExecutor,
+        string signalAlias,
+        string payloadJson,
+        CancellationToken loopCt)
+    {
+        const int maxAttempts = 3;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                var dispatch = await remoteExecutor.DispatchBehaviorSignalAsync(
+                    Id.Brain.Value,
+                    instance.ScriptId,
+                    signalAlias,
+                    payloadJson,
+                    loopCt).ConfigureAwait(true);
+
+                if (string.IsNullOrWhiteSpace(dispatch.Error))
+                {
+                    return true;
+                }
+
+                if (!IsTransientTransportError(dispatch.Error))
+                {
+                    throw new InvalidOperationException(dispatch.Error);
+                }
+
+                instance.LastError = dispatch.Error;
+                if (attempt < maxAttempts)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), Context.Time, loopCt).ConfigureAwait(true);
+                    continue;
+                }
+
+                _logger.LogWarning(
+                    "Remote behavior pump '{ScriptId}' skipped signal '{SignalAlias}' on brain '{Brain}' after {Attempts} transient transport/SSL failures: {Error}",
+                    instance.ScriptId,
+                    signalAlias,
+                    Id.Brain.Value,
+                    maxAttempts,
+                    dispatch.Error);
+                return false;
+            }
+            catch (OperationCanceledException) when (loopCt.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception error) when (IsTransientTransportError(error.Message) || error is System.Net.Http.HttpRequestException or System.Security.Authentication.AuthenticationException)
+            {
+                instance.LastError = error.Message;
+                if (attempt < maxAttempts)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), Context.Time, loopCt).ConfigureAwait(true);
+                    continue;
+                }
+
+                _logger.LogWarning(
+                    error,
+                    "Remote behavior pump '{ScriptId}' skipped signal '{SignalAlias}' on brain '{Brain}' after {Attempts} transient transport/SSL exceptions.",
+                    instance.ScriptId,
+                    signalAlias,
+                    Id.Brain.Value,
+                    maxAttempts);
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool IsTransientTransportError(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error))
+        {
+            return false;
+        }
+
+        return error.Contains("SSL connection could not be established", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("AuthenticationException", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("remote certificate", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("HttpRequestException", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("Connection refused", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("actively refused", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task DrainAndUnloadAsync(MountedBehaviorInstance instance, bool releaseCursors, CancellationToken ct)

@@ -418,6 +418,7 @@ internal sealed class ResonanceFieldNeuron(
     }
 
     [ReadOnlyCall]
+    [Interleaves]
     public async Task<ResonanceFieldGateOutcome> EvaluateTurn(
         string utterance,
         string modality = "chat",
@@ -446,6 +447,7 @@ internal sealed class ResonanceFieldNeuron(
     }
 
     [ReadOnlyCall]
+    [Interleaves]
     public async Task<ExpertiseTurnPack> PrepareTurn(
         string utterance,
         string conversationKey = "conversations/main",
@@ -510,6 +512,7 @@ internal sealed class ResonanceFieldNeuron(
             ElapsedMilliseconds: decision.ElapsedMilliseconds);
     }
 
+    [Interleaves]
     public async Task RecordEpisode(
         string runId,
         string utterance,
@@ -546,6 +549,7 @@ internal sealed class ResonanceFieldNeuron(
             ct).ConfigureAwait(true);
     }
 
+    [Interleaves]
     public async Task<GiProjectXRayOutcome> StartProjectXRay(
         string rootPath,
         string? projectGoal = null,
@@ -602,6 +606,7 @@ internal sealed class ResonanceFieldNeuron(
     }
 
     [ReadOnlyCall]
+    [Interleaves]
     public async Task<GiExportedExpertisePack> ExportExperienceExpertise(
         string? domainPrefix = null,
         float minQualityScore = 1.0f,
@@ -612,6 +617,7 @@ internal sealed class ResonanceFieldNeuron(
         return await ProjectXRayPipeline.ExportSanitizedExpertiseAsync(MindHost(), Id.Brain, domainPrefix, minQualityScore, _clock).ConfigureAwait(true);
     }
 
+    [Interleaves]
     public async Task<int> ImportExperienceExpertise(
         GiExportedExpertisePack pack,
         string? experienceAnchor = null,
@@ -666,6 +672,7 @@ internal sealed class ResonanceFieldNeuron(
         return imported;
     }
 
+    [Interleaves]
     public async Task<GiSourceIngestionOutcome> IngestSource(
         string rootPath,
         string? focusTopic = null,
@@ -723,6 +730,7 @@ internal sealed class ResonanceFieldNeuron(
         }
     }
 
+    [Interleaves]
     public async Task<GiReadinessSnapshot> Consolidate(int minClusterEpisodes = 2, CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
@@ -733,6 +741,7 @@ internal sealed class ResonanceFieldNeuron(
     }
 
     [ReadOnlyCall]
+    [Interleaves]
     public async Task<GiReadinessSnapshot> Snapshot(CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
@@ -740,6 +749,7 @@ internal sealed class ResonanceFieldNeuron(
         return await BuildSnapshotAsync().ConfigureAwait(true);
     }
 
+    [Interleaves]
     public async Task<int> SyncMountedSkills(CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
@@ -747,6 +757,7 @@ internal sealed class ResonanceFieldNeuron(
         return await SyncMountedSkillsCoreAsync(ct).ConfigureAwait(true);
     }
 
+    [Interleaves]
     public async Task<ResonanceSkillSynthesisOutcome> SynthesizeAndMountReactiveSkill(
         string skillId,
         string goalSpecification,
@@ -859,6 +870,7 @@ internal sealed class ResonanceFieldNeuron(
         return new ResonanceSkillSynthesisOutcome(normalizedId, false, false, false, false, 0, null, lastFailure ?? "Synthesis did not produce valid C# skill JSON.", [lastFailure ?? "Invalid JSON"]);
     }
 
+    [Interleaves]
     public async Task<string> Observe(KnotObservation observation, CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
@@ -866,6 +878,7 @@ internal sealed class ResonanceFieldNeuron(
         return await MindHost().ObserveKnotAsync(Id.Brain, observation, ct).ConfigureAwait(true);
     }
 
+    [Interleaves]
     public async Task<int> Inhibit(KnotInhibition inhibition, CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
