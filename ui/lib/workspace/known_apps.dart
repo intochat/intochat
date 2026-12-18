@@ -44,6 +44,7 @@ const Set<String> compiledOsAppIds = {
   'files',
   'friends',
   'vault',
+  'browser',
 };
 
 /// Normalizes OS app identifiers (stripping optional `app.` prefixes and
@@ -80,12 +81,10 @@ bool Function(String app) knowsAppIn(Set<String> known) => (app) {
 IcAppIconSpec iconSpecForKnownApp(String appId) =>
     IcAppIcon.resolveSpec(normalizeOsAppId(appId));
 
-/// The 16 standalone Craft Studios plus duplicate creative folder aliases.
-/// Hidden from the default consumer launcher; available via Ino on-demand or
-/// the Developer toggle.
+/// The 16 standalone Craft Studios.
+/// Hidden from the default consumer launcher (they live inside the unified
+/// Creative Studio / ArtCraft entry or are invoked on-demand by Ino).
 const Set<String> craftStudioAppIds = {
-  'creative-studio',
-  'artcraft',
   'photocraft',
   'filmcraft',
   'vectorcraft',
@@ -110,7 +109,6 @@ const Set<String> craftStudioAppIds = {
 const Set<String> developerHiddenAppIds = {
   'devui',
   'aspire',
-  'creator',
   'engineer',
   'uikit',
   'installer',
@@ -146,7 +144,11 @@ String calmSurfaceForApp(String appId) {
     'codebase' ||
     'data' ||
     'markdraw' ||
-    'linear' => 'Workspace',
+    'linear' ||
+    'creative-studio' ||
+    'artcraft' ||
+    'creator' ||
+    'browser' => 'Workspace',
     'settings' ||
     'marketplace' ||
     'usage' ||

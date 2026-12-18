@@ -7,6 +7,18 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import 'cross_window_router.dart';
 
+/// Native-only shell surfaces that do not need a backend `requestApp` POST
+/// when opened with `operation == 'open'` and no payload.
+const Set<String> _nativeOnlySurfaceAppIds = {
+  'ino',
+  'chat',
+  'friends',
+  'files',
+  'media',
+  'vault',
+  'browser',
+};
+
 /// Translates a legacy `{kind: settings, brainId?, tab?}` wire map through the
 /// single [ShellActivation.fromWireMap] ingress boundary into the canonical
 /// Settings workspace activation wire map.
@@ -666,6 +678,14 @@ class ShellActivationRouter {
     }
 
     final normalizedApp = app.trim().toLowerCase();
+    final canonicalApp = normalizedApp.startsWith('app.')
+        ? normalizedApp.substring('app.'.length)
+        : normalizedApp;
+    final skipBackendOpenRequest =
+        operation == 'open' &&
+        _nativeOnlySurfaceAppIds.contains(canonicalApp) &&
+        (rawInput == null || rawInput.trim().isEmpty) &&
+        (argsJson == null || argsJson.trim().isEmpty);
     final isFriendsApp =
         normalizedApp == 'friends' || normalizedApp == 'app.friends';
     final isChatApp =
@@ -740,10 +760,13 @@ class ShellActivationRouter {
           jsonEncode(activation.toWireMap()),
         );
       }
-      if (operation != null && !navDelivered && app != receiver) {
+      if (operation != null &&
+          !navDelivered &&
+          app != receiver &&
+          !skipBackendOpenRequest) {
         await requestApp?.call(brain, app, operation, rawInput ?? '');
       }
-    } else if (operation != null && !navDelivered) {
+    } else if (operation != null && !navDelivered && !skipBackendOpenRequest) {
       await requestApp?.call(brain, app, operation, rawInput ?? '');
     }
 

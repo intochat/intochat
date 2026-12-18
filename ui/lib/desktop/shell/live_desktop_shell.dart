@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+import '../../src/browser/ino_browser_panel.dart';
 import '../../workspace/chat/chat_workspace_controller.dart';
 import '../../workspace/chat/chat_workspace_window.dart';
 import '../../workspace/codebase/codebase_workspace_window.dart';
@@ -536,6 +537,16 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
               _router.activate(activation, sourceAppId: spec.appId),
             ),
           ),
+        ),
+      );
+    }
+    if (spec.appId == 'browser' || spec.appId == 'app.browser') {
+      return WindowStatusScope(
+        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+        child: InoBrowserPanel(
+          key: ValueKey('$keyPrefix:browser:${spec.id}'),
+          apiBaseUrl:
+              _session.client?.baseUri.toString() ?? 'http://127.0.0.1:5000',
         ),
       );
     }

@@ -46,4 +46,16 @@ void main() {
     expect(session.knowsApp('unknown-app'), isFalse);
     session.dispose();
   });
+
+  test('P3.2: browser is registered and creative-studio/artcraft/creator are unhidden', () {
+    expect(compiledOsAppIds.contains('browser'), isTrue);
+    expect(isDeveloperOrOnDemandApp('creative-studio'), isFalse);
+    expect(isDeveloperOrOnDemandApp('artcraft'), isFalse);
+    expect(isDeveloperOrOnDemandApp('creator'), isFalse);
+    expect(isDeveloperOrOnDemandApp('browser'), isFalse);
+    // True infra tools stay behind Developer toggle.
+    expect(isDeveloperOrOnDemandApp('devui'), isTrue);
+    expect(isDeveloperOrOnDemandApp('aspire'), isTrue);
+    expect(isDeveloperOrOnDemandApp('installer'), isTrue);
+  });
 }
