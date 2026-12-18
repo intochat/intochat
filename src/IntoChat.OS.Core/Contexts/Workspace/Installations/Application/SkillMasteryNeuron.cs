@@ -1127,14 +1127,10 @@ internal sealed partial class SkillMasteryNeuron(
         var domain = $"screen:{screenKey}";
         var action = $"open-screen:{screenKey}";
         string[] actions = [action];
+        var seed = $"{title} {summary} {screenKey} {skillId}".Trim();
+        var embedded = IntoChat.OS.Modules.AI.Memory.HybridMemoryEmbedder.LocalDeterministicEmbed(seed);
         var weights = new float[dim];
-        var seed = $"{skillId}|{screenKey}|{title}|{summary}";
-        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed));
-        for (var i = 0; i < dim; i++)
-        {
-            var b = hash[i % hash.Length];
-            weights[i] = ((b / 127.5f) - 1.0f) * (1.0f + (i % 7 * 0.05f));
-        }
+        Array.Copy(embedded, weights, Math.Min(embedded.Length, dim));
 
         SimdOutcomeSlab.NormalizeInPlace(weights);
         var tag = new VectorTag(

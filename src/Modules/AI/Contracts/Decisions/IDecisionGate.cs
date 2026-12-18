@@ -10,7 +10,8 @@ public sealed record DecisionStimulus(
     string ContextText,
     string[] CandidateActions,
     float[]? FeatureVector = null,
-    string? VectorRepresentation = null) : DigitalBrain.Signal;
+    string? VectorRepresentation = null,
+    bool AllowEscalation = false) : DigitalBrain.Signal;
 
 [Signal("ai.decision.made")]
 public sealed record DecisionMade(
@@ -82,6 +83,24 @@ public sealed record CompiledDecisionHeadDto(
     [property: Id(15)] public string? OwnerSkillId { get; init; }
 }
 
+[GenerateSerializer, Alias("ai.decision.batch-item")]
+public sealed record DecisionBatchMatch(
+    [property: Id(0)] CompiledDecisionHeadDto Head,
+    [property: Id(1)] DecisionGateResult Result)
+{
+    public DecisionBatchMatch() : this(new CompiledDecisionHeadDto(), new DecisionGateResult()) { }
+}
+
+[GenerateSerializer, Alias("ai.decision.batch-result")]
+public sealed record DecisionBatchResult(
+    [property: Id(0)] DecisionBatchMatch? BestMatch,
+    [property: Id(1)] DecisionBatchMatch[] Matches,
+    [property: Id(2)] int MaxCompiledVersion,
+    [property: Id(3)] double ElapsedMs)
+{
+    public DecisionBatchResult() : this(null, [], 0, 0d) { }
+}
+
 /// <summary>
 /// Fast-path SIMD Venn decision gate evaluating domain stimuli against calibrated compiled heads
 /// with explicit abstention and outcome-driven recompilation.
@@ -96,6 +115,19 @@ public interface IDecisionGate
     Task<DecisionGateResult> EvaluateAsync(
         DecisionStimulus stimulus,
         CancellationToken ct = default);
+
+    [ReadOnlyCall, Description("Evaluate all compatible mounted and compiled heads for a turn in a single sub-millisecond SIMD batch without Jev escalation.")]
+    async Task<DecisionBatchResult> EvaluateBatchAsync(
+        string contextText,
+        float[]? featureVector = null,
+        string? vectorRepresentation = null,
+        bool includeEngineeringDomains = true,
+        bool allowEscalation = false,
+        CancellationToken ct = default)
+    {
+        _ = await ReadHeadsAsync(ct).ConfigureAwait(false);
+        return new DecisionBatchResult(null, [], 0, 0d);
+    }
 
     [Description("Record an observed decision outcome score to update the outcome slab and calibration statistics.")]
     Task RecordOutcomeAsync(

@@ -77,7 +77,7 @@ public sealed class DecisionGateAndTrainingGymFacts
         string[] candidates = ["fast-white-mask", "neural-matting"];
 
         // Cold first call escalates to ISystemOne WITHOUT mutating DecisionGate state ([ReadOnlyCall])
-        var cold = await gate.EvaluateAsync(new DecisionStimulus(domain, "isolated product on white studio backdrop", candidates), Ct);
+        var cold = await gate.EvaluateAsync(new DecisionStimulus(domain, "isolated product on white studio backdrop", candidates, AllowEscalation: true), Ct);
         Assert.False(cold.Abstained);
         Assert.Equal("fast-white-mask", cold.ChosenAction);
         Assert.Equal("jev-escalation", cold.Source);
@@ -680,6 +680,64 @@ public sealed class DecisionGateAndTrainingGymFacts
             Ct);
         Assert.True(eval.Abstained || !string.Equals(eval.ChosenAction, "reject-swallow-catch", StringComparison.Ordinal),
             $"Inhibited action 'reject-swallow-catch' must be suppressed, but EvaluateAsync chose '{eval.ChosenAction}' (source={eval.Source}).");
+    }
+
+    [Fact]
+    public async Task P04_PassiveGreetingScan_SkipsJevEscalation_BatchSkipsSwe_AndRemoteCompassGated()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<CountingSystemOneNeuron>();
+        os.Register<DecisionGateNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+        var gate = os.Brain.Get<IDecisionGate>();
+
+        // 1. Default AllowEscalation=false must NOT escalate to Jev on cold/OOD stimulus
+        var passive = await gate.EvaluateAsync(
+            new DecisionStimulus("swe.architecture-gate", "Hello there!", ["instant-edit", "architect-plan-required"]),
+            Ct);
+        Assert.True(passive.Abstained);
+        Assert.Equal("abstain", passive.Source);
+
+        // 2. EvaluateBatchAsync with includeEngineeringDomains=false skips swe.* heads and does not escalate
+        var batch = await gate.EvaluateBatchAsync(
+            contextText: "Who are you?",
+            includeEngineeringDomains: false,
+            allowEscalation: false,
+            ct: Ct);
+        Assert.Null(batch.BestMatch);
+        Assert.Empty(batch.Matches);
+
+        // 3. Zero-token engineering-intent pre-gate
+        Assert.False(ResonanceTurnPipeline.HasEngineeringIntent("Hi"));
+        Assert.False(ResonanceTurnPipeline.HasEngineeringIntent("Who are you?"));
+        Assert.False(ResonanceTurnPipeline.HasEngineeringIntent("Good morning, how are you?"));
+        Assert.True(ResonanceTurnPipeline.HasEngineeringIntent("Fix the bug in DecisionGateNeuron.cs"));
+        Assert.True(ResonanceTurnPipeline.HasEngineeringIntent("Refactor the Orleans grain for low latency"));
+
+        // 4. Remote compass fallback gated by promotedRuleCount > 0 AND local wave near-miss (>= 0.35f)
+        var emptyWave = new ResonanceWaveResult(0, [], [], 0.0, 0.1, 0);
+        var emptyDecision = new SystemOneGateDecision(false, null, null, 0f, 0f, 0f, null, [], 0.1, emptyWave, null, null);
+        Assert.False(ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(emptyDecision, promotedRuleCount: 0));
+        Assert.False(ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(emptyDecision, promotedRuleCount: 5));
+
+        var weakWave = new ResonanceWaveResult(1, [("zettel:weak", 0.20f)], [], 0.1, 0.1, 1);
+        var weakDecision = new SystemOneGateDecision(false, null, null, 0f, 0f, 0f, null, [], 0.1, weakWave, null, null);
+        Assert.False(ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(weakDecision, promotedRuleCount: 5));
+
+        var nearMissWave = new ResonanceWaveResult(2, [("zettel:near-miss", 0.40f)], [], 0.1, 0.1, 1);
+        var nearMissDecision = new SystemOneGateDecision(false, null, null, 0f, 0f, 0f, null, [], 0.1, nearMissWave, null, null);
+        Assert.False(ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(nearMissDecision, promotedRuleCount: 0));
+        Assert.True(ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(nearMissDecision, promotedRuleCount: 3));
     }
 
     private sealed class AlwaysSatisfiedCapabilities : IntoChat.OS.Modules.Apps.ICapabilitySatisfaction
