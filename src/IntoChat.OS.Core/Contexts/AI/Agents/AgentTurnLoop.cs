@@ -217,13 +217,29 @@ internal sealed partial class AgentTurnLoop(
                 allTools.RemoveAll(AgentToolSet.IsWebSearchTool);
             }
 
+            if (restricted is not null
+                && Array.Exists(contractTypes, static c => c == typeof(IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen)))
+            {
+                var existingNames = routableTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+                foreach (var screenTool in AgentToolSet.CreateCoreScreenTools(restricted, edge, plan.Conversation))
+                {
+                    if (existingNames.Add(screenTool.Name))
+                    {
+                        routableTools.Add(screenTool);
+                        allTools.Add(screenTool);
+                    }
+                }
+            }
+
+            var isLocalModel = resolved.Provider is AiProvider.LlamaCpp or AiProvider.Ollama or AiProvider.Device;
             var inputText = string.Join(" ", plan.Input.Content.OfType<AiText>().Select(static part => part.Text));
             var routed = AgentToolSet.SelectInitial(
                 routableTools,
                 inputText,
                 plan.FastPath,
                 hasMetaDiscovery: meta.Count > 0,
-                preferredToolNames: plan.PreferredToolNames);
+                preferredToolNames: plan.PreferredToolNames,
+                maxActiveTools: isLocalModel ? AgentToolSet.LocalModelMaxActiveTools : null);
             if (deferredAppOperationTools.Count > 0)
             {
                 routableTools.AddRange(deferredAppOperationTools);
@@ -262,8 +278,18 @@ internal sealed partial class AgentTurnLoop(
             var searchFn = AgentToolSet.CreateToolsSearchFunction(routableTools, activeTools, options);
             allTools.Add(searchFn);
             activeTools.Add(searchFn);
+            if (resolved.Provider is AiProvider.LlamaCpp or AiProvider.Ollama or AiProvider.Device)
+            {
+                AgentToolSet.CapForLocalModel(activeTools, effectivePlan.FastPath);
+            }
             options.Tools = [.. activeTools];
             options.ToolMode = ChatToolMode.Auto;
+        }
+        else if (resolved.Provider is AiProvider.LlamaCpp or AiProvider.Ollama or AiProvider.Device
+            && activeTools.Count > AgentToolSet.LocalModelMaxActiveTools)
+        {
+            AgentToolSet.CapForLocalModel(activeTools, effectivePlan.FastPath);
+            options.Tools = [.. activeTools];
         }
 
         yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);

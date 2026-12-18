@@ -16,7 +16,8 @@ internal sealed record LlamaCppModelSpec(
     LlamaCppAssetFile Weights,
     LlamaCppAssetFile? Mmproj,
     bool IsSparseMoe,
-    bool UsesLazyMmap)
+    bool UsesLazyMmap,
+    string? ChatTemplate = null)
 {
     public long TotalBytes => Weights.Bytes + (Mmproj?.Bytes ?? 0L);
 }
@@ -58,7 +59,8 @@ internal static class LlamaCppModels
             "37767b631dad0cd096953fa1a9c8f0c172cf4df631d0a99fa2f3c1fdbb4797b0"),
         Mmproj: null,
         IsSparseMoe: false,
-        UsesLazyMmap: false);
+        UsesLazyMmap: false,
+        ChatTemplate: "chatml");
 
     public static readonly LlamaCppModelSpec MiniCpm515BA25BUncensored = new(
         Id: KnownModels.MiniCpm515BA25BUncensored.Id,
@@ -80,7 +82,8 @@ internal static class LlamaCppModels
             "b22df65673b54ed326f18f74826d76f3b65dadc237ffd6306cd52be04544827d"),
         Mmproj: null,
         IsSparseMoe: false,
-        UsesLazyMmap: false);
+        UsesLazyMmap: false,
+        ChatTemplate: "chatml");
 
     public static readonly FrozenDictionary<string, LlamaCppModelSpec> Catalog =
         new Dictionary<string, LlamaCppModelSpec>(StringComparer.OrdinalIgnoreCase)
@@ -201,6 +204,12 @@ internal static class LlamaCppModels
             "--no-warmup",
             "-np", "1",
         };
+
+        if (!string.IsNullOrWhiteSpace(spec.ChatTemplate))
+        {
+            args.Add("--chat-template");
+            args.Add(spec.ChatTemplate);
+        }
 
         if (!string.IsNullOrWhiteSpace(mmprojPath) && File.Exists(mmprojPath))
         {
