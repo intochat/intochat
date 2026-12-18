@@ -68,8 +68,13 @@ internal static class InoAgentRuntime
         var activeResolved = initialResolved;
         var activeDescriptor = initialDescriptor;
         var activeCompactionBudget = initialCompactionBudget;
+        var effectivePrimaryClient = activeResolved.Provider is AiProvider.Ollama or AiProvider.LlamaCpp or AiProvider.Device
+            && primaryClient is not ToolCallRecoveryChatClient
+            ? new ToolCallRecoveryChatClient(primaryClient, logger)
+            : primaryClient;
+
         var failoverClient = new DeviceFailoverChatClient(
-            primaryClient,
+            effectivePrimaryClient,
             async (reason, currentOptions, fallbackCt) =>
             {
                 if (activeResolved.Provider != AiProvider.Device)

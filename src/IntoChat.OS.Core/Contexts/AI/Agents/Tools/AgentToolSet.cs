@@ -24,20 +24,31 @@ internal sealed partial class AgentToolSet
 {
     public const string ToolsSearchName = "tools_search";
     public const string ActivateArtCraftStudioName = "artcraft_activate_studio";
+    public const string ScreenComposeName = "screen_compose";
+    public const string ScreenListName = "screen_list";
+    public const string ScreenReadName = "screen_read";
+    public const string ScreenActName = "screen_act";
 
     /// <summary>MEAI <see cref="AITool.AdditionalProperties"/> key marking a Tier 0 language-agnostic core OS tool.</summary>
     public const string CoreToolProperty = "intochat.agent.core";
+    public const int LocalModelMaxActiveTools = 12;
     private const int InlineExternalPackLimit = 24;
     private const int InlineOsToolLimit = 18;
     private const int RoutedOsTopK = 8;
     private const int MaxActivatedStudioTools = 32;
+
+    private static readonly AdditionalPropertiesDictionary CoreToolProperties = new()
+    {
+        [CoreToolProperty] = true,
+    };
 
     public static IReadOnlyList<AIFunction> SelectInitial(
         IReadOnlyList<AIFunction> routableTools,
         string inputText,
         SystemOneHint? fastPath,
         bool hasMetaDiscovery,
-        string[]? preferredToolNames = null)
+        string[]? preferredToolNames = null,
+        int? maxActiveTools = null)
     {
         if (routableTools.Count == 0)
         {
@@ -88,6 +99,15 @@ internal sealed partial class AgentToolSet
             var positiveMatches = RankLexically(internalOsTools, inputText, RoutedOsTopK, requirePositiveScore: true);
             if (positiveMatches.Count > 0)
             {
+                // Always pin Tier 0 core OS tools (e.g. screen_compose) alongside lexical matches.
+                foreach (var core in internalOsTools)
+                {
+                    if (IsCoreTool(core) && !selected.Contains(core))
+                    {
+                        selected.Add(core);
+                    }
+                }
+
                 // English / matching lexical query: keep tight top-K + essential read/discovery tools without dragging unrequested write tools.
                 foreach (var tool in positiveMatches)
                 {
@@ -116,8 +136,250 @@ internal sealed partial class AgentToolSet
             }
         }
 
-        return Boosted(selected, routableTools, fastPath, preferredToolNames);
+        var boosted = Boosted(selected, routableTools, fastPath, preferredToolNames);
+        if (maxActiveTools is int cap && cap > 0 && boosted.Count > cap)
+        {
+            return ApplyLocalCap(boosted, fastPath, preferredToolNames, cap);
+        }
+
+        return boosted;
     }
+
+    private static IReadOnlyList<AIFunction> ApplyLocalCap(
+        IReadOnlyList<AIFunction> tools,
+        SystemOneHint? fastPath,
+        string[]? preferredToolNames,
+        int cap)
+    {
+        var preferredSet = preferredToolNames is { Length: > 0 }
+            ? new HashSet<string>(preferredToolNames, StringComparer.Ordinal)
+            : null;
+
+        var capped = new List<AIFunction>(cap);
+        void TryAdd(AIFunction fn)
+        {
+            if (capped.Count < cap && !capped.Contains(fn))
+            {
+                capped.Add(fn);
+            }
+        }
+
+        if (fastPath is { Tool.Length: > 0 } hint)
+        {
+            foreach (var fn in tools)
+            {
+                if (string.Equals(fn.Name, hint.Tool, StringComparison.Ordinal))
+                {
+                    TryAdd(fn);
+                }
+            }
+        }
+
+        if (preferredSet is not null)
+        {
+            foreach (var fn in tools)
+            {
+                if (preferredSet.Contains(fn.Name))
+                {
+                    TryAdd(fn);
+                }
+            }
+        }
+
+        foreach (var fn in tools)
+        {
+            if (IsCoreTool(fn))
+            {
+                TryAdd(fn);
+            }
+        }
+
+        foreach (var fn in tools)
+        {
+            TryAdd(fn);
+        }
+
+        return capped;
+    }
+
+    public static void CapForLocalModel(List<AITool> activeTools, SystemOneHint? fastPath, int maxTools = LocalModelMaxActiveTools)
+    {
+        if (maxTools <= 0 || activeTools.Count <= maxTools)
+        {
+            return;
+        }
+
+        var kept = new List<AITool>(maxTools);
+        void TryKeep(AITool tool)
+        {
+            if (kept.Count < maxTools && !kept.Contains(tool))
+            {
+                kept.Add(tool);
+            }
+        }
+
+        // 1. Always preserve tools_search so the local model can widen deferred tools on demand.
+        foreach (var tool in activeTools)
+        {
+            if (tool is AIFunction fn && string.Equals(fn.Name, ToolsSearchName, StringComparison.Ordinal))
+            {
+                TryKeep(tool);
+            }
+        }
+
+        // 2. Preserve System-1 fast-path tool.
+        if (fastPath is { Tool.Length: > 0 } hint)
+        {
+            foreach (var tool in activeTools)
+            {
+                if (tool is AIFunction fn && string.Equals(fn.Name, hint.Tool, StringComparison.Ordinal))
+                {
+                    TryKeep(tool);
+                }
+            }
+        }
+
+        // 3. Preserve Tier-0 core OS tools (screen_compose, screen_list, screen_read, screen_act, etc.).
+        foreach (var tool in activeTools)
+        {
+            if (tool is AIFunction fn && IsCoreTool(fn))
+            {
+                TryKeep(tool);
+            }
+        }
+
+        // 4. Fill remaining budget in existing priority order.
+        foreach (var tool in activeTools)
+        {
+            TryKeep(tool);
+        }
+
+        activeTools.Clear();
+        activeTools.AddRange(kept);
+    }
+
+    public static IReadOnlyList<AIFunction> CreateCoreScreenTools(
+        NeuronSurface restrictedSurface,
+        EdgeAuthority? edge,
+        string conversation)
+    {
+        var brainId = DigitalBrain.Brains.BrainKey.BrainOf(conversation);
+        var directoryKey = string.IsNullOrWhiteSpace(brainId)
+            ? IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory.DefaultKey
+            : IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory.Key(brainId);
+
+        var composeFn = AIFunctionFactory.Create(
+            async (
+                [Description("ComposedViewSpec JSON: {\"screenId\":\"calc\",\"title\":\"Calculator\",\"nodes\":[{\"key\":\"d\",\"component\":\"Display/Text\",\"label\":\"0\"},{\"key\":\"b1\",\"component\":\"Control/Button\",\"label\":\"1\",\"value\":\"1\",\"actionKey\":\"digit\"}],\"actions\":[{\"actionKey\":\"digit\",\"targetContract\":\"screen.dynamic\",\"operation\":\"calc.digit\",\"consented\":true}]}.")] string specJson,
+                [Description("Optional dynamic screen id (defaults to spec.screenId or 'main').")] string? screenId = null,
+                CancellationToken ct = default) =>
+            {
+                using var doc = JsonDocument.Parse(specJson);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    throw new ArgumentException("specJson must be a valid ComposedViewSpec JSON object.", nameof(specJson));
+                }
+
+                var specScreenId = doc.RootElement.TryGetProperty("screenId", out var idEl) && idEl.ValueKind == JsonValueKind.String
+                    ? idEl.GetString()
+                    : null;
+                var targetId = !string.IsNullOrWhiteSpace(screenId) ? screenId.Trim()
+                    : !string.IsNullOrWhiteSpace(specScreenId) ? specScreenId.Trim()
+                    : IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen.DefaultKey;
+                var dynamicKey = string.IsNullOrWhiteSpace(brainId)
+                    ? targetId
+                    : IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen.Key(brainId, targetId);
+                var wrappedArgs = $"{{\"spec\":{specJson}}}";
+                return await AgentTools.Marked(edge, conversation, async () =>
+                {
+                    var result = await restrictedSurface.Call(
+                        typeof(IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen).FullName!,
+                        dynamicKey,
+                        nameof(IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen.Compose),
+                        wrappedArgs,
+                        ct).ConfigureAwait(false);
+                    return result is { } el ? CreateBoxedElement(el) : new { ok = true, screenId = targetId };
+                }).ConfigureAwait(false);
+            },
+            new AIFunctionFactoryOptions
+            {
+                Name = ScreenComposeName,
+                Description = "Compose and open a live interactive VibeOS dynamic screen (calculator, dashboard, form, etc.) from a ComposedViewSpec JSON.",
+                AdditionalProperties = CoreToolProperties,
+            });
+
+        var listFn = AIFunctionFactory.Create(
+            async (CancellationToken ct = default) =>
+                await AgentTools.Marked(edge, conversation, async () =>
+                {
+                    var result = await restrictedSurface.Call(
+                        typeof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory).FullName!,
+                        directoryKey,
+                        nameof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory.List),
+                        "{}",
+                        ct).ConfigureAwait(false);
+                    return result is { } el ? CreateBoxedElement(el) : Array.Empty<object>();
+                }).ConfigureAwait(false),
+            new AIFunctionFactoryOptions
+            {
+                Name = ScreenListName,
+                Description = "List open and available VibeOS screens.",
+                AdditionalProperties = CoreToolProperties,
+            });
+
+        var readFn = AIFunctionFactory.Create(
+            async (
+                [Description("Screen or app id (e.g. 'screen.dynamic', 'calc', 'settings').")] string appId,
+                [Description("Optional instance id (defaults to 'main').")] string instanceId = "main",
+                CancellationToken ct = default) =>
+                await AgentTools.Marked(edge, conversation, async () =>
+                {
+                    var argsJson = $"{{\"appId\":{QuoteJson(appId)},\"instanceId\":{QuoteJson(instanceId)}}}";
+                    var result = await restrictedSurface.Call(
+                        typeof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory).FullName!,
+                        directoryKey,
+                        nameof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory.Read),
+                        argsJson,
+                        ct).ConfigureAwait(false);
+                    return result is { } el ? CreateBoxedElement(el) : new { found = false, appId };
+                }).ConfigureAwait(false),
+            new AIFunctionFactoryOptions
+            {
+                Name = ScreenReadName,
+                Description = "Read a VibeOS screen's current rendered view and interactive controls.",
+                AdditionalProperties = CoreToolProperties,
+            });
+
+        var actFn = AIFunctionFactory.Create(
+            async (
+                [Description("Screen or app id.")] string appId,
+                [Description("Control key to activate.")] string key,
+                [Description("Optional value or action argument.")] string? value = null,
+                [Description("Optional instance id (defaults to 'main').")] string instanceId = "main",
+                CancellationToken ct = default) =>
+                await AgentTools.Marked(edge, conversation, async () =>
+                {
+                    var argsJson = $"{{\"appId\":{QuoteJson(appId)},\"key\":{QuoteJson(key)},\"value\":{QuoteJson(value)},\"instanceId\":{QuoteJson(instanceId)}}}";
+                    var result = await restrictedSurface.Call(
+                        typeof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory).FullName!,
+                        directoryKey,
+                        nameof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory.Act),
+                        argsJson,
+                        ct).ConfigureAwait(false);
+                    return result is { } el ? CreateBoxedElement(el) : new { ok = true, appId, key };
+                }).ConfigureAwait(false),
+            new AIFunctionFactoryOptions
+            {
+                Name = ScreenActName,
+                Description = "Click or submit an interactive control on a VibeOS screen.",
+                AdditionalProperties = CoreToolProperties,
+            });
+
+        return [composeFn, listFn, readFn, actFn];
+    }
+
+    private static string QuoteJson(string? value)
+        => value is null ? "null" : $"\"{JsonEncodedText.Encode(value)}\"";
 
     private static bool IsCoreTool(AIFunction tool)
         => tool.AdditionalProperties is { } properties

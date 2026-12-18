@@ -377,7 +377,9 @@ internal sealed partial class LlamaCppRuntime : ILocalRuntime, IDisposable
             throw new ArgumentException($"llama.cpp does not serve model '{id.Value}'.", nameof(id));
         }
 
-        return new LazyLlamaCppChatClient(id.Value, ct => EnsureModelEndpointAsync(spec, ct));
+        return new IntoChat.OS.Modules.AI.Agents.ToolCallRecoveryChatClient(
+            new LazyLlamaCppChatClient(id.Value, ct => EnsureModelEndpointAsync(spec, ct)),
+            _logger);
     }
 
     public void Dispose() => _processHost.Dispose();

@@ -20,10 +20,11 @@ public interface IDynamicScreen : IScreen
         => string.IsNullOrWhiteSpace(screenId) ? $"{brainId}/{DefaultKey}" : $"{brainId}/{screenId.Trim()}";
 
     /// <summary>Validates and publishes a <see cref="ComposedViewSpec"/> fail-closed.</summary>
+    [CoreTool]
     Task<DynamicScreenComposeResult> Compose(ComposedViewSpec spec);
 
     /// <summary>Returns the currently published <see cref="ComposedViewSpec"/>, or null if not yet composed.</summary>
-    [ReadOnlyCall]
+    [CoreTool, ReadOnlyCall]
     Task<ComposedViewSpec?> ReadSpec();
 }
 
@@ -36,7 +37,8 @@ public sealed record ComposedNodeSpec(
     [property: Id(3)] string? Value = null,
     [property: Id(4)] string? SemanticToken = null,
     [property: Id(5)] string? ActionKey = null,
-    [property: Id(6)] bool Enabled = true);
+    [property: Id(6)] bool Enabled = true,
+    [property: Id(7)] string? RowGroup = null);
 
 /// <summary>An explicit action binding connecting an interactive node to a consented <c>[EntityContract]</c> facade.</summary>
 [GenerateSerializer, Alias("ui.action-binding")]
