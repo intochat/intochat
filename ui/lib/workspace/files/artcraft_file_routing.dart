@@ -116,13 +116,27 @@ abstract final class ArtCraftFileRouting {
     );
   }
 
-  /// Resolves the canonical workspace document path for [item].
+  /// Resolves the canonical VFS document path for [item].
   static String documentPathOf(FileItemDto item) {
     final display = item.displayPath?.trim();
-    if (display != null && display.isNotEmpty) return display;
+    if (display != null && display.isNotEmpty) {
+      return display.startsWith('/') ? display : '/$display';
+    }
     final id = item.id.trim();
     if (id.startsWith('/')) return id;
-    return '/work/${item.name}';
+    final mount = _mountPrefixForConnection(item.connection);
+    return '$mount/${item.name}';
+  }
+
+  static String _mountPrefixForConnection(String connection) {
+    final lower = connection.trim().toLowerCase();
+    if (lower.contains('/local-disk/') || lower.contains('/windows/')) {
+      return '/local';
+    }
+    if (lower.contains('/google-drive/')) {
+      return '/drive';
+    }
+    return '/work';
   }
 
   /// Builds the `os://window/open?app=<studioId>&input=<encodedPath>` URI that

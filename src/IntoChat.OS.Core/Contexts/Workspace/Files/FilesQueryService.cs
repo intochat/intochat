@@ -276,9 +276,23 @@ internal sealed class FilesQueryService(ICapabilityBroker broker, TimeSpan? sear
         {
             var page = await connection.Capability.Search(new SearchQuery(needle, Within: within, PageSize: DefaultPageSize), timeout.Token).ConfigureAwait(false);
             var connKey = StorageConnectionKey.Parse(connection.ConnectionKey);
-            var items = page.Items
-                .Select(item => ToEntry(brain, connKey, item, ancestors: []).ToDto())
-                .ToArray();
+            var items = new DirectoryEntryDto[page.Items.Count];
+            for (var i = 0; i < page.Items.Count; i++)
+            {
+                var item = page.Items[i];
+                IReadOnlyList<Item> ancestors = [];
+                try
+                {
+                    ancestors = await connection.Capability.Ancestors(item.Id, timeout.Token).ConfigureAwait(false);
+                }
+                catch (StorageException)
+                {
+                    // Fall back to empty ancestors if the provider cannot resolve them for a search hit.
+                }
+
+                items[i] = ToEntry(brain, connKey, item, ancestors).ToDto();
+            }
+
             return new SearchGroupDto(
                 Connection: connection.ConnectionKey,
                 Label: label,
@@ -303,6 +317,7 @@ internal sealed class FilesQueryService(ICapabilityBroker broker, TimeSpan? sear
             ? StorageContentEndpoints.ContentPath(brain.Value, connection.Value, item.Id.Value)
             : null;
         var neuronUri = FilesContentClassification.NeuronUriOf(brain, connection.Value, item, ancestors);
+        var displayPath = BrainWorkspaceFiles.DisplayPathOf(connection.Value, item, ancestors);
         return new FileEntry(
             Ref: new StorageItemRef(connection, item.Id),
             Name: item.Name,
@@ -311,7 +326,8 @@ internal sealed class FilesQueryService(ICapabilityBroker broker, TimeSpan? sear
             ModifiedAt: item.Modified,
             Flags: item.Flags,
             ContentUrl: contentUrl,
-            NeuronUri: neuronUri);
+            NeuronUri: neuronUri,
+            DisplayPath: displayPath);
     }
 
     private async Task<IStorage> ResolveStorageAsync(BrainId brain, StorageConnectionKey connection, CancellationToken ct)

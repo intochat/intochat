@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Capabilities.Storage.Confinement;
@@ -86,9 +87,9 @@ public sealed class WorkspaceFilesFacts : IDisposable
         Assert.StartsWith("<svg", await File.ReadAllTextAsync(Path.Combine(_workspace, "diagrams", "architecture.svg"), Ct), StringComparison.Ordinal);
         Assert.Contains("/work/diagrams/architecture.svg", markdraw.App.State.WorkspaceDrawings);
 
-        // A folder that is not there: the scene stays in the canvas and the status says it was not written.
+        // A folder that is not there is auto-created when exporting.
         await markdraw.Request("export", new MarkdrawExport("excalidraw", "/work/missing/architecture.excalidraw"));
-        Assert.Contains("not written to /work/missing/architecture.excalidraw", markdraw.App.State.Status, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(_workspace, "missing", "architecture.excalidraw")));
 
         await File.WriteAllTextAsync(Path.Combine(_workspace, "mine.markdraw"), MarkdrawApp.DefaultPipelineScene, Ct);
         await markdraw.Request("open", new MarkdrawOpen("/work/mine.markdraw"));
@@ -138,6 +139,74 @@ public sealed class WorkspaceFilesFacts : IDisposable
         await studio.Request("open", new CreativeStudioOpen(StudioId: "photocraft"));
 
         Assert.Equal("/work/holiday.png", studio.App.State.ActiveDocument);
+    }
+
+    [Fact]
+    public async Task ResolvesCanonicalVfsMountsWorkLocalAndDriveAndAutoCreatesParentFolders()
+    {
+        var localDiskBase = PathConfinement.Normalize(Directory.CreateTempSubdirectory("local-disk-").FullName);
+        var localDiskRoot = Path.Combine(localDiskBase, "Documents");
+        var driveRoot = PathConfinement.Normalize(Directory.CreateTempSubdirectory("google-drive-").FullName);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(localDiskRoot, "sub"));
+            await File.WriteAllTextAsync(Path.Combine(localDiskRoot, "sub", "hero.svg"), "<svg/>", Ct);
+            Directory.CreateDirectory(Path.Combine(driveRoot, "shared"));
+            await File.WriteAllTextAsync(Path.Combine(driveRoot, "shared", "deck.fig"), "fig-data", Ct);
+
+            await using var os = Host("alice");
+            var brain = new BrainId("alice");
+            os.With<IStorage>(
+                BrainWorkspaceFiles.ConnectionKey(brain, BrainWorkspaceFiles.LocalMount),
+                new ConfinedDiskStorage([new LocalRoot("Documents", localDiskRoot)], new InMemoryOperations(), coordinator: new ConfinedDiskCoordinator(), shape: ConfinedDiskShape.ThisComputer));
+            os.With<IStorage>(
+                BrainWorkspaceFiles.ConnectionKey(brain, BrainWorkspaceFiles.DriveMount),
+                new ConfinedDiskStorage([new LocalRoot("drive-root", driveRoot)], new InMemoryOperations(), coordinator: new ConfinedDiskCoordinator(), shape: ConfinedDiskShape.ThisComputer));
+
+            using var person = os.Edge.Enter(os.Edge.Person("alice", "alice", brain));
+            var vfs = new BrainWorkspaceFiles(os.Services.GetRequiredService<DigitalBrain.Capabilities.ICapabilityBroker>(), brain);
+
+            // Auto-creates nested parent folders under /work
+            var written = await vfs.Write("/work/nested/deep/a.fig", "hello-fig"u8.ToArray(), ct: Ct);
+            Assert.Equal("a.fig", written.Name);
+            Assert.Equal("/work/nested/deep/a.fig", await vfs.Located("/work/nested/deep/a.fig", Ct));
+            Assert.Equal("hello-fig", Encoding.UTF8.GetString((await vfs.Read("/work/nested/deep/a.fig", ct: Ct))!));
+
+            // Resolves /local/ and /drive/ mounts
+            Assert.Equal("/local/Documents/sub/hero.svg", await vfs.Located("/local/Documents/sub/hero.svg", Ct));
+            Assert.Equal("<svg/>", Encoding.UTF8.GetString((await vfs.Read("/local/Documents/sub/hero.svg", ct: Ct))!));
+            Assert.Equal("/drive/shared/deck.fig", await vfs.Located("/drive/shared/deck.fig", Ct));
+            Assert.Equal("fig-data", Encoding.UTF8.GetString((await vfs.Read("/drive/shared/deck.fig", ct: Ct))!));
+
+            // FilesQueryService emits canonical DisplayPath preserving subfolders and mount prefix
+            var query = new FilesQueryService(os.Services.GetRequiredService<DigitalBrain.Capabilities.ICapabilityBroker>());
+            var workRoot = await query.BrowseAsync(brain, BrainWorkspaceFiles.ConnectionKey(brain, BrainWorkspaceFiles.WorkMount), ct: Ct);
+            var workFolder = Assert.Single(workRoot.Items);
+            Assert.Equal("/work", workFolder.DisplayPath);
+
+            var nestedPage = await query.BrowseAsync(brain, BrainWorkspaceFiles.ConnectionKey(brain, BrainWorkspaceFiles.WorkMount), workFolder.ItemId, ct: Ct);
+            var nestedDir = Assert.Single(nestedPage.Items, i => i.Name == "nested");
+            Assert.Equal("/work/nested", nestedDir.DisplayPath);
+
+            var deepPage = await query.BrowseAsync(brain, BrainWorkspaceFiles.ConnectionKey(brain, BrainWorkspaceFiles.WorkMount), nestedDir.ItemId, ct: Ct);
+            var deepDir = Assert.Single(deepPage.Items, i => i.Name == "deep");
+            var filePage = await query.BrowseAsync(brain, BrainWorkspaceFiles.ConnectionKey(brain, BrainWorkspaceFiles.WorkMount), deepDir.ItemId, ct: Ct);
+            var figEntry = Assert.Single(filePage.Items, i => i.Name == "a.fig");
+            Assert.Equal("/work/nested/deep/a.fig", figEntry.DisplayPath);
+
+            var localRoots = await query.BrowseAsync(brain, BrainWorkspaceFiles.ConnectionKey(brain, BrainWorkspaceFiles.LocalMount), ct: Ct);
+            var docsRoot = Assert.Single(localRoots.Items);
+            var localSubPage = await query.BrowseAsync(brain, BrainWorkspaceFiles.ConnectionKey(brain, BrainWorkspaceFiles.LocalMount), docsRoot.ItemId, ct: Ct);
+            var subDir = Assert.Single(localSubPage.Items, i => i.Name == "sub");
+            var heroPage = await query.BrowseAsync(brain, BrainWorkspaceFiles.ConnectionKey(brain, BrainWorkspaceFiles.LocalMount), subDir.ItemId, ct: Ct);
+            var heroEntry = Assert.Single(heroPage.Items, i => i.Name == "hero.svg");
+            Assert.Equal("/local/Documents/sub/hero.svg", heroEntry.DisplayPath);
+        }
+        finally
+        {
+            try { Directory.Delete(localDiskBase, recursive: true); } catch (IOException) { }
+            try { Directory.Delete(driveRoot, recursive: true); } catch (IOException) { }
+        }
     }
 
     public void Dispose()

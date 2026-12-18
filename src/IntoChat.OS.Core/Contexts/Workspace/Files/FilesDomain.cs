@@ -114,7 +114,8 @@ internal sealed record FileEntry(
     DateTimeOffset? ModifiedAt,
     ItemFlags Flags,
     string? ContentUrl,
-    string NeuronUri)
+    string NeuronUri,
+    string? DisplayPath = null)
 {
     public DirectoryEntryDto ToDto() => new(
         Connection: Ref.Connection.Value,
@@ -130,7 +131,8 @@ internal sealed record FileEntry(
         ModifiedAt: ModifiedAt,
         Flags: FilesContentClassification.FormatFlags(Flags),
         ContentUrl: ContentUrl,
-        NeuronUri: NeuronUri);
+        NeuronUri: NeuronUri,
+        DisplayPath: DisplayPath);
 }
 
 internal sealed record FolderListing(
