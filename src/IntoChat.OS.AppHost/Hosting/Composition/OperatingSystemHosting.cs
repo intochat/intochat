@@ -360,7 +360,8 @@ public static class OperatingSystemHosting
                 var https = exec.GetEndpoint("https");
                 context.EnvironmentVariables["ASPNETCORE_URLS"] =
                     ReferenceExpression.Create($"http://localhost:{http.Property(EndpointProperty.TargetPort)};https://localhost:{https.Property(EndpointProperty.TargetPort)}");
-            });
+            })
+            .WithOtlpExporter();
         return exec;
     }
 
