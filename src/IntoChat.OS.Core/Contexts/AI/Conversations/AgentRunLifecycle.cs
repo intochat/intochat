@@ -68,6 +68,24 @@ internal static class AgentRunLifecycle
             return (state, Applied: false);
         }
 
+        if (string.Equals(error?.Trim(), "Stopped by caller.", StringComparison.OrdinalIgnoreCase))
+        {
+            var cancelled = open with
+            {
+                Status = AgentRunStatus.Cancelled,
+                EndedAt = now,
+                Error = null,
+            };
+            var nextCancelled = state with
+            {
+                ActiveRun = null,
+                Replacing = null,
+                CancelledRunIds = RememberTombstone(state.CancelledRunIds, open.RunId),
+                Runs = ConversationSupport.KeepRun(state.Runs, cancelled),
+            };
+            return (nextCancelled, Applied: true);
+        }
+
         var closed = open with
         {
             Status = AgentRunStatus.Failed,
@@ -95,7 +113,7 @@ internal static class AgentRunLifecycle
             {
                 Status = AgentRunStatus.Cancelled,
                 EndedAt = now,
-                Error = "Stopped by caller.",
+                Error = null,
                 Reply = partialReply,
             };
             var next = state with
@@ -116,7 +134,7 @@ internal static class AgentRunLifecycle
                 var tombstoned = new AgentRun(cleanPending, AgentRunStatus.Cancelled, string.Empty, now)
                 {
                     EndedAt = now,
-                    Error = "Stopped by caller.",
+                    Error = null,
                 };
                 var next = state with
                 {

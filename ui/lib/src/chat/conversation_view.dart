@@ -134,6 +134,100 @@ class ConversationView extends StatefulWidget {
   /// when a delta offset indicates a gap.
   final Future<Map<String, dynamic>?> Function()? readConversation;
 
+  static String _normalizeTranscriptText(String text) =>
+      text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  static String? _extractTurnKey(String id) {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) return null;
+    final match = RegExp(
+      r'^(?:turn|voice|transcript|said)[:/_-]([A-Za-z0-9_-]+)',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    return match?.group(1)?.toLowerCase();
+  }
+
+  static bool _isEmptyFailedAssistantStub(MessageNode msg) {
+    if (parseMessageRole(msg.role) != WireMessageRole.assistant) return false;
+    final status = parseMessageStatus(msg.status);
+    if (status != WireMessageStatus.failed &&
+        status != WireMessageStatus.interrupted) {
+      return false;
+    }
+    if (msg.text.trim().isNotEmpty) return false;
+    if (msg.cards != null && msg.cards!.isNotEmpty) return false;
+    if (msg.activities != null && msg.activities!.isNotEmpty) return false;
+    if (msg.retry != null) return false;
+    if (msg.error != null) return false;
+    return true;
+  }
+
+  /// Deduplicates timeline messages by exact `msg.id` as well as duplicate
+  /// voice transcripts sharing `(turnId / normalizedText)` within a 2s window.
+  @visibleForTesting
+  static List<MessageNode> deduplicateTimelineMessages(
+    List<MessageNode> messages, {
+    Map<String, DateTime>? seenAt,
+    DateTime? now,
+    Duration window = const Duration(seconds: 2),
+  }) {
+    final clock = now ?? DateTime.now();
+    final timestamps = seenAt ?? <String, DateTime>{};
+    final seenIds = <String, int>{};
+    final seenByTurn = <String, int>{};
+    final seenByText = <String, (int index, DateTime at)>{};
+    final visibleMessages = <MessageNode>[];
+
+    for (var i = 0; i < messages.length; i++) {
+      final msg = messages[i];
+      if (_isEmptyFailedAssistantStub(msg)) continue;
+
+      final msgAt = msg.id.isNotEmpty
+          ? timestamps.putIfAbsent(msg.id, () => clock)
+          : clock;
+
+      if (msg.id.isNotEmpty) {
+        final existingIndex = seenIds[msg.id];
+        if (existingIndex != null) {
+          visibleMessages[existingIndex] = msg;
+          continue;
+        }
+      }
+
+      final normalized = _normalizeTranscriptText(msg.text);
+      final role = msg.role.trim().toLowerCase();
+      if (normalized.isNotEmpty) {
+        final turnId = _extractTurnKey(msg.id);
+        if (turnId != null) {
+          final turnKey = '$role::$turnId::$normalized';
+          final existingTurnIdx = seenByTurn[turnKey];
+          if (existingTurnIdx != null) {
+            visibleMessages[existingTurnIdx] = msg;
+            if (msg.id.isNotEmpty) seenIds[msg.id] = existingTurnIdx;
+            continue;
+          }
+          seenByTurn[turnKey] = visibleMessages.length;
+        }
+
+        final textKey = '$role::$normalized';
+        final recent = seenByText[textKey];
+        if (recent != null && msgAt.difference(recent.$2).abs() <= window) {
+          visibleMessages[recent.$1] = msg;
+          if (msg.id.isNotEmpty) seenIds[msg.id] = recent.$1;
+          continue;
+        }
+        seenByText[textKey] = (visibleMessages.length, msgAt);
+      }
+
+      if (msg.id.isNotEmpty) {
+        seenIds[msg.id] = visibleMessages.length;
+      }
+      visibleMessages.add(msg);
+    }
+
+    return visibleMessages;
+  }
+
   @override
   State<ConversationView> createState() => _ConversationViewState();
 }
@@ -159,6 +253,7 @@ class _ConversationViewState extends State<ConversationView> {
 
   late final ConversationController _conversation;
   final List<AttachmentNode> _stagedAttachments = <AttachmentNode>[];
+  final Map<String, DateTime> _messageFirstSeenAt = <String, DateTime>{};
   bool _uploadingAttachment = false;
   bool _startingCall = false;
   bool _lastCallVideoEnabled = false;
@@ -805,20 +900,10 @@ class _ConversationViewState extends State<ConversationView> {
     List<MessageNode> messages,
     ErrorLineNode? error,
   ) {
-    final seenIds = <String, int>{};
-    final visibleMessages = <MessageNode>[];
-    for (final msg in messages) {
-      if (_isEmptyFailedAssistantStub(msg)) continue;
-      if (msg.id.isNotEmpty) {
-        final existingIndex = seenIds[msg.id];
-        if (existingIndex != null) {
-          visibleMessages[existingIndex] = msg;
-          continue;
-        }
-        seenIds[msg.id] = visibleMessages.length;
-      }
-      visibleMessages.add(msg);
-    }
+    final visibleMessages = ConversationView.deduplicateTimelineMessages(
+      messages,
+      seenAt: _messageFirstSeenAt,
+    );
     final hasError = error != null;
     final itemCount = visibleMessages.length + (hasError ? 1 : 0);
     final modelNames = _buildModelNames(widget.models);
@@ -900,21 +985,6 @@ class _ConversationViewState extends State<ConversationView> {
       }
     }
     return names;
-  }
-
-  static bool _isEmptyFailedAssistantStub(MessageNode msg) {
-    if (parseMessageRole(msg.role) != WireMessageRole.assistant) return false;
-    final status = parseMessageStatus(msg.status);
-    if (status != WireMessageStatus.failed &&
-        status != WireMessageStatus.interrupted) {
-      return false;
-    }
-    if (msg.text.trim().isNotEmpty) return false;
-    if (msg.cards != null && msg.cards!.isNotEmpty) return false;
-    if (msg.activities != null && msg.activities!.isNotEmpty) return false;
-    if (msg.retry != null) return false;
-    if (msg.error != null) return false;
-    return true;
   }
 
   Widget _buildBottomDock(BuildContext context, UiColors c, Node? waiting) {
@@ -1268,10 +1338,32 @@ class _UserMessageItem extends StatelessWidget {
                   if (message.text.isNotEmpty) const SizedBox(height: 8),
                 ],
                 if (message.text.isNotEmpty)
-                  UiUserBubble(
-                    key: ValueKey('msg-user-bubble:${message.id}'),
-                    child: Text(message.text),
-                  ),
+                  if (Theme.of(context).brightness == Brightness.dark)
+                    Container(
+                      key: ValueKey('msg-user-bubble:${message.id}'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2A2A2C),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Text(
+                        message.text,
+                        style: const TextStyle(
+                          color: Color(0xFFFFFFFF),
+                          fontSize: 17,
+                          fontFamily: 'SF Pro Text',
+                          height: 1.47,
+                        ),
+                      ),
+                    )
+                  else
+                    UiUserBubble(
+                      key: ValueKey('msg-user-bubble:${message.id}'),
+                      child: Text(message.text),
+                    ),
                 if (cards.isNotEmpty) ...[
                   if (message.text.isNotEmpty) const SizedBox(height: 8),
                   for (var i = 0; i < cards.length; i++) ...[
