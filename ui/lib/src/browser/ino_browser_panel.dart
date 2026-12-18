@@ -24,7 +24,7 @@ class InoBrowserPanel extends StatefulWidget {
   const InoBrowserPanel({
     super.key,
     required this.apiBaseUrl,
-    this.initialUrl = 'https://linear.app',
+    this.initialUrl = '',
   });
 
   final String apiBaseUrl;
@@ -66,26 +66,39 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
   }
 
   Future<void> _init() async {
+    final initial = widget.initialUrl.trim();
+    if (initial.isEmpty || initial == 'about:blank') {
+      return;
+    }
     if (_useWindowsWebView) {
-      try {
-        final ctrl = WebviewController();
-        await ctrl.initialize();
-        await ctrl.loadUrl(widget.initialUrl);
-        if (!mounted) return;
-        setState(() {
-          _winWebView = ctrl;
-          _winReady = true;
-        });
+      final ready = await _ensureWindowsWebView();
+      if (ready && _winWebView != null) {
+        await _winWebView!.loadUrl(initial);
         return;
-      } catch (e) {
-        if (!mounted) return;
-        setState(
-          () => _error = 'WebView2 init failed, using server session: $e',
-        );
       }
     }
     await _ensureServerSession();
-    await _navigate(widget.initialUrl);
+    await _navigate(initial);
+  }
+
+  Future<bool> _ensureWindowsWebView() async {
+    if (_winReady && _winWebView != null) return true;
+    try {
+      final ctrl = WebviewController();
+      await ctrl.initialize();
+      if (!mounted) return false;
+      setState(() {
+        _winWebView = ctrl;
+        _winReady = true;
+      });
+      return true;
+    } catch (_) {
+      if (!mounted) return false;
+      setState(
+        () => _error = 'Embedded browser is unavailable on this device. Switching to server view.',
+      );
+      return false;
+    }
   }
 
   Future<void> _ensureServerSession() async {
@@ -101,15 +114,18 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
 
   Future<void> _navigate(String rawUrl) async {
     final trimmed = rawUrl.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty || trimmed == 'about:blank') return;
     final url = trimmed.startsWith('http://') || trimmed.startsWith('https://')
         ? trimmed
         : 'https://$trimmed';
     _urlController.text = url;
 
-    if (_winReady && _winWebView != null) {
-      await _winWebView!.loadUrl(url);
-      return;
+    if (_useWindowsWebView) {
+      final ready = await _ensureWindowsWebView();
+      if (ready && _winWebView != null) {
+        await _winWebView!.loadUrl(url);
+        return;
+      }
     }
 
     setState(() {
@@ -174,6 +190,7 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
+    final type = UiType.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final chromeSurface = isDark
         ? const Color(0xFF272729)
@@ -227,7 +244,7 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
                           key: const ValueKey('ino-browser-url-field'),
                           controller: _urlController,
                           focusNode: _urlFocus,
-                          style: UiType.tabularStyle(13.5, color: c.textStrong),
+                          style: type.meta.copyWith(color: c.textStrong),
                           decoration: InputDecoration(
                             isDense: true,
                             filled: false,
@@ -236,8 +253,7 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
                             focusedBorder: InputBorder.none,
                             contentPadding: EdgeInsets.zero,
                             hintText: 'Search or enter website…',
-                            hintStyle: UiType.textStyle(
-                              13.5,
+                            hintStyle: type.caption.copyWith(
                               color: c.textSubtle,
                             ),
                           ),
@@ -485,6 +501,7 @@ class _BrowserSnapshotRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final type = UiType.of(context);
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -514,7 +531,7 @@ class _BrowserSnapshotRow extends StatelessWidget {
                       selector,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: UiType.tabularStyle(11.5, color: c.textMuted),
+                      style: type.meta,
                     ),
                   ],
                 ],

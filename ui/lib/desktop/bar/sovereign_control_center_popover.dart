@@ -30,6 +30,7 @@ class SovereignHardwareTrayPill extends StatelessWidget {
         }
         final c = UiColors.of(context);
         final tokens = UiTokens.of(context);
+        final type = UiType.of(context);
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -51,9 +52,8 @@ class SovereignHardwareTrayPill extends StatelessWidget {
                     const SizedBox(width: 4),
                     Text(
                       'AMNESIC RAM · USB-Yank Armed',
-                      style: UiType.textStyle(
-                        11.5,
-                        weight: FontWeight.w700,
+                      style: type.metaStrong.copyWith(
+                        fontWeight: FontWeight.w700,
                         color: c.textStrong,
                       ),
                     ),
@@ -74,9 +74,8 @@ class SovereignHardwareTrayPill extends StatelessWidget {
                 ),
                 child: Text(
                   'PORTABLE POCKET OS',
-                  style: UiType.textStyle(
-                    11.5,
-                    weight: FontWeight.w700,
+                  style: type.metaStrong.copyWith(
+                    fontWeight: FontWeight.w700,
                     color: c.accent,
                   ),
                 ),
@@ -138,12 +137,7 @@ class SovereignHardwareTrayPill extends StatelessWidget {
                         const SizedBox(width: 4),
                         Text(
                           '${snap.batteryPercent}%',
-                          style: UiType.textStyle(
-                            12.5,
-                            weight: FontWeight.w600,
-                            color: c.textBody,
-                            tnum: true,
-                          ),
+                          style: type.metaStrong.copyWith(color: c.textBody),
                         ),
                       ],
                       const SizedBox(width: 6),
@@ -223,6 +217,7 @@ class _SovereignControlCenterPopoverState
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
+    final type = UiType.of(context);
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -241,16 +236,14 @@ class _SovereignControlCenterPopoverState
                   Expanded(
                     child: Text(
                       'Sovereign OS · Slot ${snap.activeSlot} (${snap.bootMode})',
-                      style: UiType.textStyle(
-                        12.5,
-                        weight: FontWeight.w700,
-                        color: c.textStrong,
+                      style: type.metaStrong.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
                   Text(
                     snap.gpuSleepingD3Cold ? 'RTX D3cold (0W)' : 'GPU Active',
-                    style: UiType.textStyle(11.5, color: c.textMuted),
+                    style: type.meta,
                   ),
                 ],
               ),
@@ -265,11 +258,7 @@ class _SovereignControlCenterPopoverState
                       label: Text(
                         snap.wifiSsid ?? 'Join Wi-Fi',
                         overflow: TextOverflow.ellipsis,
-                        style: UiType.textStyle(
-                          11.5,
-                          weight: FontWeight.w600,
-                          color: c.textStrong,
-                        ),
+                        style: type.metaStrong,
                       ),
                       onPressed: () {
                         setState(() => _wifiExpanded = !_wifiExpanded);
@@ -294,11 +283,7 @@ class _SovereignControlCenterPopoverState
                                 ? 'Bluetooth On'
                                 : 'Bluetooth'),
                         overflow: TextOverflow.ellipsis,
-                        style: UiType.textStyle(
-                          11.5,
-                          weight: FontWeight.w600,
-                          color: c.textStrong,
-                        ),
+                        style: type.metaStrong,
                       ),
                       onPressed: () async {
                         if (!snap.bluetoothPowered) {
@@ -331,7 +316,7 @@ class _SovereignControlCenterPopoverState
                             padding: const EdgeInsets.symmetric(vertical: 4),
                             child: Text(
                               '${net.ssid} (${net.security})',
-                              style: UiType.textStyle(11.5, color: c.textBody),
+                              style: type.caption,
                             ),
                           ),
                         ),
@@ -390,11 +375,7 @@ class _SovereignControlCenterPopoverState
                           Expanded(
                             child: Text(
                               'Pairing active (PipeWire A2DP/HFP & HID)',
-                              style: UiType.textStyle(
-                                11.5,
-                                weight: FontWeight.w600,
-                                color: c.textStrong,
-                              ),
+                              style: type.metaStrong,
                             ),
                           ),
                           TextButton(
@@ -446,11 +427,7 @@ class _SovereignControlCenterPopoverState
                     child: Text(
                       '${snap.brightnessPercent}%',
                       textAlign: TextAlign.right,
-                      style: UiType.textStyle(
-                        11.5,
-                        color: c.textMuted,
-                        tnum: true,
-                      ),
+                      style: type.meta,
                     ),
                   ),
                 ],
@@ -486,11 +463,7 @@ class _SovereignControlCenterPopoverState
                     child: Text(
                       '${snap.volumePercent}%',
                       textAlign: TextAlign.right,
-                      style: UiType.textStyle(
-                        11.5,
-                        color: c.textMuted,
-                        tnum: true,
-                      ),
+                      style: type.meta,
                     ),
                   ),
                 ],

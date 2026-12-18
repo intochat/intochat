@@ -88,6 +88,7 @@ class _StatusTray extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
+    final type = UiType.of(context);
     final now = DateTime.now();
     final clock =
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
@@ -107,12 +108,7 @@ class _StatusTray extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   _computePillLabel(),
-                  style: UiType.textStyle(
-                    12.5,
-                    weight: FontWeight.w600,
-                    color: c.textBody,
-                    tnum: true,
-                  ),
+                  style: type.metaStrong.copyWith(color: c.textBody),
                 ),
               ],
             ),
