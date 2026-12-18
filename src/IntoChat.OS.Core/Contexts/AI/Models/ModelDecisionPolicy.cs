@@ -1,7 +1,4 @@
 using System.Collections.Immutable;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.Apps;
@@ -10,6 +7,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using static IntoChat.OS.Modules.AI.Models.ModelPolicyTables;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
@@ -163,46 +161,25 @@ internal static partial class ModelDecisionPolicy
             return true;
         }
 
-        switch (kind)
+        return kind switch
         {
-            case StoredModelKind.DeviceRoute:
-                return false;
-            case StoredModelKind.InferenceNode:
-                return true;
-            case StoredModelKind.OllamaTag:
-                return true;
-            case StoredModelKind.Card:
-                var card = KnownModels.Find(parsedValue)!;
-                if (LocalRuntimeInventory.IsDeviceProvider(card.Provider))
-                {
-                    return true;
-                }
-                if (LocalRuntimeInventory.IsCloudChatProvider(card.Provider)
-                    && !readiness.IsCloudConfigured(card.Provider)
-                    && readiness.HasHostChatClient
-                    && !readiness.AnyCloudConfigured)
-                {
-                    return true;
-                }
-                return false;
-            case StoredModelKind.Profile when TryFindProfile(configuration, parsedValue, out var matchedName, out var profile):
-                var provider = ParseProvider(Clean(profile.Provider) ?? throw new ArgumentException($"Model profile '{matchedName}' requires a provider."));
-                if (LocalRuntimeInventory.IsDeviceProvider(provider))
-                {
-                    return true;
-                }
-                if (LocalRuntimeInventory.IsCloudChatProvider(provider)
-                    && !readiness.IsCloudConfigured(provider)
-                    && readiness.HasHostChatClient
-                    && !readiness.AnyCloudConfigured)
-                {
-                    return true;
-                }
-                return false;
-            default:
-                return true;
-        }
+            StoredModelKind.DeviceRoute => false,
+            StoredModelKind.InferenceNode or StoredModelKind.OllamaTag => true,
+            StoredModelKind.Card => NeedsLocalProbeForProvider(KnownModels.Find(parsedValue)!.Provider, readiness),
+            StoredModelKind.Profile when TryFindProfile(configuration, parsedValue, out var matchedName, out var profile)
+                => NeedsLocalProbeForProvider(
+                    ParseProvider(Clean(profile.Provider) ?? throw new ArgumentException($"Model profile '{matchedName}' requires a provider.")),
+                    readiness),
+            _ => true,
+        };
     }
+
+    private static bool NeedsLocalProbeForProvider(AiProvider provider, ProviderReadiness readiness)
+        => LocalRuntimeInventory.IsDeviceProvider(provider)
+            || (LocalRuntimeInventory.IsCloudChatProvider(provider)
+                && !readiness.IsCloudConfigured(provider)
+                && readiness.HasHostChatClient
+                && !readiness.AnyCloudConfigured);
 
     internal static (bool Ready, string? Reason) CheckCardAvailability(
         ModelCard card,
@@ -215,99 +192,69 @@ internal static partial class ModelDecisionPolicy
         ArgumentNullException.ThrowIfNull(local);
         ArgumentNullException.ThrowIfNull(readiness);
 
-        switch (card.Provider)
+        return card.Provider switch
         {
-            case AiProvider.Ollama:
-                if (local.TryGetInstalled(card.Id.Value, out var ollamaHit) && ollamaHit.Probe.Reachable)
-                {
-                    return (true, null);
-                }
-                if (local.ProviderProbes.TryGetValue(AiProvider.Ollama, out var ollamaProbe) && !ollamaProbe.AnyReachable)
-                {
-                    return (false, OllamaNotRunningReason);
-                }
-                return (false, NotInstalledReason);
+            AiProvider.Ollama or AiProvider.FoundryLocal or AiProvider.LlamaCpp => CheckLocalRuntimeCard(card, local),
+            AiProvider.SherpaOnnx => local.TryGetInstalled(card.Id.Value, out var sherpaHit) && sherpaHit.Probe.Reachable
+                ? (true, null)
+                : (false, NotInstalledReason),
+            AiProvider.OpenAICompatible => CheckOpenAICompatibleCard(card, configuration, local),
+            AiProvider.OpenAI or AiProvider.Anthropic or AiProvider.Google or AiProvider.XAI or AiProvider.OpenRouter
+                => readiness.IsCloudConfigured(card.Provider) ? (true, null) : (false, NoKeyReason),
+            AiProvider.AzureFoundry
+                => readiness.IsCloudConfigured(AiProvider.AzureFoundry) ? (true, null) : (false, NotConfiguredReason),
+            AiProvider.TypeSafe => readiness.TypeSafeReady ? (true, null) : (false, NoKeyReason),
+            AiProvider.Host => readiness.HasHostChatClient ? (true, null) : (false, NotConfiguredReason),
+            AiProvider.Device => (true, null),
+            _ => (false, NotConfiguredReason),
+        };
+    }
 
-            case AiProvider.FoundryLocal:
-                if (local.TryGetInstalled(card.Id.Value, out var foundryHit) && foundryHit.Probe.Reachable)
-                {
-                    return (true, null);
-                }
-                if (local.ProviderProbes.TryGetValue(AiProvider.FoundryLocal, out var foundryProbe) && !foundryProbe.AnyReachable)
-                {
-                    return (false, FoundryNotAvailableReason);
-                }
-                return (false, NotInstalledReason);
-
-            case AiProvider.LlamaCpp:
-                if (local.TryGetInstalled(card.Id.Value, out var llamaHit) && llamaHit.Probe.Reachable)
-                {
-                    return (true, null);
-                }
-                if (local.ProviderProbes.TryGetValue(AiProvider.LlamaCpp, out var llamaProbe) && !llamaProbe.AnyReachable)
-                {
-                    return (false, LlamaCppNotAvailableReason);
-                }
-                return (false, NotInstalledReason);
-
-            case AiProvider.SherpaOnnx:
-                if (local.TryGetInstalled(card.Id.Value, out var sherpaHit) && sherpaHit.Probe.Reachable)
-                {
-                    return (true, null);
-                }
-                return (false, NotInstalledReason);
-
-            case AiProvider.OpenAICompatible:
-                if (Connections.IInferenceConnection.TryParseModelId(card.Id.Value, out _, out _))
-                {
-                    return (true, null);
-                }
-                if (local.TryGetInstalled(card.Id.Value, out var compatHit) && compatHit.Probe.Reachable)
-                {
-                    return (true, null);
-                }
-                if (configuration.ModelProfiles.Values.Any(p =>
-                    string.Equals(p.Provider, nameof(AiProvider.OpenAICompatible), StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrWhiteSpace(p.Endpoint)))
-                {
-                    return (true, null);
-                }
-                if (local.ProviderProbes.TryGetValue(AiProvider.OpenAICompatible, out var compatProbe) && !compatProbe.AnyReachable)
-                {
-                    return (false, "Local server is not running");
-                }
-                return local.ProviderProbes.ContainsKey(AiProvider.OpenAICompatible)
-                    ? (false, NotInstalledReason)
-                    : (false, NotConfiguredReason);
-
-            case AiProvider.OpenAI:
-            case AiProvider.Anthropic:
-            case AiProvider.Google:
-            case AiProvider.XAI:
-            case AiProvider.OpenRouter:
-                return readiness.IsCloudConfigured(card.Provider)
-                    ? (true, null)
-                    : (false, NoKeyReason);
-
-            case AiProvider.AzureFoundry:
-                return readiness.IsCloudConfigured(AiProvider.AzureFoundry)
-                    ? (true, null)
-                    : (false, NotConfiguredReason);
-
-            case AiProvider.TypeSafe:
-                return readiness.TypeSafeReady
-                    ? (true, null)
-                    : (false, NoKeyReason);
-
-            case AiProvider.Host:
-                return readiness.HasHostChatClient ? (true, null) : (false, NotConfiguredReason);
-
-            case AiProvider.Device:
-                return (true, null);
-
-            default:
-                return (false, NotConfiguredReason);
+    private static (bool Ready, string? Reason) CheckLocalRuntimeCard(ModelCard card, LocalRuntimeSnapshot local)
+    {
+        if (local.TryGetInstalled(card.Id.Value, out var hit) && hit.Probe.Reachable)
+        {
+            return (true, null);
         }
+
+        if (local.ProviderProbes.TryGetValue(card.Provider, out var probe) && !probe.AnyReachable)
+        {
+            return (false, LocalUnavailableReasons.GetValueOrDefault(card.Provider, NotInstalledReason));
+        }
+
+        return (false, NotInstalledReason);
+    }
+
+    private static (bool Ready, string? Reason) CheckOpenAICompatibleCard(
+        ModelCard card,
+        AIOptions configuration,
+        LocalRuntimeSnapshot local)
+    {
+        if (Connections.IInferenceConnection.TryParseModelId(card.Id.Value, out _, out _))
+        {
+            return (true, null);
+        }
+
+        if (local.TryGetInstalled(card.Id.Value, out var compatHit) && compatHit.Probe.Reachable)
+        {
+            return (true, null);
+        }
+
+        if (configuration.ModelProfiles.Values.Any(p =>
+            string.Equals(p.Provider, nameof(AiProvider.OpenAICompatible), StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(p.Endpoint)))
+        {
+            return (true, null);
+        }
+
+        if (local.ProviderProbes.TryGetValue(AiProvider.OpenAICompatible, out var compatProbe) && !compatProbe.AnyReachable)
+        {
+            return (false, "Local server is not running");
+        }
+
+        return local.ProviderProbes.ContainsKey(AiProvider.OpenAICompatible)
+            ? (false, NotInstalledReason)
+            : (false, NotConfiguredReason);
     }
 
     internal static ModelAvailability[] EvaluateAvailability(
@@ -703,7 +650,7 @@ internal static partial class ModelDecisionPolicy
         {
             throw new ArgumentException("Configured model token limits must be positive and output cannot exceed context.");
         }
-        if (profile?.AllowedReasoning?.Any(value => value is not ("none" or "low" or "medium" or "high" or "xhigh")) == true)
+        if (profile?.AllowedReasoning?.Any(static value => !AllowedReasoningValues.Contains(value)) == true)
         {
             throw new ArgumentException("AllowedReasoning contains an unsupported reasoning value.");
         }
@@ -725,43 +672,15 @@ internal static partial class ModelDecisionPolicy
             SupportFlag(profile?.SupportsTopP), profile?.AllowedReasoning?.ToArray());
     }
 
-    internal static ChatOptions CreateOptions(ResolvedModel resolved)
-    {
-        ArgumentNullException.ThrowIfNull(resolved);
-        return new()
-        {
-            ModelId = resolved.Provider is AiProvider.Host ? null : resolved.Model,
-            Reasoning = resolved.Reasoning is null ? null : ToReasoningOptions(resolved.Reasoning),
-            MaxOutputTokens = resolved.MaxOutputTokens,
-        };
-    }
+    internal static ChatOptions CreateOptions(ResolvedModel resolved) => ModelPolicyTables.CreateOptions(resolved);
 
-    internal static string ComputeRevision(ResolvedModel resolved)
-        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(resolved with { Revision = string.Empty }, AiRevisionJson.Default.ResolvedModel))));
+    internal static string ComputeRevision(ResolvedModel resolved) => ModelPolicyTables.ComputeRevision(resolved);
 
-    internal static void ValidateRevision(ResolvedModel resolved)
-    {
-        ArgumentNullException.ThrowIfNull(resolved);
-        if (!string.Equals(resolved.Revision, ComputeRevision(resolved), StringComparison.Ordinal))
-        {
-            throw new ArgumentException("The resolved model configuration does not match its revision.", nameof(resolved));
-        }
-    }
+    internal static void ValidateRevision(ResolvedModel resolved) => ModelPolicyTables.ValidateRevision(resolved);
 
-    internal static ReasoningOptions ToReasoningOptions(string value) => new()
-    {
-        Effort = value switch
-        {
-            "none" => ReasoningEffort.None,
-            "low" => ReasoningEffort.Low,
-            "medium" => ReasoningEffort.Medium,
-            "high" => ReasoningEffort.High,
-            "xhigh" => ReasoningEffort.ExtraHigh,
-            _ => throw new ArgumentException("Invalid pinned reasoning effort.", nameof(value)),
-        },
-    };
+    internal static ReasoningOptions ToReasoningOptions(string value) => ModelPolicyTables.ToReasoningOptions(value);
 
-    internal static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    internal static string? Clean(string? value) => ModelPolicyTables.Clean(value);
 
     private static ModelDecision ResolveExplicit(
         string key,
@@ -1065,99 +984,6 @@ internal static partial class ModelDecisionPolicy
 
         return false;
     }
-
-    private static ModelCard MakeDynamicOllamaCard(string tag)
-    {
-        var colon = tag.IndexOf(':');
-        var family = colon > 0 ? tag[..colon] : tag;
-        return new ModelCard(new ModelId(tag), AiProvider.Ollama, family, tag, Where.Device, Abilities.Text | Abilities.Tools, Tier.Balanced);
-    }
-
-    private static string? TryResolveConfiguredOllamaTag(OllamaOptions ollama, ModelCard card)
-    {
-        if (ollama.Models.TryGetValue(card.Id.Value, out var direct) && !string.IsNullOrWhiteSpace(direct.Model))
-        {
-            return direct.Model.Trim();
-        }
-
-        foreach (var (key, entry) in ollama.Models)
-        {
-            if (KnownModels.Find(key)?.Id == card.Id && !string.IsNullOrWhiteSpace(entry.Model))
-            {
-                return entry.Model.Trim();
-            }
-        }
-
-        return null;
-    }
-
-    private static bool TryFindProfile(AIOptions configuration, string key, out string profileName, out AIModelProfileOptions profile)
-    {
-        if (configuration.ModelProfiles.TryGetValue(key, out var exact))
-        {
-            profileName = key;
-            profile = exact;
-            return true;
-        }
-
-        foreach (var entry in configuration.ModelProfiles)
-        {
-            if (string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase))
-            {
-                profileName = entry.Key;
-                profile = entry.Value;
-                return true;
-            }
-        }
-
-        profileName = string.Empty;
-        profile = null!;
-        return false;
-    }
-
-    private static CapabilitySupport SupportFlag(bool? value)
-        => value is null ? CapabilitySupport.Unknown : value.Value ? CapabilitySupport.Supported : CapabilitySupport.Unsupported;
-
-    private static AiProvider ParseProvider(string name)
-        => Enum.TryParse<AiProvider>(name, ignoreCase: true, out var provider) && Enum.IsDefined(provider)
-            && provider is not (AiProvider.Host or AiProvider.TypeSafe or AiProvider.Device)
-            ? provider : throw new ArgumentException($"Unknown chat provider '{name}'. Use OpenAI, Anthropic, Google, XAI, OpenRouter, AzureFoundry, Ollama, FoundryLocal or OpenAICompatible.", nameof(name));
-
-    private static string? NormalizeEndpoint(string? endpoint, AiProvider provider)
-    {
-        if (provider == AiProvider.AzureFoundry)
-        {
-            return AzureFoundry.AzureFoundryProviderFactory.NormalizeEndpoint(endpoint).AbsoluteUri;
-        }
-
-        endpoint ??= provider switch
-        {
-            AiProvider.OpenAI => "https://api.openai.com/v1",
-            AiProvider.Anthropic => "https://api.anthropic.com",
-            AiProvider.Google => "https://generativelanguage.googleapis.com/v1beta/openai/",
-            AiProvider.XAI => "https://api.x.ai/v1",
-            AiProvider.OpenRouter => "https://openrouter.ai/api/v1",
-            _ => null,
-        };
-        if (endpoint is null || !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
-            || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0)
-        {
-            throw new ArgumentException("Provider endpoints must be absolute HTTP(S) URLs without credentials, query strings or fragments.", nameof(endpoint));
-        }
-
-        return uri.AbsoluteUri;
-    }
-
-    private static string? NormalizeReasoning(string? value) => value?.ToLowerInvariant() switch
-    {
-        null => null,
-        "none" => "none",
-        "low" => "low",
-        "medium" => "medium",
-        "high" => "high",
-        "xhigh" or "extrahigh" or "extra-high" => "xhigh",
-        _ => throw new ArgumentException("Reasoning must be none, low, medium, high or xhigh.", nameof(value)),
-    };
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: resolving frontier candidate '{ModelId}'")]
     private static partial void LogFrontierCandidateFailed(ILogger logger, Exception error, string modelId);

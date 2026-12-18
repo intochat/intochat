@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Globalization;
-using System.Numerics.Tensors;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -77,6 +76,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
     private readonly IBrainVectorStore _vectorStore;
     private readonly IMemoryEmbedder? _embedder;
     private readonly ProcrustesCompassAligner _aligner;
+    private readonly VectorTag _expectedTag;
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, byte> _migratedBrains = new(StringComparer.Ordinal);
 
@@ -104,6 +104,11 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         _legacyRootDirectory = rootDirectory;
         _embedder = embedder;
         _aligner = aligner ?? new ProcrustesCompassAligner();
+        _expectedTag = DefaultVectorTag with
+        {
+            Dimensions = _aligner.TargetDimensions,
+            Representation = $"aligned-{_aligner.TargetDimensions}",
+        };
         _logger = (ILogger?)logger ?? NullLogger<LocalHybridVectorMemoryIndex>.Instance;
 
         _vectorStore = vectorStore is not null
@@ -185,8 +190,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(queryTag);
-        var expectedTag = DefaultVectorTag with { Dimensions = _aligner.TargetDimensions, Representation = $"aligned-{_aligner.TargetDimensions}" };
-        expectedTag.EnsureCompatible(queryTag);
+        _expectedTag.EnsureCompatible(queryTag);
         return await SearchAsync(brainId, request, ct).ConfigureAwait(false);
     }
 
@@ -198,21 +202,16 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         ArgumentNullException.ThrowIfNull(document);
 
-        var expectedTag = DefaultVectorTag with
-        {
-            Dimensions = _aligner.TargetDimensions,
-            Representation = $"aligned-{_aligner.TargetDimensions}",
-        };
         if (document.Tag is not null)
         {
-            expectedTag.EnsureCompatible(document.Tag);
+            _expectedTag.EnsureCompatible(document.Tag);
         }
 
         await EnsureLegacyMigratedAsync(brainId, ct).ConfigureAwait(false);
         var enriched = (await EmbedMissingAsync(_embedder, [document], _aligner, ct).ConfigureAwait(false))[0];
         if (enriched.Tag is null)
         {
-            enriched = enriched with { Tag = expectedTag };
+            enriched = enriched with { Tag = _expectedTag };
         }
         await _vectorStore.UpsertBatchAsync(
             new BrainId(brainId),
@@ -227,16 +226,11 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         ArgumentNullException.ThrowIfNull(documents);
         if (documents.Count == 0) { return; }
 
-        var expectedTag = DefaultVectorTag with
-        {
-            Dimensions = _aligner.TargetDimensions,
-            Representation = $"aligned-{_aligner.TargetDimensions}",
-        };
         foreach (var document in documents)
         {
             if (document.Tag is not null)
             {
-                expectedTag.EnsureCompatible(document.Tag);
+                _expectedTag.EnsureCompatible(document.Tag);
             }
         }
 
@@ -246,7 +240,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         {
             if (enriched[i].Tag is null)
             {
-                enriched[i] = enriched[i] with { Tag = expectedTag };
+                enriched[i] = enriched[i] with { Tag = _expectedTag };
             }
         }
 
@@ -449,14 +443,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
             ["vectorTagRepresentation"] = tag.Representation,
             ["vectorTagDimensions"] = tag.Dimensions.ToString(CultureInfo.InvariantCulture),
         };
-        if (!string.IsNullOrWhiteSpace(doc.RecordingFileId)) { meta["recordingFileId"] = doc.RecordingFileId; }
-        if (!string.IsNullOrWhiteSpace(doc.MeetingEventRef)) { meta["meetingEventRef"] = doc.MeetingEventRef; }
-        if (doc.Participants is { Length: > 0 }) { meta["participants"] = JsonSerializer.Serialize(doc.Participants, AiModuleWebJsonContext.Default.StringArray); }
-        if (!string.IsNullOrWhiteSpace(doc.Project)) { meta["project"] = doc.Project; }
-        if (!string.IsNullOrWhiteSpace(doc.Language)) { meta["language"] = doc.Language; }
-        if (!string.IsNullOrWhiteSpace(doc.ConversationId)) { meta["conversationId"] = doc.ConversationId; }
-        if (!string.IsNullOrWhiteSpace(doc.Speaker)) { meta["speaker"] = doc.Speaker; }
-        if (!string.IsNullOrWhiteSpace(doc.Trust)) { meta["trust"] = doc.Trust; }
+        PopulateOptionalMetadata(meta, doc);
 
         return new VectorCompassEntry(
             EntryId: doc.Id,
@@ -468,7 +455,19 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
             Metadata: meta);
     }
 
-    private static string[]? ParseParticipantsMeta(string? raw)
+    internal static void PopulateOptionalMetadata(Dictionary<string, string> target, VectorMemoryDocument doc)
+    {
+        if (!string.IsNullOrWhiteSpace(doc.RecordingFileId)) { target["recordingFileId"] = doc.RecordingFileId; }
+        if (!string.IsNullOrWhiteSpace(doc.MeetingEventRef)) { target["meetingEventRef"] = doc.MeetingEventRef; }
+        if (doc.Participants is { Length: > 0 }) { target["participants"] = JsonSerializer.Serialize(doc.Participants, AiModuleWebJsonContext.Default.StringArray); }
+        if (!string.IsNullOrWhiteSpace(doc.Project)) { target["project"] = doc.Project; }
+        if (!string.IsNullOrWhiteSpace(doc.Language)) { target["language"] = doc.Language; }
+        if (!string.IsNullOrWhiteSpace(doc.ConversationId)) { target["conversationId"] = doc.ConversationId; }
+        if (!string.IsNullOrWhiteSpace(doc.Speaker)) { target["speaker"] = doc.Speaker; }
+        if (!string.IsNullOrWhiteSpace(doc.Trust)) { target["trust"] = doc.Trust; }
+    }
+
+    internal static string[]? ParseParticipantsMeta(string? raw, ILogger? logger = null)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -479,15 +478,24 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         {
             try
             {
-                return JsonSerializer.Deserialize(raw, AiModuleWebJsonContext.Default.StringArray);
+                var parsed = JsonSerializer.Deserialize(raw, AiModuleWebJsonContext.Default.StringArray);
+                if (parsed is { Length: > 0 }) { return parsed; }
             }
-            catch (JsonException)
+            catch (JsonException ex)
             {
+                if (logger is not null)
+                {
+                    LogParticipantsFallback(logger, ex);
+                }
             }
         }
 
-        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var parts = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length > 0 ? parts : null;
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Falling back to comma-split participants payload")]
+    private static partial void LogParticipantsFallback(ILogger logger, Exception error);
 
     private async ValueTask EnsureLegacyMigratedAsync(string brainId, CancellationToken ct)
     {
@@ -558,6 +566,8 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         IVectorMemoryIndex.EpisodicSummariesCollection,
         IVectorMemoryIndex.TranscriptChunksCollection,
     ];
+
+    private static readonly int[] ProbeDimensions = [1536, 768, HybridMemoryEmbedder.LocalDimension];
 
     private readonly LocalHybridVectorMemoryIndex _fallback;
     private readonly IMemoryEmbedder _embedder;
@@ -633,7 +643,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Qdrant upsert failed for brain '{BrainId}' collection '{Collection}'; local slab already updated.", brainId, collection);
+            LogQdrantUpsertFailed(_logger, ex, brainId, collection);
         }
     }
 
@@ -673,7 +683,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Qdrant batch upsert failed for brain '{BrainId}' collection '{Collection}'; local slab already updated.", brainId, collection);
+            LogQdrantBatchUpsertFailed(_logger, ex, brainId, collection);
         }
     }
 
@@ -704,7 +714,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
                 var scrolled = new List<PersonalMemoryHit>();
                 foreach (var collection in Collections)
                 {
-                    foreach (var dim in new[] { 1536, 768, HybridMemoryEmbedder.LocalDimension })
+                    foreach (var dim in ProbeDimensions)
                     {
                         var remoteName = ResolveRemoteCollectionName(collection, dim);
                         var pts = await _qdrant.ScrollAsync(remoteName, Math.Clamp(limit * 4, 16, 128), ct, filter).ConfigureAwait(false);
@@ -778,7 +788,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Qdrant search failed for brain '{BrainId}'; falling back to local slab vector index.", brainId);
+            LogQdrantSearchFailed(_logger, ex, brainId);
             return await _fallback.SearchAsync(brainId, request, ct).ConfigureAwait(false);
         }
     }
@@ -796,7 +806,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
             var filter = new QdrantFilter(BrainId: brainId, MemoryId: cleanId);
             foreach (var collection in Collections)
             {
-                foreach (var dim in new[] { 1536, 768, HybridMemoryEmbedder.LocalDimension })
+                foreach (var dim in ProbeDimensions)
                 {
                     await _qdrant.DeleteAsync(ResolveRemoteCollectionName(collection, dim), filter, ct).ConfigureAwait(false);
                 }
@@ -804,7 +814,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Qdrant delete failed for brain '{BrainId}' memory '{MemoryId}'.", brainId, cleanId);
+            LogQdrantDeleteFailed(_logger, ex, brainId, cleanId);
         }
     }
 
@@ -830,7 +840,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
             return null;
         }
 
-        var participants = ParseParticipants(GetPayload(payload, "participants"), logger);
+        var participants = LocalHybridVectorMemoryIndex.ParseParticipantsMeta(GetPayload(payload, "participants"), logger);
         if (!string.IsNullOrWhiteSpace(request.Person)
             && (participants is null || !participants.Any(p => p.Contains(request.Person, StringComparison.OrdinalIgnoreCase))))
         {
@@ -888,7 +898,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Background semantic vector backfill skipped for brain '{BrainId}'.", brainId);
+            LogSemanticBackfillSkipped(_logger, ex, brainId);
         }
     }
 
@@ -920,42 +930,27 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
             payload["occurredAt"] = occurredAt.ToString("O");
             payload["occurredAtMs"] = occurredAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
         }
-        if (!string.IsNullOrWhiteSpace(doc.RecordingFileId)) { payload["recordingFileId"] = doc.RecordingFileId; }
-        if (!string.IsNullOrWhiteSpace(doc.MeetingEventRef)) { payload["meetingEventRef"] = doc.MeetingEventRef; }
-        if (doc.Participants is { Length: > 0 }) { payload["participants"] = JsonSerializer.Serialize(doc.Participants, AiModuleWebJsonContext.Default.StringArray); }
-        if (!string.IsNullOrWhiteSpace(doc.Project)) { payload["project"] = doc.Project; }
-        if (!string.IsNullOrWhiteSpace(doc.Language)) { payload["language"] = doc.Language; }
-        if (!string.IsNullOrWhiteSpace(doc.ConversationId)) { payload["conversationId"] = doc.ConversationId; }
-        if (!string.IsNullOrWhiteSpace(doc.Speaker)) { payload["speaker"] = doc.Speaker; }
-        if (!string.IsNullOrWhiteSpace(doc.Trust)) { payload["trust"] = doc.Trust; }
+        LocalHybridVectorMemoryIndex.PopulateOptionalMetadata(payload, doc);
         return payload;
     }
 
     private static string? GetPayload(IReadOnlyDictionary<string, string> payload, string key)
         => payload.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
 
-    private static string[]? ParseParticipants(string? raw, ILogger logger)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) { return null; }
-        if (raw.StartsWith('['))
-        {
-            try
-            {
-                var parsed = JsonSerializer.Deserialize(raw, AiModuleWebJsonContext.Default.StringArray);
-                if (parsed is { Length: > 0 }) { return parsed; }
-            }
-            catch (JsonException ex)
-            {
-                LogParticipantsFallback(logger, ex);
-            }
-        }
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Qdrant upsert failed for brain '{BrainId}' collection '{Collection}'; local slab already updated.")]
+    private static partial void LogQdrantUpsertFailed(ILogger logger, Exception error, string brainId, string collection);
 
-        var parts = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return parts.Length > 0 ? parts : null;
-    }
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Qdrant batch upsert failed for brain '{BrainId}' collection '{Collection}'; local slab already updated.")]
+    private static partial void LogQdrantBatchUpsertFailed(ILogger logger, Exception error, string brainId, string collection);
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Falling back to comma-split participants payload")]
-    private static partial void LogParticipantsFallback(ILogger logger, Exception error);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Qdrant search failed for brain '{BrainId}'; falling back to local slab vector index.")]
+    private static partial void LogQdrantSearchFailed(ILogger logger, Exception error, string brainId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Qdrant delete failed for brain '{BrainId}' memory '{MemoryId}'.")]
+    private static partial void LogQdrantDeleteFailed(ILogger logger, Exception error, string brainId, string memoryId);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Background semantic vector backfill skipped for brain '{BrainId}'.")]
+    private static partial void LogSemanticBackfillSkipped(ILogger logger, Exception error, string brainId);
 
     private static bool HasConfiguredEndpoint(IConfiguration? configuration)
     {

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -43,6 +44,30 @@ internal sealed partial class AgentToolSet
     {
         [CoreToolProperty] = true,
     };
+
+    private static readonly string[] PinnedLocalCapOrder =
+    [
+        ScreenComposeName,
+        ToolsSearchName,
+        ActivateArtCraftStudioName,
+    ];
+
+    private static readonly FrozenSet<string> HiddenContractNames = new[]
+    {
+        typeof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory).FullName!,
+        typeof(IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen).FullName!,
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    private static readonly char[] TermSeparators =
+        [' ', '\t', '\r', '\n', '_', '-', '.', ',', '?', '!', ':', ';', '/', '\\', '(', ')', '[', ']', '"', '\''];
+
+    private static readonly JsonElement EmptyObjectSchema = CreateEmptyObjectSchema();
+
+    private static JsonElement CreateEmptyObjectSchema()
+    {
+        using var empty = JsonDocument.Parse("""{"type":"object","properties":{}}""");
+        return empty.RootElement.Clone();
+    }
 
     public static IReadOnlyList<AIFunction> SelectInitial(
         IReadOnlyList<AIFunction> routableTools,
@@ -263,29 +288,15 @@ internal sealed partial class AgentToolSet
             return true;
         }
 
-        // 1. Always preserve screen_compose and tools_search inside Tier-0 & LocalModelMaxActiveTools (12) cap.
-        foreach (var tool in activeTools)
+        // 1-2. Always preserve screen_compose, tools_search, and artcraft_activate_studio inside Tier-0 & LocalModelMaxActiveTools (12) cap.
+        foreach (var pinnedName in PinnedLocalCapOrder)
         {
-            if (tool is AIFunction fn && string.Equals(fn.Name, ScreenComposeName, StringComparison.Ordinal))
+            foreach (var tool in activeTools)
             {
-                TryKeep(tool, countsAsCore: true);
-            }
-        }
-
-        foreach (var tool in activeTools)
-        {
-            if (tool is AIFunction fn && string.Equals(fn.Name, ToolsSearchName, StringComparison.Ordinal))
-            {
-                TryKeep(tool, countsAsCore: true);
-            }
-        }
-
-        // 2. Preserve artcraft_activate_studio inside the Tier-0 core & LocalModelMaxActiveTools (12) cap.
-        foreach (var tool in activeTools)
-        {
-            if (tool is AIFunction fn && string.Equals(fn.Name, ActivateArtCraftStudioName, StringComparison.Ordinal))
-            {
-                TryKeep(tool, countsAsCore: true);
+                if (tool is AIFunction fn && string.Equals(fn.Name, pinnedName, StringComparison.Ordinal))
+                {
+                    TryKeep(tool, countsAsCore: true);
+                }
             }
         }
 
@@ -484,8 +495,7 @@ internal sealed partial class AgentToolSet
 
     private static bool IsHiddenContractTool(AIFunction tool)
         => tool is ContractTool contractTool
-            && (string.Equals(contractTool.Schema.Contract, typeof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory).FullName, StringComparison.Ordinal)
-                || string.Equals(contractTool.Schema.Contract, typeof(IntoChat.OS.Modules.Flutter.Screens.IDynamicScreen).FullName, StringComparison.Ordinal));
+            && HiddenContractNames.Contains(contractTool.Schema.Contract);
 
     public static AIFunction CreateToolsSearchFunction(
         List<AIFunction> routableTools,
@@ -566,29 +576,7 @@ internal sealed partial class AgentToolSet
                         ? loaded.Take(MaxActivatedStudioTools).ToArray()
                         : RankLexically(loaded, filter, MaxActivatedStudioTools);
 
-                var allNames = allTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
-                var activeNames = activeTools.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
-                var widened = false;
-                foreach (var fn in selected)
-                {
-                    if (allNames.Add(fn.Name))
-                    {
-                        routableTools.Add(fn);
-                        allTools.Add(fn);
-                        additionalTools.Add(fn);
-                    }
-
-                    if (activeNames.Add(fn.Name))
-                    {
-                        activeTools.Add(fn);
-                        widened = true;
-                    }
-                }
-
-                if (widened)
-                {
-                    SyncTools(activeTools, turnOptions, FunctionInvokingChatClient.CurrentContext?.Options);
-                }
+                AddWidenedTools(selected, routableTools, allTools, activeTools, additionalTools, turnOptions, FunctionInvokingChatClient.CurrentContext?.Options);
 
                 return new ArtCraftActivateStudioResult(
                     studioId.Value,
@@ -729,21 +717,33 @@ internal sealed partial class AgentToolSet
         var launchedOps = AgentTools.Operations(edge, proxies, conversation, [launchedAppId], logger);
         if (launchedOps.Count == 0) { return; }
 
+        AddWidenedTools(launchedOps, routableTools, allTools, activeTools, additionalTools, turnOptions, contextOptions);
+    }
+
+    private static void AddWidenedTools(
+        IReadOnlyList<AIFunction> additions,
+        List<AIFunction> routableTools,
+        List<AIFunction> allTools,
+        List<AITool> activeTools,
+        List<AITool> additionalTools,
+        ChatOptions turnOptions,
+        ChatOptions? contextOptions)
+    {
         var allNames = allTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
         var activeNames = activeTools.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
         var widened = false;
-        foreach (var op in launchedOps)
+        foreach (var fn in additions)
         {
-            if (allNames.Add(op.Name))
+            if (allNames.Add(fn.Name))
             {
-                routableTools.Add(op);
-                allTools.Add(op);
-                additionalTools.Add(op);
+                routableTools.Add(fn);
+                allTools.Add(fn);
+                additionalTools.Add(fn);
             }
 
-            if (activeNames.Add(op.Name))
+            if (activeNames.Add(fn.Name))
             {
-                activeTools.Add(op);
+                activeTools.Add(fn);
                 widened = true;
             }
         }
@@ -772,8 +772,7 @@ internal sealed partial class AgentToolSet
     {
         if (string.IsNullOrWhiteSpace(query)) { return []; }
         return query
-            .Split([' ', '\t', '\r', '\n', '_', '-', '.', ',', '?', '!', ':', ';', '/', '\\', '(', ')', '[', ']', '"', '\''],
-                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Split(TermSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(static t => t.Length >= 2)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -847,7 +846,6 @@ internal sealed partial class AgentToolSet
             if (item.ValueKind != JsonValueKind.Object) { continue; }
             if ((item.TryGetProperty("type", out var typeEl) || item.TryGetProperty("Type", out typeEl))
                 && typeEl.ValueKind == JsonValueKind.Object
-                && (item.TryGetProperty("type", out _) || item.TryGetProperty("Type", out _))
                 && (typeEl.TryGetProperty("contract", out var nested) || typeEl.TryGetProperty("Contract", out nested))
                 && nested.ValueKind == JsonValueKind.String
                 && nested.GetString() is { Length: > 0 } nestedName)
@@ -949,8 +947,7 @@ internal sealed partial class AgentToolSet
             }
         }
 
-        using var empty = JsonDocument.Parse("""{"type":"object","properties":{}}""");
-        return empty.RootElement.Clone();
+        return EmptyObjectSchema;
     }
 
     private sealed partial class DirectArtCraftStudioFunction(
