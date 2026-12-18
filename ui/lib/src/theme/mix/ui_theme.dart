@@ -39,7 +39,8 @@ abstract final class UiTheme {
     'light' || 'paper' => ThemeMode.light,
     'dark' || 'midnight' || 'lumen' => ThemeMode.dark,
     _ => switch (paletteName(stored)) {
-      'intochat' || 'warm-paper' => ThemeMode.system,
+      'warm-paper' => ThemeMode.light,
+      'intochat' => ThemeMode.system,
       _ => ThemeMode.dark,
     },
   };
