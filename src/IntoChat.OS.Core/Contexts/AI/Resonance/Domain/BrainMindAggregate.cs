@@ -4,6 +4,7 @@ using DigitalBrain;
 using DigitalBrain.Graph;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.AI.Resonance.Infrastructure;
 using IntoChat.OS.Modules.Behaviors;
 

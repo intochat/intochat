@@ -3,6 +3,7 @@ using DigitalBrain.Graph;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
@@ -258,7 +259,7 @@ internal static class ChatWorkspaceCommandService
 
         var convId = ChatWorkspaceDomain.ResolveConversationNeuronId(host.OwnBrain, entry.Id, entry);
         var conv = host.Conversation(convId);
-        await conv.Configure(ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant, cleanTitle, ChatAssistantDefinition.DefaultAgentId).ConfigureAwait(true);
+        await conv.Configure(ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant, cleanTitle, InoAssistantDefinition.DefaultAgentId).ConfigureAwait(true);
         await EnsureAssistantSeatedAsync(host, conv, model, forceReseat: true).ConfigureAwait(true);
 
         await dir.Open(entry.Id).ConfigureAwait(true);
@@ -328,7 +329,7 @@ internal static class ChatWorkspaceCommandService
             ThreadTrustPosture.CrossBrainShared,
             ThreadKind.SharedRoom,
             cleanTitle,
-            includeAssistant ? ChatAssistantDefinition.DefaultAgentId : null).ConfigureAwait(true);
+            includeAssistant ? InoAssistantDefinition.DefaultAgentId : null).ConfigureAwait(true);
 
         if (friendAccounts is { Length: > 0 })
         {
@@ -346,8 +347,8 @@ internal static class ChatWorkspaceCommandService
         if (includeAssistant)
         {
             var settings = await ReadSettingsOptionalAsync(host).ConfigureAwait(true);
-            var confined = SharedRoomAgentPolicy.Confine(ChatAssistantDefinition.For(settings));
-            await conv.Seat(ChatAssistantDefinition.DefaultAgentId, confined).ConfigureAwait(true);
+            var confined = SharedRoomAgentPolicy.Confine(InoAssistantDefinition.For(settings));
+            await conv.Seat(InoAssistantDefinition.DefaultAgentId, confined).ConfigureAwait(true);
         }
 
         var entryId = Threads.EntryIdFor(host.OwnBrain, roomId);
@@ -621,7 +622,7 @@ internal static class ChatWorkspaceCommandService
         {
             try
             {
-                existing = await conversation.ReadSeatedAgent(ChatAssistantDefinition.DefaultAgentId).ConfigureAwait(true);
+                existing = await conversation.ReadSeatedAgent(InoAssistantDefinition.DefaultAgentId).ConfigureAwait(true);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -630,7 +631,7 @@ internal static class ChatWorkspaceCommandService
         }
 
         var settings = await ReadSettingsOptionalAsync(host).ConfigureAwait(true);
-        var def = ChatAssistantDefinition.For(settings, explicitModel);
+        var def = InoAssistantDefinition.For(settings, explicitModel);
 
         if (!forceReseat && existing is not null && explicitModel is null)
         {
@@ -643,7 +644,7 @@ internal static class ChatWorkspaceCommandService
             def = def with { Model = existing.Model ?? def.Model };
         }
 
-        await conversation.Seat(ChatAssistantDefinition.DefaultAgentId, def).ConfigureAwait(true);
+        await conversation.Seat(InoAssistantDefinition.DefaultAgentId, def).ConfigureAwait(true);
     }
 
     private static async Task<UserSettingsState?> ReadSettingsOptionalAsync(ChatWorkspaceCommandHost host)

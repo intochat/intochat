@@ -42,8 +42,7 @@ internal static class VoiceContextAssembler
     {
         var locale = localeOverride ?? await VoiceLocalePolicy.ResolveForBrainAsync(neurons, hostBrain, logger, ct).ConfigureAwait(false);
         var sb = new StringBuilder(TalkEndpoint.DefaultPersona);
-        sb.AppendLine().AppendLine(VoiceSpeechSanitizer.AsdSte100VoiceDirective);
-        sb.AppendLine(locale.BuildSystemDirective());
+        sb.AppendLine().AppendLine(locale.BuildSystemDirective());
         if (isSoloOwnerCall)
         {
             sb.Append($"When greeted at call start, welcome the user briefly in {locale.DisplayLanguage} in one natural sentence.");
@@ -75,6 +74,7 @@ internal static class VoiceContextAssembler
 
         if (!isSoloOwnerCall)
         {
+            sb.AppendLine().AppendLine().Append(VoiceSpeechSanitizer.AsdSte100VoiceDirective);
             return sb.ToString();
         }
 
@@ -90,6 +90,7 @@ internal static class VoiceContextAssembler
             if (!string.IsNullOrWhiteSpace(unified.FormattedInstructionsBlock))
             {
                 sb.AppendLine().AppendLine().Append(unified.FormattedInstructionsBlock);
+                sb.AppendLine().AppendLine().Append(VoiceSpeechSanitizer.AsdSte100VoiceDirective);
                 return sb.ToString();
             }
         }
@@ -141,6 +142,7 @@ internal static class VoiceContextAssembler
             logger.LogDebug(ex, "Codebase session pointer skipped for voice session instructions.");
         }
 
+        sb.AppendLine().AppendLine().Append(VoiceSpeechSanitizer.AsdSte100VoiceDirective);
         return sb.ToString();
     }
 

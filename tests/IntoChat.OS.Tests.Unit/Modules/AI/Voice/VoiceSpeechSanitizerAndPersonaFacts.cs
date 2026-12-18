@@ -1,5 +1,6 @@
 using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Modules.AI;
+using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Agents;
@@ -11,9 +12,9 @@ namespace IntoChat.OS.Tests.Unit.Modules.AI.Voice;
 public sealed class VoiceSpeechSanitizerAndPersonaFacts
 {
     [Fact]
-    public void ChatAssistantDefinition_UsesConciseThreeLinePersona()
+    public void InoAssistantDefinition_UsesConciseThreeLinePersona()
     {
-        var definition = ChatAssistantDefinition.For(new UserSettingsState { DisplayName = "Alex" });
+        var definition = InoAssistantDefinition.For(new UserSettingsState { DisplayName = "Alex" });
         var lines = definition.Instructions.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
         Assert.Equal(3, lines.Length);
@@ -24,9 +25,15 @@ public sealed class VoiceSpeechSanitizerAndPersonaFacts
     }
 
     [Fact]
+    public void TalkEndpoint_DefaultPersona_DoesNotDuplicateAsdSte100Directive()
+    {
+        Assert.DoesNotContain(VoiceSpeechSanitizer.AsdSte100VoiceDirective, TalkEndpoint.DefaultPersona, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AgentTurnEngine_BuildInstructions_AppendsAsdSte100DirectiveOnlyForVoice()
     {
-        var seated = ChatAssistantDefinition.For(new UserSettingsState { DisplayName = "Alex" });
+        var seated = InoAssistantDefinition.For(new UserSettingsState { DisplayName = "Alex" });
 
         var textInstructions = AgentTurnEngineNeuron.BuildInstructions("ino", seated, string.Empty, string.Empty, ResponseModality.Text);
         var voiceInstructions = AgentTurnEngineNeuron.BuildInstructions("ino", seated, string.Empty, string.Empty, ResponseModality.Voice);
