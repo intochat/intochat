@@ -94,8 +94,13 @@ abstract final class IntoChatOSHostEnv {
   /// Optional `--into-window-app=<appId>` CLI argument for secondary native windows.
   static String? cliWindowApp;
 
-  /// Optional `--into-window-kind=<kind>` CLI argument (e.g. `orb`).
+  /// Optional `--into-window-kind=<kind>` CLI argument (e.g. `orb`, `console`).
   static String? cliWindowKind;
+
+  /// True when launched as the standalone floating spotlight Console window
+  /// (`--into-window-kind=console`).
+  static bool get isStandaloneConsoleWindow =>
+      cliWindowKind?.trim().toLowerCase() == 'console';
 
   /// Parses `--presence-token`, `--shell-mode`, `--into-window-app`, and
   /// `--into-window-kind` from CLI [args].

@@ -10,6 +10,7 @@ import 'package:flutter/semantics.dart';
 
 import 'auth/brain_session_gate.dart';
 import 'host/companion/host_tray_and_orb_controller.dart';
+import 'host/console/standalone_console_app.dart';
 import 'workspace/workspace_app.dart';
 import 'workspace/workspace_store.dart';
 
@@ -24,6 +25,12 @@ Future<void> main([List<String> args = const []]) async {
   // Chromeless transparent circular Ino Companion Orb window (`--into-window-kind=orb`).
   if (IntoChatOSHostEnv.cliWindowKind?.trim().toLowerCase() == 'orb') {
     runApp(const InoCompanionOrbApp());
+    return;
+  }
+
+  // Frameless floating spotlight Console window (`--into-window-kind=console`).
+  if (IntoChatOSHostEnv.isStandaloneConsoleWindow) {
+    runApp(const StandaloneConsoleApp());
     return;
   }
 

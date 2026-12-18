@@ -392,9 +392,9 @@ void main() {
       await tester.pump();
 
       expect(find.textContaining('neuron://'), findsNothing);
-      expect(find.text('Open Knowledge Packs'), findsOneWidget);
-      expect(find.text('Open Secret Vault'), findsOneWidget);
-      expect(find.text('Open Skill Builder'), findsOneWidget);
+      expect(find.text('Knowledge Packs'), findsOneWidget);
+      expect(find.text('Secret Vault'), findsOneWidget);
+      expect(find.text('Skill Builder'), findsOneWidget);
     });
 
     testWidgets('InoCompanionOrbApp renders 88x88 circular orb', (
