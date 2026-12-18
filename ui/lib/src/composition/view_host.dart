@@ -388,7 +388,23 @@ class _ViewHostState extends State<ViewHost> {
     return false;
   }
 
+  bool get _hasValidHostTarget =>
+      widget.kind.trim().isNotEmpty && widget.name.trim().isNotEmpty;
+
+  bool _isActionAllowed(UiAction action) => switch (action) {
+    ActAction(:final neuron, :final target, :final signal) =>
+      neuron.trim().isNotEmpty &&
+          target.trim().isNotEmpty &&
+          signal.trim().isNotEmpty,
+    ConfirmationAction(:final planId) =>
+      !widget.embedded &&
+          widget.kind == 'confirmation' &&
+          planId.trim().isNotEmpty,
+    WebBrowserAction(:final name) => name.trim().isNotEmpty,
+  };
+
   Future<void> _reload() async {
+    if (!_hasValidHostTarget) return;
     if (_events.pending > 0) return;
     if (_loading) {
       _reloadAgain = true;
@@ -448,7 +464,9 @@ class _ViewHostState extends State<ViewHost> {
 
   Future<Object?> _dispatch(UiAction action) async {
     final send = _effectiveOnAction;
-    if (!widget.enabled || send == null) return null;
+    if (!widget.enabled || send == null || !_isActionAllowed(action)) {
+      return null;
+    }
     try {
       return await _events.dispatch(send, action);
     } catch (error) {
@@ -596,6 +614,14 @@ class _ViewHostState extends State<ViewHost> {
   }
 
   Widget _content(BuildContext context) {
+    if (!_hasValidHostTarget) {
+      return widget.inlineChild
+          ? EmbedGuardNotice(
+              neuronUri: widget.name,
+              message: 'This component cannot be displayed.',
+            )
+          : const Center(child: Text('This component cannot be displayed.'));
+    }
     final identity = '${widget.kind}:${widget.name}';
     if (widget.ancestors.contains(identity) || widget.ancestors.length >= 16) {
       return widget.inlineChild
@@ -752,63 +778,10 @@ class _ViewHostState extends State<ViewHost> {
       }
       return motion;
     }
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final detail = (error != null && error.trim().isNotEmpty)
         ? error.trim()
         : 'The requested surface could not be loaded or is no longer installed.';
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Container(
-          margin: const EdgeInsets.all(24),
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colors.outlineVariant),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.layers_clear_outlined,
-                    size: 20,
-                    color: colors.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'This app view is unavailable',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                detail,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: _reload,
-                icon: const Icon(Icons.refresh, size: 16),
-                label: const Text('Reload'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    return _ViewportUnavailableCard(detail: detail, onReload: _reload);
   }
 
   Widget _buildWebBrowser(WebBrowserPayload payload, NeuronAction? action) {
@@ -974,5 +947,73 @@ class _ReadState extends StatelessWidget {
       onAction: onRetry,
     );
     return line;
+  }
+}
+
+class _ViewportUnavailableCard extends StatelessWidget {
+  const _ViewportUnavailableCard({
+    required this.detail,
+    required this.onReload,
+  });
+
+  final String detail;
+  final VoidCallback onReload;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Container(
+          margin: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.layers_clear_outlined,
+                    size: 20,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'This app view is unavailable',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                detail,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: onReload,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('Reload'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -13,6 +13,11 @@ import '../node_context.dart';
 
 const _guardArgKeys = ['guardReason', 'tooltip'];
 
+bool _hasValidCommand(Command? command) =>
+    command != null &&
+    command.target.trim().isNotEmpty &&
+    command.signal.trim().isNotEmpty;
+
 String? _resolveButtonHint(ButtonNode node) {
   final tooltip = node.tooltip;
   if (tooltip != null && tooltip.trim().isNotEmpty) {
@@ -45,7 +50,11 @@ Widget renderButton(
     ? const SizedBox.shrink()
     : Builder(
         builder: (context) {
-          final interactive = node.enabled && ctx.interactive;
+          final hasValidCommand = _hasValidCommand(node.command);
+          final interactive =
+              node.enabled &&
+              ctx.interactive &&
+              (hasValidCommand || node.intent != null);
           final onPressed = interactive
               ? () => pressCommand(
                   node.key,
@@ -109,7 +118,7 @@ Future<ActivationOutcome> pressCommand(
   String? value,
   IntentNode? intent,
 }) async {
-  if (command == null || command.target.isEmpty || command.signal.isEmpty) {
+  if (!_hasValidCommand(command)) {
     if (intent == null || !ctx.interactive) return ActivationOutcome.refused;
     final performed = await ctx.perform(
       intent,
@@ -117,7 +126,11 @@ Future<ActivationOutcome> pressCommand(
     );
     return performed ? ActivationOutcome.accepted : ActivationOutcome.refused;
   }
-  final densityChange = parseDensityChangeCommand(command.signal, command.args);
+  final validCommand = command!;
+  final densityChange = parseDensityChangeCommand(
+    validCommand.signal,
+    validCommand.args,
+  );
   if (densityChange != null && context != null && context.mounted) {
     final controller = UiThemeSeedsController.maybeOf(context);
     if (controller != null) {
@@ -125,9 +138,9 @@ Future<ActivationOutcome> pressCommand(
     }
   }
   return ctx.act(
-    command.target,
-    command.signal,
-    command.args ?? const <String, Object?>{},
+    validCommand.target,
+    validCommand.signal,
+    validCommand.args ?? const <String, Object?>{},
     value: value,
     context: context,
   );
@@ -138,7 +151,11 @@ Widget renderIconButton(IconButtonNode node, NodeContext ctx) => !node.visible
     ? const SizedBox.shrink()
     : Builder(
         builder: (context) {
-          final interactive = node.enabled && ctx.interactive;
+          final hasValidCommand = _hasValidCommand(node.command);
+          final interactive =
+              node.enabled &&
+              ctx.interactive &&
+              (hasValidCommand || node.intent != null);
           final onPressed = interactive
               ? () => pressCommand(
                   node.key,
