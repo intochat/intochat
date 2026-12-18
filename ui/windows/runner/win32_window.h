@@ -40,6 +40,14 @@ class Win32Window {
   // floating Ino Companion Orb) positioned near the bottom-right work area.
   bool CreateOrb(const std::wstring& title, const Size& size);
 
+  // Creates a frameless, always-on-top, PowerToys-style floating Console window
+  // centered horizontally at the top 18% of the active cursor monitor.
+  bool CreateConsole(const std::wstring& title, const Size& size);
+
+  // Repositions the window centered horizontally at top 18% of the monitor
+  // currently containing the mouse cursor.
+  void CenterOnCursorMonitor();
+
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
 
@@ -109,6 +117,8 @@ class Win32Window {
   bool quit_on_close_ = false;
   bool hide_on_close_ = false;
   bool is_orb_ = false;
+  bool is_console_ = false;
+  Size logical_size_{680, 440};
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

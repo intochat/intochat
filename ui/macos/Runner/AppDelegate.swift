@@ -6,6 +6,7 @@ class AppDelegate: FlutterAppDelegate {
   private static let deepLinkChannelName = "intochat.os/deep_links"
   private static let hostShellChannelName = "intochat.os/host_shell"
   private static let companionStateNotification = Notification.Name("io.intochat.os.companionState")
+  private static let consoleSummonNotification = Notification.Name("io.intochat.os.summonConsole")
 
   private var menuBarController: MenuBarController?
   private var deepLinkChannel: FlutterMethodChannel?
@@ -13,11 +14,17 @@ class AppDelegate: FlutterAppDelegate {
   private var pendingDeepLinks: [String] = []
   private var spawnedWindows: [String: Process] = [:]
   private var orbProcess: Process?
+  private var consoleProcess: Process?
   private var isTerminating = false
+
+  private var isConsoleWindow: Bool {
+    CommandLine.arguments.contains("--into-window-kind=console")
+  }
 
   private var isSecondaryOrOrb: Bool {
     let args = CommandLine.arguments
     return args.contains("--into-window-kind=orb") ||
+      args.contains("--into-window-kind=console") ||
       args.contains { $0.hasPrefix("--into-window-app=") }
   }
 
@@ -56,6 +63,9 @@ class AppDelegate: FlutterAppDelegate {
         onHostCommand: { [weak self] command in
           self?.sendHostCommand(command)
         },
+        onSummonConsole: { [weak self] in
+          _ = self?.summonConsoleWindow()
+        },
         onToggleCompanionOrb: { [weak self] in
           guard let self = self else { return false }
           let nextVisible = !(self.orbProcess?.isRunning ?? false)
@@ -76,6 +86,15 @@ class AppDelegate: FlutterAppDelegate {
         self,
         selector: #selector(handleCompanionStateNotification(_:)),
         name: Self.companionStateNotification,
+        object: nil
+      )
+    }
+
+    if isConsoleWindow {
+      DistributedNotificationCenter.default().addObserver(
+        self,
+        selector: #selector(handleConsoleSummonNotification(_:)),
+        name: Self.consoleSummonNotification,
         object: nil
       )
     }
@@ -212,6 +231,22 @@ class AppDelegate: FlutterAppDelegate {
       menuBarController?.setUpdateReady(ready)
       result(true)
 
+    case "hideConsoleWindow":
+      if isConsoleWindow {
+        mainFlutterWindow?.orderOut(nil)
+      }
+      result(true)
+
+    case "setStartAtLogin":
+      guard let enabled = args?["enabled"] as? Bool else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required enabled bool.", details: nil))
+        return
+      }
+      result(menuBarController?.setStartAtLogin(enabled) ?? false)
+
+    case "getStartAtLogin":
+      result(menuBarController?.isStartAtLoginEnabled() ?? false)
+
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -226,6 +261,45 @@ class AppDelegate: FlutterAppDelegate {
       "activeToolLabel": parts.count > 2 ? parts[2] : ""
     ]
     hostShellChannel?.invokeMethod("onCompanionState", arguments: payload)
+  }
+
+  @objc private func handleConsoleSummonNotification(_ notification: Notification) {
+    guard isConsoleWindow, let window = mainFlutterWindow else { return }
+    if window.isVisible {
+      window.orderOut(nil)
+    } else {
+      if let mainWin = window as? MainFlutterWindow {
+        mainWin.centerOnCursorScreen()
+      }
+      NSApp.activate(ignoringOtherApps: true)
+      window.makeKeyAndOrderFront(nil)
+      sendHostCommand("openConsole")
+    }
+  }
+
+  private func summonConsoleWindow() -> Bool {
+    if let existing = consoleProcess, existing.isRunning {
+      DistributedNotificationCenter.default().postNotificationName(
+        Self.consoleSummonNotification,
+        object: nil,
+        userInfo: nil,
+        deliverImmediately: true
+      )
+      return true
+    }
+    guard let executablePath = Bundle.main.executablePath else { return false }
+    let proc = Process()
+    proc.executableURL = URL(fileURLWithPath: executablePath)
+    proc.arguments = ["--into-window-kind=console"]
+    proc.environment = ProcessInfo.processInfo.environment
+    do {
+      try proc.run()
+      self.consoleProcess = proc
+      return true
+    } catch {
+      NSLog("[IntoChatOS] Failed to spawn floating console: %@", String(describing: error))
+      return false
+    }
   }
 
   private func sendHostCommand(_ command: String) {
@@ -301,6 +375,11 @@ class AppDelegate: FlutterAppDelegate {
       orb.terminate()
     }
     orbProcess = nil
+
+    if let console = consoleProcess, console.isRunning {
+      console.terminate()
+    }
+    consoleProcess = nil
 
     for (_, proc) in spawnedWindows where proc.isRunning {
       proc.terminate()

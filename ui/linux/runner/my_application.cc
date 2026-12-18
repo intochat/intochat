@@ -2,6 +2,8 @@
 
 #include <flutter_linux/flutter_linux.h>
 #include <gio/gio.h>
+#include <glib-unix.h>
+#include <glib/gstdio.h>
 #include <signal.h>
 #include <string.h>
 #include <sys/types.h>
@@ -23,6 +25,8 @@ struct _MyApplication {
   GtkHeaderBar* header_bar;
   FlMethodChannel* host_shell_channel;
   GPid orb_pid;
+  GPid console_pid;
+  gboolean is_console;
   gboolean x11_hotkey_grabbed;
   guint x11_hotkey_keycode;
   guint x11_hotkey_mods;
@@ -75,6 +79,95 @@ static void kill_orb_if_running(MyApplication* self) {
   }
 }
 
+static void kill_console_if_running(MyApplication* self) {
+  if (self->console_pid > 0) {
+    kill(self->console_pid, SIGTERM);
+    g_spawn_close_pid(self->console_pid);
+    self->console_pid = 0;
+  }
+}
+
+static gboolean summon_console_window(MyApplication* self) {
+  if (self->console_pid > 0 && kill(self->console_pid, 0) == 0) {
+    kill(self->console_pid, SIGUSR1);
+    return TRUE;
+  }
+  kill_console_if_running(self);
+  g_autofree gchar* exe = resolve_self_executable();
+  if (exe == nullptr) {
+    return FALSE;
+  }
+  gchar* argv[3] = {exe, const_cast<gchar*>("--into-window-kind=console"),
+                    nullptr};
+  GPid pid = 0;
+  g_autoptr(GError) error = nullptr;
+  if (g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DO_NOT_REAP_CHILD, nullptr,
+                    nullptr, &pid, &error)) {
+    self->console_pid = pid;
+    return TRUE;
+  }
+  return FALSE;
+}
+
+static gchar* autostart_desktop_path() {
+  return g_build_filename(g_get_user_config_dir(), "autostart",
+                          "intochat.desktop", nullptr);
+}
+
+static gboolean get_start_at_login() {
+  g_autofree gchar* path = autostart_desktop_path();
+  return g_file_test(path, G_FILE_TEST_EXISTS);
+}
+
+static gboolean set_start_at_login(gboolean enabled) {
+  g_autofree gchar* path = autostart_desktop_path();
+  if (!enabled) {
+    if (g_file_test(path, G_FILE_TEST_EXISTS)) {
+      return g_unlink(path) == 0;
+    }
+    return TRUE;
+  }
+  g_autofree gchar* dir = g_path_get_dirname(path);
+  g_mkdir_with_parents(dir, 0755);
+  g_autofree gchar* exe = resolve_self_executable();
+  if (exe == nullptr) {
+    return FALSE;
+  }
+  g_autofree gchar* content = g_strdup_printf(
+      "[Desktop Entry]\n"
+      "Type=Application\n"
+      "Name=IntoChat OS\n"
+      "Exec=%s --background\n"
+      "X-GNOME-Autostart-enabled=true\n",
+      exe);
+  g_autoptr(GError) error = nullptr;
+  return g_file_set_contents(path, content, -1, &error);
+}
+
+static gboolean console_focus_out_cb(GtkWidget* widget,
+                                     GdkEventFocus* event,
+                                     gpointer user_data) {
+  (void)event;
+  (void)user_data;
+  gtk_widget_hide(widget);
+  return FALSE;
+}
+
+static gboolean console_sigusr1_cb(gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (self->main_window != nullptr) {
+    if (gtk_widget_get_visible(GTK_WIDGET(self->main_window))) {
+      gtk_widget_hide(GTK_WIDGET(self->main_window));
+    } else {
+      gtk_window_set_position(self->main_window, GTK_WIN_POS_CENTER);
+      gtk_widget_show(GTK_WIDGET(self->main_window));
+      gtk_window_present(self->main_window);
+      send_host_command(self, "openConsole");
+    }
+  }
+  return G_SOURCE_CONTINUE;
+}
+
 static void send_host_command(MyApplication* self, const gchar* command) {
   if (self->host_shell_channel == nullptr) {
     return;
@@ -122,10 +215,7 @@ static GdkFilterReturn x11_hotkey_filter(GdkXEvent* xevent,
   XEvent* xev = static_cast<XEvent*>(xevent);
   if (xev->type == KeyPress && self->x11_hotkey_grabbed &&
       xev->xkey.keycode == self->x11_hotkey_keycode) {
-    if (self->main_window != nullptr) {
-      gtk_window_present(self->main_window);
-    }
-    send_host_command(self, "openConsole");
+    summon_console_window(self);
     return GDK_FILTER_REMOVE;
   }
   return GDK_FILTER_CONTINUE;
@@ -367,6 +457,29 @@ static void host_shell_method_call_cb(FlMethodChannel* channel,
     }
     response = FL_METHOD_RESPONSE(
         fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "hideConsoleWindow") == 0) {
+    if (self->is_console && self->main_window != nullptr) {
+      gtk_widget_hide(GTK_WIDGET(self->main_window));
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "setStartAtLogin") == 0) {
+    FlValue* enabled_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "enabled")
+            : nullptr;
+    if (enabled_val == nullptr ||
+        fl_value_get_type(enabled_val) != FL_VALUE_TYPE_BOOL) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "INVALID_ARGS", "Missing required enabled bool.", nullptr));
+    } else {
+      gboolean ok = set_start_at_login(fl_value_get_bool(enabled_val));
+      response = FL_METHOD_RESPONSE(
+          fl_method_success_response_new(fl_value_new_bool(ok)));
+    }
+  } else if (g_strcmp0(method, "getStartAtLogin") == 0) {
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(get_start_at_login())));
   } else if (g_strcmp0(method, "pushCompanionState") == 0 ||
              g_strcmp0(method, "updatePresenceState") == 0 ||
              g_strcmp0(method, "startOrbDrag") == 0) {
@@ -394,6 +507,9 @@ static void my_application_activate(GApplication* application) {
 
   const gboolean is_orb =
       has_arg(self->dart_entrypoint_arguments, "--into-window-kind=orb");
+  const gboolean is_console =
+      has_arg(self->dart_entrypoint_arguments, "--into-window-kind=console");
+  self->is_console = is_console;
   const char* custom_title =
       find_arg_value(self->dart_entrypoint_arguments, "--into-window-title=");
   const gboolean is_secondary =
@@ -402,7 +518,7 @@ static void my_application_activate(GApplication* application) {
   const char* window_title =
       (custom_title != nullptr && custom_title[0] != '\0')
           ? custom_title
-          : (is_orb ? "Ino" : "IntoChat");
+          : (is_orb ? "Ino" : (is_console ? "IntoChat Console" : "IntoChat"));
 
   if (is_orb) {
     gtk_window_set_title(window, window_title);
@@ -420,6 +536,26 @@ static void my_application_activate(GApplication* application) {
         gtk_widget_set_visual(GTK_WIDGET(window), visual);
       }
     }
+  } else if (is_console) {
+    gtk_window_set_title(window, window_title);
+    gtk_window_set_decorated(window, FALSE);
+    gtk_window_set_keep_above(window, TRUE);
+    gtk_window_set_skip_taskbar_hint(window, TRUE);
+    gtk_window_set_skip_pager_hint(window, TRUE);
+    gtk_window_set_resizable(window, FALSE);
+    gtk_window_set_default_size(window, 680, 440);
+    gtk_window_set_position(window, GTK_WIN_POS_CENTER);
+    gtk_widget_set_app_paintable(GTK_WIDGET(window), TRUE);
+    GdkScreen* screen = gtk_widget_get_screen(GTK_WIDGET(window));
+    if (screen != nullptr) {
+      GdkVisual* visual = gdk_screen_get_rgba_visual(screen);
+      if (visual != nullptr) {
+        gtk_widget_set_visual(GTK_WIDGET(window), visual);
+      }
+    }
+    g_signal_connect(window, "focus-out-event",
+                     G_CALLBACK(console_focus_out_cb), self);
+    g_unix_signal_add(SIGUSR1, console_sigusr1_cb, self);
   } else {
     gboolean use_header_bar = TRUE;
 #ifdef GDK_WINDOWING_X11
@@ -455,7 +591,8 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  gdk_rgba_parse(&background_color, is_orb ? "#00000000" : "#000000");
+  gdk_rgba_parse(&background_color,
+                 (is_orb || is_console) ? "#00000000" : "#000000");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
@@ -475,7 +612,7 @@ static void my_application_activate(GApplication* application) {
   fl_method_channel_set_method_call_handler(
       self->host_shell_channel, host_shell_method_call_cb, self, nullptr);
 
-  if (!is_orb && !is_secondary) {
+  if (!is_orb && !is_console && !is_secondary) {
     register_portal_or_x11_hotkey(self, "Alt+Space");
   }
 
@@ -515,6 +652,7 @@ static void my_application_shutdown(GApplication* application) {
   unregister_x11_hotkey(self);
 #endif
   kill_orb_if_running(self);
+  kill_console_if_running(self);
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 
@@ -525,6 +663,7 @@ static void my_application_dispose(GObject* object) {
   unregister_x11_hotkey(self);
 #endif
   kill_orb_if_running(self);
+  kill_console_if_running(self);
   g_clear_pointer(&self->active_mascot, g_free);
   g_clear_object(&self->host_shell_channel);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
@@ -545,6 +684,8 @@ static void my_application_init(MyApplication* self) {
   self->header_bar = nullptr;
   self->host_shell_channel = nullptr;
   self->orb_pid = 0;
+  self->console_pid = 0;
+  self->is_console = FALSE;
   self->x11_hotkey_grabbed = FALSE;
   self->x11_hotkey_keycode = 0;
   self->x11_hotkey_mods = 0;

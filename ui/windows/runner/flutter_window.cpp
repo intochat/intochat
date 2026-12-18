@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <fstream>
 #include <optional>
 #include <utility>
 
@@ -15,7 +16,11 @@ namespace {
 
 constexpr char kHostShellChannelName[] = "intochat.os/host_shell";
 constexpr UINT kTrayCallbackMessage = WM_APP + 1;
+constexpr UINT kConsoleSummonMessage = WM_APP + 2;
 constexpr UINT kTrayIconId = 1001;
+constexpr wchar_t kRunRegSubKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr wchar_t kRunRegValueName[] = L"IntoChatOS";
 
 constexpr UINT_PTR kTrayCmdOpenChat = 2001;
 constexpr UINT_PTR kTrayCmdStartVoice = 2002;
@@ -224,7 +229,7 @@ bool FlutterWindow::OnCreate() {
   RegisterHostShellChannel();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  if (!config_.is_orb && !config_.is_secondary) {
+  if (!config_.is_orb && !config_.is_console && !config_.is_secondary) {
     InstallTrayIcon();
     RegisterDefaultConsoleHotkey();
   }
@@ -430,6 +435,32 @@ void FlutterWindow::HandleHostShellCall(
     return;
   }
 
+  if (method == "hideConsoleWindow") {
+    HideConsoleWindow();
+    result->Success(flutter::EncodableValue(true));
+    return;
+  }
+
+  if (method == "setStartAtLogin") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("INVALID_ARGS", "Expected map arguments.");
+      return;
+    }
+    const auto enabled = GetBoolArg(*args, "enabled");
+    if (!enabled.has_value()) {
+      result->Error("INVALID_ARGS", "Missing required enabled bool.");
+      return;
+    }
+    result->Success(flutter::EncodableValue(SetStartAtLogin(*enabled)));
+    return;
+  }
+
+  if (method == "getStartAtLogin") {
+    result->Success(flutter::EncodableValue(GetStartAtLogin()));
+    return;
+  }
+
   result->NotImplemented();
 }
 
@@ -579,6 +610,106 @@ void FlutterWindow::SnapOrbToScreenEdge() {
 
   SetWindowPos(hwnd, HWND_TOPMOST, snapped_x, clamped_y, 0, 0,
                SWP_NOSIZE | SWP_NOACTIVATE);
+  SaveOrbPosition(snapped_x, clamped_y);
+}
+
+void FlutterWindow::SaveOrbPosition(int x, int y) {
+  wchar_t local_app_data[MAX_PATH]{};
+  DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", local_app_data, MAX_PATH);
+  if (len == 0 || len >= MAX_PATH) {
+    return;
+  }
+  const std::wstring dir = std::wstring(local_app_data, len) + L"\\IntoChatOS";
+  CreateDirectoryW(dir.c_str(), nullptr);
+  const std::wstring path = dir + L"\\orb_pos.json";
+  std::ofstream out(path, std::ios::trunc);
+  if (out.is_open()) {
+    out << "{\"x\":" << x << ",\"y\":" << y << "}";
+  }
+}
+
+bool FlutterWindow::SummonConsoleWindow() {
+  if (IsProcessAlive(console_process_)) {
+    EnumWindowMatch match{console_process_.dwProcessId, nullptr};
+    EnumWindows(EnumTopLevelForPid, reinterpret_cast<LPARAM>(&match));
+    if (match.hwnd) {
+      AllowSetForegroundWindow(console_process_.dwProcessId);
+      PostMessageW(match.hwnd, kConsoleSummonMessage, 0, 0);
+      return true;
+    }
+  }
+  CloseProcessHandles(console_process_);
+
+  const std::wstring exe_path = GetCurrentExecutablePath();
+  if (exe_path.empty()) {
+    return false;
+  }
+
+  std::wstring cmd = QuoteArg(exe_path) + L" --into-window-kind=console";
+  STARTUPINFOW si{};
+  si.cb = sizeof(si);
+  PROCESS_INFORMATION pi{};
+  std::vector<wchar_t> mutable_cmd(cmd.begin(), cmd.end());
+  mutable_cmd.push_back(L'\0');
+
+  if (!CreateProcessW(exe_path.c_str(), mutable_cmd.data(), nullptr, nullptr,
+                      FALSE, 0, nullptr, nullptr, &si, &pi)) {
+    return false;
+  }
+
+  console_process_ = pi;
+  return true;
+}
+
+void FlutterWindow::HideConsoleWindow() {
+  if (config_.is_console) {
+    Hide();
+    return;
+  }
+  if (IsProcessAlive(console_process_)) {
+    EnumWindowMatch match{console_process_.dwProcessId, nullptr};
+    EnumWindows(EnumTopLevelForPid, reinterpret_cast<LPARAM>(&match));
+    if (match.hwnd) {
+      ShowWindow(match.hwnd, SW_HIDE);
+    }
+  }
+}
+
+bool FlutterWindow::SetStartAtLogin(bool enabled) {
+  HKEY key = nullptr;
+  LSTATUS status = RegCreateKeyExW(HKEY_CURRENT_USER, kRunRegSubKey, 0, nullptr,
+                                   REG_OPTION_NON_VOLATILE, KEY_SET_VALUE,
+                                   nullptr, &key, nullptr);
+  if (status != ERROR_SUCCESS || !key) {
+    return false;
+  }
+
+  bool ok = false;
+  if (enabled) {
+    const std::wstring exe_path = GetCurrentExecutablePath();
+    if (!exe_path.empty()) {
+      const std::wstring value = QuoteArg(exe_path) + L" --background";
+      const DWORD bytes =
+          static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t));
+      ok = RegSetValueExW(key, kRunRegValueName, 0, REG_SZ,
+                          reinterpret_cast<const BYTE*>(value.c_str()),
+                          bytes) == ERROR_SUCCESS;
+    }
+  } else {
+    LSTATUS del = RegDeleteValueW(key, kRunRegValueName);
+    ok = (del == ERROR_SUCCESS || del == ERROR_FILE_NOT_FOUND);
+  }
+
+  RegCloseKey(key);
+  return ok;
+}
+
+bool FlutterWindow::GetStartAtLogin() const {
+  DWORD size = 0;
+  LSTATUS status = RegGetValueW(HKEY_CURRENT_USER, kRunRegSubKey,
+                                kRunRegValueName, RRF_RT_REG_SZ, nullptr,
+                                nullptr, &size);
+  return status == ERROR_SUCCESS && size > sizeof(wchar_t);
 }
 
 bool FlutterWindow::ForwardToOrbWindow(const std::string& payload) {
@@ -702,6 +833,11 @@ void FlutterWindow::TerminateChildProcesses() {
   CloseProcessHandles(orb_process_);
   orb_visible_ = false;
 
+  if (IsProcessAlive(console_process_)) {
+    TerminateProcess(console_process_.hProcess, 0);
+  }
+  CloseProcessHandles(console_process_);
+
   for (auto& kv : spawned_windows_) {
     if (IsProcessAlive(kv.second)) {
       TerminateProcess(kv.second.hProcess, 0);
@@ -728,10 +864,27 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     case WM_HOTKEY:
       if (wparam == kHotkeyConsoleId) {
-        Show();
-        SetForegroundWindow(hwnd);
-        Focus();
-        SendHostCommand("openConsole");
+        SummonConsoleWindow();
+        return 0;
+      }
+      break;
+
+    case kConsoleSummonMessage:
+      if (config_.is_console) {
+        if (IsWindowVisible(hwnd)) {
+          Hide();
+        } else {
+          CenterOnCursorMonitor();
+          Focus();
+          SendHostCommand("openConsole");
+        }
+        return 0;
+      }
+      break;
+
+    case WM_ACTIVATE:
+      if (config_.is_console && LOWORD(wparam) == WA_INACTIVE) {
+        Hide();
         return 0;
       }
       break;
@@ -793,8 +946,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
           SendHostCommand("startVoiceRecord");
           return 0;
         case kTrayCmdOpenConsole:
-          Focus();
-          SendHostCommand("openConsole");
+          SummonConsoleWindow();
           return 0;
         case kTrayCmdToggleOrb:
           SetCompanionOrbVisible(!orb_visible_);

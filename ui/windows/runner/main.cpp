@@ -37,6 +37,9 @@ FlutterWindow::LaunchConfig ParseLaunchConfig(
     if (arg == "--into-window-kind=orb") {
       config.is_orb = true;
       config.title = "Ino";
+    } else if (arg == "--into-window-kind=console") {
+      config.is_console = true;
+      config.title = "IntoChat Console";
     } else if (StartsWith(arg, "--into-window-app=")) {
       config.is_secondary = true;
       config.app_id = arg.substr(std::char_traits<char>::length("--into-window-app="));
@@ -84,6 +87,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     }
     window.SetHideOnClose(false);
     window.SetQuitOnClose(true);
+  } else if (config.is_console) {
+    Win32Window::Size console_size(680, 440);
+    if (!window.CreateConsole(window_title, console_size)) {
+      ::CoUninitialize();
+      return EXIT_FAILURE;
+    }
+    window.SetHideOnClose(true);
+    window.SetQuitOnClose(false);
   } else if (config.is_secondary) {
     Win32Window::Point origin(48, 48);
     Win32Window::Size size(1120, 760);
