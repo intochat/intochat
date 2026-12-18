@@ -81,7 +81,15 @@ class _ChatSidebarState extends State<ChatSidebar> {
     final favourites = _filter(shelf.favourites);
     final pinned = _filter(shelf.pinnedInoThreads);
     final friendsAndRooms = _filter(shelf.friendsAndRooms);
-    final today = _filter(shelf.todayInoSessions);
+    final today = List<ChatShelfThreadDto>.of(_filter(shelf.todayInoSessions))
+      ..sort((a, b) {
+        final aTime = a.updatedAt;
+        final bTime = b.updatedAt;
+        if (aTime == null && bTime == null) return 0;
+        if (aTime == null) return 1;
+        if (bTime == null) return -1;
+        return bTime.compareTo(aTime);
+      });
     final pendingReqCount = ctrl.pendingFriendRequestsCount;
     final friendsCount = ctrl.connectedFriendsCount;
     final archivedCount = shelf.archivedCount > 0
@@ -139,14 +147,37 @@ class _ChatSidebarState extends State<ChatSidebar> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
               children: [
-                const UiSidebarHeading('Favourites'),
-                if (favourites.isNotEmpty)
-                  _buildFavouritesStrip(c, favourites)
-                else
-                  const _EmptyFavouritesSlot(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
+                  child: UiSessionRow(
+                    key: const ValueKey('sidebar-new-session-btn'),
+                    icon: LucideIcons.plus,
+                    title: 'New Session',
+                    trailing: Text(
+                      '⌘N',
+                      style: UiType.textStyle(11, color: c.textMuted),
+                    ),
+                    onTap: () => unawaited(ctrl.createNewInoChat()),
+                  ),
+                ),
+                if (favourites.isNotEmpty) ...[
+                  const UiSidebarHeading('Favourites'),
+                  _buildFavouritesStrip(c, favourites),
+                ],
                 if (pinned.isNotEmpty) ...[
                   const UiSidebarHeading('Pinned'),
                   for (final thread in pinned) _buildThreadRow(c, thread),
+                ],
+                if (today.isNotEmpty) ...[
+                  UiSidebarHeading(
+                    'Today',
+                    action: _SidebarLinkAction(
+                      key: const ValueKey('sidebar-clear-today-btn'),
+                      label: 'Clear',
+                      onTap: () => unawaited(ctrl.clearTodaySessions()),
+                    ),
+                  ),
+                  for (final thread in today) _buildThreadRow(c, thread),
                 ],
                 UiSidebarHeading(
                   'Direct & Rooms',
@@ -178,17 +209,6 @@ class _ChatSidebarState extends State<ChatSidebar> {
                       ),
                     ),
                   ),
-                if (today.isNotEmpty) ...[
-                  UiSidebarHeading(
-                    'Today',
-                    action: _SidebarLinkAction(
-                      key: const ValueKey('sidebar-clear-today-btn'),
-                      label: 'Clear',
-                      onTap: () => unawaited(ctrl.clearTodaySessions()),
-                    ),
-                  ),
-                  for (final thread in today) _buildThreadRow(c, thread),
-                ],
               ],
             ),
           ),

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import 'auth/brain_session_gate.dart';
+import 'host/companion/host_tray_and_orb_controller.dart';
 import 'workspace/workspace_app.dart';
 import 'workspace/workspace_store.dart';
 
@@ -19,6 +20,12 @@ SemanticsHandle? _semantics;
 Future<void> main([List<String> args = const []]) async {
   IntoChatOSHostEnv.setCliArguments(args);
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Chromeless transparent circular Ino Companion Orb window (`--into-window-kind=orb`).
+  if (IntoChatOSHostEnv.cliWindowKind?.trim().toLowerCase() == 'orb') {
+    runApp(const InoCompanionOrbApp());
+    return;
+  }
 
   // Strip any `#presence=<token>` fragment from the address bar immediately on web
   // before reading `defaultRouteName` or building any Navigator.

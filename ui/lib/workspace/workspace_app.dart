@@ -12,8 +12,10 @@ import '../desktop/launcher/command_palette.dart';
 import '../desktop/bar/desktop_overlays.dart';
 import '../desktop/guest/guest_status_pill.dart';
 import '../desktop/shell/live_desktop_shell.dart';
+import '../host/host_chat_first_shell.dart';
 import '../src/calls/call_api.dart';
 import '../src/calls/call_overlay_shell.dart';
+import 'app_surface_factory.dart';
 import 'apps/app_activations.dart';
 import 'secret_vault_sheet.dart';
 import 'shell_activation_router.dart';
@@ -43,6 +45,8 @@ class WorkspaceApp extends StatefulWidget {
     this.isEphemeral,
     this.guestRemaining,
     this.onSaveGuestBrain,
+    this.shellModeOverride,
+    this.standaloneWindowApp,
   });
   final WorkspaceStore? store;
   final Future<void> Function()? onSwitchAccount;
@@ -55,6 +59,8 @@ class WorkspaceApp extends StatefulWidget {
   final bool? isEphemeral;
   final Duration? guestRemaining;
   final VoidCallback? onSaveGuestBrain;
+  final ShellMode? shellModeOverride;
+  final String? standaloneWindowApp;
   @override
   State<WorkspaceApp> createState() => WorkspaceAppState();
 }
@@ -1025,6 +1031,75 @@ class WorkspaceAppState extends State<WorkspaceApp>
     return _cachedThemeData = seeds.toThemeData();
   }
 
+  Widget _buildActiveShellSurface() {
+    final standaloneApp =
+        widget.standaloneWindowApp ?? IntoChatOSHostEnv.cliWindowApp;
+    if (standaloneApp != null && standaloneApp.trim().isNotEmpty) {
+      final appId = standaloneApp.trim();
+      return AppSurfaceFactory.build(
+        windowId: 'standalone:$appId',
+        appId: appId,
+        viewportUri: AppSurfaceFactory.defaultViewportUriFor(
+          appId,
+          brainId: _brain!,
+        ),
+        session: _session!,
+        router: _activationRouter,
+        onLaunchApp: (nextAppId, {openInput}) => unawaited(
+          _activationRouter.launchOrFocusApp(nextAppId, openInput: openInput),
+        ),
+        keyPrefix: 'standalone',
+      );
+    }
+
+    if (!_isDesktopRoot) {
+      return UiFadeThroughTransition(
+        contentKey: '$_rootName:$_surfaceReloadEpoch',
+        child: ViewHost(
+          key: ValueKey('$_rootName:$_surfaceReloadEpoch'),
+          kind: _renderKind,
+          name: _rootName!,
+        ),
+      );
+    }
+
+    final shellMode =
+        widget.shellModeOverride ?? IntoChatOSHostEnv.resolveShellMode();
+    if (shellMode == ShellMode.hostOs) {
+      return HostChatFirstShell(
+        key: ValueKey('host-shell:$_rootName'),
+        activationRouter: _activationRouter,
+        onTogglePalette: () => setState(() => _paletteOpen = !_paletteOpen),
+      );
+    }
+
+    return LiveDesktopShell(
+      key: ValueKey('desktop-shell:$_rootName'),
+      barLayout: _barLayout,
+      desktopTone: _desktopTone,
+      showBarNotifications: _showBarNotifications,
+      showBarCompute: _showBarCompute,
+      showBarClock: _showBarClock,
+      paletteOpen: _paletteOpen,
+      onTogglePalette: () => setState(() => _paletteOpen = !_paletteOpen),
+      onCycleBarLayout: () {
+        final next =
+            BarLayout.values[(_barLayout.index + 1) % BarLayout.values.length];
+        setState(() => _barLayout = next);
+        if (_session case final session?) {
+          unawaited(_persistBarLayout(session, next));
+        }
+      },
+      onOpenCompute: () => unawaited(_tool('compute')),
+      profileMenu: _menu(),
+      isGuest: _isGuestSession,
+      guestRemaining: _guestRemaining,
+      onSaveBrain: _triggerSaveGuestBrain,
+      activationRouter: _activationRouter,
+      navigationCoordinator: _navigationCoordinator,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final activeSeeds = _resolveActiveSeeds(context);
@@ -1098,51 +1173,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
                 _rootName != null && _brain != null && _session != null
                     ? BrainSessionScope(
                         controller: _session!,
-                        child: SafeArea(
-                          child: _isDesktopRoot
-                              ? LiveDesktopShell(
-                                  key: ValueKey('desktop-shell:$_rootName'),
-                                  barLayout: _barLayout,
-                                  desktopTone: _desktopTone,
-                                  showBarNotifications: _showBarNotifications,
-                                  showBarCompute: _showBarCompute,
-                                  showBarClock: _showBarClock,
-                                  paletteOpen: _paletteOpen,
-                                  onTogglePalette: () => setState(
-                                    () => _paletteOpen = !_paletteOpen,
-                                  ),
-                                  onCycleBarLayout: () {
-                                    final next =
-                                        BarLayout.values[(_barLayout.index +
-                                                1) %
-                                            BarLayout.values.length];
-                                    setState(() => _barLayout = next);
-                                    if (_session case final session?) {
-                                      unawaited(
-                                        _persistBarLayout(session, next),
-                                      );
-                                    }
-                                  },
-                                  onOpenCompute: () =>
-                                      unawaited(_tool('compute')),
-                                  profileMenu: _menu(),
-                                  isGuest: _isGuestSession,
-                                  guestRemaining: _guestRemaining,
-                                  onSaveBrain: _triggerSaveGuestBrain,
-                                  activationRouter: _activationRouter,
-                                  navigationCoordinator: _navigationCoordinator,
-                                )
-                              : UiFadeThroughTransition(
-                                  contentKey: '$_rootName:$_surfaceReloadEpoch',
-                                  child: ViewHost(
-                                    key: ValueKey(
-                                      '$_rootName:$_surfaceReloadEpoch',
-                                    ),
-                                    kind: _renderKind,
-                                    name: _rootName!,
-                                  ),
-                                ),
-                        ),
+                        child: SafeArea(child: _buildActiveShellSurface()),
                       )
                     : Center(
                         child: ConstrainedBox(
