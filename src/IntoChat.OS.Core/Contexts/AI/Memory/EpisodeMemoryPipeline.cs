@@ -6,9 +6,11 @@ namespace IntoChat.OS.Modules.AI.Memory;
 
 internal sealed class EpisodeMemoryPipeline(
     IVectorMemoryIndex vectorIndex,
-    ILogger logger)
+    ILogger logger,
+    IOsKnowledgeIngestor? ingestor = null)
 {
     private readonly EpisodeGraphProjector _graphProjector = new(logger);
+    private readonly IOsKnowledgeIngestor _ingestor = ingestor ?? new OsKnowledgeIngestor();
 
     public async Task RecordInstantTurnChunkAsync(
         string brainId,
@@ -49,6 +51,20 @@ internal sealed class EpisodeMemoryPipeline(
             Trust: trustTag,
             MemoryId: resolvedMemoryId);
 
+        var envelope = new KnowledgeEnvelope(
+            BrainId: brainId,
+            SourceId: chunkDoc.Id,
+            SourceKind: kindTag,
+            Collection: IVectorMemoryIndex.TranscriptChunksCollection,
+            Title: chunkDoc.Title,
+            Text: chunkDoc.Text,
+            OccurredAt: chunk.OccurredAt);
+        if (_ingestor.IsBlockedByVaultOrPiiGate(envelope, out _))
+        {
+            return;
+        }
+
+        await _ingestor.IngestAsync(envelope, ct).ConfigureAwait(false);
         await vectorIndex.UpsertAsync(brainId, IVectorMemoryIndex.TranscriptChunksCollection, chunkDoc, ct).ConfigureAwait(false);
 
         if (graph is not null)
@@ -121,7 +137,20 @@ internal sealed class EpisodeMemoryPipeline(
             ConversationId: episode.ConversationId,
             Trust: trustTag,
             MemoryId: resolvedMemoryId);
-        await vectorIndex.UpsertAsync(brainId, IVectorMemoryIndex.EpisodicSummariesCollection, summaryDoc, ct).ConfigureAwait(false);
+
+        var summaryEnvelope = new KnowledgeEnvelope(
+            BrainId: brainId,
+            SourceId: summaryDoc.Id,
+            SourceKind: kindTag,
+            Collection: IVectorMemoryIndex.EpisodicSummariesCollection,
+            Title: summaryDoc.Title,
+            Text: summaryDoc.Text,
+            OccurredAt: summaryDoc.OccurredAt ?? DateTimeOffset.UtcNow);
+        if (!_ingestor.IsBlockedByVaultOrPiiGate(summaryEnvelope, out _))
+        {
+            await _ingestor.IngestAsync(summaryEnvelope, ct).ConfigureAwait(false);
+            await vectorIndex.UpsertAsync(brainId, IVectorMemoryIndex.EpisodicSummariesCollection, summaryDoc, ct).ConfigureAwait(false);
+        }
 
         if (graph is not null)
         {
