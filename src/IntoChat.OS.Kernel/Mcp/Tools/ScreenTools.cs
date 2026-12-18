@@ -30,8 +30,10 @@ internal sealed class ScreenTools(
     private const string ListName = "screen_list";
     private const string ReadName = "screen_read";
     private const string ActName = "screen_act";
+    private const string ComposeName = "screen_compose";
 
     private IScreenDirectory Directory(string tool) => brain.Get<IScreenDirectory>(IScreenDirectory.Key(caller.Stamp(tool).Brain.Value));
+    private IDynamicScreen DynamicScreen(string tool, string screenId) => brain.Get<IDynamicScreen>(IDynamicScreen.Key(caller.Stamp(tool).Brain.Value, screenId));
 
     private async Task AdmitAsync(string tool, string appId, CancellationToken ct)
     {
@@ -112,5 +114,36 @@ internal sealed class ScreenTools(
             await AdmitAsync(ActName, appId, cancellationToken).ConfigureAwait(false);
             var result = await Directory(ActName).Act(appId, key, value, generation, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(result, KernelMcpJsonContext.Default.ScreenActionResult);
+        }, _logger);
+
+    [McpServerTool(Name = ComposeName), Description("Compose and publish a dynamic VibeOS screen (screen.dynamic) from a ComposedViewSpec JSON constrained to the runtime DesignComponentCatalog allow-list (Control/*, Data/*, Display/* + IcSemantic tokens) and explicit ActionBinding[] entries. Fails closed on unbound interactive nodes (dead buttons) or unconsented / [Internal] / [PersonOnly] / pin-vault targets.")]
+    public Task<CallToolResult> Compose(
+        [Description("Unique dynamic screen id (for example 'daily-brief' or 'task-triage').")] string screenId,
+        [Description("JSON-encoded ComposedViewSpec containing screenId, title, nodes (Control/*, Data/*, Display/*), actions (consented EntityContract bindings), and optional surfaceToken (IcSemantic).")] string specJson,
+        CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<ScreenTools>(async () =>
+        {
+            if (string.IsNullOrWhiteSpace(screenId))
+            {
+                throw new ArgumentException("screenId must not be empty.", nameof(screenId));
+            }
+
+            if (string.IsNullOrWhiteSpace(specJson))
+            {
+                throw new ArgumentException("specJson must not be empty.", nameof(specJson));
+            }
+
+            await AdmitAsync(ComposeName, IDynamicScreen.TypeName, cancellationToken).ConfigureAwait(false);
+
+            var spec = JsonSerializer.Deserialize(specJson, KernelMcpJsonContext.Default.ComposedViewSpec)
+                ?? throw new ArgumentException("specJson could not be deserialized into a ComposedViewSpec.", nameof(specJson));
+
+            if (!string.Equals(spec.ScreenId, screenId, StringComparison.Ordinal))
+            {
+                spec = spec with { ScreenId = screenId };
+            }
+
+            var result = await DynamicScreen(ComposeName, screenId).Compose(spec).WaitAsync(cancellationToken).ConfigureAwait(false);
+            return McpToolResults.Json(result, KernelMcpJsonContext.Default.DynamicScreenComposeResult);
         }, _logger);
 }

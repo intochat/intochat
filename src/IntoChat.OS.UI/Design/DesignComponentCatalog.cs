@@ -125,4 +125,133 @@ public static class DesignComponentCatalog
 
         return System.Text.Encoding.UTF8.GetString(buffer.ToArray()).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
     }
+
+    /// <summary>Component namespace prefixes permitted for runtime dynamic screen composition.</summary>
+    public static readonly string[] RuntimeAllowedComponentPrefixes =
+    [
+        "Control/",
+        "Data/",
+        "Display/",
+    ];
+
+    /// <summary>Canonical <c>IcSemantic</c> design token names exported by <c>figcraft_tokens.g.dart</c>.</summary>
+    public static readonly IReadOnlySet<string> IcSemanticTokens = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "surfacePage",
+        "surfaceSunk",
+        "surfaceCard",
+        "surfaceElevated",
+        "surfaceInk",
+        "surfaceChrome",
+        "surfaceTitleBarFocused",
+        "surfaceTitleBarBlurred",
+        "inkStrong",
+        "inkBody",
+        "inkMuted",
+        "inkSubtle",
+        "inkOnInk",
+        "inkOnAccent",
+        "borderHairline",
+        "borderInput",
+        "borderStrong",
+        "borderSpecular",
+        "borderChrome",
+        "accentPrimary",
+        "accentHover",
+        "accentCopy",
+        "statusDone",
+        "statusDoneBg",
+        "statusWorking",
+        "statusWorkingBg",
+        "statusError",
+        "statusErrorBg",
+        "statusIdle",
+        "chartContext",
+        "accentTint",
+        "accentRing",
+        "overlayHover",
+        "overlaySelected",
+        "accentOnInk",
+        "windowFocusHalo",
+        "statusNeedsYou",
+        "statusNeedsYouBg",
+        "surfaceBubbleMine",
+        "inkOnBubbleMine",
+        "overlayBarHover",
+    };
+
+    private static readonly Lazy<IReadOnlySet<string>> DefaultRuntimeAllowedComponents = new(() => BuildRuntimeAllowList(DiscoverWithKit()));
+
+    /// <summary>Returns the runtime allow-list of <c>Control/*</c>, <c>Data/*</c>, and <c>Display/*</c> component names from <see cref="Kit"/>.</summary>
+    public static IReadOnlySet<string> RuntimeAllowedComponents => DefaultRuntimeAllowedComponents.Value;
+
+    /// <summary>Builds a runtime allow-list of <c>Control/*</c>, <c>Data/*</c>, and <c>Display/*</c> component names from <see cref="Kit"/> plus <paramref name="extraRoots"/>.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "DesignComponentCatalog inspects explicitly passed UI Kit contract root types whose public methods are preserved.")]
+    public static IReadOnlySet<string> GetRuntimeAllowList(params Type[] extraRoots)
+        => extraRoots.Length == 0
+            ? RuntimeAllowedComponents
+            : BuildRuntimeAllowList(DiscoverWithKit(extraRoots));
+
+    /// <summary>Returns true when <paramref name="component"/> is in the runtime <c>Control/*</c>, <c>Data/*</c>, or <c>Display/*</c> allow-list.</summary>
+    public static bool IsRuntimeComponentAllowed(string? component, IReadOnlySet<string>? allowList = null)
+    {
+        if (string.IsNullOrWhiteSpace(component))
+        {
+            return false;
+        }
+
+        var trimmed = component.Trim();
+        if (!HasAllowedRuntimePrefix(trimmed))
+        {
+            return false;
+        }
+
+        var set = allowList ?? RuntimeAllowedComponents;
+        return set.Contains(trimmed);
+    }
+
+    /// <summary>Returns true when <paramref name="token"/> is a valid <c>IcSemantic</c> design token (with or without the <c>IcSemantic.</c> prefix).</summary>
+    public static bool IsSemanticTokenAllowed(string? token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
+
+        var normalized = token.Trim();
+        const string prefix = "IcSemantic.";
+        if (normalized.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            normalized = normalized[prefix.Length..];
+        }
+
+        return IcSemanticTokens.Contains(normalized);
+    }
+
+    private static bool HasAllowedRuntimePrefix(string component)
+    {
+        foreach (var prefix in RuntimeAllowedComponentPrefixes)
+        {
+            if (component.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static HashSet<string> BuildRuntimeAllowList(IEnumerable<DesignComponentBinding> bindings)
+    {
+        var allowed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var binding in bindings)
+        {
+            if (HasAllowedRuntimePrefix(binding.Component))
+            {
+                allowed.Add(binding.Component);
+            }
+        }
+
+        return allowed;
+    }
 }
