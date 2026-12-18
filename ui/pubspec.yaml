@@ -23,6 +23,8 @@ dependencies:
   flutter_webrtc: ^1.6.3
   livekit_client: ^2.14.0
   path_provider: ^2.1.6
+  shared_preferences: ^2.5.3
+  flutter_secure_storage: ^9.2.4
   web: ^1.1.1
   url_launcher: ^6.3.2
   webview_windows: ^0.4.0
@@ -39,6 +41,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  shared_preferences_platform_interface: ^2.4.2
   lints: ^6.1.0
   collection: ^1.19.0
   stream_channel: ^2.1.4
