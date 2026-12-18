@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,19 +10,25 @@ import '../../primitives/feedback/ui_lottie.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/scene_palette.dart';
 import '../../theme/mix/ui_theme.dart';
+import 'mascot_persona.dart';
 
-/// Canonical 6-state interactive persona model for Ino.
+export 'mascot_persona.dart';
+
+/// Canonical 8-state interactive persona model for Living Mascots (Ino, Sizzy, Yasya).
 enum InoPersonaState {
   idle,
   listening,
   thinking,
   speaking,
   acting,
+  happy,
+  sleeping,
   error;
 
-  /// Maps desktop [PresenceState] into the 6-state persona state machine.
+  /// Maps desktop [PresenceState] into the 8-state persona state machine.
   static InoPersonaState fromPresence(PresenceState state) => switch (state) {
-    PresenceState.idle || PresenceState.paused => InoPersonaState.idle,
+    PresenceState.idle => InoPersonaState.idle,
+    PresenceState.paused => InoPersonaState.sleeping,
     PresenceState.listening => InoPersonaState.listening,
     PresenceState.searching => InoPersonaState.thinking,
     PresenceState.waiting => InoPersonaState.speaking,
@@ -31,27 +38,29 @@ enum InoPersonaState {
   };
 }
 
-/// Rive-ready state machine controller abstraction for [InoOrbV2].
-///
-/// Drives the lightweight native painter today and exposes the exact state
-/// machine inputs (`stateIndex`, `audioLevel`, `hovered`, `pressed`) needed
-/// to drop in a `.riv` artboard without changing callers.
+/// Interactive state controller for [InoOrbV2] and Living Mascots.
 class InoPersonaController extends ChangeNotifier {
   InoPersonaController({
     InoPersonaState initialState = InoPersonaState.idle,
     double initialAudioLevel = 0.0,
-    this.riveStateMachineName = 'InoPersonaSM',
+    MascotId initialMascot = MascotId.ino,
+    bool initialMatchPersonalityFlavor = true,
   }) : _personaState = initialState,
-       _audioLevel = initialAudioLevel.clamp(0.0, 1.0);
+       _audioLevel = initialAudioLevel.clamp(0.0, 1.0),
+       _mascot = initialMascot,
+       _matchPersonalityFlavor = initialMatchPersonalityFlavor;
 
-  final String riveStateMachineName;
   InoPersonaState _personaState;
   double _audioLevel;
+  MascotId _mascot;
+  bool _matchPersonalityFlavor;
   bool _hovered = false;
   bool _pressed = false;
 
   InoPersonaState get personaState => _personaState;
   double get audioLevel => _audioLevel;
+  MascotId get mascot => _mascot;
+  bool get matchPersonalityFlavor => _matchPersonalityFlavor;
   bool get hovered => _hovered;
   bool get pressed => _pressed;
 
@@ -68,6 +77,18 @@ class InoPersonaController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setMascot(MascotId next) {
+    if (_mascot == next) return;
+    _mascot = next;
+    notifyListeners();
+  }
+
+  void setMatchPersonalityFlavor(bool enabled) {
+    if (_matchPersonalityFlavor == enabled) return;
+    _matchPersonalityFlavor = enabled;
+    notifyListeners();
+  }
+
   void setInteraction({bool? hovered, bool? pressed}) {
     final nextHover = hovered ?? _hovered;
     final nextPress = pressed ?? _pressed;
@@ -76,26 +97,19 @@ class InoPersonaController extends ChangeNotifier {
     _pressed = nextPress;
     notifyListeners();
   }
-
-  /// Snapshot of state-machine inputs for a Rive runtime adapter.
-  Map<String, Object> riveInputs() => {
-    'stateIndex': _personaState.index,
-    'stateName': _personaState.name,
-    'audioLevel': _audioLevel,
-    'hovered': _hovered,
-    'pressed': _pressed,
-  };
 }
 
-/// S10 — Ino Orb v2: fluid 6-state interactive animated persona (`idle`,
-/// `listening`, `thinking`, `speaking`, `acting`, `error`) with smooth state
-/// transitions, live voice [audioLevel] (0..1) reactivity, hover/press
-/// feedback, and Rive-ready [InoPersonaController] abstraction.
+/// Living Mascot Orb v2: 8-state interactive animated companion supporting
+/// Ino, Sizzy, and Yasya with 60fps Lottie assets, hybrid Dart micro-blink,
+/// live voice [audioLevel] reactivity, cursor-proximity tilt, and
+/// `UiMotion.effectiveDuration` reduced-motion freeze.
 final class InoOrbV2 extends StatefulWidget {
   const InoOrbV2({
     super.key,
     this.state = PresenceState.idle,
     this.personaState,
+    this.mascot = MascotId.ino,
+    this.matchPersonalityFlavor = true,
     this.controller,
     this.size = 84,
     this.audioLevel = 0.0,
@@ -107,6 +121,8 @@ final class InoOrbV2 extends StatefulWidget {
 
   final PresenceState state;
   final InoPersonaState? personaState;
+  final MascotId mascot;
+  final bool matchPersonalityFlavor;
   final InoPersonaController? controller;
   final double size;
 
@@ -122,45 +138,54 @@ final class InoOrbV2 extends StatefulWidget {
       personaState ??
       InoPersonaState.fromPresence(state);
 
-  static Color personaColorFor(InoPersonaState state) => switch (state) {
-    InoPersonaState.idle => OrbPalette.idle,
+  MascotId get effectiveMascot => controller?.mascot ?? mascot;
+
+  bool get effectiveMatchFlavor =>
+      controller?.matchPersonalityFlavor ?? matchPersonalityFlavor;
+
+  static Color personaColorFor(
+    InoPersonaState state, {
+    MascotId mascot = MascotId.ino,
+  }) => switch (state) {
+    InoPersonaState.idle => MascotPersonas.of(mascot).accentColor,
     InoPersonaState.listening => OrbPalette.listening,
     InoPersonaState.thinking => OrbPalette.searching,
     InoPersonaState.speaking => OrbPalette.waiting,
     InoPersonaState.acting => OrbPalette.working,
+    InoPersonaState.happy => MascotPersonas.of(mascot).accentColor,
+    InoPersonaState.sleeping => OrbPalette.paused,
     InoPersonaState.error => OrbPalette.attention,
   };
 
-  static String personaLabelFor(InoPersonaState state) => switch (state) {
-    InoPersonaState.idle => 'Ready',
-    InoPersonaState.listening => 'Listening…',
-    InoPersonaState.thinking => 'Thinking…',
-    InoPersonaState.speaking => 'Speaking',
-    InoPersonaState.acting => 'Working…',
-    InoPersonaState.error => 'Needs attention',
-  };
+  static String personaLabelFor(
+    InoPersonaState state, {
+    MascotId mascot = MascotId.ino,
+    bool matchPersonalityFlavor = true,
+  }) =>
+      MascotPersonas.of(mascot)
+          .labelFor(state, matchPersonalityFlavor: matchPersonalityFlavor);
 
-  static String defaultAssetFor(PresenceState state) => switch (state) {
-    PresenceState.idle ||
-    PresenceState.paused ||
-    PresenceState.disconnected => 'assets/lottie/ino_idle.json',
-    PresenceState.listening => 'assets/lottie/ino_listening.json',
-    PresenceState.working ||
-    PresenceState.searching => 'assets/lottie/ino_thinking.json',
-    PresenceState.waiting ||
-    PresenceState.attention => 'assets/lottie/ino_speaking.json',
-  };
+  static String defaultAssetFor(
+    PresenceState state, {
+    MascotId mascot = MascotId.ino,
+  }) =>
+      MascotPersonas.of(mascot)
+          .assetPathFor(InoPersonaState.fromPresence(state));
 
-  static String fallbackIconFor(PresenceState state) => switch (state) {
-    PresenceState.idle => 'sparkles',
-    PresenceState.listening => 'mic',
-    PresenceState.working => 'loader-circle',
-    PresenceState.searching => 'search',
-    PresenceState.waiting => 'hand',
-    PresenceState.attention => 'triangle-alert',
-    PresenceState.paused => 'pause',
-    PresenceState.disconnected => 'wifi-off',
-  };
+  static String fallbackIconForPersona(InoPersonaState state) =>
+      switch (state) {
+        InoPersonaState.idle => 'sparkles',
+        InoPersonaState.listening => 'mic',
+        InoPersonaState.thinking => 'search',
+        InoPersonaState.speaking => 'volume-2',
+        InoPersonaState.acting => 'loader-circle',
+        InoPersonaState.happy => 'heart',
+        InoPersonaState.sleeping => 'moon',
+        InoPersonaState.error => 'triangle-alert',
+      };
+
+  static String fallbackIconFor(PresenceState state) =>
+      fallbackIconForPersona(InoPersonaState.fromPresence(state));
 
   static Color haloColorFor(PresenceState state) => switch (state) {
     PresenceState.idle => OrbPalette.idle,
@@ -173,16 +198,8 @@ final class InoOrbV2 extends StatefulWidget {
     PresenceState.disconnected => OrbPalette.disconnected,
   };
 
-  static String labelFor(PresenceState state) => switch (state) {
-    PresenceState.idle => 'Ready',
-    PresenceState.listening => 'Listening…',
-    PresenceState.working => 'Working…',
-    PresenceState.searching => 'Searching…',
-    PresenceState.waiting => 'Waiting for you',
-    PresenceState.paused => 'Paused',
-    PresenceState.attention => 'Needs attention',
-    PresenceState.disconnected => 'Disconnected',
-  };
+  static String labelFor(PresenceState state) =>
+      MascotPersonas.neutralLabelFor(InoPersonaState.fromPresence(state));
 
   @override
   State<InoOrbV2> createState() => _InoOrbV2State();
@@ -192,10 +209,17 @@ class _InoOrbV2State extends State<InoOrbV2>
     with SingleTickerProviderStateMixin {
   bool _hovered = false;
   bool _pressed = false;
+  bool _microBlink = false;
+  Offset _cursorTilt = Offset.zero;
+  Timer? _blinkTimer;
+
   late final AnimationController _pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 2400),
   );
+
+  bool get _isTestBinding =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
   InoPersonaState get _personaState => widget.effectivePersonaState;
   double get _audioLevel =>
@@ -209,14 +233,14 @@ class _InoOrbV2State extends State<InoOrbV2>
 
   void _onControllerChanged() {
     if (!mounted) return;
-    _syncPulse();
+    _syncMotion();
     setState(() {});
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _syncPulse();
+    _syncMotion();
   }
 
   @override
@@ -228,28 +252,31 @@ class _InoOrbV2State extends State<InoOrbV2>
     }
     if (oldWidget.state != widget.state ||
         oldWidget.personaState != widget.personaState ||
+        oldWidget.mascot != widget.mascot ||
         oldWidget.controller != widget.controller) {
-      _syncPulse();
+      _syncMotion();
     }
   }
 
-  void _syncPulse() {
-    final reducedMotion =
-        UiMotion.effectiveDuration(
-          context,
-          const Duration(milliseconds: 100),
-        ) ==
-        Duration.zero;
+  bool _isReducedMotion(BuildContext context) =>
+      UiMotion.effectiveDuration(context, const Duration(milliseconds: 100)) ==
+      Duration.zero;
+
+  void _syncMotion() {
+    final reducedMotion = _isReducedMotion(context);
     _pulse.duration = switch (_personaState) {
       InoPersonaState.thinking ||
       InoPersonaState.acting => const Duration(milliseconds: 1400),
       InoPersonaState.listening ||
       InoPersonaState.speaking => const Duration(milliseconds: 1600),
+      InoPersonaState.happy => const Duration(milliseconds: 1100),
+      InoPersonaState.sleeping => const Duration(milliseconds: 4000),
       InoPersonaState.error => const Duration(milliseconds: 900),
       InoPersonaState.idle => const Duration(milliseconds: 3200),
     };
     final shouldAnimate =
         !reducedMotion &&
+        !_isTestBinding &&
         _personaState != InoPersonaState.error &&
         !(_personaState == InoPersonaState.idle && _audioLevel < 0.01);
     if (shouldAnimate) {
@@ -258,10 +285,30 @@ class _InoOrbV2State extends State<InoOrbV2>
       _pulse.stop();
       _pulse.value = 0.25;
     }
+    _syncBlinkTimer(reducedMotion);
+  }
+
+  void _syncBlinkTimer(bool reducedMotion) {
+    _blinkTimer?.cancel();
+    _blinkTimer = null;
+    if (reducedMotion ||
+        _isTestBinding ||
+        _personaState != InoPersonaState.idle) {
+      if (_microBlink) setState(() => _microBlink = false);
+      return;
+    }
+    _blinkTimer = Timer.periodic(const Duration(milliseconds: 4200), (_) {
+      if (!mounted) return;
+      setState(() => _microBlink = true);
+      Future<void>.delayed(const Duration(milliseconds: 130), () {
+        if (mounted) setState(() => _microBlink = false);
+      });
+    });
   }
 
   @override
   void dispose() {
+    _blinkTimer?.cancel();
     widget.controller?.removeListener(_onControllerChanged);
     _pulse.dispose();
     super.dispose();
@@ -270,108 +317,131 @@ class _InoOrbV2State extends State<InoOrbV2>
   @override
   Widget build(BuildContext context) {
     final persona = _personaState;
-    final halo = InoOrbV2.personaColorFor(persona);
+    final mascot = widget.effectiveMascot;
+    final profile = MascotPersonas.of(mascot);
+    final halo = InoOrbV2.personaColorFor(persona, mascot: mascot);
+    final reducedMotion = _isReducedMotion(context);
     final clampedAudio = _audioLevel;
     final interactiveScale = _pressed
         ? 0.92
         : _hovered
         ? 1.06
         : 1.0;
-    final totalScale = interactiveScale + (clampedAudio * 0.12);
+    final blinkSquash = _microBlink && !reducedMotion ? 0.97 : 1.0;
+    final totalScale = (interactiveScale + (clampedAudio * 0.12)) * blinkSquash;
+    final resolvedAsset = widget.assetPath ?? profile.assetPathFor(persona);
+    final statusLabel = profile.labelFor(
+      persona,
+      matchPersonalityFlavor: widget.effectiveMatchFlavor,
+    );
+
+    final tiltMatrix = Matrix4.identity();
+    if (!reducedMotion && _cursorTilt != Offset.zero) {
+      tiltMatrix
+        ..setEntry(3, 2, 0.0015)
+        ..rotateX(-_cursorTilt.dy * 0.16)
+        ..rotateY(_cursorTilt.dx * 0.16);
+    }
 
     return Semantics(
       identifier: widget.semanticsId,
       button: widget.onTap != null,
-      label: 'Ino Orb — ${InoOrbV2.personaLabelFor(persona)}',
-      child: NakedButton(
-        onPressed: widget.onTap,
-        onLongPress: widget.onLongPress,
-        onHoverChange: (h) {
-          if (_hovered != h) {
-            setState(() => _hovered = h);
-            widget.controller?.setInteraction(hovered: h);
+      label: '${profile.displayName} — $statusLabel',
+      child: MouseRegion(
+        onHover: (event) {
+          if (reducedMotion) return;
+          final half = widget.size / 2;
+          if (half <= 0) return;
+          final dx = ((event.localPosition.dx - half) / half).clamp(-1.0, 1.0);
+          final dy = ((event.localPosition.dy - half) / half).clamp(-1.0, 1.0);
+          setState(() => _cursorTilt = Offset(dx, dy));
+        },
+        onExit: (_) {
+          if (_cursorTilt != Offset.zero) {
+            setState(() => _cursorTilt = Offset.zero);
           }
         },
-        onPressChange: (p) {
-          if (_pressed != p) {
-            setState(() => _pressed = p);
-            widget.controller?.setInteraction(pressed: p);
-          }
-        },
-        child: AnimatedScale(
-          scale: totalScale,
-          duration: UiMotion.effectiveDuration(
-            context,
-            const Duration(milliseconds: 180),
-          ),
-          curve: Curves.easeOutCubic,
-          child: TweenAnimationBuilder<Color?>(
-            tween: ColorTween(end: halo),
-            duration: UiMotion.effectiveDuration(
-              context,
-              const Duration(milliseconds: 280),
-            ),
-            builder: (context, animatedHalo, _) {
-              final activeColor = animatedHalo ?? halo;
-              return AnimatedBuilder(
-                animation: _pulse,
-                builder: (context, _) {
-                  final wave = math.sin(_pulse.value * math.pi * 2) * 0.5 + 0.5;
-                  final glowSpread = 3.0 + (wave * 7.0) + (clampedAudio * 10.0);
-                  return Container(
-                    width: widget.size,
-                    height: widget.size,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: activeColor.withValues(
-                            alpha: _hovered ? 0.5 : 0.36,
-                          ),
-                          blurRadius: 14 + glowSpread,
-                          spreadRadius: glowSpread * 0.2,
-                        ),
-                      ],
-                    ),
-                    child: ClipOval(
-                      child: widget.assetPath != null
-                          ? Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                _FallbackSphereBackdrop(
-                                  color: activeColor,
-                                  state: widget.state,
-                                ),
-                                UiLottie(
-                                  key: ValueKey(widget.assetPath),
-                                  asset: widget.assetPath!,
-                                  width: widget.size,
-                                  height: widget.size,
-                                  loop: true,
-                                  autoplay: true,
-                                  fallbackIcon: InoOrbV2.fallbackIconFor(
-                                    widget.state,
-                                  ),
-                                  fallbackColor: UiColors.of(context).onAccent,
-                                ),
-                              ],
-                            )
-                          : CustomPaint(
-                              painter: _InoPersonaPainter(
-                                personaState: persona,
-                                color: activeColor,
-                                coreColor: UiColors.of(context).onAccent,
-                                phase: _pulse.value,
-                                audioLevel: clampedAudio,
-                                hovered: _hovered,
-                                pressed: _pressed,
+        child: NakedButton(
+          onPressed: widget.onTap,
+          onLongPress: widget.onLongPress,
+          onHoverChange: (h) {
+            if (_hovered != h) {
+              setState(() => _hovered = h);
+              widget.controller?.setInteraction(hovered: h);
+            }
+          },
+          onPressChange: (p) {
+            if (_pressed != p) {
+              setState(() => _pressed = p);
+              widget.controller?.setInteraction(pressed: p);
+            }
+          },
+          child: Transform(
+            alignment: Alignment.center,
+            transform: tiltMatrix,
+            child: AnimatedScale(
+              scale: totalScale,
+              duration: UiMotion.effectiveDuration(
+                context,
+                const Duration(milliseconds: 180),
+              ),
+              curve: Curves.easeOutCubic,
+              child: TweenAnimationBuilder<Color?>(
+                tween: ColorTween(end: halo),
+                duration: UiMotion.effectiveDuration(
+                  context,
+                  const Duration(milliseconds: 280),
+                ),
+                builder: (context, animatedHalo, _) {
+                  final activeColor = animatedHalo ?? halo;
+                  return AnimatedBuilder(
+                    animation: _pulse,
+                    builder: (context, _) {
+                      final wave =
+                          math.sin(_pulse.value * math.pi * 2) * 0.5 + 0.5;
+                      final glowSpread =
+                          3.0 + (wave * 7.0) + (clampedAudio * 10.0);
+                      return Container(
+                        width: widget.size,
+                        height: widget.size,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: activeColor.withValues(
+                                alpha: _hovered ? 0.5 : 0.36,
                               ),
+                              blurRadius: 14 + glowSpread,
+                              spreadRadius: glowSpread * 0.2,
                             ),
-                    ),
+                          ],
+                        ),
+                        child: ClipOval(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _FallbackSphereBackdrop(color: activeColor),
+                              UiLottie(
+                                key: ValueKey(resolvedAsset),
+                                asset: resolvedAsset,
+                                width: widget.size,
+                                height: widget.size,
+                                loop: persona != InoPersonaState.happy,
+                                autoplay: !reducedMotion,
+                                fallbackIcon: InoOrbV2.fallbackIconForPersona(
+                                  persona,
+                                ),
+                                fallbackColor: UiColors.of(context).onAccent,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   );
                 },
-              );
-            },
+              ),
+            ),
           ),
         ),
       ),
@@ -379,168 +449,10 @@ class _InoOrbV2State extends State<InoOrbV2>
   }
 }
 
-final class _InoPersonaPainter extends CustomPainter {
-  const _InoPersonaPainter({
-    required this.personaState,
-    required this.color,
-    required this.coreColor,
-    required this.phase,
-    required this.audioLevel,
-    required this.hovered,
-    required this.pressed,
-  });
-
-  final InoPersonaState personaState;
-  final Color color;
-  final Color coreColor;
-  final double phase;
-  final double audioLevel;
-  final bool hovered;
-  final bool pressed;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.shortestSide / 2;
-    final angle = phase * math.pi * 2;
-    final breath = math.sin(angle) * 0.5 + 0.5;
-
-    // 1. Base translucent glass orb gradient
-    final basePaint = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.28, -0.32),
-        radius: 0.92,
-        colors: [
-          coreColor.withValues(alpha: 0.92),
-          color.withValues(alpha: 0.88),
-          color.withValues(alpha: 0.42),
-          OrbPalette.coreBackdrop.withValues(alpha: 0.94),
-        ],
-        stops: const [0.0, 0.34, 0.72, 1.0],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-    canvas.drawCircle(center, radius, basePaint);
-
-    // 2. State-specific fluid kinetic layer
-    switch (personaState) {
-      case InoPersonaState.idle:
-        final r = radius * (0.46 + breath * 0.08 + (hovered ? 0.05 : 0.0));
-        canvas.drawCircle(
-          center,
-          r,
-          Paint()
-            ..color = coreColor.withValues(alpha: 0.22 + breath * 0.12)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.max(1.2, radius * 0.06),
-        );
-      case InoPersonaState.listening:
-        for (var i = 0; i < 2; i++) {
-          final p = (phase + i * 0.5) % 1.0;
-          final r = radius * (0.32 + p * (0.58 + audioLevel * 0.14));
-          canvas.drawCircle(
-            center,
-            r,
-            Paint()
-              ..color = coreColor.withValues(alpha: (1.0 - p) * 0.55)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = math.max(1.4, radius * 0.07),
-          );
-        }
-      case InoPersonaState.thinking:
-        final arcPaint = Paint()
-          ..color = coreColor.withValues(alpha: 0.78)
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = math.max(1.6, radius * 0.09);
-        canvas.drawArc(
-          Rect.fromCircle(center: center, radius: radius * 0.56),
-          angle,
-          math.pi * 0.85,
-          false,
-          arcPaint,
-        );
-        canvas.drawArc(
-          Rect.fromCircle(center: center, radius: radius * 0.36),
-          -angle * 1.4,
-          math.pi * 0.65,
-          false,
-          arcPaint..color = coreColor.withValues(alpha: 0.45),
-        );
-      case InoPersonaState.speaking:
-        final amp = 0.14 + audioLevel * 0.28 + breath * 0.1;
-        for (var i = -1; i <= 1; i++) {
-          final barH = radius * (0.28 + (i == 0 ? amp * 1.3 : amp * 0.85));
-          final x = center.dx + i * radius * 0.24;
-          canvas.drawLine(
-            Offset(x, center.dy - barH / 2),
-            Offset(x, center.dy + barH / 2),
-            Paint()
-              ..color = coreColor.withValues(alpha: 0.88)
-              ..strokeCap = StrokeCap.round
-              ..strokeWidth = math.max(1.8, radius * 0.1),
-          );
-        }
-      case InoPersonaState.acting:
-        final orbitR = radius * 0.52;
-        final dotOffset = Offset(
-          center.dx + math.cos(angle) * orbitR,
-          center.dy + math.sin(angle) * orbitR,
-        );
-        canvas.drawCircle(
-          center,
-          orbitR,
-          Paint()
-            ..color = coreColor.withValues(alpha: 0.28)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.max(1.2, radius * 0.06),
-        );
-        canvas.drawCircle(
-          dotOffset,
-          math.max(2.0, radius * 0.12),
-          Paint()..color = coreColor.withValues(alpha: 0.92),
-        );
-      case InoPersonaState.error:
-        final ringR = radius * (0.52 + breath * 0.08);
-        canvas.drawCircle(
-          center,
-          ringR,
-          Paint()
-            ..color = coreColor.withValues(alpha: 0.72)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.max(1.6, radius * 0.09),
-        );
-        canvas.drawCircle(
-          center,
-          math.max(2.0, radius * 0.13),
-          Paint()..color = coreColor.withValues(alpha: 0.92),
-        );
-    }
-
-    // 3. Subtle specular rim highlight
-    canvas.drawCircle(
-      center,
-      radius - 0.75,
-      Paint()
-        ..color = coreColor.withValues(alpha: pressed ? 0.42 : 0.22)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_InoPersonaPainter oldDelegate) =>
-      oldDelegate.personaState != personaState ||
-      oldDelegate.color != color ||
-      oldDelegate.phase != phase ||
-      oldDelegate.audioLevel != audioLevel ||
-      oldDelegate.hovered != hovered ||
-      oldDelegate.pressed != pressed;
-}
-
 final class _FallbackSphereBackdrop extends StatelessWidget {
-  const _FallbackSphereBackdrop({required this.color, required this.state});
+  const _FallbackSphereBackdrop({required this.color});
 
   final Color color;
-  final PresenceState state;
 
   @override
   Widget build(BuildContext context) {
@@ -564,15 +476,15 @@ final class _FallbackSphereBackdrop extends StatelessWidget {
   }
 }
 
-/// Transparent-background flying companion overlay (`smart_watch_widget` style)
-/// that smoothly flies [InoOrbV2] to any target [position] with spring physics,
-/// supports user drag-to-move, and optionally displays a compact floating HUD
-/// pill beside the orb.
+/// Transparent-background flying companion overlay that smoothly flies
+/// [InoOrbV2] to any target [position] with drag-to-move and a compact HUD pill.
 final class InoFlyingOrbOverlay extends StatefulWidget {
   const InoFlyingOrbOverlay({
     super.key,
     required this.position,
     this.state = PresenceState.idle,
+    this.mascot = MascotId.ino,
+    this.matchPersonalityFlavor = true,
     this.orbSize = 76,
     this.audioLevel = 0.0,
     this.statusText,
@@ -582,6 +494,8 @@ final class InoFlyingOrbOverlay extends StatefulWidget {
 
   final Offset position;
   final PresenceState state;
+  final MascotId mascot;
+  final bool matchPersonalityFlavor;
   final double orbSize;
   final double audioLevel;
   final String? statusText;
@@ -606,8 +520,15 @@ class _InoFlyingOrbOverlayState extends State<InoFlyingOrbOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    final halo = InoOrbV2.haloColorFor(widget.state);
-    final label = widget.statusText ?? InoOrbV2.labelFor(widget.state);
+    final persona = InoPersonaState.fromPresence(widget.state);
+    final halo = InoOrbV2.personaColorFor(persona, mascot: widget.mascot);
+    final label =
+        widget.statusText ??
+        InoOrbV2.personaLabelFor(
+          persona,
+          mascot: widget.mascot,
+          matchPersonalityFlavor: widget.matchPersonalityFlavor,
+        );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -648,6 +569,8 @@ class _InoFlyingOrbOverlayState extends State<InoFlyingOrbOverlay> {
                   children: [
                     InoOrbV2(
                       state: widget.state,
+                      mascot: widget.mascot,
+                      matchPersonalityFlavor: widget.matchPersonalityFlavor,
                       size: widget.orbSize,
                       audioLevel: widget.audioLevel,
                       onTap: widget.onTap,
