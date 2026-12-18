@@ -96,40 +96,36 @@ public sealed class SwarmScreenNeuron : AggregateScreen<SwarmScreenState>
     protected override Node Render(SwarmScreenState s)
     {
         var (effectiveSeq, posts, members, edges) = Replay(s);
+        var works = s.Works ?? [];
         var isReplaying = s.ReplaySeq > 0 && s.ReplaySeq < s.HeadSeq;
+        var hasActiveWork = works.Any(static w => !w.IsCompleted)
+            || members.Any(static m => string.Equals(m.State, "working", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(m.CurrentWorkId));
+        var (statusKind, statusLabel) = isReplaying ? (StatusKind.NeedsYou, $"Replay #{effectiveSeq}")
+            : hasActiveWork ? (StatusKind.Working, "Live") : (StatusKind.Idle, "Idle");
+
         var toolbar = AdaptiveToolbar(
-            s.Goal?.Title ?? "Swarm",
-            subtitle: isReplaying ? $"Replay #{effectiveSeq} of #{s.HeadSeq}" : $"Live · #{s.HeadSeq}",
+            "Swarm",
+            subtitle: isReplaying ? $"Replay #{effectiveSeq} of #{s.HeadSeq}" : s.Goal?.Title,
             actions:
             [
-                StatusPill(isReplaying ? StatusKind.NeedsYou : StatusKind.Done, isReplaying ? $"Replay #{effectiveSeq}" : "Live"),
-                PrimaryButton("Refresh", "refresh-cw").Key("swarm:refresh").Small().Sends(new SwarmRefresh()).ToNode(),
-            ],
-            maxVisibleActions: 2,
-            automationName: "Swarm toolbar");
-
-        var tabs = Card("Views", "Warm Paper pill tabs").Style(OsMixStyles.Card())[
-            HStack(Space.Xs)[
+                StatusPill(statusKind, statusLabel),
                 TabPill("Overview", "overview", s.ActiveTab),
                 TabPill("Board", "board", s.ActiveTab),
                 TabPill("Members", "members", s.ActiveTab),
-                TabPill("Hive Graph", "graph", s.ActiveTab)
-            ]
-        ];
+                TabPill("Hive Graph", "graph", s.ActiveTab),
+                GhostButton("Refresh", "refresh-cw").Key("swarm:refresh").Small().Sends(new SwarmRefresh()).ToNode(),
+            ],
+            maxVisibleActions: 6,
+            automationName: "Swarm toolbar");
 
         var content = s.ActiveTab switch
         {
             "board" => BuildBoardTab(posts),
             "members" => BuildMembersTab(members),
             "graph" => BuildGraphTab(s, effectiveSeq, members, edges),
-            _ => BuildOverviewTab(s, members),
+            _ => BuildOverviewTab(s, works, members),
         };
-
-        return AppShell(
-            "swarm-shell",
-            sidebar: null,
-            toolbar: toolbar,
-            body: VStack(Space.Md)[tabs, BuildLiveActivityStrip(s, members), content]);
+        return AppShell("swarm-shell", sidebar: null, toolbar: toolbar, body: content);
     }
 
     private async Task<SwarmScreenState> HydrateAsync(SwarmScreenState current, CancellationToken ct)
@@ -141,37 +137,36 @@ public sealed class SwarmScreenNeuron : AggregateScreen<SwarmScreenState>
 
     private static Node TabPill(string label, string id, string active)
         => (string.Equals(id, active, StringComparison.Ordinal)
-            ? PrimaryButton($"● {label}").Key($"swarm:tab:{id}").Small().Sends(new SwarmSelectTab(id))
+            ? PrimaryButton(label).Key($"swarm:tab:{id}").Small().Sends(new SwarmSelectTab(id))
             : GhostButton(label).Key($"swarm:tab:{id}").Small().Sends(new SwarmSelectTab(id))).ToNode();
 
-    private static Node BuildLiveActivityStrip(SwarmScreenState s, SwarmMember[] members)
+    private static Node BuildOverviewTab(SwarmScreenState s, WorkSnapshot[] works, SwarmMember[] members)
     {
-        var active = members.Where(static m => string.Equals(m.State, "working", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(m.CurrentWorkId)).ToArray();
-        var worksById = (s.Works ?? []).ToDictionary(static w => w.WorkId, StringComparer.OrdinalIgnoreCase);
-        Node[] items = active.Length == 0
-            ? [StatusPill(StatusKind.Idle, "Idle"), MutedText($"{members.Length} members ready · no active tool calls")]
-            : active.Select(m =>
+        if (s.Goal is null && works.Length == 0 && members.Length == 0)
+        {
+            return Empty("No active swarm runs", "Ask Ino to orchestrate a multi-step task to see live agents, tool calls, and the Hive Graph here.");
+        }
+
+        var activeMembers = members.Where(static m => string.Equals(m.State, "working", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(m.CurrentWorkId)).ToArray();
+        var worksById = works.ToDictionary(static w => w.WorkId, StringComparer.OrdinalIgnoreCase);
+        var sections = new List<Node>();
+        if (activeMembers.Length > 0)
+        {
+            Node[] pills = activeMembers.Select(m =>
             {
-                var workLabel = m.CurrentWorkId is { Length: > 0 } wid && worksById.TryGetValue(wid, out var w)
-                    ? $"{wid} · {w.Title}" : m.CurrentWorkId ?? "active turn";
-                return HStack(Space.Xs)[StatusPill(PhaseKind(m.State), m.State), Text(m.Name), MutedText(workLabel)].ToNode();
+                var label = m.CurrentWorkId is { Length: > 0 } wid && worksById.TryGetValue(wid, out var w) ? w.Title : m.CurrentWorkId ?? m.Role;
+                return HStack(Space.Xs)[StatusPill(PhaseKind(m.State), m.Name), MutedText(label)].ToNode();
             }).ToArray();
+            sections.Add(new Row(pills) { Gap = Space.Md });
+        }
 
-        return Card("Live Activity", $"{active.Length} active · {(s.Works ?? []).Count(static w => !w.IsCompleted)} running works")
-            .Style(OsMixStyles.Card())[new Row(items) { Gap = Space.Sm }];
-    }
-
-    private static Node BuildOverviewTab(SwarmScreenState s, SwarmMember[] members)
-    {
-        var works = s.Works ?? [];
         var done = works.Count(static w => w.IsCompleted);
-        Node[] rows =
-        [
-            Text($"{done} / {works.Length}").Tabular(),
-            .. works.Select(w => HStack(Space.Sm)[StatusPill(PhaseKind(w.Phase), w.Phase), Text(w.Title), MutedText($"{w.Done}/{w.Total}").Tabular()]),
-        ];
-        return Card(s.Goal?.Title ?? "No active swarm goal", $"{done}/{works.Length} tasks complete · {members.Length} members")
-            .Style(OsMixStyles.Card())[new Column(rows) { Gap = Space.Xs }];
+        var subtitle = works.Length > 0 ? $"{done} of {works.Length} complete" + (members.Length > 0 ? $" · {members.Length} agents" : "") : $"{members.Length} agents";
+        Node[] workRows = works.Length > 0
+            ? works.Select(w => HStack(Space.Sm)[StatusPill(PhaseKind(w.Phase), w.Phase), Text(w.Title), MutedText($"{w.Done}/{w.Total}").Tabular()].ToNode()).ToArray()
+            : [MutedText("Waiting for work items.").ToNode()];
+        sections.Add(Card(s.Goal?.Title ?? "Active Work", subtitle).Style(OsMixStyles.Card())[new Column(workRows) { Gap = Space.Xs }]);
+        return new Column([.. sections]) { Gap = Space.Md };
     }
 
     private static Node BuildBoardTab(SwarmPost[] posts)
@@ -202,6 +197,10 @@ public sealed class SwarmScreenNeuron : AggregateScreen<SwarmScreenState>
 
     private static Node BuildGraphTab(SwarmScreenState s, long effectiveSeq, SwarmMember[] members, (string From, string To, long Seq)[] edges)
     {
+        if (members.Length == 0 && edges.Length == 0 && s.HeadSeq == 0)
+        {
+            return Empty("Hive Graph is empty", "Agent handoffs and @mention edges will appear here as a swarm runs.");
+        }
         var prevSeq = Math.Max(1, effectiveSeq - 1);
         var nextSeq = effectiveSeq >= s.HeadSeq ? 0 : effectiveSeq + 1;
         var scrubber = HStack(Space.Xs)[

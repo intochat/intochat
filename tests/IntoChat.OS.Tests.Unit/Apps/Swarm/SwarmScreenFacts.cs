@@ -59,4 +59,48 @@ public sealed class SwarmScreenFacts
         Assert.Contains("coordinator to @worker-a", replayedGraphJson, StringComparison.Ordinal);
         Assert.DoesNotContain("worker-a to @coordinator", replayedGraphJson, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task SwarmScreen_WhenIdle_ShowsCalmEmptyStateWithoutPlaceholderChrome()
+    {
+        await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
+        os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
+        os.Register<WorkNeuron>();
+        os.Register<SwarmBoardNeuron>();
+        os.Register<SwarmScreenNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+
+        var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.swarm", ISwarmBoard.DefaultKey));
+        var idleJson = System.Text.Json.JsonSerializer.Serialize(await screen.Open());
+
+        Assert.Contains("Idle", idleJson, StringComparison.Ordinal);
+        Assert.Contains("No active swarm runs", idleJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Views", idleJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Warm Paper pill tabs", idleJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Live Activity", idleJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("0 / 0", idleJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SwarmScreen_WithOnlyActiveWork_ShowsLiveWorkInOverview()
+    {
+        await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
+        os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
+        os.Register<WorkNeuron>();
+        os.Register<SwarmBoardNeuron>();
+        os.Register<SwarmScreenNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+
+        var work = os.Get<IWork>(new NeuronId(OwnerBrain, "ai.work", IWork.DefaultKey));
+        await work.Begin("ino", "turn-1", "Draft weekly summary", 3, "conversations/main", Ct);
+
+        var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.swarm", ISwarmBoard.DefaultKey));
+        var overviewJson = System.Text.Json.JsonSerializer.Serialize(await screen.Open());
+
+        Assert.Contains("Live", overviewJson, StringComparison.Ordinal);
+        Assert.Contains("Draft weekly summary", overviewJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("No active swarm runs", overviewJson, StringComparison.Ordinal);
+    }
 }
