@@ -8,6 +8,7 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
+using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Flutter;
@@ -36,6 +37,17 @@ internal static partial class AppsEndpoints
     internal sealed partial record RequestBody(string? Operation, string? Input);
     internal sealed partial record UpdateBody(string? Consent);
     internal sealed partial record SignalDispatchRequest(string Signal, string? PayloadJson);
+    internal sealed record AppManifestEntryResponse(
+        string Id,
+        string Title,
+        string Kind,
+        string Category,
+        string[] Capabilities,
+        bool Hidden);
+    internal sealed record AppManifestResponse(
+        int SchemaVersion,
+        string BrainId,
+        IReadOnlyList<AppManifestEntryResponse> Apps);
 
     public static void Map(IEndpointRouteBuilder endpoints)
     {
@@ -120,6 +132,12 @@ internal static partial class AppsEndpoints
                     ShippedUpdate: false));
             }
             return JsonResult(items, WorkspaceAppsJsonContext.Default.ListAppCatalogItemResponse);
+        }));
+
+        apps.MapGet("/manifest", (INeuronProxies brain, IBrainObserver kernel, CancellationToken ct) => Respond(async () =>
+        {
+            var manifest = await BuildManifestAsync(brain, kernel, BrainScope.CurrentId(), ct).ConfigureAwait(false);
+            return Results.Ok(manifest);
         }));
 
         apps.MapGet("/{name}", (string name, INeuronProxies brain, CancellationToken ct) => Respond(async () =>
@@ -235,6 +253,52 @@ internal static partial class AppsEndpoints
 
         apps.MapPost("/{name}/update", (string name, UpdateBody? body, INeuronProxies brain, [FromServices] AppInstaller installer, CancellationToken ct)
             => Update(name, body, brain, installer, ct));
+    }
+
+    internal static async Task<AppManifestResponse> BuildManifestAsync(
+        INeuronProxies brain,
+        IBrainObserver kernel,
+        string scope,
+        CancellationToken ct)
+        => BuildManifestResponse(scope, await InstalledApps.Read(brain, kernel, scope, ct).ConfigureAwait(false));
+
+    internal static AppManifestResponse BuildManifestResponse(
+        string scope,
+        IEnumerable<(string Name, AppSnapshot Snapshot)> snapshots)
+    {
+        var entries = new List<AppManifestEntryResponse>();
+        foreach (var (name, snapshot) in snapshots)
+        {
+            var isDynamic = string.Equals(snapshot.Manifest.Description, "Dynamic VibeOS app", StringComparison.Ordinal);
+            var capabilities = new List<string>(snapshot.Manifest.Operations.Length + 2);
+            foreach (var operation in snapshot.Manifest.Operations)
+            {
+                if (!string.IsNullOrWhiteSpace(operation.Name))
+                {
+                    capabilities.Add(operation.Name);
+                }
+            }
+
+            if (isDynamic)
+            {
+                capabilities.Add("dynamic-screen");
+            }
+
+            if (snapshot.Manifest.Launch == AppLaunch.Windowed)
+            {
+                capabilities.Add("windowed");
+            }
+
+            entries.Add(new AppManifestEntryResponse(
+                Id: name,
+                Title: string.IsNullOrWhiteSpace(snapshot.Manifest.Title) ? name : snapshot.Manifest.Title,
+                Kind: isDynamic ? "dynamic" : "installed",
+                Category: string.IsNullOrWhiteSpace(snapshot.Manifest.Category) ? "Workspace" : snapshot.Manifest.Category,
+                Capabilities: capabilities.ToArray(),
+                Hidden: false));
+        }
+
+        return new AppManifestResponse(SchemaVersion: 1, BrainId: scope, Apps: entries);
     }
 
     internal static Task<IResult> Import(AppBundle bundle, string? consent, INeuronProxies brain, AppInstaller installer, CancellationToken ct) => Respond(async () =>

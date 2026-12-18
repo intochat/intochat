@@ -61,12 +61,95 @@ String normalizeOsAppId(String app) {
   return norm;
 }
 
+/// A single app entry returned by the server-driven `/apps/manifest` endpoint.
+class ServerAppManifestEntry {
+  const ServerAppManifestEntry({
+    required this.id,
+    required this.title,
+    this.kind = 'installed',
+    this.category = 'Workspace',
+    this.capabilities = const [],
+    this.hidden = false,
+  });
+
+  final String id;
+  final String title;
+  final String kind;
+  final String category;
+  final List<String> capabilities;
+  final bool hidden;
+
+  String get normalizedId => normalizeOsAppId(id);
+
+  bool get isDynamic => kind == 'dynamic' || capabilities.contains('dynamic-screen');
+
+  factory ServerAppManifestEntry.fromJson(Map<String, dynamic> json) {
+    final rawCapabilities = json['capabilities'];
+    return ServerAppManifestEntry(
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? json['id'] ?? '').toString(),
+      kind: (json['kind'] ?? 'installed').toString(),
+      category: (json['category'] ?? 'Workspace').toString(),
+      capabilities: rawCapabilities is List
+          ? rawCapabilities.map((e) => e.toString()).toList(growable: false)
+          : const [],
+      hidden: json['hidden'] == true,
+    );
+  }
+}
+
+/// Server-driven app manifest (`GET /brains/{brain}/apps/manifest`), used as
+/// the primary source of truth for known/allowed app IDs and capabilities.
+class ServerAppManifest {
+  const ServerAppManifest({
+    this.schemaVersion = 1,
+    this.brainId = '',
+    this.apps = const [],
+  });
+
+  final int schemaVersion;
+  final String brainId;
+  final List<ServerAppManifestEntry> apps;
+
+  Set<String> get knownIds => {
+    for (final app in apps)
+      if (app.normalizedId.isNotEmpty) app.normalizedId,
+  };
+
+  ServerAppManifestEntry? entryFor(String appId) {
+    final norm = normalizeOsAppId(appId);
+    for (final app in apps) {
+      if (app.normalizedId == norm) return app;
+    }
+    return null;
+  }
+
+  factory ServerAppManifest.fromJson(Map<String, dynamic> json) {
+    final rawApps = json['apps'];
+    return ServerAppManifest(
+      schemaVersion: json['schemaVersion'] is int ? json['schemaVersion'] as int : 1,
+      brainId: (json['brainId'] ?? '').toString(),
+      apps: rawApps is List
+          ? rawApps
+                .whereType<Map<String, dynamic>>()
+                .map(ServerAppManifestEntry.fromJson)
+                .toList(growable: false)
+          : const [],
+    );
+  }
+}
+
 /// The app keys the shell can open a window for: the brain's installed apps
-/// reported by the desktop catalog and apps endpoint. A view's `OpenWindow`
-/// intent for any other app, except a folded one, is refused by the intent gate.
-Set<String> knownAppsFor(Iterable<String> installed) => {
+/// reported by the desktop catalog and apps endpoint, merged with any
+/// server-provided [manifest] entries. A view's `OpenWindow` intent for any
+/// other app, except a folded or dynamic one, is refused by the intent gate.
+Set<String> knownAppsFor(
+  Iterable<String> installed, {
+  ServerAppManifest? manifest,
+}) => {
   for (final app in installed)
     if (normalizeOsAppId(app).isNotEmpty) normalizeOsAppId(app),
+  if (manifest != null) ...manifest.knownIds,
 };
 
 /// Returns true when [app] is an explicit dynamic VibeOS screen identifier
@@ -143,16 +226,25 @@ const List<String> calmLauncherSurfaces = [
 
 /// Returns true if [appId] is a Craft Studio or internal developer tool that
 /// should stay hidden from the default consumer launcher unless Developer mode
-/// is enabled (or invoked on demand by Ino).
-bool isDeveloperOrOnDemandApp(String appId) {
+/// is enabled (or invoked on demand by Ino). When [manifest] contains [appId],
+/// its server-declared `hidden` flag takes precedence over hardcoded sets.
+bool isDeveloperOrOnDemandApp(String appId, {ServerAppManifest? manifest}) {
   final norm = normalizeOsAppId(appId);
+  final entry = manifest?.entryFor(norm);
+  if (entry != null) return entry.hidden;
   return craftStudioAppIds.contains(norm) || developerHiddenAppIds.contains(norm);
 }
 
 /// Maps any OS app ID to one of the 4 calm launcher surfaces:
 /// `Home`, `Spaces & Calls`, `Workspace`, or `System`.
-String calmSurfaceForApp(String appId) {
+/// When [manifest] contains [appId] with a recognized calm surface category,
+/// the server-declared category takes precedence.
+String calmSurfaceForApp(String appId, {ServerAppManifest? manifest}) {
   final norm = normalizeOsAppId(appId);
+  final entry = manifest?.entryFor(norm);
+  if (entry != null && calmLauncherSurfaces.contains(entry.category)) {
+    return entry.category;
+  }
   return switch (norm) {
     'ino' || 'home' || 'chat' || 'friends' => 'Spaces & Calls',
     'files' ||
