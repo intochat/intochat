@@ -90,8 +90,8 @@ internal static class MarketplaceViewRenderer
         var tabItems = new TabStripItem[]
         {
             new("all", "All"),
-            new("skills", "Micro-Models", Icon: "cpu", Badge: $"{microModels.Length}"),
             new("experiences", "Skills", Icon: "sparkles", Badge: $"{skillsTabCount}"),
+            new("skills", "Micro-Models", Icon: "cpu", Badge: $"{microModels.Length}"),
             new("apps", "Apps", Icon: "layout-grid", Badge: $"{apps.Length}"),
         };
 
@@ -99,40 +99,13 @@ internal static class MarketplaceViewRenderer
             ? uiTabs.Tabs("marketplace:tabs", tabItems, selectedId: state.Tab, onSelect: Sends(new MarketplaceSetTab()))
             : HStack(Space.Xs)[
                 TabPill("all", "All", state.Tab),
-                TabPill("skills", $"Micro-Models ({microModels.Length})", state.Tab),
                 TabPill("experiences", $"Skills ({skillsTabCount})", state.Tab),
+                TabPill("skills", $"Micro-Models ({microModels.Length})", state.Tab),
                 TabPill("apps", $"Apps ({apps.Length})", state.Tab)
             ];
 
         var catalogItems = new List<ListBoxItem>();
         var seenCompositeIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (state.Tab is "all" or "skills")
-        {
-            foreach (var skill in filteredMicroModels)
-            {
-                var compositeId = $"marketplace:skill:{skill.SkillId}";
-                if (!seenCompositeIds.Add(compositeId))
-                {
-                    continue;
-                }
-
-                var isInstalled = installedSkillSet.Contains(skill.SkillId);
-                var isInhibited = inhibitedSkillSet.Contains(skill.SkillId);
-                var badgeText = isInhibited ? "Inhibited" : isInstalled ? "Installed" : $"v{skill.Version}";
-                var badgeTone = isInhibited ? "working" : isInstalled ? "done" : "accent";
-                var summary = $"{skill.CompiledHeadCount} head(s) · {skill.ZettelCount} zettel(s) · {FormatBundleSize(skill.TotalSizeBytes)}";
-
-                catalogItems.Add(new ListBoxItem(
-                    Id: compositeId,
-                    Title: skill.Title,
-                    Subtitle: summary,
-                    Group: $"Micro-Models ({filteredMicroModels.Length})",
-                    Icon: string.IsNullOrWhiteSpace(skill.Icon) ? "cpu" : skill.Icon,
-                    Badge: badgeText,
-                    BadgeTone: badgeTone));
-            }
-        }
-
         if (state.Tab is "all" or "experiences")
         {
             var skillsGroupCount = filteredCapabilitySkills.Length + filteredExperiences.Length;
@@ -146,11 +119,11 @@ internal static class MarketplaceViewRenderer
 
                 var isInstalled = installedSkillSet.Contains(skill.SkillId);
                 var isInhibited = inhibitedSkillSet.Contains(skill.SkillId);
-                var badgeText = isInhibited ? "Inhibited" : isInstalled ? "Installed" : $"v{skill.Version}";
+                var badgeText = isInhibited ? "Paused" : isInstalled ? "Installed" : $"v{skill.Version}";
                 var badgeTone = isInhibited ? "working" : isInstalled ? "done" : "neutral";
                 var summary = !string.IsNullOrWhiteSpace(skill.Summary)
                     ? skill.Summary
-                    : $"{skill.ScriptCount} script(s) · {skill.FeatureCount} spec(s)";
+                    : "Ready-to-use workspace skill.";
 
                 catalogItems.Add(new ListBoxItem(
                     Id: compositeId,
@@ -177,7 +150,7 @@ internal static class MarketplaceViewRenderer
                 var badgeTone = hasUpdate ? "accent" : isInstalled ? "done" : "neutral";
                 var summary = !string.IsNullOrWhiteSpace(exp.Summary)
                     ? exp.Summary
-                    : $"{exp.ScriptCount} skill(s) · {exp.FeatureCount} test(s)";
+                    : "Verified workspace skill.";
 
                 catalogItems.Add(new ListBoxItem(
                     Id: compositeId,
@@ -185,6 +158,35 @@ internal static class MarketplaceViewRenderer
                     Subtitle: summary,
                     Group: $"Skills ({skillsGroupCount})",
                     Icon: ResolveSkillIcon(exp),
+                    Badge: badgeText,
+                    BadgeTone: badgeTone));
+            }
+        }
+
+        if (state.Tab is "all" or "skills")
+        {
+            foreach (var skill in filteredMicroModels)
+            {
+                var compositeId = $"marketplace:skill:{skill.SkillId}";
+                if (!seenCompositeIds.Add(compositeId))
+                {
+                    continue;
+                }
+
+                var isInstalled = installedSkillSet.Contains(skill.SkillId);
+                var isInhibited = inhibitedSkillSet.Contains(skill.SkillId);
+                var badgeText = isInhibited ? "Paused" : isInstalled ? "Installed" : $"v{skill.Version}";
+                var badgeTone = isInhibited ? "working" : isInstalled ? "done" : "accent";
+                var summary = !string.IsNullOrWhiteSpace(skill.Summary)
+                    ? skill.Summary
+                    : $"Instant local capability · {FormatBundleSize(skill.TotalSizeBytes)}";
+
+                catalogItems.Add(new ListBoxItem(
+                    Id: compositeId,
+                    Title: skill.Title,
+                    Subtitle: summary,
+                    Group: $"Micro-Models ({filteredMicroModels.Length})",
+                    Icon: string.IsNullOrWhiteSpace(skill.Icon) ? "cpu" : skill.Icon,
                     Badge: badgeText,
                     BadgeTone: badgeTone));
             }
@@ -226,6 +228,10 @@ internal static class MarketplaceViewRenderer
                     ? $"marketplace:app:{state.SelectedId}"
                     : null;
 
+        Node? heroBanner = string.IsNullOrWhiteSpace(state.SearchQuery) && catalogItems.Count > 0
+            ? RenderEditorialHeroBanner(catalogItems[0])
+            : null;
+
         Node catalogListNode = catalogItems.Count == 0
             ? VStack(Space.Md)[
                 Lottie(MotionAssets.EmptyBrain, width: 52, height: 52, fallbackIcon: "sparkles", automationName: "Empty catalog"),
@@ -243,23 +249,20 @@ internal static class MarketplaceViewRenderer
                     showAppIcons: true,
                     automationName: "Marketplace catalog",
                     onSelect: Sends(new MarketplaceSelectCatalogItem()))
-                : VStack(Space.Xs, [
-                    .. catalogItems.Select(item => NavItem(
-                        key: item.Id,
-                        label: item.Title,
-                        icon: item.Icon ?? "layout-grid",
-                        action: item.Id,
-                        selected: string.Equals(item.Id, selectedCompositeId, StringComparison.OrdinalIgnoreCase),
-                        badge: item.Badge,
-                        command: Sends(new MarketplaceSelectCatalogItem(item.Id)),
-                        subtitle: item.Subtitle)),
-                ]);
+                : RenderEditorialCardGrid(catalogItems, selectedCompositeId);
 
-        var masterPane = VStack(Space.Md)[
-            searchNode,
-            tabsNode,
-            catalogListNode
-        ];
+        var masterPane = heroBanner is not null
+            ? VStack(Space.Md)[
+                searchNode,
+                tabsNode,
+                heroBanner,
+                catalogListNode
+            ]
+            : VStack(Space.Md)[
+                searchNode,
+                tabsNode,
+                catalogListNode
+            ];
 
         var detailPane = RenderInspector(state, installedMap, installedSkillSet, inhibitedSkillSet, controls);
         Node? bannerStack = banners.Count switch
@@ -278,6 +281,64 @@ internal static class MarketplaceViewRenderer
             headerActions: refreshAction,
             banner: bannerStack,
             masterWidth: 348);
+    }
+
+    private static Node RenderEditorialHeroBanner(ListBoxItem featured)
+    {
+        var ctaLabel = string.Equals(featured.Badge, "Installed", StringComparison.OrdinalIgnoreCase)
+            ? "Open"
+            : string.Equals(featured.Badge, "Update", StringComparison.OrdinalIgnoreCase)
+                ? "Update"
+                : "Get";
+
+        return Card(
+            featured.Title,
+            string.IsNullOrWhiteSpace(featured.Subtitle) ? "Featured in Marketplace." : featured.Subtitle)[
+            HStack(Space.Sm)[
+                MutedText("Featured"),
+                FlexSpacer(),
+                PrimaryButton(ctaLabel)
+                    .Small()
+                    .Key($"marketplace:hero-cta:{featured.Id}")
+                    .Sends(new MarketplaceSelectCatalogItem(featured.Id))
+                    .ToNode()
+            ]
+        ];
+    }
+
+    private static Node RenderEditorialCardGrid(IReadOnlyList<ListBoxItem> items, string? selectedCompositeId)
+    {
+        var cards = items.Select(item =>
+        {
+            var isSelected = string.Equals(item.Id, selectedCompositeId, StringComparison.OrdinalIgnoreCase);
+            var ctaLabel = string.Equals(item.Badge, "Installed", StringComparison.OrdinalIgnoreCase)
+                ? "Open"
+                : string.Equals(item.Badge, "Update", StringComparison.OrdinalIgnoreCase)
+                    ? "Update"
+                    : "Get";
+
+            return (Node)Card(item.Title, item.Subtitle ?? string.Empty)[
+                NavItem(
+                    key: item.Id,
+                    label: item.Title,
+                    icon: item.Icon ?? "layout-grid",
+                    action: item.Id,
+                    selected: isSelected,
+                    badge: item.Badge,
+                    command: Sends(new MarketplaceSelectCatalogItem(item.Id)),
+                    subtitle: item.Subtitle),
+                HStack(Space.Sm)[
+                    FlexSpacer(),
+                    PrimaryButton(ctaLabel)
+                        .Small()
+                        .Key($"marketplace:card-cta:{item.Id}")
+                        .Sends(new MarketplaceSelectCatalogItem(item.Id))
+                        .ToNode()
+                ]
+            ];
+        }).ToArray();
+
+        return Grid(2, Space.Sm, cards);
     }
 
     private static T[] DeduplicateByKey<T>(IEnumerable<T>? source, Func<T, string?> keySelector)

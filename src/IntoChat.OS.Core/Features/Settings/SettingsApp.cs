@@ -107,49 +107,62 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, IScreen, IN
         Log = (ILogger?)logger ?? NullLogger<SettingsApp>.Instance;
     }
 
+    public static IReadOnlyList<string> Pillars { get; } =
+    [
+        "General & Appearance",
+        "AI & Connections",
+        "System & Advanced",
+    ];
+
+    public static IReadOnlySet<string> AdvancedSectionIds { get; } =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "keys", "vault", "variables", "danger" };
+
+    public static bool IsAdvancedSection(string? sectionId) =>
+        !string.IsNullOrWhiteSpace(sectionId) && AdvancedSectionIds.Contains(sectionId);
+
     public static IReadOnlyList<SettingsSearchEntry> SearchIndex { get; } =
     [
-        new("general", "General", "profile display name appearance density compact comfortable spacious theme dark light auto language timezone date format", "os://window/settings?section=general", "sliders-horizontal", "Preferences"),
-        new("desktop", "Desktop & Dock", "dock pinned apps bar widgets notifications tokens clock background tone cream sand peat ink style preset density radius motion accent", "os://window/settings?section=desktop", "monitor", "Preferences"),
-        new("apps", "Apps", "installed apps store link install permissions capabilities memory ino", "os://sheet/install", "layout-grid", "Capabilities & Data"),
-        new("connections", "Connections", "postgres salesforce google drive github slack integrations webhook oauth reconnect devices pc", "os://window/settings?section=connections", "plug", "Capabilities & Data"),
-        new("files", "Files", "storage drive local computer root desktop mode synced folders conflict naming", "os://sheet/conflict", "folder", "Capabilities & Data"),
-        new("models", "AI models", "ai models roles chat think fast hear speak talk embed image providers ollama foundry lm studio claude gpt gemini openai anthropic google xai openrouter local inference reasoning effort voice persona default model web search searxng brave tavily mcp servers microsoft learn tools connected client compute code sandbox icodesandbox device toggle", "os://window/settings?section=models", "sparkles", "Capabilities & Data"),
-        new("keys", "API keys", "personal api key secrets token encryption vault 1password vaultwarden anthropic openai openrouter xai grok groq mistral google brave tavily", "os://window/secure", "key-round", "Capabilities & Data"),
-        new("vault", "Vault & secrets", "vault secrets 1password vaultwarden bitwarden pinvault pin-vault op:// bw:// pinvault:// sealed token credential store connect", "os://window/settings?section=vault", "key-round", "Capabilities & Data"),
-        new("variables", "Variables and secrets", "environment variables key value table sealed secret vault scope local brain system", "os://window/settings?section=variables", "braces", "Capabilities & Data"),
-        new("billing", "Billing", "usage tokens consumption credits balance auto top-up monthly spend limit payment invoices compute", "os://window/settings?section=billing", "credit-card", "Organization & System"),
-        new("team", "People & Team", "teammates roster owner member guest invite person capability grants lfp circles friends codes", "os://window/settings?section=team", "users", "Organization & System"),
-        new("notifications", "Notifications", "alerts approvals failed jobs mentions quiet hours schedule", "os://window/settings?section=notifications", "bell", "Organization & System"),
-        new("keyboard", "Keyboard", "shortcuts hotkeys desktop conversation editor command palette", "os://window/settings?section=keyboard", "keyboard", "Organization & System"),
-        new("danger", "Danger zone", "export archive zip delete account reset brain stop ino resume ino kill switch", "os://window/settings?section=danger", "triangle-alert", "Organization & System"),
+        new("general", "General", "profile display name appearance density compact comfortable spacious theme dark light auto language timezone date format", "os://window/settings?section=general", "sliders-horizontal", "General & Appearance"),
+        new("desktop", "Desktop & Dock", "dock pinned apps bar widgets notifications clock background tone cream sand peat ink style preset density radius motion accent", "os://window/settings?section=desktop", "monitor", "General & Appearance"),
+        new("notifications", "Notifications", "alerts approvals finished tasks mentions quiet hours schedule", "os://window/settings?section=notifications", "bell", "General & Appearance"),
+        new("keyboard", "Keyboard", "shortcuts hotkeys desktop conversation editor command palette", "os://window/settings?section=keyboard", "keyboard", "General & Appearance"),
+        new("files", "Files", "storage drive local computer folder desktop mode synced folders conflict naming", "os://sheet/conflict", "folder", "General & Appearance"),
+        new("models", "AI Models", "ai models roles chat think fast hear speak talk embed image providers ollama foundry lm studio claude gpt gemini openai anthropic google xai openrouter local inference reasoning effort voice persona default model web search brave tavily tool servers connected devices code sandbox", "os://window/settings?section=models", "sparkles", "AI & Connections"),
+        new("connections", "Connections", "postgres salesforce google drive github slack integrations webhook oauth reconnect devices pc", "os://window/settings?section=connections", "plug", "AI & Connections"),
+        new("apps", "Apps", "installed apps store link install permissions capabilities memory assistant", "os://sheet/install", "layout-grid", "AI & Connections"),
+        new("team", "People & Team", "teammates roster owner member guest invite person permissions circles friends codes", "os://window/settings?section=team", "users", "AI & Connections"),
+        new("billing", "Billing", "usage consumption credits balance auto top-up monthly spend limit payment invoices compute", "os://window/settings?section=billing", "credit-card", "AI & Connections"),
+        new("keys", "API Keys", "personal api key secrets token encryption vault 1password vaultwarden anthropic openai openrouter xai grok groq mistral google brave tavily", "os://window/secure", "key-round", "System & Advanced"),
+        new("vault", "Credentials & Vault", "vault secrets password manager 1password vaultwarden bitwarden credential store connect", "os://window/settings?section=vault", "key-round", "System & Advanced"),
+        new("variables", "Environment & Secrets", "environment variables key value table sealed secret vault scope local workspace system", "os://window/settings?section=variables", "braces", "System & Advanced"),
+        new("danger", "Reset & Archive", "export archive zip delete account reset workspace pause assistant resume assistant", "os://window/settings?section=danger", "triangle-alert", "System & Advanced"),
     ];
 
     public static AppBundle Bundle => AppBundle.FromScreen<SettingsApp>(
         "settings",
         "2.1.0",
-        description: "Your preferences, models, keys, connections and archived chats.",
+        description: "Your preferences, AI models, connections, and workspace controls.",
         operations:
         [
-            new("open", "Show Settings on the tab the input names (general when empty or unknown)."),
+            new("open", "Show Settings on the section requested (General when empty or unknown)."),
             new("read", "Publish the current preferences to {app}/preferences."),
-            new("refresh-connections", "Show the brain's connections and the host's connector offers again."),
-            new("save-preferences", "Save DisplayName and Theme with the Baseline snapshot from preferences/baseline. Reject stale drafts and preserve invalid drafts."),
-            new("reload-preferences", "Discard editable drafts and load the stored preferences."),
-            new("reconcile-preferences", "Refresh clean drafts from stored preferences; retain unsaved edits and report conflicts."),
+            new("refresh-connections", "Refresh your connected accounts and available integrations."),
+            new("save-preferences", "Save display name and appearance preferences, checking for unsaved conflicts."),
+            new("reload-preferences", "Discard unsaved edits and reload your stored preferences."),
+            new("reconcile-preferences", "Refresh unchanged fields from stored preferences while keeping unsaved edits."),
             new("navigate", "Open the settings section (and sub-page) named by Input."),
             new("go-back", "Return to the previous settings page."),
-            new("export-brain", "Export a portable JSON archive of this brain's settings, profile, and deployed Synapse units."),
-            new("import-brain", "Restore a portable JSON archive into this brain's settings, profile, and deployed Synapse units."),
-            new("set-variable", "Save or update a brain configuration variable in UserSettingsNeuron."),
-            new("set-budget", "Update this brain's 30-day monthly compute spend cap in micro-credits."),
-            new("connection-probe", "Probe a connected integration's live health."),
-            new("connection-disconnect", "Disconnect a connected integration from this brain."),
-            new("device-flow-start", "Start an RFC 8628 OAuth 2.0 Device Flow authorization."),
-            new("device-flow-complete", "Complete a pending RFC 8628 OAuth 2.0 Device Flow authorization."),
-            new("mcp-add", "Connect an MCP tool server to this brain."),
-            new("mcp-remove", "Disconnect an MCP tool server from this brain."),
-            new("app-setting", "Change one setting on an app's page under Settings > Apps: a toggle's new value, or an action pressed."),
+            new("export-brain", "Export a portable backup archive of your workspace settings and profile."),
+            new("import-brain", "Restore a portable backup archive into your workspace settings and profile."),
+            new("set-variable", "Save or update a workspace configuration variable."),
+            new("set-budget", "Update your 30-day monthly compute spend cap."),
+            new("connection-probe", "Check the health of a connected integration."),
+            new("connection-disconnect", "Disconnect a connected integration from your workspace."),
+            new("device-flow-start", "Start a browser sign-in flow for a connected service."),
+            new("device-flow-complete", "Complete a pending browser sign-in flow."),
+            new("mcp-add", "Connect an external tool server to your workspace."),
+            new("mcp-remove", "Disconnect an external tool server from your workspace."),
+            new("app-setting", "Change a setting on an app's page under Settings > Apps."),
         ]);
 
     public static string NormalizeSection(string? section) => SettingsAppState.NormalizeSection(section);
@@ -298,7 +311,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, IScreen, IN
         ArgumentNullException.ThrowIfNull(request);
         if (PinVaultProvisioner is null)
         {
-            await UpdateAsync(State with { Status = "PinVault provisioner is not configured in this host." });
+            await UpdateAsync(State with { Status = "Credential vault is not configured on this device." });
             return;
         }
 
@@ -313,7 +326,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, IScreen, IN
         ArgumentNullException.ThrowIfNull(request);
         if (PinVaultProvisioner is null)
         {
-            await UpdateAsync(State with { Status = "PinVault provisioner is not configured in this host." });
+            await UpdateAsync(State with { Status = "Credential vault is not configured on this device." });
             return;
         }
 
