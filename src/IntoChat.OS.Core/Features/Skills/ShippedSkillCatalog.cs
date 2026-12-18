@@ -28,6 +28,7 @@ public static class ShippedSkillCatalog
         CreativeStudioSkill.Bundle,
         RemoveBackgroundSkill.Bundle,
         SoftwareEngineeringSkill.Bundle,
+        SwarmOrchestratorSkill.Bundle,
     ]);
 
     private static readonly Lazy<IReadOnlyList<SkillBundle>> AllCached = new(static () =>
