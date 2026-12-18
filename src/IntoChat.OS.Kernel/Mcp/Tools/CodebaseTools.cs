@@ -3,6 +3,7 @@ using DigitalBrain;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -15,7 +16,11 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 /// Reads are the same session Ino, voice and the screen use; destructive actions stay gated by the person confirmation.
 /// </summary>
 [McpServerToolType]
-internal sealed class CodebaseTools(INeuronProxies brain, McpCaller caller, ILogger<CodebaseTools> logger)
+internal sealed class CodebaseTools(
+    INeuronProxies brain,
+    McpCaller caller,
+    ILogger<CodebaseTools> logger,
+    IHttpContextAccessor? httpContextAccessor = null)
 {
     private readonly ILogger _logger = logger;
 
@@ -40,6 +45,12 @@ internal sealed class CodebaseTools(INeuronProxies brain, McpCaller caller, ILog
         return brain.Get<ICodebaseSession>(ICodebaseSession.Key(stamped.Brain));
     }
 
+    private ICodebaseSession AuthorizedSession(string tool)
+    {
+        var brainId = LocalBrainToolAuth.AuthorizeBrain(caller, httpContextAccessor, tool);
+        return brain.Get<ICodebaseSession>(ICodebaseSession.Key(brainId));
+    }
+
     private ICodebaseSessionView View(string tool)
     {
         var stamped = caller.Stamp(tool);
@@ -57,7 +68,12 @@ internal sealed class CodebaseTools(INeuronProxies brain, McpCaller caller, ILog
         {
             var session = Session(ViewName);
             var state = await session.State(cancellationToken).ConfigureAwait(false);
-            var hits = string.IsNullOrWhiteSpace(query) ? [] : await session.Search(query, 25, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                return McpToolResults.Json(state, CodebaseSessionJsonContext.Default.CodebaseSessionInfo);
+            }
+
+            var hits = await session.Search(query, 25, cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(state with { TreeNodes = hits.Select(static h => $"{h.Kind}:{h.Name}@{h.RelativePath}:{h.Line}").ToArray() }, CodebaseSessionJsonContext.Default.CodebaseSessionInfo);
         }, _logger);
 
@@ -68,7 +84,7 @@ internal sealed class CodebaseTools(INeuronProxies brain, McpCaller caller, ILog
         CancellationToken cancellationToken = default)
         => McpToolResults.ExecuteAsync<CodebaseTools>(async () =>
         {
-            var info = await Session(OpenName).Open(repository, solutionPath, cancellationToken).ConfigureAwait(false);
+            var info = await AuthorizedSession(OpenName).Open(repository, solutionPath, cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(info, CodebaseSessionJsonContext.Default.CodebaseSessionInfo);
         }, _logger);
 
@@ -140,7 +156,7 @@ internal sealed class CodebaseTools(INeuronProxies brain, McpCaller caller, ILog
         CancellationToken cancellationToken = default)
         => McpToolResults.ExecuteAsync<CodebaseTools>(async () =>
         {
-            var report = await Session(VerifyBuildName)
+            var report = await AuthorizedSession(VerifyBuildName)
                 .VerifyBuildOracle(target, turnId, cancellationToken)
                 .ConfigureAwait(false);
             return McpToolResults.Json(report, CodebaseSessionJsonContext.Default.CodebaseBuildOracleReport);
