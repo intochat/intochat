@@ -183,6 +183,7 @@ public static class FluentCockpitHostingExtensions
             .WithEnvironment("IntoChatOS__Topology", "local")
             .WithEnvironment("IntoChatOS__Home", peerHome)
             .WithSovereignMesh(meshPort: meshPort)
+            .WithOtlpExporter()
             .WithExplicitStart();
     }
 }
