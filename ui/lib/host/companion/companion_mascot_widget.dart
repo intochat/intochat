@@ -51,6 +51,8 @@ class CompanionMascotWidget extends StatefulWidget {
         'thinking' => InoPersonaState.thinking,
         'speaking' => InoPersonaState.speaking,
         'acting' => InoPersonaState.acting,
+        'happy' => InoPersonaState.happy,
+        'sleeping' => InoPersonaState.sleeping,
         'error' => InoPersonaState.error,
         _ => InoPersonaState.idle,
       };
@@ -156,58 +158,65 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
         onPanUpdate: _handlePanUpdate,
         onPanEnd: _handlePanEnd,
         onSecondaryTapDown: (d) => _showContextMenu(d.globalPosition),
-        child: SizedBox(
-          width: kCompanionMascotSize.width,
-          height: kCompanionMascotSize.height,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (showToolBadge)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: _ToolActivityBadge(label: widget.activeToolLabel!),
-                ),
-              Expanded(
-                child: Center(
-                  child: Semantics(
-                    label:
-                        '${CompanionMascotWidget.displayNameFor(widget.mascotId)} Companion (${widget.stateName})',
-                    child: GestureDetector(
-                      key: const ValueKey('ino-companion-orb-button'),
-                      onTap: widget.onOpenChat,
-                      child: AnimatedScale(
-                        duration: animDuration,
-                        scale: widget.stateName == 'happy'
-                            ? 1.06
-                            : widget.stateName == 'sleeping'
-                            ? 0.92
-                            : 1.0,
-                        child: Opacity(
-                          opacity: widget.stateName == 'sleeping' ? 0.78 : 1.0,
-                          child: InoOrbV2(
-                            personaState: personaState,
-                            audioLevel: widget.audioLevel,
-                            size: 88,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(
+            width: kCompanionMascotSize.width,
+            height: kCompanionMascotSize.height,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (showToolBadge)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: _ToolActivityBadge(label: widget.activeToolLabel!),
+                  ),
+                Expanded(
+                  child: Center(
+                    child: Semantics(
+                      label:
+                          '${CompanionMascotWidget.displayNameFor(widget.mascotId)} Companion (${widget.stateName})',
+                      child: GestureDetector(
+                        key: const ValueKey('ino-companion-orb-button'),
+                        onTap: widget.onOpenChat,
+                        child: AnimatedScale(
+                          duration: animDuration,
+                          scale: widget.stateName == 'happy'
+                              ? 1.06
+                              : widget.stateName == 'sleeping'
+                              ? 0.92
+                              : 1.0,
+                          child: Opacity(
+                            opacity: widget.stateName == 'sleeping'
+                                ? 0.78
+                                : 1.0,
+                            child: InoOrbV2(
+                              mascot: MascotId.fromId(widget.mascotId),
+                              personaState: personaState,
+                              audioLevel: widget.audioLevel,
+                              size: 88,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              AnimatedOpacity(
-                key: const ValueKey('companion-pill-opacity'),
-                duration: animDuration,
-                opacity: _pillOpacity,
-                child: _CompanionActionPill(
-                  voiceActive: voiceActive,
-                  audioLevel: widget.audioLevel,
-                  onOpenChat: widget.onOpenChat,
-                  onStartVoice: widget.onStartVoice,
+                const SizedBox(height: 6),
+                AnimatedOpacity(
+                  key: const ValueKey('companion-pill-opacity'),
+                  duration: animDuration,
+                  opacity: _pillOpacity,
+                  child: _CompanionActionPill(
+                    voiceActive: voiceActive,
+                    audioLevel: widget.audioLevel,
+                    onOpenChat: widget.onOpenChat,
+                    onStartVoice: widget.onStartVoice,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
