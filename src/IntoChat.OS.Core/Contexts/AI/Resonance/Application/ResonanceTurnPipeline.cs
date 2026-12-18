@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -17,12 +16,12 @@ using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Perception;
+using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Application;
 
@@ -40,7 +39,8 @@ internal sealed record ResonanceTurnContext(
     IDecisionGate? DecisionGate = null,
     IEntityPerception? EntityPerception = null,
     IDocumentationEntity? DocumentationEntity = null,
-    bool IsSharedRoom = false);
+    bool IsSharedRoom = false,
+    IReadOnlyList<string>? PreHashedAttachmentCasRefs = null);
 
 internal sealed record PendingSystemOneFastPath(
     string WinningRuleId,
@@ -49,10 +49,12 @@ internal sealed record PendingSystemOneFastPath(
     string? SingleToolName);
 
 /// <summary>
-/// Official <see cref="Microsoft.Agents.AI.AIContextProvider"/> orchestrating the two-phase GI cognitive lifecycle:
+/// Official <see cref="Microsoft.Agents.AI.AIContextProvider"/> implementing the 4-stage single-pass GI pipeline:
 /// <list type="bullet">
-///   <item><see cref="ProvideAIContextAsync"/>: 0-token <see cref="IEntityPerception"/>, &lt;1ms <see cref="IDecisionGate"/> Venn evaluation, <see cref="IResonanceField.PrepareTurn"/> Graph B Zettel waking, and <see cref="IDocumentationEntity"/> preflight.</item>
-///   <item><see cref="InvokedCoreAsync"/>: post-turn episode &amp; tool-trace recording into <see cref="IResonanceField.RecordEpisode"/>, <see cref="IDecisionGate"/> telemetry finalization, and immutable <see cref="GiTurnReceipt"/> construction.</item>
+///   <item>Stage 0: Confinement + zero-double-read CAS attachment seeding.</item>
+///   <item>Stage 1: &lt;1ms System-1 reflex &amp; Venn Gate with early exit on System-1 hit (0 LLM tokens).</item>
+///   <item>Stage 2: Parallel System-2 grounding preflight (official docs + woken ref previews, miss only).</item>
+///   <item>Stage 3: Signal-only <see cref="AIContext"/> (no telemetry headers in prompts; full receipt in <see cref="GiTurnReceipt"/>).</item>
 /// </list>
 /// </summary>
 internal sealed partial class ResonanceContextProvider : AIContextProvider
@@ -89,6 +91,13 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
     private List<(string ToolName, string ArgumentsJson, string ResultJson)>? _fastPathTraces;
     private string? _fastPathReplyText;
     private string? _fastPathModelId;
+
+    private sealed record SystemOneStageResult(
+        PendingSystemOneFastPath? PendingFastPath,
+        string? ResonantBlock,
+        string[] PreferredTools,
+        List<string> WokenZettels,
+        ResonanceWaveResult? Wave);
 
     public ResonanceContextProvider(string? resonantPlaybookInstructions)
     {
@@ -166,6 +175,7 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
             return new AIContext { Instructions = _staticInstructions };
         }
 
+        // Stage 0: Confinement + zero-double-read CAS attachment seeding
         var query = !string.IsNullOrWhiteSpace(_turn.RecallQuery)
             ? _turn.RecallQuery.Trim()
             : ExtractUserQueryFromContext(context);
@@ -186,69 +196,96 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         var gateSw = Stopwatch.StartNew();
         var clock = _turn.ScopedServices?.GetService<TimeProvider>() ?? TimeProvider.System;
         var storedEntities = new List<string>();
-        var preflightLines = new List<string>();
 
-        // 1. 0-token engineering-intent pre-gate + IEntityPerception (code-stack-768 / image-spectral-64)
+        var extraAttachmentSeeds = await GiPreflightService.ResolveAttachmentCasSeedsAsync(
+            _turn.Brain,
+            _turn.CurrentSaid,
+            _turn.PreHashedAttachmentCasRefs,
+            _turn.ScopedServices?.GetService<FileAttachmentStore>(),
+            _turn.ScopedServices?.GetService<IBrainCasStore>(),
+            cancellationToken);
+        foreach (var seed in extraAttachmentSeeds)
+        {
+            storedEntities.Add(seed.NodeId);
+        }
+
+        // Stage 1: < 1 ms System-1 reflex & Venn Gate
         var isImageTurn = _turn.CurrentSaid?.Attachments is { Length: > 0 } atts
             && atts.Any(static a => a.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase));
-        var hasEngineeringIntent = !isImageTurn && ResonanceTurnPipeline.HasEngineeringIntent(query);
+        var hasEngineeringIntent = !isImageTurn && GiPreflightService.HasEngineeringIntent(query);
         var perception = await InspectPerceptionAsync(query, isImageTurn, hasEngineeringIntent, cancellationToken);
         _perceptionVector = perception.Vector;
         _perceptionRepresentation = perception.Representation;
         var sdks = hasEngineeringIntent ? (perception.DetectedSdks ?? []) : [];
         var fanOut = hasEngineeringIntent ? perception.EstimatedFileFanOut : 0;
 
-        // 2. < 1ms IDecisionGate batched SIMD Venn evaluation (single RPC, AllowEscalation = false)
-        var gate = ResolveDecisionGate();
-        var matchedSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (gate is not null)
+        var matchedSkills = await EvaluateVennGateAsync(query, perception, hasEngineeringIntent, cancellationToken);
+        var systemOne = await EvaluateSystemOneAsync(query, extraAttachmentSeeds, clock, cancellationToken);
+
+        gateSw.Stop();
+        _gateLatencyMs = gateSw.Elapsed.TotalMilliseconds;
+        _pendingFastPath = systemOne.PendingFastPath;
+        _wokenZettelIds = [.. systemOne.WokenZettels.Distinct(StringComparer.Ordinal)];
+        foreach (var z in _wokenZettelIds)
         {
-            try
+            if (z.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
             {
-                var batch = await gate.EvaluateBatchAsync(
-                    contextText: query,
-                    featureVector: perception.Vector,
-                    vectorRepresentation: perception.Representation,
-                    includeEngineeringDomains: hasEngineeringIntent,
-                    allowEscalation: false,
-                    ct: cancellationToken);
-
-                _autoCompileVersion = Math.Max(_autoCompileVersion, batch.MaxCompiledVersion);
-                foreach (var match in batch.Matches)
+                var skillId = z["skill:".Length..].Trim();
+                if (!string.IsNullOrWhiteSpace(skillId))
                 {
-                    if (!string.IsNullOrWhiteSpace(match.Head.OwnerSkillId))
-                    {
-                        matchedSkills.Add(match.Head.OwnerSkillId!);
-                    }
-                    else if (match.Head.Domain.Contains('/', StringComparison.Ordinal))
-                    {
-                        matchedSkills.Add(match.Head.Domain);
-                    }
-                }
-
-                if (batch.BestMatch is { Head: var bestHead, Result: var bestResult }
-                    && !bestResult.Abstained
-                    && !string.IsNullOrWhiteSpace(bestResult.ChosenAction))
-                {
-                    _decisionGateDomain = bestHead.Domain;
-                    _decisionGateMode = MapGateSource(bestResult.Source);
-                    _selectedRoute = bestResult.ChosenAction!;
-                    _confidence = bestResult.Confidence;
-                    _activeVennHeadId = !string.IsNullOrWhiteSpace(bestHead.OwnerSkillId)
-                        ? bestHead.OwnerSkillId
-                        : bestHead.HeadId;
+                    matchedSkills.Add(skillId);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+        }
+        _activeSkillIds = [.. matchedSkills];
+
+        foreach (var prefTool in systemOne.PreferredTools)
+        {
+            if (!string.IsNullOrWhiteSpace(prefTool))
             {
-                Trace.TraceInformation($"DecisionGate EvaluateBatchAsync skipped: {ex.Message}");
+                storedEntities.Add($"tool:{prefTool}");
             }
         }
 
-        // Apply architecture-plan preflight when coding tasks involve detected SDKs or high file fan-out
+        if (string.Equals(_selectedRoute, "none", StringComparison.Ordinal) && systemOne.PreferredTools.Length > 0)
+        {
+            _selectedRoute = systemOne.PreferredTools[0];
+        }
+
+        // Stage 1 Early Exit: System-1 hit skips Stage 2 (docs + ref hydration) & Stage 3 (prompt assembly)
+        if (_pendingFastPath is not null)
+        {
+            _storedEntityIds = [.. storedEntities.Distinct(StringComparer.Ordinal)];
+            _estimatedTokensOffloaded = Math.Max(650, 450 + (_pendingFastPath.PlannedCalls.Length * 220));
+            ResonantPlaybookInstructions = null;
+            return new AIContext();
+        }
+
+        // Stage 2: Bounded System-2 grounding preflight (parallel docs + ref previews, miss only)
+        var grounding = await GiPreflightService.RunSystemTwoGroundingAsync(
+            _turn.Brain,
+            query,
+            hasEngineeringIntent,
+            sdks,
+            _activeVennHeadId,
+            _selectedRoute,
+            ResolveDocumentationEntity(),
+            systemOne.Wave,
+            _turn.ScopedServices?.GetService<IBrainVectorStore>(),
+            cancellationToken);
+
+        storedEntities.AddRange(grounding.StoredDocEntities);
+        _storedEntityIds = [.. storedEntities.Distinct(StringComparer.Ordinal)];
+        _estimatedTokensOffloaded = 0;
+
+        PromotePreferredToolsToActiveSurface(systemOne.PreferredTools);
+
+        // Stage 3: Signal-only AIContext (strip [GI Meter] and [Venn Decision Gate] from LLM prompt)
+        var preflightLines = new List<string>(2);
         if (hasEngineeringIntent && (sdks.Length > 0 || fanOut > 2))
         {
-            var planAction = !string.IsNullOrWhiteSpace(_selectedRoute) && string.Equals(_decisionGateDomain, "swe.architecture-gate", StringComparison.OrdinalIgnoreCase)
+            var planAction = !string.IsNullOrWhiteSpace(_selectedRoute)
+                && string.Equals(_decisionGateDomain, "swe.architecture-gate", StringComparison.OrdinalIgnoreCase)
                 ? _selectedRoute
                 : (fanOut <= 2 ? "instant-edit" : "architect-plan-required");
 
@@ -263,64 +300,94 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
             preflightLines.Add($"[ArchitecturePlanGate: action={planAction}, fanOut={fanOut}, sdks={string.Join(",", sdks)}]");
         }
 
-        // 3. IDocumentationEntity official docs preflight (coding turns only)
-        if (hasEngineeringIntent && (sdks.Length > 0 || !string.IsNullOrWhiteSpace(_activeVennHeadId)))
+        if (!string.IsNullOrWhiteSpace(grounding.OfficialDocsLine))
         {
-            var docQuery = sdks.Length > 0
-                ? string.Join(' ', sdks)
-                : (!string.IsNullOrWhiteSpace(_selectedRoute) && _selectedRoute != "none" ? _selectedRoute : string.Empty);
-            if (!string.IsNullOrWhiteSpace(docQuery))
+            preflightLines.Add(grounding.OfficialDocsLine);
+        }
+
+        var combinedInstructions = GiPreflightService.AppendBlock(systemOne.ResonantBlock, grounding.RefPreviewsBlock);
+        if (preflightLines.Count > 0)
+        {
+            combinedInstructions = GiPreflightService.AppendBlock(combinedInstructions, string.Join('\n', preflightLines));
+        }
+
+        ResonantPlaybookInstructions = combinedInstructions;
+        return new AIContext
+        {
+            Instructions = string.IsNullOrWhiteSpace(combinedInstructions) ? null : combinedInstructions,
+        };
+    }
+
+    private async Task<HashSet<string>> EvaluateVennGateAsync(
+        string query,
+        EntityPerceptionVector perception,
+        bool hasEngineeringIntent,
+        CancellationToken cancellationToken)
+    {
+        var matchedSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var gate = ResolveDecisionGate();
+        if (gate is null)
+        {
+            return matchedSkills;
+        }
+
+        try
+        {
+            var batch = await gate.EvaluateBatchAsync(
+                contextText: query,
+                featureVector: perception.Vector,
+                vectorRepresentation: perception.Representation,
+                includeEngineeringDomains: hasEngineeringIntent,
+                allowEscalation: false,
+                ct: cancellationToken);
+
+            _autoCompileVersion = Math.Max(_autoCompileVersion, batch.MaxCompiledVersion);
+            foreach (var match in batch.Matches)
             {
-                var docs = ResolveDocumentationEntity();
-                if (docs is not null)
+                if (!string.IsNullOrWhiteSpace(match.Head.OwnerSkillId))
                 {
-                    try
-                    {
-                        var hits = await docs.SearchOfficialDocsAsync(docQuery, maxResults: 2, cancellationToken);
-                        if (hits.Length > 0)
-                        {
-                            storedEntities.Add("entity.docs.official");
-                            foreach (var h in hits)
-                            {
-                                if (!string.IsNullOrWhiteSpace(h.Url))
-                                {
-                                    storedEntities.Add(h.Url);
-                                }
-                            }
-                            preflightLines.Add($"[OfficialDocsPreflight: {string.Join("; ", hits.Select(static h => $"{h.Title} ({h.Url})"))}]");
-                        }
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        Trace.TraceInformation($"IDocumentationEntity preflight skipped: {ex.Message}");
-                    }
+                    matchedSkills.Add(match.Head.OwnerSkillId!);
+                }
+                else if (match.Head.Domain.Contains('/', StringComparison.Ordinal))
+                {
+                    matchedSkills.Add(match.Head.Domain);
                 }
             }
-        }
 
-        // 4. CAS attachment hashing + Graph B Zettel waking / System-1 reflex evaluation
-        var attachmentStore = _turn.ScopedServices?.GetService<FileAttachmentStore>();
-        var casStore = _turn.ScopedServices?.GetService<IBrainCasStore>();
-        var extraAttachmentSeeds = await ResonanceTurnPipeline.HashAttachmentsIntoCasSeedsAsync(
-            _turn.Brain,
-            _turn.CurrentSaid,
-            attachmentStore,
-            casStore,
-            cancellationToken);
-        foreach (var seed in extraAttachmentSeeds)
+            if (batch.BestMatch is { Head: var bestHead, Result: var bestResult }
+                && !bestResult.Abstained
+                && !string.IsNullOrWhiteSpace(bestResult.ChosenAction))
+            {
+                _decisionGateDomain = bestHead.Domain;
+                _decisionGateMode = MapGateSource(bestResult.Source);
+                _selectedRoute = bestResult.ChosenAction!;
+                _confidence = bestResult.Confidence;
+                _activeVennHeadId = !string.IsNullOrWhiteSpace(bestHead.OwnerSkillId)
+                    ? bestHead.OwnerSkillId
+                    : bestHead.HeadId;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            storedEntities.Add(seed.NodeId);
+            Trace.TraceInformation($"DecisionGate EvaluateBatchAsync skipped: {ex.Message}");
         }
 
-        string? resonantBlock = null;
-        string[] preferredTools = [];
+        return matchedSkills;
+    }
+
+    private async Task<SystemOneStageResult> EvaluateSystemOneAsync(
+        string query,
+        List<(string NodeId, float Activation)> extraAttachmentSeeds,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
         var wokenZettels = new List<string>();
+        using var prepareCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        prepareCts.CancelAfter(ResonanceTurnPipeline.PrepareTurnBudget);
 
-        if (_turn.ResonanceField is { } resonanceField)
+        try
         {
-            using var prepareCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            prepareCts.CancelAfter(ResonanceTurnPipeline.PrepareTurnBudget);
-            try
+            if (_turn!.ResonanceField is { } resonanceField)
             {
                 var pack = await resonanceField.PrepareTurn(
                     query,
@@ -329,70 +396,34 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
                     extraAttachmentSeeds.Count > 0 ? [.. extraAttachmentSeeds.Select(static s => s.NodeId)] : null,
                     prepareCts.Token);
 
-                preferredTools = pack.PreferredTools ?? [];
+                var preferredTools = pack.PreferredTools ?? [];
                 if (pack.HitSystemOne)
                 {
                     var plannedWire = (pack.PlannedCalls ?? [])
                         .Select(static c => new IntoChat.OS.Sandbox.Wire.PlannedRuleCapabilityWire(c.ToolName, c.ArgumentsJson))
                         .ToArray();
-                    var singleTool = plannedWire.Length == 1 ? plannedWire[0].ToolOrContractName : null;
-                    var winningRule = pack.WinningRuleId ?? "system1-rule";
-                    _pendingFastPath = new PendingSystemOneFastPath(winningRule, plannedWire, pack.GroundedReplyText, singleTool);
-                    if (!string.IsNullOrWhiteSpace(pack.WinningRuleId))
-                    {
-                        wokenZettels.Add(pack.WinningRuleId);
-                    }
+                    return BuildFastPathStageResult(pack.WinningRuleId, plannedWire, pack.GroundedReplyText, preferredTools, wokenZettels);
                 }
-                else
-                {
-                    resonantBlock = pack.ExpertiseInstructionsBlock;
-                    wokenZettels.AddRange(ExtractWokenZettelIds(resonantBlock));
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                Trace.TraceWarning($"ResonanceField.PrepareTurn degraded to System-2: {ex.Message}");
-            }
-        }
-        else if (_turn.ScopedServices?.GetService<BrainResonanceCoordinator>()?.HostFor(_turn.Brain) is { } mind)
-        {
-            using var prepareCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            prepareCts.CancelAfter(ResonanceTurnPipeline.PrepareTurnBudget);
-            try
-            {
-                var memoryEmbedder = _turn.ScopedServices?.GetService<IMemoryEmbedder>();
-                var nowUnixMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
-                var ctxRay = new ContextKnot($"ctx:{_turn.ReplyId}", nowUnixMs, _modality, _turn.ConversationKey);
 
+                wokenZettels.AddRange(ExtractWokenZettelIds(pack.ExpertiseInstructionsBlock));
+                return new SystemOneStageResult(null, pack.ExpertiseInstructionsBlock, preferredTools, wokenZettels, Wave: null);
+            }
+
+            if (_turn.ScopedServices?.GetService<BrainResonanceCoordinator>()?.HostFor(_turn.Brain) is { } mind)
+            {
+                var ctxRay = new ContextKnot($"ctx:{_turn.ReplyId}", clock.GetUtcNow().ToUnixTimeMilliseconds(), _modality, _turn.ConversationKey);
                 var resolved = await ResonanceTurnPipeline.ResolveSystemOneAsync(
                     mind,
                     _turn.Brain,
                     query,
                     ctxRay,
                     extraAttachmentSeeds,
-                    memoryEmbedder,
-                    _turn.ScopedServices?.GetService<IBrainVectorStore>(),
-                    prepareCts.Token);
+                    _turn.ScopedServices?.GetService<IMemoryEmbedder>(),
+                    vectorStore: null,
+                    prepareCts.Token,
+                    hydrateRefPreviews: false);
 
-                preferredTools = resolved.PreferredTools;
                 var decision = resolved.Decision;
-                if (decision.HitFastPath)
-                {
-                    var plannedWire = decision.PlannedCalls.ToArray();
-                    var singleTool = plannedWire.Length == 1 ? plannedWire[0].ToolOrContractName : null;
-                    var winningRule = decision.WinningRuleId ?? "system1-rule";
-                    _pendingFastPath = new PendingSystemOneFastPath(winningRule, plannedWire, decision.GroundedReplyText, singleTool);
-                    if (!string.IsNullOrWhiteSpace(decision.WinningRuleId))
-                    {
-                        wokenZettels.Add(decision.WinningRuleId);
-                    }
-                }
-                else
-                {
-                    resonantBlock = resolved.InstructionsBlock;
-                    wokenZettels.AddRange(ExtractWokenZettelIds(resonantBlock));
-                }
-
                 foreach (var knot in decision.Wave.ActiveKnots)
                 {
                     if ((knot.KnotId.StartsWith("zettel:", StringComparison.Ordinal) || knot.KnotId.StartsWith("skill:", StringComparison.Ordinal))
@@ -401,61 +432,45 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
                         wokenZettels.Add(knot.KnotId);
                     }
                 }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                Trace.TraceWarning($"ResolveSystemOneAsync degraded to System-2: {ex.Message}");
-            }
-        }
 
-        gateSw.Stop();
-        _gateLatencyMs = gateSw.Elapsed.TotalMilliseconds;
-        _wokenZettelIds = [.. wokenZettels.Distinct(StringComparer.Ordinal)];
-        foreach (var z in _wokenZettelIds)
-        {
-            if (z.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
-            {
-                var skillId = z["skill:".Length..].Trim();
-                if (!string.IsNullOrWhiteSpace(skillId))
+                if (decision.HitFastPath)
                 {
-                    matchedSkills.Add(skillId);
+                    return BuildFastPathStageResult(
+                        decision.WinningRuleId,
+                        decision.PlannedCalls.ToArray(),
+                        decision.GroundedReplyText,
+                        resolved.PreferredTools,
+                        wokenZettels);
                 }
+
+                wokenZettels.AddRange(ExtractWokenZettelIds(resolved.InstructionsBlock));
+                return new SystemOneStageResult(null, resolved.InstructionsBlock, resolved.PreferredTools, wokenZettels, decision.Wave);
             }
         }
-        _activeSkillIds = [.. matchedSkills];
-        foreach (var prefTool in preferredTools)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            if (!string.IsNullOrWhiteSpace(prefTool))
-            {
-                storedEntities.Add($"tool:{prefTool}");
-            }
-        }
-        _storedEntityIds = [.. storedEntities.Distinct(StringComparer.Ordinal)];
-
-        if (string.Equals(_selectedRoute, "none", StringComparison.Ordinal) && preferredTools.Length > 0)
-        {
-            _selectedRoute = preferredTools[0];
+            Trace.TraceWarning($"System-1 evaluation degraded to System-2: {ex.Message}");
         }
 
-        PromotePreferredToolsToActiveSurface(preferredTools);
+        return new SystemOneStageResult(null, null, [], wokenZettels, Wave: null);
+    }
 
-        _estimatedTokensOffloaded = _pendingFastPath is not null
-            ? Math.Max(650, 450 + (_pendingFastPath.PlannedCalls.Length * 220))
-            : 0;
-
-        var preflightBlock = preflightLines.Count > 0 ? string.Join('\n', preflightLines) : null;
-        var combinedInstructions = ResonanceTurnPipeline.AppendPreflightBlock(resonantBlock, preflightBlock);
-        if (!string.IsNullOrWhiteSpace(_activeVennHeadId) && !string.Equals(_selectedRoute, "none", StringComparison.Ordinal))
+    private static SystemOneStageResult BuildFastPathStageResult(
+        string? winningRuleId,
+        IntoChat.OS.Sandbox.Wire.PlannedRuleCapabilityWire[] plannedWire,
+        string? groundedReplyText,
+        string[] preferredTools,
+        List<string> wokenZettels)
+    {
+        var singleTool = plannedWire.Length == 1 ? plannedWire[0].ToolOrContractName : null;
+        var winningRule = winningRuleId ?? "system1-rule";
+        if (!string.IsNullOrWhiteSpace(winningRuleId) && !wokenZettels.Contains(winningRuleId, StringComparer.Ordinal))
         {
-            var gateHeader = $"[Venn Decision Gate: head={_activeVennHeadId}, route={_selectedRoute}, mode={_decisionGateMode}, confidence={_confidence:0.00}, latency={_gateLatencyMs:0.00}ms]";
-            combinedInstructions = ResonanceTurnPipeline.AppendPreflightBlock(combinedInstructions, gateHeader);
+            wokenZettels.Add(winningRuleId);
         }
 
-        ResonantPlaybookInstructions = combinedInstructions;
-        return new AIContext
-        {
-            Instructions = string.IsNullOrWhiteSpace(combinedInstructions) ? null : combinedInstructions,
-        };
+        var pending = new PendingSystemOneFastPath(winningRule, plannedWire, groundedReplyText, singleTool);
+        return new SystemOneStageResult(pending, null, preferredTools, wokenZettels, Wave: null);
     }
 
     protected override async ValueTask InvokedCoreAsync(InvokedContext context, CancellationToken cancellationToken = default)
@@ -549,7 +564,6 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
                 Trace.TraceInformation($"Graph B episode recording skipped: {ex.Message}");
             }
 
-            // Refresh latest compiled head version from DecisionGate (read-only); keep _activeSkillIds scoped to matched/woken skills only
             var gate = ResolveDecisionGate();
             if (gate is not null)
             {
@@ -753,80 +767,6 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         }
     }
 
-    private async Task EvaluateMountedHeadsDataDrivenAsync(
-        IDecisionGate gate,
-        string query,
-        EntityPerceptionVector perception,
-        CompiledDecisionHeadDto[] heads,
-        CancellationToken ct)
-    {
-        // Group mounted & personal heads by domain, prioritizing personal recompiled heads over static overlays.
-        var candidateHeads = new List<CompiledDecisionHeadDto>(heads.Length);
-        var seenDomains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var h in heads.OrderByDescending(static x => x.HeadId.Contains(":compiled:v", StringComparison.OrdinalIgnoreCase)))
-        {
-            if (string.IsNullOrWhiteSpace(h.Domain) || !seenDomains.Add(h.Domain))
-            {
-                continue;
-            }
-
-            var sameRep = string.IsNullOrWhiteSpace(h.Representation)
-                || string.Equals(h.Representation, perception.Representation, StringComparison.Ordinal)
-                || string.Equals(h.Representation, "aligned-384", StringComparison.Ordinal);
-            if (sameRep)
-            {
-                candidateHeads.Add(h);
-            }
-        }
-
-        DecisionGateResult? bestResult = null;
-        CompiledDecisionHeadDto? bestHead = null;
-
-        foreach (var h in candidateHeads)
-        {
-            try
-            {
-                var usePerceptionVector = string.Equals(h.Representation, perception.Representation, StringComparison.Ordinal)
-                    && (h.Dimensions <= 0 || h.Dimensions == perception.Vector.Length);
-                var stimulus = new DecisionStimulus(
-                    Domain: h.Domain,
-                    ContextText: query,
-                    CandidateActions: h.Actions ?? [],
-                    FeatureVector: usePerceptionVector ? perception.Vector : null,
-                    VectorRepresentation: usePerceptionVector ? perception.Representation : null);
-
-                var res = await gate.EvaluateAsync(stimulus, ct);
-                if (!res.Abstained
-                    && !string.IsNullOrWhiteSpace(res.ChosenAction)
-                    && (bestResult is null
-                        || (h.HeadId.Contains(":compiled:v", StringComparison.OrdinalIgnoreCase)
-                            && !(bestHead?.HeadId.Contains(":compiled:v", StringComparison.OrdinalIgnoreCase) ?? false))
-                        || res.Confidence > bestResult.Confidence))
-                {
-                    bestResult = res;
-                    bestHead = h;
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Trace.TraceInformation($"DecisionGate EvaluateAsync skipped for domain '{h.Domain}': {ex.Message}");
-            }
-        }
-
-        if (bestResult is not null && bestHead is not null && !string.IsNullOrWhiteSpace(bestResult.ChosenAction))
-        {
-            _decisionGateDomain = bestHead.Domain;
-            _decisionGateMode = MapGateSource(bestResult.Source);
-            _selectedRoute = bestResult.ChosenAction!;
-            _confidence = bestResult.Confidence;
-            _activeVennHeadId = !string.IsNullOrWhiteSpace(bestHead.OwnerSkillId)
-                ? bestHead.OwnerSkillId
-                : bestHead.HeadId;
-            _autoCompileVersion = Math.Max(_autoCompileVersion, DeriveAutoCompileVersion(bestHead.Domain, _activeVennHeadId, heads));
-        }
-    }
-
     private static string MapGateSource(string? source) => source switch
     {
         "venn-head" => "VennCompiled",
@@ -863,24 +803,6 @@ internal sealed partial class ResonanceContextProvider : AIContextProvider
         }
 
         return max > 0 ? max : DeriveMaxHeadVersion(heads);
-    }
-
-    private static string[] DeriveActiveSkillIds(CompiledDecisionHeadDto[] heads)
-    {
-        var skills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var h in heads)
-        {
-            if (!string.IsNullOrWhiteSpace(h.OwnerSkillId))
-            {
-                skills.Add(h.OwnerSkillId!);
-            }
-            else if (h.Domain.Contains('/', StringComparison.Ordinal))
-            {
-                skills.Add(h.Domain);
-            }
-        }
-
-        return [.. skills];
     }
 
     private static int DeriveMaxHeadVersion(CompiledDecisionHeadDto[] heads)
@@ -1013,33 +935,13 @@ internal sealed class SystemOneFastPathChatClient(
         ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
-        if (resonanceProvider.ConsumePendingFastPath() is { } fastPath)
+        if (await TryExecuteFastPathAsync(cancellationToken) is { } completed)
         {
-            var exec = await ResonanceTurnPipeline.TryExecuteReflexCallsCoreAsync(
-                fastPath.PlannedCalls,
-                fastPath.GroundedReplyText,
-                scopedServices,
-                edge,
-                capturedCaller,
-                conversationKey,
-                replyId,
-                seated,
-                onEventAsync,
-                cancellationToken);
-            if (exec.Succeeded)
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, completed.ReplyText))
             {
-                resonanceProvider.MarkSystemOneExecuted(fastPath.WinningRuleId, exec.Traces, exec.ReplyText);
-                if (onEventAsync is not null && !string.IsNullOrEmpty(exec.ReplyText))
-                {
-                    await onEventAsync(new AgentTurnEvent.TextChunk(exec.ReplyText), cancellationToken);
-                }
-
-                return new ChatResponse(new ChatMessage(ChatRole.Assistant, exec.ReplyText))
-                {
-                    ModelId = $"gi-system1:{fastPath.WinningRuleId}",
-                    Usage = new UsageDetails { InputTokenCount = 0, OutputTokenCount = 0, TotalTokenCount = 0 },
-                };
-            }
+                ModelId = completed.ModelId,
+                Usage = new UsageDetails { InputTokenCount = 0, OutputTokenCount = 0, TotalTokenCount = 0 },
+            };
         }
 
         return await base.GetResponseAsync(messages, options, cancellationToken);
@@ -1050,37 +952,17 @@ internal sealed class SystemOneFastPathChatClient(
         ChatOptions? options = null,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        if (resonanceProvider.ConsumePendingFastPath() is { } fastPath)
+        if (await TryExecuteFastPathAsync(cancellationToken) is { } completed)
         {
-            var exec = await ResonanceTurnPipeline.TryExecuteReflexCallsCoreAsync(
-                fastPath.PlannedCalls,
-                fastPath.GroundedReplyText,
-                scopedServices,
-                edge,
-                capturedCaller,
-                conversationKey,
-                replyId,
-                seated,
-                onEventAsync,
-                cancellationToken);
-            if (exec.Succeeded)
+            yield return new ChatResponseUpdate(ChatRole.Assistant, completed.ReplyText)
             {
-                resonanceProvider.MarkSystemOneExecuted(fastPath.WinningRuleId, exec.Traces, exec.ReplyText);
-                if (onEventAsync is not null && !string.IsNullOrEmpty(exec.ReplyText))
-                {
-                    await onEventAsync(new AgentTurnEvent.TextChunk(exec.ReplyText), cancellationToken);
-                }
-
-                yield return new ChatResponseUpdate(ChatRole.Assistant, exec.ReplyText)
-                {
-                    ModelId = $"gi-system1:{fastPath.WinningRuleId}",
-                };
-                yield return new ChatResponseUpdate
-                {
-                    Contents = [new UsageContent(new UsageDetails { InputTokenCount = 0, OutputTokenCount = 0, TotalTokenCount = 0 })],
-                };
-                yield break;
-            }
+                ModelId = completed.ModelId,
+            };
+            yield return new ChatResponseUpdate
+            {
+                Contents = [new UsageContent(new UsageDetails { InputTokenCount = 0, OutputTokenCount = 0, TotalTokenCount = 0 })],
+            };
+            yield break;
         }
 
         await foreach (var update in base.GetStreamingResponseAsync(messages, options, cancellationToken))
@@ -1088,11 +970,43 @@ internal sealed class SystemOneFastPathChatClient(
             yield return update;
         }
     }
+
+    private async Task<(string ModelId, string ReplyText)?> TryExecuteFastPathAsync(CancellationToken cancellationToken)
+    {
+        if (resonanceProvider.ConsumePendingFastPath() is not { } fastPath)
+        {
+            return null;
+        }
+
+        var exec = await ResonanceTurnPipeline.TryExecuteReflexCallsCoreAsync(
+            fastPath.PlannedCalls,
+            fastPath.GroundedReplyText,
+            scopedServices,
+            edge,
+            capturedCaller,
+            conversationKey,
+            replyId,
+            seated,
+            onEventAsync,
+            cancellationToken);
+        if (!exec.Succeeded)
+        {
+            return null;
+        }
+
+        resonanceProvider.MarkSystemOneExecuted(fastPath.WinningRuleId, exec.Traces, exec.ReplyText);
+        if (onEventAsync is not null && !string.IsNullOrEmpty(exec.ReplyText))
+        {
+            await onEventAsync(new AgentTurnEvent.TextChunk(exec.ReplyText), cancellationToken);
+        }
+
+        return ($"gi-system1:{fastPath.WinningRuleId}", exec.ReplyText);
+    }
 }
 
 /// <summary>
-/// Application Service orchestrating Graph B System-1 reflex resolution, multimodal CAS attachment seeding,
-/// and ambient <see cref="ResonanceContextProvider"/> scope handoff for <see cref="AgentTurnEngineNeuron"/>.
+/// Application Service orchestrating Graph B System-1 reflex resolution and ambient
+/// <see cref="ResonanceContextProvider"/> scope handoff for <see cref="AgentTurnEngineNeuron"/>.
 /// </summary>
 internal static class ResonanceTurnPipeline
 {
@@ -1126,9 +1040,9 @@ internal static class ResonanceTurnPipeline
     internal static readonly TimeSpan RemoteCompassEmbedBudget = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
-    /// The one pre-turn System-1 evaluation: local compasses, the bounded remote-compass fallback when the wave is weak,
-    /// the GI meter line, woken [Ref Previews], and preferred tool hints. Used by
-    /// <see cref="ResonanceFieldNeuron.PrepareTurn"/> and <see cref="ResonanceContextProvider"/>.
+    /// Pre-turn System-1 evaluation: local compasses, bounded remote-compass fallback when the wave is weak,
+    /// signal-only woken topology (no <c>[GI Meter]</c> telemetry in prompt), optional woken <c>[Ref Previews]</c>,
+    /// and preferred tool hints.
     /// </summary>
     public static async Task<SystemOneResolution> ResolveSystemOneAsync(
         IBrainMindHost mind,
@@ -1138,7 +1052,8 @@ internal static class ResonanceTurnPipeline
         IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds,
         IMemoryEmbedder? memoryEmbedder,
         IBrainVectorStore? vectorStore,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool hydrateRefPreviews = true)
     {
         float[][] localCompasses = [HybridMemoryEmbedder.LocalDeterministicEmbed(utterance)];
         var decision = await mind.TryResolveSystemOneTurnAsync(brain, utterance, localCompasses, contextRay, extraSeeds, ct);
@@ -1150,7 +1065,7 @@ internal static class ResonanceTurnPipeline
 
         var sc = await mind.GetReadinessScorecard(brain);
         if (memoryEmbedder is not null
-            && ShouldFallbackToRemoteCompasses(decision, sc.PromotedRuleCount))
+            && GiPreflightService.ShouldFallbackToRemoteCompasses(decision, sc.PromotedRuleCount))
         {
             float[][] remoteCompasses = [];
             using var embedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -1176,281 +1091,47 @@ internal static class ResonanceTurnPipeline
             }
         }
 
-        var meterLine = $"[GI Meter: Knots={sc.KnotCount} Edges={sc.EdgeCount} Rules={sc.PromotedRuleCount} Offload={sc.System1OffloadPercent:F1}% Gate={decision.ElapsedMilliseconds:F1}ms. Use woken topology directly.]";
-        var refPreviews = await HydrateWokenRefPreviewsCoreAsync(brain, utterance, decision.Wave, vectorStore, ct);
-        var combinedContext = string.IsNullOrWhiteSpace(decision.ResonantTopologyBlock)
-            ? meterLine
-            : meterLine + "\n" + decision.ResonantTopologyBlock;
-        if (!string.IsNullOrWhiteSpace(refPreviews))
-        {
-            combinedContext += "\n" + refPreviews;
-        }
+        var refPreviews = hydrateRefPreviews
+            ? await GiPreflightService.HydrateWokenRefPreviewsCoreAsync(brain, utterance, decision.Wave, vectorStore, ct)
+            : null;
+        var combinedContext = GiPreflightService.AppendBlock(decision.ResonantTopologyBlock, refPreviews) ?? string.Empty;
 
         var preferredTools = decision.PreferredToolHints
-            ?? ExtractResonantToolHints(decision.ResonantTopologyBlock)
+            ?? GiPreflightService.ExtractResonantToolHints(decision.ResonantTopologyBlock)
             ?? [];
         return new SystemOneResolution(decision, combinedContext, preferredTools);
     }
 
     internal static string? AppendPreflightBlock(string? baseBlock, string? preflightBlock)
-    {
-        if (string.IsNullOrWhiteSpace(preflightBlock))
-        {
-            return baseBlock;
-        }
-
-        return string.IsNullOrWhiteSpace(baseBlock) ? preflightBlock : $"{baseBlock}\n{preflightBlock}";
-    }
-
-    internal static async Task<(string? Block, string? PlanAction)> RunCodingPreflightAndGateAsync(
-        BrainId brain,
-        string userQuery,
-        IServiceProvider? scopedServices,
-        DigitalBrain.Access.EdgeAuthority? edge,
-        DigitalBrain.Access.Caller? capturedCaller,
-        CancellationToken ct = default)
-    {
-        _ = brain;
-        if (string.IsNullOrWhiteSpace(userQuery))
-        {
-            return (null, null);
-        }
-
-        var perceptionSvc = new IntoChat.OS.Modules.AI.Perception.EntityPerceptionService();
-        var percept = await perceptionSvc.InspectCodeTaskAsync(string.Empty, userQuery, ct);
-        var sdks = percept.DetectedSdks ?? [];
-        var fanOut = percept.EstimatedFileFanOut;
-        if (sdks.Length == 0 && fanOut <= 2)
-        {
-            return (null, null);
-        }
-
-        var lines = new List<string>();
-        string? planAction = fanOut <= 2 || userQuery.Contains("OwnedPaths", StringComparison.OrdinalIgnoreCase)
-            ? "instant-edit"
-            : "architect-plan-required";
-
-        var proxies = scopedServices?.GetService<DigitalBrain.Neurons.INeuronProxies>();
-        if (proxies is not null)
-        {
-            using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
-            {
-                try
-                {
-                    var gate = proxies.Get<IDecisionGate>(new NeuronId(brain, "ai.decision-gate", IDecisionGate.DefaultKey));
-                    var gateRes = await gate.EvaluateAsync(
-                        new DecisionStimulus(
-                            Domain: "swe.architecture-gate",
-                            ContextText: userQuery,
-                            CandidateActions: ["instant-edit", "architect-plan-required", "parallel-orchestrated-slots"],
-                            FeatureVector: percept.Vector,
-                            VectorRepresentation: percept.Representation),
-                        ct);
-                    if (!gateRes.Abstained && !string.IsNullOrWhiteSpace(gateRes.ChosenAction))
-                    {
-                        planAction = gateRes.ChosenAction!;
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    Trace.TraceInformation($"Coding preflight DecisionGate skipped: {ex.Message}");
-                }
-
-                if (sdks.Length > 0)
-                {
-                    try
-                    {
-                        var docs = proxies.Get<IDocumentationEntity>(new NeuronId(brain, "ai.entity.docs", IDocumentationEntity.DefaultKey));
-                        var hits = await docs.SearchOfficialDocsAsync(string.Join(' ', sdks), maxResults: 2, ct);
-                        if (hits.Length > 0)
-                        {
-                            lines.Add($"[OfficialDocsPreflight: {string.Join("; ", hits.Select(static h => $"{h.Title} ({h.Url})"))}]");
-                        }
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        Trace.TraceInformation($"Coding preflight OfficialDocs skipped: {ex.Message}");
-                    }
-                }
-            }
-        }
-
-        lines.Add($"[ArchitecturePlanGate: action={planAction}, fanOut={fanOut}, sdks={string.Join(",", sdks)}]");
-        return (string.Join('\n', lines), planAction);
-    }
+        => GiPreflightService.AppendBlock(baseBlock, preflightBlock);
 
     internal static string[]? ExtractResonantToolHints(string? resonantPlaybookInstructions)
-    {
-        if (string.IsNullOrWhiteSpace(resonantPlaybookInstructions))
-        {
-            return null;
-        }
-
-        foreach (var rawLine in resonantPlaybookInstructions.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (rawLine.StartsWith("Tools: ", StringComparison.Ordinal))
-            {
-                var parsed = rawLine["Tools: ".Length..]
-                    .Split("->", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Where(static t => t.Length > 0)
-                    .Distinct(StringComparer.Ordinal)
-                    .ToArray();
-                return parsed.Length > 0 ? parsed : null;
-            }
-        }
-
-        return null;
-    }
+        => GiPreflightService.ExtractResonantToolHints(resonantPlaybookInstructions);
 
     internal static bool ShouldFallbackToRemoteCompasses(SystemOneGateDecision localDecision, ResonanceArena arena)
-        => ShouldFallbackToRemoteCompasses(localDecision, arena.Rules.Count);
+        => GiPreflightService.ShouldFallbackToRemoteCompasses(localDecision, arena.Rules.Count);
 
     internal static bool ShouldFallbackToRemoteCompasses(SystemOneGateDecision localDecision, int promotedRuleCount)
-    {
-        if (promotedRuleCount <= 0)
-        {
-            return false;
-        }
-
-        if (!string.IsNullOrWhiteSpace(localDecision.WinningRuleId))
-        {
-            return true;
-        }
-
-        var strongStructuralHits = localDecision.Wave.ActiveKnots.Count(static k =>
-            k.Activation >= 0.55f
-            && (k.KnotId.StartsWith("ref:", StringComparison.Ordinal)
-                || k.KnotId.StartsWith("zettel:", StringComparison.Ordinal)
-                || k.KnotId.StartsWith("skill:", StringComparison.Ordinal)));
-
-        if (strongStructuralHits >= 2 && !string.IsNullOrWhiteSpace(localDecision.ResonantTopologyBlock))
-        {
-            return false;
-        }
-
-        return localDecision.Wave.ActiveKnots.Any(static k => k.Activation >= 0.35f);
-    }
-
-    private static readonly string[] EngineeringIntentTokens =
-    [
-        "code", "class", "method", "function", "interface", "struct", "record", "enum", "namespace",
-        "bug", "fix", "error", "exception", "stacktrace", "compile", "build", "test", "unit test",
-        "refactor", "architect", "ddd", "cqrs", "orleans", "grain", "neuron", "aspire", "dotnet",
-        "csharp", "c#", "dart", "flutter", "typescript", "python", "rust", "sql", "sqlite",
-        "git", "branch", "commit", "merge", "pr", "pull request", "diff", "repo", "repository",
-        "file", "folder", "path", "csproj", "slnx", "json", "yaml", "docker", "api", "endpoint",
-        "grpc", "http", "websocket", "mcp", "sdk", "package", "nuget", "aot", "simd", "latency",
-        "benchmark", "profiler", "memory leak", "deadlock", "async", "await", "roslyn", "analyzer",
-        ".cs", ".dart", ".ts", ".js", ".py", ".md", ".csproj", "src/", "tests/"
-    ];
+        => GiPreflightService.ShouldFallbackToRemoteCompasses(localDecision, promotedRuleCount);
 
     internal static bool HasEngineeringIntent(string? query)
-    {
-        if (string.IsNullOrWhiteSpace(query))
-        {
-            return false;
-        }
+        => GiPreflightService.HasEngineeringIntent(query);
 
-        if (query.Contains("```", StringComparison.Ordinal)
-            || query.Contains('\\', StringComparison.Ordinal)
-            || query.Contains("::", StringComparison.Ordinal)
-            || query.Contains("=>", StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        foreach (var token in EngineeringIntentTokens)
-        {
-            if (query.Contains(token, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    internal static async Task<string?> HydrateWokenRefPreviewsCoreAsync(
+    internal static Task<string?> HydrateWokenRefPreviewsCoreAsync(
         BrainId brain,
         string recallQuery,
         ResonanceWaveResult wave,
         IBrainVectorStore? vectorStore,
         CancellationToken ct)
-    {
-        if (vectorStore is null || wave.ActiveKnots.Count == 0)
-        {
-            return null;
-        }
+        => GiPreflightService.HydrateWokenRefPreviewsCoreAsync(brain, recallQuery, wave, vectorStore, ct);
 
-        var wokenRefs = wave.ActiveKnots
-            .Where(static k => k.Activation >= 0.50f && k.KnotId.StartsWith("ref:", StringComparison.Ordinal))
-            .Take(4)
-            .Select(static k => k.KnotId)
-            .ToHashSet(StringComparer.Ordinal);
-        if (wokenRefs.Count == 0)
-        {
-            return null;
-        }
-
-        try
-        {
-            var localVec = HybridMemoryEmbedder.LocalDeterministicEmbed(recallQuery);
-            var hits = await vectorStore.SearchTopKAsync(brain, "gi_ingest_files", localVec, recallQuery, filter: null, topK: 8, ct);
-            var matched = hits
-                .Where(h => wokenRefs.Contains(h.EntryId) && !string.IsNullOrWhiteSpace(h.Text))
-                .Take(3)
-                .ToArray();
-            if (matched.Length == 0)
-            {
-                return null;
-            }
-
-            var sb = new StringBuilder();
-            sb.AppendLine("[Ref Previews]");
-            foreach (var hit in matched)
-            {
-                var snippet = hit.Text.Length <= 360 ? hit.Text.Trim() : hit.Text[..360].Trim() + "…";
-                sb.Append("--- ").Append(hit.Title).AppendLine(" ---");
-                sb.AppendLine(snippet);
-            }
-
-            return sb.ToString().TrimEnd();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            return null;
-        }
-    }
-
-    internal static async Task<List<(string NodeId, float Activation)>> HashAttachmentsIntoCasSeedsAsync(
+    internal static Task<List<(string NodeId, float Activation)>> HashAttachmentsIntoCasSeedsAsync(
         BrainId brain,
         Said? currentSaid,
         FileAttachmentStore? attachmentStore,
         IBrainCasStore? casStore,
         CancellationToken ct)
-    {
-        var seeds = new List<(string, float)>();
-        if (currentSaid?.Attachments is not { Length: > 0 } attachments || attachmentStore is null)
-        {
-            return seeds;
-        }
-
-        foreach (var att in attachments)
-        {
-            var stored = await attachmentStore.TryReadAsync(brain, att.Id, ct);
-            if (stored is null || stored.Bytes.Length == 0)
-            {
-                continue;
-            }
-
-            var shaHex = casStore is not null
-                ? await casStore.PutContentAsync(brain, stored.Bytes, ct)
-                : Convert.ToHexStringLower(SHA256.HashData(stored.Bytes));
-            seeds.Add(($"cas:file:{shaHex[..16]}", 0.95f));
-        }
-
-        return seeds;
-    }
+        => GiPreflightService.ResolveAttachmentCasSeedsAsync(brain, currentSaid, preHashedCasRefs: null, attachmentStore, casStore, ct);
 
     internal static async Task<ReflexExecutionOutcome> TryExecuteReflexCallsCoreAsync(
         IReadOnlyList<IntoChat.OS.Sandbox.Wire.PlannedRuleCapabilityWire> plannedCalls,

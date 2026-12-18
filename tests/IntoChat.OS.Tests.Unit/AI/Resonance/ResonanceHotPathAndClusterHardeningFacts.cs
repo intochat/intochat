@@ -38,7 +38,7 @@ public sealed class ResonanceHotPathAndClusterHardeningFacts
 
         Assert.NotNull(resolution);
         Assert.False(resolution.Decision.HitFastPath);
-        Assert.Contains("[GI Meter:", resolution.InstructionsBlock);
+        Assert.DoesNotContain("[GI Meter:", resolution.InstructionsBlock);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"Expected < 2s but elapsed {sw.Elapsed}");
         Assert.True(stalledEmbedder.WasCanceled);
     }
