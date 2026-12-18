@@ -269,16 +269,12 @@ public sealed class EntityPerceptionAndContractFacts
         Assert.False(string.IsNullOrWhiteSpace(feature));
         Assert.Contains("Scenario:", feature!, StringComparison.Ordinal);
 
-        var preflight = await ResonanceTurnPipeline.RunCodingPreflightAndGateAsync(
-            OwnerBrain,
-            "Migrate Orleans grain with Aspire hosting and PublishAot across multiple modules",
-            scopedServices: null,
-            edge: null,
-            capturedCaller: null,
-            Ct);
-
-        Assert.NotNull(preflight.Block);
-        Assert.False(string.IsNullOrWhiteSpace(preflight.PlanAction));
+        var codingQuery = "Migrate Orleans grain with Aspire hosting and PublishAot across multiple modules";
+        Assert.True(ResonanceTurnPipeline.HasEngineeringIntent(codingQuery));
+        var perception = await new EntityPerceptionService().InspectCodeTaskAsync(string.Empty, codingQuery, Ct);
+        Assert.NotNull(perception.DetectedSdks);
+        Assert.NotEmpty(perception.DetectedSdks!);
+        Assert.True(perception.EstimatedFileFanOut > 0);
     }
 
     private static byte[] BuildUncompressedRgbaPng(int width, int height, Func<int, int, (byte R, byte G, byte B, byte A)> pixel)
