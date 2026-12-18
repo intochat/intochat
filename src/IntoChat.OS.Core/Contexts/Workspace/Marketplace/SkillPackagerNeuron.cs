@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Graph;
 using DigitalBrain.Neurons;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.AI.Decisions;
@@ -51,12 +52,13 @@ internal sealed partial class SkillPackagerNeuron(
         var (normalizedSkillId, publisher, slug) = NormalizeSkillIdentity(skillId, defaultPublisher);
         var cleanVersion = string.IsNullOrWhiteSpace(version) ? "1.0.0" : version.Trim();
 
-        // 1. Collect matching C# scripts & .feature files from IBehaviorHost and ISkill first
+        // 1. Collect matching C# scripts, .feature files, and declared screen app keys from IBehaviorHost, ISkill, and IInstallationStore
         //    so script domain references and namespace prefixes inform Graph B & DecisionGate scoping.
-        var (scripts, features, title, summary, requiredEntities) = await CollectScriptsAndFeaturesAsync(normalizedSkillId, slug, ct).ConfigureAwait(true);
+        var (scripts, features, title, summary, requiredEntities, detectedScreenKeys) = await CollectScriptsAndFeaturesAsync(normalizedSkillId, slug, ct).ConfigureAwait(true);
 
         // 2. Slice Graph B expertise (Zettel-Knots & counterfactual RuleExpressions) scoped strictly to this skill
         var skillPrefixes = CollectSkillPrefixes(slug, scripts);
+        var screenAppKeySet = new SortedSet<string>(detectedScreenKeys, StringComparer.OrdinalIgnoreCase);
         GiExportedExpertisePack? expertise = null;
         if (Context.ClassOf("ai.resonance") is not null)
         {
@@ -69,6 +71,8 @@ internal sealed partial class SkillPackagerNeuron(
                 .Where(r => MatchesSkillRule(r, normalizedSkillId, slug, skillPrefixes))
                 .ToArray();
 
+            CollectScreenKeysFromExpertise(scopedZettels, scopedRules, screenAppKeySet);
+
             expertise = new GiExportedExpertisePack(
                 SourceTag: normalizedSkillId,
                 ExportedAtUnixMs: fullPack.ExportedAtUnixMs,
@@ -78,6 +82,24 @@ internal sealed partial class SkillPackagerNeuron(
         else
         {
             expertise = new GiExportedExpertisePack(normalizedSkillId, _clock.GetUtcNow().ToUnixTimeMilliseconds(), [], []);
+        }
+
+        // Fail-closed: never allow pin-vault to be packaged as a screen app key.
+        var forbiddenScreenKey = screenAppKeySet.FirstOrDefault(IsForbiddenScreenKey);
+        if (forbiddenScreenKey is not null)
+        {
+            var failedScan = new SkillSafetyScanReport(
+                Passed: false,
+                Findings: [$"Forbidden screen key '{forbiddenScreenKey}' cannot be packaged into a portable skill."],
+                InspectedBytes: 0L,
+                BundleSha256: string.Empty);
+            return new SkillPackResult(false, null, failedScan, Error: failedScan.Findings[0]);
+        }
+
+        var screenAppKeys = screenAppKeySet.Count > 0 ? screenAppKeySet.ToArray() : null;
+        if (screenAppKeys is { Length: > 0 })
+        {
+            expertise = EnsureScreenCompoundingExpertise(expertise, normalizedSkillId, title, summary, screenAppKeys, scripts, features);
         }
 
         // 3. Export calibrated Venn heads scoped strictly to this skill + serialize FP32/FP16 weight blobs to CAS
@@ -134,7 +156,8 @@ internal sealed partial class SkillPackagerNeuron(
             FeatureCount: features.Length,
             TotalSizeBytes: 0L,
             Sha256: string.Empty,
-            PublishedAt: now);
+            PublishedAt: now,
+            ScreenAppKeys: screenAppKeys);
 
         var unsignedCert = new EvalCertificate(
             BundleSha256: string.Empty,
@@ -240,7 +263,8 @@ internal sealed partial class SkillPackagerNeuron(
         ExperienceFeatureFile[] Features,
         string Title,
         string Summary,
-        string[] RequiredEntities)> CollectScriptsAndFeaturesAsync(
+        string[] RequiredEntities,
+        string[] ScreenAppKeys)> CollectScriptsAndFeaturesAsync(
         string normalizedSkillId,
         string slug,
         CancellationToken ct)
@@ -248,6 +272,7 @@ internal sealed partial class SkillPackagerNeuron(
         var scripts = new List<ExperienceBehaviorScript>();
         var features = new List<ExperienceFeatureFile>();
         var contracts = new SortedSet<string>(StringComparer.Ordinal);
+        var screenKeys = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         string? title = null;
         string? summary = null;
 
@@ -338,15 +363,43 @@ internal sealed partial class SkillPackagerNeuron(
             }
         }
 
-        // Normalize detected [EntityContract] tokens from script source
+        // Normalize detected [EntityContract] tokens and screen app keys from script source & BDD features
         foreach (var script in scripts)
         {
             DetectEntityContractsInSource(script.Source, contracts);
+            DetectScreenAppKeysInText(script.Source, screenKeys);
+        }
+
+        foreach (var feature in features)
+        {
+            DetectScreenAppKeysInText(feature.Content, screenKeys);
+        }
+
+        // Collect declared ScreenAppKeys from IInstallationStore if this skill is already installed with screens
+        var store = ResolveInstallationStore();
+        if (store is not null)
+        {
+            try
+            {
+                var capRef = CapabilityRef.Parse(SkillIdentityMigration.NormalizeId(normalizedSkillId));
+                var install = await store.Read(capRef, ct).ConfigureAwait(true);
+                foreach (var key in install?.Requirements?.ScreenAppKeys ?? [])
+                {
+                    if (!string.IsNullOrWhiteSpace(key))
+                    {
+                        screenKeys.Add(key.Trim());
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log_Optional_skill_read_skipped(_logger, ex, normalizedSkillId);
+            }
         }
 
         var resolvedTitle = title ?? FormatTitleFromSlug(slug);
         var resolvedSummary = summary ?? $"Portable GI mini-graph skill bundle for '{normalizedSkillId}'.";
-        return ([.. scripts], [.. features], resolvedTitle, resolvedSummary, [.. contracts]);
+        return ([.. scripts], [.. features], resolvedTitle, resolvedSummary, [.. contracts], [.. screenKeys]);
     }
 
     private async Task<(int Passed, int Total, List<string> Errors, List<byte[]> PeBlobs)> RunBddAndScriptVerificationAsync(
@@ -503,6 +556,149 @@ internal sealed partial class SkillPackagerNeuron(
         => cas
             ?? services?.GetService<ICapabilityCas>()
             ?? new BrainCasStoreAdapter(services?.GetService<IBrainCasStore>());
+
+    private IInstallationStore? ResolveInstallationStore()
+    {
+        if (Context.ClassOf("apps.installations") is not null)
+        {
+            return Brain.Get<IInstallationStore>(new NeuronId(Id.Brain, "apps.installations", "main"));
+        }
+
+        return services?.GetService<IInstallationStore>();
+    }
+
+    private static bool IsForbiddenScreenKey(string? key)
+        => !string.IsNullOrWhiteSpace(key)
+            && key.Contains("pin-vault", StringComparison.OrdinalIgnoreCase);
+
+    private static void DetectScreenAppKeysInText(string? text, SortedSet<string> screenKeys)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        foreach (Match match in ScreenAppKeyTokenRegex().Matches(text))
+        {
+            var key = match.Groups["key"].Value.Trim();
+            if (!string.IsNullOrWhiteSpace(key))
+            {
+                screenKeys.Add(key);
+            }
+        }
+    }
+
+    private static void CollectScreenKeysFromExpertise(
+        GiExportedZettel[] zettels,
+        GiExportedRule[] rules,
+        SortedSet<string> screenKeys)
+    {
+        static void TryExtract(string? token, SortedSet<string> target)
+        {
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return;
+            }
+
+            var trimmed = token.Trim();
+            if (trimmed.StartsWith("screen:", StringComparison.OrdinalIgnoreCase) && trimmed.Length > 7)
+            {
+                target.Add(trimmed[7..].Trim());
+            }
+            else if (trimmed.StartsWith("dynamic-screen:", StringComparison.OrdinalIgnoreCase) && trimmed.Length > 15)
+            {
+                target.Add(trimmed[15..].Trim());
+            }
+        }
+
+        foreach (var z in zettels)
+        {
+            TryExtract(z.EnvironmentAnchor, screenKeys);
+            TryExtract(z.KnotId, screenKeys);
+            foreach (var tied in z.TiedKnotIds ?? [])
+            {
+                TryExtract(tied, screenKeys);
+            }
+        }
+
+        foreach (var r in rules)
+        {
+            foreach (var anchor in r.KnotAnchors ?? [])
+            {
+                TryExtract(anchor, screenKeys);
+            }
+        }
+    }
+
+    private static GiExportedExpertisePack EnsureScreenCompoundingExpertise(
+        GiExportedExpertisePack expertise,
+        string normalizedSkillId,
+        string title,
+        string summary,
+        string[] screenAppKeys,
+        ExperienceBehaviorScript[] scripts,
+        ExperienceFeatureFile[] features)
+    {
+        var zettels = new List<GiExportedZettel>(expertise.Zettels ?? []);
+        var rules = new List<GiExportedRule>(expertise.Rules ?? []);
+        var skillAnchor = $"skill:{normalizedSkillId}";
+        var hasSpecRef = scripts.Any(static s => s.Source.Contains("ComposedViewSpec", StringComparison.Ordinal))
+            || features.Any(static f => f.Content.Contains("ComposedViewSpec", StringComparison.Ordinal));
+
+        foreach (var screenKey in screenAppKeys)
+        {
+            var screenAnchor = $"screen:{screenKey}";
+            var zettelId = $"zettel:screen:{SanitizeFilePart(screenKey)}";
+            if (!zettels.Any(z => string.Equals(z.KnotId, zettelId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(z.EnvironmentAnchor, screenAnchor, StringComparison.OrdinalIgnoreCase)))
+            {
+                var specTag = hasSpecRef ? "ComposedViewSpec" : "DynamicScreen";
+                zettels.Add(new GiExportedZettel(
+                    KnotId: zettelId,
+                    Summary: $"{specTag} screen '{screenKey}' for {title}: {summary}",
+                    Modality: KnotModality.StablePattern,
+                    EnvironmentAnchor: screenAnchor,
+                    TiedKnotIds: [skillAnchor, screenAnchor],
+                    QualityScore: 0.96f));
+            }
+
+            var ruleId = $"rule:screen:{SanitizeFilePart(screenKey)}";
+            if (!rules.Any(r => string.Equals(r.RuleId, ruleId, StringComparison.OrdinalIgnoreCase)))
+            {
+                var ruleExpr = BuildScreenRoutingRuleExpression(screenKey, normalizedSkillId);
+                rules.Add(new GiExportedRule(
+                    RuleId: ruleId,
+                    CSharpExpressionSource: ruleExpr,
+                    SupportCount: 1,
+                    ContextBindings:
+                    [
+                        new GiExportedRuleBinding("screenKey", screenKey),
+                        new GiExportedRuleBinding("skillId", normalizedSkillId),
+                    ],
+                    VerificationScore: 0.98f,
+                    HierarchyLevel: 1,
+                    KnotAnchors: [skillAnchor, screenAnchor]));
+            }
+        }
+
+        return expertise with
+        {
+            Zettels = [.. zettels],
+            Rules = [.. rules],
+        };
+    }
+
+    internal static string BuildScreenRoutingRuleExpression(string screenKey, string skillId)
+        => string.Join('\n',
+        [
+            "// Turn-2+ zero-token screen routing rule (5-10 lines)",
+            $"var targetScreen = \"{screenKey}\";",
+            $"var skillAnchor = \"skill:{skillId}\";",
+            "if (string.IsNullOrWhiteSpace(targetScreen))",
+            "    return false;",
+            "return !string.Equals(targetScreen, \"pin-vault\", StringComparison.OrdinalIgnoreCase)",
+            "    && !string.IsNullOrWhiteSpace(skillAnchor);",
+        ]);
 
     private static (string NormalizedId, string Publisher, string Slug) NormalizeSkillIdentity(string rawSkillId, string defaultPublisher)
     {
@@ -725,6 +921,9 @@ internal sealed partial class SkillPackagerNeuron(
 
     [GeneratedRegex(@"(?m)^\s*(?:Given|When|Then|And|But)\s+\S", RegexOptions.CultureInvariant)]
     private static partial Regex StepKeywordRegex();
+
+    [GeneratedRegex(@"(?:screen\.dynamic:|screen:|ScreenAppKey\s*[:=]\s*""?|screen_compose\s*\(\s*""?)(?<key>[a-zA-Z0-9][a-zA-Z0-9._-]{1,63})", RegexOptions.CultureInvariant)]
+    private static partial Regex ScreenAppKeyTokenRegex();
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional ISkill read skipped for '{SkillId}'.")]
     private static partial void Log_Optional_skill_read_skipped(ILogger logger, Exception ex, string skillId);
