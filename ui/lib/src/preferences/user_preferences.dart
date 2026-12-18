@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/tokens/ui_tokens.dart'
     show BarLayout, DesktopTone, IcStylePreset;
@@ -216,10 +217,54 @@ class UserPreferences {
   );
 }
 
-/// Typed `ChangeNotifier` store for `os.settings` in Flutter.
+/// Typed `ChangeNotifier` store for `os.settings` + Plane 3 device-local
+/// preferences in Flutter, persisted via [SharedPreferencesAsync].
 class UserPreferencesStore extends ChangeNotifier {
+  UserPreferencesStore({SharedPreferencesAsync? prefs})
+    : _prefs = prefs ?? SharedPreferencesAsync();
+
+  static const String _keyDensity = 'intochat.device.density';
+  static const String _keyBarLayout = 'intochat.device.barLayout';
+  static const String _keyDesktopTone = 'intochat.device.desktopTone';
+  static const String _keyMotion = 'intochat.device.motion';
+
+  final SharedPreferencesAsync _prefs;
   UserPreferences _value = UserPreferences.defaults;
   UserPreferences get value => _value;
+
+  /// Hydrates Plane 3 device-local preferences from [SharedPreferencesAsync].
+  Future<void> hydrateFromDeviceStore() async {
+    final density = await _prefs.getString(_keyDensity);
+    final rawLayout = await _prefs.getString(_keyBarLayout);
+    final rawTone = await _prefs.getString(_keyDesktopTone);
+    final motion = await _prefs.getString(_keyMotion);
+
+    final next = _value.copyWith(
+      density: (density != null && density.isNotEmpty) ? density : null,
+      barLayout: (rawLayout != null && rawLayout.isNotEmpty)
+          ? BarLayout.fromId(rawLayout)
+          : null,
+      desktopTone: (rawTone != null && rawTone.isNotEmpty)
+          ? UserPreferences._parseDesktopTone(rawTone)
+          : null,
+      motion: (motion != null && motion.isNotEmpty) ? motion : null,
+    );
+    if (next == _value) return;
+    _value = next;
+    notifyListeners();
+  }
+
+  /// Persists Plane 3 device-local preferences to [SharedPreferencesAsync].
+  Future<void> persistToDeviceStore() async {
+    if (_value.density != null) {
+      await _prefs.setString(_keyDensity, _value.density!);
+    }
+    await _prefs.setString(_keyBarLayout, _value.barLayout.id);
+    await _prefs.setString(_keyDesktopTone, _value.desktopTone.name);
+    if (_value.motion != null) {
+      await _prefs.setString(_keyMotion, _value.motion!);
+    }
+  }
 
   void applyRemoteJson(Map<String, dynamic> json) {
     final next = UserPreferences.fromRemoteJson(json, fallback: _value);
