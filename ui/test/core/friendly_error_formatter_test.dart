@@ -187,5 +187,38 @@ x-intochat-presence: A-48pJSkHemtcgho26XU3z2cG22X0hWOpknOiqUMMC0
       );
       expect(signedOut.retryable, isFalse);
     });
+
+    test('sanitizes Orleans timeout and neuron diagnostic errors', () {
+      final orleansTimeout = FriendlyErrorFormatter.format(
+        'Response did not arrive on time in 00:00:30 for message: Request S127.0.0.1:11111',
+        action: 'send your message',
+      );
+      expect(
+        orleansTimeout.summary,
+        "Couldn't send your message. The request timed out. Try again.",
+      );
+      expect(orleansTimeout.summary, isNot(contains('Response did not arrive')));
+      expect(orleansTimeout.retryable, isTrue);
+
+      final interleave = FriendlyErrorFormatter.format(
+        'Method Invoke is not marked IsAlwaysInterleave on grain',
+        action: 'send your message',
+      );
+      expect(
+        interleave.summary,
+        "Couldn't send your message. Something went wrong on the server.",
+      );
+      expect(interleave.summary, isNot(contains('IsAlwaysInterleave')));
+
+      final neuronHost = FriendlyErrorFormatter.format(
+        'Failed calling neuron.host/ai.turn-engine',
+        action: 'send your message',
+      );
+      expect(
+        neuronHost.summary,
+        "Couldn't send your message. Something went wrong on the server.",
+      );
+      expect(neuronHost.summary, isNot(contains('neuron.host/')));
+    });
   });
 }

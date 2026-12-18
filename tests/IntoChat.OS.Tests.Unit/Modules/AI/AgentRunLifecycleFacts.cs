@@ -110,13 +110,14 @@ public sealed class AgentRunLifecycleFacts
             Ct);
 
         Assert.False(outcome.Succeeded);
-        Assert.Equal("Stopped by caller.", outcome.Error);
+        Assert.Null(outcome.Error);
 
         var view = await conv.Read();
         Assert.Null(view.Active);
         var recorded = Assert.Single(view.Runs);
         Assert.Equal(runId, recorded.RunId);
         Assert.Equal(AgentRunStatus.Cancelled, recorded.Status);
+        Assert.Null(recorded.Error);
         Assert.Single(view.Entries.OfType<Said>()); // Only user's Said entry, zero assistant reply
     }
 
@@ -156,12 +157,46 @@ public sealed class AgentRunLifecycleFacts
 
         var outcome = await turnTask.WaitAsync(Ct);
         Assert.False(outcome.Succeeded);
-        Assert.Equal("Stopped by caller.", outcome.Error);
+        Assert.Null(outcome.Error);
 
         var view = await conv.Read();
         Assert.Null(view.Active);
         var closed = Assert.Single(view.Runs);
         Assert.Equal(AgentRunStatus.Cancelled, closed.Status);
+        Assert.Null(closed.Error);
+    }
+
+    [Fact]
+    public void TryFailWithStoppedByCallerTransitionsToCleanCancelledState()
+    {
+        var now = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+        var initial = new IntoChat.OS.Modules.AI.Conversations.ConversationState();
+        var (startedState, handle, preCancelled) = AgentRunLifecycle.Begin(
+            initial, "run-stop", EntryIds.Said("run-stop"), "ino", now, traceId: null);
+        Assert.False(preCancelled);
+
+        var (next, applied) = AgentRunLifecycle.TryFail(startedState, handle.ReplyId, "Stopped by caller.", now.AddSeconds(1));
+        Assert.True(applied);
+        Assert.Null(next.ActiveRun);
+        var closed = Assert.Single(next.Runs);
+        Assert.Equal(AgentRunStatus.Cancelled, closed.Status);
+        Assert.Null(closed.Error);
+    }
+
+    [Fact]
+    public void SanitizeTurnErrorHidesOrleansTimeoutsAndNeuronDiagnostics()
+    {
+        Assert.Equal(
+            "The assistant took too long to respond. Please try again.",
+            AgentTurnEngineNeuron.SanitizeTurnError("Response did not arrive on time in 00:00:30 for message: Request S127.0.0.1:11111"));
+
+        Assert.Equal(
+            "The assistant ran into a temporary error. Please try again.",
+            AgentTurnEngineNeuron.SanitizeTurnError("Method Invoke on neuron.host/ai.turn-engine is not marked IsAlwaysInterleave"));
+
+        Assert.Equal(
+            "Model not configured.",
+            AgentTurnEngineNeuron.SanitizeTurnError("Model not configured."));
     }
 
     [Neuron("ai.llm")]

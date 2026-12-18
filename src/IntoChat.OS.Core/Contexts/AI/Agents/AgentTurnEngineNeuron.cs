@@ -151,7 +151,7 @@ internal sealed class AgentTurnEngineNeuron(
         if (slice.Reply.Revision == slice.PriorRevision)
         {
             // Pre-cancelled by Stop() before BeginTurnSlice arrived.
-            return new AgentTurnOutcome(false, ReplyMessageId: slice.Reply.EntryId.Value, Error: "Stopped by caller.");
+            return new AgentTurnOutcome(false, ReplyMessageId: slice.Reply.EntryId.Value, Error: null);
         }
 
         var replyHandle = slice.Reply;
@@ -295,7 +295,6 @@ internal sealed class AgentTurnEngineNeuron(
         string? actualModelId = resolvedModel?.Model;
         string? failureError = null;
         GiTurnReceipt? giReceipt = null;
-        var streamedAny = false;
         var cancelledByStop = false;
 
         try
@@ -457,7 +456,6 @@ internal sealed class AgentTurnEngineNeuron(
 
                     var batch = deltaBuffer.ToString();
                     deltaBuffer.Clear();
-                    streamedAny = true;
                     await conversation.StreamDelta(replyHandle.ReplyId, batch, turnCt).ConfigureAwait(true);
                 }
 
@@ -515,13 +513,13 @@ internal sealed class AgentTurnEngineNeuron(
                             await FlushDeltasAsync().ConfigureAwait(true);
                             cancelledByStop = true;
                             break;
+                        case AgentTurnEvent.TurnFailed failed when IsCallerStopMessage(failed.Message):
+                            await FlushDeltasAsync().ConfigureAwait(true);
+                            cancelledByStop = true;
+                            break;
                         case AgentTurnEvent.TurnFailed failed:
                             await FlushDeltasAsync().ConfigureAwait(true);
-                            failureError = failed.Message;
-                            if (!streamedAny && !turnCt.IsCancellationRequested)
-                            {
-                                await conversation.StreamDelta(replyHandle.ReplyId, $"⚠️ {failed.Message}", turnCt).ConfigureAwait(true);
-                            }
+                            failureError = SanitizeTurnError(failed.Message);
                             break;
                     }
                 }
@@ -601,7 +599,6 @@ internal sealed class AgentTurnEngineNeuron(
                     {
                         if (!string.IsNullOrEmpty(update.Text))
                         {
-                            streamedAny = true;
                             await conversation.StreamDelta(replyHandle.ReplyId, update.Text, turnCt).ConfigureAwait(true);
                         }
                     }
@@ -631,12 +628,8 @@ internal sealed class AgentTurnEngineNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            failureError = ex.Message;
+            failureError = SanitizeTurnError(ex.Message);
             _logger.LogWarning(ex, "AgentTurnEngineNeuron turn failed for {ConversationKey}.", conversationKey);
-            if (!streamedAny)
-            {
-                await conversation.StreamDelta(replyHandle.ReplyId, $"⚠️ {ex.Message}", ct).ConfigureAwait(true);
-            }
         }
         finally
         {
@@ -645,8 +638,8 @@ internal sealed class AgentTurnEngineNeuron(
 
         if (cancelledByStop)
         {
-            await TryFinishTurnWorkAsync(turnWorkId, "cancelled", "Stopped by caller.", CancellationToken.None).ConfigureAwait(true);
-            return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: "Stopped by caller.");
+            await TryFinishTurnWorkAsync(turnWorkId, "cancelled", error: null, CancellationToken.None).ConfigureAwait(true);
+            return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: null);
         }
 
         if (failureError is not null)
@@ -678,6 +671,38 @@ internal sealed class AgentTurnEngineNeuron(
 
         await conversation.CompleteReply(replyHandle.ReplyId, cards: null, singleTool: singleTool, ct: ct, modelId: actualModelId).ConfigureAwait(true);
         return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
+    }
+
+    internal static bool IsCallerStopMessage(string? message) =>
+        !string.IsNullOrWhiteSpace(message)
+        && string.Equals(message.Trim(), "Stopped by caller.", StringComparison.OrdinalIgnoreCase);
+
+    internal static string SanitizeTurnError(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "The assistant ran into a temporary error. Please try again.";
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.Contains("Response did not arrive on time", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("TimeoutException", StringComparison.OrdinalIgnoreCase))
+        {
+            return "The assistant took too long to respond. Please try again.";
+        }
+
+        if (trimmed.Contains('\n')
+            || trimmed.Contains("IsAlwaysInterleave", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("neuron.host/", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("Orleans.", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("System.", StringComparison.Ordinal)
+            || trimmed.Contains("Microsoft.", StringComparison.Ordinal)
+            || trimmed.Contains("   at ", StringComparison.Ordinal))
+        {
+            return "The assistant ran into a temporary error. Please try again.";
+        }
+
+        return trimmed;
     }
 
     private async Task TryAdvanceTurnWorkAsync(string? workId, int completedStepCount, CancellationToken ct)

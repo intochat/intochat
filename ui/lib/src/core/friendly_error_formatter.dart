@@ -41,8 +41,13 @@ abstract final class FriendlyErrorFormatter {
     dotAll: true,
   );
 
+  static final RegExp _orleansTimeoutPattern = RegExp(
+    r'Response did not arrive on time',
+    caseSensitive: false,
+  );
+
   static final RegExp _diagnosticMarkerPattern = RegExp(
-    r'(?:^|\n)\s*at\s+[\w.<>+]+\(|--- End of stack trace|HEADERS\s*\r?\n\s*===|System\.[A-Za-z0-9_.]+Exception\b|Microsoft\.[A-Za-z0-9_.]+\b|<!doctype\s+html|<html[\s>]|StackTrace:',
+    r'(?:^|\n)\s*at\s+[\w.<>+]+\(|--- End of stack trace|HEADERS\s*\r?\n\s*===|System\.[A-Za-z0-9_.]+Exception\b|Microsoft\.[A-Za-z0-9_.]+\b|<!doctype\s+html|<html[\s>]|StackTrace:|Response did not arrive on time|IsAlwaysInterleave|neuron\.host/',
     caseSensitive: false,
   );
 
@@ -110,6 +115,14 @@ abstract final class FriendlyErrorFormatter {
         body: body,
         rawDiagnostics: raw,
         fallbackSummary: fallbackSummary,
+      );
+    }
+
+    if (_orleansTimeoutPattern.hasMatch(unwrapped)) {
+      return FriendlyError(
+        summary: "Couldn't $cleanAction. The request timed out. Try again.",
+        technicalDetails: _capDiagnostics(raw),
+        retryable: true,
       );
     }
 
