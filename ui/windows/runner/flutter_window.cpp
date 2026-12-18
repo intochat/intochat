@@ -3,6 +3,8 @@
 #include <flutter/standard_method_codec.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <optional>
 #include <utility>
 
@@ -21,6 +23,71 @@ constexpr UINT_PTR kTrayCmdOpenConsole = 2003;
 constexpr UINT_PTR kTrayCmdToggleOrb = 2004;
 constexpr UINT_PTR kTrayCmdSettings = 2005;
 constexpr UINT_PTR kTrayCmdQuit = 2006;
+constexpr UINT_PTR kTrayCmdSwitchMascot = 2007;
+constexpr UINT_PTR kTrayCmdUpdateReady = 2008;
+
+constexpr int kHotkeyConsoleId = 3001;
+constexpr ULONG_PTR kCopyDataCompanionState = 0x49434F52;  // 'ICOR'
+
+UINT ParseVirtualKey(const std::string& key) {
+  std::string lower = key;
+  std::transform(lower.begin(), lower.end(), lower.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  if (lower == "space") return VK_SPACE;
+  if (lower == "escape" || lower == "esc") return VK_ESCAPE;
+  if (lower == "tab") return VK_TAB;
+  if (lower == "enter" || lower == "return") return VK_RETURN;
+  if (lower.size() == 1) {
+    char ch = lower[0];
+    if (ch >= 'a' && ch <= 'z') {
+      return static_cast<UINT>('A' + (ch - 'a'));
+    }
+    if (ch >= '0' && ch <= '9') {
+      return static_cast<UINT>(ch);
+    }
+  }
+  return VK_SPACE;
+}
+
+bool ParseHotkeyCombo(const std::string& combo, UINT& modifiers, UINT& vk) {
+  modifiers = MOD_NOREPEAT;
+  vk = VK_SPACE;
+  if (combo.empty()) {
+    return false;
+  }
+  size_t start = 0;
+  std::string last_token;
+  while (start <= combo.size()) {
+    size_t plus = combo.find('+', start);
+    std::string token = (plus == std::string::npos)
+                            ? combo.substr(start)
+                            : combo.substr(start, plus - start);
+    std::string lower = token;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (lower == "alt" || lower == "option") {
+      modifiers |= MOD_ALT;
+    } else if (lower == "ctrl" || lower == "control") {
+      modifiers |= MOD_CONTROL;
+    } else if (lower == "shift") {
+      modifiers |= MOD_SHIFT;
+    } else if (lower == "win" || lower == "meta" || lower == "cmd" ||
+               lower == "super") {
+      modifiers |= MOD_WIN;
+    } else if (!lower.empty()) {
+      last_token = lower;
+    }
+    if (plus == std::string::npos) {
+      break;
+    }
+    start = plus + 1;
+  }
+  if (last_token.empty() || modifiers == MOD_NOREPEAT) {
+    return false;
+  }
+  vk = ParseVirtualKey(last_token);
+  return true;
+}
 
 std::wstring Utf16FromUtf8(const std::string& utf8) {
   if (utf8.empty()) {
@@ -133,6 +200,7 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project,
     : project_(project), config_(std::move(config)) {}
 
 FlutterWindow::~FlutterWindow() {
+  UnregisterConsoleHotkey();
   RemoveTrayIcon();
   TerminateChildProcesses();
 }
@@ -158,6 +226,7 @@ bool FlutterWindow::OnCreate() {
 
   if (!config_.is_orb && !config_.is_secondary) {
     InstallTrayIcon();
+    RegisterDefaultConsoleHotkey();
   }
 
   if (!config_.start_hidden) {
@@ -178,6 +247,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  UnregisterConsoleHotkey();
   RemoveTrayIcon();
   TerminateChildProcesses();
   host_shell_channel_.reset();
@@ -287,6 +357,74 @@ void FlutterWindow::HandleHostShellCall(
     if (HWND hwnd = GetHandle()) {
       ReleaseCapture();
       SendMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+      if (config_.is_orb) {
+        SnapOrbToScreenEdge();
+      }
+    }
+    result->Success(flutter::EncodableValue(true));
+    return;
+  }
+
+  if (method == "snapOrbToEdge") {
+    if (config_.is_orb) {
+      SnapOrbToScreenEdge();
+    }
+    result->Success(flutter::EncodableValue(true));
+    return;
+  }
+
+  if (method == "setGlobalHotkey") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("INVALID_ARGS", "Expected map arguments.");
+      return;
+    }
+    const auto combo = GetStringArg(*args, "hotkey")
+                           .value_or(GetStringArg(*args, "combo").value_or(""));
+    UINT mods = 0;
+    UINT vk = 0;
+    if (!ParseHotkeyCombo(combo, mods, vk)) {
+      result->Error("INVALID_ARGS", "Invalid hotkey combination.");
+      return;
+    }
+    const bool ok = RegisterConsoleHotkey(mods, vk, combo);
+    result->Success(flutter::EncodableValue(ok));
+    return;
+  }
+
+  if (method == "pushCompanionState") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("INVALID_ARGS", "Expected map arguments.");
+      return;
+    }
+    const auto persona = GetStringArg(*args, "persona").value_or(active_mascot_);
+    const auto state = GetStringArg(*args, "state").value_or("idle");
+    const auto tool = GetStringArg(*args, "activeToolLabel").value_or("");
+    const std::string payload = persona + "|" + state + "|" + tool;
+    result->Success(flutter::EncodableValue(ForwardToOrbWindow(payload)));
+    return;
+  }
+
+  if (method == "setMascot") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("INVALID_ARGS", "Expected map arguments.");
+      return;
+    }
+    const auto mascot = GetStringArg(*args, "mascot").value_or("Ino");
+    active_mascot_ = mascot;
+    UpdateTrayTooltip(L"IntoChat \u2014 " + Utf16FromUtf8(active_mascot_) +
+                      L": Ready");
+    ForwardToOrbWindow(active_mascot_ + "|idle|");
+    result->Success(flutter::EncodableValue(true));
+    return;
+  }
+
+  if (method == "setUpdateReady") {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (args) {
+      update_ready_ = GetBoolArg(*args, "ready").value_or(false);
     }
     result->Success(flutter::EncodableValue(true));
     return;
@@ -341,11 +479,18 @@ void FlutterWindow::ShowTrayContextMenu() {
     return;
   }
 
+  const std::wstring console_label =
+      L"Open Console (" + Utf16FromUtf8(active_hotkey_label_) + L")";
   AppendMenuW(menu, MF_STRING, kTrayCmdOpenChat, L"Open Chat");
   AppendMenuW(menu, MF_STRING, kTrayCmdStartVoice, L"Start Voice / Record");
-  AppendMenuW(menu, MF_STRING, kTrayCmdOpenConsole, L"Open Console (Ctrl+K)");
+  AppendMenuW(menu, MF_STRING, kTrayCmdOpenConsole, console_label.c_str());
   AppendMenuW(menu, MF_STRING | (orb_visible_ ? MF_CHECKED : MF_UNCHECKED),
-              kTrayCmdToggleOrb, L"Show Floating Ino Orb");
+              kTrayCmdToggleOrb, L"Show Floating Companion");
+  AppendMenuW(menu, MF_STRING, kTrayCmdSwitchMascot, L"Switch Mascot");
+  if (update_ready_) {
+    AppendMenuW(menu, MF_STRING, kTrayCmdUpdateReady,
+                L"Update Ready \u00B7 Restart");
+  }
   AppendMenuW(menu, MF_STRING, kTrayCmdSettings, L"Settings");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kTrayCmdQuit, L"Quit IntoChat");
@@ -368,6 +513,90 @@ void FlutterWindow::SendHostCommand(const std::string& command) {
   host_shell_channel_->InvokeMethod(
       "onHostCommand",
       std::make_unique<flutter::EncodableValue>(std::move(payload)));
+}
+
+bool FlutterWindow::RegisterConsoleHotkey(UINT modifiers, UINT vk,
+                                          const std::string& label) {
+  HWND hwnd = GetHandle();
+  if (!hwnd) {
+    return false;
+  }
+  UnregisterConsoleHotkey();
+  if (RegisterHotKey(hwnd, kHotkeyConsoleId, modifiers, vk) == TRUE) {
+    hotkey_registered_ = true;
+    active_hotkey_label_ = label;
+    return true;
+  }
+  return false;
+}
+
+void FlutterWindow::RegisterDefaultConsoleHotkey() {
+  if (RegisterConsoleHotkey(MOD_ALT | MOD_NOREPEAT, VK_SPACE, "Alt+Space")) {
+    return;
+  }
+  RegisterConsoleHotkey(MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE,
+                        "Ctrl+Shift+Space");
+}
+
+void FlutterWindow::UnregisterConsoleHotkey() {
+  if (!hotkey_registered_) {
+    return;
+  }
+  if (HWND hwnd = GetHandle()) {
+    UnregisterHotKey(hwnd, kHotkeyConsoleId);
+  }
+  hotkey_registered_ = false;
+}
+
+void FlutterWindow::SnapOrbToScreenEdge() {
+  HWND hwnd = GetHandle();
+  if (!hwnd) {
+    return;
+  }
+  RECT rect{};
+  if (!GetWindowRect(hwnd, &rect)) {
+    return;
+  }
+  HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO mi{};
+  mi.cbSize = sizeof(mi);
+  if (!GetMonitorInfoW(monitor, &mi)) {
+    return;
+  }
+  const RECT& work = mi.rcWork;
+  const int width = rect.right - rect.left;
+  const int height = rect.bottom - rect.top;
+  constexpr int kMargin = 16;
+
+  const int dist_left = std::abs(rect.left - work.left);
+  const int dist_right = std::abs(work.right - rect.right);
+  const int snapped_x =
+      (dist_left <= dist_right) ? (work.left + kMargin) : (work.right - width - kMargin);
+  const int clamped_y =
+      std::clamp(static_cast<int>(rect.top),
+                 static_cast<int>(work.top + kMargin),
+                 static_cast<int>(work.bottom - height - kMargin));
+
+  SetWindowPos(hwnd, HWND_TOPMOST, snapped_x, clamped_y, 0, 0,
+               SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+bool FlutterWindow::ForwardToOrbWindow(const std::string& payload) {
+  if (!IsProcessAlive(orb_process_)) {
+    return false;
+  }
+  EnumWindowMatch match{orb_process_.dwProcessId, nullptr};
+  EnumWindows(EnumTopLevelForPid, reinterpret_cast<LPARAM>(&match));
+  if (!match.hwnd) {
+    return false;
+  }
+  COPYDATASTRUCT cds{};
+  cds.dwData = kCopyDataCompanionState;
+  cds.cbData = static_cast<DWORD>(payload.size());
+  cds.lpData = const_cast<char*>(payload.data());
+  SendMessageW(match.hwnd, WM_COPYDATA, reinterpret_cast<WPARAM>(GetHandle()),
+               reinterpret_cast<LPARAM>(&cds));
+  return true;
 }
 
 bool FlutterWindow::OpenOrFocusNativeWindow(const std::string& app_id,
@@ -497,6 +726,44 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_HOTKEY:
+      if (wparam == kHotkeyConsoleId) {
+        Show();
+        SetForegroundWindow(hwnd);
+        Focus();
+        SendHostCommand("openConsole");
+        return 0;
+      }
+      break;
+
+    case WM_COPYDATA:
+      if (config_.is_orb && lparam != 0 && host_shell_channel_) {
+        const auto* cds = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
+        if (cds->dwData == kCopyDataCompanionState && cds->lpData != nullptr &&
+            cds->cbData > 0) {
+          std::string raw(static_cast<const char*>(cds->lpData), cds->cbData);
+          const size_t p1 = raw.find('|');
+          const size_t p2 =
+              (p1 == std::string::npos) ? std::string::npos : raw.find('|', p1 + 1);
+          flutter::EncodableMap payload;
+          payload[flutter::EncodableValue("persona")] =
+              flutter::EncodableValue(p1 == std::string::npos ? raw : raw.substr(0, p1));
+          payload[flutter::EncodableValue("state")] = flutter::EncodableValue(
+              p1 == std::string::npos
+                  ? std::string("idle")
+                  : (p2 == std::string::npos ? raw.substr(p1 + 1)
+                                             : raw.substr(p1 + 1, p2 - p1 - 1)));
+          payload[flutter::EncodableValue("activeToolLabel")] =
+              flutter::EncodableValue(
+                  p2 == std::string::npos ? std::string("") : raw.substr(p2 + 1));
+          host_shell_channel_->InvokeMethod(
+              "onCompanionState",
+              std::make_unique<flutter::EncodableValue>(std::move(payload)));
+          return TRUE;
+        }
+      }
+      break;
+
     case WM_FONTCHANGE:
       if (flutter_controller_ && flutter_controller_->engine()) {
         flutter_controller_->engine()->ReloadSystemFonts();
@@ -532,6 +799,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         case kTrayCmdToggleOrb:
           SetCompanionOrbVisible(!orb_visible_);
           SendHostCommand("toggleCompanionOrb");
+          return 0;
+        case kTrayCmdSwitchMascot:
+          SendHostCommand("switchMascot");
+          return 0;
+        case kTrayCmdUpdateReady:
+          Focus();
+          SendHostCommand("restartForUpdate");
           return 0;
         case kTrayCmdSettings:
           Focus();

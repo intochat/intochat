@@ -50,6 +50,12 @@ class FlutterWindow : public Win32Window {
   void ShowTrayContextMenu();
   void SendHostCommand(const std::string& command);
 
+  bool RegisterConsoleHotkey(UINT modifiers, UINT vk, const std::string& label);
+  void RegisterDefaultConsoleHotkey();
+  void UnregisterConsoleHotkey();
+  void SnapOrbToScreenEdge();
+  bool ForwardToOrbWindow(const std::string& payload);
+
   bool OpenOrFocusNativeWindow(const std::string& app_id,
                                const std::string& title,
                                const std::string& uri);
@@ -72,6 +78,10 @@ class FlutterWindow : public Win32Window {
   bool tray_installed_ = false;
   NOTIFYICONDATAW tray_icon_data_{};
   bool orb_visible_ = false;
+  bool hotkey_registered_ = false;
+  bool update_ready_ = false;
+  std::string active_hotkey_label_ = "Alt+Space";
+  std::string active_mascot_ = "Ino";
 
   // Tracked child processes (secondary native windows & floating orb).
   std::unordered_map<std::string, PROCESS_INFORMATION> spawned_windows_;
