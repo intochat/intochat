@@ -98,7 +98,7 @@ internal sealed partial class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, 
 
     public bool IsRemoteConfigured => !string.IsNullOrWhiteSpace(_options.Value.Url);
 
-    public async Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
+    public Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
         string operation,
         TRequest request,
         JsonTypeInfo<TRequest> requestTypeInfo,
@@ -110,114 +110,62 @@ internal sealed partial class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, 
         ArgumentNullException.ThrowIfNull(responseTypeInfo);
         ct.ThrowIfCancellationRequested();
 
-        var callbackUrl = _workerClient.ResolveKernelCallbackUrl();
-        var worker = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
-        try
-        {
-            return await _workerClient.CallRoslynAsync(
-                worker.WorkerUrl,
-                operation,
-                request,
-                requestTypeInfo,
-                responseTypeInfo,
-                ct,
-                worker.EnrollKey).ConfigureAwait(false);
-        }
-        catch (HttpRequestException) when (string.IsNullOrWhiteSpace(_options.Value.Url) && !ct.IsCancellationRequested)
-        {
-            var restarted = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
-            return await _workerClient.CallRoslynAsync(
-                restarted.WorkerUrl,
-                operation,
-                request,
-                requestTypeInfo,
-                responseTypeInfo,
-                ct,
-                restarted.EnrollKey).ConfigureAwait(false);
-        }
+        return ExecuteWithLocalRestartRetryAsync(
+            (worker, token) => _workerClient.CallRoslynAsync(
+                worker.WorkerUrl, operation, request, requestTypeInfo, responseTypeInfo, token, worker.EnrollKey),
+            ct);
     }
 
-    public async Task<CompileScriptWireResponse> CompileBehaviorAsync(
+    public Task<CompileScriptWireResponse> CompileBehaviorAsync(
         CompileScriptWireRequest request,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
 
-        var callbackUrl = _workerClient.ResolveKernelCallbackUrl();
-        var worker = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
-        try
-        {
-            return await _workerClient.CompileBehaviorAsync(
-                worker.WorkerUrl,
-                request,
-                ct,
-                worker.EnrollKey).ConfigureAwait(false);
-        }
-        catch (HttpRequestException) when (string.IsNullOrWhiteSpace(_options.Value.Url) && !ct.IsCancellationRequested)
-        {
-            var restarted = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
-            return await _workerClient.CompileBehaviorAsync(
-                restarted.WorkerUrl,
-                request,
-                ct,
-                restarted.EnrollKey).ConfigureAwait(false);
-        }
+        return ExecuteWithLocalRestartRetryAsync(
+            (worker, token) => _workerClient.CompileBehaviorAsync(worker.WorkerUrl, request, token, worker.EnrollKey),
+            ct);
     }
 
-    public async Task<EvaluateRuleWireResponse> EvaluateRuleAsync(
+    public Task<EvaluateRuleWireResponse> EvaluateRuleAsync(
         EvaluateRuleWireRequest request,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
 
-        var callbackUrl = _workerClient.ResolveKernelCallbackUrl();
-        var worker = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
-        try
-        {
-            return await _workerClient.EvaluateRuleAsync(
-                worker.WorkerUrl,
-                request,
-                ct,
-                worker.EnrollKey).ConfigureAwait(false);
-        }
-        catch (HttpRequestException) when (string.IsNullOrWhiteSpace(_options.Value.Url) && !ct.IsCancellationRequested)
-        {
-            var restarted = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
-            return await _workerClient.EvaluateRuleAsync(
-                restarted.WorkerUrl,
-                request,
-                ct,
-                restarted.EnrollKey).ConfigureAwait(false);
-        }
+        return ExecuteWithLocalRestartRetryAsync(
+            (worker, token) => _workerClient.EvaluateRuleAsync(worker.WorkerUrl, request, token, worker.EnrollKey),
+            ct);
     }
 
-    public async Task<VerifySkillWireResponse> VerifySkillAsync(
+    public Task<VerifySkillWireResponse> VerifySkillAsync(
         VerifySkillWireRequest request,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
 
+        return ExecuteWithLocalRestartRetryAsync(
+            (worker, token) => _workerClient.VerifySkillAsync(worker.WorkerUrl, request, token, worker.EnrollKey),
+            ct);
+    }
+
+    private async Task<TResponse> ExecuteWithLocalRestartRetryAsync<TResponse>(
+        Func<LocalSandboxEndpoint, CancellationToken, Task<TResponse>> call,
+        CancellationToken ct)
+    {
         var callbackUrl = _workerClient.ResolveKernelCallbackUrl();
         var worker = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
         try
         {
-            return await _workerClient.VerifySkillAsync(
-                worker.WorkerUrl,
-                request,
-                ct,
-                worker.EnrollKey).ConfigureAwait(false);
+            return await call(worker, ct).ConfigureAwait(false);
         }
         catch (HttpRequestException) when (string.IsNullOrWhiteSpace(_options.Value.Url) && !ct.IsCancellationRequested)
         {
             var restarted = await ResolveWorkerAsync(callbackUrl, ct).ConfigureAwait(false);
-            return await _workerClient.VerifySkillAsync(
-                restarted.WorkerUrl,
-                request,
-                ct,
-                restarted.EnrollKey).ConfigureAwait(false);
+            return await call(restarted, ct).ConfigureAwait(false);
         }
     }
 
