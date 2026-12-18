@@ -23,12 +23,32 @@ public sealed class QdrantBrainVectorStore(
     SlabBrainVectorStore localSlab,
     IQdrant? qdrant = null) : IBrainVectorStore
 {
+    private static readonly string[] DefaultCollections =
+    [
+        "brain_episodic_summaries",
+        "brain_transcript_chunks",
+        "gi_episodes",
+        "gi_zettels",
+        "gi_episode_journal",
+        "gi_overrides",
+        "gi_commits",
+    ];
+
+    private readonly ConcurrentDictionary<string, byte> _knownCollections = new(
+        DefaultCollections.Select(static c => new KeyValuePair<string, byte>(c, 0)),
+        StringComparer.Ordinal);
+
     public async ValueTask UpsertBatchAsync(
         BrainId brain,
         string collection,
         IReadOnlyList<VectorCompassEntry> entries,
         CancellationToken ct = default)
     {
+        if (!string.IsNullOrWhiteSpace(collection))
+        {
+            _knownCollections.TryAdd(collection, 0);
+        }
+
         await localSlab.UpsertBatchAsync(brain, collection, entries, ct).ConfigureAwait(false);
         if (qdrant is null || entries.Count == 0)
         {
@@ -113,9 +133,31 @@ public sealed class QdrantBrainVectorStore(
     public async ValueTask InhibitEntryAsync(BrainId brain, string entryId, long inhibitedAtUnixMs, CancellationToken ct = default)
     {
         await localSlab.InhibitEntryAsync(brain, entryId, inhibitedAtUnixMs, ct).ConfigureAwait(false);
+        if (qdrant is null)
+        {
+            return;
+        }
+
+        var filter = new QdrantFilter(BrainId: brain.Value, MemoryId: entryId);
+        foreach (var collection in _knownCollections.Keys)
+        {
+            await qdrant.DeleteAsync(collection, filter, ct).ConfigureAwait(false);
+        }
+    }
+
+    public async ValueTask InhibitEntryAsync(
+        BrainId brain,
+        string collection,
+        string entryId,
+        long inhibitedAtUnixMs,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+        _knownCollections.TryAdd(collection, 0);
+        await localSlab.InhibitEntryAsync(brain, entryId, inhibitedAtUnixMs, ct).ConfigureAwait(false);
         if (qdrant is not null)
         {
-            await qdrant.DeleteAsync("brain_episodic_summaries", new QdrantFilter(BrainId: brain.Value, MemoryId: entryId), ct).ConfigureAwait(false);
+            await qdrant.DeleteAsync(collection, new QdrantFilter(BrainId: brain.Value, MemoryId: entryId), ct).ConfigureAwait(false);
         }
     }
 

@@ -174,24 +174,135 @@ public sealed class SovereignGraphBCsrStore
 /// </summary>
 public sealed class SlabBrainVectorStore : IBrainVectorStore
 {
+    public const double DenseWeight = 0.65;
+    public const double LexicalWeight = 0.35;
+    public const double MinHybridScore = 0.05;
+    public const int RrfK = 60;
+
     private const uint SlabMagic = 0x42414C53; // 'SLAB'
     private const string SealAccount = "sovereign-vectors";
     private const string SealContextPrefix = "IntoChatOS.VectorSlab.v1:";
     private const string WalSealContextPrefix = "IntoChatOS.VectorWal.v1:";
     private const int WalCompactionThreshold = 256;
-    private const int RrfK = 60;
+    private const double DenseFloor = 0.02;
+    private const double BlendBoost = 1.35;
 
     private readonly SovereignHome _home;
     private readonly IMasterKeyCustody? _custody;
+    private readonly ProcrustesCompassAligner? _aligner;
     private readonly ConcurrentDictionary<string, BrainSlabArena> _arenas = new(StringComparer.Ordinal);
 
-    public SlabBrainVectorStore(SovereignHome home, IMasterKeyCustody? custody = null)
+    public SlabBrainVectorStore(
+        SovereignHome home,
+        IMasterKeyCustody? custody = null,
+        ProcrustesCompassAligner? aligner = null)
     {
         _home = home ?? throw new ArgumentNullException(nameof(home));
         _custody = custody;
+        _aligner = aligner;
     }
 
     public SovereignHome Home => _home;
+
+    public float[] AlignVector(float[] vector, string? modelId = null)
+    {
+        if (_aligner is null || vector.Length == 0 || vector.Length == _aligner.TargetDimensions)
+        {
+            return vector;
+        }
+
+        return _aligner.Project(modelId, vector);
+    }
+
+    public static IReadOnlyList<(T Item, double Score)> FuseByReciprocalRank<T>(
+        IReadOnlyList<(T Item, double Dense, double Lexical)> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        var denseRanks = AssignCompetitionRanks(candidates, static c => c.Dense, DenseFloor);
+        var lexicalRanks = AssignCompetitionRanks(candidates, static c => c.Lexical, floor: 0.0);
+
+        var rrf = new double[candidates.Count];
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            if (denseRanks[i] >= 0)
+            {
+                rrf[i] += DenseWeight * (1.0 / (RrfK + denseRanks[i] + 1));
+            }
+
+            if (lexicalRanks[i] >= 0)
+            {
+                rrf[i] += LexicalWeight * (1.0 / (RrfK + lexicalRanks[i] + 1));
+            }
+        }
+
+        var maxPossible = (DenseWeight + LexicalWeight) * (1.0 / (RrfK + 1));
+        var results = new List<(T Item, double Score)>(candidates.Count);
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            if (rrf[i] <= 0)
+            {
+                continue;
+            }
+
+            var normalized = Math.Clamp(rrf[i] / maxPossible, 0.0, 1.0);
+            var rawBlend = (DenseWeight * candidates[i].Dense) + (LexicalWeight * candidates[i].Lexical);
+            if (rawBlend <= MinHybridScore && candidates[i].Lexical <= 0)
+            {
+                continue;
+            }
+
+            results.Add((candidates[i].Item, Math.Max(normalized * rawBlend * BlendBoost, rawBlend)));
+        }
+
+        return results;
+    }
+
+    private static int[] AssignCompetitionRanks<T>(
+        IReadOnlyList<(T Item, double Dense, double Lexical)> candidates,
+        Func<(T Item, double Dense, double Lexical), double> signal,
+        double floor)
+    {
+        var ranks = new int[candidates.Count];
+        Array.Fill(ranks, -1);
+
+        var ordered = new int[candidates.Count];
+        var count = 0;
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            if (signal(candidates[i]) > floor)
+            {
+                ordered[count++] = i;
+            }
+        }
+
+        Array.Sort(ordered, 0, count, Comparer<int>.Create((a, b) =>
+        {
+            var bySignal = signal(candidates[b]).CompareTo(signal(candidates[a]));
+            return bySignal != 0 ? bySignal : a.CompareTo(b);
+        }));
+
+        var rank = 0;
+        var previous = double.NaN;
+        for (var k = 0; k < count; k++)
+        {
+            var index = ordered[k];
+            var value = signal(candidates[index]);
+            if (k > 0 && value < previous)
+            {
+                rank = k;
+            }
+
+            ranks[index] = rank;
+            previous = value;
+        }
+
+        return ranks;
+    }
 
     public async ValueTask UpsertBatchAsync(
         BrainId brain,
@@ -207,16 +318,22 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
             return;
         }
 
+        var alignedEntries = _aligner is null
+            ? entries
+            : [.. entries.Select(e => e.Vector is { Length: > 0 } v && v.Length != _aligner.TargetDimensions
+                ? e with { Vector = _aligner.Project(modelId: null, v) }
+                : e)];
+
         var arena = GetArena(brain);
         await arena.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             arena.EnsureLoaded(_home, _custody);
-            arena.UpsertBatch(collection, entries);
+            arena.UpsertBatch(collection, alignedEntries);
             await arena.AppendWalOrCompactAsync(
                 _home,
                 _custody,
-                entries.Select(e => new PersistedVectorWalDelta(
+                alignedEntries.Select(e => new PersistedVectorWalDelta(
                     IsInhibition: false,
                     collection,
                     e.EntryId,
@@ -250,12 +367,16 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
             return [];
         }
 
+        var alignedQuery = (_aligner is not null && !queryVector.IsEmpty && queryVector.Length != _aligner.TargetDimensions)
+            ? _aligner.Project(modelId: null, queryVector.ToArray()).AsMemory()
+            : queryVector;
+
         var arena = GetArena(brain);
         await arena.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             arena.EnsureLoaded(_home, _custody);
-            return arena.Search(collection, queryVector.Span, lexicalQuery, filter, topK);
+            return arena.Search(collection, alignedQuery.Span, lexicalQuery, filter, topK);
         }
         finally
         {
@@ -515,33 +636,17 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
                     .Take(topK)];
             }
 
-            var denseRanks = RankDescending(scored, static x => x.Dense);
-            var lexicalRanks = RankDescending(scored, static x => x.Lexical);
-            const double denseWeight = 0.65;
-            const double lexicalWeight = 0.35;
-            const double maxPossibleRrf = (denseWeight + lexicalWeight) / (RrfK + 1.0);
-
-            var hits = new List<VectorCompassHit>(scored.Count);
-            for (var i = 0; i < scored.Count; i++)
+            var fused = FuseByReciprocalRank(scored);
+            var hits = new List<VectorCompassHit>(fused.Count);
+            foreach (var (e, score) in fused)
             {
-                var (e, dense, lexical) = scored[i];
-                var rrf = (dense > 0.02 ? denseWeight / (RrfK + denseRanks[i]) : 0.0)
-                    + (lexical > 0 ? lexicalWeight / (RrfK + lexicalRanks[i]) : 0.0);
-                var normalized = rrf > 0 ? Math.Clamp(rrf / maxPossibleRrf, 0.0, 1.0) : 0.0;
-                var rawBlend = (denseWeight * dense) + (lexicalWeight * lexical);
-                if (rawBlend <= 0.05 && lexical <= 0)
-                {
-                    continue;
-                }
-
-                var finalScore = Math.Min(1.0, Math.Max(normalized * Math.Max(rawBlend, 0.35) * 1.35, rawBlend));
                 hits.Add(new VectorCompassHit(
                     e.EntryId,
                     e.Collection,
                     e.Kind,
                     e.Title,
                     e.Text,
-                    finalScore,
+                    Math.Min(1.0, score),
                     e.OccurredAtUnixMs,
                     e.Metadata));
             }
@@ -857,20 +962,6 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
             }
 
             return true;
-        }
-
-        private static int[] RankDescending<T>(IReadOnlyList<T> items, Func<T, double> score)
-        {
-            var order = Enumerable.Range(0, items.Count)
-                .OrderByDescending(i => score(items[i]))
-                .ToArray();
-            var ranks = new int[items.Count];
-            for (var rank = 0; rank < order.Length; rank++)
-            {
-                ranks[order[rank]] = rank + 1;
-            }
-
-            return ranks;
         }
     }
 }

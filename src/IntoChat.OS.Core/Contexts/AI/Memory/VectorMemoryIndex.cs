@@ -64,14 +64,14 @@ internal sealed record PersistedVectorRecord(
 
 internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 {
-    internal const double DenseWeight = VectorRankFusion.DenseWeight;
-    internal const double LexicalWeight = VectorRankFusion.LexicalWeight;
-    internal const double MinHybridScore = VectorRankFusion.MinHybridScore;
-    internal const int RrfK = VectorRankFusion.RrfK;
+    internal const double DenseWeight = SlabBrainVectorStore.DenseWeight;
+    internal const double LexicalWeight = SlabBrainVectorStore.LexicalWeight;
+    internal const double MinHybridScore = SlabBrainVectorStore.MinHybridScore;
+    internal const int RrfK = SlabBrainVectorStore.RrfK;
 
     internal static IReadOnlyList<(T Item, double Score)> FuseByReciprocalRank<T>(
         IReadOnlyList<(T Item, double Dense, double Lexical)> candidates)
-        => VectorRankFusion.Fuse(candidates);
+        => SlabBrainVectorStore.FuseByReciprocalRank(candidates);
 
     private readonly string? _legacyRootDirectory;
     private readonly IBrainVectorStore _vectorStore;
@@ -114,14 +114,17 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
                         SovereignPersistenceMode.PortableAmnesic,
                         Path.Combine(Path.GetTempPath(), "intochat-amnesic-vec-" + Guid.NewGuid().ToString("N")),
                         IsInMemory: true,
-                        MasterKeyCustodyKind.EphemeralRam))
+                        MasterKeyCustodyKind.EphemeralRam),
+                    custody: null,
+                    aligner: _aligner)
                 : new SlabBrainVectorStore(
                     new SovereignHome(
                         SovereignPersistenceMode.InstalledMainOs,
                         rootDirectory,
                         IsInMemory: false,
                         MasterKeyCustodyKind.Tpm),
-                    custody);
+                    custody,
+                    _aligner);
     }
 
     internal static readonly VectorTag DefaultVectorTag = new(
