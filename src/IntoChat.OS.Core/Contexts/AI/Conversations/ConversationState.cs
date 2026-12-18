@@ -10,6 +10,7 @@ namespace IntoChat.OS.Modules.AI.Conversations;
 [ExportableState]
 internal sealed record ConversationState
 {
+    public int SchemaVersion { get; init; }
     public long Revision { get; init; }
     public Participant[] Participants { get; init; } = [];
     public SeatedAgent[] Agents { get; init; } = [];

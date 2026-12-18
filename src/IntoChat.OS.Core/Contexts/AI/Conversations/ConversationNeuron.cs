@@ -31,6 +31,7 @@ internal sealed class ConversationNeuron(
     ILogger<ConversationNeuron>? logger = null)
     : AiNeuron<ConversationState>, IConversation
 {
+    internal const int CurrentStateSchemaVersion = 1;
     private const int MaxSayCharacters = 32_000;
     private const int MaxTrackedStartedReplies = 256;
     private const string WatchdogTimerName = "conversation.watchdog";
@@ -57,8 +58,30 @@ internal sealed class ConversationNeuron(
     private ConversationSupport Sup => _sup ??= new(services, Context, Brain, Id, redactor, Clock, _logger);
     private AccountId CallerAccount() => Context.Caller?.For?.Account is { Length: > 0 } a ? new AccountId(a) : new AccountId(Id.Brain.Value);
 
+    internal static ConversationState MigrateState(ConversationState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.SchemaVersion >= CurrentStateSchemaVersion)
+        {
+            return state;
+        }
+
+        return state with { SchemaVersion = CurrentStateSchemaVersion };
+    }
+
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
+        if (State.SchemaVersion < CurrentStateSchemaVersion)
+        {
+            var previousVersion = State.SchemaVersion;
+            var migrated = MigrateState(State);
+            _logger.LogInformation(
+                "Migrating ConversationNeuron {ConversationKey} persisted state from schema v{PreviousVersion} to v{CurrentVersion}.",
+                Id.FullKey(),
+                previousVersion,
+                CurrentStateSchemaVersion);
+            await Store(migrated);
+        }
         if (State.Members.Length > 0) { await Context.Wires.Ensure<FriendRemoved>(FriendsDefaults.Id(Id.Brain.Value)); }
         await Sup.SyncPersistedOffersAsync(State, cancellationToken);
         if (State.ActiveRun is { } open)
@@ -1340,7 +1363,13 @@ internal sealed class ConversationNeuron(
     private async Task CommitAsync(ConversationState next, bool announce, string? activityText = null)
     {
         using var _ = Sup.OwnModuleIfForeign();
-        var committed = next with { Revision = announce ? State.Revision + 1 : State.Revision };
+        var committed = next with
+        {
+            SchemaVersion = next.SchemaVersion < CurrentStateSchemaVersion
+                ? CurrentStateSchemaVersion
+                : next.SchemaVersion,
+            Revision = announce ? State.Revision + 1 : State.Revision,
+        };
         committed = await ConversationCasPageStore.SealOverflowIfNeededAsync(committed, Id.Brain, Sup.CasStore);
         await Store(committed);
         if (!announce) { return; }

@@ -71,4 +71,41 @@ void main() {
     expect(isDynamicScreenAppId('unknown-app'), isFalse);
     expect(gate('unknown-app'), isFalse);
   });
+
+  test('W2-B: ServerAppManifest drives known IDs, hidden flag, and calm surface', () {
+    final manifest = ServerAppManifest.fromJson({
+      'schemaVersion': 1,
+      'brainId': 'local',
+      'apps': [
+        {
+          'id': 'vibe-budget',
+          'title': 'Budget Tracker',
+          'kind': 'dynamic',
+          'category': 'Workspace',
+          'capabilities': ['dynamic-screen', 'windowed'],
+          'hidden': false,
+        },
+        {
+          'id': 'internal-probe',
+          'title': 'Probe',
+          'kind': 'installed',
+          'category': 'System',
+          'capabilities': ['inspect'],
+          'hidden': true,
+        },
+      ],
+    });
+
+    final merged = knownAppsFor(const ['tasks'], manifest: manifest);
+    final gate = knowsAppIn(merged);
+
+    expect(manifest.schemaVersion, 1);
+    expect(manifest.brainId, 'local');
+    expect(gate('vibe-budget'), isTrue);
+    expect(gate('tasks'), isTrue);
+    expect(isDeveloperOrOnDemandApp('internal-probe', manifest: manifest), isTrue);
+    expect(isDeveloperOrOnDemandApp('vibe-budget', manifest: manifest), isFalse);
+    expect(calmSurfaceForApp('internal-probe', manifest: manifest), 'System');
+    expect(calmSurfaceForApp('vibe-budget', manifest: manifest), 'Workspace');
+  });
 }
