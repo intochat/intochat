@@ -71,31 +71,32 @@ void main() {
     expect(stopped, isTrue);
   });
 
-  testWidgets('UiComposerDockSurface and timeline helpers render in dark mode', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _wrapDark(
-        const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            UiSystemNoticePill(text: 'Encrypted thread'),
-            UiThinkingBubble(),
-            UiTypingIndicator(names: ['Ino']),
-            UiInlineErrorBanner(message: 'Connection reset'),
-            UiComposerDockSurface(
-              contentKey: 'dock',
-              child: Text('Composer'),
-            ),
-          ],
+  testWidgets(
+    'UiComposerDockSurface and timeline helpers render in dark mode',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrapDark(
+          const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              UiSystemNoticePill(text: 'Encrypted thread'),
+              UiThinkingBubble(),
+              UiTypingIndicator(names: ['Ino']),
+              UiInlineErrorBanner(message: 'Connection reset'),
+              UiComposerDockSurface(
+                contentKey: 'dock',
+                child: Text('Composer'),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
+      );
 
-    expect(find.text('Encrypted thread'), findsOneWidget);
-    expect(find.text('Ino is thinking…'), findsOneWidget);
-    expect(find.text('Ino typing…'), findsOneWidget);
-    expect(find.text('Connection reset'), findsOneWidget);
-    expect(find.text('Composer'), findsOneWidget);
-  });
+      expect(find.text('Encrypted thread'), findsOneWidget);
+      expect(find.text('Ino is thinking…'), findsOneWidget);
+      expect(find.text('Ino typing…'), findsOneWidget);
+      expect(find.text('Connection reset'), findsOneWidget);
+      expect(find.text('Composer'), findsOneWidget);
+    },
+  );
 }

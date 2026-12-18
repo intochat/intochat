@@ -67,7 +67,8 @@ class TalkCallSessionController extends ChangeNotifier
 
   /// True while incoming PCM frames are gated after an interrupt until a newer
   /// speaking turn (`_turnEpoch > _interruptedEpoch`) begins.
-  bool get isAudioGated => _interruptedEpoch >= 0 && _turnEpoch <= _interruptedEpoch;
+  bool get isAudioGated =>
+      _interruptedEpoch >= 0 && _turnEpoch <= _interruptedEpoch;
 
   final List<CallCaptionEntry> _captions = <CallCaptionEntry>[];
   final List<CallToolActivity> _activeTools = <CallToolActivity>[];

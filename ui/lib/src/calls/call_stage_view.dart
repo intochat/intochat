@@ -683,11 +683,12 @@ class _CallStageViewState extends State<CallStageView> {
         isConnecting: _session.isConnecting,
         errorDetail: _session.inoError ?? _session.error,
         onSwitchModel: widget.onSwitchModel,
-        onRetry: widget.onRetry ??
+        onRetry:
+            widget.onRetry ??
             (_session is TalkCallSessionController
                 ? () => unawaited(
-                      (_session as TalkCallSessionController).reconnect(),
-                    )
+                    (_session as TalkCallSessionController).reconnect(),
+                  )
                 : null),
         audioLevel: math.max(
           _session.localAudioLevel,

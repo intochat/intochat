@@ -82,8 +82,10 @@ class PresenceLayerState extends State<PresenceLayer>
 
   Offset get _dockAnchor => Offset(
     (_size.width - sphereRadius - 20).clamp(sphereRadius, _size.width),
-    (_size.height - sphereRadius - IcFoundation.osBarHeight - 28)
-        .clamp(0.0, _size.height),
+    (_size.height - sphereRadius - IcFoundation.osBarHeight - 28).clamp(
+      0.0,
+      _size.height,
+    ),
   );
 
   @override

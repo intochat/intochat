@@ -8,9 +8,7 @@ import 'package:livekit_client/livekit_client.dart';
 
 class _FakeCallSessionController extends ChangeNotifier
     implements CallSessionController {
-  _FakeCallSessionController({
-    this.captions = const <CallCaptionEntry>[],
-  });
+  _FakeCallSessionController({this.captions = const <CallCaptionEntry>[]});
 
   @override
   CallAgentPhase get inoPhase => CallAgentPhase.listening;
@@ -109,6 +107,7 @@ class _FakeCallSessionController extends ChangeNotifier
   Future<void> sendInterrupt() async {
     interruptCount++;
   }
+
   @override
   Future<void> sendPushToAsk({bool active = true}) async {}
   @override

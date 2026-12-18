@@ -30,10 +30,12 @@ void main() {
         expect(decoration.border, isNotNull);
 
         final defaultText = tester.widget<DefaultTextStyle>(
-          find.descendant(
-            of: find.byType(UiUserBubble),
-            matching: find.byType(DefaultTextStyle),
-          ).first,
+          find
+              .descendant(
+                of: find.byType(UiUserBubble),
+                matching: find.byType(DefaultTextStyle),
+              )
+              .first,
         );
         expect(defaultText.style.color, const Color(0xFFFFFFFF));
       },

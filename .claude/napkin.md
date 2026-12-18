@@ -97,8 +97,8 @@
 
 ## 6. Model Policy, Tooling & Founder Quantitative Rules
 
-1. **[2026-12-17] `R4` model policy bans `hydrogen` and high reasoning on orchestration/assessment runs**
-   Do instead: Run all orchestrator, worker, and subagent execution on **`neon` models with `low` reasoning**—never `hydrogen`.
+1. **[2026-12-18] `R4` model policy bans `hydrogen`, high reasoning, and `flash` / `flash_lite` (maps to legacy Gemini 3.5 Flash) on subagents/workflows**
+   Do instead: Run all orchestrator, worker, and subagent execution strictly on **`neon` models with `low` reasoning** (or `Model: "inherit"` when `neon` is not in the Antigravity subagent enum—never `flash`, `flash_lite`, or `hydrogen`).
 2. **[2026-12-17] Founder skill financial and panel metrics must never be hand-calculated or embellished**
    Do instead: Always run the Python tools (`panel.py`, `van_westendorp.py`, `unit_economics.py`, `compile.py`) in `C:\Users\vhorb\.gemini\config\skills\founder-*\`, cite real `search_web` URLs in `competitors.md`, and never present simulated buyer panel quotes as real customer testimonials.
 3. **[2026-12-17] Simulated `$0` + free-trial offers routinely return `0%` Month-1 buys (`Not yet` in `compile.py`)**

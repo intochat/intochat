@@ -317,8 +317,7 @@ class _InoOrbV2State extends State<InoOrbV2>
                 animation: _pulse,
                 builder: (context, _) {
                   final wave = math.sin(_pulse.value * math.pi * 2) * 0.5 + 0.5;
-                  final glowSpread =
-                      3.0 + (wave * 7.0) + (clampedAudio * 10.0);
+                  final glowSpread = 3.0 + (wave * 7.0) + (clampedAudio * 10.0);
                   return Container(
                     width: widget.size,
                     height: widget.size,
@@ -469,8 +468,7 @@ final class _InoPersonaPainter extends CustomPainter {
       case InoPersonaState.speaking:
         final amp = 0.14 + audioLevel * 0.28 + breath * 0.1;
         for (var i = -1; i <= 1; i++) {
-          final barH =
-              radius * (0.28 + (i == 0 ? amp * 1.3 : amp * 0.85));
+          final barH = radius * (0.28 + (i == 0 ? amp * 1.3 : amp * 0.85));
           final x = center.dx + i * radius * 0.24;
           canvas.drawLine(
             Offset(x, center.dy - barH / 2),

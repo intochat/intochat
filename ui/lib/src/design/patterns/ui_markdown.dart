@@ -11,12 +11,7 @@ import '../../theme/mix/ui_theme.dart';
 /// Apple-dark `#1C1C1E` fenced code blocks (11 px radius, language header,
 /// 1-click Copy, monospace `c.textStrong`) and `url_launcher` link handling.
 class UiMarkdown extends StatelessWidget {
-  const UiMarkdown(
-    this.text, {
-    super.key,
-    this.style,
-    this.onLinkTap,
-  });
+  const UiMarkdown(this.text, {super.key, this.style, this.onLinkTap});
 
   final String text;
   final TextStyle? style;
@@ -41,10 +36,7 @@ class UiMarkdown extends StatelessWidget {
     final headingColor = c.textStrong;
     final baseStyle =
         style ??
-        textTheme.bodyMedium?.copyWith(
-          color: c.textBody,
-          fontFamily: 'Inter',
-        );
+        textTheme.bodyMedium?.copyWith(color: c.textBody, fontFamily: 'Inter');
 
     return GptMarkdownTheme(
       gptThemeData: GptMarkdownThemeData(
@@ -94,10 +86,7 @@ class UiMarkdown extends StatelessWidget {
 }
 
 class _UiMarkdownCodeBlock extends StatefulWidget {
-  const _UiMarkdownCodeBlock({
-    required this.language,
-    required this.code,
-  });
+  const _UiMarkdownCodeBlock({required this.language, required this.code});
 
   final String language;
   final String code;

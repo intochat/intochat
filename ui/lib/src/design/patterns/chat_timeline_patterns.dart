@@ -42,10 +42,7 @@ class UiSystemNoticePill extends StatelessWidget {
           borderRadius: BorderRadius.circular(UiRadius.pill),
           border: Border.all(color: c.borderHairline),
         ),
-        child: Text(
-          text,
-          style: UiType.textStyle(12, color: c.textMuted),
-        ),
+        child: Text(text, style: UiType.textStyle(12, color: c.textMuted)),
       ),
     );
   }
@@ -53,10 +50,7 @@ class UiSystemNoticePill extends StatelessWidget {
 
 /// Shared "Ino is thinking…" indicator bubble for active assistant turns.
 class UiThinkingBubble extends StatelessWidget {
-  const UiThinkingBubble({
-    super.key,
-    this.label = 'Ino is thinking…',
-  });
+  const UiThinkingBubble({super.key, this.label = 'Ino is thinking…'});
 
   final String label;
 

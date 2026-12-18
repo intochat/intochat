@@ -74,6 +74,7 @@ class OsBar extends StatelessWidget {
   final VoidCallback? onToggleAllApps;
   final VoidCallback? onToggleShowDesktop;
   final ValueChanged<String>? onLaunchApp;
+
   /// Fired when the user holds/releases the pinned Ino button for push-to-talk.
   final ValueChanged<bool>? onHoldToTalkChanged;
   final void Function(String appId, Offset globalPos)? onSecondaryTapApp;

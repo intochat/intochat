@@ -179,7 +179,10 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
                     : () => widget.onSelect!(recommendedId),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 child: Container(height: 1, color: c.borderHairline),
               ),
 
@@ -218,7 +221,10 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
                   ),
 
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 child: Container(height: 1, color: c.borderHairline),
               ),
 

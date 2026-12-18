@@ -81,7 +81,8 @@ class ServerAppManifestEntry {
 
   String get normalizedId => normalizeOsAppId(id);
 
-  bool get isDynamic => kind == 'dynamic' || capabilities.contains('dynamic-screen');
+  bool get isDynamic =>
+      kind == 'dynamic' || capabilities.contains('dynamic-screen');
 
   factory ServerAppManifestEntry.fromJson(Map<String, dynamic> json) {
     final rawCapabilities = json['capabilities'];
@@ -127,7 +128,9 @@ class ServerAppManifest {
   factory ServerAppManifest.fromJson(Map<String, dynamic> json) {
     final rawApps = json['apps'];
     return ServerAppManifest(
-      schemaVersion: json['schemaVersion'] is int ? json['schemaVersion'] as int : 1,
+      schemaVersion: json['schemaVersion'] is int
+          ? json['schemaVersion'] as int
+          : 1,
       brainId: (json['brainId'] ?? '').toString(),
       apps: rawApps is List
           ? rawApps
@@ -232,7 +235,8 @@ bool isDeveloperOrOnDemandApp(String appId, {ServerAppManifest? manifest}) {
   final norm = normalizeOsAppId(appId);
   final entry = manifest?.entryFor(norm);
   if (entry != null) return entry.hidden;
-  return craftStudioAppIds.contains(norm) || developerHiddenAppIds.contains(norm);
+  return craftStudioAppIds.contains(norm) ||
+      developerHiddenAppIds.contains(norm);
 }
 
 /// Maps any OS app ID to one of the 4 calm launcher surfaces:

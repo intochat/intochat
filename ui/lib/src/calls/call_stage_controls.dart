@@ -94,9 +94,7 @@ class _CircularStageControl extends StatelessWidget {
               : (active && !alertWhenInactive
                     ? _kVoiceStagePrimaryOnDark
                     : Colors.white.withValues(alpha: 0.14)));
-    final fg = danger
-        ? Colors.white
-        : (showAlert ? c.error : Colors.white);
+    final fg = danger ? Colors.white : (showAlert ? c.error : Colors.white);
 
     final circle = SizedBox(
       width: 44,

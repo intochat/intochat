@@ -197,7 +197,10 @@ x-intochat-presence: A-48pJSkHemtcgho26XU3z2cG22X0hWOpknOiqUMMC0
         orleansTimeout.summary,
         "Couldn't send your message. The request timed out. Try again.",
       );
-      expect(orleansTimeout.summary, isNot(contains('Response did not arrive')));
+      expect(
+        orleansTimeout.summary,
+        isNot(contains('Response did not arrive')),
+      );
       expect(orleansTimeout.retryable, isTrue);
 
       final interleave = FriendlyErrorFormatter.format(

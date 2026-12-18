@@ -314,7 +314,11 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
                   height: 34,
                   child: Row(
                     children: [
-                      Icon(LucideIcons.panelRight, size: 14, color: c.textMuted),
+                      Icon(
+                        LucideIcons.panelRight,
+                        size: 14,
+                        color: c.textMuted,
+                      ),
                       const SizedBox(width: 10),
                       Text(
                         'Snap Right',
@@ -391,7 +395,11 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
                 height: 34,
                 child: Row(
                   children: [
-                    Icon(LucideIcons.slidersHorizontal, size: 14, color: c.textMuted),
+                    Icon(
+                      LucideIcons.slidersHorizontal,
+                      size: 14,
+                      color: c.textMuted,
+                    ),
                     const SizedBox(width: 10),
                     Text(
                       'Window Options…',

@@ -565,7 +565,8 @@ class _GiReceiptMicroPillState extends State<_GiReceiptMicroPill> {
         child: Semantics(
           button: true,
           expanded: _portal.isShowing,
-          label: 'GI Receipt ${r.usedSystemOneFastPath ? 'System-1' : 'System-2'}',
+          label:
+              'GI Receipt ${r.usedSystemOneFastPath ? 'System-1' : 'System-2'}',
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: GestureDetector(

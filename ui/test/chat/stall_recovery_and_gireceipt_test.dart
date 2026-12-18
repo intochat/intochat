@@ -124,11 +124,11 @@ void main() {
         // Expand collapsed Details
         await tester.tap(find.byKey(const ValueKey('stall-details-toggle')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('stall-details-body')), findsOneWidget);
         expect(
-          find.textContaining('ResponseTimeoutException'),
+          find.byKey(const ValueKey('stall-details-body')),
           findsOneWidget,
         );
+        expect(find.textContaining('ResponseTimeoutException'), findsOneWidget);
 
         // Tap Switch to Free Spark
         await tester.tap(find.byKey(const ValueKey('stall-switch-to-spark')));

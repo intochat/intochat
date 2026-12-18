@@ -46,14 +46,8 @@ void main() {
       UiColors.nordicTacticalDark,
     ]) {
       expect(c.accentCopy, c.accent);
-      expect(
-        c.userBubble,
-        c.isDark ? const Color(0xFF2A2A2C) : c.strong,
-      );
-      expect(
-        c.userText,
-        c.isDark ? const Color(0xFFFFFFFF) : c.page,
-      );
+      expect(c.userBubble, c.isDark ? const Color(0xFF2A2A2C) : c.strong);
+      expect(c.userText, c.isDark ? const Color(0xFFFFFFFF) : c.page);
       expect(c.assistant, c.surface);
       expect(c.assistantText, c.body);
       expect(c.assistantBorder, c.hairline);

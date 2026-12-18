@@ -4,10 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Selected default brain mode chosen during onboarding.
-enum OnboardingBrainChoice {
-  cloudFreeSpark,
-  localModels,
-}
+enum OnboardingBrainChoice { cloudFreeSpark, localModels }
 
 /// Result returned when the user completes the 4-step Warm Paper onboarding.
 class OnboardingResult {
@@ -195,8 +192,7 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
     return _OnboardingCard(
       eyebrow: 'STEP 1 OF 4 · UNDER 90 SECONDS',
       title: 'Pick your Brain',
-      subtitle:
-          'Choose how Ino thinks. You can switch anytime from the model picker.',
+      subtitle: 'Choose how Ino thinks. You can switch anytime from the model picker.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -205,8 +201,7 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
             icon: LucideIcons.sparkles,
             title: 'Cloud Free Spark',
             badge: 'Recommended',
-            description:
-                'Zero API keys required. Instant responses and voice-to-voice out of the box.',
+            description: 'Zero API keys required. Instant responses and voice-to-voice out of the box.',
             selected: _brainChoice == OnboardingBrainChoice.cloudFreeSpark,
             onTap: () => setState(
               () => _brainChoice = OnboardingBrainChoice.cloudFreeSpark,
@@ -218,8 +213,7 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
             icon: LucideIcons.hardDrive,
             title: 'Local Models (On-Device)',
             badge: 'Private',
-            description:
-                'Run AI models privately on your own machine, offline and under your control.',
+            description: 'Run AI models privately on your own machine, offline and under your control.',
             selected: _brainChoice == OnboardingBrainChoice.localModels,
             onTap: () => setState(
               () => _brainChoice = OnboardingBrainChoice.localModels,
@@ -236,8 +230,7 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
     return _OnboardingCard(
       eyebrow: 'STEP 2 OF 4 · 10S LIVE VOICE CHECK',
       title: 'Check your microphone',
-      subtitle:
-          'Say a quick hello to confirm Ino can hear you clearly during live calls.',
+      subtitle: 'Say a quick hello to confirm Ino can hear you clearly during live calls.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -329,8 +322,7 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
     return _OnboardingCard(
       eyebrow: 'STEP 3 OF 4 · DEVICE PAIRING',
       title: 'Connect your other devices',
-      subtitle:
-          'Sign in on your phone or laptop to sync securely across your devices—no network setup needed.',
+      subtitle: 'Sign in on your phone or laptop to sync securely across your devices—no network setup needed.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -408,11 +400,7 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
             ),
             child: Column(
               children: [
-                const Icon(
-                  LucideIcons.sparkles,
-                  size: 28,
-                  color: _actionBlue,
-                ),
+                const Icon(LucideIcons.sparkles, size: 28, color: _actionBlue),
                 const SizedBox(height: 10),
                 const Text(
                   'Quiet by default.',
@@ -431,10 +419,7 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
             ),
           ),
           const SizedBox(height: 24),
-          _buildNavRow(
-            primaryLabel: 'Open Workspace',
-            showBack: true,
-          ),
+          _buildNavRow(primaryLabel: 'Open Workspace', showBack: true),
         ],
       ),
     );

@@ -21,11 +21,9 @@ const Color _kApplePrimaryOnDark = Color(0xFF2997FF);
 Color _appleAccent(UiColors c) =>
     c.isDark ? _kApplePrimaryOnDark : _kApplePrimary;
 
-Color _appleTile1(UiColors c) =>
-    c.isDark ? _kAppleSurfaceTile1 : c.surfaceCard;
+Color _appleTile1(UiColors c) => c.isDark ? _kAppleSurfaceTile1 : c.surfaceCard;
 
-Color _appleTile2(UiColors c) =>
-    c.isDark ? _kAppleSurfaceTile2 : c.surfaceSunk;
+Color _appleTile2(UiColors c) => c.isDark ? _kAppleSurfaceTile2 : c.surfaceSunk;
 
 class _SuggestedLocalGguf {
   const _SuggestedLocalGguf({
@@ -151,7 +149,8 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
         (activeChoice != null && _isCloudSparkModel(activeChoice)) ||
         (widget.activeModelId == 'intochat/spark-free' ||
             widget.activeModelId == 'auto');
-    final displayLabel = activeChoice?.label ??
+    final displayLabel =
+        activeChoice?.label ??
         ((rawLabel != null && rawLabel.isNotEmpty)
             ? rawLabel
             : (isSpark ? 'Spark (Fast)' : 'Spark (Fast)'));

@@ -67,9 +67,7 @@ void main() {
         },
       );
 
-      await tester.pumpWidget(
-        wrap(renderButton(makeButton(key: 'dead'), ctx)),
-      );
+      await tester.pumpWidget(wrap(renderButton(makeButton(key: 'dead'), ctx)));
 
       final mixButton = tester.widget<UiMixButton>(
         find.byKey(const ValueKey('button:dead')),
@@ -192,7 +190,10 @@ void main() {
           renderButton(
             makeButton(
               key: 'intent_only',
-              intent: IntentNode(intentKind: IntentKind.values.first, arg: 'hello'),
+              intent: IntentNode(
+                intentKind: IntentKind.values.first,
+                arg: 'hello',
+              ),
             ),
             ctx,
           ),

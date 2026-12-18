@@ -150,8 +150,7 @@ final class UiColors extends ThemeExtension<UiColors> {
 
   Color get userBubble =>
       _userBubble ?? (isDark ? const Color(0xFF2A2A2C) : strong);
-  Color get userText =>
-      _userText ?? (isDark ? const Color(0xFFFFFFFF) : page);
+  Color get userText => _userText ?? (isDark ? const Color(0xFFFFFFFF) : page);
   Color get assistant => _assistant ?? surface;
   Color get assistantText => _assistantText ?? body;
   Color get assistantBorder => _assistantBorder ?? hairline;

@@ -228,8 +228,9 @@ class _DockToggleButton extends StatelessWidget {
     final fg = danger
         ? c.error
         : (highlight ? c.accent : (active ? c.textStrong : c.textMuted));
-    final borderColor =
-        danger ? c.error : (highlight ? c.accent : c.borderHairline);
+    final borderColor = danger
+        ? c.error
+        : (highlight ? c.accent : c.borderHairline);
 
     return Container(
       height: 28,

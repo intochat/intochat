@@ -4,20 +4,23 @@ import 'package:intochat_os_flutter_shell/workspace/files/files_browser_client.d
 
 void main() {
   group('ArtCraftFileRouting.documentPathOf', () {
-    test('uses canonical displayPath preserving subfolders and mount prefix', () {
-      const item = FileItemDto(
-        id: 'w:opaque-id',
-        name: 'a.fig',
-        kind: 'file',
-        connection: 'alice/local-cloud/main',
-        displayPath: '/work/sub/nested/a.fig',
-      );
+    test(
+      'uses canonical displayPath preserving subfolders and mount prefix',
+      () {
+        const item = FileItemDto(
+          id: 'w:opaque-id',
+          name: 'a.fig',
+          kind: 'file',
+          connection: 'alice/local-cloud/main',
+          displayPath: '/work/sub/nested/a.fig',
+        );
 
-      expect(
-        ArtCraftFileRouting.documentPathOf(item),
-        '/work/sub/nested/a.fig',
-      );
-    });
+        expect(
+          ArtCraftFileRouting.documentPathOf(item),
+          '/work/sub/nested/a.fig',
+        );
+      },
+    );
 
     test('preserves /local and /drive mount prefixes from displayPath', () {
       const localItem = FileItemDto(

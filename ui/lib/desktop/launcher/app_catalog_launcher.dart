@@ -31,10 +31,7 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
   bool _creativeFolderExpanded = false;
   bool _showDeveloperTools = false;
 
-  List<String> _availableCategories() => const [
-    'All',
-    ...calmLauncherSurfaces,
-  ];
+  List<String> _availableCategories() => const ['All', ...calmLauncherSurfaces];
 
   @override
   void dispose() {

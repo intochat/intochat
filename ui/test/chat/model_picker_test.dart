@@ -163,27 +163,23 @@ Future<List<Map<String, dynamic>>> _openPicker(
 }
 
 void main() {
-  testWidgets(
-    'renders a calm status pill with Local badge for local models',
-    (tester) async {
-      await _pumpPicker(tester);
+  testWidgets('renders a calm status pill with Local badge for local models', (
+    tester,
+  ) async {
+    await _pumpPicker(tester);
 
-      final pill = find.byKey(const ValueKey('thread-header-model-pill'));
-      expect(pill, findsOneWidget);
-      expect(
-        find.descendant(
-          of: pill,
-          matching: find.byKey(const ValueKey('model-pill-local-badge')),
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Qwen 3.5 4B'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('model-pill-warning-icon')),
-        findsNothing,
-      );
-    },
-  );
+    final pill = find.byKey(const ValueKey('thread-header-model-pill'));
+    expect(pill, findsOneWidget);
+    expect(
+      find.descendant(
+        of: pill,
+        matching: find.byKey(const ValueKey('model-pill-local-badge')),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Qwen 3.5 4B'), findsOneWidget);
+    expect(find.byKey(const ValueKey('model-pill-warning-icon')), findsNothing);
+  });
 
   testWidgets('shows warning indicator when active model is unavailable', (
     tester,
@@ -216,7 +212,10 @@ void main() {
 
       // Row 2: Installed Local Models
       expect(find.text('Installed Local Models'), findsOneWidget);
-      expect(find.byKey(const ValueKey('model-row:qwen3.5:4b')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('model-row:qwen3.5:4b')),
+        findsOneWidget,
+      );
 
       // Row 3: Cloud / BYOK collapsed by default behind quiet disclosure link
       expect(

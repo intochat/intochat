@@ -101,8 +101,10 @@ class _AudioOrbStage extends StatelessWidget {
             errorDetail!.toLowerCase().contains('credit') ||
             errorDetail!.toLowerCase().contains('quota') ||
             errorDetail!.toLowerCase().contains('unavailable'));
-    final orbSize = (MediaQuery.sizeOf(context).shortestSide * 0.28)
-        .clamp(180.0, 260.0);
+    final orbSize = (MediaQuery.sizeOf(context).shortestSide * 0.28).clamp(
+      180.0,
+      260.0,
+    );
 
     return Center(
       key: const ValueKey('call-audio-stage'),
@@ -365,7 +367,8 @@ class _TranscriptRail extends StatelessWidget {
                         ),
                       ],
                       if (tools.isNotEmpty) ...[
-                        if (cleanCaptions.isNotEmpty) const SizedBox(height: 10),
+                        if (cleanCaptions.isNotEmpty)
+                          const SizedBox(height: 10),
                         for (final tool in tools)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),
