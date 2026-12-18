@@ -38,8 +38,8 @@ class HostTrayAndOrbController extends ChangeNotifier {
   bool _companionOrbEnabled = false;
   String _mascotId = 'ino';
   String _globalHotkey = defaultTargetPlatform == TargetPlatform.macOS
-      ? '⌘/'
-      : 'Ctrl+/';
+      ? '⌘/+/'
+      : 'Ctrl+/+/';
   String _companionStateName = 'idle';
   double _audioLevel = 0.0;
   String? _activeToolLabel;
@@ -342,6 +342,13 @@ class _InoCompanionOrbAppState extends State<InoCompanionOrbApp> {
             audioLevel: _audioLevel,
             activeToolLabel: _activeToolLabel,
             onOpenChat: _handleOpenChat,
+            onSubmitPrompt: (prompt) =>
+                _invokeSafe('focusMainWindow', {'prompt': prompt}),
+            onResizeWindow: (size) => _invokeSafe('setOrbWindowSize', {
+              'width': size.width.round(),
+              'height': size.height.round(),
+            }),
+            onStartDrag: () => _invokeSafe('startOrbDrag'),
             onStartVoice: _handleStartVoice,
             onSwitchMascot: _handleSwitchMascot,
             onSleep: () => setState(() => _stateName = 'sleeping'),

@@ -12,6 +12,7 @@ import 'codebase/codebase_workspace_window.dart';
 import 'files/files_workspace_window.dart';
 import 'friends/friends_controller.dart';
 import 'media/media_gallery_window.dart';
+import 'notes/notes_recorder_window.dart';
 import 'shell_activation_router.dart';
 
 /// Shared widget factory that builds the pure content surface for any IntoChat
@@ -81,6 +82,11 @@ abstract final class AppSurfaceFactory {
           onOpenStudio: (studioId, docPath) =>
               onLaunchApp(studioId, openInput: docPath),
           onRevealInFiles: (_) => onLaunchApp('files'),
+        );
+      case 'notes':
+        surface = NotesRecorderWindow(
+          key: ValueKey('$keyPrefix:notes:$windowId'),
+          onAskIno: (_) => onLaunchApp('ino'),
         );
       case 'ino':
       case 'chat':

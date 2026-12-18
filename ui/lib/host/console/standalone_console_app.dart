@@ -7,7 +7,7 @@ import '../windowing/host_window_manager.dart';
 
 /// Root Flutter application for the standalone frameless `680×440` floating
 /// spotlight Console window (`--into-window-kind=console`).
-class StandaloneConsoleApp extends StatelessWidget {
+class StandaloneConsoleApp extends StatefulWidget {
   const StandaloneConsoleApp({
     super.key,
     this.channel = kHostShellChannel,
@@ -68,8 +68,46 @@ class StandaloneConsoleApp extends StatelessWidget {
     ),
   ];
 
+  @override
+  State<StandaloneConsoleApp> createState() => _StandaloneConsoleAppState();
+}
+
+class _StandaloneConsoleAppState extends State<StandaloneConsoleApp> {
+  int _focusNonce = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.channel.setMethodCallHandler(_handleNativeCall);
+  }
+
+  @override
+  void didUpdateWidget(covariant StandaloneConsoleApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.channel != widget.channel) {
+      oldWidget.channel.setMethodCallHandler(null);
+      widget.channel.setMethodCallHandler(_handleNativeCall);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.channel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  Future<dynamic> _handleNativeCall(MethodCall call) async {
+    final args = call.arguments;
+    final method = call.method == 'onHostCommand' && args is Map
+        ? (args['command'] as String? ?? '')
+        : call.method;
+    if (method == 'onConsoleShown' && mounted) {
+      setState(() => _focusNonce++);
+    }
+  }
+
   void _invokeSafe(String method, [Map<String, Object?>? args]) {
-    channel.invokeMethod<void>(method, args).catchError((_) {});
+    widget.channel.invokeMethod<void>(method, args).catchError((_) {});
   }
 
   void _hideConsole() => _invokeSafe('hideConsoleWindow');
@@ -94,18 +132,25 @@ class StandaloneConsoleApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseTheme = UiTheme.light('warm-paper');
+    final lightTheme = UiTheme.light('warm-paper').copyWith(
+      canvasColor: Colors.transparent,
+      scaffoldBackgroundColor: Colors.transparent,
+    );
+    final darkTheme = UiTheme.dark('warm-paper').copyWith(
+      canvasColor: Colors.transparent,
+      scaffoldBackgroundColor: Colors.transparent,
+    );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: baseTheme.copyWith(
-        canvasColor: Colors.transparent,
-        scaffoldBackgroundColor: Colors.transparent,
-      ),
+      themeMode: ThemeMode.system,
+      theme: lightTheme,
+      darkTheme: darkTheme,
       home: Scaffold(
         backgroundColor: Colors.transparent,
         body: CommandPalette(
           standalone: true,
-          apps: apps,
+          focusNonce: _focusNonce,
+          apps: widget.apps,
           onClose: _hideConsole,
           onLaunchApp: _launchApp,
           onAskIno: _askIno,
