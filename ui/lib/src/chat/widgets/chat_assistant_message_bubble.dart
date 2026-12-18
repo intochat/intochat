@@ -64,6 +64,9 @@ class ChatAssistantMessageBubble extends StatelessWidget {
     final attachments = message.attachments ?? const <AttachmentNode>[];
     final isRunning =
         parseMessageStatus(message.status) == WireMessageStatus.running;
+    final hasRunningActivity = activities.any(
+      (a) => parseActivityStatus(a.status) == WireActivityStatus.running,
+    );
     final explicitModelLabel = message.modelLabel;
     final rawChipModel =
         (explicitModelLabel != null && explicitModelLabel.trim().isNotEmpty)
@@ -143,7 +146,7 @@ class ChatAssistantMessageBubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (text.isNotEmpty) UiAssistantMarkdown(text),
-            if (isRunning) ...[
+            if (isRunning && !hasRunningActivity) ...[
               if (text.isNotEmpty) const SizedBox(height: 6),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -158,7 +161,8 @@ class ChatAssistantMessageBubble extends StatelessWidget {
                   const SizedBox(width: 6),
                   Text(
                     'Ino is thinking…',
-                    style: UiType.textStyle(12.5, color: c.textMuted),
+                    style: UiType.of(context).caption
+                        .copyWith(color: c.textMuted),
                   ),
                 ],
               ),

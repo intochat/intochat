@@ -5,8 +5,8 @@ import '../../design/patterns/patterns.dart';
 import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
-import '../../wire/wire.dart';
 import 'chat_entry_decorations.dart';
+import 'chat_tools_summary.dart';
 
 class ChatEntryAttachmentItem {
   const ChatEntryAttachmentItem({
@@ -139,7 +139,7 @@ class ChatThreadPeerTile extends StatelessWidget {
             if (text.isNotEmpty)
               SelectableText(
                 text,
-                style: UiType.textStyle(14, color: c.textStrong, height: 1.45),
+                style: UiType.of(context).body.copyWith(color: c.textStrong),
               ),
             ...embeds,
             if (threadReplyCount > 0 && onOpenSubThread != null)
@@ -221,18 +221,9 @@ class ChatThreadAssistantTile extends StatelessWidget {
       above: [
         if (roomOnly) const ChatRoomOnlyBadge(),
         if (toolNames.isNotEmpty)
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (final (idx, tool) in toolNames.indexed)
-                UiTag(
-                  tool,
-                  key: ValueKey('chat-tool-call-$idx-$tool'),
-                  icon: LucideIcons.check,
-                  tone: UiNodeTone.done,
-                ),
-            ],
+          ChatToolsSummary.fromToolNames(
+            toolNames: toolNames,
+            streaming: streaming,
           ),
       ],
       body: text.isNotEmpty
