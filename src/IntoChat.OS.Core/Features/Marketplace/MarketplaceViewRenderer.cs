@@ -433,8 +433,8 @@ internal static class MarketplaceViewRenderer
         return VStack(Space.Md)[
             Lottie(MotionAssets.EmptyBrain, width: 56, height: 56, fallbackIcon: "sparkles", automationName: "Select an item"),
             Empty(
-                "Select a Micro-Model, Skill, or App",
-                "Choose any item on the left to inspect calibrated Venn EvalCertificates, [EntityContract] compatibility, C# code, and .feature BDD specs.")
+                "Select an item",
+                "Choose a skill or app on the left to review its permissions, quality checks, and sharing options.")
         ];
     }
 
@@ -562,14 +562,46 @@ internal static class MarketplaceViewRenderer
                     .. requiredContracts.Select(contract =>
                     {
                         var isBound = boundSet.Contains(contract) && !missingSet.Contains(contract);
+                        var friendly = FormatPermissionLabel(contract);
                         return (Node)StatusWord(
                             isBound ? StatusKind.Done : StatusKind.Error,
-                            isBound ? $"Connected · {contract}" : $"Needs access · {contract}");
+                            isBound ? $"Connected · {friendly}" : $"Needs access · {friendly}");
                     }),
                 ],
                 maxVisible: 4,
                 overflowLabel: "Permissions",
                 automationName: "Required permissions");
+
+        var permissionsCard = Card(
+            "Permissions",
+            "What this item can access in your workspace.")[entityRow];
+
+        var drawerToggle = GhostButton(
+                state.ShowVerificationDrawer ? "Hide EvalCertificate & :7443 Mesh" : "EvalCertificate & :7443 Mesh details",
+                state.ShowVerificationDrawer ? "chevron-up" : "chevron-down")
+            .Small()
+            .Key("marketplace:toggle-verification-drawer")
+            .Sends(new MarketplaceToggleVerificationDrawer())
+            .ToNode();
+
+        var sharedCount = state.SharedSkillCards?.Count(c =>
+            string.Equals(c.SkillId, manifest.SkillId, StringComparison.OrdinalIgnoreCase)) ?? 0;
+        var verificationDrawer = state.ShowVerificationDrawer
+            ? Card(
+                "EvalCertificate & :7443 Mesh",
+                "Cryptographic verification and peer-to-peer Mesh distribution.")[
+                RecordCard(
+                    "EvalCertificate",
+                    manifest.Title,
+                    [
+                        new("SHA-256", ShortSha(bundle.Sha256)),
+                        new("Held-out Pass@1", $"{cert.HeldOutPassAt1:P0} (baseline {cert.BaselinePassAt1:P0})"),
+                        new("Calibration ECE", $"{cert.ExpectedCalibrationError:F3}"),
+                        new("Quality Checks", $"{cert.BddPassedCount}/{cert.BddTotalCount} passed"),
+                        new(":7443 Mesh", sharedCount > 0 ? $"Shared with {sharedCount} peer(s)" : "Ready to share over :7443 Mesh"),
+                    ])
+            ]
+            : null;
 
         var metricsSummary = isMicroModel
             ? $"{bundle.CompiledHeads.Length} capability(s) · {manifest.ZettelCount} note(s) · {manifest.RuleCount} rule(s)"
@@ -608,9 +640,14 @@ internal static class MarketplaceViewRenderer
                 ]
             ],
             certMetrics,
-            entityRow,
+            permissionsCard,
+            drawerToggle,
             Text(string.IsNullOrWhiteSpace(manifest.Summary) ? "No summary provided." : manifest.Summary),
         };
+        if (verificationDrawer is not null)
+        {
+            nodes.Insert(nodes.Count - 1, verificationDrawer);
+        }
 
         var files = new List<(string Key, string Label, string Content, string Language)>();
         foreach (var script in bundle.Scripts ?? [])
@@ -912,6 +949,17 @@ internal static class MarketplaceViewRenderer
             .Key($"marketplace:tab:{id}")
             .Sends(new MarketplaceSetTab(id))
             .ToNode();
+
+    private static string FormatPermissionLabel(string contract) => contract.Trim().ToLowerInvariant() switch
+    {
+        "entity.docs.official" => $"Official docs ({contract})",
+        "entity.vcs" => $"Source code & Git ({contract})",
+        "entity.canvas.raster" => $"ArtCraft canvas ({contract})",
+        "files.read" => $"Read files ({contract})",
+        "files.write" => $"Edit files ({contract})",
+        "rooms.edit" => $"Edit shared rooms ({contract})",
+        _ => contract,
+    };
 
     private static string AppCategory(GalleryEntry entry)
     {
