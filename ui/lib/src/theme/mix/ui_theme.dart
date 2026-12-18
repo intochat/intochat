@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../ui_kit/tokens/ic_theme.dart';
 import '../colors/ui_colors.dart';
 import '../tokens/ui_shadows.dart';
 import '../tokens/ui_tokens.dart';
@@ -39,8 +40,7 @@ abstract final class UiTheme {
     'light' || 'paper' => ThemeMode.light,
     'dark' || 'midnight' || 'lumen' => ThemeMode.dark,
     _ => switch (paletteName(stored)) {
-      'warm-paper' => ThemeMode.light,
-      'intochat' => ThemeMode.system,
+      'warm-paper' || 'intochat' => ThemeMode.system,
       _ => ThemeMode.dark,
     },
   };
@@ -129,7 +129,7 @@ abstract final class UiTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
-      extensions: [resolvedTokens, c],
+      extensions: [resolvedTokens, c, IcTheme.fromLegacy(c, resolvedTokens)],
       colorScheme: scheme,
       fontFamily: UiType.sans,
       scaffoldBackgroundColor: c.page,
