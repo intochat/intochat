@@ -172,12 +172,7 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
             leftTag.EnsureCompatible(rightTag);
         }
 
-        if (left.Length != right.Length)
-        {
-            throw new InvalidOperationException($"VectorTag Dimensions mismatch: {left.Length} vs {right.Length}.");
-        }
-
-        return left.IsEmpty ? 0f : TensorPrimitives.CosineSimilarity(left, right);
+        return VectorSimilarityHelpers.CosineSimilarity(left, right);
     }
 
     internal async Task<PersonalMemoryHit[]> SearchWithTagAsync(
@@ -544,45 +539,10 @@ internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
     }
 
     internal static HashSet<string> TokenizeBilingual(string? text)
-    {
-        var tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrWhiteSpace(text)) { return tokens; }
-
-        var sb = new StringBuilder();
-        foreach (var ch in text)
-        {
-            if (char.IsLetterOrDigit(ch))
-            {
-                sb.Append(char.ToLowerInvariant(ch));
-            }
-            else if (sb.Length > 0)
-            {
-                if (sb.Length >= 2) { tokens.Add(sb.ToString()); }
-                sb.Clear();
-            }
-        }
-
-        if (sb.Length >= 2) { tokens.Add(sb.ToString()); }
-        return tokens;
-    }
+        => VectorSimilarityHelpers.TokenizeBilingual(text);
 
     internal static double ScoreLexical(HashSet<string> queryTokens, string title, string text)
-    {
-        if (queryTokens.Count == 0) { return 1.0; }
-        var docTokens = TokenizeBilingual($"{title} {text}");
-        if (docTokens.Count == 0) { return 0.0; }
-
-        var matched = 0;
-        foreach (var qt in queryTokens)
-        {
-            if (docTokens.Contains(qt) || docTokens.Any(dt => dt.StartsWith(qt, StringComparison.OrdinalIgnoreCase)))
-            {
-                matched++;
-            }
-        }
-
-        return matched == 0 ? 0.0 : (double)matched / queryTokens.Count;
-    }
+        => VectorSimilarityHelpers.ScoreLexicalOverlap(queryTokens, title, text, emptyQueryScore: 1.0);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Skipped malformed vector JSONL line for brain '{BrainId}'")]
     private static partial void LogSkippedMalformedVectorLine(ILogger logger, Exception error, string brainId);

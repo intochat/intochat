@@ -67,29 +67,25 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
         var connStr = ResolveConnectionString(brain);
         EnsureSchema(connStr);
 
-        await using var conn = new SqliteConnection(connStr);
-        await conn.OpenAsync(ct).ConfigureAwait(false);
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
+        return await SqliteConnectionHelper.QuerySingleOrDefaultAsync(
+            connStr,
+            """
             SELECT payload, version, etag, state_type
             FROM state_records
             WHERE store_name = $store AND owner_key = $owner AND state_name = $state;
-            """;
-        cmd.Parameters.AddWithValue("$store", storeName);
-        cmd.Parameters.AddWithValue("$owner", ownerKey);
-        cmd.Parameters.AddWithValue("$state", stateName);
-
-        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
-        {
-            return null;
-        }
-
-        var rawPayload = (byte[])reader.GetValue(0);
-        var version = reader.GetInt64(1);
-        var etag = reader.GetString(2);
-        var stateType = reader.IsDBNull(3) ? null : reader.GetString(3);
-        return new StoredStateRecord(rawPayload, version, stateType, new BrainRecordStamp(true, version, etag));
+            """,
+            static reader =>
+            {
+                var rawPayload = (byte[])reader.GetValue(0);
+                var version = reader.GetInt64(1);
+                var etag = reader.GetString(2);
+                var stateType = reader.IsDBNull(3) ? null : reader.GetString(3);
+                return new StoredStateRecord(rawPayload, version, stateType, new BrainRecordStamp(true, version, etag));
+            },
+            ct,
+            ("$store", storeName),
+            ("$owner", ownerKey),
+            ("$state", stateName)).ConfigureAwait(false);
     }
 
     public async ValueTask<BrainRecordStamp> WriteRecordAsync(
@@ -109,23 +105,18 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
 
         var connStr = ResolveConnectionString(brain);
         EnsureSchema(connStr);
-        var gate = GetGate(connStr);
-        await gate.WaitAsync(ct).ConfigureAwait(false);
-        try
+        return await SqliteConnectionHelper.WithTransactionAsync(connStr, GetGate(connStr), async (conn, tx) =>
         {
-            await using var conn = new SqliteConnection(connStr);
-            await conn.OpenAsync(ct).ConfigureAwait(false);
-            await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
-
             var current = await ReadStampInTxAsync(conn, tx, storeName, ownerKey, stateName, ct).ConfigureAwait(false);
             ValidateOptimisticStamp(ownerKey, stateName, current, expected);
 
             var nextVersion = current.Exists ? current.Version + 1 : 1;
             var nextEtag = nextVersion.ToString(CultureInfo.InvariantCulture);
 
-            await using var upsert = conn.CreateCommand();
-            upsert.Transaction = tx;
-            upsert.CommandText = """
+            await SqliteConnectionHelper.ExecuteNonQueryAsync(
+                conn,
+                tx,
+                """
                 INSERT INTO state_records (store_name, owner_key, state_name, payload, version, etag, state_type, updated_unix_ms)
                 VALUES ($store, $owner, $state, $payload, $version, $etag, $type, $now)
                 ON CONFLICT(store_name, owner_key, state_name) DO UPDATE SET
@@ -134,24 +125,19 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
                     etag = excluded.etag,
                     state_type = excluded.state_type,
                     updated_unix_ms = excluded.updated_unix_ms;
-                """;
-            upsert.Parameters.AddWithValue("$store", storeName);
-            upsert.Parameters.AddWithValue("$owner", ownerKey);
-            upsert.Parameters.AddWithValue("$state", stateName);
-            upsert.Parameters.AddWithValue("$payload", payload.ToArray());
-            upsert.Parameters.AddWithValue("$version", nextVersion);
-            upsert.Parameters.AddWithValue("$etag", nextEtag);
-            upsert.Parameters.AddWithValue("$type", (object?)stateType ?? DBNull.Value);
-            upsert.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-            await upsert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                """,
+                ct,
+                ("$store", storeName),
+                ("$owner", ownerKey),
+                ("$state", stateName),
+                ("$payload", payload.ToArray()),
+                ("$version", nextVersion),
+                ("$etag", nextEtag),
+                ("$type", stateType),
+                ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())).ConfigureAwait(false);
 
-            await tx.CommitAsync(ct).ConfigureAwait(false);
             return new BrainRecordStamp(true, nextVersion, nextEtag);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        }, ct).ConfigureAwait(false);
     }
 
     public async ValueTask<BrainRecordStamp> ClearRecordAsync(
@@ -169,38 +155,28 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
 
         var connStr = ResolveConnectionString(brain);
         EnsureSchema(connStr);
-        var gate = GetGate(connStr);
-        await gate.WaitAsync(ct).ConfigureAwait(false);
-        try
+        return await SqliteConnectionHelper.WithTransactionAsync(connStr, GetGate(connStr), async (conn, tx) =>
         {
-            await using var conn = new SqliteConnection(connStr);
-            await conn.OpenAsync(ct).ConfigureAwait(false);
-            await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
-
             var current = await ReadStampInTxAsync(conn, tx, storeName, ownerKey, stateName, ct).ConfigureAwait(false);
             if (expected.Exists || expected.ETag is not null)
             {
                 ValidateOptimisticStamp(ownerKey, stateName, current, expected);
             }
 
-            await using var del = conn.CreateCommand();
-            del.Transaction = tx;
-            del.CommandText = """
+            await SqliteConnectionHelper.ExecuteNonQueryAsync(
+                conn,
+                tx,
+                """
                 DELETE FROM state_records
                 WHERE store_name = $store AND owner_key = $owner AND state_name = $state;
-                """;
-            del.Parameters.AddWithValue("$store", storeName);
-            del.Parameters.AddWithValue("$owner", ownerKey);
-            del.Parameters.AddWithValue("$state", stateName);
-            await del.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                """,
+                ct,
+                ("$store", storeName),
+                ("$owner", ownerKey),
+                ("$state", stateName)).ConfigureAwait(false);
 
-            await tx.CommitAsync(ct).ConfigureAwait(false);
             return new BrainRecordStamp(false, 0, null);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        }, ct).ConfigureAwait(false);
     }
 
     public async ValueTask AppendWalSegmentAsync(
@@ -218,27 +194,20 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
         var journalKey = ComposeJournalKey(grainType, grainKey);
         var connStr = ResolveConnectionString(brain);
         EnsureSchema(connStr);
-        var gate = GetGate(connStr);
-        await gate.WaitAsync(ct).ConfigureAwait(false);
-        try
+        await SqliteConnectionHelper.WithGateAsync(GetGate(connStr), async () =>
         {
             var stored = SealWalIfConfigured(journalKey, segmentBytes.Span);
-            await using var conn = new SqliteConnection(connStr);
-            await conn.OpenAsync(ct).ConfigureAwait(false);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
+            await SqliteConnectionHelper.ExecuteNonQueryAsync(
+                connStr,
+                """
                 INSERT INTO journal_wal_segments (journal_id, segment_bytes, created_unix_ms)
                 VALUES ($id, $bytes, $now);
-                """;
-            cmd.Parameters.AddWithValue("$id", journalKey);
-            cmd.Parameters.AddWithValue("$bytes", stored);
-            cmd.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
+                """,
+                ct,
+                ("$id", journalKey),
+                ("$bytes", stored),
+                ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
     }
 
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadWalSegmentsAsync(
@@ -280,43 +249,31 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
         var journalKey = ComposeJournalKey(grainType, grainKey);
         var connStr = ResolveConnectionString(brain);
         EnsureSchema(connStr);
-        var gate = GetGate(connStr);
-        await gate.WaitAsync(ct).ConfigureAwait(false);
-        try
+        await SqliteConnectionHelper.WithTransactionAsync(connStr, GetGate(connStr), async (conn, tx) =>
         {
-            await using var conn = new SqliteConnection(connStr);
-            await conn.OpenAsync(ct).ConfigureAwait(false);
-            await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
-
-            await using (var del = conn.CreateCommand())
-            {
-                del.Transaction = tx;
-                del.CommandText = "DELETE FROM journal_wal_segments WHERE journal_id = $id;";
-                del.Parameters.AddWithValue("$id", journalKey);
-                await del.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-            }
+            await SqliteConnectionHelper.ExecuteNonQueryAsync(
+                conn,
+                tx,
+                "DELETE FROM journal_wal_segments WHERE journal_id = $id;",
+                ct,
+                ("$id", journalKey)).ConfigureAwait(false);
 
             if (!compactedSnapshot.IsEmpty)
             {
                 var stored = SealWalIfConfigured(journalKey, compactedSnapshot.Span);
-                await using var ins = conn.CreateCommand();
-                ins.Transaction = tx;
-                ins.CommandText = """
+                await SqliteConnectionHelper.ExecuteNonQueryAsync(
+                    conn,
+                    tx,
+                    """
                     INSERT INTO journal_wal_segments (journal_id, segment_bytes, created_unix_ms)
                     VALUES ($id, $bytes, $now);
-                    """;
-                ins.Parameters.AddWithValue("$id", journalKey);
-                ins.Parameters.AddWithValue("$bytes", stored);
-                ins.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                await ins.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    """,
+                    ct,
+                    ("$id", journalKey),
+                    ("$bytes", stored),
+                    ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())).ConfigureAwait(false);
             }
-
-            await tx.CommitAsync(ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        }, ct).ConfigureAwait(false);
     }
 
     public async ValueTask<IReadOnlyList<(string Name, byte[] Payload)>> ReadKeyRingAsync(string scope, CancellationToken ct = default)
@@ -379,9 +336,7 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
 
         var connStr = _home.SystemSqliteConnectionString;
         EnsureSchema(connStr);
-        var gate = GetGate(connStr);
-        await gate.WaitAsync(ct).ConfigureAwait(false);
-        try
+        await SqliteConnectionHelper.WithGateAsync(GetGate(connStr), async () =>
         {
             var raw = payload.ToArray();
             var isSealed = false;
@@ -391,24 +346,19 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
                 isSealed = true;
             }
 
-            await using var conn = new SqliteConnection(connStr);
-            await conn.OpenAsync(ct).ConfigureAwait(false);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
+            await SqliteConnectionHelper.ExecuteNonQueryAsync(
+                connStr,
+                """
                 INSERT INTO key_ring (scope, friendly_name, payload, is_sealed, created_unix_ms)
                 VALUES ($scope, $name, $payload, $sealed, $now);
-                """;
-            cmd.Parameters.AddWithValue("$scope", scope);
-            cmd.Parameters.AddWithValue("$name", friendlyName ?? string.Empty);
-            cmd.Parameters.AddWithValue("$payload", raw);
-            cmd.Parameters.AddWithValue("$sealed", isSealed ? 1 : 0);
-            cmd.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
+                """,
+                ct,
+                ("$scope", scope),
+                ("$name", friendlyName ?? string.Empty),
+                ("$payload", raw),
+                ("$sealed", isSealed ? 1 : 0),
+                ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
     }
 
     // ---- Journal Metadata & Catalog operations for Orleans.Journaling ----
@@ -422,29 +372,21 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
         var brain = InferBrainFromJournalId(journalId);
         var connStr = ResolveConnectionString(brain);
         EnsureSchema(connStr);
-        var gate = GetGate(connStr);
-        await gate.WaitAsync(ct).ConfigureAwait(false);
-        try
+        return await SqliteConnectionHelper.WithGateAsync(GetGate(connStr), async () =>
         {
-            await using var conn = new SqliteConnection(connStr);
-            await conn.OpenAsync(ct).ConfigureAwait(false);
-            var propsJson = SerializeProps(properties);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
+            var inserted = await SqliteConnectionHelper.ExecuteNonQueryAsync(
+                connStr,
+                """
                 INSERT OR IGNORE INTO journal_wal_meta (journal_id, format_key, etag, properties_json, updated_unix_ms)
                 VALUES ($id, $fmt, '1', $props, $now);
-                """;
-            cmd.Parameters.AddWithValue("$id", journalId.ToString());
-            cmd.Parameters.AddWithValue("$fmt", formatKey ?? string.Empty);
-            cmd.Parameters.AddWithValue("$props", propsJson);
-            cmd.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-            var inserted = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                """,
+                ct,
+                ("$id", journalId.ToString()),
+                ("$fmt", formatKey ?? string.Empty),
+                ("$props", SerializeProps(properties)),
+                ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())).ConfigureAwait(false);
             return inserted > 0;
-        }
-        finally
-        {
-            gate.Release();
-        }
+        }, ct).ConfigureAwait(false);
     }
 
     internal async ValueTask<IJournalMetadata?> GetJournalMetadataAsync(JournalId journalId, CancellationToken ct)
@@ -453,21 +395,12 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
         var connStr = ResolveConnectionString(brain);
         EnsureSchema(connStr);
 
-        await using var conn = new SqliteConnection(connStr);
-        await conn.OpenAsync(ct).ConfigureAwait(false);
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT format_key, etag, properties_json FROM journal_wal_meta WHERE journal_id = $id;";
-        cmd.Parameters.AddWithValue("$id", journalId.ToString());
-        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
-        {
-            return null;
-        }
-
-        var fmt = reader.GetString(0);
-        var etag = reader.GetString(1);
-        var props = DeserializeProps(reader.GetString(2));
-        return new JournalMetadata(fmt, etag, props);
+        return await SqliteConnectionHelper.QuerySingleOrDefaultAsync<IJournalMetadata>(
+            connStr,
+            "SELECT format_key, etag, properties_json FROM journal_wal_meta WHERE journal_id = $id;",
+            static reader => new JournalMetadata(reader.GetString(0), reader.GetString(1), DeserializeProps(reader.GetString(2))),
+            ct,
+            ("$id", journalId.ToString())).ConfigureAwait(false);
     }
 
     internal async ValueTask<IJournalMetadata?> UpdateJournalMetadataAsync(
@@ -480,35 +413,25 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
         var brain = InferBrainFromJournalId(journalId);
         var connStr = ResolveConnectionString(brain);
         EnsureSchema(connStr);
-        var gate = GetGate(connStr);
-        await gate.WaitAsync(ct).ConfigureAwait(false);
-        try
+        return await SqliteConnectionHelper.WithTransactionAsync<IJournalMetadata?>(connStr, GetGate(connStr), async (conn, tx) =>
         {
-            await using var conn = new SqliteConnection(connStr);
-            await conn.OpenAsync(ct).ConfigureAwait(false);
-            await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+            var existing = await SqliteConnectionHelper.QuerySingleOrDefaultAsync(
+                conn,
+                tx,
+                "SELECT format_key, etag, properties_json FROM journal_wal_meta WHERE journal_id = $id;",
+                static reader => (
+                    Format: reader.GetString(0),
+                    ETag: reader.GetString(1),
+                    Props: new Dictionary<string, string>(DeserializeProps(reader.GetString(2)), StringComparer.Ordinal)),
+                ct,
+                ("$id", journalId.ToString())).ConfigureAwait(false);
 
-            string fmt;
-            string currentEtag;
-            Dictionary<string, string> props;
-
-            await using (var sel = conn.CreateCommand())
+            if (existing == default)
             {
-                sel.Transaction = tx;
-                sel.CommandText = "SELECT format_key, etag, properties_json FROM journal_wal_meta WHERE journal_id = $id;";
-                sel.Parameters.AddWithValue("$id", journalId.ToString());
-                await using var reader = await sel.ExecuteReaderAsync(ct).ConfigureAwait(false);
-                if (!await reader.ReadAsync(ct).ConfigureAwait(false))
-                {
-                    return null;
-                }
-
-                fmt = reader.GetString(0);
-                currentEtag = reader.GetString(1);
-                props = new Dictionary<string, string>(DeserializeProps(reader.GetString(2)), StringComparer.Ordinal);
+                return null;
             }
 
-            if (expectedETag is not null && !string.Equals(currentEtag, expectedETag, StringComparison.Ordinal))
+            if (expectedETag is not null && !string.Equals(existing.ETag, expectedETag, StringComparison.Ordinal))
             {
                 return null;
             }
@@ -517,7 +440,7 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
             {
                 foreach (var k in remove)
                 {
-                    props.Remove(k);
+                    existing.Props.Remove(k);
                 }
             }
 
@@ -525,36 +448,29 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
             {
                 foreach (var (k, v) in set)
                 {
-                    props[k] = v;
+                    existing.Props[k] = v;
                 }
             }
 
-            var nextEtagNum = long.TryParse(currentEtag, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n + 1 : 2;
+            var nextEtagNum = long.TryParse(existing.ETag, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n + 1 : 2;
             var nextEtag = nextEtagNum.ToString(CultureInfo.InvariantCulture);
-            var propsJson = SerializeProps(props);
 
-            await using (var upd = conn.CreateCommand())
-            {
-                upd.Transaction = tx;
-                upd.CommandText = """
-                    UPDATE journal_wal_meta
-                    SET etag = $etag, properties_json = $props, updated_unix_ms = $now
-                    WHERE journal_id = $id;
-                    """;
-                upd.Parameters.AddWithValue("$etag", nextEtag);
-                upd.Parameters.AddWithValue("$props", propsJson);
-                upd.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                upd.Parameters.AddWithValue("$id", journalId.ToString());
-                await upd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-            }
+            await SqliteConnectionHelper.ExecuteNonQueryAsync(
+                conn,
+                tx,
+                """
+                UPDATE journal_wal_meta
+                SET etag = $etag, properties_json = $props, updated_unix_ms = $now
+                WHERE journal_id = $id;
+                """,
+                ct,
+                ("$etag", nextEtag),
+                ("$props", SerializeProps(existing.Props)),
+                ("$now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()),
+                ("$id", journalId.ToString())).ConfigureAwait(false);
 
-            await tx.CommitAsync(ct).ConfigureAwait(false);
-            return new JournalMetadata(fmt, nextEtag, props);
-        }
-        finally
-        {
-            gate.Release();
-        }
+            return new JournalMetadata(existing.Format, nextEtag, existing.Props);
+        }, ct).ConfigureAwait(false);
     }
 
     internal async ValueTask DeleteJournalAsync(JournalId journalId, CancellationToken ct)
@@ -562,31 +478,12 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
         var brain = InferBrainFromJournalId(journalId);
         var connStr = ResolveConnectionString(brain);
         EnsureSchema(connStr);
-        var gate = GetGate(connStr);
-        await gate.WaitAsync(ct).ConfigureAwait(false);
-        try
+        await SqliteConnectionHelper.WithTransactionAsync(connStr, GetGate(connStr), async (conn, tx) =>
         {
-            await using var conn = new SqliteConnection(connStr);
-            await conn.OpenAsync(ct).ConfigureAwait(false);
-            await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
-
-            foreach (var sql in (string[])[
-                "DELETE FROM journal_wal_segments WHERE journal_id = $id;",
-                "DELETE FROM journal_wal_meta WHERE journal_id = $id;"])
-            {
-                await using var cmd = conn.CreateCommand();
-                cmd.Transaction = tx;
-                cmd.CommandText = sql;
-                cmd.Parameters.AddWithValue("$id", journalId.ToString());
-                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-            }
-
-            await tx.CommitAsync(ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
+            var id = journalId.ToString();
+            await SqliteConnectionHelper.ExecuteNonQueryAsync(conn, tx, "DELETE FROM journal_wal_segments WHERE journal_id = $id;", ct, ("$id", id)).ConfigureAwait(false);
+            await SqliteConnectionHelper.ExecuteNonQueryAsync(conn, tx, "DELETE FROM journal_wal_meta WHERE journal_id = $id;", ct, ("$id", id)).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
     }
 
     // ---- Reminders operations ----
@@ -791,26 +688,19 @@ public sealed class SqliteBrainStateStore : IBrainStateStore, IDisposable
         string ownerKey,
         string stateName,
         CancellationToken ct)
-    {
-        await using var cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = """
+        => await SqliteConnectionHelper.QuerySingleOrDefaultAsync(
+            conn,
+            tx,
+            """
             SELECT version, etag
             FROM state_records
             WHERE store_name = $store AND owner_key = $owner AND state_name = $state;
-            """;
-        cmd.Parameters.AddWithValue("$store", storeName);
-        cmd.Parameters.AddWithValue("$owner", ownerKey);
-        cmd.Parameters.AddWithValue("$state", stateName);
-
-        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
-        {
-            return new BrainRecordStamp(false, 0, null);
-        }
-
-        return new BrainRecordStamp(true, reader.GetInt64(0), reader.GetString(1));
-    }
+            """,
+            static reader => new BrainRecordStamp(true, reader.GetInt64(0), reader.GetString(1)),
+            ct,
+            ("$store", storeName),
+            ("$owner", ownerKey),
+            ("$state", stateName)).ConfigureAwait(false);
 
     private static void ValidateOptimisticStamp(
         string ownerKey,
@@ -1070,69 +960,51 @@ public sealed class SqliteReminderTable(SqliteBrainStateStore store) : IReminder
     public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public async Task<ReminderTableData> ReadRows(GrainId grainId)
-    {
-        await using var conn = new SqliteConnection(store.SystemConnectionString);
-        await conn.OpenAsync().ConfigureAwait(false);
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
+        => new(await SqliteConnectionHelper.QueryListAsync(
+            store.SystemConnectionString,
+            """
             SELECT grain_id, reminder_name, start_at_ticks, period_ticks, etag
             FROM orleans_reminders
             WHERE grain_id = $gid;
-            """;
-        cmd.Parameters.AddWithValue("$gid", grainId.ToString());
-        return new ReminderTableData(await ReadEntriesAsync(cmd).ConfigureAwait(false));
-    }
+            """,
+            ToReminderEntry,
+            CancellationToken.None,
+            ("$gid", grainId.ToString())).ConfigureAwait(false));
 
     public async Task<ReminderTableData> ReadRows(uint begin, uint end)
     {
-        await using var conn = new SqliteConnection(store.SystemConnectionString);
-        await conn.OpenAsync().ConfigureAwait(false);
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT grain_id, reminder_name, start_at_ticks, period_ticks, etag, grain_hash FROM orleans_reminders;";
-        var all = new List<ReminderEntry>();
-        await using var reader = await cmd.ExecuteReaderAsync().ConfigureAwait(false);
-        while (await reader.ReadAsync().ConfigureAwait(false))
-        {
-            var hash = unchecked((uint)reader.GetInt64(5));
-            if (InRange(hash, begin, end))
-            {
-                all.Add(ToReminderEntry(reader));
-            }
-        }
-
-        return new ReminderTableData(all);
+        var all = await SqliteConnectionHelper.QueryListAsync(
+            store.SystemConnectionString,
+            "SELECT grain_id, reminder_name, start_at_ticks, period_ticks, etag, grain_hash FROM orleans_reminders;",
+            static reader => (Entry: ToReminderEntry(reader), Hash: unchecked((uint)reader.GetInt64(5))),
+            CancellationToken.None).ConfigureAwait(false);
+        return new ReminderTableData([.. all.Where(x => InRange(x.Hash, begin, end)).Select(static x => x.Entry)]);
     }
 
     public async Task<ReminderEntry?> ReadRow(GrainId grainId, string reminderName)
-    {
-        await using var conn = new SqliteConnection(store.SystemConnectionString);
-        await conn.OpenAsync().ConfigureAwait(false);
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
+        => await SqliteConnectionHelper.QuerySingleOrDefaultAsync(
+            store.SystemConnectionString,
+            """
             SELECT grain_id, reminder_name, start_at_ticks, period_ticks, etag
             FROM orleans_reminders
             WHERE grain_id = $gid AND reminder_name = $name;
-            """;
-        cmd.Parameters.AddWithValue("$gid", grainId.ToString());
-        cmd.Parameters.AddWithValue("$name", reminderName);
-        var list = await ReadEntriesAsync(cmd).ConfigureAwait(false);
-        return list.Count > 0 ? list[0] : null;
-    }
+            """,
+            ToReminderEntry,
+            CancellationToken.None,
+            ("$gid", grainId.ToString()),
+            ("$name", reminderName)).ConfigureAwait(false);
 
     public async Task<string?> UpsertRow(ReminderEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
         var connStr = store.SystemConnectionString;
-        var gate = store.SystemWriteGate;
-        await gate.WaitAsync().ConfigureAwait(false);
-        try
+        return await SqliteConnectionHelper.WithGateAsync(store.SystemWriteGate, async () =>
         {
             var nextEtag = Guid.NewGuid().ToString("N");
             long hash = entry.GrainId.GetUniformHashCode();
-            await using var conn = new SqliteConnection(connStr);
-            await conn.OpenAsync().ConfigureAwait(false);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
+            await SqliteConnectionHelper.ExecuteNonQueryAsync(
+                connStr,
+                """
                 INSERT INTO orleans_reminders (grain_id, reminder_name, grain_hash, start_at_ticks, period_ticks, etag)
                 VALUES ($gid, $name, $hash, $start, $period, $etag)
                 ON CONFLICT(grain_id, reminder_name) DO UPDATE SET
@@ -1140,77 +1012,44 @@ public sealed class SqliteReminderTable(SqliteBrainStateStore store) : IReminder
                     start_at_ticks = excluded.start_at_ticks,
                     period_ticks = excluded.period_ticks,
                     etag = excluded.etag;
-                """;
-            cmd.Parameters.AddWithValue("$gid", entry.GrainId.ToString());
-            cmd.Parameters.AddWithValue("$name", entry.ReminderName);
-            cmd.Parameters.AddWithValue("$hash", hash);
-            cmd.Parameters.AddWithValue("$start", entry.StartAt.ToUniversalTime().Ticks);
-            cmd.Parameters.AddWithValue("$period", entry.Period.Ticks);
-            cmd.Parameters.AddWithValue("$etag", nextEtag);
-            await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
-            return nextEtag;
-        }
-        finally
-        {
-            gate.Release();
-        }
+                """,
+                CancellationToken.None,
+                ("$gid", entry.GrainId.ToString()),
+                ("$name", entry.ReminderName),
+                ("$hash", hash),
+                ("$start", entry.StartAt.ToUniversalTime().Ticks),
+                ("$period", entry.Period.Ticks),
+                ("$etag", nextEtag)).ConfigureAwait(false);
+            return (string?)nextEtag;
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 
     public async Task<bool> RemoveRow(GrainId grainId, string reminderName, string eTag)
     {
         var connStr = store.SystemConnectionString;
-        var gate = store.SystemWriteGate;
-        await gate.WaitAsync().ConfigureAwait(false);
-        try
+        return await SqliteConnectionHelper.WithGateAsync(store.SystemWriteGate, async () =>
         {
-            await using var conn = new SqliteConnection(connStr);
-            await conn.OpenAsync().ConfigureAwait(false);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
+            var deleted = await SqliteConnectionHelper.ExecuteNonQueryAsync(
+                connStr,
+                """
                 DELETE FROM orleans_reminders
                 WHERE grain_id = $gid AND reminder_name = $name AND etag = $etag;
-                """;
-            cmd.Parameters.AddWithValue("$gid", grainId.ToString());
-            cmd.Parameters.AddWithValue("$name", reminderName);
-            cmd.Parameters.AddWithValue("$etag", eTag ?? string.Empty);
-            var deleted = await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+                """,
+                CancellationToken.None,
+                ("$gid", grainId.ToString()),
+                ("$name", reminderName),
+                ("$etag", eTag ?? string.Empty)).ConfigureAwait(false);
             return deleted > 0;
-        }
-        finally
-        {
-            gate.Release();
-        }
+        }, CancellationToken.None).ConfigureAwait(false);
     }
 
     public async Task TestOnlyClearTable()
     {
         var connStr = store.SystemConnectionString;
-        var gate = store.SystemWriteGate;
-        await gate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            await using var conn = new SqliteConnection(connStr);
-            await conn.OpenAsync().ConfigureAwait(false);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "DELETE FROM orleans_reminders;";
-            await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
-    }
-
-    private static async Task<List<ReminderEntry>> ReadEntriesAsync(SqliteCommand cmd)
-    {
-        var rows = new List<ReminderEntry>();
-        await using var reader = await cmd.ExecuteReaderAsync().ConfigureAwait(false);
-        while (await reader.ReadAsync().ConfigureAwait(false))
-        {
-            rows.Add(ToReminderEntry(reader));
-        }
-
-        return rows;
+        await SqliteConnectionHelper.WithGateAsync(
+            store.SystemWriteGate,
+            async () => _ = await SqliteConnectionHelper.ExecuteNonQueryAsync(connStr, "DELETE FROM orleans_reminders;", CancellationToken.None).ConfigureAwait(false),
+            CancellationToken.None).ConfigureAwait(false);
     }
 
     private static ReminderEntry ToReminderEntry(SqliteDataReader reader)

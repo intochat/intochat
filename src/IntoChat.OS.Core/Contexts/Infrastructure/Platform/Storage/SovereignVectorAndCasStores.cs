@@ -458,7 +458,7 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
                 return [];
             }
 
-            var queryTokens = Tokenize(lexicalQuery);
+            var queryTokens = VectorSimilarityHelpers.TokenizeBilingual(lexicalQuery);
             var scored = new List<(PersistedSlabMetadataEntry Entry, double Dense, double Lexical)>(_entries.Count);
 
             foreach (var e in _entries)
@@ -478,33 +478,14 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
                     continue;
                 }
 
-                double dense = 0;
-                if (!queryVector.IsEmpty && e.VectorLength > 0)
-                {
-                    var slice = _slab.AsSpan(e.VectorOffset, e.VectorLength);
-                    if (e.VectorLength == queryVector.Length)
-                    {
-                        var sim = TensorPrimitives.CosineSimilarity(queryVector, slice);
-                        if (!float.IsNaN(sim) && sim > 0f)
-                        {
-                            dense = sim;
-                        }
-                    }
-                    else
-                    {
-                        var projected = ProcrustesCompassAligner.ProjectOrthogonalDeterministic(slice, queryVector.Length);
-                        var sim = TensorPrimitives.CosineSimilarity(queryVector, projected);
-                        if (!float.IsNaN(sim) && sim > 0f)
-                        {
-                            dense = sim;
-                        }
-                    }
-                }
+                var dense = (!queryVector.IsEmpty && e.VectorLength > 0)
+                    ? VectorSimilarityHelpers.PositiveCosineSimilarity(queryVector, _slab.AsSpan(e.VectorOffset, e.VectorLength))
+                    : 0.0;
 
                 double lexical = 0;
-                if (queryTokens.Count > 0 && (dense > 0.14 || queryVector.IsEmpty || _entries.Count <= 2048 || ComputeTitleOverlap(queryTokens, e.Title) > 0))
+                if (queryTokens.Count > 0 && (dense > 0.14 || queryVector.IsEmpty || _entries.Count <= 2048 || VectorSimilarityHelpers.HasTitleOverlap(queryTokens, e.Title)))
                 {
-                    lexical = ComputeLexicalOverlap(queryTokens, e.Title, e.Text);
+                    lexical = VectorSimilarityHelpers.ScoreLexicalOverlap(queryTokens, e.Title, e.Text, emptyQueryScore: 0.0);
                 }
 
                 if (dense > 0.02 || lexical > 0 || (queryVector.IsEmpty && queryTokens.Count == 0))
@@ -876,83 +857,6 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore
             }
 
             return true;
-        }
-
-        private static HashSet<string> Tokenize(string? text)
-        {
-            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return set;
-            }
-
-            var sb = new StringBuilder();
-            foreach (var ch in text)
-            {
-                if (char.IsLetterOrDigit(ch))
-                {
-                    sb.Append(char.ToLowerInvariant(ch));
-                }
-                else if (sb.Length > 0)
-                {
-                    if (sb.Length >= 2)
-                    {
-                        set.Add(sb.ToString());
-                    }
-
-                    sb.Clear();
-                }
-            }
-
-            if (sb.Length >= 2)
-            {
-                set.Add(sb.ToString());
-            }
-
-            return set;
-        }
-
-        private static double ComputeTitleOverlap(HashSet<string> queryTokens, string title)
-        {
-            if (string.IsNullOrWhiteSpace(title) || queryTokens.Count == 0)
-            {
-                return 0;
-            }
-
-            foreach (var qt in queryTokens)
-            {
-                if (title.Contains(qt, StringComparison.OrdinalIgnoreCase))
-                {
-                    return 1.0;
-                }
-            }
-
-            return 0;
-        }
-
-        private static double ComputeLexicalOverlap(HashSet<string> queryTokens, string title, string body)
-        {
-            var docTokens = Tokenize(title);
-            foreach (var t in Tokenize(body))
-            {
-                docTokens.Add(t);
-            }
-
-            if (docTokens.Count == 0)
-            {
-                return 0;
-            }
-
-            var hits = 0;
-            foreach (var qt in queryTokens)
-            {
-                if (docTokens.Contains(qt) || docTokens.Any(dt => dt.StartsWith(qt, StringComparison.OrdinalIgnoreCase)))
-                {
-                    hits++;
-                }
-            }
-
-            return (double)hits / queryTokens.Count;
         }
 
         private static int[] RankDescending<T>(IReadOnlyList<T> items, Func<T, double> score)
