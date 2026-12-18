@@ -40,13 +40,13 @@ internal static class IntoChatSelfModelConstitution
             TiedKnotIds:
             [
                 "knot:ui", "knot:screen", "knot:flutter", "knot:replace", "knot:app", "knot:view", "knot:composer",
-                "tool:ui_screens_list", "tool:ui_screens_read", "tool:ui_screens_act", "tool:apps_app2_replace", "tool:apps_installed_list",
+                "tool:ui_screens_list", "tool:ui_screens_read", "tool:apps_app2_replace", "tool:apps_installed_list",
                 "ref:src/Modules/Workspace/Contracts/Shell/Screens/IScreenDirectory.cs",
                 "ref:src/Modules/Workspace/Contracts/Catalog/Apps/IApp.cs",
                 "ref:src/Modules/Workspace/Contracts/Catalog/System/IUserSettings.cs",
             ],
             OutcomeScore: 1.15f,
-            Summary: "Every application UI screen is a C# Neuron ([Neuron(\"app.<id>\")] : AggregateScreen<TState>) emitting declarative IntoChat.OS.UI.Kit View trees rendered by Flutter. Inspect or drive screens via ui_screens_* and hot-replace app bundles via apps_app2_replace instead of hardcoding Dart flags."),
+            Summary: "Every application UI screen is a C# Neuron ([Neuron(\"app.<id>\")] : AggregateScreen<TState>) emitting declarative IntoChat.OS.UI.Kit View trees rendered by Flutter. Compose dynamic user screens with screen_compose and hot-replace app bundles via apps_app2_replace instead of hardcoding Dart flags."),
 
         new(
             PrimaryKnotId: "zettel:arch-skills-and-sandbox",
@@ -116,12 +116,12 @@ internal static class IntoChatSelfModelConstitution
             TiedKnotIds:
             [
                 "knot:workbench", "knot:worktree", "knot:roslyn", "knot:devbox", "knot:refactor", "knot:git",
-                "tool:ino_workbench_prepare_worktree", "tool:ino_workbench_roslyn_diagnostics", "tool:ino_workbench_roslyn_search_symbols", "tool:ino_workbench_start_command_work",
+                "tool:ino_workbench_roslyn_diagnostics", "tool:ino_workbench_roslyn_search_symbols", "tool:ino_workbench_start_command_work",
                 "ref:src/Modules/Workspace/Contracts/DevBox/IInoWorkbench.cs",
                 "ref:src/Modules/Workspace/DevBox/InoWorkbenchNeuron.cs",
             ],
             OutcomeScore: 1.15f,
-            Summary: "Isolate code edits inside an ino/<goal> git worktree via ino_workbench_prepare_worktree. Orient with Graph B and Roslyn symbol/diagnostics tools first, run builds via RunCommand or StartCommandWork, and emit DevBoxWorkspaceMutated and DevBoxGitChanged signals for closed-loop Graph B learning."),
+            Summary: "For repository engineering turns (when DevBox workbench tools are active), isolate code edits inside an ino/<goal> git worktree, orient with Graph B and Roslyn symbol/diagnostics tools first, run builds via RunCommand or StartCommandWork, and emit DevBoxWorkspaceMutated and DevBoxGitChanged signals for closed-loop Graph B learning."),
 
         new(
             PrimaryKnotId: "zettel:arch-slnx-and-contracts-ratchets",

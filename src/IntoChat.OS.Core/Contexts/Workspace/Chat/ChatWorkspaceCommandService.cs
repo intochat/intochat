@@ -1,5 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Graph;
+using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;
@@ -615,15 +616,12 @@ internal static class ChatWorkspaceCommandService
         ModelId? explicitModel,
         bool forceReseat = false)
     {
+        AgentDefinition? existing = null;
         if (!forceReseat)
         {
             try
             {
-                var existing = await conversation.ReadSeatedAgent(ChatAssistantDefinition.DefaultAgentId).ConfigureAwait(true);
-                if (existing is not null && explicitModel is null)
-                {
-                    return;
-                }
+                existing = await conversation.ReadSeatedAgent(ChatAssistantDefinition.DefaultAgentId).ConfigureAwait(true);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -633,6 +631,18 @@ internal static class ChatWorkspaceCommandService
 
         var settings = await ReadSettingsOptionalAsync(host).ConfigureAwait(true);
         var def = ChatAssistantDefinition.For(settings, explicitModel);
+
+        if (!forceReseat && existing is not null && explicitModel is null)
+        {
+            if (string.Equals(existing.Instructions, def.Instructions, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            // Auto-refresh stale persisted persona instructions while preserving the seated model selection.
+            def = def with { Model = existing.Model ?? def.Model };
+        }
+
         await conversation.Seat(ChatAssistantDefinition.DefaultAgentId, def).ConfigureAwait(true);
     }
 
