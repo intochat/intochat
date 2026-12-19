@@ -16,10 +16,6 @@ public enum CompartmentSlotState
     [JsonStringEnumMemberName("removed")] Removed = 6,
 }
 
-/// <summary>
-/// Redacted lease view for an <c>agent-devcontainers-orchestrator</c> compartment slot.
-/// Never carries the raw <c>lease_token</c>, keeping session tokens invisible to LLM prompts and logs.
-/// </summary>
 [GenerateSerializer, Alias("devbox.compartment-slot-lease")]
 public sealed record CompartmentSlotLease(
     [property: Id(0)] string SlotId,
@@ -51,10 +47,6 @@ public sealed record CompartmentPoolSnapshot(
     [property: Id(7)] int QueuedExecCount,
     [property: Id(8)] CompartmentSlotLease[] Slots);
 
-/// <summary>
-/// Domain port for IntoChat OS Userland Compartment &amp; Devcontainer Orchestration (<c>orchestrator.sock</c>).
-/// Enforces <c>--holder-prefix brain/{brainId}</c> isolation, read-only <c>@main</c> inspection, and hidden lease tokens.
-/// </summary>
 public interface ICompartmentSlotPool
 {
     Task<CompartmentPoolSnapshot> GetPoolSnapshotAsync(string? projectFilter = null, CancellationToken ct = default);

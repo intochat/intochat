@@ -3,7 +3,6 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// One file or folder of the brain's workspace. Path is the stored form ("/work/reports/q4.csv").
 public sealed record WorkspaceFile(string Path, string Name, bool IsFolder, long? Size, DateTimeOffset? Modified);
 
 public static class WorkspaceFilesDefaults
@@ -15,23 +14,14 @@ public static class WorkspaceFilesDefaults
     public static DigitalBrain.NeuronId Id(DigitalBrain.BrainId brain) => new(brain, TypeName, Key);
 }
 
-// The brain's workspace files by path ("reports/q4.csv", or the stored "/work/reports/q4.csv"), for a caller of this brain:
-// a screen that declares it as a slot and is granted it, the brain's person, its agents and modules. A caller of another
-// brain, or a call with no caller, is refused; a path outside the workspace ("/local/...", "..") is refused. A read is capped
-// at MaxReadBytes; a write is capped at MaxWriteBytes by the neuron. A
-// write goes into an existing folder and replaces a file of the same name.
 [NeuronAlias(WorkspaceFilesDefaults.TypeName), DefaultNeuronType(WorkspaceFilesDefaults.TypeName)]
 public interface IWorkspaceFiles
 {
-    // The file or folder at the path, or null.
     [ReadOnlyCall] Task<WorkspaceFile?> Find(string path);
 
-    // The files and folders in the folder at the path ("" is the workspace itself); empty when there is no such folder.
     [ReadOnlyCall] Task<WorkspaceFile[]> List(string folder);
 
-    // The bytes of the file at the path, or null when there is none.
     [ReadOnlyCall] Task<byte[]?> Read(string path);
 
-    // Writes the file and returns it once it is on disk.
     Task<WorkspaceFile> Write(string path, byte[] content);
 }

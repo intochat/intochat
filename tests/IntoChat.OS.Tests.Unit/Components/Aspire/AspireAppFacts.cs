@@ -326,7 +326,8 @@ public sealed class AspireAppFacts
     public async Task UiIntrospector_ExploresAspireStateGraph_WithValidGraphvizDot()
     {
         using var person = EnterPerson();
-        await using var os = TestOS.Local();
+        await using var services = TestUiStateGraphExplorer.Services();
+        await using var os = TestOS.Local(o => o.Services = services);
         os.Register(typeof(UiModule).Assembly);
         os.Register<AgentContextNeuron>();
         os.Register<UiIntrospectorNeuron>();

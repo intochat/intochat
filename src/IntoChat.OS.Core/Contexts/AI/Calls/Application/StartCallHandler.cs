@@ -62,7 +62,7 @@ internal sealed partial class StartCallHandler(
             var aiOptions = AIOptionsRuntime.Read(configuration);
             if (credentials is not null)
             {
-                cloudReady = await AIClients.Factory(AiProvider.AzureFoundry).IsConfigured(aiOptions, credentials, ct).ConfigureAwait(false)
+                cloudReady = await ProviderFactoryRegistry.IsConfiguredAsync(AiProvider.AzureFoundry, aiOptions, credentials, ct).ConfigureAwait(false)
                     || await HasProviderKeyAsync(credentials, brainId, AiProvider.OpenAI, ct).ConfigureAwait(false)
                     || await HasProviderKeyAsync(credentials, brainId, AiProvider.Google, ct).ConfigureAwait(false);
             }

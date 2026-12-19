@@ -4,23 +4,14 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>Appearance mode: follow the device, or force a light or dark palette.</summary>
 public enum ThemeMode { Auto, Light, Dark }
 
-/// <summary>The seven visual identities the shell and Settings share.</summary>
 public enum StylePreset { FluentAcrylic, SpatialGlass, CyberSynaptic, WarmPaper, FluentWarmMica, LinearCarbon, NordicTactical }
 
-/// <summary>The plain desktop canvas colours.</summary>
 public enum DesktopTone { Cream, Sand, Peat, Ink }
 
-/// <summary>Where an appearance value is stored. Brain values live in <c>os.settings</c>; device values stay on this machine.</summary>
 public enum AppearanceLayer { Brain, Device }
 
-/// <summary>
-/// The one typed appearance aggregate the shell applies: mode, visual identity, desktop tone, language,
-/// time zone and date format. It is a projection of <see cref="UserSettingsState"/>; the legacy
-/// <c>Theme</c> field is no longer a writer.
-/// </summary>
 public sealed record AppearanceSettings(
     ThemeMode Mode,
     StylePreset Preset,
@@ -33,7 +24,6 @@ public sealed record AppearanceSettings(
     string Radius = "fluent",
     string Motion = "spring");
 
-/// <summary>The stored variable keys the appearance aggregate reads and writes.</summary>
 public static class AppearanceSettingsKeys
 {
     public const string Accent = "ui.accent";
@@ -42,7 +32,6 @@ public static class AppearanceSettingsKeys
     public const string Motion = "ui.motion";
 }
 
-/// <summary>Reads and applies the typed appearance aggregate, one resolver for Settings and every reader.</summary>
 [NeuronAlias("os.appearance"), DefaultNeuronType("os.appearance"), DefaultNeuronKey(DefaultKey)]
 [Public]
 public interface IAppearanceSettings
@@ -57,7 +46,6 @@ public interface IAppearanceSettings
     Task Apply(AppearanceSettings next, AppearanceLayer layer = AppearanceLayer.Brain, CancellationToken cancellationToken = default);
 }
 
-/// <summary>The one grammar between the stored string ids and the typed appearance aggregate.</summary>
 public static class AppearanceSettingsMapping
 {
     public static AppearanceSettings From(UserSettingsState settings)

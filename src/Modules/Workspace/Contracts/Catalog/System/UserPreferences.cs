@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>Typed appearance sub-document projected from <see cref="UserSettingsState"/>.</summary>
 public sealed record AppearancePreferences(
     ThemeMode Mode,
     StylePreset Preset,
@@ -36,7 +35,6 @@ public sealed record AppearancePreferences(
             : fallback;
 }
 
-/// <summary>Typed desktop shell sub-document projected from <see cref="UserSettingsState"/>.</summary>
 public sealed record DesktopShellPreferences(
     string BarLayout = "floating-glass",
     bool ShowNotifications = true,
@@ -72,7 +70,6 @@ public sealed record DesktopShellPreferences(
     }
 }
 
-/// <summary>Typed localization sub-document projected from <see cref="UserSettingsState"/>.</summary>
 public sealed record LocalizationPreferences(
     string Language = "English",
     string TimeZone = "UTC",
@@ -90,7 +87,6 @@ public sealed record LocalizationPreferences(
     }
 }
 
-/// <summary>Partial atomic patch for visual appearance preferences.</summary>
 public sealed record AppearancePatch(
     ThemeMode? Mode = null,
     StylePreset? Preset = null,
@@ -100,24 +96,17 @@ public sealed record AppearancePatch(
     string? Radius = null,
     string? Motion = null);
 
-/// <summary>Partial atomic patch for desktop shell / bar preferences.</summary>
 public sealed record DesktopShellPatch(
     string? BarLayout = null,
     bool? ShowNotifications = null,
     bool? ShowComputeMeter = null,
     bool? ShowClock = null);
 
-/// <summary>Partial atomic patch for localization preferences.</summary>
 public sealed record LocalizationPatch(
     string? Language = null,
     string? TimeZone = null,
     string? DateFormat = null);
 
-/// <summary>
-/// Single atomic patch command for <see cref="IUserSettings.Patch"/>.
-/// Replaces multi-call sequences (SetProfile + SetUiIdentity + SetPreferences + SetVariable)
-/// with one atomic grain state save and one <see cref="UserSettingsChanged"/> signal.
-/// </summary>
 public sealed record PreferencesPatch(
     string? DisplayName = null,
     string? DefaultModel = null,

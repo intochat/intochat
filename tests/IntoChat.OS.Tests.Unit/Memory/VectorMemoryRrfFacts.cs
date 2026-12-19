@@ -7,7 +7,7 @@ public sealed class VectorMemoryRrfFacts
     [Fact]
     public void Fuse_WithEmptyCandidateSet_ReturnsEmpty()
     {
-        var result = VectorRankFusion.Fuse(Array.Empty<(string Id, double Dense, double Lexical)>());
+        var result = ReciprocalRankFusion.Fuse(Array.Empty<(string Id, double Dense, double Lexical)>());
 
         Assert.Empty(result);
     }
@@ -21,7 +21,7 @@ public sealed class VectorMemoryRrfFacts
             ("a", 0.95, 0.0),
         };
 
-        var result = VectorRankFusion.Fuse(candidates);
+        var result = ReciprocalRankFusion.Fuse(candidates);
 
         Assert.Equal(2, result.Count);
         var a = result.Single(x => x.Item == "a");
@@ -38,7 +38,7 @@ public sealed class VectorMemoryRrfFacts
             ("strong", 0.0, 0.90),
         };
 
-        var result = VectorRankFusion.Fuse(candidates);
+        var result = ReciprocalRankFusion.Fuse(candidates);
 
         Assert.Equal(2, result.Count);
         var strong = result.Single(x => x.Item == "strong");
@@ -56,7 +56,7 @@ public sealed class VectorMemoryRrfFacts
             ("lexical-only", 0.0, 0.70),
         };
 
-        var result = VectorRankFusion.Fuse(candidates);
+        var result = ReciprocalRankFusion.Fuse(candidates);
 
         Assert.Equal(3, result.Count);
         var shared = result.Single(x => x.Item == "shared");
@@ -69,9 +69,9 @@ public sealed class VectorMemoryRrfFacts
     [Fact]
     public void Fuse_HonorsAuthoritativeHybridWeights()
     {
-        Assert.Equal(0.65, VectorRankFusion.DenseWeight, precision: 12);
-        Assert.Equal(0.35, VectorRankFusion.LexicalWeight, precision: 12);
-        Assert.Equal(1.0, VectorRankFusion.DenseWeight + VectorRankFusion.LexicalWeight, precision: 12);
+        Assert.Equal(0.65, ReciprocalRankFusion.DenseWeight, precision: 12);
+        Assert.Equal(0.35, ReciprocalRankFusion.LexicalWeight, precision: 12);
+        Assert.Equal(1.0, ReciprocalRankFusion.DenseWeight + ReciprocalRankFusion.LexicalWeight, precision: 12);
 
         var candidates = new (string Id, double Dense, double Lexical)[]
         {
@@ -79,7 +79,7 @@ public sealed class VectorMemoryRrfFacts
             ("lexical-strong", 0.0, 1.0),
         };
 
-        var result = VectorRankFusion.Fuse(candidates);
+        var result = ReciprocalRankFusion.Fuse(candidates);
 
         var denseStrong = result.Single(x => x.Item == "dense-strong");
         var lexicalStrong = result.Single(x => x.Item == "lexical-strong");
@@ -96,7 +96,7 @@ public sealed class VectorMemoryRrfFacts
             ("valid", 0.5, 0.5),
         };
 
-        var result = VectorRankFusion.Fuse(candidates);
+        var result = ReciprocalRankFusion.Fuse(candidates);
 
         Assert.Single(result);
         Assert.Equal("valid", result[0].Item);
@@ -116,8 +116,8 @@ public sealed class VectorMemoryRrfFacts
             ("alpha", 0.50, 0.40),
         };
 
-        var forwardResult = VectorRankFusion.Fuse(forward);
-        var reversedResult = VectorRankFusion.Fuse(reversed);
+        var forwardResult = ReciprocalRankFusion.Fuse(forward);
+        var reversedResult = ReciprocalRankFusion.Fuse(reversed);
 
         var forwardAlpha = forwardResult.Single(x => x.Item == "alpha").Score;
         var forwardBeta = forwardResult.Single(x => x.Item == "beta").Score;
@@ -139,8 +139,8 @@ public sealed class VectorMemoryRrfFacts
             ("c", 0.30, 0.90),
         };
 
-        var first = VectorRankFusion.Fuse(candidates);
-        var second = VectorRankFusion.Fuse(candidates);
+        var first = ReciprocalRankFusion.Fuse(candidates);
+        var second = ReciprocalRankFusion.Fuse(candidates);
 
         Assert.Equal(first.Count, second.Count);
         for (var i = 0; i < first.Count; i++)
@@ -159,7 +159,7 @@ public sealed class VectorMemoryRrfFacts
             ("b", 0.50, 0.70),
         };
 
-        var viaPolicy = VectorRankFusion.Fuse(candidates);
+        var viaPolicy = ReciprocalRankFusion.Fuse(candidates);
         var viaIndex = LocalHybridVectorMemoryIndex.FuseByReciprocalRank(candidates);
 
         Assert.Equal(viaPolicy.Count, viaIndex.Count);

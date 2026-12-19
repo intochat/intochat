@@ -25,9 +25,6 @@ public sealed record RasterLayerMetrics(
     public RasterLayerMetrics() : this(0, 0, 0d, 0d, 0d) { }
 }
 
-/// <summary>
-/// Universal entity facade for raster image editing and border/edge layer inspection across canvas adapters.
-/// </summary>
 [EntityContract("entity.canvas.raster")]
 [NeuronAlias("workspace.entity.canvas"), DefaultNeuronType("workspace.entity.canvas"), DefaultNeuronKey(DefaultKey)]
 [Description("Universal raster canvas entity facade for editing images and inspecting layer border/edge metrics.")]

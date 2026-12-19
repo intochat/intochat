@@ -99,7 +99,6 @@ public sealed record UiCardPayload(
     [property: Id(3)] string? ScreenType = null,
     [property: Id(4)] string? ScreenKey = null);
 
-// Entry ids are derived from the run, so a call pairs with its result and a run finds its entries without extra members.
 public static class EntryIds
 {
     private const string PostPrefix = "post/";

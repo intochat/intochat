@@ -1,5 +1,6 @@
 using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Modules.AI;
+using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Apps;
@@ -35,8 +36,8 @@ public sealed class VoiceSpeechSanitizerAndPersonaFacts
     {
         var seated = InoAssistantDefinition.For(new UserSettingsState { DisplayName = "Alex" });
 
-        var textInstructions = AgentTurnEngineNeuron.BuildInstructions("ino", seated, string.Empty, string.Empty, ResponseModality.Text);
-        var voiceInstructions = AgentTurnEngineNeuron.BuildInstructions("ino", seated, string.Empty, string.Empty, ResponseModality.Voice);
+        var textInstructions = AgentTurnEngineNeuron.BuildInstructions("ino", seated, string.Empty, string.Empty, AiResponseModality.Text);
+        var voiceInstructions = AgentTurnEngineNeuron.BuildInstructions("ino", seated, string.Empty, string.Empty, AiResponseModality.Voice);
 
         Assert.DoesNotContain(VoiceSpeechSanitizer.AsdSte100VoiceDirective, textInstructions, StringComparison.Ordinal);
         Assert.Contains(VoiceSpeechSanitizer.AsdSte100VoiceDirective, voiceInstructions, StringComparison.Ordinal);

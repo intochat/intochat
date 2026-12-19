@@ -4,15 +4,10 @@ using DigitalBrain.Capabilities.Storage.Confinement;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// How a studio's release bundle is laid out on disk and served. One rule resolves every asset: a path as the browser asked for it,
-// or, for a wasm-bindgen snippet a nested module imports relative to itself (PhotoCraft's app/photocraft-web.js imports
-// ./snippets/..., which the release ships at the bundle root), the same snippets path from the root. The verifier checks every
-// static relative import of a bundle with that rule, so a release whose modules would not load is caught at install and in tests.
 public static partial class ArtCraftBundleLayout
 {
     private const string Snippets = "snippets/";
 
-    // Files the release ships compressed already (PhotoCraft's gzipped wasm parts) or that the page rewrites per request.
     private static readonly string[] Precompressible = [".wasm", ".js", ".mjs", ".css", ".svg", ".json", ".txt"];
 
     public static string? Resolve(string bundleRoot, string assetPath)
@@ -26,17 +21,13 @@ public static partial class ArtCraftBundleLayout
         return nested > 0 && Inside(root, relative[(nested + 1)..]) is { } snippet && File.Exists(snippet) ? snippet : null;
     }
 
-    // A client-side route of the studio page: no file extension, no traversal. Anything else that is not on disk is a 404.
     public static bool IsDeepLink(string assetPath)
         => !assetPath.Contains("..", StringComparison.Ordinal) && !assetPath.Contains('\\') && !assetPath.Contains('%')
             && !Path.GetFileName(assetPath.TrimEnd('/')).Contains('.');
 
-    // A file whose name or folder carries a content hash never changes: it is cached for a year. Everything else (index.html,
-    // PhotoCraft's app/photocraft-web.js and app/parts.txt, which keep their names between releases) revalidates every time.
     public static string CacheControl(string assetPath)
         => HashedPattern().IsMatch(assetPath) ? "public, max-age=31536000, immutable" : "no-cache";
 
-    // Every static relative import of the bundle's pages and modules that does not resolve, as "file -> import".
     public static IReadOnlyList<string> UnresolvedImports(string bundleRoot)
     {
         var root = Path.GetFullPath(bundleRoot);
@@ -49,7 +40,6 @@ public static partial class ArtCraftBundleLayout
             foreach (Match match in ImportPattern().Matches(File.ReadAllText(file)))
             {
                 var target = match.Groups["path"].Value;
-                // An import that climbs out with ../ is not one the endpoint serves either.
                 if (!IntoChat.OS.Host.Primitives.SafeRelativePath.TryParse(folder + target[2..], out var resolved) || Resolve(root, resolved.Value) is null)
                 { missing.Add($"{fromRoot} -> {target}"); }
             }
@@ -57,7 +47,6 @@ public static partial class ArtCraftBundleLayout
         return missing;
     }
 
-    // Writes .br and .gz next to each compressible asset, once, so the endpoint serves them without compressing per request.
     public static void WritePrecompressed(string bundleRoot)
     {
         foreach (var file in Directory.EnumerateFiles(bundleRoot, "*", SearchOption.AllDirectories))
@@ -69,7 +58,6 @@ public static partial class ArtCraftBundleLayout
         }
     }
 
-    // The pre-compressed sidecar of file the request accepts, best first: (path, Content-Encoding), or null.
     public static (string Path, string Encoding)? Sidecar(string file, string? acceptEncoding)
     {
         if (string.IsNullOrWhiteSpace(acceptEncoding) || PartPattern().IsMatch(Path.GetFileName(file))) { return null; }
@@ -108,8 +96,6 @@ public static partial class ArtCraftBundleLayout
         }
     }
 
-    // import x from './a.js'; import './a.js'; export * from './a.js'; import('./a.js'); <script src="./a.js">;
-    // <link rel="modulepreload" href="./a.js">; init({ module_or_path: './a.wasm' }).
     [GeneratedRegex("""(?:\bfrom\s*|\bimport\s*\(?\s*|\bmodule_or_path\s*:\s*|\b(?:src|href)\s*=\s*)["'](?<path>\./[^"'?#\s]+\.(?:m?js|wasm))["']""")]
     private static partial Regex ImportPattern();
 

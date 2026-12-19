@@ -64,12 +64,6 @@ public sealed record InoDelegatedMissionResult(
     public InoDelegatedMissionResult() : this(false, "", "", "", "") { }
 }
 
-/// <summary>
-/// Owner-only full-stack software engineering &amp; design workbench for <c>@ino</c>.
-/// Combines isolated Git worktrees (<c>ino/...</c> feature branch creation, file read/edit, build/test execution, commit,
-/// and remote branch push), live Roslyn C# AST semantic inspection/editing, Dart/Flutter analyzer + outline inspection,
-/// and consented Windows design folder synchronization.
-/// </summary>
 [NeuronAlias("ino.workbench"), DefaultNeuronType("ino.workbench"), DefaultNeuronKey(DefaultKey)]
 [Description("Owner-only software engineering workbench for Ino: isolated git worktrees with remote branch push, live C# Roslyn AST diagnostics/edits, Dart/Flutter analysis, and Windows FigCraft design sync.")]
 public interface IInoWorkbench

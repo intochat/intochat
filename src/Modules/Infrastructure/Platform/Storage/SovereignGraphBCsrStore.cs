@@ -3,10 +3,11 @@ using DigitalBrain;
 using DigitalBrain.Graph;
 using DigitalBrain.Identity.Local.Custody;
 using IntoChat.OS.Host.Strategies;
+using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Host.Storage;
 
-public sealed class SovereignGraphBCsrStore
+public sealed class SovereignGraphBCsrStore : IGraphBCsrStore
 {
     private const string SealAccount = "sovereign-graphb";
     private const string SealContextPrefix = "IntoChatOS.GraphBCsr.v1:";

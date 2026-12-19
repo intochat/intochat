@@ -8,7 +8,6 @@ using IntoChat.Sdk;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>Declarative slot capability requirement for an <see cref="AppPackage"/>.</summary>
 [GenerateSerializer, Alias("apps.slot-spec")]
 public sealed record AppSlotSpec(
     [property: Id(0)] string Name,
@@ -18,13 +17,11 @@ public sealed record AppSlotSpec(
     [property: Id(4)] FolderAccess Access = FolderAccess.Read,
     [property: Id(5)] string DefaultPath = "");
 
-/// <summary>Declarative command exposed by an <see cref="AppPackage"/>.</summary>
 [GenerateSerializer, Alias("apps.command-spec")]
 public sealed record AppCommandSpec(
     [property: Id(0)] string Name,
     [property: Id(1)] string Description = "");
 
-/// <summary>Typed capabilities, signals, schedules, and commands required by a compiled <see cref="AppPackage"/>.</summary>
 [GenerateSerializer, Alias("apps.package-needs")]
 public sealed record AppPackageNeeds(
     [property: Id(0)] AppSlotSpec[] Slots,
@@ -34,7 +31,6 @@ public sealed record AppPackageNeeds(
 {
     public static AppPackageNeeds Empty { get; } = new([], [], [], []);
 
-    /// <summary>Projects a <see cref="ComponentManifest"/> into an <see cref="AppPackageNeeds"/> view.</summary>
     public static AppPackageNeeds From(ComponentManifest manifest)
     {
         ArgumentNullException.ThrowIfNull(manifest);
@@ -52,13 +48,11 @@ public sealed record AppPackageNeeds(
     }
 }
 
-/// <summary>Single C# source file belonging to an <see cref="AppPackage"/>.</summary>
 [GenerateSerializer, Alias("apps.package-source-file")]
 public sealed record AppSourceFile(
     [property: Id(0)] string Path,
     [property: Id(1)] string Code);
 
-/// <summary>Portable, shareable C# app artifact compiled once and executed inside <c>IntoChat.OS.Sandbox</c>.</summary>
 [GenerateSerializer, Alias("apps.package")]
 public sealed record AppPackage(
     [property: Id(0)] string Key,
@@ -91,7 +85,6 @@ public sealed record AppPackage(
     }
 }
 
-/// <summary>Explicitly approved binding of an app's folder slot to a concrete host folder on Windows.</summary>
 [GenerateSerializer, Alias("apps.folder-binding")]
 public sealed record FolderSlotBinding(
     [property: Id(0)] string Slot,
@@ -99,7 +92,6 @@ public sealed record FolderSlotBinding(
     [property: Id(2)] FolderAccess Access = FolderAccess.Read,
     [property: Id(3)] bool AutoSuggested = false);
 
-/// <summary>Structured prompt returned when an app needs a connector (such as Windows) that is not yet enabled.</summary>
 [GenerateSerializer, Alias("apps.missing-connector-proposal")]
 public sealed record MissingConnectorProposal(
     [property: Id(0)] string ConnectorId,

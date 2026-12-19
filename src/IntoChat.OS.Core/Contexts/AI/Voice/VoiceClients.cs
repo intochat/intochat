@@ -141,7 +141,7 @@ internal sealed partial class VoiceClients : IVoiceClients
             brain,
             ModelRole.Hear,
             Abilities.Hear,
-            createClient: _clientBuilder.CreateSpeechToTextClientAsync,
+            createClient: async (b, card, token) => ToVoice(await _clientBuilder.CreateSpeechToTextResolutionAsync(b, card, TelemetrySource, token).ConfigureAwait(false)),
             probeAsync: _hearProbe,
             ct);
 
@@ -150,7 +150,7 @@ internal sealed partial class VoiceClients : IVoiceClients
             brain,
             ModelRole.Speak,
             Abilities.Speak,
-            createClient: _clientBuilder.CreateTextToSpeechClientAsync,
+            createClient: async (b, card, token) => ToVoice(await _clientBuilder.CreateTextToSpeechResolutionAsync(b, card, TelemetrySource, token).ConfigureAwait(false)),
             probeAsync: null,
             ct);
 
@@ -164,10 +164,10 @@ internal sealed partial class VoiceClients : IVoiceClients
         {
             if (selection.UnavailableReason is null && selection.Card is not null)
             {
-                var realtime = await _clientBuilder.CreateRealtimeClientAsync(brain, selection.Card, ct).ConfigureAwait(false);
+                var realtime = await _clientBuilder.CreateRealtimeResolutionAsync(brain, selection.Card, TelemetrySource, ct).ConfigureAwait(false);
                 if (realtime.Client is not null)
                 {
-                    return realtime;
+                    return new TalkVoice(realtime.Client, realtime.Model, RecordsItself: false, realtime.InputRate, realtime.Unavailable);
                 }
             }
         }
@@ -416,7 +416,7 @@ internal sealed partial class VoiceClients : IVoiceClients
             {
                 var conv = neurons.Get<IConversation>(new NeuronId(new BrainId(brain), IConversation.Type, IConversation.KeyOf(conversation)));
                 var watch = brains.Open(brain);
-                return new ConversationChatClient(conv, watch, onToolEvent, chatLogger);
+                return new ConversationChatClient(conv, watch, onToolEvent is null ? null : (ev, token) => onToolEvent(new TalkTool(ev.Id, ev.Name, ev.Status, ev.Label), token), chatLogger);
             }
 
             var catalog = services.GetService<ModelCatalog>();
@@ -436,6 +436,9 @@ internal sealed partial class VoiceClients : IVoiceClients
             }
         };
     }
+
+    private static Voice<T> ToVoice<T>(AudioClientResolution<T> resolution) where T : class
+        => new(resolution.Client, resolution.Model, resolution.Unavailable);
 
     private sealed record CachedVerdict(bool Ok, string? Error, DateTimeOffset ExpiresAt);
 

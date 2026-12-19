@@ -1,0 +1,150 @@
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Contracts;
+using DigitalBrain.Graph;
+using DigitalBrain.Neurons;
+using IntoChat.OS.Host.Strategies;
+using IntoChat.OS.Modules.AI.Resonance.Domain;
+using IntoChat.OS.Modules.Behaviors;
+using Microsoft.Extensions.AI;
+
+namespace IntoChat.OS.Modules.AI.Resonance.Application;
+
+internal interface IBrainMind
+{
+    [ReadOnlyCall, Interleaves] Task<ResonanceArena> Arena();
+    [ReadOnlyCall, Interleaves] Task<ResonanceVizDelta?> LatestVizDelta();
+    [ReadOnlyCall, Interleaves] Task<ZettelKnotRecord[]> RegisteredZettels();
+    [ReadOnlyCall, Interleaves] Task<JarvisReadinessScorecard> Scorecard();
+    [ReadOnlyCall, Interleaves] Task<bool> Hydrated();
+    [Interleaves] Task<string> Observe(KnotObservation observation);
+    [Interleaves] Task<int> Inhibit(KnotInhibition inhibition);
+    [Interleaves] Task<string> IngestReactiveSkill(SkillSnapshot snapshot);
+    [Interleaves] Task<ResonanceWaveResult> Resonate(IReadOnlyList<float[]> compassEmbeddings, string? lexicalQuery, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds, bool learnHebbian, int topKSpotlight, bool forceVizPublish);
+    [Interleaves] Task<SystemOneGateDecision> TryResolveSystemOneTurn(string utterance, IReadOnlyList<float[]> compassEmbeddings, ContextKnot? contextRay, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds);
+    [Interleaves] Task<SleepConsolidationReport> Sleep(int minClusterEpisodes);
+    [Interleaves] Task<int> ConsolidateToLongTermGraph(float minPromotionCohesion);
+    [Interleaves] Task<bool> RollbackCommit(string commitCid);
+    [ReadOnlyCall, Interleaves] Task<PromotedSkillMeshBundle> ExportSkillBundle();
+    [Interleaves] Task<int> ImportSkillBundle(PromotedSkillMeshBundle bundle, ContextKnot? contextRay = null, string? rootPath = null);
+    [Interleaves] Task<GiSourceIngestionOutcome> IngestSource(string rootPath, string? focusTopic, int maxFiles, bool useTeacherModel);
+    [Interleaves] Task<GiProjectXRayOutcome> StartProjectXRay(string rootPath, string? projectGoal, string workId);
+    [Interleaves] Task<bool> RecordEpisode(string runId, string utterance, string replyText, IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> toolCalls, float[] canonicalEmbedding, string modality, string environmentAnchor);
+}
+
+public interface IBrainMindHost
+{
+    ValueTask EnsureHydratedAsync(BrainId brain, CancellationToken ct = default);
+    ValueTask<string> ObserveKnotAsync(BrainId brain, KnotObservation observation, CancellationToken ct = default);
+    ValueTask<int> InhibitKnotAsync(BrainId brain, KnotInhibition inhibition, CancellationToken ct = default);
+    ValueTask<ZettelKnotRecord> IngestReactiveSkillAsync(BrainId brain, SkillSnapshot snapshot, CancellationToken ct = default);
+    ValueTask<ResonanceWaveResult> ResonateFromSensoryInputAsync(BrainId brain, IReadOnlyList<float[]> compassEmbeddings, string? lexicalQuery = null, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null, bool learnHebbian = true, int topKSpotlight = 8, ContextKnot? contextRay = null, bool forceVizPublish = false, CancellationToken ct = default);
+    ValueTask<SystemOneGateDecision> TryResolveSystemOneTurnAsync(BrainId brain, string utterance, IReadOnlyList<float[]> compassEmbeddings, ContextKnot? contextRay = null, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null, CancellationToken ct = default);
+    ValueTask<SleepConsolidationReport> RunSleepConsolidationAsync(BrainId brain, int minClusterEpisodes = 2, Func<IReadOnlyList<CognitiveEpisodeTrace>, CancellationToken, Task<string?>>? optionalTeacherSynthesizer = null, IReadOnlyList<RuleExpression>? externalCandidateRules = null, CancellationToken ct = default);
+    ValueTask<int> ConsolidateToLongTermGraphAsync(BrainId brain, float minPromotionCohesion = 0.35f, CancellationToken ct = default);
+    ValueTask<bool> RollbackConsciousnessCommitAsync(BrainId brain, string commitCid, CancellationToken ct = default);
+    ValueTask<PromotedSkillMeshBundle> ExportPromotedSkillBundle(BrainId brain);
+    ValueTask<int> ImportPromotedSkillBundleAsync(BrainId brain, PromotedSkillMeshBundle bundle, CancellationToken ct = default);
+    Task<GiSourceIngestionOutcome> IngestSourceAsync(BrainId brain, string rootPath, string? focusTopic = null, int maxFiles = 256, IChatClient? teacherClient = null, SovereignHome? sovereignHome = null, Func<int, Task>? onProgress = null, CancellationToken ct = default);
+    ValueTask<GiProjectXRayOutcome> StartProjectXRayAsync(BrainId brain, string rootPath, string? projectGoal, string workId);
+    ValueTask RecordSystemTwoEpisodeAsync(BrainId brain, string runId, string utterance, string replyText, IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> toolCalls, float[] canonicalEmbedding, string modality = "chat", string environmentAnchor = "conversations/main", CancellationToken ct = default);
+    ValueTask<ResonanceArena> ArenaFor(BrainId brain);
+    ValueTask<ResonanceVizDelta?> GetLatestVizDelta(BrainId brain);
+    ValueTask<IReadOnlyList<ZettelKnotRecord>> GetRegisteredZettels(BrainId brain);
+    ValueTask<JarvisReadinessScorecard> GetReadinessScorecard(BrainId brain);
+}
+
+internal sealed class BrainResonanceCoordinatorMindHost(BrainResonanceCoordinator coordinator) : IBrainMindHost
+{
+    public ValueTask EnsureHydratedAsync(BrainId brain, CancellationToken ct = default) => coordinator.EnsureHydratedAsync(brain, ct);
+    public ValueTask<string> ObserveKnotAsync(BrainId brain, KnotObservation observation, CancellationToken ct = default) => coordinator.ObserveKnotAsync(brain, observation, ct);
+    public ValueTask<int> InhibitKnotAsync(BrainId brain, KnotInhibition inhibition, CancellationToken ct = default) => coordinator.InhibitKnotAsync(brain, inhibition, ct);
+    public ValueTask<ZettelKnotRecord> IngestReactiveSkillAsync(BrainId brain, SkillSnapshot snapshot, CancellationToken ct = default) => coordinator.IngestReactiveSkillAsync(brain, snapshot, ct);
+    public ValueTask<ResonanceWaveResult> ResonateFromSensoryInputAsync(BrainId brain, IReadOnlyList<float[]> compassEmbeddings, string? lexicalQuery = null, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null, bool learnHebbian = true, int topKSpotlight = 8, ContextKnot? contextRay = null, bool forceVizPublish = false, CancellationToken ct = default)
+        => coordinator.ResonateFromSensoryInputAsync(brain, compassEmbeddings, lexicalQuery, extraSeeds, learnHebbian, topKSpotlight, contextRay, forceVizPublish, ct);
+    public ValueTask<SystemOneGateDecision> TryResolveSystemOneTurnAsync(BrainId brain, string utterance, IReadOnlyList<float[]> compassEmbeddings, ContextKnot? contextRay = null, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null, CancellationToken ct = default)
+        => coordinator.TryResolveSystemOneTurnAsync(brain, utterance, compassEmbeddings, contextRay, extraSeeds, ct);
+    public ValueTask<SleepConsolidationReport> RunSleepConsolidationAsync(BrainId brain, int minClusterEpisodes = 2, Func<IReadOnlyList<CognitiveEpisodeTrace>, CancellationToken, Task<string?>>? optionalTeacherSynthesizer = null, IReadOnlyList<RuleExpression>? externalCandidateRules = null, CancellationToken ct = default)
+        => coordinator.RunSleepConsolidationAsync(brain, minClusterEpisodes, optionalTeacherSynthesizer, externalCandidateRules, ct);
+    public ValueTask<int> ConsolidateToLongTermGraphAsync(BrainId brain, float minPromotionCohesion = 0.35f, CancellationToken ct = default)
+        => coordinator.ConsolidateToLongTermGraphAsync(brain, minPromotionCohesion, ct);
+    public ValueTask<bool> RollbackConsciousnessCommitAsync(BrainId brain, string commitCid, CancellationToken ct = default) => coordinator.RollbackConsciousnessCommitAsync(brain, commitCid, ct);
+    public ValueTask<PromotedSkillMeshBundle> ExportPromotedSkillBundle(BrainId brain) => new(coordinator.ExportPromotedSkillBundle(brain));
+    public ValueTask<int> ImportPromotedSkillBundleAsync(BrainId brain, PromotedSkillMeshBundle bundle, CancellationToken ct = default) => coordinator.ImportPromotedSkillBundleAsync(brain, bundle, ct);
+    public Task<GiSourceIngestionOutcome> IngestSourceAsync(BrainId brain, string rootPath, string? focusTopic = null, int maxFiles = 256, IChatClient? teacherClient = null, SovereignHome? sovereignHome = null, Func<int, Task>? onProgress = null, CancellationToken ct = default)
+        => coordinator.IngestSourceAsync(brain, rootPath, focusTopic, maxFiles, teacherClient, sovereignHome, onProgress, ct);
+    public ValueTask<GiProjectXRayOutcome> StartProjectXRayAsync(BrainId brain, string rootPath, string? projectGoal, string workId)
+        => new(ProjectXRayPipeline.ExecuteSkeletonPassAsync(this, brain, rootPath, projectGoal, workId, coordinator.VectorStore, coordinator.GraphStore, coordinator.Clock, default));
+    public ValueTask RecordSystemTwoEpisodeAsync(BrainId brain, string runId, string utterance, string replyText, IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> toolCalls, float[] canonicalEmbedding, string modality = "chat", string environmentAnchor = "conversations/main", CancellationToken ct = default)
+        => coordinator.RecordSystemTwoEpisodeAsync(brain, runId, utterance, replyText, toolCalls, canonicalEmbedding, modality, environmentAnchor, ct);
+    public ValueTask<ResonanceArena> ArenaFor(BrainId brain) => new(coordinator.ArenaFor(brain));
+    public ValueTask<ResonanceVizDelta?> GetLatestVizDelta(BrainId brain) => new(coordinator.GetLatestVizDelta(brain));
+    public ValueTask<IReadOnlyList<ZettelKnotRecord>> GetRegisteredZettels(BrainId brain) => new(coordinator.GetRegisteredZettels(brain));
+    public ValueTask<JarvisReadinessScorecard> GetReadinessScorecard(BrainId brain) => new(coordinator.GetReadinessScorecard(brain));
+}
+
+internal sealed class BrainMindHost(IBrainMind mind, BrainId brain, EdgeAuthority? edge = null) : IBrainMindHost
+{
+    private IDisposable? EnterScope()
+        => edge?.Enter(edge.Module(AIModule.ModuleName, string.IsNullOrWhiteSpace(brain.Value) ? new BrainId("owner") : brain));
+
+    public async ValueTask EnsureHydratedAsync(BrainId requested, CancellationToken ct = default)
+    { using var scope = EnterScope(); _ = await mind.Hydrated().WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<string> ObserveKnotAsync(BrainId requested, KnotObservation observation, CancellationToken ct = default)
+    { using var _ = EnterScope(); return await mind.Observe(observation).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<int> InhibitKnotAsync(BrainId requested, KnotInhibition inhibition, CancellationToken ct = default)
+    { using var _ = EnterScope(); return await mind.Inhibit(inhibition).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<ZettelKnotRecord> IngestReactiveSkillAsync(BrainId requested, SkillSnapshot snapshot, CancellationToken ct = default)
+    {
+        using var _ = EnterScope();
+        var knotId = await mind.IngestReactiveSkill(snapshot).WaitAsync(ct).ConfigureAwait(false);
+        var zettels = await mind.RegisteredZettels().WaitAsync(ct).ConfigureAwait(false);
+        return zettels.FirstOrDefault(z => string.Equals(z.KnotId, knotId, StringComparison.Ordinal))
+            ?? new ZettelKnotRecord(knotId, string.Empty, KnotModality.StablePattern, null, snapshot.SkillId, [], 1.0f);
+    }
+
+    public async ValueTask<ResonanceWaveResult> ResonateFromSensoryInputAsync(BrainId requested, IReadOnlyList<float[]> compassEmbeddings, string? lexicalQuery = null, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null, bool learnHebbian = true, int topKSpotlight = 8, ContextKnot? contextRay = null, bool forceVizPublish = false, CancellationToken ct = default)
+    { using var _ = EnterScope(); return await mind.Resonate(compassEmbeddings, lexicalQuery, extraSeeds, learnHebbian, topKSpotlight, forceVizPublish).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<SystemOneGateDecision> TryResolveSystemOneTurnAsync(BrainId requested, string utterance, IReadOnlyList<float[]> compassEmbeddings, ContextKnot? contextRay = null, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null, CancellationToken ct = default)
+    { using var _ = EnterScope(); return await mind.TryResolveSystemOneTurn(utterance, compassEmbeddings, contextRay, extraSeeds).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<SleepConsolidationReport> RunSleepConsolidationAsync(BrainId requested, int minClusterEpisodes = 2, Func<IReadOnlyList<CognitiveEpisodeTrace>, CancellationToken, Task<string?>>? optionalTeacherSynthesizer = null, IReadOnlyList<RuleExpression>? externalCandidateRules = null, CancellationToken ct = default)
+    { using var _ = EnterScope(); return await mind.Sleep(minClusterEpisodes).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<int> ConsolidateToLongTermGraphAsync(BrainId requested, float minPromotionCohesion = 0.35f, CancellationToken ct = default)
+    { using var _ = EnterScope(); return await mind.ConsolidateToLongTermGraph(minPromotionCohesion).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<bool> RollbackConsciousnessCommitAsync(BrainId requested, string commitCid, CancellationToken ct = default)
+    { using var _ = EnterScope(); return await mind.RollbackCommit(commitCid).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<PromotedSkillMeshBundle> ExportPromotedSkillBundle(BrainId requested)
+    { using var _ = EnterScope(); return await mind.ExportSkillBundle().ConfigureAwait(false); }
+
+    public async ValueTask<int> ImportPromotedSkillBundleAsync(BrainId requested, PromotedSkillMeshBundle bundle, CancellationToken ct = default)
+    { using var _ = EnterScope(); return await mind.ImportSkillBundle(bundle).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async Task<GiSourceIngestionOutcome> IngestSourceAsync(BrainId requested, string rootPath, string? focusTopic = null, int maxFiles = 256, IChatClient? teacherClient = null, SovereignHome? sovereignHome = null, Func<int, Task>? onProgress = null, CancellationToken ct = default)
+    { using var _ = EnterScope(); return await mind.IngestSource(rootPath, focusTopic, maxFiles, teacherClient is not null).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<GiProjectXRayOutcome> StartProjectXRayAsync(BrainId requested, string rootPath, string? projectGoal, string workId)
+    { using var _ = EnterScope(); return await mind.StartProjectXRay(rootPath, projectGoal, workId).ConfigureAwait(false); }
+
+    public async ValueTask RecordSystemTwoEpisodeAsync(BrainId requested, string runId, string utterance, string replyText, IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> toolCalls, float[] canonicalEmbedding, string modality = "chat", string environmentAnchor = "conversations/main", CancellationToken ct = default)
+    { using var scope = EnterScope(); _ = await mind.RecordEpisode(runId, utterance, replyText, toolCalls, canonicalEmbedding, modality, environmentAnchor).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<ResonanceArena> ArenaFor(BrainId requested)
+    { using var _ = EnterScope(); return await mind.Arena().ConfigureAwait(false); }
+
+    public async ValueTask<ResonanceVizDelta?> GetLatestVizDelta(BrainId requested)
+    { using var _ = EnterScope(); return await mind.LatestVizDelta().ConfigureAwait(false); }
+
+    public async ValueTask<IReadOnlyList<ZettelKnotRecord>> GetRegisteredZettels(BrainId requested)
+    { using var _ = EnterScope(); return await mind.RegisteredZettels().ConfigureAwait(false); }
+
+    public async ValueTask<JarvisReadinessScorecard> GetReadinessScorecard(BrainId requested)
+    { using var _ = EnterScope(); return await mind.Scorecard().ConfigureAwait(false); }
+}

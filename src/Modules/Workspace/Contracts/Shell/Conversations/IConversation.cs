@@ -121,7 +121,6 @@ public interface IConversation
 
     Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null);
 
-    /// <summary>Returns the owner run this call started, the same run on a <paramref name="messageId"/> repeat, or null when no owner run starts (a shared thread).</summary>
     [Shared, Interleaves]
     Task<string?> Say(
         string text,
@@ -138,12 +137,10 @@ public interface IConversation
 
     Task Invite(AccountId friend, BrainId? friendBrain = null, Role role = Role.Editor);
 
-    /// <summary>Removes a person from a shared thread. Only the thread's host brain may call it.</summary>
     Task RemoveMember(AccountId account);
 
     Task Pin(string screenType, string screenKey = "default");
 
-    /// <summary>Sends a command through a pinned [Shareable] screen's Dispatch preserving the authenticated caller and returns its view after.</summary>
     [Shared]
     Task<PublishedView> Act(string screenType, string screenKey, DigitalBrain.UI.Command command);
 

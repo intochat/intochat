@@ -1,0 +1,175 @@
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Brains;
+using DigitalBrain.Components;
+using DigitalBrain.Neurons;
+using DigitalBrain.Runtime.Http;
+using DigitalBrain.Runtime.Http.Surface;
+using DigitalBrain.UI;
+using DigitalBrain.Units;
+using IntoChat.OS.Host.Custody.PinVault;
+using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Trace;
+using IntoChat.OS.Modules.Flutter.Screens;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Runtime;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
+using HostSafeRelativePath = IntoChat.OS.Host.Primitives.SafeRelativePath;
+
+namespace IntoChat.OS.Modules.Flutter;
+
+internal static partial class AppUiEndpoints
+{
+    internal static JsonSerializerOptions ViewJson => WorkspaceJsonContext.Default.Options;
+
+    public static void Map(IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        var apps = BrainRouteGroups.Brain(endpoints, "/apps").AddEndpointFilter(ModuleRouteGuard.Guard);
+        apps.MapPost("/connect", async ([FromServices] IEnumerable<IUiRootProvider> providers, CancellationToken ct) =>
+        {
+            var provider = providers.SingleOrDefault();
+            return OkJson(
+                new ConnectResponse(provider is null ? null : await provider.Connect(ct), provider?.ActivationApp, provider?.ShellMode),
+                WorkspaceJsonContext.Default.ConnectResponse);
+        });
+        apps.MapGet("/node", (HttpContext http, string kind, string name, INeuronProxies brain,
+            [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
+            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges,
+            [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
+            => ReadNode(kind, name, brain, BrainScope.CurrentId(), ct, loggerFactory.CreateLogger(typeof(AppUiEndpoints)),
+                hosted.FirstOrDefault(), HttpCaller.Current(http), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
+        apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain,
+            [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
+            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges,
+            [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
+            => ReadChild(name, path, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
+                loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
+
+        MapBrainRoutes(endpoints);
+    }
+
+    internal static string? ScreenAlias(string scope, string name) => ScreenViewResolver.ScreenAlias(scope, name);
+    internal static string? UnitAlias(string scope, string name) => ScreenViewResolver.UnitAlias(scope, name);
+    internal static bool OwnsUi(string scope, string name) => ScreenViewResolver.OwnsUi(scope, name);
+
+    internal static bool TryParseForeignScreenAddress(
+        string scope, string address, out BrainId targetBrain, out string screenType, out string screenKey)
+    {
+        targetBrain = default;
+        screenType = string.Empty;
+        screenKey = "default";
+        if (string.IsNullOrWhiteSpace(address)) { return false; }
+
+        var parts = address.Trim().Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3 || parts.Length > 5 || !string.Equals(parts[1], "apps", StringComparison.Ordinal)) { return false; }
+
+        var rawBrain = parts[0];
+        if (!BrainId.IsValid(rawBrain) || string.Equals(rawBrain, scope, StringComparison.Ordinal) || !HostSafeRelativePath.TryParse(parts[2], out _))
+        {
+            return false;
+        }
+
+        var rawKey = ParseForeignScreenKey(parts);
+        if (rawKey is null || !HostSafeRelativePath.TryParse(rawKey, out _)) { return false; }
+
+        targetBrain = new BrainId(rawBrain);
+        screenType = parts[2];
+        screenKey = rawKey;
+        return true;
+    }
+
+    internal static async Task<NeuronId> ResolveGuestShareableScreenAsync(
+        INeuronProxies brain, Caller? caller, BrainId targetBrain, string screenType, string screenKey,
+        bool requireEditor, IHostedNeuronTypes? hostedNeurons, EdgeAuthority? edge, CancellationToken ct)
+    {
+        if (caller?.For?.Principal is not { Length: > 0 } || caller.For.Account is not { Length: > 0 } account)
+        {
+            throw new UnauthorizedAccessException("Only a signed-in person may access a shared mini-app.");
+        }
+        if (hostedNeurons is null)
+        {
+            throw new UnauthorizedAccessException("Hosted neuron type catalog is required to verify [Shareable] cross-brain mini-app access.");
+        }
+
+        var (resolvedType, screenClass) = ResolveForeignScreenClass(screenType.Trim(), hostedNeurons);
+        SharedRoomAgentPolicy.ValidateShareableScreenClass(screenType.Trim(), screenClass, "cross-brain guest access");
+
+        var screenId = new NeuronId(targetBrain, resolvedType, screenKey.Trim());
+        Role? offerRole;
+        using (edge?.Enter(edge.Kernel(targetBrain)))
+        {
+            offerRole = await brain.Get<IOffers>(new NeuronId(targetBrain, "component.offers", IOffers.DefaultKey)).RoleOf(screenId, account, ct).WaitAsync(ct);
+        }
+        if (offerRole is null) { throw new UnauthorizedAccessException($"Caller '{account}' has no active offer for shared mini-app '{screenId}'."); }
+        if (requireEditor && offerRole != Role.Editor) { throw new UnauthorizedAccessException($"Caller '{account}' does not have editor permission on shared mini-app '{screenId}'."); }
+        return screenId;
+    }
+
+    internal static string? UnitError(PublishedView? view, TraceEntry? failing)
+    {
+        if (view is null) { return "This unit has not published a view."; }
+        if (failing is null) { return null; }
+        try
+        {
+            using var doc = JsonDocument.Parse(failing.Payload);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) { return "The last reaction failed."; }
+            var function = doc.RootElement.TryGetProperty("function", out var fn) && fn.ValueKind == JsonValueKind.String ? fn.GetString() ?? "" : "";
+            var dot = function.LastIndexOf('.');
+            var method = dot >= 0 ? function[(dot + 1)..] : function;
+            var message = doc.RootElement.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String ? msg.GetString() ?? "" : "";
+            return method.Length == 0 ? "The last reaction failed." : $"{method} failed: {message}";
+        }
+        catch (JsonException) { return "The last reaction failed."; }
+    }
+
+    private static void MapBrainRoutes(IEndpointRouteBuilder endpoints)
+    {
+        var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
+        brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain,
+            [FromServices] ILoggerFactory loggerFactory, [FromServices] IEnumerable<PinVaultStatusReader> pinVaultReaders, CancellationToken ct)
+            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), pinVaultReaders.FirstOrDefault()))
+            .WithMetadata(GuestSurface.Door.Instance);
+        brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
+            => ExecuteWorkspaceCommand(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+        brainRoutes.MapGet("/compute", (HttpContext http, INeuronProxies brain, CancellationToken ct)
+            => ReadComputeSummary(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+        brainRoutes.MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain,
+            [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
+            [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges,
+            [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
+            => Act(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(),
+                loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
+    }
+
+    private static IResult OkJson<T>(T? value, JsonTypeInfo<T> typeInfo)
+        => TypedResults.Json(value, typeInfo, statusCode: StatusCodes.Status200OK);
+
+    private static IResult ErrorJson(int statusCode, string error, string? reason = null)
+        => TypedResults.Json(new UiErrorResponse(error, reason), WorkspaceJsonContext.Default.UiErrorResponse, statusCode: statusCode);
+
+    private static string? ParseForeignScreenKey(string[] parts)
+    {
+        if (parts.Length == 3) { return "default"; }
+        if (parts.Length == 4) { return string.Equals(parts[3], "view", StringComparison.Ordinal) ? "default" : parts[3]; }
+        return string.Equals(parts[4], "view", StringComparison.Ordinal) ? parts[3] : null;
+    }
+
+    private static (string ResolvedType, Type? ScreenClass) ResolveForeignScreenClass(string normalizedType, IHostedNeuronTypes hostedNeurons)
+    {
+        var appPrefixedType = normalizedType.Contains('.', StringComparison.Ordinal) ? normalizedType : "app." + normalizedType;
+        if (hostedNeurons.TryGetNeuronClass(normalizedType, out var directClass) && directClass is not null) { return (normalizedType, directClass); }
+        if (hostedNeurons.TryGetNeuronClass(appPrefixedType, out var prefixedClass) && prefixedClass is not null) { return (appPrefixedType, prefixedClass); }
+        return (normalizedType, null);
+    }
+
+    private static string SanitizeLogValue(string? value)
+        => string.IsNullOrEmpty(value) ? string.Empty : value.Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", string.Empty, StringComparison.Ordinal);
+}

@@ -3,14 +3,6 @@ using IntoChat.OS.Modules.Apps.Flows;
 
 namespace IntoChat.OS.Modules.Devices;
 
-/// <summary>
-/// Plane 2 connected-PC self-improving engineering job dispatched from Cloud <c>EngineerRunsNeuron</c>
-/// as the payload of a <see cref="RemoteSynapseCapabilities.Engineering"/> tunnel call to an enrolled Desktop PC.
-/// Contains zero cluster custody keys or host secrets; always pauses at <c>approval-gate</c>
-/// (<see cref="PauseAtApprovalGate"/> defaults to <see langword="true"/>) so the cloud orchestrator receives a
-/// SHA-locked <see cref="ConnectedEngineeringChangeSet"/> and <see cref="EngineerVerificationReceipt"/>
-/// for human Draft PR approval.
-/// </summary>
 [GenerateSerializer, Alias("devices.compute.engineering-request")]
 public sealed record ConnectedEngineeringRequest(
     [property: Id(0)] string JobId,
@@ -28,10 +20,6 @@ public sealed record ConnectedEngineeringRequest(
     [property: Id(12)] string? TraceParent = null,
     [property: Id(13)] int TimeoutSeconds = 900);
 
-/// <summary>
-/// SHA-locked git change set returned by a Paired PC after local worktree isolation, build/test,
-/// and live verification (<c>LocalSlotCandidateSandbox</c> + <c>EngineerLiveVerifier</c>).
-/// </summary>
 [GenerateSerializer, Alias("devices.compute.engineering-changeset")]
 public sealed record ConnectedEngineeringChangeSet(
     [property: Id(0)] string CommitSha,
@@ -43,9 +31,6 @@ public sealed record ConnectedEngineeringChangeSet(
     [property: Id(6)] int Deletions,
     [property: Id(7)] string UnifiedDiff);
 
-/// <summary>
-/// Terminal result of an engineering tunnel call, carried in the final <see cref="EngineeringStreamChunk"/>.
-/// </summary>
 [GenerateSerializer, Alias("devices.compute.engineering-response")]
 public sealed record ConnectedEngineeringResponse(
     [property: Id(0)] bool Ok,
@@ -60,10 +45,6 @@ public sealed record ConnectedEngineeringResponse(
     [property: Id(9)] string? Error = null,
     [property: Id(10)] string? ExecutedByMachineId = null);
 
-/// <summary>
-/// Progress frame a Paired PC streams as the payload of one <see cref="RemoteSynapseChunk"/>
-/// (120 s idle / 900 s hard cap relay stream timeout).
-/// </summary>
 [GenerateSerializer, Alias("devices.compute.engineering-stream-chunk")]
 public sealed record EngineeringStreamChunk(
     [property: Id(0)] string? Stage = null,
@@ -74,10 +55,6 @@ public sealed record EngineeringStreamChunk(
     [property: Id(5)] string? Error = null,
     [property: Id(6)] ConnectedEngineeringResponse? Result = null);
 
-/// <summary>
-/// Live runtime consent store for this Desktop PC's explicit <c>AllowConnectedEngineering</c> toggle (INT-2599 Slice 2).
-/// Strictly fail-closed (<see langword="false"/> by default) and completely separate from <see cref="IClientCodeSandboxConsent"/>.
-/// </summary>
 public interface IClientEngineeringConsent
 {
     event Action<bool>? Changed;
@@ -87,11 +64,6 @@ public interface IClientEngineeringConsent
     void SetAllowConnectedEngineering(bool allow);
 }
 
-/// <summary>
-/// Executes a <see cref="ConnectedEngineeringRequest"/> locally on a Paired PC using isolated git worktrees,
-/// <c>LocalSlotCandidateSandbox</c>, and <c>EngineerLiveVerifier</c>, pausing at <c>approval-gate</c>
-/// to return a SHA-locked <see cref="ConnectedEngineeringChangeSet"/> and <see cref="EngineerVerificationReceipt"/>.
-/// </summary>
 public interface ILocalEngineeringExecutor
 {
     Task<ConnectedEngineeringResponse> ExecuteAsync(
@@ -99,10 +71,6 @@ public interface ILocalEngineeringExecutor
         CancellationToken ct = default);
 }
 
-/// <summary>
-/// Streaming extension for <see cref="ILocalEngineeringExecutor"/> that emits incremental
-/// <see cref="EngineeringStreamChunk"/> progress frames over the tunnel.
-/// </summary>
 public interface IStreamingLocalEngineeringExecutor : ILocalEngineeringExecutor
 {
     IAsyncEnumerable<EngineeringStreamChunk> ExecuteStreamingAsync(

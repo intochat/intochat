@@ -2,9 +2,6 @@ using System.Collections.Concurrent;
 
 namespace IntoChat.OS.Modules.Flutter.Compute;
 
-/// <summary>
-/// Metering ledger and quota governor tracking execution cost, turn counts, and budget limits per brain.
-/// </summary>
 public sealed class ComputeQuotaLedger
 {
     private readonly ConcurrentDictionary<string, (long Micros, long Count)> _entries = new(StringComparer.Ordinal);
@@ -78,9 +75,6 @@ public sealed class ComputeQuotaLedger
         => ComputeLimits.Exceeds(spentMicros, budgetMicros);
 }
 
-/// <summary>
-/// Thrown when an actor, app, or external call attempts execution after the monthly compute budget has been exhausted.
-/// </summary>
 public sealed class ComputeQuotaExceededException : InvalidOperationException
 {
     public ComputeQuotaExceededException(long spentMicros, long budgetMicros)

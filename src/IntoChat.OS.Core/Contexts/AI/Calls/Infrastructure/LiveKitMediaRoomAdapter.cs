@@ -253,8 +253,8 @@ internal sealed class LiveKitMediaRoomAdapter(
                                 modelId,
                                 realtimeModel,
                                 voice),
-                            AiModulePascalJsonContext.Default.LiveKitDispatchMetadataWire)),
-                    AiModulePascalJsonContext.Default.LiveKitDispatchWireRequest),
+                            CallsJsonContext.Default.LiveKitDispatchMetadataWire)),
+                    CallsJsonContext.Default.LiveKitDispatchWireRequest),
                 Encoding.UTF8,
                 "application/json"),
         };
@@ -292,7 +292,7 @@ internal sealed class LiveKitMediaRoomAdapter(
                 nbf,
                 exp,
                 new LiveKitAdminVideoGrantWire(true, true, roomList ? true : null, roomName)),
-            AiModulePascalJsonContext.Default.LiveKitAdminJwtWire);
+            CallsJsonContext.Default.LiveKitAdminJwtWire);
         var signingInput = $"{Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson))}.{Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson))}";
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(trimmedSecret));
         return $"{signingInput}.{Base64UrlEncode(hmac.ComputeHash(Encoding.UTF8.GetBytes(signingInput)))}";
@@ -324,7 +324,7 @@ internal sealed class LiveKitMediaRoomAdapter(
             };
         var payloadJson = JsonSerializer.Serialize(
             new LiveKitParticipantJwtWire(trimmedKey, identity, displayName, nbf, exp, attributes, video),
-            AiModulePascalJsonContext.Default.LiveKitParticipantJwtWire);
+            CallsJsonContext.Default.LiveKitParticipantJwtWire);
 
         var headerB64 = Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson));
         var payloadB64 = Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson));

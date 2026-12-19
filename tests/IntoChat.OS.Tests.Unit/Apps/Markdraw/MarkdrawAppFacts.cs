@@ -23,7 +23,8 @@ public sealed class MarkdrawAppFacts
     public async Task MarkdrawBddScenarioPasses()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("test", "test", new BrainId("test")));
-        await using var os = TestOS.Local();
+        await using var services = TestUiStateGraphExplorer.Services();
+        await using var os = TestOS.Local(o => o.Services = services);
         os.RegisterCatalog();
         os.Register(typeof(UiModule).Assembly);
         os.Register(typeof(MarkdrawApp).Assembly);
@@ -34,7 +35,8 @@ public sealed class MarkdrawAppFacts
     [Fact]
     public async Task MarkdrawCoDrawingPreservesUserStrokesAndExports()
     {
-        await using var os = TestOS.Local();
+        await using var services = TestUiStateGraphExplorer.Services();
+        await using var os = TestOS.Local(o => o.Services = services);
         os.RegisterCatalog();
         os.Register(typeof(UiModule).Assembly);
 
@@ -173,7 +175,8 @@ public sealed class MarkdrawAppFacts
     {
         var brain = new BrainId("markdraw-introspect");
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", brain));
-        await using var os = TestOS.Local();
+        await using var services = TestUiStateGraphExplorer.Services();
+        await using var os = TestOS.Local(o => o.Services = services);
         os.Register(typeof(UiModule).Assembly);
         os.Register<AgentContextNeuron>();
         os.Register<UiIntrospectorNeuron>();

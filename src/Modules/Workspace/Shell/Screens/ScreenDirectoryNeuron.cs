@@ -1,0 +1,173 @@
+using System.Text.Json;
+using DigitalBrain;
+using DigitalBrain.Confirmation;
+using DigitalBrain.Contracts;
+using DigitalBrain.Errors;
+using DigitalBrain.Neurons;
+using DigitalBrain.Operations;
+using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.State;
+using DigitalBrain.UI;
+using DigitalBrain.Units;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Approvals;
+using IntoChat.OS.Modules.Flutter.Views;
+using IntoChat.OS.Modules.Flutter.Workspace;
+using Microsoft.Extensions.Logging;
+
+namespace IntoChat.OS.Modules.Flutter.Screens;
+
+[Neuron(IScreenDirectory.TypeName, State = "screens")]
+[DigitalBrain.Access.OwnerSurface]
+internal sealed partial class ScreenDirectoryNeuron(
+    INeuronProxies? proxies = null,
+    ILogger<ScreenDirectoryNeuron>? logger = null,
+    IScreenTargetResolver? targetResolver = null)
+    : UiNeuron<ScreenDirectoryState>, IScreenDirectory
+{
+    private readonly string? _brainOverride;
+
+    internal ScreenDirectoryNeuron(
+        INeuronProxies? proxies,
+        string? brainOverride,
+        ILogger<ScreenDirectoryNeuron>? logger = null,
+        IScreenTargetResolver? targetResolver = null)
+        : this(proxies, logger, targetResolver)
+        => _brainOverride = brainOverride;
+
+    private ScreenTreeNavigator Navigator => new(
+        ResolveNeuron<IScreen>,
+        brain => ResolveNeuron<IApprovals>(IApprovals.Key(brain)),
+        brain => ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brain)),
+        targetResolver,
+        logger);
+
+    private ScreenDirectoryReadHelpers Helpers => new(
+        ResolveNeuron<IScreen>,
+        ResolveNeuron<IView>,
+        ResolveNeuron<IViewReader>,
+        ResolveNeuron<IInstalls>,
+        ResolveNeuron<IApp>,
+        CanResolveContract,
+        Navigator,
+        Faulted,
+        logger);
+
+    private string BrainId => _brainOverride ?? Id.Brain.Value;
+
+    private bool UseDirectContextGet => _brainOverride is null
+        && (proxies is null || proxies.GetType().Assembly == typeof(NeuronProxyHosting).Assembly);
+
+    private bool CanResolveContract(NeuronId id, Type contract)
+    {
+        if (!UseDirectContextGet) { return true; }
+        if (contract == typeof(IScreen)) { return Implements<IScreen>(id); }
+        if (contract == typeof(IViewReader)) { return Implements<IViewReader>(id); }
+        return true;
+    }
+
+    private T ResolveNeuron<T>(NeuronId id) where T : class => UseDirectContextGet ? Get<T>(id) : (proxies?.Get<T>(id) ?? Get<T>(id));
+    private T ResolveNeuron<T>(string key) where T : class => ResolveNeuron<T>(PlainNeuronContracts.IdOf(typeof(T), key));
+
+    [ReadOnlyCall]
+    public async Task<ScreenSummary[]> List()
+    {
+        var brainId = BrainId;
+        var summaries = new Dictionary<string, ScreenSummary>(StringComparer.OrdinalIgnoreCase);
+        var ws = await TryReadWorkspaceAsync(brainId);
+        var pending = await ReadPendingApprovalsAsync(brainId);
+        ScreenDirectoryReadHelpers.MergeWorkspaceViews(brainId, ws, pending, summaries);
+        ScreenDirectoryReadHelpers.MergeCatalogEntries(brainId, await TryListAppStoreAsync(brainId), pending, summaries);
+
+        if (!summaries.ContainsKey("confirmations"))
+        {
+            summaries["confirmations"] = new ScreenSummary("confirmations", "Confirmations", "surface", false, false, pending.Values.Sum(), "main");
+        }
+        return [.. summaries.Values];
+    }
+
+    [ReadOnlyCall]
+    public async Task<ScreenSnapshot?> Read(string appId, string instanceId = "main")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(appId);
+        var brainId = BrainId;
+        var normalizedApp = ScreenViewResolver.NormalizeAppId(brainId, appId);
+        var resolved = DigitalBrain.BrainId.IsValid(brainId)
+            ? await ScreenViewResolver.ResolveAsync(new BrainId(brainId), normalizedApp, targetResolver, hosted: null)
+            : null;
+
+        var helpers = Helpers;
+        var (viewObject, viewJson, generation, kind) = await helpers.TryReadConfirmationOrScreenAsync(
+            brainId, normalizedApp, resolved, () => ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brainId)), Context.Caller);
+
+        if (viewObject is null && viewJson is null) { (viewJson, generation) = await helpers.TryReadViewAsync(brainId, appId, normalizedApp, generation); }
+        if (viewObject is null && viewJson is null) { (viewJson, generation, kind) = await helpers.TryReadUnitViewReaderAsync(brainId, normalizedApp, generation, kind); }
+        if (viewObject is null && viewJson is null && await helpers.TryReadPendingInstallSnapshotAsync(brainId, normalizedApp, instanceId) is { } unitSnap) { return unitSnap; }
+        if (viewObject is not null && viewJson is null) { viewJson = await TrySerializeViewAsync(viewObject); }
+
+        if (viewObject is null && viewJson is null)
+        {
+            var (fallbackJson, fallbackGen, earlyReturn) = await helpers.TryAutoOpenAppFallbackAsync(brainId, appId, normalizedApp, instanceId, generation);
+            if (earlyReturn is not null) { return earlyReturn; }
+            if (fallbackJson is null) { return null; }
+            (viewJson, generation) = (fallbackJson, fallbackGen);
+        }
+
+        if (viewObject is null && viewJson is { } rawView) { viewObject = await TryDeserializeViewAsync(rawView); }
+        var controls = ScreenTreeNavigator.ExtractNodes(viewJson);
+        var pendingApprovals = await Navigator.ExtractApprovalsAsync(brainId, normalizedApp, viewJson);
+        return new ScreenSnapshot(normalizedApp, instanceId, ScreenTreeNavigator.FormatTitle(normalizedApp), kind, generation, viewObject, controls, pendingApprovals);
+    }
+
+    public async Task<ScreenActionResult> Act(string appId, string key, string? value = null, long? generation = null, string instanceId = "main")
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(appId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        var brainId = BrainId;
+        var normalizedApp = ScreenViewResolver.NormalizeAppId(brainId, appId);
+        var current = await Read(appId, instanceId);
+        if (current is null) { return new ScreenActionResult(false, $"Screen for app '{appId}' not found."); }
+
+        try
+        {
+            await DispatchNodeCommandAsync(brainId, appId, normalizedApp, current, key, value, generation);
+            return new ScreenActionResult(true, "Action accepted.", await Read(appId, instanceId));
+        }
+        catch (ActivationRefusedException refused) { return new ScreenActionResult(false, $"Action refused: {refused.Reason}"); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or StaleActionException or ArgumentException) { return new ScreenActionResult(false, ex.Message); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (logger is not null) { WarnActingFailed(logger, ex, key, appId); }
+            await Faulted("screen.directory.act", ex).ConfigureAwait(true);
+            return new ScreenActionResult(false, ex.Message);
+        }
+    }
+
+    private async Task DispatchNodeCommandAsync(
+        string brainId, string appId, string normalizedApp, ScreenSnapshot current, string key, string? value, long? generation)
+    {
+        if (generation is { } seen && seen != current.Generation) { throw new ActivationRefusedException(ActivationRefusedException.Stale); }
+        var nav = Navigator;
+        var screen = await nav.TopScreenAsync(brainId, appId, normalizedApp, current.Kind) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownNode);
+        var (path, view, nodeKey) = await nav.NodeViewAsync(screen.Id, screen.View, key);
+        var node = ViewValidation.Find(view.View, nodeKey) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownNode);
+        if (node.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False) { throw new ActivationRefusedException(ControlProps.Disabled); }
+        if (node.TryGetProperty("resolve", out var resolve) && resolve.ValueKind == JsonValueKind.Object)
+        {
+            throw new UnauthorizedAccessException("Only the OS confirmation inbox can answer a confirmation.");
+        }
+        if (!ScreenTreeNavigator.IsIntent(node))
+        {
+            var command = view.CommandAt(nodeKey);
+            var args = value is null ? command.Args : ViewArgs.WithValue(command.Args, value);
+            await ResolveNeuron<IScreen>(screen.Id).Dispatch(command with { Target = ScreenTreeNavigator.Through(path, command), Args = args });
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Acting on '{Key}' of '{AppId}' failed.")]
+    private static partial void WarnActingFailed(ILogger logger, Exception exception, string key, string appId);
+}
+
+[GenerateSerializer, Alias("ui.screen-directory-state")]
+[ExportableState]
+internal sealed partial record ScreenDirectoryState;

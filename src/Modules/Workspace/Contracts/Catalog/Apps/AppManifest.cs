@@ -1,113 +1,8 @@
-using System.Reflection;
 using System.Text.Json.Serialization;
-using DigitalBrain;
 using DigitalBrain.Components;
-using DigitalBrain.Contracts;
 using DigitalBrain.UI;
 
 namespace IntoChat.OS.Modules.Apps;
-
-public sealed record AppOperation(string Name, string Description);
-
-public sealed record AppSetting(string Name, string Description, string Default);
-
-// A named connection slot; the bound connection id is per-brain state, never shared. A slot binds either a capability
-// ("storage@1", any connection whose module provides it) or, for a module with no capability yet, one module id
-// ("google-sheets"). Exactly one of the two is set.
-public sealed record AppSlot(string Name, string Connector = "", string? Capability = null, bool Required = true)
-{
-    // What the slot binds, for display: its capability id, else its module id.
-    public string Binds => Capability ?? Connector;
-}
-
-public static class AppToolbarKinds
-{
-    public const string Button = "button";
-    public const string Toggle = "toggle";
-    public const string Slider = "slider";
-    public const string Text = "text";
-    public static readonly string[] All = [Button, Toggle, Slider, Text];
-}
-
-// One control in the dock: how an operation the app declares is shown, and what input it posts
-// (a button "", a toggle "on"/"off", a slider its value as text on release, a text field its text on submit).
-public sealed record AppToolbarEntry(
-    string Operation,
-    string Kind = AppToolbarKinds.Button,
-    string? Icon = null,
-    string? Label = null,
-    double? Min = null,
-    double? Max = null);
-
-// What an app needs before it is useful, declared so install asks once and review can gate on it: the semantic types
-// it reads (each a grant scope, e.g. "person.birthDate"), the module ids its slots bind (only modules that provide no
-// capability yet), the secret names it reads, and the capabilities ("storage@1") some connection in the brain must
-// provide. Declaring a need grants nothing; the install consent does.
-[Orleans.GenerateSerializer, Orleans.Alias("apps.requirements")]
-public sealed record AppRequirements(
-    [property: Orleans.Id(0)] string[]? SemanticTypes = null,
-    [property: Orleans.Id(1)] string[]? Connectors = null,
-    [property: Orleans.Id(2)] string[]? Secrets = null,
-    [property: Orleans.Id(3)] string[]? Capabilities = null)
-{
-    // By value, so an origin read back from storage equals the one that was written; null and empty lists are the same need.
-    public bool Equals(AppRequirements? other)
-        => other is not null && Same(SemanticTypes, other.SemanticTypes) && Same(Connectors, other.Connectors) && Same(Secrets, other.Secrets)
-            && Same(Capabilities, other.Capabilities);
-
-    public override int GetHashCode()
-    {
-        var hash = new HashCode();
-        AddSorted(ref hash, SemanticTypes);
-        AddSorted(ref hash, Connectors);
-        AddSorted(ref hash, Secrets);
-        AddSorted(ref hash, Capabilities);
-        return hash.ToHashCode();
-    }
-
-    private static void AddSorted(ref HashCode hash, string[]? values)
-    {
-        if (values is null) { hash.Add(0); return; }
-        var ordered = values.Order(StringComparer.Ordinal).ToArray();
-        hash.Add(ordered.Length);
-        foreach (var value in ordered) { hash.Add(value, StringComparer.Ordinal); }
-    }
-
-    private static bool Same(string[]? left, string[]? right) => (left ?? []).SequenceEqual(right ?? [], StringComparer.Ordinal);
-
-    public AppRequirements Validated()
-    {
-        Check("semantic type", SemanticTypes);
-        Check("connector", Connectors);
-        Check("secret", Secrets);
-        CheckCapabilities(Capabilities);
-        return this;
-    }
-
-    // A capability id is name@major (DigitalBrain CapabilityId grammar); the module-id grammar above would refuse the '@'.
-    private static void CheckCapabilities(string[]? ids)
-    {
-        HashSet<string> seen = new(StringComparer.Ordinal);
-        foreach (var id in ids ?? [])
-        {
-            if (!DigitalBrain.Capabilities.CapabilityId.TryParse(id, out var parsed) || parsed.ToString() != id)
-            { throw new InvalidDataException($"Required capability '{id}' is not a capability id: a lowercase name, '@', then a major version such as storage@1."); }
-            if (!seen.Add(id)) { throw new InvalidDataException($"Required capability '{id}' is listed twice."); }
-        }
-    }
-
-    private static void Check(string kind, string[]? ids)
-    {
-        HashSet<string> seen = new(StringComparer.Ordinal);
-        foreach (var id in ids ?? [])
-        {
-            if (string.IsNullOrWhiteSpace(id) || id.Length > 128 || !char.IsAsciiLetter(id[0])
-                || id.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_')))
-            { throw new InvalidDataException($"Required {kind} '{id}' is not an id: a letter, then letters, digits, '.', '-' or '_'."); }
-            if (!seen.Add(id)) { throw new InvalidDataException($"Required {kind} '{id}' is listed twice."); }
-        }
-    }
-}
 
 public sealed record AppManifest(
     string Title,
@@ -118,48 +13,35 @@ public sealed record AppManifest(
     string? Icon = null,
     AppToolbarEntry[]? Toolbar = null,
     AppRequirements? Requires = null,
-    // A headless app has no program: its build deploys a headless behavior unit.
     bool Headless = false,
-    // The width of the side panel when the app presents one beside its main view; the shell's default (236) when null.
     double? SideWidth = null,
-    // Where the app sits in the desktop's dock (ascending); null keeps it out of the dock.
     int? Dock = null,
-    // A studio is an app Ino hands a routed prompt to and lists among its studios.
     bool Studio = false,
-    // Optional catalog category for desktop and launcher grouping (e.g. "Workspace", "Studio").
     string? Category = null,
-    // Initial window launch mode; omitted from JSON when default (Windowed) to preserve publication digests.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     AppLaunch Launch = AppLaunch.Windowed,
-    // Pure-data agent declaration (Rung 1 agent app); omitted from JSON when null to preserve publication digests.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     AppAgent? Agent = null)
 {
-    /// <summary>Projects a <see cref="ComponentManifest"/> into an <see cref="AppManifest"/> view.</summary>
     public static AppManifest From(ComponentManifest manifest)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         var rawId = manifest.Id.Value ?? string.Empty;
         var fallbackTitle = rawId.StartsWith("app.", StringComparison.Ordinal) ? rawId["app.".Length..] : rawId;
         var title = !string.IsNullOrWhiteSpace(manifest.Face?.Title) ? manifest.Face!.Title : fallbackTitle;
-        var description = manifest.Face?.Description ?? string.Empty;
-        var operations = manifest.Operations
-            .Select(static op => new AppOperation(op.Name, op.Description))
-            .ToArray();
+        var operations = manifest.Operations.Select(static op => new AppOperation(op.Name, op.Description)).ToArray();
         return new AppManifest(
-            Title: title,
-            Description: description,
-            Operations: operations,
-            Settings: [],
-            Slots: [],
+            title,
+            manifest.Face?.Description ?? string.Empty,
+            operations,
+            [],
+            [],
             Icon: manifest.Face?.Icon,
-            Requires: null,
             Dock: manifest.Face?.Dock,
             Category: manifest.Face?.Category,
             Launch: manifest.Face?.Maximized == true ? AppLaunch.Maximized : AppLaunch.Windowed);
     }
 
-    /// <summary>Creates a validated Rung-1 specialist bot manifest (pure-data agent app).</summary>
     public static AppManifest ForSpecialist(
         string title,
         string? description,
@@ -168,17 +50,9 @@ public sealed record AppManifest(
         string category = "Specialists")
     {
         ArgumentNullException.ThrowIfNull(agent);
-        return new AppManifest(
-            Title: title,
-            Description: description ?? string.Empty,
-            Operations: [],
-            Settings: [],
-            Slots: slots ?? [],
-            Category: category,
-            Agent: agent).Validated();
+        return new AppManifest(title, description ?? string.Empty, [], [], slots ?? [], Category: category, Agent: agent).Validated();
     }
 
-    // The dock renders only what the app can answer: every entry names a declared operation with one of the four kinds.
     public AppManifest Validated()
     {
         var title = Title ?? string.Empty;
@@ -186,76 +60,13 @@ public sealed record AppManifest(
         var operations = Operations ?? [];
         var settings = Settings ?? [];
         var slots = Slots ?? [];
-
-        foreach (var operation in operations)
-        {
-            if (operation is null || string.IsNullOrWhiteSpace(operation.Name))
-            { throw new InvalidDataException("Every declared operation must have a name."); }
-        }
-        foreach (var setting in settings)
-        {
-            if (setting is null || string.IsNullOrWhiteSpace(setting.Name))
-            { throw new InvalidDataException("Every declared setting must have a name."); }
-        }
-        foreach (var entry in Toolbar ?? [])
-        {
-            if (entry is null)
-            { throw new InvalidDataException("Toolbar entries cannot be null."); }
-            if (!operations.Any(operation => operation.Name == entry.Operation))
-            {
-                throw new InvalidDataException($"Toolbar entry '{entry.Operation}' is not an operation of this app. It offers: "
-                    + string.Join(", ", operations.Select(operation => operation.Name)) + ".");
-            }
-            if (entry.Kind is not (AppToolbarKinds.Button or AppToolbarKinds.Toggle or AppToolbarKinds.Slider or AppToolbarKinds.Text))
-            { throw new InvalidDataException($"Toolbar entry '{entry.Operation}' has kind '{entry.Kind}'; a kind is button, toggle, slider or text."); }
-            if (entry.Kind == AppToolbarKinds.Slider && !(entry.Min < entry.Max))
-            { throw new InvalidDataException($"Toolbar slider '{entry.Operation}' needs min below max."); }
-        }
-
-        var slotNames = new HashSet<string>(StringComparer.Ordinal);
-        List<string>? requiredCapabilities = null;
-        List<string>? requiredConnectors = null;
-
-        foreach (var slot in slots)
-        {
-            if (slot is null || string.IsNullOrWhiteSpace(slot.Name))
-            { throw new InvalidDataException("Every declared slot must have a name."); }
-            if (!slotNames.Add(slot.Name))
-            { throw new InvalidDataException($"Duplicate slot '{slot.Name}'."); }
-            var connector = slot.Connector ?? string.Empty;
-            if (slot.Capability is { } capability)
-            {
-                if (connector.Length > 0)
-                { throw new InvalidDataException($"Slot '{slot.Name}' binds both capability '{capability}' and module '{connector}'; bind one."); }
-                if (slot.Required)
-                {
-                    requiredCapabilities ??= [];
-                    if (!requiredCapabilities.Contains(capability, StringComparer.Ordinal))
-                    { requiredCapabilities.Add(capability); }
-                }
-            }
-            else if (connector.Length == 0)
-            { throw new InvalidDataException($"Slot '{slot.Name}' binds nothing; give it a capability such as storage@1."); }
-            else if (slot.Required)
-            {
-                requiredConnectors ??= [];
-                if (!requiredConnectors.Contains(connector, StringComparer.Ordinal))
-                { requiredConnectors.Add(connector); }
-            }
-        }
-
-        var mergedRequires = MergeSlotRequirements(Requires, requiredCapabilities, requiredConnectors);
-        mergedRequires?.Validated();
-
+        ValidateDeclarations(operations, settings, Toolbar);
+        var (requiredCapabilities, requiredConnectors) = CollectSlotRequirements(slots);
+        var mergedRequires = MergeSlotRequirements(Requires, requiredCapabilities, requiredConnectors)?.Validated();
         var agent = ValidateAgent(Agent, operations);
-
-        return ReferenceEquals(title, Title)
-            && ReferenceEquals(description, Description)
-            && ReferenceEquals(operations, Operations)
-            && ReferenceEquals(settings, Settings)
-            && ReferenceEquals(slots, Slots)
-            && ReferenceEquals(mergedRequires, Requires)
-            && ReferenceEquals(agent, Agent)
+        return ReferenceEquals(title, Title) && ReferenceEquals(description, Description)
+            && ReferenceEquals(operations, Operations) && ReferenceEquals(settings, Settings)
+            && ReferenceEquals(slots, Slots) && ReferenceEquals(mergedRequires, Requires) && ReferenceEquals(agent, Agent)
             ? this
             : this with
             {
@@ -269,10 +80,57 @@ public sealed record AppManifest(
             };
     }
 
+    private static void ValidateDeclarations(AppOperation[] operations, AppSetting[] settings, AppToolbarEntry[]? toolbar)
+    {
+        if (operations.Any(static o => o is null || string.IsNullOrWhiteSpace(o.Name)))
+        { throw new InvalidDataException("Every declared operation must have a name."); }
+        if (settings.Any(static s => s is null || string.IsNullOrWhiteSpace(s.Name)))
+        { throw new InvalidDataException("Every declared setting must have a name."); }
+        foreach (var entry in toolbar ?? [])
+        {
+            if (entry is null) { throw new InvalidDataException("Toolbar entries cannot be null."); }
+            if (!operations.Any(op => op.Name == entry.Operation))
+            {
+                throw new InvalidDataException($"Toolbar entry '{entry.Operation}' is not an operation of this app. It offers: "
+                    + string.Join(", ", operations.Select(op => op.Name)) + ".");
+            }
+            if (entry.Kind is not (AppToolbarKinds.Button or AppToolbarKinds.Toggle or AppToolbarKinds.Slider or AppToolbarKinds.Text))
+            { throw new InvalidDataException($"Toolbar entry '{entry.Operation}' has kind '{entry.Kind}'; a kind is button, toggle, slider or text."); }
+            if (entry.Kind == AppToolbarKinds.Slider && !(entry.Min < entry.Max))
+            { throw new InvalidDataException($"Toolbar slider '{entry.Operation}' needs min below max."); }
+        }
+    }
+
+    private static (List<string>? Capabilities, List<string>? Connectors) CollectSlotRequirements(AppSlot[] slots)
+    {
+        var slotNames = new HashSet<string>(StringComparer.Ordinal);
+        List<string>? capabilities = null;
+        List<string>? connectors = null;
+        foreach (var slot in slots)
+        {
+            if (slot is null || string.IsNullOrWhiteSpace(slot.Name)) { throw new InvalidDataException("Every declared slot must have a name."); }
+            if (!slotNames.Add(slot.Name)) { throw new InvalidDataException($"Duplicate slot '{slot.Name}'."); }
+            AddSlotRequirement(slot, ref capabilities, ref connectors);
+        }
+        return (capabilities, connectors);
+    }
+
+    private static void AddSlotRequirement(AppSlot slot, ref List<string>? capabilities, ref List<string>? connectors)
+    {
+        var connector = slot.Connector ?? string.Empty;
+        if (slot.Capability is { } capability)
+        {
+            if (connector.Length > 0)
+            { throw new InvalidDataException($"Slot '{slot.Name}' binds both capability '{capability}' and module '{connector}'; bind one."); }
+            if (slot.Required) { capabilities ??= []; if (!capabilities.Contains(capability, StringComparer.Ordinal)) { capabilities.Add(capability); } }
+            return;
+        }
+        if (connector.Length == 0) { throw new InvalidDataException($"Slot '{slot.Name}' binds nothing; give it a capability such as storage@1."); }
+        if (slot.Required) { connectors ??= []; if (!connectors.Contains(connector, StringComparer.Ordinal)) { connectors.Add(connector); } }
+    }
+
     private static AppRequirements? MergeSlotRequirements(
-        AppRequirements? existing,
-        List<string>? requiredCapabilities,
-        List<string>? requiredConnectors)
+        AppRequirements? existing, List<string>? requiredCapabilities, List<string>? requiredConnectors)
     {
         var missingCapabilities = requiredCapabilities is { Count: > 0 }
             ? requiredCapabilities.Where(c => !(existing?.Capabilities ?? []).Contains(c, StringComparer.Ordinal)).ToArray()
@@ -280,21 +138,9 @@ public sealed record AppManifest(
         var missingConnectors = requiredConnectors is { Count: > 0 }
             ? requiredConnectors.Where(c => !(existing?.Connectors ?? []).Contains(c, StringComparer.Ordinal)).ToArray()
             : [];
-
-        if (missingCapabilities.Length == 0 && missingConnectors.Length == 0)
-        {
-            return existing;
-        }
-
-        var existingCapabilities = existing?.Capabilities ?? [];
-        var existingConnectors = existing?.Connectors ?? [];
-        var mergedCapabilities = missingCapabilities.Length > 0
-            ? [.. existingCapabilities, .. missingCapabilities]
-            : existing?.Capabilities;
-        var mergedConnectors = missingConnectors.Length > 0
-            ? [.. existingConnectors, .. missingConnectors]
-            : existing?.Connectors;
-
+        if (missingCapabilities.Length == 0 && missingConnectors.Length == 0) { return existing; }
+        var mergedCapabilities = missingCapabilities.Length > 0 ? [.. existing?.Capabilities ?? [], .. missingCapabilities] : existing?.Capabilities;
+        var mergedConnectors = missingConnectors.Length > 0 ? [.. existing?.Connectors ?? [], .. missingConnectors] : existing?.Connectors;
         return existing is null
             ? new AppRequirements(Connectors: mergedConnectors, Capabilities: mergedCapabilities)
             : existing with { Connectors = mergedConnectors, Capabilities = mergedCapabilities };
@@ -302,63 +148,29 @@ public sealed record AppManifest(
 
     private static AppAgent? ValidateAgent(AppAgent? agent, AppOperation[] operations)
     {
-        if (agent is null)
-        {
-            return null;
-        }
-
-        if (string.IsNullOrWhiteSpace(agent.Instructions))
-        {
-            throw new InvalidDataException("An agent app requires non-empty instructions.");
-        }
-
-        if (operations.Length > 0)
-        {
-            throw new InvalidDataException("Agent apps cannot declare operations in this version.");
-        }
-
-        if (!Enum.IsDefined(agent.MemoryScope))
-        {
-            throw new InvalidDataException($"Agent memory scope '{agent.MemoryScope}' is not supported.");
-        }
-
-        string? normalizedHandle = null;
-        if (agent.Handle is not null)
-        {
-            normalizedHandle = AppAgentHandle.Normalize(agent.Handle);
-        }
-
-        string[]? validatedToolSources = null;
-        if (agent.ToolSources is { } rawSources)
-        {
-            if (rawSources.Length > 64)
-            {
-                throw new InvalidDataException("Agent tool sources cannot exceed 64 entries.");
-            }
-
-            var seenSources = new HashSet<string>(StringComparer.Ordinal);
-            var cleanSources = new string[rawSources.Length];
-            for (var i = 0; i < rawSources.Length; i++)
-            {
-                var (trimmed, _) = AppAgentToolSourcePolicy.ValidateKeyFormat(rawSources[i]);
-                if (!seenSources.Add(trimmed))
-                {
-                    throw new InvalidDataException($"Agent tool source '{trimmed}' is listed more than once.");
-                }
-
-                cleanSources[i] = trimmed;
-            }
-
-            validatedToolSources = cleanSources;
-        }
-
-        return string.Equals(normalizedHandle, agent.Handle, StringComparison.Ordinal)
-            && ReferenceEquals(validatedToolSources, agent.ToolSources)
+        if (agent is null) { return null; }
+        if (string.IsNullOrWhiteSpace(agent.Instructions)) { throw new InvalidDataException("An agent app requires non-empty instructions."); }
+        if (operations.Length > 0) { throw new InvalidDataException("Agent apps cannot declare operations in this version."); }
+        if (!Enum.IsDefined(agent.MemoryScope)) { throw new InvalidDataException($"Agent memory scope '{agent.MemoryScope}' is not supported."); }
+        var normalizedHandle = agent.Handle is not null ? AppAgentHandle.Normalize(agent.Handle) : null;
+        var validatedToolSources = ValidateToolSources(agent.ToolSources);
+        return string.Equals(normalizedHandle, agent.Handle, StringComparison.Ordinal) && ReferenceEquals(validatedToolSources, agent.ToolSources)
             ? agent
-            : agent with
-            {
-                Handle = normalizedHandle,
-                ToolSources = validatedToolSources,
-            };
+            : agent with { Handle = normalizedHandle, ToolSources = validatedToolSources };
+    }
+
+    private static string[]? ValidateToolSources(string[]? rawSources)
+    {
+        if (rawSources is null) { return null; }
+        if (rawSources.Length > 64) { throw new InvalidDataException("Agent tool sources cannot exceed 64 entries."); }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var clean = new string[rawSources.Length];
+        for (var i = 0; i < rawSources.Length; i++)
+        {
+            var (trimmed, _) = AppAgentToolSourcePolicy.ValidateKeyFormat(rawSources[i]);
+            if (!seen.Add(trimmed)) { throw new InvalidDataException($"Agent tool source '{trimmed}' is listed more than once."); }
+            clean[i] = trimmed;
+        }
+        return clean;
     }
 }

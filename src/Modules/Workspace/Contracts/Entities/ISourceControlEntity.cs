@@ -15,9 +15,6 @@ public sealed record SourceControlPullRequestResult(
     public SourceControlPullRequestResult() : this("", 0, "", "", "", "") { }
 }
 
-/// <summary>
-/// Universal entity facade for source-control diff, branch, and pull-request workflows across VCS adapters.
-/// </summary>
 [EntityContract("entity.vcs")]
 [NeuronAlias("workspace.entity.vcs"), DefaultNeuronType("workspace.entity.vcs"), DefaultNeuronKey(DefaultKey)]
 [Description("Universal source control entity facade for reading diffs, listing changed files, branching, and opening pull requests.")]

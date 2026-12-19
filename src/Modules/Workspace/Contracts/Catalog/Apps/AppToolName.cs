@@ -3,7 +3,6 @@ using System.Text;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// The assistant-tool name of an app operation: stable, lowercase, underscore-separated, stripping any leading "app." prefix.
 public static class AppToolName
 {
     private const int MaxToolNameLength = 64;
@@ -12,28 +11,15 @@ public static class AppToolName
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(app);
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
-
         var rawApp = app.StartsWith("app.", StringComparison.OrdinalIgnoreCase)
             ? app["app.".Length..]
-            : app.StartsWith("apps/", StringComparison.OrdinalIgnoreCase)
-                ? app["apps/".Length..]
-                : app;
+            : app.StartsWith("apps/", StringComparison.OrdinalIgnoreCase) ? app["apps/".Length..] : app;
         var appSnake = ToSnakeCase(rawApp);
         var opSnake = ToSnakeCase(operation);
-        var combined = appSnake.Length == 0
-            ? opSnake
-            : opSnake.Length == 0
-                ? appSnake
-                : appSnake + "_" + opSnake;
-
-        if (combined.Length <= MaxToolNameLength)
-        {
-            return combined;
-        }
-
+        var combined = appSnake.Length == 0 ? opSnake : opSnake.Length == 0 ? appSnake : appSnake + "_" + opSnake;
+        if (combined.Length <= MaxToolNameLength) { return combined; }
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(combined));
-        var suffix = Convert.ToHexStringLower(hash.AsSpan(0, 3));
-        return combined[..57] + "_" + suffix;
+        return combined[..57] + "_" + Convert.ToHexStringLower(hash.AsSpan(0, 3));
     }
 
     private static string ToSnakeCase(string raw)
@@ -42,40 +28,29 @@ public static class AppToolName
         var prevUnderscore = true;
         for (var i = 0; i < raw.Length; i++)
         {
-            var c = raw[i];
-            if (char.IsAsciiLetterOrDigit(c))
-            {
-                if (char.IsAsciiLetterUpper(c))
-                {
-                    var prevIsLowerOrDigit = i > 0 && (char.IsAsciiLetterLower(raw[i - 1]) || char.IsAsciiDigit(raw[i - 1]));
-                    var nextIsLower = i + 1 < raw.Length && char.IsAsciiLetterLower(raw[i + 1]);
-                    var prevIsUpper = i > 0 && char.IsAsciiLetterUpper(raw[i - 1]);
-                    if (!prevUnderscore && (prevIsLowerOrDigit || (prevIsUpper && nextIsLower)))
-                    {
-                        sb.Append('_');
-                    }
-
-                    sb.Append(char.ToLowerInvariant(c));
-                }
-                else
-                {
-                    sb.Append(c);
-                }
-
-                prevUnderscore = false;
-            }
-            else if (!prevUnderscore)
-            {
-                sb.Append('_');
-                prevUnderscore = true;
-            }
+            AppendSnakeChar(sb, raw, i, ref prevUnderscore);
         }
-
-        while (sb.Length > 0 && sb[^1] == '_')
-        {
-            sb.Length--;
-        }
-
+        while (sb.Length > 0 && sb[^1] == '_') { sb.Length--; }
         return sb.ToString();
+    }
+
+    private static void AppendSnakeChar(StringBuilder sb, string raw, int index, ref bool prevUnderscore)
+    {
+        var c = raw[index];
+        if (!char.IsAsciiLetterOrDigit(c))
+        {
+            if (!prevUnderscore) { _ = sb.Append('_'); prevUnderscore = true; }
+            return;
+        }
+        if (char.IsAsciiLetterUpper(c))
+        {
+            var prevLowerOrDigit = index > 0 && (char.IsAsciiLetterLower(raw[index - 1]) || char.IsAsciiDigit(raw[index - 1]));
+            var nextLower = index + 1 < raw.Length && char.IsAsciiLetterLower(raw[index + 1]);
+            var prevUpper = index > 0 && char.IsAsciiLetterUpper(raw[index - 1]);
+            if (!prevUnderscore && (prevLowerOrDigit || (prevUpper && nextLower))) { _ = sb.Append('_'); }
+            _ = sb.Append(char.ToLowerInvariant(c));
+        }
+        else { _ = sb.Append(c); }
+        prevUnderscore = false;
     }
 }

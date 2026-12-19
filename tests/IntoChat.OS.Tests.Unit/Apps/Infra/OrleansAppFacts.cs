@@ -78,7 +78,8 @@ public sealed class OrleansAppFacts
     public async Task DevUiApp_SupportsINavigatedToGrainDeepLinks_SectionSwitching_AndINavigatedFromGuards()
     {
         using var person = EnterPerson();
-        await using var os = TestOS.Local();
+        await using var services = TestUiStateGraphExplorer.Services();
+        await using var os = TestOS.Local(o => o.Services = services);
         os.RegisterCatalog();
         os.Register(typeof(DevUiApp).Assembly);
 
@@ -133,7 +134,8 @@ public sealed class OrleansAppFacts
     public async Task UiIntrospector_ExploresDevUiStateGraph_WithValidGraphvizDot()
     {
         using var person = EnterPerson();
-        await using var os = TestOS.Local();
+        await using var services = TestUiStateGraphExplorer.Services();
+        await using var os = TestOS.Local(o => o.Services = services);
         os.Register(typeof(UiModule).Assembly);
         os.Register<AgentContextNeuron>();
         os.Register<UiIntrospectorNeuron>();
@@ -152,7 +154,8 @@ public sealed class OrleansAppFacts
     public async Task CrossWindowOpenAppIntents_PlainInputsAndTypedQueryParameters_DeepLinkDevUi_AndEnforceDepartureRules()
     {
         using var person = EnterPerson();
-        await using var os = TestOS.Local();
+        await using var services = TestUiStateGraphExplorer.Services();
+        await using var os = TestOS.Local(o => o.Services = services);
         os.RegisterCatalog();
         os.Register(typeof(DevUiApp).Assembly);
 

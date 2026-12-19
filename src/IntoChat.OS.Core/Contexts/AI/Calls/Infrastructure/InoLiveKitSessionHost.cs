@@ -430,7 +430,7 @@ internal sealed class InoLiveKitSessionHost(
                             (onTool, _) =>
                             {
                                 var watch = brains.Open(hostBrain.Value);
-                                IChatClient chat = new Conversations.ConversationChatClient(conversationSlot, watch, onTool);
+                                IChatClient chat = new Conversations.ConversationChatClient(conversationSlot, watch, onTool is null ? null : (ev, token) => onTool(new TalkTool(ev.Id, ev.Name, ev.Status, ev.Label), token));
                                 return Task.FromResult(chat);
                             },
                             speakVoice.Client,

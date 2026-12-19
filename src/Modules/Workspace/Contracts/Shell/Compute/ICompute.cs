@@ -8,7 +8,6 @@ public interface ICompute
     [DigitalBrain.Contracts.ReadOnlyCall] Task<ComputeState> Read();
     Task<ComputeState> Record(string key, long micros);
 
-    // Zero clears this brain's explicit cap, so it inherits the deployment option.
     Task<ComputeState> SetBudget(long monthlyBudgetMicros);
 }
 
@@ -28,20 +27,16 @@ public sealed record ComputeRow(
     long Micros,
     long Count);
 
-// The bounds, the default and the resolution shared by the deployment cap, the brain cap and their UI.
 public static class ComputeLimits
 {
-    public const long MinMonthlyBudgetMicros = 1_000_000L;       // $1.00
-    public const long MaxMonthlyBudgetMicros = 10_000_000_000L;  // $10,000.00
+    public const long MinMonthlyBudgetMicros = 1_000_000L;
+    public const long MaxMonthlyBudgetMicros = 10_000_000_000L;
 
-    // The cap brains had before the deployment option existed, so no brain loses protection on upgrade.
-    public const long DefaultMonthlyBudgetMicros = 50_000_000L;  // $50.00
+    public const long DefaultMonthlyBudgetMicros = 50_000_000L;
 
-    // The brain's explicit cap wins; otherwise the deployment option; otherwise no cap at all.
     public static long Resolve(long persistedMicros, long configuredMicros)
         => persistedMicros > 0 ? persistedMicros : configuredMicros > 0 ? configuredMicros : 0;
 
-    // A zero cap is uncapped, so it is never exceeded.
     public static bool Exceeds(long spentMicros, long budgetMicros)
         => budgetMicros > 0 && spentMicros > budgetMicros;
 }

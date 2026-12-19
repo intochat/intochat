@@ -222,7 +222,7 @@ internal sealed partial class TalkToolDispatcher(
         ArgumentException.ThrowIfNullOrWhiteSpace(request);
 
         var watch = brains.Open(brainId);
-        using var chat = new ConversationChatClient(conversation, watch, onToolEvent, chatLogger);
+        using var chat = new ConversationChatClient(conversation, watch, onToolEvent is null ? null : (ev, token) => onToolEvent(new TalkTool(ev.Id, ev.Name, ev.Status, ev.Label), token), chatLogger);
         var response = await chat.GetResponseAsync([new ChatMessage(ChatRole.User, request)], options: null, ct).ConfigureAwait(false);
         var text = response.Text?.Trim();
         return string.IsNullOrWhiteSpace(text) ? "Done." : text;

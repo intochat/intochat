@@ -3,25 +3,13 @@ using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>
-/// Memory isolation scope for a custom specialist bot (<see cref="AppAgent"/>).
-/// </summary>
 public enum MemoryScope
 {
-    /// <summary>No durable memory recall or persistence.</summary>
     None = 0,
 
-    /// <summary>
-    /// Durable memory strictly confined to <c>memory/bots/{appId}</c> with cross-bot and host-secret isolation.
-    /// </summary>
     IsolatedBotScope = 1,
 }
 
-/// <summary>
-/// Pure-data agent declaration on an <see cref="AppManifest"/> (Rung 1 agent app / custom specialist bot).
-/// Tool sources come from the app's bound slots and the explicit <see cref="ToolSources"/> keys; the
-/// contract baseline is the runtime's universal baseline, not a manifest preference.
-/// </summary>
 public sealed record AppAgent(
     string Instructions,
     ModelSelection? Model = null,

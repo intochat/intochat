@@ -718,26 +718,26 @@ public sealed class DecisionGateAndTrainingGymFacts
         Assert.Empty(batch.Matches);
 
         // 3. Zero-token engineering-intent pre-gate
-        Assert.False(ResonanceTurnPipeline.HasEngineeringIntent("Hi"));
-        Assert.False(ResonanceTurnPipeline.HasEngineeringIntent("Who are you?"));
-        Assert.False(ResonanceTurnPipeline.HasEngineeringIntent("Good morning, how are you?"));
-        Assert.True(ResonanceTurnPipeline.HasEngineeringIntent("Fix the bug in DecisionGateNeuron.cs"));
-        Assert.True(ResonanceTurnPipeline.HasEngineeringIntent("Refactor the Orleans grain for low latency"));
+        Assert.False(GiPreflightService.HasEngineeringIntent("Hi"));
+        Assert.False(GiPreflightService.HasEngineeringIntent("Who are you?"));
+        Assert.False(GiPreflightService.HasEngineeringIntent("Good morning, how are you?"));
+        Assert.True(GiPreflightService.HasEngineeringIntent("Fix the bug in DecisionGateNeuron.cs"));
+        Assert.True(GiPreflightService.HasEngineeringIntent("Refactor the Orleans grain for low latency"));
 
         // 4. Remote compass fallback gated by promotedRuleCount > 0 AND local wave near-miss (>= 0.35f)
         var emptyWave = new ResonanceWaveResult(0, [], [], 0.0, 0.1, 0);
         var emptyDecision = new SystemOneGateDecision(false, null, null, 0f, 0f, 0f, null, [], 0.1, emptyWave, null, null);
-        Assert.False(ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(emptyDecision, promotedRuleCount: 0));
-        Assert.False(ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(emptyDecision, promotedRuleCount: 5));
+        Assert.False(GiPreflightService.ShouldFallbackToRemoteCompasses(emptyDecision, promotedRuleCount: 0));
+        Assert.False(GiPreflightService.ShouldFallbackToRemoteCompasses(emptyDecision, promotedRuleCount: 5));
 
         var weakWave = new ResonanceWaveResult(1, [("zettel:weak", 0.20f)], [], 0.1, 0.1, 1);
         var weakDecision = new SystemOneGateDecision(false, null, null, 0f, 0f, 0f, null, [], 0.1, weakWave, null, null);
-        Assert.False(ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(weakDecision, promotedRuleCount: 5));
+        Assert.False(GiPreflightService.ShouldFallbackToRemoteCompasses(weakDecision, promotedRuleCount: 5));
 
         var nearMissWave = new ResonanceWaveResult(2, [("zettel:near-miss", 0.40f)], [], 0.1, 0.1, 1);
         var nearMissDecision = new SystemOneGateDecision(false, null, null, 0f, 0f, 0f, null, [], 0.1, nearMissWave, null, null);
-        Assert.False(ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(nearMissDecision, promotedRuleCount: 0));
-        Assert.True(ResonanceTurnPipeline.ShouldFallbackToRemoteCompasses(nearMissDecision, promotedRuleCount: 3));
+        Assert.False(GiPreflightService.ShouldFallbackToRemoteCompasses(nearMissDecision, promotedRuleCount: 0));
+        Assert.True(GiPreflightService.ShouldFallbackToRemoteCompasses(nearMissDecision, promotedRuleCount: 3));
     }
 
     private sealed class AlwaysSatisfiedCapabilities : IntoChat.OS.Modules.Apps.ICapabilitySatisfaction

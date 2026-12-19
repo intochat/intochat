@@ -2,7 +2,6 @@ namespace IntoChat.OS.Modules.Flutter;
 
 public static class UIVocabulary
 {
-    // The kept UI kinds: one View tree and the hosted surfaces.
     public const string ViewType = "view";
     public const string ConfirmationType = "confirmation";
     public const string ViewportType = "viewport";

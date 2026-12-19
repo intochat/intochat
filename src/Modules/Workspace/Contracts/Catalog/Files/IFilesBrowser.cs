@@ -131,7 +131,6 @@ public sealed record FilesChanged(
     string? ItemId,
     string Action) : Signal;
 
-// Headless DDD Files browser contract: stateless storage queries and durable operation-gated mutations.
 [NeuronAlias(FilesBrowserDefaults.TypeName), DefaultNeuronType(FilesBrowserDefaults.TypeName), DefaultNeuronKey(FilesBrowserDefaults.DefaultKey)]
 public interface IFilesBrowser
 {

@@ -73,7 +73,7 @@ public sealed class RuntimeStabilityV3Facts
     [Fact]
     public void Resonance_and_BrainMind_wire_methods_are_marked_Interleaves()
     {
-        var mindMethods = typeof(IBrainMindWire).GetMethods(BindingFlags.Public | BindingFlags.Instance);
+        var mindMethods = typeof(IBrainMind).GetMethods(BindingFlags.Public | BindingFlags.Instance);
         Assert.NotEmpty(mindMethods);
         foreach (var method in mindMethods)
         {

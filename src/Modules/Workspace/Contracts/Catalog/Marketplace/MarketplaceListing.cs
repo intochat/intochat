@@ -2,8 +2,6 @@ using Orleans;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// One published app as everyone sees it. Publisher is the publishing account's username; Source
-// addresses the bundle Install reads. Requires is what installing it asks consent for.
 [GenerateSerializer, Alias("apps.marketplace-listing")]
 public sealed record MarketplaceListing(
     [property: Id(0)] string Publisher,

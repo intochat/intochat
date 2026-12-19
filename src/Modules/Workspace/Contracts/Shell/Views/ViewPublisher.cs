@@ -4,7 +4,6 @@ using DigitalBrain.UI;
 
 namespace IntoChat.OS.Modules.Flutter.Views;
 
-/// <summary>Publishes changed views in order under one program generation; the view neuron skips an unchanged one.</summary>
 public sealed class ViewPublisher(IView view, long generation)
 {
     private readonly SemaphoreSlim gate = new(1, 1);

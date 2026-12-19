@@ -4,10 +4,11 @@ using DigitalBrain.Graph;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.State;
 using IntoChat.OS.Host.Strategies;
+using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Host.Storage;
 
-public sealed class SlabBrainVectorStore : IBrainVectorStore
+public sealed class SlabBrainVectorStore : IBrainVectorStore, ICompactableVectorStore
 {
     public const double DenseWeight = ReciprocalRankFusion.DenseWeight;
     public const double LexicalWeight = ReciprocalRankFusion.LexicalWeight;

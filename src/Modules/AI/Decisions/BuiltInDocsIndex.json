@@ -1,0 +1,32 @@
+[
+  {
+    "title": "Orleans Grains & Reentrancy (.NET)",
+    "url": "https://learn.microsoft.com/dotnet/orleans/grains/reentrancy",
+    "snippet": "Orleans grains are single-threaded by default. Mark read-only or non-mutating methods with [ReadOnly] or [AlwaysInterleave] / [Interleaves] to prevent reentrancy deadlocks and never use ConfigureAwait(false) inside grain activations.",
+    "source": "offline-docs-cache"
+  },
+  {
+    "title": "Native AOT Deployment (.NET)",
+    "url": "https://learn.microsoft.com/dotnet/core/deploying/native-aot/",
+    "snippet": "PublishAot=true eliminates JIT compilation and requires trim-safe source generation (JsonSerializerContext, ConfigurationBindingGenerator, zero dynamic Assembly.Load / Reflection.Emit).",
+    "source": "offline-docs-cache"
+  },
+  {
+    "title": ".NET Aspire AppHost & Service Defaults",
+    "url": "https://learn.microsoft.com/dotnet/aspire/fundamentals/app-host-overview",
+    "snippet": "Aspire orchestrates distributed resources, health checks, OpenTelemetry service defaults, and YARP reverse proxy replicas with WithExplicitStart() and WaitFor().",
+    "source": "offline-docs-cache"
+  },
+  {
+    "title": "System.Numerics.Tensors TensorPrimitives",
+    "url": "https://learn.microsoft.com/dotnet/api/system.numerics.tensors.tensorprimitives",
+    "snippet": "TensorPrimitives provides hardware-accelerated SIMD CosineSimilarity, Dot, Norm, and MultiplyAdd over contiguous Span<float> buffers.",
+    "source": "offline-docs-cache"
+  },
+  {
+    "title": "Flutter Platform Channels & RenderBox",
+    "url": "https://docs.flutter.dev/perf/rendering-performance",
+    "snippet": "Avoid full-tree rebuilds on 120Hz CustomPainter scenes; pass immutable topology deltas and keep layout/paint off the synchronous UI thread.",
+    "source": "offline-docs-cache"
+  }
+]

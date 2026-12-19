@@ -271,7 +271,7 @@ public sealed class EntityPerceptionAndContractFacts
         Assert.Contains("Scenario:", feature!, StringComparison.Ordinal);
 
         var codingQuery = "Migrate Orleans grain with Aspire hosting and PublishAot across multiple modules";
-        Assert.True(ResonanceTurnPipeline.HasEngineeringIntent(codingQuery));
+        Assert.True(GiPreflightService.HasEngineeringIntent(codingQuery));
         var perception = await new EntityPerceptionService().InspectCodeTaskAsync(string.Empty, codingQuery, Ct);
         Assert.NotNull(perception.DetectedSdks);
         Assert.NotEmpty(perception.DetectedSdks!);
