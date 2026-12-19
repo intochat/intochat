@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.State;
 using IntoChat.OS.Host.Configuration;
@@ -31,6 +32,10 @@ public sealed record SovereignHome(
     public const string AmnesicToken = ":amnesic:";
     public const string MemoryToken = ":memory:";
 
+    private static readonly ConditionalWeakTable<SovereignHome, string> InMemoryScopes = new();
+
+    private string InMemoryScope => InMemoryScopes.GetValue(this, static _ => Guid.NewGuid().ToString("N")[..12]);
+
     public string SystemVaultDbPath => Path.Combine(RootPath, "system.vault.db");
 
     public static long DefaultHostGpuDesktopReserveBytes
@@ -53,11 +58,11 @@ public sealed record SovereignHome(
     public string BrainCasDirectory(string brainId) => Path.Combine(BrainDirectory(brainId), "cas");
 
     public string SystemSqliteConnectionString => IsInMemory
-        ? "Data Source=intochat-system-amnesic;Mode=Memory;Cache=Shared"
+        ? $"Data Source=intochat-system-amnesic-{InMemoryScope};Mode=Memory;Cache=Shared"
         : $"Data Source={SystemVaultDbPath};Mode=ReadWriteCreate;Pooling=False";
 
     public string BrainSqliteConnectionString(string brainId) => IsInMemory
-        ? $"Data Source=intochat-brain-{brainId};Mode=Memory;Cache=Shared"
+        ? $"Data Source=intochat-brain-{InMemoryScope}-{brainId};Mode=Memory;Cache=Shared"
         : $"Data Source={BrainVaultDbPath(brainId)};Mode=ReadWriteCreate;Pooling=False";
 
     public static bool IsAmnesicToken(string? rawHome)

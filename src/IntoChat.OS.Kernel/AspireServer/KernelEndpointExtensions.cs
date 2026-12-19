@@ -116,8 +116,22 @@ public static partial class ServerHostingExtensions
         var contentTypes = new FileExtensionContentTypeProvider();
         contentTypes.Mappings[".wasm"] = "application/wasm";
         _ = app.UseWhen(static context => !context.Request.Path.StartsWithSegments(ArtCraftPath), shell => ConfigureStaticShell(shell, fileProvider, contentTypes));
+        _ = app.Use(HandleMissingConfigJsonAsync);
         _ = app.UseRouting();
         return app;
+    }
+
+    private static Task HandleMissingConfigJsonAsync(HttpContext context, RequestDelegate next)
+    {
+        if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
+            && context.Request.Path.Equals("/config.json", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return Task.CompletedTask;
+        }
+
+        return next(context);
     }
 
     private static void ConfigureStaticShell(IApplicationBuilder shell, PhysicalFileProvider fileProvider, FileExtensionContentTypeProvider contentTypes)

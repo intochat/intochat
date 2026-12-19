@@ -19,6 +19,7 @@ public sealed record ToolSchema(
 public static class ToolSchemas
 {
     private const int MaxToolNameLength = 64;
+    private const int MaxSchemaDepth = 6;
     private static readonly ConcurrentDictionary<string, ToolSchema[]> ByContract = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<Type, IReadOnlyList<ToolSchema>> Cache = new();
     private static readonly JsonSerializerOptions SchemaSerializerOptions = CreateSerializerOptions();
@@ -54,7 +55,7 @@ public static class ToolSchemas
     public static string SchemaJsonOf(Type signalOrObjectType)
     {
         ArgumentNullException.ThrowIfNull(signalOrObjectType);
-        return BuildTypeSchema(signalOrObjectType).ToJsonString();
+        return BuildTypeSchema(signalOrObjectType, 0, []).ToJsonString();
     }
 
     private static IReadOnlyList<ToolSchema> BuildForContract(Type contract)
@@ -146,17 +147,53 @@ public static class ToolSchemas
     private static JsonObject ExportParameterSchema(ParameterInfo param)
     {
         var underlying = Nullable.GetUnderlyingType(param.ParameterType) ?? param.ParameterType;
-        var obj = BuildTypeSchema(underlying);
+        var obj = BuildTypeSchema(underlying, 0, []);
         var description = param.GetCustomAttribute<DescriptionAttribute>(inherit: false)?.Description;
         if (!string.IsNullOrWhiteSpace(description)) { obj["description"] = description; }
         if (param.HasDefaultValue && param.DefaultValue is not null && TryCreateDefaultNode(param.DefaultValue, underlying) is { } defaultNode) { obj["default"] = defaultNode; }
         return obj;
     }
 
-    private static JsonObject BuildTypeSchema(Type rawType)
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract schema parameter types are preserved by AotPreservationGenerator.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Contract schema parameter types are preserved by AotPreservationGenerator.")]
+    private static JsonObject BuildTypeSchema(Type rawType, int depth, HashSet<Type> active)
     {
         var type = Nullable.GetUnderlyingType(rawType) ?? rawType;
-        return IsOpaqueJsonType(type) ? new JsonObject() : SchemaSerializerOptions.GetJsonSchemaAsNode(type, ExporterOptions) as JsonObject ?? new JsonObject();
+        if (depth > MaxSchemaDepth || IsOpaqueJsonType(type) || !active.Add(type)) { return new JsonObject(); }
+        try
+        {
+            var typeInfo = SchemaSerializerOptions.GetTypeInfo(type);
+            return typeInfo.Kind switch
+            {
+                JsonTypeInfoKind.None => typeInfo.GetJsonSchemaAsNode(ExporterOptions) as JsonObject ?? new JsonObject(),
+                JsonTypeInfoKind.Dictionary => new JsonObject { ["type"] = "object", ["additionalProperties"] = ChildSchema(typeInfo.ElementType, depth + 1, active) },
+                JsonTypeInfoKind.Enumerable => new JsonObject { ["type"] = "array", ["items"] = ChildSchema(typeInfo.ElementType, depth + 1, active) },
+                _ => BuildObjectSchema(type, typeInfo, depth, active),
+            };
+        }
+        finally { _ = active.Remove(type); }
+    }
+
+    private static JsonObject ChildSchema(Type? type, int depth, HashSet<Type> active)
+        => type is null ? new JsonObject() : BuildTypeSchema(type, depth, active);
+
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract schema parameter types and properties are preserved by AotPreservationGenerator.")]
+    private static JsonObject BuildObjectSchema(Type type, JsonTypeInfo typeInfo, int depth, HashSet<Type> active)
+    {
+        var props = new JsonObject();
+        var req = new JsonArray();
+        foreach (var prop in typeInfo.Properties)
+        {
+            var propSchema = BuildTypeSchema(prop.PropertyType, depth + 1, active);
+            if (prop.AttributeProvider?.GetCustomAttributes(typeof(DescriptionAttribute), inherit: true).FirstOrDefault() is DescriptionAttribute desc
+                && !string.IsNullOrWhiteSpace(desc.Description)) { propSchema["description"] = desc.Description; }
+            props[prop.Name] = propSchema;
+            if (!prop.IsGetNullable) { req.Add((JsonNode)JsonValue.Create(prop.Name)!); }
+        }
+        var result = new JsonObject { ["type"] = "object", ["properties"] = props };
+        if (type.GetCustomAttribute<DescriptionAttribute>(inherit: true)?.Description is { Length: > 0 } typeDesc) { result["description"] = typeDesc; }
+        if (req.Count > 0) { result["required"] = req; }
+        return result;
     }
 
     private static JsonNode TransformSchemaNode(JsonSchemaExporterContext context, JsonNode schema)
@@ -167,14 +204,16 @@ public static class ToolSchemas
         _ = obj.Remove("$schema");
         if (obj["type"] is JsonArray typeArr)
         {
-            var nonNull = typeArr.OfType<JsonValue>().Select(v => v.GetValue<string>()).Where(s => s != "null").ToList();
+            var nonNull = typeArr.OfType<JsonValue>().Select(static v => v.GetValue<string>()).Where(static s => s != "null").ToList();
             if (nonNull.Count == 1) { obj["type"] = nonNull[0]; }
         }
         return obj;
     }
 
     private static bool IsOpaqueJsonType(Type type)
-        => type == typeof(JsonElement) || type == typeof(JsonDocument) || typeof(JsonNode).IsAssignableFrom(type) || type == typeof(object);
+        => type == typeof(JsonElement) || type == typeof(JsonDocument) || typeof(JsonNode).IsAssignableFrom(type) || type == typeof(object)
+            || typeof(Type).IsAssignableFrom(type) || typeof(MemberInfo).IsAssignableFrom(type)
+            || typeof(Assembly).IsAssignableFrom(type) || typeof(Exception).IsAssignableFrom(type);
 
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Enum fields are preserved at compile time by AotPreservationGenerator.")]
     private static JsonValue? TryCreateDefaultNode(object value, Type underlying)
