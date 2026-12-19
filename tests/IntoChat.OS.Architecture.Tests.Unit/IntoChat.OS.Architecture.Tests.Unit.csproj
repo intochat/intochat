@@ -2,7 +2,7 @@
   <ItemGroup>
     <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
-    <ArchitectureProject Include="../../src/IntoChat.OS/*.csproj;../../src/IntoChat.OS.Core/*.csproj;../../src/IntoChat.OS.Contracts/*.csproj;../../src/IntoChat.OS.CloudProvisioning/*.csproj;../../src/IntoChat.OS.Release/*.csproj;../../src/IntoChat.OS.UI/*.csproj;../../src/IntoChat.OS.AppHost/*.csproj;../../src/IntoChat.OS.Client/*.csproj;../../src/IntoChat.OS.Kernel/*.csproj;../../src/IntoChat.OS.Kernel.Observatory/*.csproj;../../src/IntoChat.OS.OrleansHost/*.csproj;../../src/IntoChat.OS.Host/*.csproj;../../src/Contexts/**/*.csproj;../../src/Modules/**/*.csproj;../../src/Components/**/*.csproj"
+    <ArchitectureProject Include="../../src/IntoChat.OS/*.csproj;../../src/IntoChat.OS.Contracts/*.csproj;../../src/IntoChat.OS.Release/*.csproj;../../src/IntoChat.OS.UI/*.csproj;../../src/IntoChat.OS.AppHost/*.csproj;../../src/IntoChat.OS.Client/*.csproj;../../src/IntoChat.OS.Kernel/*.csproj;../../src/IntoChat.OS.Kernel.Observatory/*.csproj;../../src/IntoChat.OS.OrleansHost/*.csproj;../../src/IntoChat.OS.Host/*.csproj;../../src/Contexts/**/*.csproj;../../src/Modules/**/*.csproj;../../src/Components/**/*.csproj"
                          Exclude="../../src/Modules/**/Generators/*.csproj;../../src/Modules/**/tests/**/*.csproj;../../src/Components/**/tests/**/*.csproj;../../src/**/*.Tests*.csproj" />
     <ProjectReference Include="@(ArchitectureProject)" />
   </ItemGroup>

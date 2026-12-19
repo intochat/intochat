@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../ui_kit/tokens/ic_theme.dart';
 import '../colors/ui_colors.dart';
 import '../tokens/ui_shadows.dart';
 import '../tokens/ui_tokens.dart';
 import '../tokens/ui_type.dart';
 import 'mix_tokens.dart' show UiThemeSeeds;
 
+export '../figcraft_tokens.g.dart';
 export '../tokens/ui_type.dart';
 
 abstract final class UiTheme {
@@ -129,7 +129,7 @@ abstract final class UiTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
-      extensions: [resolvedTokens, c, IcTheme.fromLegacy(c, resolvedTokens)],
+      extensions: [resolvedTokens, c],
       colorScheme: scheme,
       fontFamily: UiType.sans,
       scaffoldBackgroundColor: c.page,

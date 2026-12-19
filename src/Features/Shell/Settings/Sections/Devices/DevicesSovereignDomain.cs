@@ -2,6 +2,7 @@ using DigitalBrain.Rules;
 using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
 using IntoChat.OS.Apps.Settings.Fields;
+using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Contracts;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Devices;

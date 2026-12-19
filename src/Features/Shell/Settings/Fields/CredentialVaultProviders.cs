@@ -62,7 +62,7 @@ internal static class CredentialVaultProviders
             description: "Zero-secret status from pin-vault status --json (Schema v2) combined with live locked RAM state.");
     }
 
-    private static Node BuildEntryRow(PinVaultEntryStatus entry)
+    private static Node BuildEntryRow(PinVaultEntryMeta entry)
     {
         var detail = FormatEntryDetail(entry);
         var chips = new List<Node>(3)
@@ -84,7 +84,7 @@ internal static class CredentialVaultProviders
         return SettingRow($"vault:pinvault:{entry.Name}", entry.Name, detail, control: HStack(Space.Sm, [.. chips]));
     }
 
-    private static string FormatEntryDetail(PinVaultEntryStatus entry)
+    private static string FormatEntryDetail(PinVaultEntryMeta entry)
     {
         var baseDetail = entry.ReceiverPresent switch
         {

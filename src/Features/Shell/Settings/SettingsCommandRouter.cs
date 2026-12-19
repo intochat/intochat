@@ -79,8 +79,8 @@ internal sealed class SettingsCommandRouter
         [typeof(SettingsUnlockPinVaultGui)] = On<SettingsUnlockPinVaultGui>(async (t, s, r) => new(await HandleUnlockPinVaultGuiAsync(t, s, r))),
         [typeof(SettingsMigratePinVaultLegacy)] = On<SettingsMigratePinVaultLegacy>(async (t, s, r) => new(await HandleMigratePinVaultLegacyAsync(t, s, r))),
         [typeof(SettingsSetToggle)] = On<SettingsSetToggle>(async (t, s, r) => new(await HandleSetToggleAsync(t, s, r), ForceShow: true)),
-        [typeof(SettingsInlineSave)] = On<SettingsInlineSave>((t, s, r) => HandleInlineSaveAsync(t, s, r)),
-        [typeof(SettingsSubmitForm)] = On<SettingsSubmitForm>((t, s, r) => HandleSubmitFormAsync(t, s, r)),
+        [typeof(SettingsInlineSave)] = On<SettingsInlineSave>(HandleInlineSaveAsync),
+        [typeof(SettingsSubmitForm)] = On<SettingsSubmitForm>(HandleSubmitFormAsync),
         [typeof(SettingsSubmitSheet)] = On<SettingsSubmitSheet>((t, s, r) => WrapRejection(HandleSubmitSheetAsync(t, s, r))),
     };
 

@@ -84,6 +84,6 @@ public interface IMeshSettingsPort
 {
     string? LocalWireGuardPublicKeyBase64 { get; }
     HostMeshTunnelStatus GetTunnelStatus();
-    Task<HostMeshTunnelStatus> ReconcilePeersAsync(MeshPeerStatus[] peers, bool probeStun, CancellationToken ct = default);
+    Task<HostMeshTunnelStatus> ReconcilePeersAsync(IReadOnlyList<MeshPeerTarget> peers, bool probeStun, CancellationToken ct = default);
     Task<HostGeneratedMeshInvite> GenerateInviteAsync(string brainId, string displayName, DateTimeOffset issuedAtUtc, CancellationToken ct = default);
 }

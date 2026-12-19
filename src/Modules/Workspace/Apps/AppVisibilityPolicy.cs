@@ -7,6 +7,9 @@ namespace IntoChat.OS.Modules.Apps;
 
 public sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
 {
+    public const string DeveloperCategory = "Developer";
+    public const string DeveloperModeKey = "IntoChatOS:DeveloperMode";
+
     public bool Visible(string id, string? category, Caller? caller, string brain)
     {
         if (string.IsNullOrWhiteSpace(id)) { return false; }

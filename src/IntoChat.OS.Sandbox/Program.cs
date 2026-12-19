@@ -20,7 +20,7 @@ app.MapGet("/alive", HealthStatus);
 app.MapGet("/ready", HealthStatus);
 
 var enrollKey = app.Configuration["SANDBOX_ENROLL_KEY"];
-var enrollKeyBytes = string.IsNullOrEmpty(enrollKey) ? null : Encoding.UTF8.GetBytes(enrollKey);
+var enrollKeyBytes = string.IsNullOrWhiteSpace(enrollKey) ? null : Encoding.UTF8.GetBytes(enrollKey);
 
 var apps = app.MapGroup("/apps");
 SandboxHostSetup.RequireSharedSecret(apps, enrollKeyBytes, allowDevBoxHeaders: false);

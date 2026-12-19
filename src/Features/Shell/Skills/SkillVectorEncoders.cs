@@ -100,8 +100,9 @@ internal static class SkillVectorEncoders
             }
         }
 
-        meanLum = borderSamples.Average();
-        uniformity = (double)borderSamples.Count(l => Math.Abs(l - meanLum) <= 0.10) / Math.Max(1, borderSamples.Count);
+        var avgLum = borderSamples.Average();
+        meanLum = avgLum;
+        uniformity = (double)borderSamples.Count(l => Math.Abs(l - avgLum) <= 0.10) / Math.Max(1, borderSamples.Count);
         return grid;
     }
 

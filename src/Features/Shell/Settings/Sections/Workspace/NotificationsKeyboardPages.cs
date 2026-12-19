@@ -33,7 +33,7 @@ internal static class NotificationsKeyboardPages
 
         var summary = new SettingsCustomField(_ => Grid(2, Space.Sm)[
             MetricTile("notify-pending-kpi", "settings", "Pending Approvals", $"{pending.Count}", delta: "Person-only gates", deltaTone: pending.Count > 0 ? "accent" : "done", statusLabel: pending.Count > 0 ? "Needs you" : "Clear", statusTone: pending.Count > 0 ? "accent" : "done"),
-            MetricTile("notify-quiet-kpi", "settings", "Quiet Hours", state.QuietHoursEnabled ? "22:00 – 07:00" : "Off", delta: "Approvals still wait under bell", deltaTone: "neutral", statusLabel: state.QuietHoursEnabled ? "Active" : "Standard", statusTone: state.QuietHoursEnabled ? "done" : "neutral"),
+            MetricTile("notify-quiet-kpi", "settings", "Quiet Hours", state.QuietHoursEnabled ? "22:00 – 07:00" : "Off", delta: "Approvals still wait under bell", deltaTone: "neutral", statusLabel: state.QuietHoursEnabled ? "Active" : "Standard", statusTone: state.QuietHoursEnabled ? "done" : "neutral")
         ]);
         return new SettingsPageModel("notifications", "Notifications", "What IntoChat tells you about, and when.", groups, Leading: [summary]);
     }

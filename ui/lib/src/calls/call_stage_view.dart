@@ -48,10 +48,10 @@ bool isParticipantAudioMuted(Participant participant) {
 /// (1:1 PiP or multi-participant grid when local or remote video is active),
 /// with live device pickers, toggleable transcript rail, tool chips, Ask Ino
 /// group controls, and overflow-proof compact layout.
-const Color _kVoiceStageSurface = Color(0xFF272729);
-const Color _kVoiceStageTile = Color(0xFF2A2A2C);
-const Color _kVoiceStagePrimary = Color(0xFF0066CC);
-const Color _kVoiceStagePrimaryOnDark = Color(0xFF2997FF);
+final Color _kVoiceStageSurface = UiColors.linearCarbonDark.surface;
+final Color _kVoiceStageTile = UiColors.linearCarbonDark.elevated;
+final Color _kVoiceStagePrimary = UiColors.linearCarbonDark.accent;
+final Color _kVoiceStagePrimaryOnDark = UiColors.linearCarbonDark.accent;
 
 class CallStageView extends StatefulWidget {
   const CallStageView({
@@ -1555,7 +1555,7 @@ class _CallStageViewState extends State<CallStageView> {
               Container(
                 width: 7,
                 height: 7,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: _kVoiceStagePrimaryOnDark,
                 ),

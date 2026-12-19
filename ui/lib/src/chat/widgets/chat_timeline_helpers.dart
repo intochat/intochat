@@ -3,30 +3,10 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import '../../design/patterns/patterns.dart';
 import '../../wire/wire.dart';
 
-final RegExp _stallTimeoutPattern = RegExp(
-  r'timed?\s*out|timeout|took too long|stalled|stall\b|response did not arrive on time|deadline exceeded|IsAlwaysInterleave',
-  caseSensitive: false,
-);
-
-/// Returns true when [error] represents a local-model stall or request
-/// timeout that should render the P4.1 Stall Recovery Card.
 bool isChatStallOrTimeoutError(ErrorLineNode error) {
   final combined = '${error.what} ${error.detail ?? ''}'.trim();
   if (combined.isEmpty) return false;
-  return _stallTimeoutPattern.hasMatch(combined);
-}
-
-String _normalizeTranscriptText(String text) =>
-    text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
-
-String? _extractTurnKey(String id) {
-  final trimmed = id.trim();
-  if (trimmed.isEmpty) return null;
-  final match = RegExp(
-    r'^(?:turn|voice|transcript|said)[:/_-]([A-Za-z0-9_-]+)',
-    caseSensitive: false,
-  ).firstMatch(trimmed);
-  return match?.group(1)?.toLowerCase();
+  return isStallOrTimeoutMessage(combined);
 }
 
 bool _isEmptyFailedAssistantStub(MessageNode msg) {
@@ -75,10 +55,10 @@ List<MessageNode> deduplicateChatTimelineMessages(
       }
     }
 
-    final normalized = _normalizeTranscriptText(msg.text);
-    final role = msg.role.trim().toLowerCase();
+    final normalized = normalizeTranscriptText(msg.text);
+    final role = normalizeMessageRoleKey(msg.role);
     if (normalized.isNotEmpty) {
-      final turnId = _extractTurnKey(msg.id);
+      final turnId = extractTranscriptTurnKey(msg.id);
       if (turnId != null) {
         final turnKey = '$role::$turnId::$normalized';
         final existingTurnIdx = seenByTurn[turnKey];
@@ -122,24 +102,14 @@ Map<String, String> buildChatModelNames(List<ModelChoice>? choices) {
   return names;
 }
 
-String resolveFreeSparkModelId(List<ModelChoice>? models) {
-  if (models != null) {
-    for (final choice in models) {
-      final id = choice.id.toLowerCase();
-      final label = choice.label.toLowerCase();
-      if (id.contains('spark') || label.contains('free spark')) {
-        return choice.id;
-      }
-    }
-  }
-  return 'intochat/spark-free';
-}
+String resolveFreeSparkModelId(List<ModelChoice>? models) =>
+    findFreeSparkModelId(models) ?? 'intochat/spark-free';
 
 String resolveGiReceiptSkillId(MessageNode message, UiGiTurnReceipt receipt) {
   final head = receipt.activeVennHeadId?.trim();
   if (head != null && head.isNotEmpty) return head;
   final route = receipt.selectedRoute.trim();
-  if (route.isNotEmpty && route != 'none') return route;
+  if (route.isNotEmpty && !isNoneRoute(route)) return route;
   return message.id;
 }
 

@@ -217,27 +217,26 @@ class UserPreferences {
   );
 }
 
-/// Typed `ChangeNotifier` store for `os.settings` + Plane 3 device-local
-/// preferences in Flutter, persisted via [SharedPreferencesAsync].
 class UserPreferencesStore extends ChangeNotifier {
-  UserPreferencesStore({SharedPreferencesAsync? prefs})
-    : _prefs = prefs ?? SharedPreferencesAsync();
+  UserPreferencesStore({SharedPreferencesAsync? prefs}) : _injectedPrefs = prefs;
 
   static const String _keyDensity = 'intochat.device.density';
   static const String _keyBarLayout = 'intochat.device.barLayout';
   static const String _keyDesktopTone = 'intochat.device.desktopTone';
   static const String _keyMotion = 'intochat.device.motion';
 
-  final SharedPreferencesAsync _prefs;
+  final SharedPreferencesAsync? _injectedPrefs;
+  SharedPreferencesAsync? _lazyPrefs;
+  SharedPreferencesAsync get _store =>
+      _injectedPrefs ?? (_lazyPrefs ??= SharedPreferencesAsync());
   UserPreferences _value = UserPreferences.defaults;
   UserPreferences get value => _value;
 
-  /// Hydrates Plane 3 device-local preferences from [SharedPreferencesAsync].
   Future<void> hydrateFromDeviceStore() async {
-    final density = await _prefs.getString(_keyDensity);
-    final rawLayout = await _prefs.getString(_keyBarLayout);
-    final rawTone = await _prefs.getString(_keyDesktopTone);
-    final motion = await _prefs.getString(_keyMotion);
+    final density = await _store.getString(_keyDensity);
+    final rawLayout = await _store.getString(_keyBarLayout);
+    final rawTone = await _store.getString(_keyDesktopTone);
+    final motion = await _store.getString(_keyMotion);
 
     final next = _value.copyWith(
       density: (density != null && density.isNotEmpty) ? density : null,
@@ -254,15 +253,14 @@ class UserPreferencesStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Persists Plane 3 device-local preferences to [SharedPreferencesAsync].
   Future<void> persistToDeviceStore() async {
     if (_value.density != null) {
-      await _prefs.setString(_keyDensity, _value.density!);
+      await _store.setString(_keyDensity, _value.density!);
     }
-    await _prefs.setString(_keyBarLayout, _value.barLayout.id);
-    await _prefs.setString(_keyDesktopTone, _value.desktopTone.name);
+    await _store.setString(_keyBarLayout, _value.barLayout.id);
+    await _store.setString(_keyDesktopTone, _value.desktopTone.name);
     if (_value.motion != null) {
-      await _prefs.setString(_keyMotion, _value.motion!);
+      await _store.setString(_keyMotion, _value.motion!);
     }
   }
 

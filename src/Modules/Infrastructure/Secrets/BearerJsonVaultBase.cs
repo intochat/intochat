@@ -24,6 +24,10 @@ internal abstract class BearerJsonVaultBase : ICredentialVault
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _baseUri = baseUri ?? throw new ArgumentNullException(nameof(baseUri));
+        if (string.Equals(_baseUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && !_baseUri.IsLoopback)
+        {
+            throw new InvalidOperationException("Vault base URI must use HTTPS for non-loopback endpoints.");
+        }
         ArgumentException.ThrowIfNullOrWhiteSpace(bearerToken);
         _bearerToken = bearerToken;
         Clock = clock ?? TimeProvider.System;
@@ -40,6 +44,11 @@ internal abstract class BearerJsonVaultBase : ICredentialVault
                 && !string.Equals(host.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException($"{sectionName}:Host must be a valid HTTP or HTTPS URI.");
+        }
+
+        if (string.Equals(host.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && !host.IsLoopback)
+        {
+            throw new InvalidOperationException($"{sectionName}:Host must use HTTPS for non-loopback endpoints.");
         }
     }
 

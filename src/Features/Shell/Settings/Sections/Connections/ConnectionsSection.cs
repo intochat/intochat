@@ -55,7 +55,7 @@ internal sealed class ConnectionsSection : ISettingsSection
         var summary = new SettingsCustomField(_ => Grid(3, Space.Sm)[
             MetricTile("conn-accounts-kpi", "settings", "Connected Accounts", $"{connectedCount}", delta: $"{accounts.Length} total", deltaTone: connectedCount > 0 ? "done" : "neutral", statusLabel: connectedCount > 0 ? "Active" : "None", statusTone: connectedCount > 0 ? "done" : "neutral"),
             MetricTile("conn-tools-kpi", "settings", "MCP Tool Servers", $"{tools.Length}", delta: "Streamable HTTP", deltaTone: tools.Length > 0 ? "done" : "neutral", statusLabel: tools.Length > 0 ? "Mounted" : "None", statusTone: tools.Length > 0 ? "done" : "neutral"),
-            MetricTile("conn-devices-kpi", "settings", "Enrolled PCs", $"{deviceCount}", delta: "Local compute & files", deltaTone: deviceCount > 0 ? "done" : "neutral", statusLabel: deviceCount > 0 ? "Paired" : "None", statusTone: deviceCount > 0 ? "done" : "neutral"),
+            MetricTile("conn-devices-kpi", "settings", "Enrolled PCs", $"{deviceCount}", delta: "Local compute & files", deltaTone: deviceCount > 0 ? "done" : "neutral", statusLabel: deviceCount > 0 ? "Paired" : "None", statusTone: deviceCount > 0 ? "done" : "neutral")
         ].ToNode());
 
         return new SettingsPageModel("connections", "Connections", "Accounts, tool servers and devices this brain holds.", groups,
@@ -92,7 +92,7 @@ internal sealed class ConnectionsSection : ISettingsSection
             method?.DisplayName ?? string.Join(", ", offer.AuthMethods.Select(static c => c.DisplayName)),
             Control: _ => HStack(Space.Sm)[
                 StatusPill(ready ? StatusKind.Idle : StatusKind.NeedsYou, ready ? "Not connected" : method?.NotReadyReason ?? "Needs deployment setup"),
-                PrimaryButton("Sign in", "plug").Key($"conn:oauth:{offer.Id}").Small().Disabled(!ready).WithIntent(IntentKind.OpenWindow, $"/connections/login/{offer.Id}"),
+                PrimaryButton("Sign in", "plug").Key($"conn:oauth:{offer.Id}").Small().Disabled(!ready).WithIntent(IntentKind.OpenWindow, $"/connections/login/{offer.Id}")
             ]);
     }
 
@@ -113,7 +113,7 @@ internal sealed class ConnectionsSection : ISettingsSection
             device.LastHeartbeatAt is { } hb ? $"Last seen · {hb.UtcDateTime:HH:mm:ss} UTC" : null,
             Control: _ => HStack(Space.Sm)[
                 StatusPill(device.Revoked ? StatusKind.Error : device.Online ? StatusKind.Done : StatusKind.Idle, device.Revoked ? "Revoked" : device.Online ? "Online" : "Offline"),
-                SoftButton("Manage", "monitor").Key($"conn:device-manage:{device.MachineId}").Small().Sends(new SettingsNavigate("general", "devices")).ToNode(),
+                SoftButton("Manage", "monitor").Key($"conn:device-manage:{device.MachineId}").Small().Sends(new SettingsNavigate("general", "devices")).ToNode()
             ])).ToList();
         rows.Add(new SettingsRowModel("conn:devices", devices.Length > 0 ? "Manage paired PCs" : "No paired PCs in view",
             devices.Length > 0 ? "Link a new PC or revoke one on Devices." : "Open Devices to link this PC or see the cloud brain's enrolled PCs.",
@@ -150,9 +150,9 @@ internal sealed class ConnectionsSection : ISettingsSection
                 StatusPill(StatusKind.NeedsYou, $"Code: {conn.DeviceFlowUserCode}"),
                 SoftButton("Open github.com/login/device ↗", "external-link").Key("settings:github:device-flow-open").Small()
                     .WithIntent(IntentKind.OpenWindow, conn.DeviceFlowVerificationUri ?? "https://github.com/login/device"),
-                PrimaryButton("Complete Sign-In", Icons.Check).Key("settings:github:device-flow-complete").Small().Sends(new SettingsCompleteDeviceFlow(conn.DeviceFlowId ?? "")),
+                PrimaryButton("Complete Sign-In", Icons.Check).Key("settings:github:device-flow-complete").Small().Sends(new SettingsCompleteDeviceFlow(conn.DeviceFlowId ?? ""))
             ],
-            !string.IsNullOrWhiteSpace(conn.DeviceFlowStatus) ? MutedText(conn.DeviceFlowStatus!).ToNode() : null,
+            !string.IsNullOrWhiteSpace(conn.DeviceFlowStatus) ? MutedText(conn.DeviceFlowStatus!).ToNode() : null
         ].ToNode();
     }
 
@@ -166,7 +166,7 @@ internal sealed class ConnectionsSection : ISettingsSection
         return VStack(Space.Xs)[
             context.Children.ToggleSwitch(SettingsControls.WebhooksTunnel, new ToggleSwitchProps(
                 shown, IsEnabled: !locked, AutomationName: label, IsOn: isOn, OnChange: Sends(new SettingsSetToggle(SettingsControls.WebhooksTunnel, isOn)), Locked: locked, LockedReason: reason)),
-            MutedText("Opens a cloudflared tunnel to this PC's webhook listener only. Off: connections catch up after each start."),
+            MutedText("Opens a cloudflared tunnel to this PC's webhook listener only. Off: connections catch up after each start.")
         ];
     }
 }

@@ -26,12 +26,12 @@ class ChatStallRecoveryCard extends StatefulWidget {
 }
 
 class _ChatStallRecoveryCardState extends State<ChatStallRecoveryCard> {
-  static const Color _cardBg = Color(0xFF2A2A2C);
-  static const Color _sparkBlue = Color(0xFF0066CC);
-  static const Color _cardBorder = Color(0x26FFFFFF);
-  static const Color _secondaryBg = Color(0x1AFFFFFF);
-  static const Color _titleInk = Color(0xFFF5F5F7);
-  static const Color _mutedInk = Color(0xFFA1A1A6);
+  static final Color _cardBg = UiColors.linearCarbonDark.elevated;
+  static final Color _sparkBlue = UiColors.linearCarbonDark.accent;
+  static final Color _cardBorder = Colors.white.withValues(alpha: 0.15);
+  static final Color _secondaryBg = Colors.white.withValues(alpha: 0.10);
+  static final Color _titleInk = UiColors.linearCarbonDark.strong;
+  static final Color _mutedInk = UiColors.linearCarbonDark.muted;
 
   bool _detailsOpen = false;
 
@@ -56,7 +56,7 @@ class _ChatStallRecoveryCardState extends State<ChatStallRecoveryCard> {
         children: [
           Row(
             children: [
-              const Icon(LucideIcons.clockAlert, size: 16, color: _mutedInk),
+              Icon(LucideIcons.clockAlert, size: 16, color: _mutedInk),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -185,7 +185,7 @@ class _ChatStallRecoveryCardState extends State<ChatStallRecoveryCard> {
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: const Color(0xFF1D1D1F),
+                color: UiColors.linearCarbonDark.page,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: _cardBorder),
               ),
@@ -213,8 +213,6 @@ class ChatGiReceiptInlineActions extends StatelessWidget {
     this.onInhibitAndRetry,
     this.onExportSkill,
   });
-
-  static const Color _appleLinkBlue = Color(0xFF2997FF);
 
   final String messageId;
   final UiGiTurnReceipt receipt;
@@ -249,7 +247,7 @@ class ChatGiReceiptInlineActions extends StatelessWidget {
                   style: UiType.textStyle(
                     12,
                     weight: FontWeight.w500,
-                    color: _appleLinkBlue,
+                    color: c.accent,
                   ),
                 ),
               ),
@@ -269,7 +267,7 @@ class ChatGiReceiptInlineActions extends StatelessWidget {
                   style: UiType.textStyle(
                     12,
                     weight: FontWeight.w500,
-                    color: _appleLinkBlue,
+                    color: c.accent,
                   ),
                 ),
               ),

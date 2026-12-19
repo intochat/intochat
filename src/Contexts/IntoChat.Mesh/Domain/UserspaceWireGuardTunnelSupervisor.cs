@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Org.BouncyCastle.Math.EC.Rfc7748;
 
 namespace IntoChat.Mesh.Domain;
 
@@ -154,7 +155,9 @@ public sealed class UserspaceWireGuardTunnelSupervisor : IDisposable
         priv[0] &= 248;
         priv[31] &= 127;
         priv[31] |= 64;
-        return (priv, Convert.ToBase64String(SHA256.HashData(priv)));
+        var pub = new byte[X25519.PointSize];
+        X25519.ScalarMultBase(priv, 0, pub, 0);
+        return (priv, Convert.ToBase64String(pub));
     }
 
     private static string? DefaultBinaryResolver(string binaryName)

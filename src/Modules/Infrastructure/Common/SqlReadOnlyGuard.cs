@@ -9,7 +9,8 @@ internal sealed record SqlMaskOptions(
     bool RejectHash = false,
     bool RejectDollarExceptPositionalParam = false,
     bool PreserveDoubleQuotedIdentifierText = false,
-    bool PreserveBacktickIdentifierText = false);
+    bool PreserveBacktickIdentifierText = false,
+    bool RejectSlashSlashComment = false);
 
 internal static class SqlReadOnlyGuard
 {
@@ -45,6 +46,7 @@ internal static class SqlReadOnlyGuard
         {
             if (options.RejectDollarExceptPositionalParam || options.RejectHash) { return true; }
         }
+        if (options.RejectSlashSlashComment && i + 1 < sql.Length && c == '/' && sql[i + 1] == '/') { return true; }
         return i + 1 < sql.Length && ((c == '-' && sql[i + 1] == '-') || (c == '/' && sql[i + 1] == '*'));
     }
 

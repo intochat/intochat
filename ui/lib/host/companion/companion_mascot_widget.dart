@@ -319,14 +319,14 @@ class _InlinePromptBar extends StatelessWidget {
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: const Color(0xEB1A1A1D),
+        color: UiColors.linearCarbonDark.page.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: const Color(0x38FFFFFF)),
-        boxShadow: const [
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x42000000),
+            color: Colors.black.withValues(alpha: 0.26),
             blurRadius: 14,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -391,9 +391,9 @@ class _ToolActivityBadge extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 140),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xD91A1A1D),
+        color: UiColors.linearCarbonDark.page.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: const Color(0x33FFFFFF)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
       ),
       child: Text(
         label,
@@ -430,14 +430,14 @@ class _CompanionActionPill extends StatelessWidget {
       height: 36,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
-        color: const Color(0xD91A1A1D),
+        color: UiColors.linearCarbonDark.page.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: const Color(0x2EFFFFFF)),
-        boxShadow: const [
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x38000000),
+            color: Colors.black.withValues(alpha: 0.22),
             blurRadius: 12,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -460,7 +460,7 @@ class _CompanionActionPill extends StatelessWidget {
               width: 1,
               height: 16,
               margin: const EdgeInsets.symmetric(horizontal: 4),
-              color: const Color(0x2EFFFFFF),
+              color: Colors.white.withValues(alpha: 0.18),
             ),
             _PillButton(
               buttonKey: const ValueKey('companion-pill-voice'),

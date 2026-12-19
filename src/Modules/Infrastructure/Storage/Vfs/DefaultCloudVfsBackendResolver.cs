@@ -15,7 +15,8 @@ public sealed class DefaultCloudVfsBackendResolver(
     DynamicMeshTrustStore? trustStore = null,
     IMasterKeyCustody? custody = null,
     Func<BrainId, string, (string AccessKeyId, string SecretAccessKey, string? Region)?>? s3CredentialResolver = null,
-    TimeProvider? clock = null) : ICloudVfsBackendResolver
+    TimeProvider? clock = null,
+    string? keyStoreDirectory = null) : ICloudVfsBackendResolver
 {
     public const string CloudVfsEgressName = "intochat.cloud.vfs";
 
@@ -111,18 +112,63 @@ public sealed class DefaultCloudVfsBackendResolver(
     }
 
     private byte[] GetOrCreateWrappedRootKey(BrainId brainId, IMasterKeyCustody keyCustody)
-        => _wrappedVfsKeys.GetOrAdd(brainId.Value, _ =>
+        => _wrappedVfsKeys.GetOrAdd(brainId.Value, _ => LoadOrCreateWrappedRootKey(brainId, keyCustody));
+
+    private byte[] LoadOrCreateWrappedRootKey(BrainId brainId, IMasterKeyCustody keyCustody)
+    {
+        var keyFilePath = ResolveKeyFilePath(brainId);
+        if (keyFilePath is not null && File.Exists(keyFilePath))
         {
-            var raw = RandomNumberGenerator.GetBytes(32);
-            try
+            var persisted = File.ReadAllBytes(keyFilePath);
+            if (persisted.Length > 0)
             {
-                return keyCustody.Wrap(brainId.Value, "vfs-v1-root", raw);
+                return persisted;
             }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(raw);
-            }
-        });
+        }
+
+        var raw = RandomNumberGenerator.GetBytes(32);
+        byte[] wrapped;
+        try
+        {
+            wrapped = keyCustody.Wrap(brainId.Value, "vfs-v1-root", raw);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(raw);
+        }
+
+        PersistWrappedRootKey(keyFilePath, wrapped);
+        return wrapped;
+    }
+
+    private string? ResolveKeyFilePath(BrainId brainId)
+    {
+        if (string.IsNullOrWhiteSpace(keyStoreDirectory))
+        {
+            return null;
+        }
+
+        var fileName = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(brainId.Value))) + ".vfskey";
+        return Path.Combine(keyStoreDirectory, fileName);
+    }
+
+    private static void PersistWrappedRootKey(string? keyFilePath, byte[] wrapped)
+    {
+        if (keyFilePath is null)
+        {
+            return;
+        }
+
+        var dir = Path.GetDirectoryName(keyFilePath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            _ = Directory.CreateDirectory(dir);
+        }
+
+        var tempPath = keyFilePath + ".tmp";
+        File.WriteAllBytes(tempPath, wrapped);
+        File.Move(tempPath, keyFilePath, overwrite: true);
+    }
 
     private Func<ECDsa> RequireSigningKeyFactory()
         => trustStore is null

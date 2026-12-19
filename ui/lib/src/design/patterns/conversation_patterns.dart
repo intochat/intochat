@@ -591,7 +591,7 @@ class _GiReceiptMicroPillState extends State<_GiReceiptMicroPill> {
                     Text(
                       pathLabel,
                       style: UiType.tabularStyle(
-                        10.5,
+                        11,
                         weight: FontWeight.w500,
                         color: c.textMuted,
                       ),

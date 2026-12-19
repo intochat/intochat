@@ -9,54 +9,8 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../wire/wire.dart';
 
-/// Maps a raw tool identifier (e.g. `tools_search`, `muncly.list_records`)
-/// into a calm, human-readable activity label.
-String formatChatActivityLabel(String rawTitle, {required bool running}) {
-  final trimmed = rawTitle.trim();
-  if (trimmed.isEmpty) return running ? 'Working…' : 'Completed step';
-  if (trimmed.contains(' ') && !trimmed.contains('_')) {
-    return running && !trimmed.endsWith('…') && !trimmed.endsWith('...')
-        ? '$trimmed…'
-        : trimmed;
-  }
-  final norm = trimmed.toLowerCase();
-  final tail = norm.contains('.') ? norm.split('.').last : norm;
-  final known = _knownToolLabels[norm] ?? _knownToolLabels[tail];
-  if (known != null) return running ? known.$1 : known.$2;
-
-  final words = tail.split(RegExp(r'[_-]+')).where((w) => w.isNotEmpty);
-  if (words.isEmpty) return trimmed;
-  final verb = running ? _gerund(words.first) : _capitalize(words.first);
-  final rest = words.skip(1).join(' ');
-  final phrase = rest.isEmpty ? verb : '$verb $rest';
-  return running ? '$phrase…' : phrase;
-}
-
-const _knownToolLabels = <String, (String, String)>{
-  'tools_search': ('Searching tools…', 'Searched tools'),
-  'tool_search': ('Searching tools…', 'Searched tools'),
-  'screen_compose': ('Composing screen…', 'Composed screen'),
-  'compose_screen': ('Composing screen…', 'Composed screen'),
-  'web_search': ('Searching the web…', 'Searched the web'),
-  'search_web': ('Searching the web…', 'Searched the web'),
-  'memory_search': ('Searching memory…', 'Searched memory'),
-  'file_read': ('Reading file…', 'Read file'),
-  'file_write': ('Writing file…', 'Wrote file'),
-  'shell_exec': ('Running command…', 'Ran command'),
-  'list_records': ('Listing records…', 'Listed records'),
-};
-
-String _capitalize(String w) =>
-    w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}';
-
-String _gerund(String v) {
-  if (v.isEmpty) return 'Working';
-  if (v.endsWith('ing')) return _capitalize(v);
-  if (v.endsWith('e') && !v.endsWith('ee') && v.length > 2) {
-    return '${_capitalize(v.substring(0, v.length - 1))}ing';
-  }
-  return '${_capitalize(v)}ing';
-}
+String formatChatActivityLabel(String rawTitle, {required bool running}) =>
+    formatWireActivityLabel(rawTitle, running: running);
 
 String formatElapsedMs(int ms) => ms < 1000
     ? '$ms ms'

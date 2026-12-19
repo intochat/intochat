@@ -99,11 +99,28 @@ public sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IMasterKey
         ArgumentNullException.ThrowIfNull(mesh);
         if (string.IsNullOrWhiteSpace(brainId.Value)) { throw new ArgumentException("BrainId is required.", nameof(brainId)); }
 
-        var peerSpkis = DynamicMeshTrustLookup.CollectPeerSpkis(localOwnerSigningSpki, mesh, _outboundPeersById);
-        var friendIssuers = DynamicMeshTrustLookup.CollectFriendIssuers(friends, peerSpkis);
         var ownerSpkiCopy = localOwnerSigningSpki is { Length: > 0 } ? (byte[])localOwnerSigningSpki.Clone() : null;
         lock (_gate)
         {
+            var peerSpkis = DynamicMeshTrustLookup.CollectPeerSpkis(localOwnerSigningSpki, mesh, _outboundPeersById);
+            Dictionary<string, byte[]> friendIssuers;
+            if (friends is not null)
+            {
+                friendIssuers = DynamicMeshTrustLookup.CollectFriendIssuers(friends, peerSpkis);
+            }
+            else if (_brains.TryGetValue(brainId.Value, out var existing))
+            {
+                friendIssuers = new Dictionary<string, byte[]>(existing.FriendIssuersByBrainId, StringComparer.Ordinal);
+                foreach (var spki in friendIssuers.Values)
+                {
+                    peerSpkis.Add(spki);
+                }
+            }
+            else
+            {
+                friendIssuers = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            }
+
             _brains[brainId.Value] = new BrainMeshTrustEntry(ownerSpkiCopy, mesh.RevocationEpoch, [.. peerSpkis], friendIssuers, mesh.Peers ?? []);
         }
     }
@@ -115,11 +132,6 @@ public sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IMasterKey
         {
             _ = _brains.TryGetValue(brainId.Value, out var existing);
             ApplySnapshot(brainId, existing?.LocalOwnerSpki, mesh, friends: null);
-            if (existing is not null && _brains.TryGetValue(brainId.Value, out var updated))
-            {
-                var mergedSpkis = updated.PinnedPeerSpkis.Concat(existing.FriendIssuersByBrainId.Values).ToArray();
-                _brains[brainId.Value] = updated with { PinnedPeerSpkis = mergedSpkis, FriendIssuersByBrainId = existing.FriendIssuersByBrainId };
-            }
         }
     }
 

@@ -13,7 +13,9 @@
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
-    <ProjectReference Include="../IntoChat.OS.Core/IntoChat.OS.Core.csproj" />
+    <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" />
+    <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
+    <ProjectReference Include="../Features/Shell/IntoChat.Features.Shell.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Grpc.AspNetCore" />

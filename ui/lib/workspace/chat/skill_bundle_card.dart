@@ -20,8 +20,6 @@ class SkillBundleCard extends StatelessWidget {
     this.onExportSkill,
   });
 
-  static const Color _appleLinkBlue = Color(0xFF2997FF);
-
   final RichEmbedDto embed;
   final bool installed;
   final ValueChanged<RichEmbedDto>? onInstall;
@@ -173,7 +171,7 @@ class SkillBundleCard extends StatelessWidget {
                             style: UiType.textStyle(
                               12,
                               weight: FontWeight.w500,
-                              color: _appleLinkBlue,
+                              color: c.accent,
                             ),
                           ),
                         ),
@@ -195,7 +193,7 @@ class SkillBundleCard extends StatelessWidget {
                             style: UiType.textStyle(
                               12,
                               weight: FontWeight.w500,
-                              color: _appleLinkBlue,
+                              color: c.accent,
                             ),
                           ),
                         ),

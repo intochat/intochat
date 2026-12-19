@@ -53,7 +53,7 @@ internal static class ShippedSkillBuilder
             Dimensions: SkillVectorEncoders.CodeStackDimensions,
             Fields: ["context"]);
 
-        var cases = samples.Select(static s => new DecisionTrainingCase(s.Action, SkillVectorEncoders.BuildCodeStack768(s.Prompt), 1.0, tag)).ToArray();
+        var cases = samples.Select(s => new DecisionTrainingCase(s.Action, SkillVectorEncoders.BuildCodeStack768(s.Prompt), 1.0, tag)).ToArray();
         return VennHeadCompiler.Compile(headId, domain, HeadKind.Rank16BilinearAwr, tag, cases, abstentionThreshold: abstentionThreshold, maxEpochs: 90);
     }
 
@@ -70,7 +70,7 @@ internal static class ShippedSkillBuilder
             Dimensions: SkillVectorEncoders.Aligned384Dimensions,
             Fields: ["context"]);
 
-        var cases = samples.Select(static s => new DecisionTrainingCase(s.Action, SkillVectorEncoders.BuildAligned384(s.Prompt), 1.0, tag)).ToArray();
+        var cases = samples.Select(s => new DecisionTrainingCase(s.Action, SkillVectorEncoders.BuildAligned384(s.Prompt), 1.0, tag)).ToArray();
         return VennHeadCompiler.Compile(headId, domain, HeadKind.Rank16BilinearAwr, tag, cases, abstentionThreshold: abstentionThreshold, maxEpochs: 90);
     }
 
@@ -87,7 +87,7 @@ internal static class ShippedSkillBuilder
             Dimensions: SkillVectorEncoders.ImageSpectralDimensions,
             Fields: ["border", "laplacian"]);
 
-        var cases = samples.Select(static (s, i) => new DecisionTrainingCase(
+        var cases = samples.Select((s, i) => new DecisionTrainingCase(
             s.Action,
             SkillVectorEncoders.BuildImageSpectral64(s.R, s.G, s.B, s.A, s.CenterR, s.CenterG, s.CenterB, s.NoisyBorder, i),
             1.0,

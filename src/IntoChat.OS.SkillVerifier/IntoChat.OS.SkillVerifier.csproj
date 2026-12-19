@@ -16,7 +16,9 @@
     <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
-    <ProjectReference Include="../IntoChat.OS.Core/IntoChat.OS.Core.csproj" />
+    <ProjectReference Include="../Features/Shell/IntoChat.Features.Shell.csproj" />
+    <ProjectReference Include="../Features/Studios/IntoChat.Features.Studios.csproj" />
+    <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
     <ProjectReference Include="../Contexts/IntoChat.Roslyn/IntoChat.Roslyn.csproj" />
     <ProjectReference Include="../Modules/AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
     <ProjectReference Include="../Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />

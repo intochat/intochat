@@ -43,9 +43,15 @@ SecretStoreTopology detectSecretStoreTopology({
   if (topology == 'halium' || env['INTOCHAT_HALIUM'] == '1') {
     return SecretStoreTopology.halium;
   }
+  final sovereignDrm = (env['INTOCHAT_SOVEREIGN_DRM'] ?? '')
+      .trim()
+      .toLowerCase();
   if (topology == 'drm' ||
       topology == 'sovereign' ||
       topology == 'sovereign-drm' ||
+      sovereignDrm == '1' ||
+      sovereignDrm == 'true' ||
+      sovereignDrm == 'yes' ||
       env['INTOCHAT_SOVEREIGN_BARE_METAL'] == '1' ||
       env['INTOCHAT_DRM'] == '1') {
     return SecretStoreTopology.sovereignDrm;

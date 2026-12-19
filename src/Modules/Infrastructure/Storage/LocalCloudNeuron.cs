@@ -5,10 +5,12 @@ using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Capabilities.Storage.Gating;
 using DigitalBrain.Confirmation;
+using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Modules;
 using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
 using DigitalBrain.Runtime.Orleans;
+using IntoChat.Mesh.Domain;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
 using Microsoft.Extensions.Configuration;
@@ -45,7 +47,14 @@ public sealed partial class CloudModule : Module
         services.TryAddSingleton(sp => new LocalVfsProjectionService(
             (sp.GetService<IConfiguration>() ?? configuration)?["IntoChatOS:CloudVfs:ProjectedFolder"],
             sp.GetService<TimeProvider>()));
-        services.TryAddSingleton<ICloudVfsBackendResolver, DefaultCloudVfsBackendResolver>();
+        services.TryAddSingleton<ICloudVfsBackendResolver>(sp => new DefaultCloudVfsBackendResolver(
+            sp.GetService<IEgress>(),
+            sp.GetService<DynamicMeshTrustStore>(),
+            sp.GetService<IMasterKeyCustody>(),
+            clock: sp.GetService<TimeProvider>(),
+            keyStoreDirectory: Path.Combine(
+                StateHome.Resolve(sp.GetService<IConfiguration>() ?? configuration, sp.GetService<RuntimeOptions>() ?? runtime).Path,
+                "vfs-keys")));
     }
 }
 

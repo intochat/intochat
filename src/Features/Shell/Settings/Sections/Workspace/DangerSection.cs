@@ -50,7 +50,7 @@ internal sealed class DangerSection : ISettingsSection
                         StatusPill(StatusKind.Error, since),
                         context.Children.CheckBox(CancelInoFlowsKey, new CheckBoxProps(
                             stopped.CancelledFlows ? "Ino's running flows were cancelled" : "Ino's running flows were kept",
-                            IsEnabled: false, AutomationName: "Also cancel Ino's running flows", IsOn: stopped.CancelledFlows)),
+                            IsEnabled: false, AutomationName: "Also cancel Ino's running flows", IsOn: stopped.CancelledFlows))
                     ]),
             ], Description: "Ino is stopped: it starts no flows, takes no turns and does nothing on its own.");
         }
@@ -66,7 +66,7 @@ internal sealed class DangerSection : ISettingsSection
                         OverflowSafeActionRow([
                             DangerPrimaryButton(state.CancelInoFlows ? "Stop Ino and cancel flows" : "Stop Ino now", "power-off").Key("danger:stop-ino-confirm").Small().Sends(new SettingsStopIno(state.CancelInoFlows, Confirmed: true)).ToNode(),
                             Button("Keep Ino running", "x").Key("danger:stop-ino-dismiss").Small().Sends(new SettingsDismissStopIno()).ToNode(),
-                        ], maxVisible: 2, automationName: "Confirm stop Ino actions"),
+                        ], maxVisible: 2, automationName: "Confirm stop Ino actions")
                     ]),
             ]);
         }

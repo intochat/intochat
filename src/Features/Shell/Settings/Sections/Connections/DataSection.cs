@@ -28,7 +28,7 @@ internal sealed class DataSection : ISettingsSection
 
         var summary = new SettingsCustomField(_ => Grid(2, Space.Sm)[
             MetricTile("files-mounts-kpi", "settings", "Locations", $"{2 + active.Length}", delta: "Local & connected", deltaTone: "done", statusLabel: "Ready", statusTone: "done"),
-            MetricTile("files-conflicts-kpi", "settings", "File safety", "Protected", delta: "Automatic conflict checks", deltaTone: "neutral", statusLabel: "Active", statusTone: "accent"),
+            MetricTile("files-conflicts-kpi", "settings", "File safety", "Protected", delta: "Automatic conflict checks", deltaTone: "neutral", statusLabel: "Active", statusTone: "accent")
         ]);
 
         return new SettingsPageModel("files", "Files", "Where your files live and how conflicts are handled.",
@@ -56,7 +56,7 @@ internal sealed class DataSection : ISettingsSection
                     CloudPolicyButton("files:cloud-vfs:policy:full", "Keep all offline", "hard-drive", activeMode, DeviceReplicaPolicy.FullReplica, activePolicy),
                     CloudPolicyButton("files:cloud-vfs:policy:lru", "Smart cache", "zap", activeMode, DeviceReplicaPolicy.SmartLruCache, activePolicy),
                     CloudPolicyButton("files:cloud-vfs:policy:stream", "Stream on demand", "radio", activeMode, DeviceReplicaPolicy.OnDemandStream, activePolicy),
-                ], maxVisible: 3, automationName: "Offline storage policy"),
+                ], maxVisible: 3, automationName: "Offline storage policy")
             ]);
     }
 

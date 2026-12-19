@@ -121,7 +121,7 @@ internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider?
         return SpaceInviteUri.Generate(current.SpaceId, Id.Brain.Value, grantedRole, Context.Time.GetUtcNow(), ttl, current.InviteSigningSecret);
     }
 
-    [Shared, ReadOnlyCall]
+    [Shared]
     public async Task<SpaceSnapshotDto> RedeemInvite(string inviteUri, string? displayName = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();

@@ -15,7 +15,6 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/IntoChat.OS.Core/IntoChat.OS.Core.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />

@@ -45,7 +45,7 @@ internal sealed class WorkspaceSection : ISettingsSection
         {
             new(_ => Grid(2, Space.Sm)[
                 MetricTile("team-members-kpi", "settings", "Workspace Members", $"{memberCount}", delta: $"{friendCount} connected friend(s)", deltaTone: "done", statusLabel: "Encrypted", statusTone: "done"),
-                MetricTile("team-grants-kpi", "settings", "Active Friend Grants", $"{(state.FriendConnectionGrants ?? []).Length}", delta: "Explicitly scoped", deltaTone: "neutral", statusLabel: "Least privilege", statusTone: "accent"),
+                MetricTile("team-grants-kpi", "settings", "Active Friend Grants", $"{(state.FriendConnectionGrants ?? []).Length}", delta: "Explicitly scoped", deltaTone: "neutral", statusLabel: "Least privilege", statusTone: "accent")
             ].ToNode()),
         };
         if (!string.IsNullOrWhiteSpace(state.TeamError))
@@ -80,7 +80,7 @@ internal sealed class WorkspaceSection : ISettingsSection
         return rows;
     }
 
-    private static List<SettingsRowModel> BuildMembersRows(Modules.Identity.Contracts.Handles.Friend[] roster, IReadOnlyList<string>[] memberRows)
+    private static List<SettingsRowModel> BuildMembersRows(IntoChat.OS.Modules.Apps.Friend[] roster, IReadOnlyList<string>[] memberRows)
     {
         var rows = new List<SettingsRowModel>
         {

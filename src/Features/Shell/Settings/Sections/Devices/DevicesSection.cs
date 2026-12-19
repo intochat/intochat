@@ -76,11 +76,11 @@ internal sealed class DevicesSection : ISettingsSection
                 Below: _ => VStack(Space.Sm)[
                     HStack(Space.Sm)[
                         new TagPill(state.PendingEnrollmentServerOrigin!, "accent", "link"),
-                        state.PendingEnrollmentExpiresAt is { } exp ? MutedText($"Expires {exp.UtcDateTime:HH:mm} UTC").Tabular().ToNode() : null,
+                        state.PendingEnrollmentExpiresAt is { } exp ? MutedText($"Expires {exp.UtcDateTime:HH:mm} UTC").Tabular().ToNode() : null
                     ],
                     HStack(Space.Sm)[
                         PrimaryButton("Link this PC", "link").Key("settings:devices:confirm-pending").Small().Sends(new SettingsConfirmPendingEnrollment()),
-                        Button("Cancel", "x").Key("settings:devices:cancel-pending").Small().Sends(new SettingsCancelPendingEnrollment()),
+                        Button("Cancel", "x").Key("settings:devices:cancel-pending").Small().Sends(new SettingsCancelPendingEnrollment())
                     ]
                 ]));
         }
@@ -138,7 +138,7 @@ internal sealed class DevicesSection : ISettingsSection
             PrimaryButton("Link new PC", Icons.Plus).Key("settings:devices:mint-code").Small().Sends(new SettingsMintEnrollmentCode(state.CloudLinkUrl)),
             SoftButton("Refresh devices", "refresh-cw").Key("settings:devices:refresh").Small().Sends(new SettingsRefreshDevices()),
             !string.IsNullOrWhiteSpace(state.MintedEnrollmentCode) ? SoftButton("Copy code", "copy").Key("settings:devices:copy-code").Small().WithIntent(IntentKind.Copy, state.MintedEnrollmentCode!).ToNode() : null,
-            !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri) ? SoftButton("Copy handoff link", "copy").Key("settings:devices:copy-handoff").Small().WithIntent(IntentKind.Copy, state.MintedEnrollmentHandoffUri!).ToNode() : null,
+            !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri) ? SoftButton("Copy handoff link", "copy").Key("settings:devices:copy-handoff").Small().WithIntent(IntentKind.Copy, state.MintedEnrollmentHandoffUri!).ToNode() : null
         ]));
         if (!string.IsNullOrWhiteSpace(state.MintedEnrollmentCode))
         {
@@ -146,7 +146,7 @@ internal sealed class DevicesSection : ISettingsSection
                 state.MintedEnrollmentExpiresAt is { } exp ? $"Expires {exp.UtcDateTime:yyyy-MM-dd HH:mm} UTC" : "Short-lived single-use code",
                 Below: _ => VStack(Space.Xs)[
                     Text($"Code  ·  {state.MintedEnrollmentCode}").Tabular(),
-                    !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri) ? MutedText($"Handoff link  ·  {state.MintedEnrollmentHandoffUri}").Tabular().ToNode() : null,
+                    !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri) ? MutedText($"Handoff link  ·  {state.MintedEnrollmentHandoffUri}").Tabular().ToNode() : null
                 ]));
         }
 
@@ -169,7 +169,7 @@ internal sealed class DevicesSection : ISettingsSection
                 return new SettingsRowModel($"devices:enrolled:{device.MachineId}", device.DeviceName, lastSeen,
                     Control: _ => HStack(Space.Sm)[
                         StatusPill(device.Revoked ? StatusKind.Error : device.Online ? StatusKind.Done : StatusKind.Idle, device.Revoked ? "Revoked" : device.Online ? "Online" : "Offline"),
-                        !device.Revoked ? DangerButton("Revoke", Icons.Trash2).Key($"settings:devices:revoke:{device.MachineId}").Small().Sends(new SettingsRevokeEnrolledDevice(device.MachineId)).ToNode() : null,
+                        !device.Revoked ? DangerButton("Revoke", Icons.Trash2).Key($"settings:devices:revoke:{device.MachineId}").Small().Sends(new SettingsRevokeEnrolledDevice(device.MachineId)).ToNode() : null
                     ],
                     Below: caps.Length > 0 ? (SettingsContext _) => HStack(Space.Sm, caps).ToNode() : null);
             }),

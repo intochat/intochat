@@ -13,17 +13,13 @@ export '../wire/wire.dart' show isApiKeyModelNote, resolveKeyedProviderId;
 
 part 'model_picker_sheet.dart';
 
-const Color _kAppleSurfaceTile1 = Color(0xFF272729);
-const Color _kAppleSurfaceTile2 = Color(0xFF2A2A2C);
-const Color _kApplePrimary = Color(0xFF0066CC);
-const Color _kApplePrimaryOnDark = Color(0xFF2997FF);
+final Color _kApplePrimary = UiColors.intochatLight.accent;
 
-Color _appleAccent(UiColors c) =>
-    c.isDark ? _kApplePrimaryOnDark : _kApplePrimary;
+Color _appleAccent(UiColors c) => c.accent;
 
-Color _appleTile1(UiColors c) => c.isDark ? _kAppleSurfaceTile1 : c.surfaceCard;
+Color _appleTile1(UiColors c) => c.surfaceCard;
 
-Color _appleTile2(UiColors c) => c.isDark ? _kAppleSurfaceTile2 : c.surfaceSunk;
+Color _appleTile2(UiColors c) => c.surfaceSunk;
 
 class _SuggestedLocalGguf {
   const _SuggestedLocalGguf({
@@ -60,15 +56,7 @@ const _kSuggestedLocalGgufs = <_SuggestedLocalGguf>[
   ),
 ];
 
-bool _isCloudSparkModel(ModelChoice choice) {
-  final id = choice.id.toLowerCase();
-  final label = choice.label.toLowerCase();
-  return id == 'auto' ||
-      id.contains('spark') ||
-      id.startsWith('intochat/') ||
-      label.contains('free spark') ||
-      label.contains('intochat cloud');
-}
+bool _isCloudSparkModel(ModelChoice choice) => isCloudSparkModelChoice(choice);
 
 typedef ProviderKeySaver = Future<void> Function(
   String providerId,
@@ -147,8 +135,7 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
         parseModelSection(activeChoice.section) == WireModelSection.local;
     final isSpark =
         (activeChoice != null && _isCloudSparkModel(activeChoice)) ||
-        (widget.activeModelId == 'intochat/spark-free' ||
-            widget.activeModelId == 'auto');
+        isAutoOrSparkModelId(widget.activeModelId);
     final displayLabel =
         activeChoice?.label ??
         ((rawLabel != null && rawLabel.isNotEmpty)
@@ -352,7 +339,7 @@ class _PickerChipTriggerState extends State<_PickerChipTrigger> {
                     child: Text(
                       'Local',
                       style: UiType.textStyle(
-                        10.5,
+                        11,
                         weight: FontWeight.w600,
                         color: c.done,
                         height: 1.2,

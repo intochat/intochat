@@ -46,11 +46,7 @@
     <ProjectReference Include="../../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../../Components/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />
     <ProjectReference Include="../../Components/Mesh/Contracts/IntoChat.Mesh.Contracts.csproj" />
-    <ProjectReference Include="../../Components/CiRunners/Contracts/IntoChat.Components.CiRunners.Contracts.csproj"
-                      Condition="Exists('../../Components/CiRunners/Contracts/IntoChat.Components.CiRunners.Contracts.csproj')" />
-    <Compile Include="../../Components/CiRunners/Contracts/**/*.cs"
-             LinkBase="Components/CiRunners/Contracts"
-             Condition="!Exists('../../Components/CiRunners/Contracts/IntoChat.Components.CiRunners.Contracts.csproj')" />
+    <ProjectReference Include="../../Components/CiRunners/IntoChat.Components.CiRunners.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />

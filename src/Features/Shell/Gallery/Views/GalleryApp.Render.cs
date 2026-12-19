@@ -65,7 +65,7 @@ public sealed partial class GalleryApp
             .Tooltip($"Open {GalleryDocCatalog.FigCraftWorkspacePath} in FigCraft Studio")
             .WithIntent(IntentKind.OpenWindow, "os://window/open?app=figcraft&input=%2Fwork%2Fdesign%2Fintochat-ui-kit.figcraft").ToNode();
         var badge = new TagPill(GalleryDocCatalog.NavGroupOf(page), page.Group == GalleryPages.ControlNeuron ? "accent" : "neutral", GalleryDocCatalog.IconOf(page));
-        var clearNode = state.Log.Length > 0
+        Node clearNode = state.Log.Length > 0
             ? ui.Button("clear-log", "Clear", icon: "trash-2", tone: "ghost", compact: true, onClick: Sends(new GalleryClearLog()))
             : new TagPill("0 events", "neutral");
         var sections = new List<Node>
@@ -95,7 +95,9 @@ public sealed partial class GalleryApp
         return GalleryControlPages.RenderControlPage(this, this.Controls(), page, state, _brain);
     }
 
-    internal Node ChildControl<TControl, TProps>(string key, TProps props) where TControl : class, IScreen
+    internal Node ChildControl<TControl, TProps>(string key, TProps props)
+        where TControl : class, IControl<TProps>
+        where TProps : ControlProps
         => Child<TControl, TProps>(key, props);
 
     internal Command SendSignal<TSignal>(TSignal signal) where TSignal : Signal => Sends(signal);

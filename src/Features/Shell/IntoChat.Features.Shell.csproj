@@ -42,7 +42,9 @@
     <ProjectReference Include="../../Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../../Modules/AI/IntoChat.OS.Modules.AI.csproj" />
+    <ProjectReference Include="../../Components/CiRunners/IntoChat.Components.CiRunners.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" />

@@ -114,7 +114,7 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
 
   String _resolveRecommendedModelId(List<ModelChoice> sparkModels) {
     for (final m in widget.models) {
-      if (m.id.toLowerCase() == 'auto' && m.available) return m.id;
+      if (isAutoModelId(m.id) && m.available) return m.id;
     }
     for (final m in sparkModels) {
       if (m.available) return m.id;
@@ -153,8 +153,7 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
     final recommendedId = _resolveRecommendedModelId(sparkModels);
     final isRecommendedActive =
         widget.activeModelId == recommendedId ||
-        widget.activeModelId == 'auto' ||
-        widget.activeModelId == 'intochat/spark-free';
+        isAutoOrSparkModelId(widget.activeModelId);
 
     if (_unlockingChoice case final ModelChoice target) {
       return _buildInlineKeySheet(context, c, accent, width, target);

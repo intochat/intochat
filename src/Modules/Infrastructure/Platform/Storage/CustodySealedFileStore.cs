@@ -16,10 +16,7 @@ internal static class CustodySealedFileStore
     {
         if (custody is null)
         {
-            var plain = new byte[1 + plaintext.Length];
-            plain[0] = PlainMarker;
-            plaintext.CopyTo(plain.AsSpan(1));
-            return plain;
+            throw new InvalidOperationException($"Master key custody is required to seal '{account}' ({context}).");
         }
 
         var wrapped = custody.Wrap(account, context, plaintext.ToArray());

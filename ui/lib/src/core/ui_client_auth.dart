@@ -69,7 +69,12 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
   Future<AuthCapabilities> readAuthCapabilities() async {
     try {
       final response = await _http
-          .get(baseUri.resolve(IntoChatOSUiClient.authCapabilitiesPath))
+          .get(
+            IntoChatOSUiClient.resolveHttpEndpointUri(
+              baseUri,
+              IntoChatOSUiClient.authCapabilitiesPath,
+            ),
+          )
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200 && response.body.isNotEmpty) {
         final decoded = jsonDecode(response.body);
@@ -80,12 +85,9 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     } catch (_) {
       // Fallback below.
     }
-    final loopback = const [
-      'localhost',
-      '127.0.0.1',
-      '::1',
-      '[::1]',
-    ].contains(baseUri.host);
+    final loopback =
+        baseUri.scheme == 'unix' ||
+        const ['localhost', '127.0.0.1', '::1', '[::1]'].contains(baseUri.host);
     return AuthCapabilities(
       passwordLogin: true,
       selfRegister: loopback,
@@ -113,7 +115,10 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
   /// succeeds. Returns false only on an explicit 401, so a wrong password is
   /// distinguishable from an unreachable kernel, which throws.
   Future<bool> checkAuth() async {
-    final uri = baseUri.resolve(IntoChatOSUiClient.authCheckPath);
+    final uri = IntoChatOSUiClient.resolveHttpEndpointUri(
+      baseUri,
+      IntoChatOSUiClient.authCheckPath,
+    );
     final streamed = await _http.send(http.Request('GET', uri));
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode == 401) {
@@ -342,7 +347,9 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     // `intochat_cloud` cookie on the same origin (best-effort; 404 on local installs).
     try {
       await _http
-          .post(baseUri.resolve('/auth/logout'))
+          .post(
+            IntoChatOSUiClient.resolveHttpEndpointUri(baseUri, '/auth/logout'),
+          )
           .timeout(const Duration(seconds: 5));
     } catch (_) {
       // Standalone OS installs do not map `/auth/logout`.
@@ -350,8 +357,11 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
   }
 
   Future<void> signInLocalAccount(String username, String password) async {
-    if (!['localhost', '127.0.0.1', '::1', '[::1]'].contains(baseUri.host) ||
-        !['http', 'https'].contains(baseUri.scheme)) {
+    final isLocalLoopback =
+        baseUri.scheme == 'unix' ||
+        (['localhost', '127.0.0.1', '::1', '[::1]'].contains(baseUri.host) &&
+            ['http', 'https'].contains(baseUri.scheme));
+    if (!isLocalLoopback) {
       throw StateError('Local accounts require a loopback server.');
     }
     http.Response response;
@@ -438,7 +448,10 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     try {
       final response = await _http
           .post(
-            baseUri.resolve(IntoChatOSUiClient.webViewTicketPath),
+            IntoChatOSUiClient.resolveHttpEndpointUri(
+              baseUri,
+              IntoChatOSUiClient.webViewTicketPath,
+            ),
             headers: const {'content-type': 'application/json'},
             body: jsonEncode({'target': trimmed}),
           )

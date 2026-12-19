@@ -50,8 +50,8 @@ internal static class GalleryControlPages
         ]
     ].ToNode();
 
-    private static Node ControlsButton(this ScreenControlKit _, string key, string label, string tone, string icon, ButtonVariant variant, string shortcut)
-        => new NeuronRef(DefaultNeuronTypeAttribute.Of(typeof(IButtonControl))!, key, new ButtonProps(label, Tone: tone, Icon: icon, Variant: variant, Shortcut: shortcut));
+    private static Node ControlsButton(this ScreenControlKit ui, string key, string label, string tone, string icon, ButtonVariant variant, string shortcut)
+        => ui.Button(key, label, tone: tone, icon: icon, variant: variant, shortcut: shortcut);
 
     private static IEnumerable<Node> RenderToggleShowcase(GalleryApp app, ScreenControlKit ui, GalleryState state) =>
     [

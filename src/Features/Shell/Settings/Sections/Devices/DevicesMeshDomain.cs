@@ -43,7 +43,7 @@ public sealed partial class DevicesSettingsDomain
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var card = new SovereignPeerCard(
             brainId, displayName, Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()),
-            Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), ["https://127.0.0.1:7443"], issuedAtUtc);
+            Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), ["https://127.0.0.1:7443"], IssuedAtUtc: issuedAtUtc);
         var uri = SovereignPeerInviteUri.Encode(card, key);
         return new HostGeneratedMeshInvite(uri, SovereignPeerInviteUri.RenderQrSvg(uri, pixelsPerModule: 4));
     }

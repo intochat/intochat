@@ -122,8 +122,13 @@ final class TalkSocket {
   static Future<TalkSocket> connect(
     Uri uri, {
     Map<String, String> headers = const {},
+    String? unixSocketPath,
   }) async {
-    final channel = await talk_ws.connectTalkWebSocket(uri, headers: headers);
+    final channel = await talk_ws.connectTalkWebSocket(
+      uri,
+      headers: headers,
+      unixSocketPath: unixSocketPath,
+    );
     return TalkSocket(channel);
   }
 

@@ -1,4 +1,5 @@
 using DigitalBrain;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using IntoChat.OS.UI;

@@ -272,8 +272,15 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
       ticket = await mintTalkTicket(conversation);
     }
 
+    final unixSocketPath = baseUri.scheme == 'unix'
+        ? Uri.decodeComponent(baseUri.path)
+        : null;
     final uri = _talkUri(baseUri, conversation, ticket: ticket);
-    return TalkSocket.connect(uri, headers: useWebTicket ? const {} : headers);
+    return TalkSocket.connect(
+      uri,
+      headers: useWebTicket ? const {} : headers,
+      unixSocketPath: unixSocketPath,
+    );
   }
 
   /// Uploads a validated attachment or voice-note clip via `POST /ai/attachments`.

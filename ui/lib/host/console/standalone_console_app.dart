@@ -23,7 +23,7 @@ class StandaloneConsoleApp extends StatefulWidget {
       name: 'Notes & Recorder',
       category: 'Pinned',
       icon: LucideIcons.fileText,
-      color: Color(0xFF1F5EFF),
+      color: Colors.blueAccent,
       neuronUri: '',
     ),
     SmartAppTileSpec(
@@ -31,7 +31,7 @@ class StandaloneConsoleApp extends StatefulWidget {
       name: 'Codebase',
       category: 'Pinned',
       icon: LucideIcons.code2,
-      color: Color(0xFF2563EB),
+      color: Colors.blue,
       neuronUri: '',
     ),
     SmartAppTileSpec(
@@ -39,7 +39,7 @@ class StandaloneConsoleApp extends StatefulWidget {
       name: 'Files',
       category: 'Pinned',
       icon: LucideIcons.folder,
-      color: Color(0xFF0EA5E9),
+      color: Colors.lightBlue,
       neuronUri: '',
     ),
     SmartAppTileSpec(
@@ -47,7 +47,7 @@ class StandaloneConsoleApp extends StatefulWidget {
       name: 'Knowledge Packs',
       category: 'Pinned',
       icon: LucideIcons.package,
-      color: Color(0xFF8B5CF6),
+      color: Colors.deepPurple,
       neuronUri: '',
     ),
     SmartAppTileSpec(
@@ -55,7 +55,7 @@ class StandaloneConsoleApp extends StatefulWidget {
       name: 'FigCraft & Creative Studios',
       category: 'Studios',
       icon: LucideIcons.palette,
-      color: Color(0xFFEC4899),
+      color: Colors.pink,
       neuronUri: '',
     ),
     SmartAppTileSpec(
@@ -63,7 +63,7 @@ class StandaloneConsoleApp extends StatefulWidget {
       name: 'Settings',
       category: 'System',
       icon: LucideIcons.settings,
-      color: Color(0xFF64748B),
+      color: Colors.blueGrey,
       neuronUri: '',
     ),
   ];

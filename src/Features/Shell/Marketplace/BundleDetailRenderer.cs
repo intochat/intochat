@@ -174,7 +174,7 @@ internal static class BundleDetailRenderer
     }
 
     private static void AppendBundleSources(
-        List<Node> nodes, IReadOnlyList<ExperienceScriptFile>? scripts, IReadOnlyList<ExperienceFeatureFile>? features,
+        List<Node> nodes, IReadOnlyList<ExperienceBehaviorScript>? scripts, IReadOnlyList<ExperienceFeatureFile>? features,
         ExperienceOwnerRule[]? rules, string? selectedFile, ScreenControlKit? controls, bool useFeatureCodeBlock)
     {
         var files = new List<(string Key, string Label, string Content, string Language)>();

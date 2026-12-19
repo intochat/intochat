@@ -1,16 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:lottie/lottie.dart';
 // ignore: depend_on_referenced_packages
 import 'package:widgetbook/widgetbook.dart';
 
+import 'src/theme/colors/ui_colors.dart';
 import 'src/theme/mix/ui_theme.dart';
-import 'src/ui_kit/ui_kit.dart';
+import 'src/theme/tokens/ui_tokens.dart';
 
-/// Standalone IntoChat OS UI Kit & Asset Playground.
-///
-/// Run with:
-/// `flutter run -t lib/widgetbook_main.dart -d windows`
 void main() {
   runApp(const IntoChatWidgetbookApp());
 }
@@ -62,7 +57,7 @@ class IntoChatWidgetbookApp extends StatelessWidget {
       ],
       directories: [
         WidgetbookFolder(
-          name: '1. Tokens (IcTheme)',
+          name: '1. Tokens (UiColors & UiTokens)',
           children: [
             WidgetbookComponent(
               name: 'Semantic Colors',
@@ -120,113 +115,6 @@ class IntoChatWidgetbookApp extends StatelessWidget {
             ),
           ],
         ),
-        WidgetbookFolder(
-          name: '3. Living Mascots',
-          children: [
-            WidgetbookComponent(
-              name: 'Mascot Playground',
-              useCases: [
-                WidgetbookUseCase(
-                  name: 'Single Mascot & State',
-                  builder: (context) {
-                    final mascot = context.knobs.object.dropdown(
-                      label: 'Persona',
-                      options: IcAssets.mascotIds,
-                    );
-                    final state = context.knobs.object.dropdown(
-                      label: 'State',
-                      options: IcAssets.mascotStates,
-                    );
-                    final size = context.knobs.double.slider(
-                      label: 'Size (px)',
-                      initialValue: 160,
-                      min: 64,
-                      max: 320,
-                    );
-                    return _SingleMascotStage(
-                      mascotId: mascot,
-                      state: state,
-                      size: size,
-                    );
-                  },
-                ),
-                WidgetbookUseCase(
-                  name: 'All 3 Personas x 8 States Grid',
-                  builder: (_) => const _AllMascotsGrid(),
-                ),
-              ],
-            ),
-          ],
-        ),
-        WidgetbookFolder(
-          name: '4. Asset Gallery (105 Assets)',
-          children: [
-            WidgetbookComponent(
-              name: 'Studio Logos (17)',
-              useCases: [
-                WidgetbookUseCase(
-                  name: 'Grid',
-                  builder: (_) => const _AssetGrid(
-                    title: 'Creative Studios',
-                    entries: IcAssets.studioLogos,
-                  ),
-                ),
-              ],
-            ),
-            WidgetbookComponent(
-              name: 'AI Providers & Ecosystem (20)',
-              useCases: [
-                WidgetbookUseCase(
-                  name: 'Providers',
-                  builder: (_) => const _AssetGrid(
-                    title: 'AI Providers',
-                    entries: IcAssets.providerLogos,
-                  ),
-                ),
-                WidgetbookUseCase(
-                  name: 'Ecosystem Brands',
-                  builder: (_) => const _AssetGrid(
-                    title: 'Ecosystem Brands',
-                    entries: IcAssets.ecosystemBrands,
-                  ),
-                ),
-              ],
-            ),
-            WidgetbookComponent(
-              name: 'System Icons & Illustrations (19)',
-              useCases: [
-                WidgetbookUseCase(
-                  name: 'System Icons',
-                  builder: (_) => const _AssetGrid(
-                    title: 'System Icons',
-                    entries: IcAssets.systemIcons,
-                  ),
-                ),
-                WidgetbookUseCase(
-                  name: 'Illustrations',
-                  builder: (_) => const _AssetGrid(
-                    title: 'Empty & Onboarding Illustrations',
-                    entries: IcAssets.illustrations,
-                    tileExtent: 220,
-                  ),
-                ),
-              ],
-            ),
-            WidgetbookComponent(
-              name: 'System Lotties (6)',
-              useCases: [
-                WidgetbookUseCase(
-                  name: 'Animations',
-                  builder: (_) => const _AssetGrid(
-                    title: 'System Lottie Animations',
-                    entries: IcAssets.systemLotties,
-                    tileExtent: 180,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
       ],
     );
   }
@@ -237,30 +125,31 @@ class _ColorTokensShowcase extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
+    final c = UiColors.of(context);
+    final t = UiTokens.of(context);
     final swatches = <(String, Color)>[
-      ('page', t.page),
-      ('surface', t.surface),
-      ('elevated', t.elevated),
-      ('recessed', t.recessed),
-      ('ink', t.ink),
-      ('strong', t.strong),
-      ('body', t.body),
-      ('muted', t.muted),
-      ('subtle', t.subtle),
-      ('accent', t.accent),
-      ('accentHover', t.accentHover),
-      ('accentTint', t.accentTint),
-      ('hairline', t.hairline),
-      ('borderStrong', t.borderStrong),
-      ('done', t.done),
-      ('working', t.working),
-      ('error', t.error),
+      ('page', c.page),
+      ('surface', c.surface),
+      ('elevated', c.elevated),
+      ('recessed', c.recessed),
+      ('ink', c.ink),
+      ('strong', c.strong),
+      ('body', c.body),
+      ('muted', c.muted),
+      ('subtle', c.subtle),
+      ('accent', c.accent),
+      ('accentHover', c.accentHover),
+      ('accentTint', c.accentTint),
+      ('hairline', c.hairline),
+      ('borderStrong', c.borderStrong),
+      ('done', c.done),
+      ('working', c.working),
+      ('error', c.error),
     ];
     return Scaffold(
-      backgroundColor: t.page,
+      backgroundColor: c.page,
       body: GridView.builder(
-        padding: EdgeInsets.all(t.spaceLg),
+        padding: EdgeInsets.all(t.p24),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 190,
           mainAxisSpacing: 12,
@@ -274,11 +163,11 @@ class _ColorTokensShowcase extends StatelessWidget {
               '#${color.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}';
           return Container(
             decoration: BoxDecoration(
-              color: t.surface,
-              borderRadius: BorderRadius.circular(t.radiusCard),
-              border: Border.all(color: t.hairline),
+              color: c.surface,
+              borderRadius: BorderRadius.circular(t.card),
+              border: Border.all(color: c.hairline),
             ),
-            padding: EdgeInsets.all(t.spaceSm),
+            padding: EdgeInsets.all(t.p8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -286,8 +175,8 @@ class _ColorTokensShowcase extends StatelessWidget {
                   child: Container(
                     decoration: BoxDecoration(
                       color: color,
-                      borderRadius: BorderRadius.circular(t.radiusSm),
-                      border: Border.all(color: t.hairline),
+                      borderRadius: BorderRadius.circular(t.sm),
+                      border: Border.all(color: c.hairline),
                     ),
                   ),
                 ),
@@ -295,14 +184,14 @@ class _ColorTokensShowcase extends StatelessWidget {
                 Text(
                   name,
                   style: TextStyle(
-                    color: t.strong,
+                    color: c.strong,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(
                   hex,
-                  style: TextStyle(color: t.muted, fontSize: 11),
+                  style: TextStyle(color: c.muted, fontSize: 11),
                 ),
               ],
             ),
@@ -318,12 +207,13 @@ class _TypographyAndRadiiShowcase extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
+    final c = UiColors.of(context);
+    final t = UiTokens.of(context);
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      backgroundColor: t.page,
+      backgroundColor: c.page,
       body: ListView(
-        padding: EdgeInsets.all(t.spaceLg),
+        padding: EdgeInsets.all(t.p24),
         children: [
           Text('Display Large', style: text.displayLarge),
           Text('Headline Medium', style: text.headlineMedium),
@@ -331,17 +221,17 @@ class _TypographyAndRadiiShowcase extends StatelessWidget {
           Text('Body Large — Warm ink & paper minimalism.', style: text.bodyLarge),
           Text('Body Medium — Default reading text.', style: text.bodyMedium),
           Text('Label Small — Metadata & badges.', style: text.labelSmall),
-          SizedBox(height: t.spaceLg),
+          SizedBox(height: t.p24),
           Wrap(
-            spacing: t.spaceMd,
-            runSpacing: t.spaceMd,
+            spacing: t.p16,
+            runSpacing: t.p16,
             children: [
-              _RadiusChip('radiusSm (${t.radiusSm.toInt()})', t.radiusSm),
-              _RadiusChip('radiusControl (${t.radiusControl.toInt()})', t.radiusControl),
-              _RadiusChip('radiusInput (${t.radiusInput.toInt()})', t.radiusInput),
-              _RadiusChip('radiusCard (${t.radiusCard.toInt()})', t.radiusCard),
-              _RadiusChip('radiusPanel (${t.radiusPanel.toInt()})', t.radiusPanel),
-              _RadiusChip('radiusPill (${t.radiusPill.toInt()})', t.radiusPill),
+              _RadiusChip('sm (${t.sm.toInt()})', t.sm),
+              _RadiusChip('button (${t.button.toInt()})', t.button),
+              _RadiusChip('input (${t.input.toInt()})', t.input),
+              _RadiusChip('card (${t.card.toInt()})', t.card),
+              _RadiusChip('panel (${t.panel.toInt()})', t.panel),
+              _RadiusChip('pill (${t.pill.toInt()})', t.pill),
             ],
           ),
         ],
@@ -358,15 +248,15 @@ class _RadiusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
+    final c = UiColors.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: t.surface,
+        color: c.surface,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: t.borderStrong),
+        border: Border.all(color: c.borderStrong),
       ),
-      child: Text(label, style: TextStyle(color: t.strong, fontSize: 12)),
+      child: Text(label, style: TextStyle(color: c.strong, fontSize: 12)),
     );
   }
 }
@@ -384,64 +274,49 @@ class _ControlsPlayground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
+    final c = UiColors.of(context);
+    final t = UiTokens.of(context);
     return Scaffold(
-      backgroundColor: t.page,
+      backgroundColor: c.page,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
-          child: IcCard(
-            padding: EdgeInsets.all(t.spaceLg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                IcInput(
-                  enabled: !disabled,
-                  hintText: hintText,
-                  prefixIcon: Icons.search,
-                ),
-                SizedBox(height: t.spaceMd),
-                Wrap(
-                  spacing: t.spaceSm,
-                  runSpacing: t.spaceSm,
-                  children: [
-                    IcButton(
-                      label: label,
-                      icon: Icons.bolt,
-                      tone: IcButtonTone.primary,
-                      onPressed: disabled ? null : () {},
+          child: Card(
+            child: Padding(
+              padding: EdgeInsets.all(t.p24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    enabled: !disabled,
+                    decoration: InputDecoration(
+                      hintText: hintText,
+                      prefixIcon: const Icon(Icons.search),
                     ),
-                    IcButton(
-                      label: label,
-                      tone: IcButtonTone.secondary,
-                      onPressed: disabled ? null : () {},
-                    ),
-                    IcButton(
-                      label: label,
-                      tone: IcButtonTone.ghost,
-                      onPressed: disabled ? null : () {},
-                    ),
-                    IcButton(
-                      label: 'Delete',
-                      tone: IcButtonTone.danger,
-                      onPressed: disabled ? null : () {},
-                    ),
-                  ],
-                ),
-                SizedBox(height: t.spaceMd),
-                const Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    IcBadge(label: 'Neutral', tone: IcBadgeTone.neutral),
-                    IcBadge(label: 'Accent', tone: IcBadgeTone.accent, showDot: true),
-                    IcBadge(label: 'Done', tone: IcBadgeTone.done, showDot: true),
-                    IcBadge(label: 'Working', tone: IcBadgeTone.working, showDot: true),
-                    IcBadge(label: 'Error', tone: IcBadgeTone.error, showDot: true),
-                  ],
-                ),
-              ],
+                  ),
+                  SizedBox(height: t.p16),
+                  Wrap(
+                    spacing: t.p8,
+                    runSpacing: t.p8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: disabled ? null : () {},
+                        icon: const Icon(Icons.bolt, size: 16),
+                        label: Text(label),
+                      ),
+                      OutlinedButton(
+                        onPressed: disabled ? null : () {},
+                        child: Text(label),
+                      ),
+                      TextButton(
+                        onPressed: disabled ? null : () {},
+                        child: Text(label),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -455,17 +330,18 @@ class _SurfaceHierarchyShowcase extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
+    final c = UiColors.of(context);
+    final t = UiTokens.of(context);
     return Scaffold(
-      backgroundColor: t.page,
+      backgroundColor: c.page,
       body: Center(
         child: Wrap(
-          spacing: t.spaceMd,
-          runSpacing: t.spaceMd,
+          spacing: t.p16,
+          runSpacing: t.p16,
           children: [
-            _StatusCard('Done', 'Ready to ship', t.done),
-            _StatusCard('Working', 'Building native window', t.working),
-            _StatusCard('Error', 'Action required', t.error),
+            _StatusCard('Done', 'Ready to ship', c.done),
+            _StatusCard('Working', 'Building native window', c.working),
+            _StatusCard('Error', 'Action required', c.error),
           ],
         ),
       ),
@@ -482,14 +358,15 @@ class _StatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
+    final c = UiColors.of(context);
+    final t = UiTokens.of(context);
     return Container(
       width: 220,
-      padding: EdgeInsets.all(t.spaceMd),
+      padding: EdgeInsets.all(t.p16),
       decoration: BoxDecoration(
-        color: t.surface,
-        borderRadius: BorderRadius.circular(t.radiusCard),
-        border: Border.all(color: t.hairline),
+        color: c.surface,
+        borderRadius: BorderRadius.circular(t.card),
+        border: Border.all(color: c.hairline),
       ),
       child: Row(
         children: [
@@ -498,7 +375,7 @@ class _StatusCard extends StatelessWidget {
             height: 10,
             decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
-          SizedBox(width: t.spaceSm),
+          SizedBox(width: t.p8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -507,214 +384,16 @@ class _StatusCard extends StatelessWidget {
                 Text(
                   title,
                   style: TextStyle(
-                    color: t.strong,
+                    color: c.strong,
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   ),
                 ),
-                Text(subtitle, style: TextStyle(color: t.muted, fontSize: 12)),
+                Text(subtitle, style: TextStyle(color: c.muted, fontSize: 12)),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SingleMascotStage extends StatelessWidget {
-  const _SingleMascotStage({
-    required this.mascotId,
-    required this.state,
-    required this.size,
-  });
-
-  final String mascotId;
-  final String state;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
-    final path = IcAssets.mascotLottie(mascotId, state);
-    return Scaffold(
-      backgroundColor: t.page,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                color: t.surface,
-                shape: BoxShape.circle,
-                border: Border.all(color: t.hairline),
-              ),
-              padding: const EdgeInsets.all(12),
-              child: Lottie.asset(path, fit: BoxFit.contain),
-            ),
-            SizedBox(height: t.spaceMd),
-            Text(
-              '${mascotId.toUpperCase()} · $state',
-              style: TextStyle(
-                color: t.strong,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            Text(path, style: TextStyle(color: t.muted, fontSize: 11)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AllMascotsGrid extends StatelessWidget {
-  const _AllMascotsGrid();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
-    return Scaffold(
-      backgroundColor: t.page,
-      body: ListView(
-        padding: EdgeInsets.all(t.spaceLg),
-        children: [
-          for (final mascot in IcAssets.mascotIds) ...[
-            Text(
-              mascot.toUpperCase(),
-              style: TextStyle(
-                color: t.strong,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            SizedBox(height: t.spaceSm),
-            Wrap(
-              spacing: t.spaceSm,
-              runSpacing: t.spaceSm,
-              children: [
-                for (final state in IcAssets.mascotStates)
-                  Container(
-                    width: 112,
-                    padding: EdgeInsets.all(t.spaceSm),
-                    decoration: BoxDecoration(
-                      color: t.surface,
-                      borderRadius: BorderRadius.circular(t.radiusCard),
-                      border: Border.all(color: t.hairline),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 68,
-                          height: 68,
-                          child: Lottie.asset(
-                            IcAssets.mascotLottie(mascot, state),
-                            fit: BoxFit.contain,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          state,
-                          style: TextStyle(color: t.muted, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-            SizedBox(height: t.spaceLg),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _AssetGrid extends StatelessWidget {
-  const _AssetGrid({
-    required this.title,
-    required this.entries,
-    this.tileExtent = 160,
-  });
-
-  final String title;
-  final List<IcAssetEntry> entries;
-  final double tileExtent;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = IcTheme.of(context);
-    return Scaffold(
-      backgroundColor: t.page,
-      body: GridView.builder(
-        padding: EdgeInsets.all(t.spaceLg),
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: tileExtent,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 0.95,
-        ),
-        itemCount: entries.length,
-        itemBuilder: (context, i) {
-          final entry = entries[i];
-          return Container(
-            padding: EdgeInsets.all(t.spaceSm),
-            decoration: BoxDecoration(
-              color: t.surface,
-              borderRadius: BorderRadius.circular(t.radiusCard),
-              border: Border.all(color: t.hairline),
-            ),
-            child: Column(
-              children: [
-                Expanded(
-                  child: Center(
-                    child: entry.isSvg
-                        ? SvgPicture.asset(
-                            entry.path,
-                            width: 64,
-                            height: 64,
-                            fit: BoxFit.contain,
-                          )
-                        : entry.isPng
-                        ? Image.asset(
-                            entry.path,
-                            width: 64,
-                            height: 64,
-                            fit: BoxFit.contain,
-                          )
-                        : Lottie.asset(
-                            entry.path,
-                            width: 84,
-                            height: 84,
-                            fit: BoxFit.contain,
-                          ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  entry.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: t.strong,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  entry.path.split('/').last,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: t.muted, fontSize: 10),
-                ),
-              ],
-            ),
-          );
-        },
       ),
     );
   }

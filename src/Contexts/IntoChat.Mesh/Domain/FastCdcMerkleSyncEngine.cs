@@ -13,19 +13,17 @@ public static class FastCdcMerkleSyncEngine
     {
         if (scopeKey32.Length != 32) { throw new ArgumentException("Scope key must be 32 bytes.", nameof(scopeKey32)); }
         var scopeBytes = Encoding.UTF8.GetBytes($"ic-fastcdc-env-v1|{scopeId}");
-        Span<byte> convergentNonce = stackalloc byte[12];
-        Span<byte> mac32 = stackalloc byte[32];
-        _ = HMACSHA256.HashData(scopeKey32, chunkPlaintext, mac32);
-        mac32[..12].CopyTo(convergentNonce);
+        Span<byte> nonce = stackalloc byte[12];
+        RandomNumberGenerator.Fill(nonce);
 
         Span<byte> encKey = stackalloc byte[32];
         HKDF.DeriveKey(HashAlgorithmName.SHA256, scopeKey32, encKey, salt: default, info: scopeBytes);
         try
         {
             var envelope = new byte[12 + 16 + chunkPlaintext.Length];
-            convergentNonce.CopyTo(envelope.AsSpan(0, 12));
+            nonce.CopyTo(envelope.AsSpan(0, 12));
             using var aes = new AesGcm(encKey, 16);
-            aes.Encrypt(convergentNonce, chunkPlaintext, envelope.AsSpan(28), envelope.AsSpan(12, 16), associatedData: scopeBytes);
+            aes.Encrypt(nonce, chunkPlaintext, envelope.AsSpan(28), envelope.AsSpan(12, 16), associatedData: scopeBytes);
             return (ShardCid.Parse(Convert.ToHexStringLower(SHA256.HashData(envelope))), envelope);
         }
         finally { CryptographicOperations.ZeroMemory(encKey); }

@@ -110,7 +110,7 @@ class _UiMarkdownCodeBlockState extends State<_UiMarkdownCodeBlock> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final bg = c.isDark ? const Color(0xFF1C1C1E) : c.surfaceSunk;
+    final bg = c.surfaceSunk;
     final lang = widget.language.trim().isEmpty
         ? 'code'
         : widget.language.trim();

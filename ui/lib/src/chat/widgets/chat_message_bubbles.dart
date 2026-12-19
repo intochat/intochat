@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
+import '../../theme/colors/ui_colors.dart';
+
 import '../../design/patterns/patterns.dart';
 import '../../nodes/core/node_renderer.dart';
 import '../../nodes/node_context.dart';
@@ -64,13 +66,13 @@ class ChatUserMessageBubble extends StatelessWidget {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF2A2A2C),
+                        color: UiColors.of(context).surface,
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Text(
                         message.text,
                         style: const TextStyle(
-                          color: Color(0xFFFFFFFF),
+                          color: Colors.white,
                           fontSize: 17,
                           fontFamily: 'SF Pro Text',
                           height: 1.47,

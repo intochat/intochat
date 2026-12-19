@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Selected default brain mode chosen during onboarding.
@@ -40,13 +41,13 @@ class WarmPaperOnboardingFlow extends StatefulWidget {
 }
 
 class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
-  static const Color _warmPaper = Color(0xFFFBFAF7);
-  static const Color _cardSurface = Color(0xFFFFFFFF);
-  static const Color _inkStrong = Color(0xFF1A1918);
-  static const Color _inkMuted = Color(0xFF6B6862);
-  static const Color _hairline = Color(0xFFE6E3DC);
-  static const Color _actionBlue = Color(0xFF0066CC);
-  static const Color _doneGreen = Color(0xFF1F7A4D);
+  static const Color _warmPaper = IcSemantic.surfacePage;
+  static const Color _cardSurface = IcSemantic.surfaceCard;
+  static const Color _inkStrong = IcSemantic.inkStrong;
+  static const Color _inkMuted = IcSemantic.inkMuted;
+  static const Color _hairline = IcSemantic.borderHairline;
+  static const Color _actionBlue = IcSemantic.accentPrimary;
+  static const Color _doneGreen = IcSemantic.statusDone;
 
   int _step = 0;
   OnboardingBrainChoice _brainChoice = OnboardingBrainChoice.cloudFreeSpark;
@@ -522,7 +523,7 @@ class _OnboardingCard extends StatelessWidget {
           Text(
             title,
             style: const TextStyle(
-              fontSize: 24,
+              fontSize: 20,
               fontWeight: FontWeight.w600,
               letterSpacing: -0.4,
               color: _WarmPaperOnboardingFlowState._inkStrong,
@@ -623,7 +624,7 @@ class _BrainChoiceTile extends StatelessWidget {
                         child: Text(
                           badge,
                           style: const TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: _WarmPaperOnboardingFlowState._inkMuted,
                           ),

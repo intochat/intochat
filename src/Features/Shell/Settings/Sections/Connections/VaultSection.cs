@@ -40,7 +40,7 @@ internal sealed class VaultSection : ISettingsSection
         return new SettingsPageModel(SectionId, "Vault & secrets", "Where this brain keeps the credentials it acts with.", groups, Leading: [custodyPrompt]);
     }
 
-    private static SettingsGroupModel BuildPersonalVaultGroup(PinVaultStatusSnapshot? pinSnap, PinVaultEntryStatus[] pinEntries, int unlockedCount)
+    private static SettingsGroupModel BuildPersonalVaultGroup(PinVaultStatusSnapshot? pinSnap, PinVaultEntryMeta[] pinEntries, int unlockedCount)
     {
         var legacyCount = pinSnap?.LegacyCount ?? 0;
         var v4Count = pinEntries.Count(static e => string.Equals(e.Format, "pin-vault4", StringComparison.OrdinalIgnoreCase));

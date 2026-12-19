@@ -73,8 +73,9 @@ internal static class SandboxHostSetup
 
     public static void RequireSharedSecret(IEndpointConventionBuilder builder, byte[]? expectedBytes, bool allowDevBoxHeaders)
     {
-        if (expectedBytes is null)
+        if (expectedBytes is null || expectedBytes.Length == 0)
         {
+            builder.AddEndpointFilter(static (_, _) => ValueTask.FromResult<object?>(Results.Unauthorized()));
             return;
         }
 

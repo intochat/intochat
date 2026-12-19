@@ -145,7 +145,7 @@ class _AudioOrbStage extends StatelessWidget {
                           child: Text(
                             title.isNotEmpty ? title[0].toUpperCase() : '?',
                             style: UiType.displayStyle(
-                              32,
+                              30,
                               color: Colors.white,
                               weight: FontWeight.w600,
                             ),

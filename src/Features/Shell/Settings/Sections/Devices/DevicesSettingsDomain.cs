@@ -91,7 +91,7 @@ public sealed partial class DevicesSettingsDomain(
 
     private async Task<DevicesSettingsState> HydrateEnrolledDevicesAsync(SettingsTurn turn, DevicesSettingsState next)
     {
-        if (await turn.ReadOptionalAsync<IDeviceEnrollment, DeviceRecord[]>("device-enrollment", static e => e.List(), "IDeviceEnrollment.List") is not { } enrolled)
+        if (await turn.ReadOptionalAsync<IDeviceEnrollment, EnrolledDevice[]>("device-enrollment", static e => e.List(), "IDeviceEnrollment.List") is not { } enrolled)
         {
             return next;
         }

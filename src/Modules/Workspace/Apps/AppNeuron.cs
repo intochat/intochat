@@ -50,9 +50,11 @@ internal sealed partial class AppNeuron(
     private string Key => Id.FullKey();
     private ComponentId AppComponentId => new("app." + Name());
 
+    private Task CheckAgentHandleUniqueAsync(string? handle) => Lifecycle.CheckAgentHandleUniqueAsync(handle);
+
     private AppInstallationCollaborator Installer => _installer ??= new(
         services, hostedAppTypes, logger, clock, () => State, Name, BrainId, () => Key, () => Context.Caller,
-        IsOwnerInPerson, CapturePublisher, Check, Lifecycle.CheckAgentHandleUniqueAsync, ForgetConnections, Reopen,
+        IsOwnerInPerson, CapturePublisher, Check, CheckAgentHandleUniqueAsync, ForgetConnections, Reopen,
         AdvanceProgram, Record, Persist, Snapshot, Describe, MaxActivity);
 
     private AppPublicationCollaborator Publisher => _publisher ??= new(

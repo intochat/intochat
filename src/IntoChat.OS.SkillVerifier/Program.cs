@@ -91,7 +91,7 @@ static void MapEndpoints(WebApplication app)
     app.MapGet("/ready", static () => HealthResult());
 
     var enrollKey = app.Configuration["SKILL_VERIFIER_ENROLL_KEY"] ?? app.Configuration["SANDBOX_ENROLL_KEY"];
-    var enrollKeyBytes = string.IsNullOrEmpty(enrollKey) ? null : Encoding.UTF8.GetBytes(enrollKey);
+    var enrollKeyBytes = string.IsNullOrWhiteSpace(enrollKey) ? null : Encoding.UTF8.GetBytes(enrollKey);
 
     var skills = app.MapGroup("/skills");
     RequireSharedSecret(skills, enrollKeyBytes);
@@ -115,8 +115,9 @@ static IResult HealthResult()
 
 static void RequireSharedSecret(RouteGroupBuilder group, byte[]? expectedKeyBytes)
 {
-    if (expectedKeyBytes is null)
+    if (expectedKeyBytes is null || expectedKeyBytes.Length == 0)
     {
+        group.AddEndpointFilter(static (_, _) => ValueTask.FromResult<object?>(Results.Unauthorized()));
         return;
     }
 

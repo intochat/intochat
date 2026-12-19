@@ -191,14 +191,9 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
     final type = UiType.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final chromeSurface = isDark
-        ? const Color(0xFF272729)
-        : const Color(0xFFF5F5F7);
-    final pillSurface = isDark
-        ? const Color(0xFF1D1D1F)
-        : const Color(0xFFFFFFFF);
-    const actionBlue = Color(0xFF0066CC);
+    final chromeSurface = c.chrome;
+    final pillSurface = c.surface;
+    final actionBlue = c.accent;
     final localTarget = _resolvedApiOrigin;
     final quickLinks = <(String, String)>[
       ('Linear', 'https://linear.app'),

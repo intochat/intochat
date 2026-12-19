@@ -71,7 +71,7 @@ public sealed class ArtCraftPageFacts
     [Fact]
     public async Task StudioRecentsEndpointsRecordAndListPerBrainRecents()
     {
-        var store = new ArtCraftWebEndpoints.StudioRecentsStore();
+        var store = new StudioRecentsStore();
         var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton(store)

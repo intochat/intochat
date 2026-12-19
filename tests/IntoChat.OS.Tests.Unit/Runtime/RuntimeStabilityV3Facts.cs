@@ -67,7 +67,7 @@ public sealed class RuntimeStabilityV3Facts
     [InlineData("", false)]
     public void BehaviorHostNeuron_classifies_transient_ssl_and_transport_errors(string message, bool expected)
     {
-        Assert.Equal(expected, BehaviorHostNeuron.IsTransientTransportError(message));
+        Assert.Equal(expected, BehaviorCompilationService.IsTransientTransportError(message));
     }
 
     [Fact]

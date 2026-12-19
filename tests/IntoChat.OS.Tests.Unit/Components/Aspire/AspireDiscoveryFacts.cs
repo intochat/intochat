@@ -5,8 +5,6 @@ using IntoChat.OS.Kernel;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
-// The kernel finds the Aspire component in its own assembly exactly as it found the module inside the Azure assembly:
-// same id, same topology, its contracts assembly exposed and its contracts listed under the module's id.
 public sealed class AspireDiscoveryFacts
 {
     [Fact]
@@ -23,15 +21,6 @@ public sealed class AspireDiscoveryFacts
         Assert.False(aspire.RequiresContainer);
         Assert.Contains(OperatingSystemModules.InProcessModules, module => module.Type == typeof(AspireModule));
         Assert.Contains(typeof(AspireModule).Assembly, OperatingSystemModules.ComponentAssemblies);
-    }
-
-    [Fact]
-    public void TheAzureModuleKeepsItsOwnContractsAndNoAspireType()
-    {
-        var azure = Assert.Single(OperatingSystemModules.Modules, module => module.Id.ToString() == "azure");
-
-        Assert.NotSame(typeof(IAspire).Assembly, azure.Contracts);
-        Assert.DoesNotContain(azure.Contracts!.GetExportedTypes(), type => type.Namespace?.Contains("Aspire", StringComparison.Ordinal) == true);
     }
 
     [Theory]

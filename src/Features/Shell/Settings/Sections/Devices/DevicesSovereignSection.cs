@@ -146,7 +146,7 @@ internal static class DevicesSovereignSection
                 (activePolicy == DeviceReplicaPolicy.FullReplica ? PrimaryButton("Full Replica", "hard-drive") : SoftButton("Full Replica", "hard-drive")).Key("settings:cloud-vfs:policy:full").Small().Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.FullReplica)).ToNode(),
                 (activePolicy == DeviceReplicaPolicy.SmartLruCache ? PrimaryButton("Smart LRU Cache", "zap") : SoftButton("Smart LRU Cache", "zap")).Key("settings:cloud-vfs:policy:lru").Small().Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.SmartLruCache)).ToNode(),
                 (activePolicy == DeviceReplicaPolicy.OnDemandStream ? PrimaryButton("On-Demand Stream", "radio") : SoftButton("On-Demand Stream", "radio")).Key("settings:cloud-vfs:policy:stream").Small().Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.OnDemandStream)).ToNode(),
-            ], maxVisible: 3, automationName: "Device replica policy"),
+            ], maxVisible: 3, automationName: "Device replica policy")
         ]);
 
     private static string FormatSlotSummary(HostSystemUpdateSnapshot snap)
@@ -157,19 +157,23 @@ internal static class DevicesSovereignSection
 
     private static Node RenderAttestationPills(HostSystemUpdateSnapshot snap) => HStack(Space.Sm)[
         StatusPill(snap.DmVerityVerified ? StatusKind.Done : StatusKind.NeedsYou, snap.DmVerityVerified ? "dm-verity Verified" : "dm-verity Pending"),
-        StatusPill(snap.Phase == HostSystemUpdatePhase.ReadyToReboot ? StatusKind.Working : StatusKind.Idle, snap.Phase.ToString()),
+        StatusPill(snap.Phase == HostSystemUpdatePhase.ReadyToReboot ? StatusKind.Working : StatusKind.Idle, snap.Phase.ToString())
     ];
 
     private static string FormatVramAndThermalSummary(ThermalBatterySnapshot telemetry)
     {
-        var freeGiB = telemetry.VramFreeBytes / (1024d * 1024d * 1024d);
-        var totalGiB = telemetry.VramTotalBytes / (1024d * 1024d * 1024d);
+        var freeGiB = Math.Max(0, telemetry.TotalVramBytes - telemetry.UsedVramBytes) / (1024d * 1024d * 1024d);
+        var totalGiB = telemetry.TotalVramBytes / (1024d * 1024d * 1024d);
         var power = telemetry.OnAcPower ? "AC" : $"Battery {telemetry.BatteryPercent}%";
-        return string.Create(CultureInfo.InvariantCulture, $"{telemetry.GpuModel} · {freeGiB:0.##}/{totalGiB:0.##} GiB VRAM free · {telemetry.GpuTemperatureCelsius}°C · {power}");
+        return string.Create(CultureInfo.InvariantCulture, $"{telemetry.GpuName} · {freeGiB:0.##}/{totalGiB:0.##} GiB VRAM free · {telemetry.TemperatureCelsius}°C · {power}");
     }
 
-    private static Node RenderTelemetryBadges(ComputeFabricSnapshot fabric) => HStack(Space.Sm)[
-        StatusPill(fabric.ThermalThrottled ? StatusKind.Error : StatusKind.Done, fabric.ThermalThrottled ? "Thermal throttled" : "Thermal nominal"),
-        StatusPill(fabric.SharePolicy.AllowPersonalPairCluster ? StatusKind.Done : StatusKind.Idle, fabric.SharePolicy.AllowPersonalPairCluster ? "NVIDIA PAIR ready" : "PAIR paused"),
-    ];
+    private static Node RenderTelemetryBadges(ComputeFabricSnapshot fabric)
+    {
+        var thermalThrottled = fabric.Telemetry.TemperatureCelsius >= fabric.SharePolicy.MaxGpuTemperatureCelsius;
+        return HStack(Space.Sm)[
+            StatusPill(thermalThrottled ? StatusKind.Error : StatusKind.Done, thermalThrottled ? "Thermal throttled" : "Thermal nominal"),
+            StatusPill(fabric.SharePolicy.AllowPersonalPairCluster ? StatusKind.Done : StatusKind.Idle, fabric.SharePolicy.AllowPersonalPairCluster ? "NVIDIA PAIR ready" : "PAIR paused")
+        ];
+    }
 }

@@ -9,7 +9,8 @@ internal static partial class CypherReadOnlyValidator
 
     private static readonly SqlMaskOptions MaskOptions = new(
         AllowBacktick: true,
-        AllowBackslashEscapeInQuotes: true);
+        AllowBackslashEscapeInQuotes: true,
+        RejectSlashSlashComment: true);
 
     public static void EnsureReadOnly(string cypher)
     {

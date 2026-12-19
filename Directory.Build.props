@@ -13,7 +13,6 @@
     <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
     <!-- NU5104: .NET 11 is still RC, so stable IntoChat.OS packages depend on prerelease Microsoft packages; remove at .NET 11 GA -->
     <NoWarn>$(NoWarn);NU5104</NoWarn>
-    <NoWarn>$(NoWarn);NU1903</NoWarn>
     <NoWarn>$(NoWarn);ORLEANSEXP001;ORLEANSEXP002;ORLEANSEXP003;ORLEANSEXP004;ORLEANSEXP005</NoWarn>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);DB0060;DB0061;DB0062;DB0063;DB0064</WarningsNotAsErrors>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);EnableGenerateDocumentationFile;IDE0051;IDE0052;IDE0058;IDE0059;IDE0090;IDE0290;IDE0301;IDE0305;CA1031</WarningsNotAsErrors>

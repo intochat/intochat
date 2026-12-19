@@ -518,14 +518,14 @@ public sealed class IntoChatCloudVfsAndMeshEdgeFacts
             PairedMeshDeviceCount: 2,
             Backends: [],
             ProjectedLocalFolder: @"C:\Users\alice\IntoChat Cloud");
-        var tunnelSnap = new MeshTunnelSupervisorStatus(
-            MeshTunnelTransportMode.UserspaceWireGuard,
+        var tunnelSnap = new HostMeshTunnelStatus(
+            HostMeshTunnelMode.UserspaceWireGuard,
             PairedPeerCount: 2,
             OpenWanPortCount: 1,
             LocalWireGuardPublicKeyBase64: Convert.ToBase64String(new byte[32]),
             ActiveSocks5ProxyUri: "socks5://127.0.0.1:1055",
             ReflexiveEndpointHint: "203.0.113.42:51820",
-            Routes: [new MeshPeerTunnelRoute("peer-mac", MeshTunnelTransportMode.UserspaceWireGuard, "https://10.254.0.2:7443", "203.0.113.99:51820", "socks5://127.0.0.1:1055", FixedTime)]);
+            Routes: [new HostMeshPeerRoute("peer-mac", HostMeshTunnelMode.UserspaceWireGuard, "https://10.254.0.2:7443", "203.0.113.99:51820", "socks5://127.0.0.1:1055", FixedTime)]);
 
         var state = new SettingsAppState
         {

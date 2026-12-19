@@ -29,8 +29,8 @@ void main() {
     expect(c.accentCopy, const Color(0xFFFBFAF7));
     expect(c.accentCopyHover, const Color(0xFFF0ECE4));
     expect(c.focus, const Color(0x734B7DFF));
-    expect(c.userBubble, const Color(0xFF2A2A2C));
-    expect(c.userText, const Color(0xFFFFFFFF));
+    expect(c.userBubble, const Color(0xFFFBFAF7));
+    expect(c.userText, const Color(0xFF17140F));
     expect(c.assistant, const Color(0xFF2A251E));
     expect(c.assistantText, const Color(0xFFF0ECE4));
     expect(c.assistantBorder, const Color(0xFF423B31));
@@ -128,7 +128,7 @@ void main() {
     expect(t.control.fontWeight, FontWeight.w600);
     expect(t.fieldLabel.fontWeight, FontWeight.w600);
     expect(t.menuItem.fontWeight, FontWeight.w500);
-    expect(t.menuLabel.fontSize, 11);
+    expect(t.menuLabel.fontSize, 11.5);
     expect(t.menuLabel.fontWeight, FontWeight.w700);
     expect(t.menuLabel.letterSpacing, closeTo(0.6, 0.001));
     expect(t.menuLabel.fontFamily, UiType.mono);

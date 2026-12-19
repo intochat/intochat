@@ -12,14 +12,17 @@ public sealed class Ed25519ReleaseVerifier
     public const int PublicKeyBytes = 32;
     public const int SignatureBytes = 64;
 
-    public static readonly byte[] DefaultPinnedReleasePublicKey = Convert.FromHexString(
-        "9D61B19DEFFD5A60BA844AF492EC2CC44449C5697B326919703BAC031CAE7F60");
-
     private readonly byte[][] _trustedPublicKeys;
 
     public Ed25519ReleaseVerifier(IEnumerable<byte[]>? trustedPublicKeys = null)
     {
-        var keys = (trustedPublicKeys ?? [DefaultPinnedReleasePublicKey])
+        if (trustedPublicKeys is null)
+        {
+            _trustedPublicKeys = [];
+            return;
+        }
+
+        var keys = trustedPublicKeys
             .Select(ValidatePublicKey)
             .ToArray();
 
@@ -69,6 +72,11 @@ public sealed class Ed25519ReleaseVerifier
 
     public void VerifyOrThrow(SignedOsReleaseManifest manifest, long minimumAcceptedSecurityEpoch, string expectedArchitecture)
     {
+        if (_trustedPublicKeys.Length == 0)
+        {
+            throw new InvalidOperationException("No pinned Ed25519 release public keys are configured.");
+        }
+
         ValidateManifestFields(manifest, minimumAcceptedSecurityEpoch, expectedArchitecture);
         var canonical = BuildCanonicalSigningBytes(manifest);
         if (!VerifyAgainstPinnedKeys(canonical, manifest.Ed25519Signature!))
