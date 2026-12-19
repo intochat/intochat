@@ -118,7 +118,8 @@ internal sealed partial class LinearTeamNeuron(ILogger<LinearTeamNeuron>? logger
         var projectSlugs = summary.Project is { Length: > 0 } slug ? LinearTwinSupport.MergeUnique(base.State.ProjectSlugs, [slug], StringComparer.OrdinalIgnoreCase) : base.State.ProjectSlugs;
         await Store(EnsureKey(base.State, teamKey) with
         {
-            OrganizationId = orgId, OrganizationName = orgName,
+            OrganizationId = orgId,
+            OrganizationName = orgName,
             Issues = LinearTwinSupport.UpsertSummary(base.State.Issues, summary),
             ProjectSlugs = projectSlugs,
             SeenEventKeys = LinearTwinSupport.RecordEventKey(base.State.SeenEventKeys, dedupeKey),

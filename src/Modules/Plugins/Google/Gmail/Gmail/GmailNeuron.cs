@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text.Json;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Compute;
@@ -8,7 +7,6 @@ using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Limits;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.DependencyInjection;
@@ -217,17 +215,8 @@ internal sealed class GmailNeuron() : ConnectionNeuron<GmailState>, IGmail, IGma
 
     internal async Task PrepareGrantBindingAsync(string mailbox, string authMethodId, string? historyId = null)
     {
-        var previousMailbox = Snapshot.BoundMailbox;
-        if (authMethodId == "google-oauth-compose" && previousMailbox is { } previous && !string.Equals(previous, mailbox, StringComparison.OrdinalIgnoreCase))
-        { throw new GmailUnavailableException("Compose consent must use the mailbox already selected by this connection."); }
         _grantAcceptancePending = true;
-        var nextGen = checked(Snapshot.GrantGeneration + 1);
-        await SaveQuietly(Snapshot with
-        {
-            GrantGeneration = nextGen, BoundMailbox = mailbox, Account = mailbox, PageTokenKey = RandomNumberGenerator.GetBytes(32), DraftPreviews = [],
-            History = historyId is not null ? new(mailbox, nextGen, historyId, null, null, false, null) : Snapshot.History, Watch = null,
-        });
-        await GmailGrantManager.UpdateMailboxIndexAsync(IsMailboxTwinKey, Context, Brain, Id.Key, previousMailbox, mailbox);
+        await GmailGrantManager.PrepareGrantBindingAsync(Snapshot, IsMailboxTwinKey, Context, Brain, Id.Key, SaveQuietly, mailbox, authMethodId, historyId).ConfigureAwait(true);
         PublishToolAvailability();
     }
 
@@ -236,38 +225,13 @@ internal sealed class GmailNeuron() : ConnectionNeuron<GmailState>, IGmail, IGma
     private async Task EnsureGrantBindingAsync()
     {
         if (_grantAcceptancePending) { return; }
-        if (Snapshot.Status != ConnectionStatus.Disconnected && Snapshot.Secrets.Count > 0 && Snapshot.Account is { } mailbox)
-        {
-            if (Snapshot.GrantGeneration == 0 || Snapshot.PageTokenKey.Length != 32 || !string.Equals(Snapshot.BoundMailbox, mailbox, StringComparison.OrdinalIgnoreCase))
-            {
-                var previousMailbox = Snapshot.BoundMailbox;
-                await SaveGmailStateAsync(next => { next.GrantGeneration = checked(next.GrantGeneration + 1); next.BoundMailbox = mailbox; next.PageTokenKey = RandomNumberGenerator.GetBytes(32); next.DraftPreviews = []; });
-                await GmailGrantManager.UpdateMailboxIndexAsync(IsMailboxTwinKey, Context, Brain, Id.Key, previousMailbox, mailbox);
-            }
-            else { await GmailGrantManager.UpdateMailboxIndexAsync(IsMailboxTwinKey, Context, Brain, Id.Key, null, mailbox); }
-        }
-        if (!_recoveredDrafts)
-        {
-            var now = GmailClock.GetUtcNow();
-            if (Snapshot.DraftOperations.Any(static op => op.Value.Status == GmailDraftOperationStatus.Pending))
-            {
-                await SaveGmailStateAsync(next => next.DraftOperations = [.. next.DraftOperations.Select(op => op.Value.Status == GmailDraftOperationStatus.Pending
-                    ? op with { Value = op.Value with { Status = GmailDraftOperationStatus.Unknown, Failure = GmailFailureMapper.Failure("outcome_unknown"), UpdatedAt = now, RetainUntil = null } } : op)]);
-            }
-            _recoveredDrafts = true;
-        }
+        await GmailGrantManager.EnsureGrantBindingAsync(Snapshot, IsMailboxTwinKey, Context, Brain, Id.Key, SaveGmailStateAsync, GmailClock, _recoveredDrafts, () => _recoveredDrafts = true).ConfigureAwait(true);
         PublishToolAvailability();
     }
 
-    private string CallerScope()
-    {
-        var caller = RequireSameBrain(GmailFailureMapper.MailboxRefused);
-        return JsonSerializer.Serialize(new[] { CallerRules.ActsFor(caller), CallerRules.IsApp(caller, out var app) ? app : null, caller.For?.Principal }, PluginsPascalJsonContext.Default.StringArray);
-    }
-
+    private string CallerScope() => GmailGrantManager.SerializeCallerScope(RequireSameBrain(GmailFailureMapper.MailboxRefused));
     private Task<string> PayerAccountAsync() => PayerOf(RequireSameBrain(GmailFailureMapper.MailboxRefused), Key.Brain, VerifiedOwnerAccountAsync);
-    private async Task<string?> VerifiedOwnerAccountAsync(string brain)
-        => ServiceProvider.GetService<IIdentityClient>() is { } identity ? (await BrainOwners.VerifiedOwnerAsync(identity, brain))?.AccountId : null;
+    private Task<string?> VerifiedOwnerAccountAsync(string brain) => GmailGrantManager.VerifiedOwnerAccountAsync(ServiceProvider, brain);
 
     internal static async Task<string> PayerOf(Caller caller, string brain, Func<string, Task<string?>> verifiedOwnerAccount)
     {
@@ -278,24 +242,7 @@ internal sealed class GmailNeuron() : ConnectionNeuron<GmailState>, IGmail, IGma
         throw new UnauthorizedAccessException("Gmail work without a person runs only as the scheduler of a brain with a recorded owner.");
     }
 
-    private IDisposable EnterGoogleTrace(string payer)
-    {
-        var trace = TraceContext.Current;
-        if (trace is not null && (trace.BrainId != Key.Brain || trace.PayerAccountId != payer))
-        { throw new UnauthorizedAccessException("The Gmail invocation trace does not belong to the trusted caller."); }
-        return TraceContext.Enter(trace ?? TraceContext.Begin(payer, Key.Brain, TraceContext.OriginOf(Key.Brain, FullKey)));
-    }
-
+    private IDisposable EnterGoogleTrace(string payer) => GmailGrantManager.EnterGoogleTrace(Key.Brain, FullKey, payer);
     private GoogleCallContext NewCallContext(string? invocationId = null) => new(Funding.OwnConnection, new(Neuron: FullKey), invocationId ?? Guid.NewGuid().ToString("N"));
-
-    private GmailFailure? GrantFailure(bool compose = false)
-    {
-        if (_grantAcceptancePending) { return GmailFailureMapper.Failure("provider_unavailable"); }
-        if (!IsGrantReady) { return GmailFailureMapper.Failure("connection_required"); }
-        var scopes = Snapshot.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (!scopes.Contains(GmailScopes.Read, StringComparer.Ordinal)
-            || (compose && !scopes.Contains("https://www.googleapis.com/auth/gmail.compose", StringComparer.Ordinal)))
-        { return GmailFailureMapper.Failure("reconsent_required"); }
-        return null;
-    }
+    private GmailFailure? GrantFailure(bool compose = false) => GmailGrantManager.GrantFailure(Snapshot, _grantAcceptancePending, IsGrantReady, compose);
 }

@@ -3,6 +3,7 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
 using IntoChat.OS.Contracts;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Plugins;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

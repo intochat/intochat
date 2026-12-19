@@ -47,18 +47,33 @@ internal static partial class McpToolStateMapper
     public static McpToolConnectionState BuildPendingState(McpToolConnectionState snapshot, McpNormalizedConfig normalized, DateTimeOffset now)
         => WithoutConfirmationState(snapshot) with
         {
-            Url = normalized.Url, Title = normalized.Title, HeaderName = normalized.HeaderName, HeaderPrefix = normalized.HeaderPrefix,
-            AllowedTools = normalized.AllowedTools, ConfirmationMode = normalized.ConfirmationMode, LastError = null, ProbedAt = now,
+            Url = normalized.Url,
+            Title = normalized.Title,
+            HeaderName = normalized.HeaderName,
+            HeaderPrefix = normalized.HeaderPrefix,
+            AllowedTools = normalized.AllowedTools,
+            ConfirmationMode = normalized.ConfirmationMode,
+            LastError = null,
+            ProbedAt = now,
         };
 
     public static McpToolConnectionState BuildConnectedState(
         McpToolConnectionState snapshot, McpNormalizedConfig normalized, McpConnectionConfig config, ToolDescriptor[] tools, DateTimeOffset now, bool fromNeuronConnect)
         => WithoutConfirmationState(snapshot) with
         {
-            Url = normalized.Url, Title = normalized.Title, HeaderName = normalized.HeaderName, HeaderPrefix = normalized.HeaderPrefix,
-            AllowedTools = normalized.AllowedTools, ConfirmationMode = normalized.ConfirmationMode,
-            Command = config.Command, Arguments = config.Arguments, WorkingDirectory = config.WorkingDirectory,
-            Connected = true, Tools = tools, LastError = null, ProbedAt = now,
+            Url = normalized.Url,
+            Title = normalized.Title,
+            HeaderName = normalized.HeaderName,
+            HeaderPrefix = normalized.HeaderPrefix,
+            AllowedTools = normalized.AllowedTools,
+            ConfirmationMode = normalized.ConfirmationMode,
+            Command = config.Command,
+            Arguments = config.Arguments,
+            WorkingDirectory = config.WorkingDirectory,
+            Connected = true,
+            Tools = tools,
+            LastError = null,
+            ProbedAt = now,
             Status = fromNeuronConnect ? snapshot.Status : ConnectionStatus.Connected,
             AuthMethodId = fromNeuronConnect ? snapshot.AuthMethodId : (string.IsNullOrEmpty(snapshot.AuthMethodId) ? "none" : snapshot.AuthMethodId),
             Detail = fromNeuronConnect ? snapshot.Detail : null,
@@ -68,10 +83,19 @@ internal static partial class McpToolStateMapper
         McpToolConnectionState snapshot, McpNormalizedConfig normalized, McpConnectionConfig? config, string errorMessage, DateTimeOffset now)
         => WithoutConfirmationState(snapshot) with
         {
-            Url = normalized.Url, Title = normalized.Title, HeaderName = normalized.HeaderName, HeaderPrefix = normalized.HeaderPrefix,
-            AllowedTools = normalized.AllowedTools, ConfirmationMode = normalized.ConfirmationMode,
-            Command = config?.Command ?? snapshot.Command, Arguments = config?.Arguments ?? snapshot.Arguments, WorkingDirectory = config?.WorkingDirectory ?? snapshot.WorkingDirectory,
-            Connected = false, Tools = [], LastError = errorMessage, ProbedAt = now,
+            Url = normalized.Url,
+            Title = normalized.Title,
+            HeaderName = normalized.HeaderName,
+            HeaderPrefix = normalized.HeaderPrefix,
+            AllowedTools = normalized.AllowedTools,
+            ConfirmationMode = normalized.ConfirmationMode,
+            Command = config?.Command ?? snapshot.Command,
+            Arguments = config?.Arguments ?? snapshot.Arguments,
+            WorkingDirectory = config?.WorkingDirectory ?? snapshot.WorkingDirectory,
+            Connected = false,
+            Tools = [],
+            LastError = errorMessage,
+            ProbedAt = now,
             Status = config is not null ? ConnectionStatus.Failing : snapshot.Status,
             Detail = config is not null ? errorMessage : snapshot.Detail,
         };
@@ -79,8 +103,16 @@ internal static partial class McpToolStateMapper
     public static McpToolConnectionState BuildValidationFailedState(McpToolConnectionState snapshot, McpConnectionConfig config, string errorMessage, DateTimeOffset now)
         => WithoutConfirmationState(snapshot) with
         {
-            Url = config.Url, Title = config.Title ?? string.Empty, HeaderName = config.HeaderName, HeaderPrefix = config.HeaderPrefix,
-            AllowedTools = config.AllowedTools, ConfirmationMode = config.ConfirmationMode, Connected = false, Tools = [], LastError = errorMessage, ProbedAt = now,
+            Url = config.Url,
+            Title = config.Title ?? string.Empty,
+            HeaderName = config.HeaderName,
+            HeaderPrefix = config.HeaderPrefix,
+            AllowedTools = config.AllowedTools,
+            ConfirmationMode = config.ConfirmationMode,
+            Connected = false,
+            Tools = [],
+            LastError = errorMessage,
+            ProbedAt = now,
         };
 
     public static McpServerState ToServerState(McpToolConnectionState state) => new(

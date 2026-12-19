@@ -57,7 +57,11 @@ internal static partial class LinearRevokeCoordinator
         var oauth = string.Equals(state.AuthMethodId, "oauth", StringComparison.Ordinal) && access is not null;
         await neuron.SaveStateQuietlyAsync(state with
         {
-            Secrets = secrets, HookId = null, HookUrl = null, WebhookId = null, BrokeredGrant = false,
+            Secrets = secrets,
+            HookId = null,
+            HookUrl = null,
+            WebhookId = null,
+            BrokeredGrant = false,
             PendingRevokes = oauth ? [.. state.PendingRevokes, new PendingRevoke(access!, refresh, state.BrokeredGrant, 0, neuron.UtcNow(), Workspace: state.OrganizationName)] : state.PendingRevokes,
         }).ConfigureAwait(true);
     }

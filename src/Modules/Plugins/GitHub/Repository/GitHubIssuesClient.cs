@@ -163,15 +163,30 @@ internal sealed class GitHubIssuesClient(GitHubHttpClient http)
             new IssueRevisionPayload(repository.RepositoryId, number, title, body, isOpen, labels, assignees, wire.Comments, wire.UpdatedAt),
             PluginsPascalJsonContext.Default.IssueRevisionPayload));
 
-        return new GitHubIssueState
+        return BuildIssueState(repository, wire, number, slug, title, body, isOpen, author, labels, assignees, revision);
+    }
+
+    private GitHubIssueState BuildIssueState(
+        GitHubRepository repository, GitHubIssueWire wire, int number, string slug, string title, string body,
+        bool isOpen, string author, string[] labels, string[] assignees, string revision) => new()
         {
-            RepositoryId = repository.RepositoryId, Repository = slug, Number = number, Title = title, Body = body,
+            RepositoryId = repository.RepositoryId,
+            Repository = slug,
+            Number = number,
+            Title = title,
+            Body = body,
             FencedBody = GitHubIssueState.FenceUntrustedBody(slug, repository.RepositoryId, number, author, title, body),
             Url = wire.HtmlUrl ?? $"https://github.com/{slug}/issues/{number}",
-            IsOpen = isOpen, Author = author, Labels = labels, Assignees = assignees, CommentCount = wire.Comments,
-            CreatedAt = wire.CreatedAt ?? http.Time.GetUtcNow(), UpdatedAt = wire.UpdatedAt, ObservedAt = http.Time.GetUtcNow(), Revision = revision,
+            IsOpen = isOpen,
+            Author = author,
+            Labels = labels,
+            Assignees = assignees,
+            CommentCount = wire.Comments,
+            CreatedAt = wire.CreatedAt ?? http.Time.GetUtcNow(),
+            UpdatedAt = wire.UpdatedAt,
+            ObservedAt = http.Time.GetUtcNow(),
+            Revision = revision,
         };
-    }
 
     private static string[] ExtractAssignees(GitHubIssueWire? wire)
     {

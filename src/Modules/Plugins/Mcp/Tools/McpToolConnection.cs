@@ -218,7 +218,7 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
     internal McpClientSession Session => _session;
     internal DateTimeOffset NowUtc() => Context?.Time.GetUtcNow() ?? default;
     internal Task CommitStateAsync(McpToolConnectionState state, params Signal[] signals) => Commit(state, signals);
-    internal Task RecordStateAsync(McpToolConnectionState state, params Signal[] signals) => Record(state, signals);
+    internal Task RecordStateAsync(McpToolConnectionState state, Signal signal) => Record(state, signal);
     internal Task PublishEventAsync(Signal signal) => PublishAsync(signal);
     internal Task MarkFailingAsync(string message) => MarkFailing(message);
 

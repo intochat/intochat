@@ -56,16 +56,35 @@ internal sealed class GitHubPullRequestMutationsClient(GitHubHttpClient http, Gi
         var baseSha = pr.Base?.Sha ?? "";
         var stateText = pr.State ?? "open";
         var revision = GitHubHttpClient.Hash(JsonSerializer.Serialize(new PullRequestRevisionPayload(repository.RepositoryId, pr.Number, headSha, baseSha, pr.MergeCommitSha, stateText, pr.Draft), PluginsPascalJsonContext.Default.PullRequestRevisionPayload));
-        return new GitHubPrState
+        return AttachCreatedBranches(new GitHubPrState
         {
-            RepositoryId = repository.RepositoryId, Repository = slug, Number = pr.Number, Title = prTitle, Body = prBody,
+            RepositoryId = repository.RepositoryId,
+            Repository = slug,
+            Number = pr.Number,
+            Title = prTitle,
+            Body = prBody,
             FencedBody = GitHubPrState.FenceUntrustedBody(slug, repository.RepositoryId, pr.Number, author, prTitle, prBody),
             Url = pr.HtmlUrl ?? $"https://github.com/{slug}/pull/{pr.Number}",
-            IsOpen = string.Equals(stateText, "open", StringComparison.OrdinalIgnoreCase), IsDraft = pr.Draft, Merged = pr.Merged,
-            Author = author, HeadBranch = pr.Head?.Ref ?? head, BaseBranch = pr.Base?.Ref ?? baseBranch, HeadSha = headSha, BaseSha = baseSha,
-            MergeSha = pr.MergeCommitSha, CiSha = headSha, CreatedAt = pr.CreatedAt ?? http.Time.GetUtcNow(), UpdatedAt = pr.UpdatedAt, ObservedAt = http.Time.GetUtcNow(), Revision = revision,
-        };
+            IsOpen = string.Equals(stateText, "open", StringComparison.OrdinalIgnoreCase),
+            IsDraft = pr.Draft,
+            Merged = pr.Merged,
+            Author = author,
+            Revision = revision,
+        }, pr, head, baseBranch, headSha, baseSha);
     }
+
+    private GitHubPrState AttachCreatedBranches(GitHubPrState state, GitHubPullWire pr, string head, string baseBranch, string headSha, string baseSha) => state with
+    {
+        HeadBranch = pr.Head?.Ref ?? head,
+        BaseBranch = pr.Base?.Ref ?? baseBranch,
+        HeadSha = headSha,
+        BaseSha = baseSha,
+        MergeSha = pr.MergeCommitSha,
+        CiSha = headSha,
+        CreatedAt = pr.CreatedAt ?? http.Time.GetUtcNow(),
+        UpdatedAt = pr.UpdatedAt,
+        ObservedAt = http.Time.GetUtcNow(),
+    };
 
     public Task<GitHubComment> CommentOnPullRequestAsync(GitHubRepository repository, int prNumber, string body, CancellationToken cancellationToken)
         => issuesClient.CommentOnIssueAsync(repository, prNumber, body, cancellationToken);
@@ -142,4 +161,11 @@ internal sealed class GitHubPullRequestMutationsClient(GitHubHttpClient http, Gi
         var payloadJson = JsonSerializer.Serialize(new ClosePullRequestPayload("closed"), PluginsPascalJsonContext.Default.ClosePullRequestPayload);
         return http.SendWriteJsonAsync(repository, GitHubWriteScope.PullRequestsWrite, HttpMethod.Patch, $"{repository.RepositoryPath}/pulls/{prNumber}", payloadJson, "GitHub refused closing the pull request.", "GitHub pull request could not be closed.", cancellationToken);
     }
+
+    internal static GitHubReviewVerdict ParseReviewVerdict(string? state) => state?.ToLowerInvariant() switch
+    {
+        "approved" => GitHubReviewVerdict.Approve,
+        "changes_requested" => GitHubReviewVerdict.RequestChanges,
+        _ => GitHubReviewVerdict.Comment,
+    };
 }

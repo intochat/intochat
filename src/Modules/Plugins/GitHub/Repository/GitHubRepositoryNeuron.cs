@@ -20,11 +20,11 @@ namespace IntoChat.OS.Modules.Microsoft.GitHub;
 [Neuron("github", State = "github")]
 internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepositoryState>, IGitHubInbound, IGitHubConnectionHost
 {
-    private const string ValueSecretName = "value";
+    internal const string ValueSecretName = "value";
     internal const string GitHubMcpUrl = "https://api.githubcopilot.com/mcp/";
     internal const string GitHubMcpTitle = "GitHub MCP";
     internal const string GitHubMcpConnectionKey = "connection/mcp/github";
-    private static readonly RemoteMcpBinding McpBinding = new(GitHubModule.ManifestName, GitHubMcpConnectionKey, GitHubMcpUrl, GitHubMcpTitle, GitHubAuthBinder.IsGitHubUserOrPatToken);
+    internal static readonly RemoteMcpBinding McpBinding = new(GitHubModule.ManifestName, GitHubMcpConnectionKey, GitHubMcpUrl, GitHubMcpTitle, GitHubAuthBinder.IsGitHubUserOrPatToken);
 
     private readonly IGitHubRepositorySource _source;
     private readonly IGitHubUserAccess _access;
@@ -59,6 +59,10 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
     private string NormalizedAuthKind => GitHubAuthBinder.NormalizeAuthKind(Snapshot.AuthKind);
     public bool IsPatAuth => NormalizedAuthKind == "pat";
     public bool IsDirectAuth => NormalizedAuthKind is "pat" or "user-oauth";
+    internal IGitHubConnectionHost Host => this;
+    internal string HookSecretKey => HookSecretName;
+    internal Task<SealedSecret> SealValueSecretAsync(string token) => SealSecretAsync(ValueSecretName, token);
+    internal Task RefreshRepoHookAsync(bool force) => RefreshHookAsync(force);
     public GitHubRepository Repository => new(FullKey, Snapshot.AppId, Snapshot.InstallationId, Snapshot.RepositoryId, Snapshot.Owner, Snapshot.Name, NormalizedAuthKind);
     public string RepositoryFact => $"{Snapshot.Owner}/{Snapshot.Name}";
     private IPolicies Policies => Brain.Get<IPolicies>("default");
@@ -81,79 +85,17 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
     Task IGitHubConnectionHost.ForgetConnectionHookAsync() => ForgetHookAsync();
     Task IGitHubConnectionHost.RebindSiblingAsync(NeuronId sibling) => RefreshSiblingAsync(sibling);
 
-    protected override async Task<OAuthGrant> AcceptGrantAsync(OAuthGrant grant)
-    {
-        if (GitHubAuthBinder.IsPersonalAccessTokenGrant(grant))
-        {
-            await ApplyDirectAuthAsync("pat", grant.AccessToken, grant.Target, responseMetadata: grant.Response).ConfigureAwait(true);
-            return grant with { RefreshToken = null, ExpiresAt = null };
-        }
+    protected override Task<OAuthGrant> AcceptGrantAsync(OAuthGrant grant)
+        => GitHubGrantFlow.AcceptGrantAsync(this, _access, _verifier, _registration, grant);
 
-        var appId = GitHubAuthBinder.IsUserOAuthGrant(grant) ? null : await _registration.ReadAppIdAsync(CancellationToken.None).ConfigureAwait(true);
-        if (appId is null)
-        {
-            await ApplyDirectAuthAsync("user-oauth", grant.AccessToken, grant.Target, responseMetadata: grant.Response).ConfigureAwait(true);
-            return grant;
-        }
-
-        var target = grant.Target ?? throw new GitHubUnavailableException("Choose one GitHub repository.");
-        var resolved = (await _access.ResolveAsync(grant.AccessToken, appId.Value, target, CancellationToken.None).ConfigureAwait(true)) with { Key = FullKey, AuthKind = "app" };
-        await _verifier.VerifyAsync(resolved, CancellationToken.None).ConfigureAwait(true);
-        await GitHubRepositoryIndexCoordinator.RemoveStaleAsync(ServiceProvider, FullKey, Snapshot.InstallationId, Snapshot.RepositoryId, resolved.InstallationId, resolved.RepositoryId).ConfigureAwait(true);
-        await SaveQuietly(GitHubAuthBinder.BuildConnectedState(Snapshot, resolved, "app")).ConfigureAwait(true);
-        return grant with { AccessToken = "installation", RefreshToken = null, ExpiresAt = null };
-    }
-
-    private async Task ApplyDirectAuthAsync(
-        string authKind, string token, string? explicitTarget, string? responseMetadata = null, bool sealTokenAsValueSecret = false)
-    {
-        var effectiveTarget = explicitTarget
-            ?? GitHubAuthBinder.TryExtractTargetFromResponse(responseMetadata)
-            ?? GitHubAuthBinder.ExistingOrDerivedTarget(Snapshot, Key.Connection)
-            ?? throw new GitHubUnavailableException("Choose one GitHub repository.");
-        var resolved = (await _access.ResolvePersonalAccessTokenAsync(token, effectiveTarget, CancellationToken.None).ConfigureAwait(true)) with { Key = FullKey, AuthKind = authKind };
-        using (GitHubCredentialScope.UsePersonalAccessToken(FullKey, token)) { await _verifier.VerifyAsync(resolved, CancellationToken.None).ConfigureAwait(true); }
-        await GitHubRepositoryIndexCoordinator.RemoveStaleAsync(ServiceProvider, FullKey, Snapshot.InstallationId, Snapshot.RepositoryId, 0, resolved.RepositoryId).ConfigureAwait(true);
-        Dictionary<string, SealedSecret>? updatedSecrets = sealTokenAsValueSecret
-            ? new(Snapshot.Secrets, StringComparer.Ordinal) { [ValueSecretName] = await SealSecretAsync(ValueSecretName, token).ConfigureAwait(true) }
-            : null;
-        await SaveQuietly(GitHubAuthBinder.BuildConnectedState(Snapshot, resolved, authKind, updatedSecrets)).ConfigureAwait(true);
-    }
-
-    protected override async Task OnConnectedAsync()
-    {
-        if (string.Equals(Snapshot.AuthMethodId, "pat", StringComparison.OrdinalIgnoreCase) && Snapshot.Secrets.ContainsKey(ValueSecretName))
-        {
-            await FinalizeDirectPatConnectAsync().ConfigureAwait(true);
-        }
-
-        await GitHubRepositoryIndexCoordinator.RegisterConnectedAsync(ServiceProvider, FullKey, Snapshot.InstallationId, Snapshot.RepositoryId, IsDirectAuth).ConfigureAwait(true);
-        if (!string.IsNullOrWhiteSpace(Snapshot.Owner) && !string.IsNullOrWhiteSpace(Snapshot.Name))
-        {
-            await Brain.Get<IGitHubRepositoryIndex>(IGitHubRepositoryIndex.RepoOwnerRelativeKey(Snapshot.Owner, Snapshot.Name)).Add(FullKey).ConfigureAwait(true);
-            await Brain.Get<IGitHubRepoSync>(RepositoryFact).SyncMetadata(new GitHubRepoState { RepositoryId = Snapshot.RepositoryId, Owner = Snapshot.Owner, Name = Snapshot.Name, Connected = true, ConnectionKey = FullKey }).ConfigureAwait(true);
-        }
-
-        if (IsDirectAuth) { await McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Brain.Get<IConnection>, Logger).ConfigureAwait(true); }
-        await RefreshHookAsync(force: true).ConfigureAwait(true);
-    }
+    protected override Task OnConnectedAsync()
+        => GitHubGrantFlow.OnConnectedAsync(this, _access, _verifier);
 
     protected override Task OnCredentialRotatedAsync()
         => IsDirectAuth ? McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Brain.Get<IConnection>, Logger) : Task.CompletedTask;
 
-    protected override async Task OnDisconnectedAsync()
-    {
-        _verifier.Forget(FullKey);
-        await GitHubRepositoryIndexCoordinator.UnregisterDisconnectedAsync(ServiceProvider, FullKey, Snapshot.InstallationId, Snapshot.RepositoryId).ConfigureAwait(true);
-        if (!string.IsNullOrWhiteSpace(Snapshot.Owner) && !string.IsNullOrWhiteSpace(Snapshot.Name))
-        {
-            await Brain.Get<IGitHubRepositoryIndex>(IGitHubRepositoryIndex.RepoOwnerRelativeKey(Snapshot.Owner, Snapshot.Name)).Remove(FullKey).ConfigureAwait(true);
-            await Brain.Get<IGitHubRepoSync>(RepositoryFact).SyncMetadata(new GitHubRepoState { RepositoryId = Snapshot.RepositoryId, Owner = Snapshot.Owner, Name = Snapshot.Name, Connected = false, ConnectionKey = "" }).ConfigureAwait(true);
-        }
-
-        await McpBinding.ReleaseAsync(Id.Brain, Key.Connection, Brain.Get<IConnectionCatalog>, Brain.Get<IConnection>, RebindAsync, Logger).ConfigureAwait(true);
-        await _hookLifecycle.RemoveHookAsync(HookSecretName).ConfigureAwait(true);
-    }
+    protected override Task OnDisconnectedAsync()
+        => GitHubGrantFlow.OnDisconnectedAsync(this, _verifier, _hookLifecycle, RebindAsync);
 
     protected override async Task<ConnectionProbeResult> ProbeAsync(Credential credential, CancellationToken ct)
     {
@@ -229,16 +171,7 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
         if (op.Kind == GitHubTwinOpKind.GetPullRequestDiff) { ArgumentNullException.ThrowIfNull(op.PrState); }
         RequireOwnBrain();
         RequireAvailable();
-        return ExecuteWithAuthAsync<GitHubTwinResult>(async (repo, token) => op.Kind switch
-        {
-            GitHubTwinOpKind.GetDefaultBranch => new(Text: await _source.GetDefaultBranchAsync(repo, token).ConfigureAwait(true)),
-            GitHubTwinOpKind.ListOpenIssues => new(IssueSummaries: await _source.ListOpenIssuesAsync(repo, op.TextA, op.TextB, token).ConfigureAwait(true)),
-            GitHubTwinOpKind.ListOpenPullRequests => new(PrSummaries: await _source.ListOpenPullRequestsAsync(repo, op.TextA, token).ConfigureAwait(true)),
-            GitHubTwinOpKind.GetIssue => new(Issue: await _source.GetIssueAsync(repo, op.Number, token).ConfigureAwait(true)),
-            GitHubTwinOpKind.GetPullRequest => new(PullRequest: await _source.GetPullRequestAsync(repo, op.Number, token).ConfigureAwait(true)),
-            GitHubTwinOpKind.GetPullRequestDiff => new(Text: await _source.GetPullRequestDiffAsync(repo, op.PrState!, token).ConfigureAwait(true)),
-            _ => throw new ArgumentOutOfRangeException(nameof(op), op.Kind, "Unsupported GitHub query."),
-        }, ct);
+        return ExecuteWithAuthAsync((repo, token) => GitHubGrantFlow.ExecuteQueryAsync(_source, repo, op, token), ct);
     }
 
     public Task<GitHubTwinResult> Mutate(GitHubTwinOp op, CancellationToken ct = default)
@@ -263,46 +196,8 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
 
     private Task<T> ExecuteIssueWriteAsync<T>(Func<GitHubRepository, CancellationToken, Task<T>> action, CancellationToken ct)
         => _broker is { } broker && IsDirectAuth && !IsPatAuth && Snapshot.BrokerInstallationId is > 0 && Snapshot.RepositoryId > 0
-            ? ExecuteAsBotAsync(broker, Snapshot.BrokerInstallationId.Value, action, ct)
+            ? GitHubGrantFlow.ExecuteAsBotAsync(this, broker, Snapshot.BrokerInstallationId.Value, action, ct)
             : ExecuteWithAuthAsync(action, ct);
-
-    private async Task<T> ExecuteAsBotAsync<T>(IIntegrationCloudBroker broker, long installationId, Func<GitHubRepository, CancellationToken, Task<T>> action, CancellationToken ct)
-    {
-        BrokerInstallationToken token;
-        try
-        {
-            if (!await broker.IsAvailableAsync(ct).ConfigureAwait(true)) { return await ExecuteWithAuthAsync(action, ct).ConfigureAwait(true); }
-            token = await broker.InstallationTokenAsync(new BrokerInstallationTokenRequest(installationId, [Snapshot.RepositoryId]), ct).ConfigureAwait(true);
-        }
-        catch (HttpRequestException error)
-        {
-            WarnBotTokenMintFailed(Logger, error, FullKey);
-            return await ExecuteWithAuthAsync(action, ct).ConfigureAwait(true);
-        }
-
-        var repository = Repository;
-        using var scope = GitHubCredentialScope.UsePersonalAccessToken(repository.Key, token.Token);
-        return await action(repository, ct).ConfigureAwait(true);
-    }
-
-    private async Task FinalizeDirectPatConnectAsync()
-    {
-        try
-        {
-            await UseCredentialAsync<bool>(async (credential, _) =>
-            {
-                var (token, target) = ParseDirectConnectPayload(credential.Value);
-                await ApplyDirectAuthAsync("pat", token, target, sealTokenAsValueSecret: true).ConfigureAwait(true);
-                return true;
-            }, CancellationToken.None).ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            await SaveQuietly(Snapshot with { Secrets = new Dictionary<string, SealedSecret>(StringComparer.Ordinal) }).ConfigureAwait(true);
-            await MarkFailing(error.Message).ConfigureAwait(true);
-            throw;
-        }
-    }
 
     protected override HookOwners Owners => GitHubHookKeys.Owners;
     protected override HookFields Hook => new(Snapshot.HookId, Snapshot.HookUrl, Snapshot.ProcessedDeliveries);
@@ -340,7 +235,4 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
             throw new UnauthorizedAccessException($"Only the owning brain can deliver to connection github/{Key.Connection}.");
         }
     }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The cloud did not mint a bot token for {ConnectionKey}; writing as the signed-in user.")]
-    private static partial void WarnBotTokenMintFailed(ILogger logger, Exception exception, string connectionKey);
 }

@@ -50,8 +50,10 @@ internal static class FigCraftToolInspectors
             if (nodeVal is not JsonObject n || !MatchesSearch(n, query, typeFilter)) { continue; }
             hits.Add((JsonNode)new JsonObject
             {
-                ["id"] = n["id"]?.DeepClone(), ["type"] = n["type"]?.GetValue<string>() ?? "",
-                ["name"] = n["name"]?.GetValue<string>() ?? "", ["characters"] = n["characters"]?.GetValue<string>(),
+                ["id"] = n["id"]?.DeepClone(),
+                ["type"] = n["type"]?.GetValue<string>() ?? "",
+                ["name"] = n["name"]?.GetValue<string>() ?? "",
+                ["characters"] = n["characters"]?.GetValue<string>(),
                 ["parent"] = n["parent"]?.DeepClone(),
             });
             if (hits.Count >= limit) { break; }

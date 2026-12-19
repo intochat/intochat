@@ -83,7 +83,7 @@ internal static partial class GitHubGrantFlow
         }
 
         await GitHubRepositoryNeuron.McpBinding.ReleaseAsync(neuron.Host.Id.Brain, neuron.Host.Key.Connection, neuron.Host.Brain.Get<IConnectionCatalog>, neuron.Host.Brain.Get<IConnection>, rebindAsync, neuron.Host.Logger).ConfigureAwait(true);
-        await hookLifecycle.RemoveHookAsync(GitHubRepositoryNeuron.ValueSecretName == "value" ? "hook-secret" : "hook-secret").ConfigureAwait(true);
+        await hookLifecycle.RemoveHookAsync(neuron.HookSecretKey).ConfigureAwait(true);
     }
 
     public static async Task<T> ExecuteAsBotAsync<T>(

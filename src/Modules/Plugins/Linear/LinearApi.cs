@@ -74,8 +74,10 @@ internal sealed partial class LinearApi(IEgress egress, IOptions<LinearOptions> 
         if (node is null) { return null; }
         return new LinearProjectState
         {
-            ProjectId = node.Id ?? "", Slug = !string.IsNullOrEmpty(node.SlugId) ? node.SlugId : projectSlugOrId,
-            Name = node.Name ?? "", Description = node.Description ?? "",
+            ProjectId = node.Id ?? "",
+            Slug = !string.IsNullOrEmpty(node.SlugId) ? node.SlugId : projectSlugOrId,
+            Name = node.Name ?? "",
+            Description = node.Description ?? "",
             TeamKey = node.Teams?.Nodes?.Select(static t => t.Key).FirstOrDefault(static k => !string.IsNullOrWhiteSpace(k)),
             Url = node.Url ?? "",
             Milestones = node.ProjectMilestones?.Nodes is { Length: > 0 } ms ? [.. ms.Select(static m => m.ToSummary())] : [],
@@ -91,8 +93,11 @@ internal sealed partial class LinearApi(IEgress egress, IOptions<LinearOptions> 
         if (data.Teams.Nodes?.FirstOrDefault() is not { } node) { return null; }
         return new LinearTeamState
         {
-            TeamId = node.Id ?? "", Key = node.Key ?? teamKey, Name = node.Name ?? teamKey,
-            OrganizationId = node.Organization?.Id ?? "", OrganizationName = node.Organization?.Name ?? "",
+            TeamId = node.Id ?? "",
+            Key = node.Key ?? teamKey,
+            Name = node.Name ?? teamKey,
+            OrganizationId = node.Organization?.Id ?? "",
+            OrganizationName = node.Organization?.Name ?? "",
             ProjectSlugs = node.Projects?.Nodes is { Length: > 0 } proj ? [.. proj.Select(static p => p.SlugId ?? p.Name ?? "").Where(static s => s.Length > 0).Distinct(StringComparer.Ordinal)] : [],
             Issues = node.Issues?.Nodes is { Length: > 0 } iss ? [.. iss.Select(static i => i.ToDomainState().ToSummary())] : [],
         };

@@ -86,18 +86,45 @@ internal sealed class GitHubPullRequestsClient(GitHubHttpClient http, GitHubChec
     {
         var revision = GitHubHttpClient.Hash(JsonSerializer.Serialize(new PullRequestRevisionPayload(repository.RepositoryId, number, head, @base, merge, pull.State, pull.Draft), PluginsPascalJsonContext.Default.PullRequestRevisionPayload));
         var ciRevision = GitHubHttpClient.Hash(JsonSerializer.Serialize(new PullRequestCiRevisionPayload(revision, ciSha, complete, ci.Checks), PluginsPascalJsonContext.Default.PullRequestCiRevisionPayload));
-        return new GitHubPrState
+        var baseState = new GitHubPrState
         {
-            RepositoryId = repository.RepositoryId, Repository = slug, Number = number, Title = title, Body = body,
+            RepositoryId = repository.RepositoryId,
+            Repository = slug,
+            Number = number,
+            Title = title,
+            Body = body,
             FencedBody = GitHubPrState.FenceUntrustedBody(slug, repository.RepositoryId, number, author, title, body),
-            Url = GitHubHttpClient.Bounded(pull.HtmlUrl, 2048), IsOpen = string.Equals(pull.State, "open", StringComparison.OrdinalIgnoreCase),
-            IsDraft = pull.Draft, Merged = pull.Merged, Author = author, HeadBranch = pull.Head?.Ref ?? "", BaseBranch = pull.Base?.Ref ?? "main",
-            HeadSha = head, BaseSha = @base, MergeSha = merge, CiSha = ciSha, CiStatus = GitHubChecksClient.ComputeCiStatus(ci.Checks, complete),
-            Checks = ci.Checks, ChecksComplete = complete, Comments = comments, Reviews = reviews, RequestedReviewers = reviewers,
-            CreatedAt = pull.CreatedAt ?? throw GitHubHttpClient.InvalidEvidence(), UpdatedAt = pull.UpdatedAt,
-            ObservedAt = http.Time.GetUtcNow(), Revision = revision, CiRevision = ciRevision,
+            Url = GitHubHttpClient.Bounded(pull.HtmlUrl, 2048),
+            IsOpen = string.Equals(pull.State, "open", StringComparison.OrdinalIgnoreCase),
+            IsDraft = pull.Draft,
+            Merged = pull.Merged,
+            Author = author,
+            HeadBranch = pull.Head?.Ref ?? "",
+            BaseBranch = pull.Base?.Ref ?? "main",
+            HeadSha = head,
+            BaseSha = @base,
         };
+        return AttachPrEvidence(baseState, pull, merge, ci, ciSha, complete, comments, reviews, reviewers, revision, ciRevision);
     }
+
+    private GitHubPrState AttachPrEvidence(
+        GitHubPrState state, GitHubPullWire pull, string? merge, GitHubChecksClient.CheckEvidence ci, string ciSha, bool complete,
+        GitHubComment[] comments, GitHubReview[] reviews, string[] reviewers, string revision, string ciRevision) => state with
+        {
+            MergeSha = merge,
+            CiSha = ciSha,
+            CiStatus = GitHubChecksClient.ComputeCiStatus(ci.Checks, complete),
+            Checks = ci.Checks,
+            ChecksComplete = complete,
+            Comments = comments,
+            Reviews = reviews,
+            RequestedReviewers = reviewers,
+            CreatedAt = pull.CreatedAt ?? throw GitHubHttpClient.InvalidEvidence(),
+            UpdatedAt = pull.UpdatedAt,
+            ObservedAt = http.Time.GetUtcNow(),
+            Revision = revision,
+            CiRevision = ciRevision,
+        };
 
     public async Task<GitHubPrSummary[]> ListOpenPullRequestsAsync(GitHubRepository repository, string? baseBranch, CancellationToken cancellationToken)
     {
@@ -173,7 +200,7 @@ internal sealed class GitHubPullRequestsClient(GitHubHttpClient http, GitHubChec
 
     private Task<GitHubReview[]> TryReadReviewsAsync(GitHubRepository repository, int number, string slug, string headSha, CancellationToken token) =>
         TryReadPagedAsync<GitHubReviewWire, GitHubReview>(repository, $"{repository.RepositoryPath}/pulls/{number}/reviews", "reading optional GitHub pull request reviews",
-            item => item is { Id: > 0 } ? new GitHubReview(item.Id, item.User?.Login ?? "reviewer", ParseReviewVerdict(item.State), item.Body ?? string.Empty,
+            item => item is { Id: > 0 } ? new GitHubReview(item.Id, item.User?.Login ?? "reviewer", GitHubPullRequestMutationsClient.ParseReviewVerdict(item.State), item.Body ?? string.Empty,
                 GitHubPrState.FenceUntrustedReview(slug, repository.RepositoryId, number, item.Id, item.User?.Login ?? "reviewer", item.Body ?? string.Empty),
                 item.CommitId ?? headSha, item.SubmittedAt ?? http.Time.GetUtcNow(), item.HtmlUrl ?? "") : null, token);
 
@@ -209,13 +236,6 @@ internal sealed class GitHubPullRequestsClient(GitHubHttpClient http, GitHubChec
         }
         return pull;
     }
-
-    internal static GitHubReviewVerdict ParseReviewVerdict(string? state) => state?.ToLowerInvariant() switch
-    {
-        "approved" => GitHubReviewVerdict.Approve,
-        "changes_requested" => GitHubReviewVerdict.RequestChanges,
-        _ => GitHubReviewVerdict.Comment,
-    };
 
     private static bool SameRevision(GitHubPullWire left, GitHubPullWire right)
         => GitHubHttpClient.Sha(left.Head?.Sha) == GitHubHttpClient.Sha(right.Head?.Sha)

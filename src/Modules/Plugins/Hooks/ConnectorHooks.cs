@@ -101,7 +101,7 @@ internal sealed partial class ConnectorHooks<TInbound>(
     [LoggerMessage(Level = LogLevel.Debug, Message = "Connector hook refresh loop stopped on shutdown.")]
     private static partial void DebugRefreshLoopStopped(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed while {WalkDescription}.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to read connection list from {Module}/{ListKey}.")]
     private static partial void WarnReadingList(ILogger logger, Exception exception, string module, string listKey);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "This host reaches no neurons, so {Connection} on {ListKey} was skipped.")]

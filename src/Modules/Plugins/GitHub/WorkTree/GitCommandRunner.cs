@@ -55,7 +55,8 @@ internal sealed partial class GitCommandRunner
         var args = BuildPushArgs(validatedWorktreePath, remoteUrl, branchName, commitSha, force);
         var extraEnvironment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["GIT_CONFIG_GLOBAL"] = "/dev/null", ["GIT_CONFIG_COUNT"] = "1",
+            ["GIT_CONFIG_GLOBAL"] = "/dev/null",
+            ["GIT_CONFIG_COUNT"] = "1",
             ["GIT_CONFIG_KEY_0"] = "http.https://github.com/.extraheader",
             ["GIT_CONFIG_VALUE_0"] = $"AUTHORIZATION: basic {basicAuth}",
         };
@@ -179,13 +180,19 @@ internal sealed partial class GitCommandRunner
             : ExecutableLocator.Resolve(fileName, _options.ToolPath) ?? fileName;
         var environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_INTERACTIVE"] = "never", ["GIT_CONFIG_NOSYSTEM"] = "1", ["GH_PROMPT_DISABLED"] = "1",
+            ["GIT_TERMINAL_PROMPT"] = "0",
+            ["GCM_INTERACTIVE"] = "never",
+            ["GIT_CONFIG_NOSYSTEM"] = "1",
+            ["GH_PROMPT_DISABLED"] = "1",
         };
         if (!string.IsNullOrWhiteSpace(effectivePath)) { environment["PATH"] = effectivePath; }
         if (extraEnvironment is not null) { foreach (var (key, value) in extraEnvironment) { environment[key] = value; } }
         return _processExecutor(new HostProcessRequest(resolvedExecutable, arguments)
         {
-            WorkingDirectory = workingDirectory, Environment = environment, OutputEncoding = Encoding.UTF8, Timeout = _options.CommandTimeout,
+            WorkingDirectory = workingDirectory,
+            Environment = environment,
+            OutputEncoding = Encoding.UTF8,
+            Timeout = _options.CommandTimeout,
         }, ct);
     }
 

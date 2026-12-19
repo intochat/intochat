@@ -12,7 +12,6 @@ internal sealed partial class GmailDraftsCoordinator(IGmailNeuronContext context
 {
     private const int MaximumDraftEntries = 100;
     private static readonly TimeSpan PreviewLifetime = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan ReceiptLifetime = TimeSpan.FromHours(24);
     private readonly Dictionary<string, GmailDraftOperation> _uncertainOutcomes = new(StringComparer.Ordinal);
 
     public async Task<GmailDraftPreviewResult> PreviewDraftAsync(GmailDraftRequest request, CancellationToken ct)
@@ -80,7 +79,7 @@ internal sealed partial class GmailDraftsCoordinator(IGmailNeuronContext context
     {
         preview = null;
         retained = null;
-        failureResult = ValidateExistingOperation(request, caller, now) ?? ValidatePreview(request, caller, now, out preview);
+        failureResult = ValidateExistingOperation(request, caller, now) ?? GmailFailureMapper.ValidatePreview(context, request, caller, now, out preview);
         if (failureResult is not null) { return false; }
 
         retained = RetainedOperations(now);
@@ -102,19 +101,6 @@ internal sealed partial class GmailDraftsCoordinator(IGmailNeuronContext context
                 : GmailDraftCreationResult.FromFailure(GmailFailureMapper.Failure("request_conflict"));
     }
 
-    private GmailDraftCreationResult? ValidatePreview(GmailCreateDraftRequest request, string caller, DateTimeOffset now, out GmailStoredPreview? preview)
-    {
-        var state = context.Snapshot;
-        preview = state.DraftPreviews.FirstOrDefault(candidate => candidate.Value.PreviewId == request.PreviewId);
-        if (preview is null || preview.CallerScope != caller) { return GmailDraftCreationResult.FromFailure(GmailFailureMapper.Failure("not_found")); }
-        if (preview.RequestId is not null) { return GmailDraftCreationResult.FromFailure(GmailFailureMapper.Failure("request_conflict")); }
-        if (preview.Value.ExpiresAt <= now) { return GmailDraftCreationResult.FromFailure(GmailFailureMapper.Failure("preview_expired")); }
-        if (context.GrantFailure(true) is { } unavailable) { return GmailDraftCreationResult.FromFailure(unavailable); }
-        return preview.GrantGeneration != state.GrantGeneration || preview.Mailbox != state.BoundMailbox
-            ? GmailDraftCreationResult.FromFailure(GmailFailureMapper.Failure("request_conflict"))
-            : null;
-    }
-
     private async Task<GmailDraftCreationResult> ExecuteCreateDraftAsync(
         Credential credential, GmailCreateDraftRequest request, GmailStoredPreview preview, GmailStoredOperation[] retained,
         string caller, DateTimeOffset now, byte[] mime, GoogleCallContext call, GmailDraftAccounting accounting, CancellationToken cancellation)
@@ -128,7 +114,7 @@ internal sealed partial class GmailDraftsCoordinator(IGmailNeuronContext context
         if (cancellation.IsCancellationRequested)
         {
             await ReleaseAsync(decisions).ConfigureAwait(true);
-            await PersistDraftOutcomeAsync(receipt, FinalOutcome(pending, GmailDraftOperationStatus.Failed, GmailFailureMapper.Failure("cancelled_before_dispatch"), accounting with { Status = GmailAccountingStatus.CancelledBeforeDispatch })).ConfigureAwait(true);
+            await PersistDraftOutcomeAsync(receipt, GmailFailureMapper.FinalOutcome(context.Clock, pending, GmailDraftOperationStatus.Failed, GmailFailureMapper.Failure("cancelled_before_dispatch"), accounting with { Status = GmailAccountingStatus.CancelledBeforeDispatch })).ConfigureAwait(true);
             cancellation.ThrowIfCancellationRequested();
         }
 
@@ -158,37 +144,15 @@ internal sealed partial class GmailDraftsCoordinator(IGmailNeuronContext context
         catch (BudgetExhaustedException)
         {
             await ReleaseAsync(decisions).ConfigureAwait(true);
-            return GmailDraftCreationResult.FromValue(await PersistDraftOutcomeAsync(receipt, FinalOutcome(pending, GmailDraftOperationStatus.Failed, GmailFailureMapper.Failure("budget_exhausted"), accounting with { Status = GmailAccountingStatus.CancelledBeforeDispatch })).ConfigureAwait(true));
+            return GmailDraftCreationResult.FromValue(await PersistDraftOutcomeAsync(receipt, GmailFailureMapper.FinalOutcome(context.Clock, pending, GmailDraftOperationStatus.Failed, GmailFailureMapper.Failure("budget_exhausted"), accounting with { Status = GmailAccountingStatus.CancelledBeforeDispatch })).ConfigureAwait(true));
         }
-        catch { await PersistDraftOutcomeAsync(receipt, FinalOutcome(pending, GmailDraftOperationStatus.Unknown, GmailFailureMapper.Failure("outcome_unknown"), accounting)).ConfigureAwait(true); throw; }
+        catch { await PersistDraftOutcomeAsync(receipt, GmailFailureMapper.FinalOutcome(context.Clock, pending, GmailDraftOperationStatus.Unknown, GmailFailureMapper.Failure("outcome_unknown"), accounting)).ConfigureAwait(true); throw; }
 
         if (result.Outcome is GoogleWriteOutcome.Rejected or GoogleWriteOutcome.NotDispatched) { await ReleaseAsync(decisions).ConfigureAwait(true); }
-        var completed = BuildCompletedOperation(result, pending, accounting);
+        var completed = GmailFailureMapper.BuildCompletedOperation(context.Clock, result, pending, accounting);
         var saved = await PersistDraftOutcomeAsync(receipt, completed).ConfigureAwait(true);
         if (result.CancellationRequested && result.Outcome != GoogleWriteOutcome.Succeeded) { throw new OperationCanceledException(cancellation); }
         return GmailDraftCreationResult.FromValue(saved);
-    }
-
-    private GmailDraftOperation BuildCompletedOperation(GoogleDraftWriteResult result, GmailDraftOperation pending, GmailDraftAccounting accounting)
-    {
-        var accounted = accounting with
-        {
-            Status = result.Accounting?.Status switch
-            {
-                ExternalAccountingStatus.Settled => GmailAccountingStatus.Settled,
-                ExternalAccountingStatus.CancelledBeforeDispatch => GmailAccountingStatus.CancelledBeforeDispatch,
-                _ => GmailAccountingStatus.Pending,
-            }
-        };
-        return result.Outcome switch
-        {
-            GoogleWriteOutcome.Succeeded => FinalOutcome(pending, GmailDraftOperationStatus.Completed, null, accounted, result.DraftId),
-            GoogleWriteOutcome.Rejected => FinalOutcome(pending, GmailDraftOperationStatus.Failed, GmailFailureMapper.ProviderFailure(result.Failure!), accounted),
-            GoogleWriteOutcome.NotDispatched => FinalOutcome(pending, GmailDraftOperationStatus.Failed,
-                result.CancellationRequested ? GmailFailureMapper.Failure("cancelled_before_dispatch") : result.Failure is { } fail ? GmailFailureMapper.ProviderFailure(fail) : GmailFailureMapper.Failure("provider_unavailable"),
-                accounted with { Status = GmailAccountingStatus.CancelledBeforeDispatch }),
-            _ => FinalOutcome(pending, GmailDraftOperationStatus.Unknown, GmailFailureMapper.Failure("outcome_unknown"), accounted),
-        };
     }
 
     private async Task<IReadOnlyList<string>> AllowRecipientsAsync(GmailPreparedDraft prepared, CancellationToken ct)
@@ -222,16 +186,6 @@ internal sealed partial class GmailDraftsCoordinator(IGmailNeuronContext context
 
     private GmailDraftOperation CurrentOutcome(GmailStoredOperation operation)
         => _uncertainOutcomes.GetValueOrDefault(operation.Value.RequestId) ?? operation.Value;
-
-    private GmailDraftOperation FinalOutcome(GmailDraftOperation pending, GmailDraftOperationStatus status, GmailFailure? fail, GmailDraftAccounting accounting, string? draftId = null)
-    {
-        var now = context.Clock.GetUtcNow();
-        return pending with
-        {
-            Status = status, Failure = fail, DraftId = draftId, Accounting = accounting, UpdatedAt = now,
-            RetainUntil = status is GmailDraftOperationStatus.Completed or GmailDraftOperationStatus.Failed ? now + ReceiptLifetime : null,
-        };
-    }
 
     private async Task<GmailDraftOperation> PersistDraftOutcomeAsync(GmailStoredOperation receipt, GmailDraftOperation outcome)
     {

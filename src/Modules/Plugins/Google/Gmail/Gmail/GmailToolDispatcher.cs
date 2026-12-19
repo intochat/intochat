@@ -40,13 +40,13 @@ internal static class GmailToolDispatcher
         Func<GmailCreateDraftRequest, CancellationToken, Task<GmailDraftCreationResult>> createDraft,
         Func<GmailDraftOperationRequest, CancellationToken, Task<GmailDraftOperationResult>> getDraftOperation,
         CancellationToken ct) => tool switch
-    {
-        "gmail_read_inbox" => DispatchInboxAsync(arguments, readInbox, ct),
-        "gmail_preview_draft" => DispatchPreviewAsync(arguments, previewDraft, ct),
-        "gmail_create_draft" => DispatchCreateAsync(arguments, createDraft, ct),
-        "gmail_get_draft_operation" => DispatchOperationAsync(arguments, getDraftOperation, ct),
-        _ => Task.FromResult(ToolResponse(new GmailFailure("invalid_input", "Choose an advertised Gmail tool.", [new("tool", "unknown", "The tool is not available.")]), true, ToolJsonContext.GmailFailure)),
-    };
+        {
+            "gmail_read_inbox" => DispatchInboxAsync(arguments, readInbox, ct),
+            "gmail_preview_draft" => DispatchPreviewAsync(arguments, previewDraft, ct),
+            "gmail_create_draft" => DispatchCreateAsync(arguments, createDraft, ct),
+            "gmail_get_draft_operation" => DispatchOperationAsync(arguments, getDraftOperation, ct),
+            _ => Task.FromResult(ToolResponse(new GmailFailure("invalid_input", "Choose an advertised Gmail tool.", [new("tool", "unknown", "The tool is not available.")]), true, ToolJsonContext.GmailFailure)),
+        };
 
     private static async Task<ToolResult> DispatchInboxAsync(string arguments, Func<GmailInboxRequest, CancellationToken, Task<GmailInboxResult>> readInbox, CancellationToken ct)
     {

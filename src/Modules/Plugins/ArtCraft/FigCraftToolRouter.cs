@@ -131,8 +131,12 @@ internal static class FigCraftToolRouter
         ExecuteSyncCopy(openByBrain, brain, direction, winFull, stagedFull, storedPath);
         var res = new JsonObject
         {
-            ["ok"] = true, ["direction"] = direction, ["windowsPath"] = winFull, ["stagedWorkspacePath"] = stagedFull,
-            ["storedPath"] = storedPath, ["studioWebUrl"] = $"/artcraft/figcraft/?doc={Uri.EscapeDataString(storedPath)}",
+            ["ok"] = true,
+            ["direction"] = direction,
+            ["windowsPath"] = winFull,
+            ["stagedWorkspacePath"] = stagedFull,
+            ["storedPath"] = storedPath,
+            ["studioWebUrl"] = $"/artcraft/figcraft/?doc={Uri.EscapeDataString(storedPath)}",
             ["bytes"] = new FileInfo(direction == "export" ? winFull : stagedFull).Length,
         };
         return new ToolResult(false, FigCraftArchiveIo.SerializeNode(res), []);

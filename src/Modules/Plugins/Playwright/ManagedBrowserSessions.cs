@@ -66,7 +66,10 @@ internal sealed partial class ManagedBrowserSessions(
             using var cancelled = ct.Register(driver.Dispose);
             var browser = await driver.Chromium.LaunchAsync(new()
             {
-                Headless = true, ChromiumSandbox = true, ExecutablePath = options.ChromiumExecutablePath, Timeout = 15_000,
+                Headless = true,
+                ChromiumSandbox = true,
+                ExecutablePath = options.ChromiumExecutablePath,
+                Timeout = 15_000,
                 Proxy = new() { Server = "http://127.0.0.1:9", Bypass = "<-loopback>" },
                 Args = ["--proxy-bypass-list=<-loopback>", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-quic"],
             }).WaitAsync(ct).ConfigureAwait(false);

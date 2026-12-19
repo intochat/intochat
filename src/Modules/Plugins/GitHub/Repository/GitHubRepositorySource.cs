@@ -94,7 +94,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource
     public Task ClosePullRequestAsync(GitHubRepository repository, int prNumber, CancellationToken cancellationToken)
         => _pullMutations.ClosePullRequestAsync(repository, prNumber, cancellationToken);
 
-    internal static GitHubReviewVerdict ParseReviewVerdict(string? state) => GitHubPullRequestsClient.ParseReviewVerdict(state);
+    internal static GitHubReviewVerdict ParseReviewVerdict(string? state) => GitHubPullRequestMutationsClient.ParseReviewVerdict(state);
     internal static bool IsSha(string value) => GitHubHttpClient.IsSha(value);
     internal static string Hash(string text) => GitHubHttpClient.Hash(text);
 }

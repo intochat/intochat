@@ -188,8 +188,13 @@ internal static class FigCraftNodeMutations
     {
         var instance = new JsonObject
         {
-            ["id"] = nextId, ["name"] = instanceName, ["type"] = "instance", ["parent"] = parentId, ["componentId"] = compId,
-            ["componentName"] = resolvedCompName, ["children"] = new JsonArray(),
+            ["id"] = nextId,
+            ["name"] = instanceName,
+            ["type"] = "instance",
+            ["parent"] = parentId,
+            ["componentId"] = compId,
+            ["componentName"] = resolvedCompName,
+            ["children"] = new JsonArray(),
             ["width"] = FigCraftArchiveIo.GetDouble(prms, "width") ?? sourceComp?["width"]?.GetValue<double>() ?? 200.0,
             ["height"] = FigCraftArchiveIo.GetDouble(prms, "height") ?? sourceComp?["height"]?.GetValue<double>() ?? 40.0,
         };

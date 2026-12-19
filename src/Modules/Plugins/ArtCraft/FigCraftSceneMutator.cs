@@ -127,7 +127,13 @@ internal static class FigCraftSceneMutator
         var frameName = cmd.Name ?? $"Frame {nextId}";
         var newFrame = new JsonObject
         {
-            ["id"] = nextId, ["name"] = frameName, ["type"] = "frame", ["parent"] = cmd.ParentId, ["children"] = new JsonArray(), ["width"] = cmd.Width, ["height"] = cmd.Height,
+            ["id"] = nextId,
+            ["name"] = frameName,
+            ["type"] = "frame",
+            ["parent"] = cmd.ParentId,
+            ["children"] = new JsonArray(),
+            ["width"] = cmd.Width,
+            ["height"] = cmd.Height,
             ["fills"] = new JsonArray((JsonNode)new JsonObject { ["type"] = "solid", ["color"] = new JsonObject { ["r"] = 0.086, ["g"] = 0.11, ["b"] = 0.165, ["a"] = 1.0 }, ["opacity"] = 1.0, ["visible"] = true, ["blend"] = "normal" }),
         };
         nodes[nextId.ToString(CultureInfo.InvariantCulture)] = newFrame;

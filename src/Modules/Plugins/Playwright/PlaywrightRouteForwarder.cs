@@ -1,4 +1,5 @@
 using System.Net;
+using DigitalBrain.Capabilities.Http;
 using PlaywrightSdk = Microsoft.Playwright;
 
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
