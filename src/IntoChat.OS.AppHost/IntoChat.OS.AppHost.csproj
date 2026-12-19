@@ -31,6 +31,8 @@
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Components/Aspire/IntoChat.Components.Aspire.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Components/CiRunners/IntoChat.Components.CiRunners.csproj" IsAspireProjectResource="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- Ensure every src/Components/<Name>/Hosting/**/*.cs compiles exclusively into IntoChat.OS.AppHost. -->

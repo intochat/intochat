@@ -175,7 +175,7 @@ internal static class ShippedSkillBuilder
         var effectivePassAt1 = headRefs.Count > 0 ? heldOutPassAt1 : 0.0;
         var effectiveBaseline = headRefs.Count > 0 ? baselinePassAt1 : 0.0;
         var effectiveOffload = headRefs.Count > 0 ? offloadRatio : 0.0;
-        var bddCount = featureFiles.Sum(static f => SkillPackagerNeuron.CountGherkinScenarios(f.Content));
+        var bddCount = featureFiles.Sum(static f => CountGherkinScenarios(f.Content));
         var normalizedScreens = screenAppKeys is { Length: > 0 } ? screenAppKeys : null;
         var normalizedOwnerRules = ownerRules is { Length: > 0 } ? ownerRules : null;
 
@@ -289,5 +289,28 @@ internal static class ShippedSkillBuilder
         Crc32.Hash(crcInput, crcBuf);
         BinaryPrimitives.WriteUInt32BigEndian(crcBuf, BinaryPrimitives.ReadUInt32LittleEndian(crcBuf));
         output.Write(crcBuf);
+    }
+
+    private static int CountGherkinScenarios(string? content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var line in content.Split('\n'))
+        {
+            var trimmed = line.TrimStart();
+            if (trimmed.StartsWith("Scenario:", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("Scenario Outline:", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("Scenario Template:", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("Example:", StringComparison.OrdinalIgnoreCase))
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 }

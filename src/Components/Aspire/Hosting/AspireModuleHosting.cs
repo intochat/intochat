@@ -46,7 +46,7 @@ public sealed class AspireModuleHosting : ModuleHosting<AspireModule>
         brain.AddProjection(new WorkdirProjection(WorkdirOf(brain.ApplicationBuilder)));
         brain.AddProjection(new FrontsProjection(brain.ApplicationBuilder));
         brain.AddProjection(new CandidateSecretsProjection());
-        if (HostConfiguration.Variable(brain.ApplicationBuilder.Configuration, OtlpHttpEndpoint) is { Length: > 0 } otlp)
+        if ((brain.ApplicationBuilder.Configuration[OtlpHttpEndpoint] ?? Environment.GetEnvironmentVariable(OtlpHttpEndpoint)) is { Length: > 0 } otlp)
         {
             brain.AddProjection(new VariableProjection(OtlpHttpEndpoint, otlp));
         }

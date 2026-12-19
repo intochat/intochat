@@ -17,17 +17,12 @@
     <Compile Remove="Features/SoftwareEngineering/Scripts/**/*.cs" />
     <EmbeddedResource Include="Features/Experiences/**/*.cs" />
     <EmbeddedResource Include="Features/CreativeStudio/Scripts/**/*.cs" />
-    <EmbeddedResource Include="Features/CreativeStudio/creative-studio.feature" />
     <EmbeddedResource Include="Features/RemoveBackground/Scripts/**/*.cs" />
     <EmbeddedResource Include="Features/SoftwareEngineering/Scripts/**/*.cs" />
     <EmbeddedResource Include="Features/SoftwareEngineering/*.feature" />
     <AdditionalFiles Include="Features/**/*.spec.md" />
     <AdditionalFiles Include="Components/**/*.spec.md" />
     <AdditionalFiles Include="Contexts/**/*.spec.md" />
-    <!-- The Aspire, SystemLifecycle, and CiRunners contract folders stay at their frozen component paths; they compile into Core. -->
-    <Compile Include="../Components/Aspire/Contracts/**/*.cs" LinkBase="Components/Aspire/Contracts" />
-    <Compile Include="../Components/SystemLifecycle/Contracts/**/*.cs" LinkBase="Components/SystemLifecycle/Contracts" />
-    <Compile Include="../Components/CiRunners/Contracts/**/*.cs" LinkBase="Components/CiRunners/Contracts" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -65,8 +60,11 @@
     <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
     <ProjectReference Include="../Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
     <ProjectReference Include="../Modules/Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
+    <ProjectReference Include="../Components/ComputeFabric/IntoChat.Components.ComputeFabric.csproj" />
     <ProjectReference Include="../Components/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />
     <ProjectReference Include="../Components/Mesh/Contracts/IntoChat.Mesh.Contracts.csproj" />
+    <ProjectReference Include="../Components/SystemLifecycle/IntoChat.Components.SystemLifecycle.csproj" />
+    <ProjectReference Include="../Features/Studios/IntoChat.Features.Studios.csproj" />
     <ProjectReference Include="..\Contexts\IntoChat.Mesh\IntoChat.Mesh.csproj" />
     <ProjectReference Include="..\Contexts\IntoChat.Roslyn\IntoChat.Roslyn.csproj" />
     <ProjectReference Include="..\Contexts\IntoChat.Browser\IntoChat.Browser.csproj" />
