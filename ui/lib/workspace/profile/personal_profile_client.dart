@@ -4,7 +4,6 @@ import '../../src/composition/brain_session_controller.dart';
 import '../../src/generated/workspace_rpc.dart';
 import '../shared/json_map_reader.dart';
 
-/// Brain-scoped personal profile (`IProfile` / `os.profile` at key `profile`).
 final class PersonalProfileDto {
   const PersonalProfileDto({
     this.handle = 'user',
@@ -30,7 +29,6 @@ final class PersonalProfileDto {
   final List<String> pinnedApps;
 }
 
-/// Reaction on a [SocialPostDto] (`PostReaction` on `social.posts`).
 final class SocialPostReactionDto {
   const SocialPostReactionDto({
     required this.account,
@@ -50,7 +48,6 @@ final class SocialPostReactionDto {
   final DateTime? at;
 }
 
-/// Comment on a [SocialPostDto] (`PostComment` on `social.posts`).
 final class SocialPostCommentDto {
   const SocialPostCommentDto({
     required this.id,
@@ -73,7 +70,6 @@ final class SocialPostCommentDto {
   final DateTime? at;
 }
 
-/// Audience visibility rule for a [SocialPostDto].
 enum SocialPostVisibility {
   friends('friends', 'Friends'),
   public('public', 'Public'),
@@ -108,7 +104,6 @@ enum SocialPostVisibility {
   };
 }
 
-/// One social post from `IPosts.Since` (`social.posts` neuron).
 final class SocialPostDto {
   const SocialPostDto({
     required this.id,
@@ -161,7 +156,6 @@ final class SocialPostDto {
   final DateTime? createdAt;
 }
 
-/// Typed client contract for `os.profile` (`IProfile`) and `social.posts` (`IPosts`).
 abstract interface class PersonalProfileClient {
   Future<PersonalProfileDto> readProfile();
   Future<PersonalProfileDto> updateProfile({
@@ -193,7 +187,6 @@ abstract interface class PersonalProfileClient {
   });
 }
 
-/// Live [PersonalProfileClient] backed by [BrainSessionController] gRPC-Web RPCs.
 final class BrainPersonalProfileClient implements PersonalProfileClient {
   BrainPersonalProfileClient({required this.session});
 
@@ -260,7 +253,6 @@ final class BrainPersonalProfileClient implements PersonalProfileClient {
           [displayName.trim(), theme, defaultModel],
         );
       } catch (_) {
-        // Optional settings display name sync.
       }
     }
     return raw == null

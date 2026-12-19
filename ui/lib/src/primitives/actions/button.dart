@@ -11,11 +11,8 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../core/focus_stops.dart';
 import '../core/style.dart';
 
-/// Semantic control size shared across buttons, fields, selects, and segmented tracks.
 enum IcControlSize { sm, md, lg }
 
-/// Button styles. The first 5 entries preserve legacy C# enum index order (`0..4`);
-/// `soft` and `dangerPrimary` extend the semantic variant taxonomy (`DESIGN.md` §11.1).
 enum UiMixButtonStyle {
   primary,
   secondary,
@@ -29,14 +26,6 @@ enum UiMixButtonStyle {
 typedef IcButtonVariant = UiMixButtonStyle;
 typedef IcButton = UiMixButton;
 
-/// Single authoritative IntoChat button primitive (`FigCraft` `Control/Button`) combining:
-/// - `NakedButton` + declarative `Mix 2.5` `BoxStyler` across all 7 semantic
-///   [UiMixButtonStyle] variants (`primary`, `secondary`, `soft`, `ghost`,
-///   `dangerPrimary`, `danger`/`dangerSecondary`, `link`) and C# `Mix.Style()` [UiStyleData]
-/// - [IcControlSize] (`sm` 30px, `md` 36px, `lg` 40px)
-/// - Compound [leading] and [trailing] widget slots (e.g. `UiKeyCap`, `UiBadge`)
-/// - First-class [loading] state with inline spinner and disabled activation
-/// - [SelectionRing] + [Stop] keyboard-first focus (`DESIGN.md` §1.11)
 final class UiMixButton extends StatelessWidget {
   const UiMixButton({
     super.key,
@@ -60,7 +49,6 @@ final class UiMixButton extends StatelessWidget {
     this.allowEllipsis = true,
   });
 
-  /// Preset convenience constructor for semantic desktop-dense buttons.
   const UiMixButton.preset({
     super.key,
     required this.label,
@@ -86,28 +74,20 @@ final class UiMixButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
 
-  /// Optional structured C# `Mix.Style()` JSON style.
   final UiStyleData? style;
 
-  /// Semantic variant used when [style] is null (or when C# sends semantic variant).
   final UiMixButtonStyle preset;
 
-  /// Explicit control size (`sm`, `md`, `lg`). Defaults to `sm` when [compact] is true, else `md`.
   final IcControlSize? size;
 
-  /// Optional icon name resolved via [uiIcon].
   final String? icon;
 
-  /// Optional Lucide [IconData] (takes precedence over [icon]).
   final IconData? iconData;
 
-  /// Optional compound leading slot widget (renders before icon/label).
   final Widget? leading;
 
-  /// Optional compound trailing slot widget (e.g. `UiKeyCap(keys: '⌘K', flat: true)`).
   final Widget? trailing;
 
-  /// When true, displays a spinning `loaderCircle` glyph and blocks repeated taps.
   final bool loading;
 
   final bool enabled;

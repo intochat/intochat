@@ -14,12 +14,6 @@ import 'brain_viz_theme.dart';
 
 enum _InspectorTab { waterfall, stateJson, signalJson, sourceCode }
 
-/// Slide-over inspection drawer for a clicked Lobe, Twin, Script, Edge, or
-/// Signal Pulse in [WholeBrainScene] (`DESIGN.md` §21).
-///
-/// Displays tabular [UiMetricTile] telemetry, redacted `State` JSON, `Signal`
-/// payload JSON, causal hop waterfall, and `.cs` / `.feature` source code via
-/// [UiCodeFeatureBlock].
 class BrainInspectorDrawer extends StatefulWidget {
   const BrainInspectorDrawer({
     super.key,

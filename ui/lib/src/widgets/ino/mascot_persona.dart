@@ -2,13 +2,11 @@ import 'package:flutter/material.dart';
 
 import 'ino_orb_v2.dart';
 
-/// Selectable Living Mascot identities (Option 2B: visual + subtle flavor).
 enum MascotId {
   ino,
   sizzy,
   yasya;
 
-  /// Parses a persisted string id back to [MascotId], defaulting to [ino].
   static MascotId fromId(String? raw) => switch (raw?.trim().toLowerCase()) {
     'sizzy' => MascotId.sizzy,
     'yasya' => MascotId.yasya,
@@ -16,8 +14,6 @@ enum MascotId {
   };
 }
 
-/// Metadata, palette accents, subtle Option 2B micro-copy, default TTS voice
-/// preset, and Lottie asset path resolver for a Living Mascot.
 @immutable
 final class MascotPersona {
   const MascotPersona({
@@ -44,15 +40,12 @@ final class MascotPersona {
   final String flavorGreeting;
   final Map<InoPersonaState, String> flavorLabels;
 
-  /// Resolves the 60fps Lottie JSON asset path for any of the 8 persona states.
   String assetPathFor(InoPersonaState state) =>
       'assets/lottie/mascots/${id.name}/${id.name}_${state.name}.json';
 
-  /// Returns the greeting micro-copy respecting Option 2B's flavor toggle.
   String greeting({bool matchPersonalityFlavor = true}) =>
       matchPersonalityFlavor ? flavorGreeting : neutralGreeting;
 
-  /// Returns the status label for [state], optionally with subtle mascot flavor.
   String labelFor(InoPersonaState state, {bool matchPersonalityFlavor = true}) {
     if (!matchPersonalityFlavor) {
       return MascotPersonas.neutralLabelFor(state);
@@ -61,7 +54,6 @@ final class MascotPersona {
   }
 }
 
-/// Registry of all Living Mascot personas (Ino, Sizzy, Yasya).
 abstract final class MascotPersonas {
   static const MascotPersona ino = MascotPersona(
     id: MascotId.ino,

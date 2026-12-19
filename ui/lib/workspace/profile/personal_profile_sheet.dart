@@ -13,10 +13,6 @@ import 'personal_profile_client.dart';
 
 enum PersonalProfileTab { overview, friends, posts }
 
-/// Shows the Personal Profile & Account Identity modal dialog (`DESIGN.md §15`),
-/// enabling the user to verify their identity (picture, display name, `@handle`,
-/// email, account/brain ID, residency), upload a profile picture or edit their
-/// details, inspect connected friends, and publish/view/react/comment on posts.
 Future<void> showPersonalProfileDialog(
   BuildContext context, {
   BrainSessionController? session,
@@ -415,7 +411,6 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Header banner
             Container(
               padding: const EdgeInsets.fromLTRB(20, 18, 16, 16),
               decoration: BoxDecoration(
@@ -551,7 +546,6 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
               ),
             ),
 
-            // Tab bar
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
@@ -1118,7 +1112,6 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Post composer
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(

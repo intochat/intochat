@@ -25,9 +25,6 @@ final class UiNavBarItem {
   final bool enabled;
 }
 
-/// Mix-styled adaptive navigation bar:
-/// - Bottom navigation bar on compact/mobile viewports (`width < compactBreakpoint`)
-/// - Compact vertical navigation rail on medium/tablet+ viewports (`width >= compactBreakpoint`)
 final class UiAdaptiveNavBar extends StatelessWidget {
   const UiAdaptiveNavBar({
     super.key,

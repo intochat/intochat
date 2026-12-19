@@ -11,7 +11,6 @@ import 'files_browser_client.dart';
 import 'files_quick_view_parts.dart';
 import 'files_workspace_controller.dart';
 
-/// Collapsible QuickView right inspector pane (`DESIGN.md §15.2`).
 class FilesQuickViewPane extends StatefulWidget {
   const FilesQuickViewPane({
     super.key,

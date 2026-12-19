@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../src/browser/ino_browser_panel.dart';
@@ -14,16 +13,7 @@ import 'media/media_gallery_window.dart';
 import 'notes/notes_recorder_window.dart';
 import 'shell_activation_router.dart';
 
-/// Shared widget factory that builds the pure content surface for any IntoChat
-/// app (`chat`/`ino`, `friends`, `codebase`, `files`, `media`, `browser`, or
-/// any `IScreen` / `ViewHost` such as `figcraft`, `filmcraft`, `photocraft`,
-/// `artcraft`, `creator`, `marketplace`, `settings`, `screen.dynamic/*`).
-///
-/// Used identically by both `LiveDesktopShell` (`SovereignBareMetalShellMode`)
-/// and `HostChatFirstShell` / secondary native OS windows (`HostOsShellMode`)
-/// so zero app surface code is duplicated.
 abstract final class AppSurfaceFactory {
-  /// Builds the app surface for [appId] and [viewportUri].
   static Widget build({
     required String windowId,
     required String appId,
@@ -124,8 +114,6 @@ abstract final class AppSurfaceFactory {
     return WindowStatusScope(onStatus: onStatus, child: surface);
   }
 
-  /// Resolves a default viewport URI for [appId] when launching a standalone
-  /// native window outside a server-projected [DesktopWindowProjection].
   static String defaultViewportUriFor(String appId, {required String brainId}) {
     final normalized = _normalizeAppId(appId);
     if (normalized.startsWith('screen.dynamic/')) {

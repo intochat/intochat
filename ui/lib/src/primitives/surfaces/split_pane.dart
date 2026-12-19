@@ -12,10 +12,6 @@ import 'resizable_sash.dart';
 
 const double kCompactUiSplitPaneBreakpoint = 640;
 
-/// Two-pane desktop split view (`FigCraft` `Layout/SplitPane`) supporting
-/// optional desktop sidebar collapse ([sidebarCollapsible]), clamped drag
-/// extent ([minLeadingExtent]..[maxLeadingExtent]), and in-session extent
-/// persistence keyed by [extentStorageKey].
 final class UiSplitPane extends StatefulWidget {
   const UiSplitPane({
     super.key,
@@ -50,7 +46,6 @@ final class UiSplitPane extends StatefulWidget {
   final bool trailingScrolls;
   final bool interactive;
 
-  /// Clears in-memory persisted split-pane extents (used by tests).
   @visibleForTesting
   static void clearPersistedExtents() =>
       _UiSplitPaneState._persistedExtents.clear();

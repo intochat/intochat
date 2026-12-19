@@ -8,7 +8,6 @@ import '../../src/theme/tokens/ui_tokens.dart';
 import '../files/files_browser_client.dart';
 import 'media_gallery_models.dart';
 
-/// Category filter pill inside [MediaGalleryWindow].
 class MediaCategoryFilterChip extends StatelessWidget {
   const MediaCategoryFilterChip({
     super.key,
@@ -65,7 +64,6 @@ class MediaCategoryFilterChip extends StatelessWidget {
   }
 }
 
-/// Individual virtualized grid card inside [MediaGalleryWindow].
 class MediaGalleryGridTile extends StatelessWidget {
   const MediaGalleryGridTile({
     super.key,

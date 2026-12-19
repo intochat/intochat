@@ -62,7 +62,6 @@ class OsBar extends StatelessWidget {
   final bool showingDesktop;
   final int notifications;
 
-  /// Ino's presence; a dot in its colour shows beside the bell while smart mode is on.
   final PresenceState? presence;
   final int tokensToday;
   final ComputeSummary? computeSummary;
@@ -75,7 +74,6 @@ class OsBar extends StatelessWidget {
   final VoidCallback? onToggleShowDesktop;
   final ValueChanged<String>? onLaunchApp;
 
-  /// Fired when the user holds/releases the pinned Ino button for push-to-talk.
   final ValueChanged<bool>? onHoldToTalkChanged;
   final void Function(String appId, Offset globalPos)? onSecondaryTapApp;
   final void Function(String? label, double anchorX)? onHoverTooltip;
@@ -88,8 +86,6 @@ class OsBar extends StatelessWidget {
   final PinVaultStatusSnapshot? pinVaultStatus;
   final Widget? profileMenu;
 
-  /// A compact status chip docked at the start of the status tray (the guest
-  /// TTL and `Save My Brain`), so nothing floats over window title bars.
   final Widget? statusChip;
 
   @override
@@ -325,5 +321,3 @@ class OsBar extends StatelessWidget {
   }
 }
 
-/// Floating centered glass dock for [BarLayout.splitTop] when open apps are
-/// hosted separately from the top system bar.

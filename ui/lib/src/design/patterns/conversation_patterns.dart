@@ -1,4 +1,3 @@
-// Ported from the design prototype (E:\intochat\design, apps/os chat/conversation.dart). Copied, not depended on.
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -11,11 +10,9 @@ import 'controls.dart';
 import 'ui_avatar.dart';
 import 'ui_markdown.dart';
 
-/// The conversation column is 760 wide; Ino's text 680 (DESIGN.md §13.3).
 const double kUiConversationColumn = 760;
 const double kUiAssistantTextWidth = 680;
 
-/// Centres a message in the 760 px column; 28 between messages (14 above and below).
 class UiMessageFrame extends StatelessWidget {
   const UiMessageFrame({super.key, required this.isMine, required this.child});
 
@@ -37,15 +34,11 @@ class UiMessageFrame extends StatelessWidget {
   );
 }
 
-/// The person's own message: dark graphite `#2A2A2C` + 1 px hairline in dark
-/// mode, ink in light mode; radius 18 with 6 on the speaker's corner, at most
-/// 78% of the column.
 class UiUserBubble extends StatelessWidget {
   const UiUserBubble({super.key, required this.child});
 
   final Widget child;
 
-  /// The text style a bubble's text uses.
   static TextStyle textStyleOf(BuildContext context) {
     final c = UiColors.of(context);
     return UiType.textStyle(14, color: c.userText, height: 1.5);
@@ -81,8 +74,6 @@ class UiUserBubble extends StatelessWidget {
   }
 }
 
-/// Immutable view model for rendering an expandable per-turn GI observability
-/// receipt on [UiAssistantMessage].
 @immutable
 class UiGiTurnReceipt {
   const UiGiTurnReceipt({
@@ -124,7 +115,6 @@ class UiGiTurnReceipt {
   final int autoCompileVersion;
 }
 
-/// One hover action under a reply (Copy, Retry).
 class UiMessageAction {
   const UiMessageAction({
     required this.icon,
@@ -139,9 +129,6 @@ class UiMessageAction {
   final Key? key;
 }
 
-/// Ino's reply: no bubble. The text (14/1.6, at most 680 wide), then a 28 px
-/// line with the model's name in muted 12 and the actions at the right, shown
-/// on hover.
 class UiAssistantMessage extends StatefulWidget {
   const UiAssistantMessage({
     super.key,
@@ -158,23 +145,18 @@ class UiAssistantMessage extends StatefulWidget {
 
   final Widget body;
 
-  /// What comes before the text (the folded tool line).
   final List<Widget> above;
 
-  /// What comes after it (cards, attachments, an error line).
   final List<Widget> below;
   final String? model;
 
-  /// The provider's mark before the model's name.
   final Widget? modelIcon;
   final Key? modelKey;
 
-  /// Optional per-turn GI observability receipt rendered as an expandable chip.
   final UiGiTurnReceipt? giReceipt;
   final List<UiMessageAction> actions;
   final bool keepActionsVisible;
 
-  /// The text style a reply's text uses.
   static TextStyle textStyleOf(BuildContext context) =>
       UiType.textStyle(14, color: UiColors.of(context).textBody, height: 1.6);
 
@@ -242,7 +224,6 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
                       opacity: touch || _hover || widget.keepActionsVisible
                           ? 1
                           : 0,
-                      // Faded until hover, but still reachable by keyboard and screen readers.
                       alwaysIncludeSemantics: true,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -274,8 +255,6 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
   }
 }
 
-/// Whisper-quiet hover/footer micro-pill that opens the full GI turn receipt
-/// in an anchored popover on demand.
 class _GiReceiptMicroPill extends StatefulWidget {
   const _GiReceiptMicroPill({required this.receipt});
 
@@ -705,8 +684,6 @@ class _GiIdGroup extends StatelessWidget {
   }
 }
 
-/// A conversation's header: 52 px, the thread's face and name, a status word
-/// with its icon (never a coloured dot), and icon actions at the right.
 class UiThreadHeader extends StatelessWidget {
   const UiThreadHeader({
     super.key,
@@ -778,8 +755,6 @@ class UiThreadHeader extends StatelessWidget {
   }
 }
 
-/// The icon and colour a status tone draws with (DESIGN.md §1.6: the tone picks
-/// the icon, never a coloured dot).
 (IconData, Color) uiStatusLook(UiNodeTone tone, UiColors c) => switch (tone) {
   UiNodeTone.done => (LucideIcons.circleCheck, c.done),
   UiNodeTone.working => (LucideIcons.loaderCircle, c.working),
@@ -788,7 +763,6 @@ class UiThreadHeader extends StatelessWidget {
   UiNodeTone.neutral => (LucideIcons.circleDashed, c.textMuted),
 };
 
-/// Icon + word for a status (DESIGN.md §1.6); the tone picks the icon.
 class UiStatusWord extends StatelessWidget {
   const UiStatusWord({
     super.key,
@@ -833,8 +807,6 @@ class UiStatusWord extends StatelessWidget {
   }
 }
 
-/// Shared Warm Ink & Paper Markdown body for assistant replies across SDUI and
-/// headless Chat threads.
 class UiAssistantMarkdown extends StatelessWidget {
   const UiAssistantMarkdown(this.text, {super.key});
 
@@ -846,8 +818,6 @@ class UiAssistantMarkdown extends StatelessWidget {
   }
 }
 
-/// Other human participant's message in a DM or shared room: initials avatar,
-/// speaker label, `surfaceCard` bubble, and optional cards below.
 class UiPeerMessageBubble extends StatelessWidget {
   const UiPeerMessageBubble({
     super.key,

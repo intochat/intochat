@@ -8,12 +8,6 @@ import '../../src/theme/mix/ui_theme.dart';
 import '../../src/theme/tokens/ui_tokens.dart';
 import 'chat_workspace_client.dart';
 
-/// Structured Warm Ink & Paper call summary card (`DESIGN.md §13.5`).
-///
-/// Renders a compact `CardShell`-styled timeline entry for ended voice/video
-/// calls: Lucide icon (`phone` / `video`), tabular duration, participant count,
-/// collapsible `"Transcript (N lines)"` accordion, and `"Call again"` CTA.
-/// Zero emoji, zero raw hex, zero italics.
 class CallSummaryCard extends StatefulWidget {
   const CallSummaryCard({super.key, required this.summary, this.onCallAgain});
 

@@ -16,15 +16,12 @@ import 'local_account_io.dart'
     if (dart.library.js_interop) 'local_account_web.dart'
     as local;
 
-/// Builds the signed-in shell once a client is available.
 typedef ShellBuilder = Widget Function(
   IntoChatOSUiClient? client,
   String? statusMessage,
   Future<void> Function() switchAccount,
 );
 
-/// Creates a client for the given credentials, or throws if the kernel
-/// location cannot be resolved.
 typedef ClientFactory = IntoChatOSUiClient Function(
   BasicCredentials? credentials,
 );
@@ -32,7 +29,6 @@ typedef ClientFactory = IntoChatOSUiClient Function(
 IntoChatOSUiClient _fromEnvironment(BasicCredentials? credentials) =>
     IntoChatOSUiClient.fromEnvironment(credentials: credentials);
 
-// Verify the session before opening a workspace; connection failures remain retryable.
 final class BrainSessionGate extends StatefulWidget {
   const BrainSessionGate({
     super.key,
@@ -102,7 +98,6 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
     unawaited(_attempt(stored, fromStartup: true));
   }
 
-  /// Returns an error message when the credentials were rejected, else null.
   Future<String?> _attempt(
     BasicCredentials? credentials, {
     bool fromStartup = false,
@@ -121,7 +116,6 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
           await client.exchangeLocalPresence(presenceToken);
           _pendingWebPresenceToken = null;
         } on UiRequestException {
-          // Invalid or expired fragment proof: clear it and proceed to normal session check.
           _pendingWebPresenceToken = null;
         } on Object {
           client.close();
@@ -379,8 +373,6 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
     } on Object {
       client.close();
       if (!register && _caps.basicBootstrap) {
-        // The bootstrap administrator can use the configured Basic credential;
-        // readSession() validates and hydrates principalId/accountId/defaultBrainId in 1 request.
         final creds = BasicCredentials(username: username, password: password);
         final basic = widget.createClient(creds);
         try {
@@ -394,7 +386,7 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
             return null;
           }
         } on Object {
-          /* Show the same authentication error. */
+          assert(true);
         }
         basic.close();
       }
@@ -404,10 +396,6 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
     }
   }
 
-  /// Opens the account creation / Google sign-in screen WITHOUT calling
-  /// `POST /identity/logout`, keeping the active `try-*` guest session cookie
-  /// intact so `/identity/external`, `/identity/login`, or `/identity/register`
-  /// claims and promotes the Day-0 ephemeral brain in-place via `BrainClaimService`.
   Future<void> _claimGuestBrain() async {
     final activeGuest = _client;
     AuthCapabilities caps = _caps;
@@ -448,7 +436,6 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
       _phase = _Phase.probing;
       _client = null;
     });
-    // Remove the shell and cancel its subscriptions before replacing the cookie.
     await WidgetsBinding.instance.endOfFrame;
     try {
       await previous?.signOut();
@@ -523,8 +510,6 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
     return MaterialApp(
       title: 'IntoChat',
       debugShowCheckedModeBanner: false,
-      // v2 is the default for everyone and the gate runs before user
-      // settings load, so it always uses the IntoChat theme.
       theme: UiTheme.light('intochat'),
       darkTheme: UiTheme.dark('intochat'),
       themeMode: UiTheme.modeFor('intochat'),

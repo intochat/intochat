@@ -8,13 +8,6 @@ import 'livekit_call_controller.dart';
 
 export 'call_stage_view.dart' show CallStageView, isParticipantAudioMuted;
 
-/// Backwards-compatible LiveKit call stage wrapper delegating directly to the
-/// unified [CallStageView] (`DESIGN.md §13.5`).
-///
-/// Strictly tokenized onto Warm Ink & Paper (`UiColors` / `UiType` / `UiRadius`):
-/// zero raw hex literals, zero raw Material palette colors, zero colour status dots,
-/// zero italics, and all errors sanitized through [FriendlyErrorFormatter] into
-/// bounded [FriendlyErrorBanner].
 class VideoCallView extends StatefulWidget {
   const VideoCallView({
     super.key,

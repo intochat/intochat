@@ -13,24 +13,17 @@ web.AudioContext? _ensureAudioContext() {
   }
 }
 
-/// Synchronously primes/resumes a browser [web.AudioContext] inside the user's
-/// click handler BEFORE any async HTTP call (`POST /ai/calls/start`) drops user
-/// activation. Also resumes any existing LiveKit `<audio>` elements.
 void primeWebAudioFromUserGesture() {
   final ctx = _ensureAudioContext();
   if (ctx != null && ctx.state != 'running') {
     try {
       unawaited(ctx.resume().toDart.then<void>((_) {}, onError: (Object _) {}));
     } catch (_) {
-      // Ignore if browser rejects resume outside gesture.
     }
   }
   unawaited(_playLiveKitAudioElements());
 }
 
-/// Resumes the browser [web.AudioContext] and attempts to start all LiveKit
-/// `<audio>` elements, working around `livekit_client` 2.15.0's `_audio_html.dart`
-/// failing to call `_audioContext.resume()`.
 Future<bool> unlockWebAudioPlayback() async {
   var unlocked = false;
   final ctx = _ensureAudioContext();
@@ -63,7 +56,6 @@ Future<bool> _playLiveKitAudioElements() async {
         await audio.play().toDart;
         anyPlayed = true;
       } catch (_) {
-        // Autoplay policy blocked this element until another gesture.
       }
     }
   }

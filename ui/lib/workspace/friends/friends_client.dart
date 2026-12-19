@@ -4,7 +4,6 @@ import '../../src/composition/brain_session_controller.dart';
 import '../../src/generated/workspace_rpc.dart';
 import '../shared/json_map_reader.dart';
 
-/// Connected friend entry returned by `IFriends.GetDirectory` / `Redeem` / `AcceptFriendRequest`.
 final class FriendEntryDto {
   const FriendEntryDto({
     required this.account,
@@ -64,7 +63,6 @@ final class FriendEntryDto {
   String get atHandle => handle.isEmpty ? '' : '@$handle';
 }
 
-/// Incoming or outgoing mutual `@handle` friend request.
 final class FriendRequestDto {
   const FriendRequestDto({
     required this.requestId,
@@ -125,7 +123,6 @@ final class FriendRequestDto {
   bool get isPending => status.toLowerCase() == 'pending' || status == '0';
 }
 
-/// Active 15-minute single-use Friend Code.
 final class ActiveFriendCodeDto {
   const ActiveFriendCodeDto({
     required this.code,
@@ -157,9 +154,6 @@ final class ActiveFriendCodeDto {
     );
   }
 
-  /// Parses either a decoded JSON map (including `{'value': 'ABCD-EFGH-JKMN'}`
-  /// produced by [NeuronChannel.call] for plain JSON string responses) or a bare
-  /// string code.
   factory ActiveFriendCodeDto.fromRaw(
     Object? raw, {
     DateTime? fallbackExpiresAt,
@@ -195,7 +189,6 @@ final class ActiveFriendCodeDto {
       expiresAt != null && !expiresAt!.isAfter(nowUtc.toUtc());
 }
 
-/// Lookup result for an `@handle` search via `IFriends.LookupHandle`.
 final class FriendHandleLookupDto {
   const FriendHandleLookupDto({
     required this.handle,
@@ -232,7 +225,6 @@ final class FriendHandleLookupDto {
   String get atHandle => handle.isEmpty ? '' : '@$handle';
 }
 
-/// Full snapshot returned by `IFriends.GetDirectory`.
 final class FriendsDirectoryDto {
   const FriendsDirectoryDto({
     this.ownHandle = '',
@@ -293,7 +285,6 @@ final class FriendsDirectoryDto {
   int get pendingRequestCount => pendingIncoming.length;
 }
 
-/// Typed client contract for the headless `friends` neuron (`IFriends`).
 abstract interface class FriendsClient {
   Future<FriendsDirectoryDto> getDirectory();
   Future<ActiveFriendCodeDto> mintShortCode();
@@ -309,7 +300,6 @@ abstract interface class FriendsClient {
   Stream<Map<String, dynamic>> watchChanges();
 }
 
-/// Live [FriendsClient] backed by [BrainSessionController] gRPC-Web RPCs and signals.
 final class BrainFriendsClient implements FriendsClient {
   BrainFriendsClient({required this.session});
 

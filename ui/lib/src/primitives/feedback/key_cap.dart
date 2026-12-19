@@ -4,10 +4,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Tactile or flat keyboard shortcut cap (`FigCraft` `Display/KeyCap`, `DESIGN.md` §11.10).
-/// - Tactile (`flat: false`): `26px` tall, `surfaceCard` fill, `borderInput` 1px top/sides + `2px` bottom keycap lip.
-/// - Flat (`flat: true`): `22px` tall, `surfaceSunk` fill, `borderHairline` 1px border (for menu rows & button slots).
-/// Always uses Inter with `tnum: true` tabular figures (never monospace).
 final class UiKeyCap extends StatelessWidget {
   const UiKeyCap({
     super.key,

@@ -127,9 +127,6 @@ final class UiSheet extends StatelessWidget {
   }
 }
 
-/// Presents an adaptive modal sheet:
-/// - Bottom sheet on compact/mobile viewports (`width < compactBreakpoint`)
-/// - Centered dialog (or right-aligned side sheet when [sideSheet] is true) on desktop
 Future<T?> showUiSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,

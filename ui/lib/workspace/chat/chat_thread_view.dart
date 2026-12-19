@@ -33,7 +33,6 @@ import 'skill_bundle_card.dart';
 import 'slash_command_composer.dart';
 import 'spaces_client.dart';
 
-/// Native Warm Ink & Paper Chat thread surface (`DESIGN.md §13.3` & `§14`).
 class ChatThreadView extends StatefulWidget {
   const ChatThreadView({
     super.key,

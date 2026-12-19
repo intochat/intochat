@@ -35,13 +35,6 @@ String? _resolveButtonHint(ButtonNode node) {
   return null;
 }
 
-/// A button sends its command through [pressCommand], or performs its
-/// client-local intent. A refusal is shown by the host. When guarded
-/// (`.Guard(rule)`) or carrying a tooltip, renders a `DESIGN.md` §10.8 [Tooltip].
-///
-/// Routes both legacy string presets (`"primary"`, `"secondary"`, `"ghost"`,
-/// `"danger"`, `"link"`) and structured C# `Mix.Style()` JSON objects through
-/// the single [UiMixButton] primitive.
 Widget renderButton(
   ButtonNode node,
   NodeContext ctx, {
@@ -104,12 +97,6 @@ Widget renderButton(
         },
       );
 
-/// Sends a control's [command] through [NodeContext.act] (`POST /act`), the
-/// one route of a person's action, with the child-aware target and a field's
-/// [value] beside the args (the server adds it as `value` and the screen
-/// stamps who acted). A node with no command performs its client-local
-/// [intent] itself; the server never sees it. [key] names the node for the
-/// host's refusal message only.
 Future<ActivationOutcome> pressCommand(
   String key,
   Command? command,
@@ -146,7 +133,6 @@ Future<ActivationOutcome> pressCommand(
   );
 }
 
-// --- src/nodes/icon_button.dart ---
 Widget renderIconButton(IconButtonNode node, NodeContext ctx) => !node.visible
     ? const SizedBox.shrink()
     : Builder(
@@ -192,6 +178,5 @@ Widget renderIconButton(IconButtonNode node, NodeContext ctx) => !node.visible
         },
       );
 
-/// A bare intent is what a button performs; on its own it draws nothing.
 Widget renderIntent(IntentNode node, NodeContext ctx) =>
     const SizedBox.shrink();

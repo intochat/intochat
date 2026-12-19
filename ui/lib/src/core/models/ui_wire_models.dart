@@ -1,27 +1,16 @@
 import '../../generated/node_models.dart';
 import 'workspace_models.dart';
 
-// ── Client -> Kernel UI Actions ──────────────────────────────────────────────
 
-/// Typed wire envelope for a person's action or host report dispatched through
-/// [IntoChatOSUiClient.uiEvent].
-///
-/// Mirrors C# `AppUiEndpoints.ActRequest`, `ConfirmationEndpoints`, and
-/// `WebBrowserEndpoints` 1:1.
 sealed class UiAction {
   const UiAction();
 
-  /// Wire discriminator (`'act'`, `'confirmation'`, or `'webbrowser'`).
   String get kind;
 
-  /// Full wire representation including [kind] (for round-trip serialization).
   Map<String, Object?> toJson();
 
-  /// HTTP request body for the target endpoint (without client-only routing keys).
   Map<String, Object?> toRequestJson();
 
-  /// Decodes a [UiAction] from its JSON wire representation.
-  /// Throws [ArgumentError] for unknown kinds or browser actions.
   static UiAction fromJson(Map<String, dynamic> json) => switch (json['kind']) {
     'act' => ActAction.fromJson(json),
     'confirmation' => ConfirmationAction.fromJson(json),
@@ -30,9 +19,6 @@ sealed class UiAction {
   };
 }
 
-/// Command sent to `POST /brains/{workspace}/act`.
-///
-/// Mirrors C# `AppUiEndpoints.ActRequest(Neuron, Target, Signal, Args, Value)`.
 final class ActAction extends UiAction {
   const ActAction({
     required this.neuron,
@@ -86,7 +72,6 @@ final class ActAction extends UiAction {
       'ActAction(neuron: $neuron, target: $target, signal: $signal, args: $args, value: $value)';
 }
 
-/// Confirmation decision sent to `POST /brains/{workspace}/confirmations/{planId}`.
 final class ConfirmationAction extends UiAction {
   const ConfirmationAction({required this.planId, required this.approve});
 
@@ -131,17 +116,11 @@ final class ConfirmationAction extends UiAction {
   String toString() => 'ConfirmationAction(planId: $planId, approve: $approve)';
 }
 
-/// Embedded browser lifecycle report sent to
-/// `POST /brains/{workspace}/browsers/{connect|disconnect|unavailable}`.
-///
-/// Mirrors C# `WebBrowserEndpoints.BrowserConnect`, `BrowserDisconnect`, and
-/// `BrowserUnavailable`.
 sealed class WebBrowserAction extends UiAction {
   const WebBrowserAction({required this.name});
 
   final String name;
 
-  /// Route segment under `/browsers/`: `'connect'`, `'disconnect'`, or `'unavailable'`.
   String get action;
 
   @override
@@ -175,7 +154,6 @@ sealed class WebBrowserAction extends UiAction {
   }
 }
 
-/// Mirrors C# `WebBrowserEndpoints.BrowserConnect(Name, Port, SessionId)`.
 final class WebBrowserConnectAction extends WebBrowserAction {
   const WebBrowserConnectAction({
     required super.name,
@@ -215,7 +193,6 @@ final class WebBrowserConnectAction extends WebBrowserAction {
   int get hashCode => Object.hash(name, port, sessionId);
 }
 
-/// Mirrors C# `WebBrowserEndpoints.BrowserDisconnect(Name, SessionId)`.
 final class WebBrowserDisconnectAction extends WebBrowserAction {
   const WebBrowserDisconnectAction({
     required super.name,
@@ -251,7 +228,6 @@ final class WebBrowserDisconnectAction extends WebBrowserAction {
   int get hashCode => Object.hash(name, sessionId);
 }
 
-/// Mirrors C# `WebBrowserEndpoints.BrowserUnavailable(Name, Reason)`.
 final class WebBrowserUnavailableAction extends WebBrowserAction {
   const WebBrowserUnavailableAction({
     required super.name,
@@ -284,9 +260,7 @@ final class WebBrowserUnavailableAction extends WebBrowserAction {
   int get hashCode => Object.hash(name, reason);
 }
 
-// ── Kernel -> Client Node Read Payloads ──────────────────────────────────────
 
-/// Dart mirror of C# `IntoChat.OS.Modules.Flutter.ViewRef(Kind, Name)`.
 final class UiViewRef {
   const UiViewRef({required this.kind, required this.name});
 
@@ -312,12 +286,9 @@ final class UiViewRef {
   String toString() => 'UiViewRef(kind: $kind, name: $name)';
 }
 
-/// Typed wire envelope returned by `IntoChatOSUiClient.readNode` (`GET /apps/node`
-/// and `GET /apps/{name}/children/{path}`), aligned 1:1 with C# `ShellUiJsonContext`.
 sealed class UiNodePayload {
   const UiNodePayload();
 
-  /// Decodes a JSON object returned for [kind] into its typed [UiNodePayload].
   static UiNodePayload fromJson(String kind, Map<String, dynamic> json) =>
       switch (kind) {
         'view' ||
@@ -331,8 +302,6 @@ sealed class UiNodePayload {
         _ => ErrorPayload(error: 'Unknown node kind: $kind'),
       };
 
-  /// Decodes an arbitrary JSON value (including `null` when a screen or view is
-  /// not yet loaded) for [kind].
   static UiNodePayload fromDynamic(String kind, Object? raw) {
     if (raw == null) {
       return switch (kind) {
@@ -355,9 +324,6 @@ sealed class UiNodePayload {
   }
 }
 
-/// Published view payload covering both C# `PublishedView(Alias, Generation, View)`
-/// and direct `DigitalBrain.UI.View` (such as the confirmation inbox) as well as
-/// an empty/preparing view (`view == null`).
 final class PublishedViewPayload extends UiNodePayload {
   const PublishedViewPayload({
     this.alias,
@@ -370,8 +336,6 @@ final class PublishedViewPayload extends UiNodePayload {
   final int generation;
   final AppView? view;
 
-  /// Optional wire `acts` discriminator on the inner view object (e.g. `'act'`
-  /// for `IScreen` views).
   final String? acts;
 
   bool get isScreenView => acts == 'act';
@@ -393,8 +357,6 @@ final class PublishedViewPayload extends UiNodePayload {
   }
 }
 
-/// Viewport payload covering C# `UnitViewportResponse`, `EmptyViewportResponse`,
-/// and `TargetedViewportResponse` in `ShellUiJsonContext`.
 final class ViewportPayload extends UiNodePayload {
   const ViewportPayload({
     this.generation,
@@ -404,19 +366,14 @@ final class ViewportPayload extends UiNodePayload {
     this.error,
   });
 
-  /// Present on `UnitViewportResponse`.
   final int? generation;
 
-  /// Present on `EmptyViewportResponse` and `TargetedViewportResponse`.
   final int? revision;
 
-  /// Present on `TargetedViewportResponse` (and nullable on `UnitViewportResponse`).
   final WorkspaceViewReference? target;
 
-  /// Target view or child surface to host inside the viewport.
   final UiViewRef? root;
 
-  /// Optional error message shown above [root] or centered when [root] is null.
   final String? error;
 
   factory ViewportPayload.fromJson(Map<String, dynamic> json) {
@@ -451,7 +408,6 @@ final class ViewportPayload extends UiNodePayload {
   };
 }
 
-/// Web browser node payload mirroring C# `WebBrowserView` in `ShellUiJsonContext`.
 final class WebBrowserPayload extends UiNodePayload {
   const WebBrowserPayload({
     this.name = '',
@@ -500,7 +456,6 @@ final class WebBrowserPayload extends UiNodePayload {
   };
 }
 
-/// Connect response payload mirroring C# `ConnectResponse(Root, ActivationApp)`.
 final class ConnectPayload extends UiNodePayload {
   const ConnectPayload({this.root, this.activationApp});
 
@@ -527,7 +482,6 @@ final class ConnectPayload extends UiNodePayload {
   };
 }
 
-/// Error payload mirroring C# `UiErrorResponse(Error, Reason)`.
 final class ErrorPayload extends UiNodePayload {
   const ErrorPayload({required this.error, this.reason});
 

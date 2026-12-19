@@ -8,10 +8,6 @@ import 'package:flutter/widgets.dart' show WidgetsBinding;
 
 import 'brain_viz_models.dart';
 
-/// Packs node positions as `[x0, y0, z0, x1, y1, z1, ...]` using a 3D
-/// Barnes-Hut octree (`O(N log N)`) in a background [Isolate] via
-/// [TransferableTypedData], with automatic synchronous fallback when running on
-/// Web or inside widget test harnesses.
 class BrainLayoutEngine {
   BrainLayoutEngine({bool? useIsolate})
     : _useIsolate = useIsolate ?? (!_isTestBinding && !kIsWeb);
@@ -49,8 +45,6 @@ class BrainLayoutEngine {
 
   void Function(Float32List positions)? onPositionsUpdated;
 
-  /// Updates the solver with the latest graph topology and initializes Tier 0
-  /// lobes on a cortical golden-angle 3D ellipsoid.
   Future<void> setTopology({
     required List<BrainVizNode> nodes,
     required List<BrainVizEdge> edges,
@@ -68,7 +62,6 @@ class BrainLayoutEngine {
     final lobeOwner = Int32List(n);
     final initPos = Float32List(n * 3);
 
-    // Collect Tier 0 lobes (and create implicit lobe map by id).
     final lobeIndices = <String, int>{};
     final lobeOrder = <int>[];
     for (var i = 0; i < n; i++) {
@@ -80,7 +73,6 @@ class BrainLayoutEngine {
       }
     }
 
-    // Position Tier 0 lobes on a cortical golden-angle 3D ellipsoid.
     final lobeCount = math.max(1, lobeOrder.length);
     for (var k = 0; k < lobeOrder.length; k++) {
       final idx = lobeOrder[k];
@@ -98,7 +90,6 @@ class BrainLayoutEngine {
       lobeOwner[idx] = idx;
     }
 
-    // Preserve previous positions for existing node IDs to prevent jumps.
     final prevMap = _idToIndex;
     final prevPos = _positions;
 
@@ -121,7 +112,6 @@ class BrainLayoutEngine {
         initPos[i * 3 + 1] = node.initialPosition!.$2;
         initPos[i * 3 + 2] = node.initialPosition!.$3;
       } else {
-        // Seed around owning lobe with deterministic golden-angle offset.
         final ox = ownerIdx >= 0 ? initPos[ownerIdx * 3] : 0.0;
         final oy = ownerIdx >= 0 ? initPos[ownerIdx * 3 + 1] : 0.0;
         final oz = ownerIdx >= 0 ? initPos[ownerIdx * 3 + 2] : 0.0;
@@ -160,8 +150,6 @@ class BrainLayoutEngine {
     _revision = revision;
     _settled = false;
 
-    // Always run 2 quick warmup settle steps synchronously so the very first
-    // painted frame is cleanly separated.
     _syncSolver.configure(
       nodeCount: n,
       tiers: tiers,
@@ -192,8 +180,6 @@ class BrainLayoutEngine {
     }
   }
 
-  /// Requests one physics step (asynchronously in the background [Isolate], or
-  /// synchronously in test/web fallback). No-ops once settled until topology changes.
   void requestStep({double dt = 0.016}) {
     if (_disposed || _nodeCount <= 0 || _settled) return;
 
@@ -209,8 +195,6 @@ class BrainLayoutEngine {
     onPositionsUpdated?.call(_positions);
   }
 
-  /// Runs a synchronous Barnes-Hut layout step directly (useful for
-  /// deterministic benchmarks and unit tests).
   Float32List stepSync({double dt = 0.016, int iterations = 1}) {
     if (_nodeCount <= 0) return _positions;
     _settled = _syncSolver.step(dt: dt, iterations: iterations);
@@ -237,7 +221,6 @@ class BrainLayoutEngine {
       );
       await _readyCompleter!.future;
     } catch (_) {
-      // Automatic fallback to synchronous solver if Isolate.spawn fails.
       _teardownIsolate();
       if (!(_readyCompleter?.isCompleted ?? true)) {
         _readyCompleter?.complete();
@@ -296,7 +279,6 @@ class BrainLayoutEngine {
     final y = 1.0 - (2.0 * index + 1.0) / count;
     final ring = math.sqrt(math.max(0.0, 1.0 - y * y));
     final theta = math.pi * (3.0 - math.sqrt(5.0)) * index;
-    // Cortical ellipsoid proportions: wider bilaterally (x), flatter (y), elongated (z).
     const rx = 1.05;
     const ry = 0.72;
     const rz = 0.92;
@@ -400,11 +382,8 @@ void _layoutIsolateEntry(SendPort mainSendPort) {
   });
 }
 
-/// Zero-allocation iterative 3D Barnes-Hut Octree force-directed layout solver.
-///
-/// Uses flat typed arrays so 5,000+ nodes step in `<4ms` without GC churn.
 class _BarnesHutSolver {
-  static const double _thetaSq = 0.49; // theta = 0.7
+  static const double _thetaSq = 0.49;
   static const double _softening = 0.004;
   static const int _maxDepth = 20;
 
@@ -419,7 +398,6 @@ class _BarnesHutSolver {
   Float32List _velocities = Float32List(0);
   Float32List _forces = Float32List(0);
 
-  // Flat Octree buffers.
   int _octCap = 0;
   int _octCount = 0;
   Float32List _octCx = Float32List(0);
@@ -572,7 +550,6 @@ class _BarnesHutSolver {
         : (_tiers[bodyIdx] == 1 ? 1.0 : 0.45);
 
     while (true) {
-      // Update running center of mass.
       final oldMass = _octMass[node];
       final newMass = oldMass + bodyMass;
       _octComX[node] = (_octComX[node] * oldMass + x * bodyMass) / newMass;
@@ -582,18 +559,15 @@ class _BarnesHutSolver {
 
       final existing = _octBody[node];
       if (existing == -1 && oldMass == 0.0) {
-        // Empty leaf -> claim it.
         _octBody[node] = bodyIdx;
         return;
       }
 
       if (depth >= _maxDepth) {
-        // Guard against coincident points: aggregate into this leaf.
         return;
       }
 
       if (existing >= 0) {
-        // Subdivide leaf: push existing body down first.
         _octBody[node] = -2;
         final exBase = existing * 3;
         final ex = positions[exBase];
@@ -648,10 +622,9 @@ class _BarnesHutSolver {
       _forces.fillRange(0, _n * 3, 0.0);
       _buildOctree();
 
-      // 1. O(N log N) Barnes-Hut repulsion for mobile nodes (Tier 1 & Tier 2).
       const repulsionK = 0.012;
       for (var i = 0; i < _n; i++) {
-        if (_tiers[i] == 0) continue; // Lobes keep cortical ellipsoid slots.
+        if (_tiers[i] == 0) continue;
         final base = i * 3;
         final px = positions[base];
         final py = positions[base + 1];
@@ -703,7 +676,6 @@ class _BarnesHutSolver {
           }
         }
 
-        // 2. Owning Lobe attraction + Tier 2 constellation orbit.
         final owner = _lobeOwner[i];
         if (owner >= 0 && owner != i) {
           final oBase = owner * 3;
@@ -723,13 +695,11 @@ class _BarnesHutSolver {
           fy += ry * radialF;
           fz += rz * radialF;
 
-          // Gentle tangential constellation swirl for Tier 2 Memory/RelateDB.
           if (_tiers[i] >= 2) {
             fx += -rz * 0.55;
             fz += rx * 0.55;
           }
         } else {
-          // Gentle containment toward cortical origin.
           fx -= px * 0.35;
           fy -= py * 0.35;
           fz -= pz * 0.35;
@@ -740,7 +710,6 @@ class _BarnesHutSolver {
         _forces[base + 2] += fz;
       }
 
-      // 3. Edge spring attraction.
       const springK = 1.4;
       for (var e = 0; e < _edgeFrom.length; e++) {
         final a = _edgeFrom[e];
@@ -769,7 +738,6 @@ class _BarnesHutSolver {
         }
       }
 
-      // 4. Integrate velocities & positions with damping and stability clamp.
       const damping = 0.80;
       const maxDelta = 0.06;
       final maxSpeed = maxDelta / clampedDt;

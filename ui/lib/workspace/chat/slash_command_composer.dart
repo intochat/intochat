@@ -23,9 +23,6 @@ final class ComposerAutocompleteItem {
   final bool isSlashCommand;
 }
 
-/// Slash command (`/ino`, `/ci`, `/poll`, `/crystallize`, `/call`) &
-/// `@mention` (`@ino`, `@here`, `@owner`, `@builder`, Space members)
-/// autocomplete overlay for Space and DM composers.
 class SlashCommandComposerOverlay extends StatelessWidget {
   const SlashCommandComposerOverlay({
     super.key,

@@ -1,7 +1,5 @@
-/// Semantic node tones and pure wire tone/style/density parsers.
 library;
 
-/// Spatial density scale for spacing, row heights, paddings, and control heights.
 enum UiDensity {
   compact(0.82, 'compact', 'Compact'),
   comfortable(1.0, 'comfortable', 'Comfortable'),
@@ -9,16 +7,12 @@ enum UiDensity {
 
   const UiDensity(this.factor, this.id, this.label);
 
-  /// Multiplier applied to general spacing tokens.
   final double factor;
 
-  /// Canonical persisted wire identifier (`compact`, `comfortable`, `spacious`).
   final String id;
 
-  /// Human-readable display label.
   final String label;
 
-  /// Resolves a stored density identifier, defaulting to [UiDensity.comfortable].
   static UiDensity fromId(String? raw) {
     final normalized = raw?.trim().toLowerCase();
     for (final value in values) {
@@ -28,12 +22,10 @@ enum UiDensity {
   }
 }
 
-/// Semantic node tone resolved across `Badge`, `TagPill`, `Text`, and `InfoBar`.
 enum UiNodeTone { neutral, accent, done, working, error }
 
 enum TextToneVariant { muted, strong, semantic }
 
-/// Resolves all C# semantic tone strings (`accent`, `ok`, `info`, `warn`, `needs-you`, `idle`, etc.).
 UiNodeTone nodeToneOf(String tone) => parseUiNodeTone(tone);
 
 UiNodeTone parseUiNodeTone(String tone) => switch (tone.trim().toLowerCase()) {

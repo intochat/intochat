@@ -9,18 +9,12 @@ import 'compact_places.dart';
 import '../bar/desktop_overlays.dart';
 import 'empty_home.dart';
 
-/// Width below which the desktop shell switches to the Compact mobile layout.
 const double kDesktopCompactBreakpoint = 600.0;
 
-/// Width at or above which the desktop shell switches to the Expanded floating
-/// window manager layout.
 const double kDesktopExpandedBreakpoint = 1024.0;
 
-/// Adaptive single-pane shell mode for non-expanded viewports.
 enum DesktopAdaptiveLayoutMode { compact, medium }
 
-/// Compact (`<600px`) and Medium (`600–1024px`) adaptive desktop shells, plus
-/// the Active Apps, All Apps, and Theme Studio modal bottom sheets.
 class DesktopAdaptiveShell extends StatelessWidget {
   const DesktopAdaptiveShell({
     super.key,
@@ -79,7 +73,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final Widget? presenceLayer;
   final SovereignHardwareController? sovereignHardware;
 
-  /// Minimum interactive hit target on compact `<600px` screens (DESIGN.md §17.4).
   static const double kCompactTouchTargetMin = 44.0;
 
   List<UiNavBarItem> _buildAdaptiveNavItems() => const [
@@ -153,7 +146,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
     );
   }
 
-  /// Presents the Active Apps bottom sheet for compact and medium layouts.
   static Future<void> showActiveAppsSheet({
     required BuildContext context,
     required List<DesktopWindowProjection> mruWindows,
@@ -230,7 +222,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
     );
   }
 
-  /// Presents the All Apps launcher grid sheet for compact layouts.
   static Future<void> showAllAppsSheet({
     required BuildContext context,
     required List<SmartAppTileSpec> launcherApps,

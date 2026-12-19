@@ -8,9 +8,6 @@ import '../../theme/tokens/ui_type.dart';
 import '../overlays/menu.dart';
 import 'button.dart';
 
-/// Structured descriptor for an action inside [UiOverflowSafeActionRow],
-/// enabling both intrinsic width budgeting and native `"More"` [UiMenu]
-/// overflow items when space is constrained.
 final class UiOverflowActionItem {
   const UiOverflowActionItem({
     required this.widget,
@@ -35,10 +32,6 @@ final class UiOverflowActionItem {
   final double? minWidth;
 }
 
-/// Overflow-safe horizontal action row (`FigCraft` `Layout/OverflowSafeActionRow`)
-/// that preserves intrinsic minimum button label widths (zero `"Uninst..."`
-/// ellipsis clipping) and spills trailing low-priority actions into a `"More"`
-/// [UiMenu] (`···`) when constrained by [maxVisible] or available width.
 final class UiOverflowSafeActionRow extends StatelessWidget {
   const UiOverflowSafeActionRow({
     super.key,
@@ -208,8 +201,6 @@ final class UiOverflowSafeActionRow extends StatelessWidget {
           }
         }
 
-        // Always keep at least one primary action visible when width permits
-        // a single button + overflow trigger, or fall back to pure overflow menu.
         if (count == 0 && cap > 0) {
           final firstWidth = _estimateItemWidth(context, effective.first);
           final hasMore = effective.length > 1;
@@ -271,5 +262,4 @@ final class UiOverflowSafeActionRow extends StatelessWidget {
   }
 }
 
-/// Convenience alias icon exposed for callers building overflow triggers.
 const IconData kOverflowMenuIcon = LucideIcons.ellipsis;

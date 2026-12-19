@@ -4,7 +4,6 @@ import 'wire_tones.dart' show UiDensity;
 
 enum DiffChangeVariant { added, deleted, renamed, modified }
 
-/// Canonical view and shell transition modes emitted by `IntoChat.OS.UI.ViewTransition`.
 enum WireViewTransition {
   none,
   fadeThrough,
@@ -152,8 +151,6 @@ bool isAllowedOpenWindowUri(Uri? uri) =>
     !uri.hasPort &&
     !uri.hasFragment;
 
-/// `os://window/{path}` for the shell's own sheets: `/secure` (Secret Vault)
-/// and `/save-brain` (Save My Brain).
 bool isWindowUri(Uri? uri, String path) =>
     uri != null &&
     uri.scheme == 'os' &&
@@ -165,7 +162,6 @@ bool isWindowUri(Uri? uri, String path) =>
 
 final RegExp _secretNamePattern = RegExp(r'^[A-Za-z0-9._/-]{1,128}$');
 
-/// A vault secret name an `os://window/secure` intent may preset.
 bool isValidSecretName(String name) => _secretNamePattern.hasMatch(name);
 
 bool isValidIntentAppKey(String key) => _intentAppKeyPattern.hasMatch(key);
@@ -424,9 +420,6 @@ bool isDangerButtonWire(String tone, Object? style, ButtonVariant? variant) {
   return false;
 }
 
-/// If [signal] switches OS density (`gallery.setDensity` or
-/// `settings.set-appearance` with `key == "density"`), returns the resolved
-/// [UiDensity]; otherwise returns `null`.
 UiDensity? parseDensityChangeCommand(String signal, Object? args) {
   final normalizedSignal = signal.trim().toLowerCase();
   if (normalizedSignal == 'gallery.setdensity') {

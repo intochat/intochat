@@ -11,7 +11,6 @@ import '../theme/mix/ui_theme.dart';
 import '../theme/tokens/ui_shadows.dart';
 import '../theme/tokens/ui_tokens.dart';
 
-/// Result selected from [ScreenSharePickerDialog].
 class ScreenShareSelection {
   const ScreenShareSelection({
     required this.sourceId,
@@ -28,8 +27,6 @@ class ScreenShareSelection {
   final bool mediaMode;
 }
 
-/// Native desktop picker for sharing an entire screen or a specific window,
-/// with system audio and 60fps Film / Media mode toggles (`DESIGN.md` §13.5).
 class ScreenSharePickerDialog extends StatefulWidget {
   const ScreenSharePickerDialog({super.key});
 
@@ -50,7 +47,7 @@ class _ScreenSharePickerDialogState extends State<ScreenSharePickerDialog> {
   List<DesktopCapturerSource> _windows = const [];
   bool _loading = true;
   String? _error;
-  int _tab = 0; // 0 = Screens, 1 = Windows
+  int _tab = 0;
   bool _captureAudio = true;
   bool _mediaMode = false;
   DesktopCapturerSource? _selected;

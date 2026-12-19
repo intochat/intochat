@@ -2,22 +2,14 @@ import 'package:http/http.dart' as http;
 
 import 'basic_credentials.dart';
 
-/// Captures Set-Cookie from the kernel and re-sends Cookie on later calls.
-/// Loopback dev auth does not need cookies once a bootstrap owner exists, but
-/// login/bootstrap cookies keep Flutter working when loopback cannot apply.
 final class CookieHttpClient extends http.BaseClient {
   CookieHttpClient(this._inner, {this.credentials, this.presenceToken});
 
   final http.Client _inner;
   final Map<String, String> _cookies = {};
 
-  /// Attached to every outgoing request. The single choke point every call
-  /// funnels through, so SSE streams and multipart voice uploads are covered
-  /// without touching their own send sites.
   final BasicCredentials? credentials;
 
-  /// Desktop local presence proof (`X-IntoChat-Presence: <token>`) attached to
-  /// every outgoing HTTP and SSE request when non-empty.
   final String? presenceToken;
 
   Map<String, String> get cookies => Map.unmodifiable(_cookies);
@@ -50,7 +42,6 @@ final class CookieHttpClient extends http.BaseClient {
   }
 
   void _captureCookies(Map<String, String> headers) {
-    // package:http lower-cases header names; multiple Set-Cookie may be joined.
     final raw = headers['set-cookie'];
     if (raw == null || raw.isEmpty) {
       return;
@@ -71,16 +62,13 @@ final class CookieHttpClient extends http.BaseClient {
     }
   }
 
-  /// Best-effort split when multiple Set-Cookie headers were folded into one.
   static Iterable<String> _splitSetCookie(String raw) {
-    // Commas separate cookies only when not inside Expires=... date values.
     final result = <String>[];
     var start = 0;
     var i = 0;
     while (i < raw.length) {
       if (raw[i] == ',') {
         final slice = raw.substring(start, i);
-        // Expires=Wed, 26 Aug … — keep reading if this looks like a date comma.
         if (RegExp(
           r'expires\s*=\s*\w+$',
           caseSensitive: false,

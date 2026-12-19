@@ -5,7 +5,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Shared centered reading-column wrapper for message timelines.
 class UiCenteredTimelineColumn extends StatelessWidget {
   const UiCenteredTimelineColumn({
     super.key,
@@ -25,7 +24,6 @@ class UiCenteredTimelineColumn extends StatelessWidget {
   );
 }
 
-/// Shared centered pill for system notices inside a chat timeline.
 class UiSystemNoticePill extends StatelessWidget {
   const UiSystemNoticePill({super.key, required this.text});
 
@@ -48,7 +46,6 @@ class UiSystemNoticePill extends StatelessWidget {
   }
 }
 
-/// Shared "Ino is thinking…" indicator bubble for active assistant turns.
 class UiThinkingBubble extends StatelessWidget {
   const UiThinkingBubble({super.key, this.label = 'Ino is thinking…'});
 
@@ -97,7 +94,6 @@ class UiThinkingBubble extends StatelessWidget {
   }
 }
 
-/// Shared typing indicator row for multi-participant chats.
 class UiTypingIndicator extends StatelessWidget {
   const UiTypingIndicator({super.key, required this.names});
 
@@ -123,7 +119,6 @@ class UiTypingIndicator extends StatelessWidget {
   }
 }
 
-/// Shared inline error callout rendered beneath an assistant reply.
 class UiInlineErrorBanner extends StatelessWidget {
   const UiInlineErrorBanner({super.key, required this.message});
 
@@ -149,8 +144,6 @@ class UiInlineErrorBanner extends StatelessWidget {
   }
 }
 
-/// Shared wrapping row for attachment chips (staged in composer or rendered
-/// above a message bubble).
 class UiAttachmentChipWrap extends StatelessWidget {
   const UiAttachmentChipWrap({
     super.key,

@@ -6,7 +6,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../theme/tokens/ui_type.dart';
 
-/// A single numbered option in [DockedPromptComposer].
 @immutable
 class DockedPromptOption {
   const DockedPromptOption({
@@ -22,8 +21,6 @@ class DockedPromptOption {
   final bool isPrimary;
 }
 
-/// Compact banner shown above the chat composer when the user pressed `Esc`
-/// to chat about a pending prompt (`DESIGN.md` §14.8).
 class PromptWaitingBanner extends StatelessWidget {
   const PromptWaitingBanner({
     super.key,
@@ -80,11 +77,6 @@ class PromptWaitingBanner extends StatelessWidget {
   }
 }
 
-/// Keyboard-first docked prompt (`DESIGN.md` §14.8):
-/// - `1..9` selects and confirms the numbered option.
-/// - `↑` / `↓` moves focus across options.
-/// - `Enter` confirms the highlighted option.
-/// - `Esc` defers to `"Chat about this"` (triggering [onDeferToChat]).
 class DockedPromptComposer extends StatefulWidget {
   const DockedPromptComposer({
     super.key,

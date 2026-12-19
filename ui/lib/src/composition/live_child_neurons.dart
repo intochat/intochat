@@ -1,9 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-/// The UI child neurons (`Screen.Child<T>`, wire `refKind: 'child'`) mounted
-/// right now, by the root neuron that owns them. A [ViewHost] for a child adds
-/// its key path while it is mounted and removes it on dispose, so a window's
-/// Live Brain shows the app's real child widgets instead of a fixed sketch.
 class LiveChildNeurons extends ChangeNotifier {
   LiveChildNeurons._();
 
@@ -11,8 +7,6 @@ class LiveChildNeurons extends ChangeNotifier {
 
   final Map<String, Map<String, int>> _byRoot = {};
 
-  /// Adds one mount of [path] under [root]; the same child mounted twice (a
-  /// window and its adaptive viewport) is one neuron until both are gone.
   void mount(String root, String path) {
     if (root.isEmpty || path.isEmpty) return;
     final children = _byRoot.putIfAbsent(root, () => {});
@@ -34,7 +28,6 @@ class LiveChildNeurons extends ChangeNotifier {
     _notifyLater();
   }
 
-  /// The child key paths mounted under any root that names [appId], sorted.
   List<String> childrenOf(String appId) {
     final paths = <String>{};
     for (final entry in _byRoot.entries) {
@@ -49,7 +42,6 @@ class LiveChildNeurons extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Mounts happen while the tree builds; listeners rebuild after the frame.
   bool _scheduled = false;
   void _notifyLater() {
     if (_scheduled) return;
@@ -61,8 +53,6 @@ class LiveChildNeurons extends ChangeNotifier {
   }
 }
 
-/// The app a root neuron name belongs to: `neuron://b/apps/tasks`,
-/// `b/apps/tasks/view` and `app.tasks` all name `tasks`.
 String? appIdOfRoot(String root) {
   var name = root.trim();
   if (name.startsWith('neuron://')) name = name.substring('neuron://'.length);

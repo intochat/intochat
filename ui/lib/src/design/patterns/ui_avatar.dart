@@ -7,8 +7,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/mix/ui_theme.dart';
 
-/// Person avatar on `surfaceInk` with `onInk` initials and an optional Lucide
-/// status icon badge (never a colour dot, `DESIGN.md §1.6 & §15.7`).
 class UiAvatar extends StatelessWidget {
   const UiAvatar({
     super.key,

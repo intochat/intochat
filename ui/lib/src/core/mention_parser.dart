@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-/// Parsed active `@mention` token at the current composer caret.
 typedef ActiveMentionToken = ({int start, int end, String query});
 
 final RegExp _mentionBoundaryRe = RegExp(r'[\s(\["\x27,:;]');
@@ -9,7 +8,6 @@ final RegExp _whitespaceRe = RegExp(r'\s');
 final RegExp _leadingAtRe = RegExp(r'^@+');
 final RegExp _handleSplitRe = RegExp(r'[\s·]+');
 
-/// Extracts the active `@handle` token at the caret, respecting a dismissed offset.
 ActiveMentionToken? parseActiveMentionToken(
   String text,
   TextSelection selection, {
@@ -36,7 +34,6 @@ ActiveMentionToken? parseActiveMentionToken(
   return null;
 }
 
-/// Builds deduplicated `@mention` candidates from `@Ino` and thread message senders.
 List<String> resolveMentionCandidates(
   List<MessageNode> messages,
   String query,

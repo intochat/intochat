@@ -8,14 +8,6 @@ import '../../generated/node_commands.dart';
 import '../../theme/icons/ui_icon.dart';
 import '../node_context.dart';
 
-/// What a tree neuron draws: the selected node and the expanded folders from
-/// the neuron's view; the nodes from the child's props, each under its parent
-/// and siblings in props order. The selection and the expanded folders are
-/// each the props' when the parent owns them, else the neuron's. A tap on a
-/// node sends `Select`, a tap on a folder's chevron `ExpandNode` with the
-/// opposite state, both to the neuron itself (`.`); the parent checks the id
-/// against the props. A node other nodes sit in is a folder; a node whose
-/// parent is not drawn is not drawn either. Disabled props send nothing.
 Widget renderTreeView(TreeViewNode node, NodeContext ctx) {
   final props = TreeProps.fromJson(ctx.childProps);
   final selectedId = props.selectedId ?? node.selectedId;
@@ -23,7 +15,6 @@ Widget renderTreeView(TreeViewNode node, NodeContext ctx) {
   final enabled = props.isEnabled && ctx.interactive;
   final parents = {for (final item in props.nodes) ?item.parentId};
 
-  // `drawn` guards against parent ids that form a cycle: a node is drawn once.
   List<Widget> level(
     String? parentId,
     int depth,
@@ -109,7 +100,6 @@ class _TreeRow extends StatelessWidget {
     final icon =
         (item.icon == null ? null : uiIcon(item.icon!)) ??
         (isFolder ? LucideIcons.folder : LucideIcons.file);
-    // A browser finds a node by its id: `flt-semantics-identifier="node:<id>"`.
     return Semantics(
       identifier: 'node:${item.id}',
       selected: isSelected,

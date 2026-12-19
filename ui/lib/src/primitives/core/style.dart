@@ -16,8 +16,6 @@ double? _nonNegativeDouble(Object? raw) {
   return math.max(0.0, v);
 }
 
-/// Optional state-specific style overrides mirroring C# `Mix.Style()`
-/// `hover`, `press`, and `focus` blocks.
 @immutable
 final class UiStyleStateOverride {
   const UiStyleStateOverride({
@@ -93,8 +91,6 @@ final class UiStyleStateOverride {
   );
 }
 
-/// Style of a Mix primitive: tone, typography, elevation, padding, radius,
-/// motion, and per-state overrides (`hover`, `press`, `focus`).
 @immutable
 final class UiStyleData {
   const UiStyleData({
@@ -151,8 +147,6 @@ final class UiStyleData {
     );
   }
 
-  /// Parses a wire `style` value that may be either a structured C#
-  /// `Mix.Style()` JSON object (`Map`) or a legacy string preset (`"primary"`).
   static UiStyleData? fromWire(Object? raw) {
     if (raw is Map<String, dynamic>) {
       return UiStyleData.fromJson(raw);
@@ -168,8 +162,6 @@ final class UiStyleData {
     return null;
   }
 
-  /// Creates a [UiStyleData] from a legacy string preset name (`primary`,
-  /// `secondary`, `ghost`, `danger`, `link`).
   factory UiStyleData.fromPreset(String preset) {
     final normalized = preset.trim().toLowerCase();
     return switch (normalized) {
@@ -191,8 +183,6 @@ final class UiStyleData {
     };
   }
 
-  /// Merges active [focus], [hover], and [press] state overrides (in increasing
-  /// precedence) onto this base style.
   UiStyleData resolve({
     bool hovered = false,
     bool pressed = false,
@@ -295,10 +285,6 @@ final class UiStyleData {
   );
 }
 
-/// Single authoritative mapper converting C# [UiStyleData] into Flutter Mix
-/// [BoxStyler], shadows, scale, and Inter [TextStyle] so C#-authored padding,
-/// radius, tone, typography, elevation, motion, and state overrides render
-/// with 1-to-1 parity across every UI control.
 abstract final class UiStyleMapper {
   static Color resolveToneBackground(UiColors colors, String tone) =>
       switch (tone.trim().toLowerCase()) {
@@ -563,9 +549,6 @@ abstract final class UiStyleMapper {
     return styler;
   }
 
-  /// Builds a declarative `mix` [BoxStyler] with native `.onFocused`,
-  /// `.onHovered`, `.onPressed`, and `.onDisabled` widget-state variants for
-  /// `PressableBox` and `WidgetState`-driven containers.
   static BoxStyler widgetStateBoxStyler(
     BuildContext context,
     UiStyleData style,

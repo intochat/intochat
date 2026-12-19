@@ -6,9 +6,6 @@ import '../../wire/codecs/markdraw_canvas_codec.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../node_context.dart';
 
-/// Renders a [CanvasViewNode] using the real [md.MarkdrawEditor] (package:markdraw ^0.2.0)
-/// with OS-theme-matched dark/light canvas background, clean studio chrome,
-/// and bidirectional hydration back to `IMarkdrawCanvas`.
 Widget renderCanvasView(CanvasViewNode node, NodeContext ctx) =>
     MarkdrawCanvasViewWidget(
       key: ValueKey('canvas:${node.key}'),
@@ -16,7 +13,6 @@ Widget renderCanvasView(CanvasViewNode node, NodeContext ctx) =>
       ctx: ctx,
     );
 
-/// Live Markdraw editor surface backed by `package:markdraw` ^0.2.0.
 class MarkdrawCanvasViewWidget extends StatefulWidget {
   const MarkdrawCanvasViewWidget({
     super.key,
@@ -129,7 +125,6 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
       _lastSyncedMarkdraw = ctrl.serializeScene().trim();
       _applyServerSelection(node.selectedElementId);
     } catch (_) {
-      // Preserve current editor viewport/state if incoming text is partial.
     } finally {
       _applyingServerState = false;
     }
@@ -151,7 +146,6 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
         ctrl.applyResult(md.SetSelectionResult({target}));
       }
     } catch (_) {
-      // Ignore selection mismatches on transient updates.
     } finally {
       _applyingServerState = false;
     }
@@ -180,7 +174,6 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
         MarkdrawCanvasCodec.buildSyncPayload(widget.node.revision, serialized),
       );
     } catch (_) {
-      // Ignore transient serialization errors during in-progress strokes.
     }
   }
 
@@ -200,7 +193,6 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
         activeCtrl.zoomToFit(size);
         _lastSyncedMarkdraw = activeCtrl.serializeScene().trim();
       } catch (_) {
-        // Keep default 100% viewport if bounds calculation cannot fit.
       } finally {
         _applyingServerState = false;
       }

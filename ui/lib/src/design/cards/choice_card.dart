@@ -14,8 +14,6 @@ class ChoiceOption {
   final IconData? icon;
 }
 
-/// Choice: 2 to 5 options when the chat can't tell which one you mean, as a
-/// numbered list that ends with "Chat about this".
 class ChoiceCard extends StatelessWidget {
   const ChoiceCard({
     super.key,
@@ -30,7 +28,6 @@ class ChoiceCard extends StatelessWidget {
   final String question;
   final List<ChoiceOption> options;
 
-  /// Index of the answer; null while waiting.
   final int? picked;
   final ValueChanged<int>? onPick;
 

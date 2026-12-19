@@ -1,8 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-/// What an app's view asks its hosting window to show in the title bar: a
-/// status dot (`ok`, `working`, `error`, or empty for none), the dot's hover
-/// text, and an address the window's menu offers as "Open in browser".
 @immutable
 final class WindowAppStatus {
   const WindowAppStatus({
@@ -30,8 +27,6 @@ final class WindowAppStatus {
   int get hashCode => Object.hash(status, label, externalUrl);
 }
 
-/// Lets a view inside a desktop window report [WindowAppStatus] to the
-/// window. A view outside any window finds no scope and reports nothing.
 class WindowStatusScope extends InheritedWidget {
   const WindowStatusScope({
     super.key,
@@ -44,7 +39,6 @@ class WindowStatusScope extends InheritedWidget {
   static WindowStatusScope? maybeOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<WindowStatusScope>();
 
-  /// Reports [status] after this frame, so a build never mutates its window.
   static void report(BuildContext context, WindowAppStatus status) {
     final scope = maybeOf(context);
     if (scope == null) return;

@@ -13,8 +13,6 @@ import 'skill_bundle_card.dart';
 import 'spaces_client.dart';
 import 'spaces_controller.dart';
 
-/// 320 px toggleable right-hand drawer (`Zone 4`) for Sub-Thread replies,
-/// Pinned `.intochatskill` cards, and Role-grouped Space Member & Agent Roster.
 class ChatRightDrawer extends StatefulWidget {
   const ChatRightDrawer({
     super.key,

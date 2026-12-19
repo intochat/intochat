@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-/// Maps focus targets (`kind:name` or `window:{appId}`) to on-screen rects.
 class FocusRegistry {
   FocusRegistry();
 
@@ -10,13 +9,10 @@ class FocusRegistry {
 
   void register(String target, GlobalKey key) => _keys[target] = key;
 
-  /// Removes the target; when [key] is given, only if it is still the
-  /// registered one.
   void unregister(String target, [GlobalKey? key]) {
     if (key == null || identical(_keys[target], key)) _keys.remove(target);
   }
 
-  /// The registered targets, e.g. to find every `window:*` rect.
   Iterable<String> get targets => _keys.keys;
 
   Rect? resolve(String target) {

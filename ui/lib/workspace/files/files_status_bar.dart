@@ -8,7 +8,6 @@ import '../../src/theme/tokens/ui_tokens.dart';
 import 'files_sheets.dart';
 import 'files_workspace_controller.dart';
 
-/// Bottom status bar for Files.
 class FilesWorkspaceStatusBar extends StatelessWidget {
   const FilesWorkspaceStatusBar({super.key, required this.controller});
 
@@ -78,7 +77,6 @@ class FilesWorkspaceStatusBar extends StatelessWidget {
   }
 }
 
-/// View-mode toggle + Quick View toggle + New menu button cluster for Files.
 class FilesViewAndNewActions extends StatelessWidget {
   const FilesViewAndNewActions({
     super.key,

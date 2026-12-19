@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// The accent choices Settings and the shell share. `default` follows the active style preset.
 const List<({String id, String label, Color? color})> uiAccentChoices = [
   (id: 'default', label: 'Default', color: null),
   (id: 'cobalt', label: 'Cobalt', color: Color(0xFF1F5EFF)),

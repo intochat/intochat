@@ -35,8 +35,6 @@ final class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-/// Figma auth form: wordmark, eyebrow, heading and muted lead, then kit
-/// fields 16 apart, an error message box and a full-width kit button.
 final class _LoginScreenState extends State<LoginScreen> {
   late final _username = TextEditingController(text: widget.initialUsername);
   final _password = TextEditingController();
@@ -48,7 +46,6 @@ final class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   late bool _register = widget.initialRegister && widget.onRegister != null;
   bool _reveal = false;
-  // Validation shows after the first submit, then follows each edit.
   bool _validate = false;
 
   @override

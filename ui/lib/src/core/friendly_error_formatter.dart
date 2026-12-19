@@ -5,8 +5,6 @@ import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 
 import 'ui_client.dart';
 
-/// Sanitized, plain-English error payload safe for inline UI display (`DESIGN.md §16`),
-/// paired with optional raw diagnostic text for an on-demand scrollable Details sheet.
 final class FriendlyError {
   const FriendlyError({
     required this.summary,
@@ -15,23 +13,15 @@ final class FriendlyError {
     this.retryable = true,
   });
 
-  /// Concise, user-readable message (what happened + next step).
-  /// Guaranteed free of stack traces, HTTP header dumps, and raw exception class names.
   final String summary;
 
-  /// Optional diagnostic details shown only inside an explicit scrollable modal.
   final String? technicalDetails;
 
-  /// Parsed HTTP status code, if the failure came from an HTTP request.
   final int? statusCode;
 
-  /// Whether offering a Retry button makes sense for this error.
   final bool retryable;
 }
 
-/// Converts arbitrary HTTP, RFC 7807 ProblemDetails, socket, and exception errors
-/// into concise Warm Ink & Paper user messages without leaking stack traces or
-/// overflowing bounded banners.
 abstract final class FriendlyErrorFormatter {
   static const int _maxSafeInlineLength = 220;
   static const int _maxStoredDiagnosticsLength = 16000;
@@ -56,7 +46,6 @@ abstract final class FriendlyErrorFormatter {
     caseSensitive: false,
   );
 
-  /// Formats [error] for an attempted [action] (e.g. `"start the video call"`).
   static FriendlyError format(
     Object error, {
     required String action,
@@ -134,7 +123,6 @@ abstract final class FriendlyErrorFormatter {
       );
     }
 
-    // Check if the error itself is a JSON ProblemDetails payload.
     final problem = _tryParseProblemDetails(unwrapped);
     if (problem != null) {
       return _formatHttpFailure(
@@ -147,7 +135,6 @@ abstract final class FriendlyErrorFormatter {
       );
     }
 
-    // Never expose raw stack traces, headers, or huge multi-line dumps inline.
     if (_looksLikeTechnicalDump(unwrapped)) {
       return FriendlyError(
         summary:
@@ -158,7 +145,6 @@ abstract final class FriendlyErrorFormatter {
       );
     }
 
-    // Already a concise, safe human-readable message (e.g. "LiveKit offline").
     return FriendlyError(
       summary: _normalizeSingleLine(unwrapped),
       technicalDetails: raw != unwrapped ? _capDiagnostics(raw) : null,
@@ -239,8 +225,6 @@ abstract final class FriendlyErrorFormatter {
       if (!_looksLikeJson(body)) body,
     ]);
 
-    // For 5xx server failures, prefer a clean plain-English summary unless
-    // the server sent a structured, verified safe ProblemDetails detail.
     final isServerError = effectiveStatus != null && effectiveStatus >= 500;
     final String summary;
     if (isServerError) {

@@ -9,14 +9,6 @@ import '../../generated/node_commands.dart';
 import '../../theme/icons/ui_icon.dart';
 import '../node_context.dart';
 
-/// What a kanban neuron draws: the selected card from the neuron's view; the
-/// title, columns and cards from the child's props, each card in its column in
-/// props order. The selection is the props' when the parent owns it, else the
-/// neuron's. A tap on a card sends `Select`; a card's arrows, or a drop of a
-/// dragged card on another column, send `MoveCard` to the end of that column,
-/// both to the neuron itself (`.`). The board never moves a card itself: the
-/// parent checks the move and moves the card in the props it renders next, so
-/// a refused move leaves the board as it was. Disabled props send nothing.
 Widget renderKanbanView(KanbanViewNode node, NodeContext ctx) {
   final props = KanbanProps.fromJson(ctx.childProps);
   final selectedId = props.selectedCardId ?? node.selectedCardId;
@@ -28,7 +20,6 @@ Widget renderKanbanView(KanbanViewNode node, NodeContext ctx) {
       if (card.columnId == columnId) card,
   ];
 
-  // Moves a card to the end of another column; a card already there stays.
   void Function()? moveTo(KanbanCardItem card, KanbanColumnItem? column) =>
       !enabled || column == null || column.id == card.columnId
       ? null
@@ -139,7 +130,6 @@ class _Column extends StatelessWidget {
   final List<KanbanCardItem> cards;
   final UiColors colors;
   final bool enabled;
-  // The move a dropped card makes into this column, or null when it makes none.
   final void Function()? Function(String cardId) accept;
   final Widget Function(KanbanCardItem card) card;
 
@@ -154,7 +144,6 @@ class _Column extends StatelessWidget {
       onAcceptWithDetails: (details) => accept(details.data)?.call(),
       builder: (context, candidates, rejected) {
         final hovering = candidates.isNotEmpty;
-        // A browser finds a column by its id: `flt-semantics-identifier="column:<id>"`.
         return Semantics(
           identifier: 'column:${column.id}',
           child: Container(
@@ -245,7 +234,6 @@ class _Card extends StatelessWidget {
     final subtitle = card.subtitle ?? '';
     final tag = card.tag ?? '';
     final assignee = card.assignee ?? '';
-    // A browser finds a card by its id: `flt-semantics-identifier="card:<id>"`.
     final tile = Semantics(
       identifier: 'card:${card.id}',
       selected: isSelected,

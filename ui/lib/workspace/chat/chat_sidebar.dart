@@ -17,18 +17,6 @@ import 'chat_workspace_controller.dart';
 
 part 'chat_sidebar_items.dart';
 
-/// Unified 264px Warm Ink & Paper Chat & Friends sidebar (`DESIGN.md §13.1–13.2`).
-///
-/// Sections:
-/// - Top rail: single Hide sidebar button on left; Search + `+ New` menu on right.
-/// - Favourites 4-col compact tile strip (when populated).
-/// - Pinned: Ino (`main`) appears ONCE with [UiInoTile], plus pinned Ino chats.
-/// - `FRIENDS & ROOMS`: `+` opens Add Friend sheet directly, pending-request badge
-///   opens `People & Friends` in-place, rows render [UiAvatar] + Lucide presence
-///   icon (never colour dots) + active call badge when live.
-/// - `TODAY`: unpinned Ino sessions + `Clear` button (strictly excluding `main`
-///   and pinned threads).
-/// - Pinned footer above 1px `borderHairline`: `People & Friends` and `History`.
 class ChatSidebar extends StatefulWidget {
   const ChatSidebar({
     super.key,
@@ -96,7 +84,6 @@ class _ChatSidebarState extends State<ChatSidebar> {
         ? shelf.archivedCount
         : shelf.archivedThreads.length;
 
-    // Confirmed friends from FriendsController / ChatShelfDto.contacts who do not yet have an active DM row in friendsAndRooms:
     final representedAccounts = <String>{
       for (final t in friendsAndRooms)
         if (t.peerAccount != null && t.peerAccount!.isNotEmpty) t.peerAccount!,

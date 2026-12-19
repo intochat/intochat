@@ -3,15 +3,6 @@ import 'package:flutter/material.dart';
 import '../../generated/figcraft_tokens.g.dart';
 import '../colors/ui_colors.dart';
 
-/// Text styles for the ambient palette. Colours come from [UiColors.of];
-/// families are IntoChat's bundled `Inter` and `InterDisplay` fonts with
-/// strict `FontFeature.tabularFigures()` (`tnum`) on metrics, counters,
-/// timestamps, table numeric columns, and `neuron://` URIs.
-///
-/// Consolidated onto the 9 semantic FigCraft roles mapped to [IcFoundation]
-/// tokens (`display`, `pageTitle`, `heading`, `sheetTitle`, `cardTitle`,
-/// `body`, `help`, `caption`, `groupLabel`), with semantic aliases preserved
-/// for existing call sites.
 @immutable
 final class UiTypeSet {
   const UiTypeSet({
@@ -33,55 +24,38 @@ final class UiTypeSet {
     required this.rowTitle,
   });
 
-  /// 40/700 InterDisplay (`IcFoundation.typeDisplayNum`).
   final TextStyle display;
 
-  /// 30/600 InterDisplay (`IcFoundation.typePageTitle`).
   final TextStyle pageTitle;
 
-  /// 28/600 InterDisplay (`IcFoundation.typeHeroTitle`).
   final TextStyle heading;
 
-  /// 20/600 InterDisplay (`IcFoundation.typeSheetTitle`).
   final TextStyle sheetTitle;
 
-  /// 15/600 Inter (`IcFoundation.typeCardTitle`).
   final TextStyle cardTitle;
 
-  /// 14/400 Inter (`IcFoundation.typeBody`).
   final TextStyle body;
 
-  /// 13/400 Inter muted (`IcFoundation.typeCompact`).
   final TextStyle bodyMuted;
 
-  /// 13.5/400 Inter muted (`IcFoundation.typeInput`).
   final TextStyle help;
 
-  /// 12.5/400 Inter (`IcFoundation.typeCaption`).
   final TextStyle caption;
 
-  /// 11.5/700 Inter uppercase (`IcFoundation.typeGroup`).
   final TextStyle groupLabel;
 
-  /// Tabular metric (`IcFoundation.typeApprovalTitle`, w600, tnum).
   final TextStyle metric;
 
-  /// Tabular metadata (`IcFoundation.typeCompact`, muted, tnum).
   final TextStyle meta;
 
-  /// Strong tabular metadata (`IcFoundation.typeLabelSm`, w600, tnum).
   final TextStyle metaStrong;
 
-  /// Interactive control label (`IcFoundation.typeBody`, w600).
   final TextStyle control;
 
-  /// Menu/list item label (`IcFoundation.typeBody`, w500).
   final TextStyle menuItem;
 
-  /// Setting/list row title (`IcFoundation.typeCardTitle`, w600).
   final TextStyle rowTitle;
 
-  // Aliases mapped to the 9 semantic roles.
   TextStyle get title => cardTitle;
   TextStyle get empty => sheetTitle;
   TextStyle get fieldLabel => control;
@@ -96,15 +70,12 @@ abstract final class UiType {
   static const intochatMonoFamily = 'Inter';
   static const codeFamily = 'Inter';
 
-  /// Package-qualified family names usable from any package.
   static const sans = sansFamily;
   static const display = displayFamily;
   static const mono = intochatMonoFamily;
 
   static const tabular = [FontFeature.tabularFigures()];
 
-  /// IntoChat display/heading treatment: `InterDisplay`, w600-w700, -0.35
-  /// letter-spacing, 1.15 line height (`>= 20px`).
   static TextStyle intochatHeading(TextStyle style) => style.copyWith(
     fontFamily: display,
     fontWeight: style.fontWeight ?? FontWeight.w600,
@@ -112,8 +83,6 @@ abstract final class UiType {
     height: style.height ?? 1.15,
   );
 
-  /// Pins the variable font's `wght` axis to [TextStyle.fontWeight] (default
-  /// 400) so bundled fonts render the requested weight.
   static TextStyle withWeightAxis(TextStyle style) => style.copyWith(
     fontVariations: [
       FontVariation(
@@ -123,7 +92,6 @@ abstract final class UiType {
     ],
   );
 
-  /// Unified body/UI text builder (`Inter`).
   static TextStyle textStyle(
     double size, {
     FontWeight weight = FontWeight.w400,
@@ -141,7 +109,6 @@ abstract final class UiType {
     fontFeatures: tnum ? tabular : null,
   );
 
-  /// Unified display heading builder (`InterDisplay`).
   static TextStyle displayStyle(
     double size, {
     FontWeight weight = FontWeight.w700,
@@ -157,7 +124,6 @@ abstract final class UiType {
     height: height,
   );
 
-  /// Unified tabular/URI style (`Inter` + `tnum`).
   static TextStyle tabularStyle(
     double size, {
     FontWeight weight = FontWeight.w500,
@@ -172,7 +138,6 @@ abstract final class UiType {
     fontFeatures: tabular,
   );
 
-  /// Compact tabular code/URI text style (`Inter` + `tnum`, 1.4 line height).
   static TextStyle codeStyle(
     double size, {
     required Color color,

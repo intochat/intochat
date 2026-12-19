@@ -10,15 +10,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Isolated Bare-Metal Wayland `DMA-BUF` external texture compartment surface
-/// (e.g. interactive `app.blender` jailed with `--unshare-net` and dedicated
-/// `/run/intochat/wayland-<windowId>.sock` Wayland display socket).
-///
-/// On Bare-Metal `ui/drm`, binds zero-copy `linux-dmabuf-unstable-v1` GPU
-/// frames directly into Flutter's Impeller scene graph via [Texture] and
-/// forwards pointer and keyboard input over `intochat.os/wayland_compartment`.
-/// On hosted desktop/web postures where the Wayland DRM embedder is absent,
-/// renders a graceful status card using `UiColors` / `UiTokens` / `UiType`.
 class WaylandDmaBufCompartment extends StatefulWidget {
   const WaylandDmaBufCompartment({
     super.key,

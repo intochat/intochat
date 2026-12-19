@@ -1,4 +1,3 @@
-/// Pure media-type and file-extension mappings for wire attachments and voice clips.
 library;
 
 enum WireAttachmentKind { image, file, voiceNote }
@@ -10,7 +9,6 @@ WireAttachmentKind parseAttachmentKind(String? raw) =>
       _ => WireAttachmentKind.file,
     };
 
-/// The media type a picked file is uploaded as, from its extension.
 String mediaTypeForFileName(String name) {
   final dot = name.lastIndexOf('.');
   final ext = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();

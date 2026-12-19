@@ -7,9 +7,6 @@ import '../../theme/tokens/ui_type.dart';
 import '../actions/button.dart';
 import 'badge.dart';
 
-/// Composite secret vault custody prompt (`FigCraft` `Security/VaultCustodyPrompt`)
-/// pairing PIN-vault lock status, masked secret slot (`secret://••••••••`),
-/// Seal CTA, and HTTP 428 / unlock prompt.
 final class UiVaultCustodyPrompt extends StatelessWidget {
   const UiVaultCustodyPrompt({
     super.key,

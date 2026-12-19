@@ -1,5 +1,3 @@
-/// Shared camelCase / PascalCase JSON map readers and `{ "value": ... }`
-/// value-object unwrappers for headless workspace clients (`chat`, `friends`, `files`).
 Object? pickJson(Map<String, dynamic> map, String camel, [String? pascal]) {
   if (map.containsKey(camel)) return map[camel];
   final p =

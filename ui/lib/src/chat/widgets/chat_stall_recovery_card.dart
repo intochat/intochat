@@ -6,9 +6,6 @@ import '../../design/patterns/patterns.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 
-/// P4.1 Apple-minimalist dark utility card (`#2a2a2c`, `18px` radius) shown
-/// when a local model stalls or times out, offering 1-click failover to Free
-/// Spark (`#0066cc`), Retry, and a collapsed Details disclosure.
 class ChatStallRecoveryCard extends StatefulWidget {
   const ChatStallRecoveryCard({
     super.key,
@@ -201,10 +198,6 @@ class _ChatStallRecoveryCardState extends State<ChatStallRecoveryCard> {
   }
 }
 
-/// P4.4 Quiet inline actions on a compounded GI reply (`Learned · 0 tokens`):
-/// - "Do it differently" (`#2997ff`) -> 1-turn `-1.0f` inhibition + LLM re-run
-/// - "Export skill" (`#2997ff`) -> 1-click open `CreatorApp` pre-filled with
-///   the crystallized `.intochatskill` bundle
 class ChatGiReceiptInlineActions extends StatelessWidget {
   const ChatGiReceiptInlineActions({
     super.key,

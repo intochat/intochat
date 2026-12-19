@@ -5,9 +5,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../theme/tokens/ui_type.dart';
 
-/// Certification and skill-mastery badge (`FigCraft` `Display/MasteryBadge`)
-/// pairing mastery/inhibition state (`mastered`, `inhibited`, `evaluating`,
-/// `pending`) with tabular `pass@1`, `ECE`, and `BDD` scenario counts.
 final class UiMasteryBadge extends StatelessWidget {
   const UiMasteryBadge({
     super.key,

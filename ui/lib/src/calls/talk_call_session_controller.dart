@@ -9,10 +9,6 @@ import '../widgets/voice/mic_stream.dart';
 import '../widgets/voice/talk_socket.dart';
 import 'call_session_controller.dart';
 
-/// Thin [CallSessionController] adapter over the legacy `/ai/talk` WebSocket
-/// pipeline (`TalkSocket` + `RecordMicStream` + `SoLoudAudioOut`), used strictly
-/// as an offline/local-desktop fallback when `POST /ai/calls/start` returns
-/// `websocket_talk`.
 class TalkCallSessionController extends ChangeNotifier
     implements CallSessionController {
   TalkCallSessionController({
@@ -62,11 +58,8 @@ class TalkCallSessionController extends ChangeNotifier
   int _turnEpoch = 0;
   int _interruptedEpoch = -1;
 
-  /// Current monotonic speaking turn epoch.
   int get turnEpoch => _turnEpoch;
 
-  /// True while incoming PCM frames are gated after an interrupt until a newer
-  /// speaking turn (`_turnEpoch > _interruptedEpoch`) begins.
   bool get isAudioGated =>
       _interruptedEpoch >= 0 && _turnEpoch <= _interruptedEpoch;
 
@@ -201,7 +194,6 @@ class TalkCallSessionController extends ChangeNotifier
     }
   }
 
-  /// Opens the `/ai/talk` WebSocket, audio sink, and microphone stream.
   Future<void> connect() async {
     if (_disposed || _connecting || _connected) return;
     _connecting = true;

@@ -11,7 +11,6 @@ import '../node_context.dart';
 Widget renderToast(ToastNode node, NodeContext ctx) =>
     KitToastBody(message: node.message);
 
-// --- src/nodes/info_bar.dart ---
 Widget renderInfoBar(InfoBarNode node, NodeContext ctx) => Builder(
   builder: (context) => Semantics(
     label: node.automationName.isEmpty ? null : node.automationName,
@@ -33,7 +32,6 @@ Widget renderInfoBar(InfoBarNode node, NodeContext ctx) => Builder(
   ),
 );
 
-// --- src/nodes/progress.dart ---
 Widget renderProgress(ProgressNode node, NodeContext ctx) => Builder(
   builder: (context) {
     final c = UiColors.of(context);

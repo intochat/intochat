@@ -19,15 +19,6 @@ Map<String, dynamic> _fieldMeta(FieldNode node) {
 Widget renderField(FieldNode node, NodeContext ctx) =>
     FieldNodeView(node: node, ctx: ctx);
 
-/// A view field. What the person types stays in the widget until the field's
-/// command sends it as `value` (`onSubmit`, through [pressCommand]); no neuron
-/// stores it on the way.
-/// - Supports explicit `uiLabel` (including `""` to omit label), `uiValue`
-///   (the text the screen's state holds, shown while the person is not typing),
-///   `uiHelper`, `uiError`, and `uiLive` (the command is also sent after each
-///   pause in typing and when the field loses focus) via `onSubmit.args`.
-/// - Humanizes slash neuron keys (`owner/apps/files/name` -> `Name`) so internal
-///   storage keys never leak as raw lowercase slugs.
 class FieldNodeView extends StatefulWidget {
   const FieldNodeView({super.key, required this.node, required this.ctx});
   final FieldNode node;
@@ -77,13 +68,10 @@ class _FieldNodeViewState extends State<FieldNodeView> {
     }
   }
 
-  // Leaving a live field sends what is still waiting for its pause, so a
-  // button pressed right after typing acts on the text the person sees.
   void _focusChanged() {
     if (!_focus.hasFocus && _debounce != null) _post();
   }
 
-  // Typed text is the person's until it is sent: a redraw does not replace it.
   void _changed(String value) {
     _dirty = true;
     if (!_liveChange || widget.node.onSubmit == null) return;
@@ -91,7 +79,6 @@ class _FieldNodeViewState extends State<FieldNodeView> {
     _debounce = Timer(debounce, _post);
   }
 
-  // One command per pause: the field's command with the typed text as value.
   void _post() {
     _debounce?.cancel();
     _debounce = null;

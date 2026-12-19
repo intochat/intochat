@@ -5,8 +5,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../theme/tokens/ui_type.dart';
 
-/// Compact Voice Huddle Strip (`DESIGN.md` flat materiality) shown at the top of
-/// `ConversationView` during a multi-party You + Friends + Ino huddle.
 class VoiceHuddleStrip extends StatelessWidget {
   const VoiceHuddleStrip({
     super.key,
@@ -118,8 +116,6 @@ class VoiceHuddleStrip extends StatelessWidget {
   }
 }
 
-/// Calm Homescreen Ino Voice Persona Orb widget (`DESIGN.md` §10.1):
-/// 1-click or `Space` to start/resume live voice-to-voice conversation with Ino.
 class InoVoicePersonaCard extends StatelessWidget {
   const InoVoicePersonaCard({
     super.key,

@@ -4,19 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-/// Account chip & popover button mounted in `OsBar`.
-///
-/// Renders:
-/// - **OS Bar Trigger**: User profile photo (or 2-letter initials fallback via
-///   [UiAvatar]) + truncated display name for authenticated sessions, or a
-///   compact `Guest` chip for Day-0 ephemeral sessions.
-/// - **Account Popover**:
-///   - Identity header with avatar, display name, email, and residency status
-///     (`Personal Brain · Saved` vs `Guest Brain · Temp RAM` + `Save My Brain →`).
-///   - Real workspace/brain switcher **only** when the signed-in user belongs
-///     to multiple brains (`brains.length > 1`).
-///   - Quick actions: `Settings`, `Vault & API keys`, `Command Palette (⌘K)`,
-///     `Download Apps`, and `Sign out` (or `Sign in` for guests).
 class AccountProfileButton extends StatefulWidget {
   const AccountProfileButton({
     super.key,

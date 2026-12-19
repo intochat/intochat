@@ -1,10 +1,5 @@
 import '../wire/wire.dart';
 
-/// Formats a wire model identifier for a message's model chip.
-///
-/// Device models (`device:{device}/{modelId}`) render as `"{cardName} · {device}"`
-/// (falling back to the inner model id when [cardNames] has no entry).
-/// Cloud and local models resolve through [cardNames] with [modelId] as fallback.
 String modelLabel(String modelId, Map<String, String> cardNames) {
   final deviceRef = parseDeviceModelId(modelId);
   if (deviceRef != null) {

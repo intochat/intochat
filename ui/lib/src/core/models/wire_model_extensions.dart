@@ -1,13 +1,11 @@
 import '../../generated/wire_models.dart';
 
-// What the shell derives from the generated wire models (generated/wire_models.dart); the models themselves only mirror C#.
 
 extension BrainEntryKind on BrainEntry {
   bool get isCircle => kind == BrainKind.circle;
 }
 
 extension ComputeCostAttempt on ComputeCost {
-  /// The call is still being accounted for (reserved, dispatched, outcome known or uncertain).
   bool get isPending => const {
     ExternalCallState.reserved,
     ExternalCallState.dispatchStarted,

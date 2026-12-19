@@ -5,9 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'media_gallery_client.dart';
 import 'media_gallery_models.dart';
 
-/// Reactive controller managing category filtering (`All`, `Photos & Raster`,
-/// `Vectors & UI`, `Video & Audio`, `3D & CAD`, `AI & Space Media`), search
-/// query filtering, selection, and full-bleed lightbox inspection.
 final class MediaGalleryController extends ChangeNotifier {
   MediaGalleryController({required this.client});
 
@@ -148,7 +145,6 @@ final class MediaGalleryController extends ChangeNotifier {
         _previewCache[item.id] = bytes;
       }
     } catch (_) {
-      // Fall back to clean icon preview inside lightbox.
     } finally {
       if (!_disposed) {
         _lightboxLoading = false;

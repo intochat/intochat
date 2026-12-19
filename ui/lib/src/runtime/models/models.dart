@@ -1,4 +1,3 @@
-// --- src/runtime/models/rejected.dart ---
 final class Rejected {
   static const alias = 'rule.rejected';
 
@@ -25,7 +24,6 @@ final class Rejected {
   };
 }
 
-// --- src/runtime/models/window_state.dart ---
 enum WindowStatus {
   loading,
   empty,

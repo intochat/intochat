@@ -12,7 +12,6 @@ import 'files_workspace_controller.dart';
 
 export 'files_status_bar.dart';
 
-/// Top navigation, breadcrumbs, search, and selection toolbar for Files.
 class FilesWorkspaceToolbar extends StatelessWidget {
   const FilesWorkspaceToolbar({
     super.key,

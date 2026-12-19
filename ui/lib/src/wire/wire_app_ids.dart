@@ -1,5 +1,3 @@
-/// Pure built-in OS app identifier and alias table shared by wire view-path
-/// inference and `IcAppIcon` visual spec resolution.
 library;
 
 const Set<String> kBuiltInWireAppIds = {

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../colors/ui_colors.dart';
 
-/// 3D shader/render aesthetic for `BrainScene3D`.
 enum IcBrainShaderMode {
   volumetricGlass('volumetric-glass', 'Volumetric Glass'),
   wireframeHud('wireframe-hud', 'Wireframe HUD'),
@@ -14,7 +13,6 @@ enum IcBrainShaderMode {
   final String label;
 }
 
-/// Shell layout & positioning preset paired with a visual identity.
 enum BarLayout {
   floatingGlass('floating-glass', 'Floating Glass Dock'),
   splitTop('split-top', 'Top Bar + Floating Dock'),
@@ -38,8 +36,6 @@ enum BarLayout {
   }
 }
 
-/// Visual identity preset: all 7 OS UI Identities with wire-compatible string
-/// IDs matching C# `DesktopAppState.StylePreset` / settings preferences.
 enum IcStylePreset {
   fluentAcrylic(
     'fluent-acrylic',
@@ -108,8 +104,6 @@ enum IcStylePreset {
   String get summary => subtitle;
   String get description => subtitle;
 
-  /// Position in the C# `StylePreset` enum, which is the JSON value of the
-  /// typed appearance aggregate's `preset` field.
   int get wireValue => index;
 
   static IcStylePreset fromId(String? id) {
@@ -121,8 +115,6 @@ enum IcStylePreset {
   }
 }
 
-/// The one presentation of the three appearance modes shared by the OS bar,
-/// Settings, and the typed brain appearance aggregate.
 extension IcThemeModeAppearance on ThemeMode {
   String get appearanceLabel => switch (this) {
     ThemeMode.light => 'Light',
@@ -130,15 +122,12 @@ extension IcThemeModeAppearance on ThemeMode {
     ThemeMode.system => 'Auto',
   };
 
-  /// The id Settings stores in `os.settings` (`themeMode`).
   String get appearanceId => switch (this) {
     ThemeMode.light => 'light',
     ThemeMode.dark => 'dark',
     ThemeMode.system => 'auto',
   };
 
-  /// Position in the C# `ThemeMode` enum (`Auto`, `Light`, `Dark`), which is
-  /// the JSON value of the typed appearance aggregate's `mode` field.
   int get appearanceWireValue => switch (this) {
     ThemeMode.light => 1,
     ThemeMode.dark => 2,
@@ -146,7 +135,6 @@ extension IcThemeModeAppearance on ThemeMode {
   };
 }
 
-/// Desktop background tones (Settings > Desktop & Dock).
 enum DesktopTone { cream, sand, peat, ink }
 
 extension DesktopToneColor on DesktopTone {

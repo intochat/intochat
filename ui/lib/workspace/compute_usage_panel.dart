@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-/// Micro-credits as dollars with up to six decimals: 1500 micros -> "$0.0015".
 String computeDollars(int micros) {
   final dollars = micros / 1e6;
   return '\$${dollars.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '')}';
@@ -40,8 +39,6 @@ class _ComputeUsagePanelState extends State<ComputeUsagePanel> {
   void initState() {
     super.initState();
     widget.refreshSignal?.addListener(_refresh);
-    // Cancellation can prevent the final receipt reaching chat. Recover committed
-    // usage while this panel remains open, without depending on that event.
     _autoRefresh = Timer.periodic(
       const Duration(seconds: 30),
       (_) => _refresh(),

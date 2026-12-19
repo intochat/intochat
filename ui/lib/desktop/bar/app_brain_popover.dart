@@ -3,14 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-/// The memory scope one app records and recalls for itself (`MemoryScopes.App`
-/// on the server: `memory/apps/{appId}`).
 String appMemoryScope(String appId) => 'memory/apps/$appId';
 
-/// One app's small living brain (`app:{appId}`): the app's screen neuron at
-/// the core with its view, every open tab, each UI child neuron mounted right
-/// now ([children], key paths) and the app's own memory scope around it; the
-/// selected tab carries a live pulse.
 ({List<BrainNode3D> nodes, List<BrainSynapse3D> synapses}) appBrainTopology({
   required String appId,
   required String title,
@@ -75,12 +69,8 @@ String appMemoryScope(String appId) => 'memory/apps/$appId';
   );
 }
 
-/// One rule an app brain keeps, and whether this brain keeps it now.
 typedef AppBrainInvariant = ({String rule, bool holds});
 
-/// The rules every app brain keeps: one core, every neuron scoped to the app
-/// and wired to the core, no two neurons drawn on the same point, and memory
-/// held in the app's own scope only.
 List<AppBrainInvariant> appBrainInvariants(
   String appId,
   ({List<BrainNode3D> nodes, List<BrainSynapse3D> synapses}) brain,
@@ -130,8 +120,6 @@ List<AppBrainInvariant> appBrainInvariants(
   ];
 }
 
-/// The window chrome's Live Brain popover body: a compact [WholeBrainScene] of
-/// one app's brain, and its State & Invariants.
 class AppBrainPopover extends StatefulWidget {
   const AppBrainPopover({
     super.key,
@@ -148,11 +136,8 @@ class AppBrainPopover extends StatefulWidget {
   final String neuronUri;
   final List<({String key, String label, bool selected})> tabs;
 
-  /// The app's mounted UI child neurons; null reads them live from
-  /// [LiveChildNeurons].
   final List<String>? children;
 
-  /// Optional live telemetry stream; falls back to the scoped app topology.
   final BrainTelemetryDataSource? dataSource;
 
   @override

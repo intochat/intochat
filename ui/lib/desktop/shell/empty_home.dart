@@ -3,9 +3,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../launcher/desktop_brain_topology.dart';
 
-/// The home is calm by default: Ino ambient crest (`ino_idle.json`),
-/// `"Press [/] to search or ask anything"`, and one line to Ino.
-/// `WholeBrainScene` is opt-in via the `"Explore Brain Topology"` toggle.
 final class EmptyHome extends StatefulWidget {
   const EmptyHome({
     super.key,

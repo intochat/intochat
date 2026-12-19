@@ -6,9 +6,6 @@ import 'dart:typed_data';
 import 'package:grpc/grpc.dart';
 import 'package:grpc/grpc_connection_interface.dart';
 
-/// Derives the dedicated HTTP/2 cleartext (`h2c` prior-knowledge) Unix socket
-/// path (`neurons.h2c.sock`) from an owner socket path (`neurons.sock`),
-/// matching `KernelHost.DeriveNativeGrpcSocketPath`.
 String _deriveH2cSocketPath(String ownerSocketPath) {
   final lastSlash = ownerSocketPath.lastIndexOf(RegExp(r'[/\\]'));
   final lastDot = ownerSocketPath.lastIndexOf('.');
@@ -18,16 +15,6 @@ String _deriveH2cSocketPath(String ownerSocketPath) {
   return '$ownerSocketPath.h2c';
 }
 
-/// Creates a gRPC channel to the kernel on desktop/mobile (`dart:io`).
-///
-/// - For `unix://`, uses native HTTP/2 [ClientChannel] with cleartext `h2c`
-///   against the dedicated `.h2c.sock` when present (falling back to the
-///   configured socket path).
-/// - For `https://`, uses native HTTP/2 [ClientChannel] with TLS.
-/// - For plaintext `http://`, uses gRPC-Web over HTTP/1.1 (`application/grpc-web+proto`),
-///   because local Kestrel/Aspire proxies reject HTTP/2 cleartext (`h2c`) with
-///   `HTTP_1_1_REQUIRED` while Kestrel's gRPC-Web middleware handles both unary
-///   and server-streaming RPCs over HTTP/1.1.
 ClientChannelBase createNeuronChannel(Uri baseUri) {
   if (baseUri.scheme == 'unix') {
     final socketPath = Uri.decodeComponent(baseUri.path);
@@ -120,7 +107,6 @@ final class _Http1GrpcWebClientConnection implements ClientConnection {
 
   @override
   set onStateChanged(void Function(ConnectionState) cb) {
-    // HTTP/1.1 gRPC-Web is stateless per request; no persistent socket state.
   }
 }
 
@@ -304,8 +290,6 @@ final class _Http1GrpcWebTransportStream implements GrpcTransportStream {
   }
 }
 
-/// Incremental gRPC-Web binary frame parser (`0x00` data, `0x01` compressed data,
-/// `0x80` trailer frame).
 final class _GrpcWebFrameParser {
   static const int _frameData = 0x00;
   static const int _frameDataCompressed = 0x01;

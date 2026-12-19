@@ -11,7 +11,6 @@ import '../core/node_common.dart';
 import '../core/wire_widget_mappers.dart';
 import '../node_context.dart';
 
-// --- src/nodes/button_view.dart ---
 Widget renderButtonView(ButtonViewNode node, NodeContext ctx) {
   final props = ButtonProps.fromJson(ctx.childProps);
   final enabled = props.isEnabled && ctx.interactive;
@@ -67,11 +66,9 @@ Widget renderButtonView(ButtonViewNode node, NodeContext ctx) {
   );
 }
 
-// --- src/nodes/check_box_view.dart ---
 Widget renderCheckBoxView(CheckBoxViewNode node, NodeContext ctx) {
   final props = CheckBoxProps.fromJson(ctx.childProps);
   final enabled = props.isEnabled && ctx.interactive;
-  // A controlled box draws the parent's value; otherwise the neuron's.
   final isOn = props.isOn ?? node.isOn;
   return Semantics(
     label: controlNameOf(props.automationName, props.label, node.key),
@@ -90,13 +87,10 @@ Widget renderCheckBoxView(CheckBoxViewNode node, NodeContext ctx) {
   );
 }
 
-// --- src/nodes/toggle_switch_view.dart ---
 Widget renderToggleSwitchView(ToggleSwitchViewNode node, NodeContext ctx) {
   final props = ToggleSwitchProps.fromJson(ctx.childProps);
-  // A controlled switch draws the parent's value; otherwise the neuron's.
   final isOn = props.isOn ?? node.isOn;
   final content = isOn ? props.onContent : props.offContent;
-  // Without a label (a setting row names it) the switch takes only its own width.
   final labelled = props.label.isNotEmpty;
   return Row(
     mainAxisSize: labelled ? MainAxisSize.max : MainAxisSize.min,
@@ -120,8 +114,6 @@ Widget renderToggleSwitchView(ToggleSwitchViewNode node, NodeContext ctx) {
   );
 }
 
-/// A switch that is disabled while its change is in flight. It always draws [value], the server's: a controlled switch's value comes
-/// from its parent's props, so a refused change draws the value it had once the change settles.
 class InFlightToggle extends StatefulWidget {
   const InFlightToggle({
     super.key,
@@ -170,7 +162,6 @@ class _InFlightToggleState extends State<InFlightToggle> {
   }
 }
 
-// --- src/nodes/expander_view.dart ---
 Widget renderExpanderView(ExpanderViewNode node, NodeContext ctx) {
   final props = ExpanderProps.fromJson(ctx.childProps);
   final enabled = props.isEnabled && ctx.interactive;

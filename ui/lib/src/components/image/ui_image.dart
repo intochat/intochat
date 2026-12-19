@@ -10,18 +10,14 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-// --- src/components/image/ui_image.dart ---
 
 final class UiImage extends StatelessWidget {
-  /// Decodes local [bytes].
   const UiImage({
     super.key,
     required Uint8List this.bytes,
     required this.caption,
   }) : url = null;
 
-  /// Loads [url] over http/https or relative path; any empty url shows the
-  /// caption only.
   const UiImage.network({
     super.key,
     required String this.url,
@@ -118,9 +114,6 @@ final class UiImage extends StatelessWidget {
   }
 }
 
-/// The address an image [url] loads from: an http(s) URL as it is, or a path on
-/// the shell's own host (`/brains/...`); null for anything else, including a
-/// host path when the host has no known UI base.
 Uri? resolveImageUri(String? url) {
   final raw = url?.trim() ?? '';
   if (raw.isEmpty) return null;
@@ -142,7 +135,6 @@ Uri? resolveImageUri(String? url) {
   return null;
 }
 
-// --- src/components/image/ui_image_viewer.dart ---
 const _minZoom = 0.25;
 const _maxZoom = 4.0;
 const _zoomStep = 0.25;
@@ -170,8 +162,6 @@ final class _DataImage {
   }
 }
 
-/// An image from a URL or a `data:image/*` URL with zoom and rotation tools.
-/// Zoom and rotation are the viewer's own: they live here and are never sent.
 class UiImageViewer extends StatefulWidget {
   const UiImageViewer({
     super.key,

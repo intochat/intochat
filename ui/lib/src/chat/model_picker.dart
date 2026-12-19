@@ -63,8 +63,6 @@ typedef ProviderKeySaver = Future<void> Function(
   String apiKey,
 );
 
-/// Calm status pill (`[Dot] Spark (Fast)` / `[Local] Qwen 7B`) that opens a
-/// clean 3-row quick sheet anchored via [MenuAnchor].
 class ModelPickerButton extends StatefulWidget {
   const ModelPickerButton({
     super.key,

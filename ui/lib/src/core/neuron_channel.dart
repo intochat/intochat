@@ -10,7 +10,6 @@ import 'neuron_channel_io.dart'
     if (dart.library.js_interop) 'neuron_channel_web.dart'
     as transport;
 
-/// One signal as the channel delivers it; [payload] is the signal's JSON.
 final class NeuronSignal {
   const NeuronSignal({
     required this.source,
@@ -36,15 +35,12 @@ final class NeuronSignal {
   );
 }
 
-/// A source to watch: its contract, its brain-scoped key and the signal types wanted.
 final class WatchSourceSpec {
   const WatchSourceSpec(this.contract, this.key, this.types);
   final String contract, key;
   final List<String> types;
 }
 
-/// The operations the OS has: call a contract, watch a source, read inspectable state. [NeuronChannel] carries them
-/// over gRPC(-Web); a test supplies its own link.
 abstract interface class NeuronLink {
   Future<Map<String, dynamic>?> call(
     String brainId,
@@ -63,9 +59,6 @@ abstract interface class NeuronLink {
   Future<void> shutdown();
 }
 
-/// Centralized gRPC interceptor injecting auth + session headers on every RPC
-/// and applying [defaultUnaryTimeout] to unary calls while leaving streaming
-/// calls unbounded and preserving explicit per-call [grpc.CallOptions] overrides.
 final class _NeuronAuthAndDeadlineInterceptor extends grpc.ClientInterceptor {
   _NeuronAuthAndDeadlineInterceptor({
     required this.authorization,
@@ -117,7 +110,6 @@ final class _NeuronAuthAndDeadlineInterceptor extends grpc.ClientInterceptor {
   ) => invoker(method, requests, _enrich(options, applyDefaultDeadline: false));
 }
 
-/// The operations over one gRPC(-Web) connection.
 final class NeuronChannel implements NeuronLink {
   NeuronChannel(
     Uri baseUri, {
@@ -133,15 +125,12 @@ final class NeuronChannel implements NeuronLink {
     _client = rpc.NeuronsClient(_channel, interceptors: [_interceptor]);
   }
 
-  /// The deadline a unary [call] or [readState] gets unless it names its own;
-  /// `Watch` streams have none.
   static const defaultCallTimeout = Duration(seconds: 15);
   final Duration callTimeout;
   final ClientChannelBase _channel;
   final _NeuronAuthAndDeadlineInterceptor _interceptor;
   late final rpc.NeuronsClient _client;
 
-  /// Exposes the centralized interceptor for unit tests.
   @visibleForTesting
   grpc.ClientInterceptor get interceptorForTesting => _interceptor;
 
@@ -159,8 +148,6 @@ final class NeuronChannel implements NeuronLink {
     arguments: utf8.encode(jsonEncode(arguments)),
   );
 
-  /// Runs a contract method; null when the method answers nothing. It fails with
-  /// `DEADLINE_EXCEEDED` after [timeout] (default [callTimeout]).
   @override
   Future<Map<String, dynamic>?> call(
     String brainId,
@@ -179,7 +166,6 @@ final class NeuronChannel implements NeuronLink {
     return decoded is Map<String, dynamic> ? decoded : {'value': decoded};
   }
 
-  /// Reads a neuron's inspectable state; null when empty or not implemented.
   @override
   Future<dynamic> readState(
     String brainId,
@@ -195,7 +181,6 @@ final class NeuronChannel implements NeuronLink {
     return jsonDecode(utf8.decode(reply.stateJson));
   }
 
-  /// The sources' signals: each one's retained last signal first, then live ones.
   @override
   Stream<NeuronSignal> watch(String brainId, List<WatchSourceSpec> sources) {
     final request = pb.WatchRequest(brainId: brainId)
@@ -210,8 +195,6 @@ final class NeuronChannel implements NeuronLink {
     return _client.watch(request).map(NeuronSignal.fromEnvelope);
   }
 
-  /// Streams the 3-tier brain topology snapshot, incremental topology deltas,
-  /// and 60Hz micro-batched signal flights.
   Stream<pb.BrainActivityFrameProto> streamBrainActivity(
     String brainId, {
     bool includeTier2Constellations = false,
@@ -224,8 +207,6 @@ final class NeuronChannel implements NeuronLink {
     ),
   );
 
-  /// Inspects a single brain node, edge, behavior script, memory item, or trace
-  /// causal chain with server-enforced vault secret redaction.
   Future<pb.InspectBrainElementReply> inspectBrainElement(
     String brainId, {
     required String elementId,

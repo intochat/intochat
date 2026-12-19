@@ -7,8 +7,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import 'cross_window_router.dart';
 
-/// Native-only shell surfaces that do not need a backend `requestApp` POST
-/// when opened with `operation == 'open'` and no payload.
 const Set<String> _nativeOnlySurfaceAppIds = {
   'ino',
   'chat',
@@ -19,14 +17,9 @@ const Set<String> _nativeOnlySurfaceAppIds = {
   'browser',
 };
 
-/// Translates a legacy `{kind: settings, brainId?, tab?}` wire map through the
-/// single [ShellActivation.fromWireMap] ingress boundary into the canonical
-/// Settings workspace activation wire map.
 Map<String, dynamic> settingsActivation(Map<String, dynamic> action) =>
     ShellActivation.fromWireMap(action).toWireMap();
 
-/// Snapshot of shell routing state read by [ShellActivationRouter] for each
-/// activation.
 @immutable
 class ShellRoutingState {
   const ShellRoutingState({
@@ -46,8 +39,6 @@ class ShellRoutingState {
   final String? focusedNeuron;
 }
 
-/// Desktop window-manager hooks attached to [ShellActivationRouter] while
-/// `LiveDesktopShell` is mounted.
 class DesktopActivationDelegate {
   const DesktopActivationDelegate({
     required this.findOpenWindow,
@@ -68,8 +59,6 @@ class DesktopActivationDelegate {
   final Future<void> Function(String app, String operation, String input)
   requestShellOperation;
 
-  /// Optional native Chat & Friends workspace deep-link callback.
-  /// `mode` is `'thread'`, `'people'`, or `'history'`.
   final void Function({
     required String mode,
     String? threadId,
@@ -77,13 +66,9 @@ class DesktopActivationDelegate {
   })?
   onChatNavigate;
 
-  /// Optional callback used ONLY when `LiveDesktopShell` runs standalone
-  /// (outside `WorkspaceApp`) so tests observing `BrainSessionController.onActivate`
-  /// receive the normalized [ShellActivation] without re-entering the router.
   final ValueChanged<ShellActivation>? onNotifyStandaloneActivation;
 }
 
-/// Outcome of routing an activation through [ShellActivationRouter].
 @immutable
 class ShellActivationResult {
   const ShellActivationResult({
@@ -103,12 +88,6 @@ class ShellActivationResult {
   final bool openedNewWindow;
 }
 
-/// Single typed activation and cross-window navigation router for both
-/// `WorkspaceApp` and `LiveDesktopShell`.
-///
-/// Owns `os_uri` resolution, `ui.navigate-from` departure-guard checks,
-/// single-dispatch `ui.navigate-to` delivery, brain switching, and desktop
-/// window open/focus coordination.
 class ShellActivationRouter {
   ShellActivationRouter({
     required this.readState,
@@ -168,13 +147,8 @@ class ShellActivationRouter {
 
   bool get _mounted => isMounted?.call() ?? true;
 
-  /// True while `_routeSurfaceActivation` has an in-flight recording call to
-  /// [navigationCoordinator].
   bool get isRecordingNavigation => _recordingDepth > 0;
 
-  /// True when [entry] was synthesized by an in-flight [_recordNavigationHistory]
-  /// call so `NavigationCoordinator.onNavigate` skips re-entering
-  /// [ShellActivationRouter] even across async `navigateTo` awaits.
   bool isRecordingEntry(NavigationEntry entry) {
     final id = entry.correlationId;
     return id != null && _recordingCorrelationIds.contains(id);
@@ -196,9 +170,6 @@ class ShellActivationRouter {
     return trimmed.isEmpty ? null : value;
   }
 
-  /// Resolves an [OpenWindowActivation] (`os_uri`) into a normalized
-  /// [WorkspaceAppActivation]. Returns `null` when the URI is invalid or
-  /// unrecognized.
   static WorkspaceAppActivation? resolveOpenWindow(
     OpenWindowActivation activation, {
     String? fallbackFromNeuron,
@@ -242,7 +213,6 @@ class ShellActivationRouter {
     return null;
   }
 
-  /// Launches or focuses [appId] through the unified activation pipeline.
   Future<ShellActivationResult> launchOrFocusApp(
     String appId, {
     String? brainId,
@@ -291,8 +261,6 @@ class ShellActivationRouter {
     );
   }
 
-  /// Boundary wire ingress: parses a raw activation map via
-  /// [ShellActivation.tryFromWireMap] and routes it through [activate].
   Future<ShellActivationResult> activateWire(
     Map<String, dynamic> rawAction, {
     String? sourceAppId,
@@ -307,8 +275,6 @@ class ShellActivationRouter {
     );
   }
 
-  /// Routes any typed [ShellActivation] through one unified, single-dispatch
-  /// state machine.
   Future<ShellActivationResult> activate(
     ShellActivation activation, {
     String? sourceAppId,
@@ -554,7 +520,6 @@ class ShellActivationRouter {
     final latestState = readState();
     final desktop = _desktopDelegate;
 
-    // Desktop root path: coordinate local window manager & single navigate-to.
     if (latestState.isDesktopRoot && desktop != null && appId != null) {
       return await _activateDesktopWindow(
         brain: brain,
@@ -575,7 +540,6 @@ class ShellActivationRouter {
       );
     }
 
-    // Explicit root without desktop delegate.
     if (latestState.hasExplicitRoot) {
       return await _activateExplicitRoot(
         brain: brain,
@@ -594,7 +558,6 @@ class ShellActivationRouter {
       );
     }
 
-    // Default workspace path (non-desktop or before desktop attaches).
     final previousScreen = screenNeuronFromViewName(
       latestState.focusedNeuron,
       brain: brain,

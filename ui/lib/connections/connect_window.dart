@@ -20,8 +20,6 @@ typedef ConnectionsRequest = Future<Object?> Function(
   Map<String, Object?>? body,
 });
 
-/// The connection id a `{kind: connections}` activation names: its `connection` when well formed (the Apps app's
-/// Add new names one per app and slot), else the connector's own id as the gallery's Connect always used.
 String? connectWindowConnectionId(Map<String, dynamic> action) =>
     switch (action['connection']) {
       final String id when _connectionIdPattern.hasMatch(id) => id,
@@ -45,7 +43,6 @@ class ConnectWindow extends StatefulWidget {
   final ConnectionsRequest? connectorRequest;
   final ConnectionsRequest? windowsRequest;
   final String? initialConnectorId;
-  // The desktop gallery's Connect names the connection after its connector.
   final String? initialConnectionId;
   final Future<void> Function(Uri url)? onOpen;
 
@@ -236,7 +233,6 @@ class _ConnectWindowState extends State<ConnectWindow> {
     authMethod = authMethods.firstOrNull;
   });
 
-  /// Warm Ink & Paper connection card row with status badge and actions.
   Widget _row(BuildContext context, Map<String, dynamic> connection) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);

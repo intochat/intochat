@@ -15,8 +15,6 @@ import 'media_gallery_models.dart';
 import 'media_gallery_tiles.dart';
 import 'media_lightbox.dart';
 
-/// Native 120fps virtualized Consumer Media & Creations Gallery (`app.media`,
-/// Title: `"Gallery"`), built strictly on `UiColors` / `UiTokens` / `UiType`.
 class MediaGalleryWindow extends StatefulWidget {
   const MediaGalleryWindow({
     super.key,

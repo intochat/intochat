@@ -7,11 +7,6 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../../generated/node_commands.dart';
 import '../node_context.dart';
 
-/// What a stepper neuron draws: the active step from the neuron's view; the
-/// title and steps (each with its status) from the child's props. The active
-/// step is the props' when the parent owns it, else the neuron's. A tap on a
-/// step that is not active sends `Select` to the neuron itself (`.`); the
-/// parent checks the id against the props. Disabled props send nothing.
 Widget renderStepperView(StepperViewNode node, NodeContext ctx) {
   final props = StepperProps.fromJson(ctx.childProps);
   final activeId = props.activeStepId ?? node.activeStepId;
@@ -122,7 +117,6 @@ class _Step extends StatelessWidget {
       ),
     };
     final description = step.description ?? '';
-    // A browser finds a step by its id: `flt-semantics-identifier="step:<id>"`.
     return Semantics(
       identifier: 'step:${step.id}',
       button: onTap != null,

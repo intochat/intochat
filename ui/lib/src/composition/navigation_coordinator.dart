@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// Immutable entry in [NavigationCoordinator]'s unified cross-surface history stack.
 @immutable
 final class NavigationEntry {
   const NavigationEntry({
@@ -37,29 +36,22 @@ final class NavigationEntry {
       Object.hash(targetUri, fromNeuron, transition, argsJson, correlationId);
 }
 
-/// Evaluates whether leaving [from] for [toUri] is allowed (`INavigatedFrom` /
-/// `ui.navigate-from`), returning `true` when departure may proceed.
 typedef NavigationDepartureGuard = Future<bool> Function(
   NavigationEntry from,
   String? toUri, {
   required bool force,
 });
 
-/// Performs an actual navigation to [entry].
 typedef NavigationArrivalHandler = Future<void> Function(NavigationEntry entry);
 
-/// Opens [leftAppId] and [rightAppId] side-by-side in split view.
 typedef SplitNavigationHandler = Future<void> Function(
   String leftAppId,
   String rightAppId,
   double ratio,
 );
 
-/// Focuses or launches [windowOrAppId].
 typedef WindowFocusHandler = Future<void> Function(String windowOrAppId);
 
-/// Keyboard intents bound by the OS shell (`⌘[` / `Alt+Left`, `⌘]` / `Alt+Right`,
-/// `⌘K` / `Ctrl+K`, `Esc`).
 final class NavigationBackIntent extends Intent {
   const NavigationBackIntent();
 }
@@ -76,8 +68,6 @@ final class DismissOverlayIntent extends Intent {
   const DismissOverlayIntent();
 }
 
-/// Canonical keyboard shortcut bindings for [NavigationCoordinator] and
-/// desktop shell overlays (`SPEC.md` §4.1).
 final Map<ShortcutActivator, Intent> kNavigationShortcuts =
     <ShortcutActivator, Intent>{
       const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true):
@@ -96,9 +86,6 @@ final Map<ShortcutActivator, Intent> kNavigationShortcuts =
           const DismissOverlayIntent(),
     };
 
-/// Unified cross-surface navigation coordinator (`INavigation`) maintaining a
-/// bounded history stack ([maxDepth] = `64`), departure guard integration
-/// (`ui.navigate-from`), and typed routing for `os.nav.*` signals.
 class NavigationCoordinator extends ChangeNotifier {
   NavigationCoordinator({
     this.maxDepth = 64,
@@ -108,7 +95,6 @@ class NavigationCoordinator extends ChangeNotifier {
     this.onFocusWindow,
   }) : assert(maxDepth > 0);
 
-  /// Canonical signal constants matching `IntoChat.OS.UI.NavigationContracts`.
   static const String osNavTo = 'os.nav.to';
   static const String osNavBack = 'os.nav.back';
   static const String osNavSplit = 'os.nav.split';
@@ -134,8 +120,6 @@ class NavigationCoordinator extends ChangeNotifier {
   bool get canGoBack => _index > 0;
   bool get canGoForward => _index >= 0 && _index + 1 < _entries.length;
 
-  /// Navigates to [targetUri], checking [onDepartureGuard] (`ui.navigate-from`)
-  /// when leaving a current entry unless [force] is `true`.
   Future<bool> navigateTo(
     String targetUri, {
     String? fromNeuron,
@@ -183,8 +167,6 @@ class NavigationCoordinator extends ChangeNotifier {
     return true;
   }
 
-  /// Navigates backward in the unified history stack, respecting
-  /// [onDepartureGuard] (`ui.navigate-from`) unless [force] is `true`.
   Future<bool> navigateBack({
     bool force = false,
     bool triggerCallbacks = true,
@@ -211,8 +193,6 @@ class NavigationCoordinator extends ChangeNotifier {
     return true;
   }
 
-  /// Navigates forward in the unified history stack, respecting
-  /// [onDepartureGuard] (`ui.navigate-from`) unless [force] is `true`.
   Future<bool> navigateForward({
     bool force = false,
     bool triggerCallbacks = true,
@@ -239,7 +219,6 @@ class NavigationCoordinator extends ChangeNotifier {
     return true;
   }
 
-  /// Opens [leftAppId] and [rightAppId] side-by-side in split view (`os.nav.split`).
   Future<void> openInSplit(
     String leftAppId,
     String rightAppId, {
@@ -251,7 +230,6 @@ class NavigationCoordinator extends ChangeNotifier {
     }
   }
 
-  /// Focuses an existing window or launches [windowOrAppId] (`os.nav.focus`).
   Future<void> focusWindow(String windowOrAppId) async {
     final handler = onFocusWindow;
     if (handler != null) {
@@ -259,7 +237,6 @@ class NavigationCoordinator extends ChangeNotifier {
     }
   }
 
-  /// Dispatches an `os.nav.*` wire signal payload.
   Future<bool> handleSignal(
     String signal, [
     Map<String, Object?> args = const {},
@@ -299,8 +276,6 @@ class NavigationCoordinator extends ChangeNotifier {
     }
   }
 
-  /// Clears history entries (for example on brain switch) and cancels any
-  /// pending departure guard continuations.
   void clear() {
     _epoch++;
     if (_entries.isEmpty && _index == -1) return;

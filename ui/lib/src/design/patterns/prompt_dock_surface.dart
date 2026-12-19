@@ -1,12 +1,9 @@
-// Ported from the design prototype (E:\intochat\design, packages/ui). Copied, not depended on.
 import 'package:flutter/widgets.dart';
 
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Focused composer surface (`DESIGN.md §13.3` / `§14.8`): `UiRadius.panel`,
-/// `surfaceCard`, `accent` border and `ring` spread shadow while focused.
 class UiComposerFrame extends StatelessWidget {
   const UiComposerFrame({
     super.key,

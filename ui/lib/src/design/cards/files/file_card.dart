@@ -9,7 +9,6 @@ import '../../../theme/tokens/ui_tokens.dart';
 import '../../keys.dart';
 import '../card_shell.dart';
 
-/// A file as cards show it: name, path, icon, size.
 class FileRef {
   const FileRef({
     required this.name,
@@ -21,17 +20,13 @@ class FileRef {
 
   final String name;
 
-  /// Full path, e.g. "IntoChat storage / 30 Projects / Acme Corp / CONTEXT.md".
   final String path;
   final IconData icon;
   final String size;
 
-  /// The folder it sits in, short: "30 Projects › Acme Corp".
   final String where;
 }
 
-/// File reference chip: in Ino's input and in messages. Click opens the file
-/// selected and flashed in Files. Hover shows the path.
 class FileChip extends StatefulWidget {
   const FileChip({
     super.key,
@@ -44,10 +39,8 @@ class FileChip extends StatefulWidget {
   final FileRef file;
   final VoidCallback? onTap;
 
-  /// Input only: the x that takes the file off the message.
   final VoidCallback? onRemove;
 
-  /// The file went to Trash or away since it was attached.
   final bool missing;
 
   @override
@@ -229,19 +222,14 @@ class FileCardData {
 
   final FileRef file;
 
-  /// "Saved", "Updated", "Merged": what Ino did, in the saved line.
   final String verb;
 
-  /// One plain line under the file, e.g. "14 rows, the new close dates".
   final String? note;
 
-  /// Conflict: the two versions side by side, each with where it came from.
   final List<(FileRef, String)> versions;
   final String errorText;
 }
 
-/// File card: a file Ino created or changed. Every write shows as one, so the
-/// person always sees what changed.
 class FileCard extends StatelessWidget {
   const FileCard({
     super.key,
@@ -262,11 +250,9 @@ class FileCard extends StatelessWidget {
   final VoidCallback? onOpen;
   final VoidCallback? onReveal;
 
-  /// "Save to…": another folder.
   final VoidCallback? onSaveTo;
   final VoidCallback? onRetry;
 
-  // Conflict
   final VoidCallback? onMerge;
   final ValueChanged<int>? onKeep;
 

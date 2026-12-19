@@ -7,10 +7,6 @@ import '../../src/theme/tokens/ui_tokens.dart';
 import 'files_browser_client.dart';
 import 'files_workspace_controller.dart';
 
-/// Single 216px resizable sidebar (`surfaceSunk` + right hairline):
-/// - Locations section with compact single-row items + subtle quota usage bar
-/// - Expandable folder tree for the active location
-/// - Storage Settings link at bottom
 class FilesSidebar extends StatelessWidget {
   const FilesSidebar({
     super.key,

@@ -16,7 +16,6 @@ import 'files_sidebar.dart';
 import 'files_workspace_chrome.dart';
 import 'files_workspace_controller.dart';
 
-/// Native Flutter Files workspace (`DESIGN.md §15.2`).
 class FilesWorkspaceWindow extends StatefulWidget {
   const FilesWorkspaceWindow({
     super.key,

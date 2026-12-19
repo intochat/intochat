@@ -7,9 +7,6 @@ import '../../src/theme/mix/ui_theme.dart';
 import '../../src/theme/tokens/ui_tokens.dart';
 import 'chat_workspace_client.dart';
 
-/// Renders `RichEmbedKind.skillBundle` (`.intochatskill` crystallized thread
-/// cards) and companion rich Space embeds (`poll`, `ciRun`, `codePatch`) with
-/// a 1-click install CTA.
 class SkillBundleCard extends StatelessWidget {
   const SkillBundleCard({
     super.key,

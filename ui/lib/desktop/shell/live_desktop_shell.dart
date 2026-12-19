@@ -20,9 +20,6 @@ import '../security/sovereign_lock_overlay.dart';
 import 'presence_layer.dart';
 import '../windowing/window_frame.dart';
 
-/// Live Desktop OS Shell & Floating Acrylic Window Manager backed by
-/// [DesktopShellProjection], [BrainSessionScope], [DesktopWindowController],
-/// and [ShellActivationRouter].
 class LiveDesktopShell extends StatefulWidget {
   const LiveDesktopShell({
     super.key,
@@ -57,30 +54,20 @@ class LiveDesktopShell extends StatefulWidget {
   final VoidCallback? onOpenCompute;
   final Widget? profileMenu;
 
-  /// True when the active session runs on a Day-0 guest brain (`null` falls back to `brainId` `try-` prefix).
   final bool? isGuest;
 
-  /// True when the active brain is ephemeral (in-RAM temporary session).
   final bool? isEphemeral;
 
-  /// Optional remaining lifetime shown in the guest status pill (defaults to `24h`).
   final Duration? guestRemaining;
 
-  /// Triggered when the guest taps `Save My Brain →`.
   final VoidCallback? onSaveBrain;
 
-  /// Shared activation/navigation router owned by `WorkspaceApp`. When omitted
-  /// (e.g. in standalone widget tests), a local router backed by
-  /// [BrainSessionScope] is created automatically.
   final ShellActivationRouter? activationRouter;
 
-  /// Optional externally managed [DesktopWindowController].
   final DesktopWindowController? windowController;
 
-  /// Optional shared cross-surface [NavigationCoordinator] (`⌘[`, `⌘]`, `⌘K`, `Esc`).
   final NavigationCoordinator? navigationCoordinator;
 
-  /// Optional Sovereign hardware & lock-screen controller (defaults to [SovereignHardwareController.instance]).
   final SovereignHardwareController? sovereignHardware;
 
   @override
@@ -368,7 +355,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     openInput: 'node:${_session.brainId}/apps/$appId',
   );
 
-  // A window's "App settings" lands on that app's page under Settings > Apps.
   void _openAppSettings(String appId) =>
       _launchOrFocusApp('settings', settingsSection: 'apps/$appId');
 
@@ -384,8 +370,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
 
   bool _onHardwareKey(KeyEvent e) {
     if (!mounted) return false;
-    // CRITICAL SECURITY GATE (#939): While SovereignLockOverlay is locked,
-    // block all desktop window/palette/switcher keyboard shortcuts completely!
     if (_hardware.isLocked) return false;
     _hardware.recordUserActivity();
     final kb = HardwareKeyboard.instance;
@@ -642,9 +626,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
         ),
     };
 
-    // CRITICAL UI SECURITY INVARIANT (#939): When locked, do NOT keep WindowFrame
-    // widgets mounted underneath an overlay—completely omit the workspace tree so
-    // zero window nodes, buttons, or Semantics labels exist until hardware unlock!
     if (_hardware.isLocked) {
       return SovereignLockOverlay(
         controller: _hardware,
@@ -766,7 +747,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                   children: [
                     if (c.isGlass) _buildAmbientGlows(c),
 
-                    // The OS home: wallpaper, dock and open windows. One line to Ino.
                     Positioned(
                       left: 0,
                       top: topInset,
@@ -785,7 +765,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                       ),
                     ),
 
-                    // Floating, Draggable, Resizable Acrylic Windows
                     Positioned(
                       left: 0,
                       top: topInset,
@@ -816,7 +795,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                       ),
                     ),
 
-                    // Ino Presence Layer (positioned over desktop area; suppressed in focusMode)
                     if (session.smart && !focusMode)
                       Positioned(
                         left: 0,
@@ -826,7 +804,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                         child: _buildPresenceLayer(session),
                       ),
 
-                    // Adaptive Glass OS Bar & Dock
                     Positioned(
                       left: 0,
                       right: 0,
@@ -963,7 +940,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                         ),
                       ),
 
-                    // Hover Tooltip Above OsBar
                     Positioned.fill(
                       child: IgnorePointer(
                         child: BarTooltip(
@@ -977,8 +953,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                       ),
                     ),
 
-                    // Unified Desktop Chrome Overlays (Popovers, Alt+` Switcher,
-                    // All Apps, Live Theme Studio, and Day-0 Guest Chrome)
                     Positioned.fill(
                       child: DesktopChromeOverlayHost(
                         popover: _popover == DesktopPopoverKind.none
@@ -1083,7 +1057,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                           setState(() => _allAppsOpen = false);
                           _launchOrFocusApp(studioId);
                         },
-                        // The expanded desktop docks the guest chip into the OS bar.
                       ),
                     ),
                   ],

@@ -10,10 +10,6 @@ import '../../src/theme/mix/ui_theme.dart';
 import '../../src/theme/tokens/ui_tokens.dart';
 import 'spaces_controller.dart';
 
-/// Discord-style persistent bottom voice status bar when connected to a Space
-/// `voice-stage` lounge (with optional [LiveKitCallController] binding),
-/// featuring mute, deafen, 60fps screen-share toggle, and disconnect while
-/// browsing any `#text` or `feed` channel.
 class VoiceDockBar extends StatelessWidget {
   const VoiceDockBar({
     super.key,

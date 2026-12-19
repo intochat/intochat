@@ -7,8 +7,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
 String _text(dynamic value, String fallback) =>
     value is String ? value : fallback;
 
-/// Preference key for persisting whether host mode restores previous windows
-/// on startup (`false` by default — Chat-only launch).
 const String kRestoreWindowsPrefKey = 'intochatos.host.restore_windows';
 
 class WorkspacePreferences {
@@ -58,7 +56,6 @@ class WorkspacePreferences {
   }
 }
 
-/// Device preferences only. Workspace navigation and application data live in neurons.
 class WorkspaceStore extends ChangeNotifier {
   WorkspaceStore({this.readPreferences, this.writePreferences});
   final Future<String?> Function()? readPreferences;
@@ -108,7 +105,6 @@ class WorkspaceStore extends ChangeNotifier {
   }
 }
 
-/// The device-local `preference` stores, read from and saved to [store].
 final class WorkspaceLocalPreferences implements LocalPreferences {
   WorkspaceLocalPreferences(this.store);
   final WorkspaceStore store;

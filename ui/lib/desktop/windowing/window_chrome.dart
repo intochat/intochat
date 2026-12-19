@@ -7,12 +7,6 @@ import 'window_models.dart';
 export 'window_models.dart';
 export 'window_testing_menu.dart';
 
-/// Shared window header bar supporting both [WindowChromeVariant.floating] and
-/// [WindowChromeVariant.spatialCard] chrome layouts.
-///
-/// Centralises double-tap-to-zoom pointer timing, drag-to-move gestures,
-/// reload spin animation, sandbox status pill rendering, and action dispatch
-/// through [DesktopWindowActions].
 class WindowHeaderBar extends StatefulWidget {
   const WindowHeaderBar({
     super.key,
@@ -175,7 +169,6 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
     return Stack(
       alignment: Alignment.center,
       children: [
-        // Left: three 12px traffic lights, 8px apart
         Align(
           alignment: Alignment.centerLeft,
           child: MouseRegion(
@@ -219,7 +212,6 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
             ),
           ),
         ),
-        // Centre: app icon + title 13/600 (+ optional sandbox status pill)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 72),
           child: Row(
@@ -262,7 +254,6 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
             ],
           ),
         ),
-        // Right: single clean overflow menu (Apple-minimal receding chrome)
         Align(
           alignment: Alignment.centerRight,
           child: PopupMenuButton<String>(
@@ -434,7 +425,6 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
   Widget _buildSpatialCardChrome(UiColors c, DesktopWindowState w) {
     return Row(
       children: [
-        // 1. Left Cluster: App Identity + Options Menu Button
         GestureDetector(
           key: ValueKey('window-settings-btn-${w.id}'),
           onTap: widget.onToggleMenu,
@@ -485,14 +475,12 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
           ),
         ),
 
-        // 2. Middle Slot: Context Tabs (if multiple) or fluid space
         Expanded(
           child: widget.tabs.length > 1
               ? WindowTabStrip(tabs: widget.tabs)
               : const SizedBox.shrink(),
         ),
 
-        // 3. Right Cluster: Reload, Pin, Zoom, Close
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -550,8 +538,6 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
   }
 }
 
-/// Standalone horizontal tab strip rendered inline inside spatial card headers
-/// or as a dedicated `34px` bar below floating window title bars.
 class WindowTabStrip extends StatelessWidget {
   const WindowTabStrip({
     super.key,
@@ -622,8 +608,6 @@ class WindowTabStrip extends StatelessWidget {
   }
 }
 
-/// Shared hoverable icon button used by both floating window title bars and
-/// spatial card headers.
 class WindowChromeActionButton extends StatefulWidget {
   const WindowChromeActionButton({
     super.key,
@@ -706,8 +690,6 @@ class _WindowChromeActionButtonState extends State<WindowChromeActionButton> {
   }
 }
 
-/// The title bar's status: an icon (connected, working, failing), never a
-/// coloured dot; hovering says why.
 class WindowStatusDot extends StatelessWidget {
   const WindowStatusDot({super.key, required this.window});
 

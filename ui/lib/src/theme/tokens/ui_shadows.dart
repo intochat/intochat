@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../colors/ui_colors.dart';
 
-/// Elevation & ambient shadow scale.
-/// Accepts either a base [Color] (single-stop Figma scale) or a [UiColors]
-/// palette (multi-stop key + ambient elevation).
 abstract final class UiShadows {
   static List<BoxShadow> xs(Object target) {
     if (target is UiColors) {

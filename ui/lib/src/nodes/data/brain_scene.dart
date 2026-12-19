@@ -6,7 +6,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../node_context.dart';
 
-/// The journal tail a brain scene draws as live activity indicators.
 class BrainSignals extends InheritedWidget {
   const BrainSignals({super.key, required this.signals, required super.child});
 
@@ -19,10 +18,8 @@ class BrainSignals extends InheritedWidget {
   bool updateShouldNotify(BrainSignals old) => old.signals != signals;
 }
 
-/// A synapse labelled `replay:<index>:<seq>:<alias>:<traceId>` is a step of the open trace's replay.
 const brainReplayPrefix = 'replay:';
 
-/// A single replay step parsed from a `replay:` synapse label.
 @immutable
 class ReplayStep {
   const ReplayStep({
@@ -42,7 +39,6 @@ class ReplayStep {
   final String toId;
 }
 
-/// The ordered replay steps the view carries, and the active one (null while live).
 ({List<ReplayStep> steps, int? at}) brainReplay(BrainSceneNode node) {
   final steps = <ReplayStep>[];
   int? at;
@@ -73,7 +69,6 @@ class ReplayStep {
   return (steps: steps, at: at);
 }
 
-/// Renders a [BrainSceneNode] as a crisp, auto-fitted native 2D layered DAG.
 Widget renderBrainScene(BrainSceneNode node, NodeContext ctx) => LayoutBuilder(
   builder: (context, constraints) => SizedBox(
     height: constraints.hasBoundedHeight && constraints.maxHeight.isFinite
@@ -83,8 +78,6 @@ Widget renderBrainScene(BrainSceneNode node, NodeContext ctx) => LayoutBuilder(
   ),
 );
 
-/// Clean native 2D Sugiyama/layered DAG viewer using [InteractiveViewer] + [CustomPainter]
-/// and compact `DESIGN.md`-compliant node cards (zero Flame overhead, zero overlap).
 class BrainSceneView extends StatefulWidget {
   const BrainSceneView({
     super.key,
@@ -96,7 +89,6 @@ class BrainSceneView extends StatefulWidget {
   final BrainSceneNode node;
   final NodeContext ctx;
 
-  /// Optional journal tail stream; falls back to [BrainSignals] above when null.
   final Stream<List<JournalTailSignal>>? signals;
 
   @override
@@ -165,7 +157,6 @@ class BrainSceneViewState extends State<BrainSceneView> {
       );
     }
 
-    // Compute bounding box from node coordinates.
     double minX = double.infinity;
     double minY = double.infinity;
     double maxX = double.negativeInfinity;
@@ -419,7 +410,6 @@ class _DagEdgesPainter extends CustomPainter {
         ..cubicTo(midX, start.dy, midX, end.dy, end.dx, end.dy);
       canvas.drawPath(path, paint);
 
-      // Arrowhead at target left edge.
       final arrow = Path()
         ..moveTo(end.dx, end.dy)
         ..lineTo(end.dx - 7, end.dy - 4)

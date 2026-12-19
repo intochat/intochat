@@ -32,8 +32,6 @@ Widget renderText(TextNode node, NodeContext ctx) => Builder(
             color: color ?? theme.textTheme.bodyMedium?.color,
           ).copyWith(letterSpacing: -0.1)
         : (theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 13));
-    // Selectable text reaches the web accessibility tree as an empty read-only
-    // field; its label carries the text a screen reader (or a browser test) reads.
     return SelectableText(
       node.value,
       semanticsLabel: node.value,
@@ -49,15 +47,12 @@ Widget renderText(TextNode node, NodeContext ctx) => Builder(
   },
 );
 
-// --- src/nodes/heading.dart ---
 
 Widget renderHeading(HeadingNode node, NodeContext ctx) => Builder(
   builder: (context) {
     final c = UiColors.of(context);
     final text = Theme.of(context).textTheme;
 
-    // Level 6+ renders a crisp left-aligned uppercase eyebrow SectionHeader
-    // (never crushed by hairline dividers inside narrow sidebars).
     if (node.level >= 6) {
       final eyebrowStyle = UiType.textStyle(
         12,
@@ -151,7 +146,6 @@ Widget renderHeading(HeadingNode node, NodeContext ctx) => Builder(
   },
 );
 
-// --- src/nodes/markdown.dart ---
 Widget renderMarkdown(MarkdownNode node, NodeContext ctx) => Builder(
   builder: (context) {
     final theme = Theme.of(context);

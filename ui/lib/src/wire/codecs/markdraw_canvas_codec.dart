@@ -2,8 +2,6 @@ import 'dart:ui' show Color;
 
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-/// Bidirectional `.markdraw` document codec and theme formatting helpers
-/// kept outside `lib/src/nodes/` so `canvas_view.dart` complies with House Rule #21.
 abstract final class MarkdrawCanvasCodec {
   static const String syncSignal = 'canvas.sync';
   static const String defaultDocumentFilename = 'canvas.markdraw';
@@ -12,15 +10,12 @@ abstract final class MarkdrawCanvasCodec {
   static const String propShowGridKey = 'showGrid';
   static const String dotTarget = '.';
 
-  /// Formats a Flutter [Color] into a 6-digit `#rrggbb` CSS hex string.
   static String colorToHex(Color color) {
     final argb = color.toARGB32();
     final rgb = argb & 0x00FFFFFF;
     return '#${rgb.toRadixString(16).padLeft(6, '0')}';
   }
 
-  /// Extracts a human display stem or filename from a workspace document path
-  /// such as `/work/architecture.markdraw` -> `architecture.markdraw`.
   static String documentDisplayName(Map<String, dynamic> childProps) {
     final rawDoc = (childProps[propDocumentKey] ?? '').toString().trim();
     if (rawDoc.isNotEmpty) {
@@ -37,7 +32,6 @@ abstract final class MarkdrawCanvasCodec {
     return rawTitle;
   }
 
-  /// Resolves the semantics label for a Markdraw canvas surface.
   static String semanticsLabel(
     CanvasViewNode node,
     Map<String, dynamic> childProps,
@@ -49,22 +43,15 @@ abstract final class MarkdrawCanvasCodec {
     return 'Markdraw canvas ${node.key} (${node.elements.length} elements)';
   }
 
-  /// Whether the grid should be shown by default (`showGrid` prop, defaults true).
   static bool showGridFromProps(Map<String, dynamic> childProps) {
     final raw = childProps[propShowGridKey];
     if (raw is bool) return raw;
     return true;
   }
 
-  /// Builds the action payload for `canvas.sync`.
   static Map<String, dynamic> buildSyncPayload(int revision, String markdraw) =>
       <String, dynamic>{'revision': revision, 'markdraw': markdraw};
 
-  /// Serializes a [CanvasViewNode] into a complete fenced `.markdraw` document
-  /// accepted by `package:markdraw`'s `DocumentParser.parse(...)`, preserving
-  /// frontmatter (`background`, `grid`, `name`), shape kinds (`frame`, `rect`,
-  /// `diamond`, `ellipse`, `text`, `freedraw`), colors, fills, rounded corners,
-  /// bound text colors, and directed/undirected connector bindings.
   static String serializeCanvasNode(
     CanvasViewNode node, {
     required String backgroundHex,

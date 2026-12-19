@@ -50,7 +50,6 @@ Widget renderCard(CardNode node, NodeContext ctx) => LayoutBuilder(
   },
 );
 
-// --- src/nodes/surface.dart ---
 Widget renderSurface(SurfaceNode node, NodeContext ctx) => Builder(
   builder: (context) {
     final theme = Theme.of(context);
@@ -58,7 +57,6 @@ Widget renderSurface(SurfaceNode node, NodeContext ctx) => Builder(
     final tokens = UiTokens.of(context);
     final variant = parseSurfaceVariant(node.surfaceKind);
 
-    // 1. CommandBar / Toolbar surface (`kind: "toolbar"`)
     if (variant.kind == SurfaceVariantKind.toolbar) {
       final items = renderAll(node.children, ctx);
       return Container(
@@ -77,7 +75,6 @@ Widget renderSurface(SurfaceNode node, NodeContext ctx) => Builder(
       );
     }
 
-    // 2. Breadcrumb bar (`kind: "breadcrumb"`)
     if (variant.kind == SurfaceVariantKind.breadcrumb) {
       final items = renderAll(node.children, ctx);
       return SingleChildScrollView(
@@ -103,7 +100,6 @@ Widget renderSurface(SurfaceNode node, NodeContext ctx) => Builder(
       );
     }
 
-    // 3. IDE Code viewer (`kind: "code"` | `"code:<lang>"`)
     if (variant.kind == SurfaceVariantKind.code) {
       final lang = variant.language;
       final title = (node.title ?? '').trim();
@@ -119,7 +115,6 @@ Widget renderSurface(SurfaceNode node, NodeContext ctx) => Builder(
       );
     }
 
-    // 4. Bounded vertical ScrollBox (`kind: "scroll"`)
     if (variant.kind == SurfaceVariantKind.scroll) {
       final maxHeight = node.padding > 0
           ? node.padding.clamp(100.0, 1400.0)
@@ -142,7 +137,6 @@ Widget renderSurface(SurfaceNode node, NodeContext ctx) => Builder(
       );
     }
 
-    // 6. Live App Studio device/viewport frame (`kind: "studio-frame"` | `"studio-frame:<width>"`)
     if (variant.kind == SurfaceVariantKind.studioFrame) {
       final targetWidth = variant.targetWidth;
       final singleFill =
@@ -235,7 +229,6 @@ Widget renderSurface(SurfaceNode node, NodeContext ctx) => Builder(
       return frameBody;
     }
 
-    // Standard material surfaces (`recessed`, `elevated`, `acrylic`, `subtle`)
     final structuredStyle = node.style is Map
         ? UiStyleData.fromWire(node.style)
         : null;
@@ -465,7 +458,6 @@ class _CodeSurfaceViewState extends State<_CodeSurfaceView> {
                     for (var i = 0; i < lines.length; i++)
                       '${'${i + 1}'.padLeft(3)}  ${lines[i]}',
                   ].join('\n'),
-                  // DESIGN 3.1: no monospace, not even for code; tabular figures keep the line numbers aligned.
                   style: UiType.textStyle(
                     12,
                     color: c.textBody,

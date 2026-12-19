@@ -2,10 +2,6 @@ import 'dart:typed_data';
 
 import 'brain_viz_models.dart';
 
-/// Preallocated fixed-capacity ring pool (`RingPool`) storing in-flight 3D
-/// Bezier signal comets without heap allocation on spawn, tick, or camera orbit.
-///
-/// **Invariant:** Camera orbit, pan, and zoom NEVER clear or reset this pool.
 class ActivePulsePool {
   ActivePulsePool({this.capacity = defaultCapacity})
     : fromIndices = Int32List(capacity),
@@ -40,8 +36,6 @@ class ActivePulsePool {
 
   int get activeCount => _activeCount;
 
-  /// Spawns a new comet into the ring buffer, overwriting the oldest slot if
-  /// full without any heap allocations.
   int spawn({
     required int fromIndex,
     required int toIndex,
@@ -74,7 +68,6 @@ class ActivePulsePool {
     return slot;
   }
 
-  /// Advances all active pulses to [nowMs] and deactivates completed comets.
   void advance(double nowMs) {
     var live = 0;
     for (var i = 0; i < capacity; i++) {
@@ -95,8 +88,6 @@ class ActivePulsePool {
     _activeCount = live;
   }
 
-  /// Remaps existing node indices when topology changes without dropping
-  /// still-valid in-flight pulses.
   void remapNodeIndices(
     List<String> oldIdsByIndex,
     Map<String, int> newIdToIndex,
@@ -126,8 +117,6 @@ class ActivePulsePool {
     _activeCount = live;
   }
 
-  /// Clears all active slots (used when switching between live & scrubbed
-  /// replay frames, never during camera orbit/pan/zoom).
   void clear() {
     activeFlags.fillRange(0, capacity, 0);
     _activeCount = 0;

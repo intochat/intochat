@@ -5,8 +5,6 @@ import 'package:http/http.dart' as http;
 
 import 'models/domain_models.dart';
 
-/// Thrown into the tail stream when the server refuses it for good (no session, not a member, no such route). Other
-/// failures are retried.
 final class JournalTailRefused implements Exception {
   const JournalTailRefused(this.statusCode);
   final int statusCode;
@@ -15,8 +13,6 @@ final class JournalTailRefused implements Exception {
   String toString() => 'The journal tail was refused ($statusCode).';
 }
 
-/// Thrown into the tail stream after [JournalTailClient.maxFailures] connections in a row failed (a malformed frame, a
-/// server error) without delivering a signal: the tail stops instead of retrying the same sequence forever.
 final class JournalTailStalled implements Exception {
   const JournalTailStalled(this.since, this.cause);
   final int since;
@@ -27,10 +23,6 @@ final class JournalTailStalled implements Exception {
       'The journal tail failed ${JournalTailClient.maxFailures} times from $since: $cause';
 }
 
-/// The brain journal as batches of signals, from `GET /brains/{id}/journal/tail?since=` (server-sent `journaled-signal`
-/// events, no payloads). A dropped connection is reopened after [retryDelay] from the last sequence seen, so a batch is
-/// never delivered twice and none is skipped. Failed connections that deliver nothing back off exponentially (capped at
-/// [maxDelay]); after [maxFailures] in a row the stream ends with [JournalTailStalled].
 final class JournalTailClient {
   JournalTailClient({
     required this.baseUri,
@@ -46,7 +38,6 @@ final class JournalTailClient {
   final Duration maxDelay;
   final http.Client _http;
 
-  /// The signals journaled after [since], then each new one, in batches. Cancelling the subscription ends the request.
   Stream<List<JournalTailSignal>> watch(String brainId, {int since = 0}) {
     final abort = Completer<void>();
     Timer? retryTimer;
@@ -107,7 +98,6 @@ final class JournalTailClient {
     return controller.stream;
   }
 
-  /// The pause after the [failures]th failed connection in a row: [retryDelay] doubled per failure, at most [maxDelay].
   Duration backoff(int failures) {
     final scaled = retryDelay * (1 << (failures - 1).clamp(0, 20));
     return scaled > maxDelay ? maxDelay : scaled;

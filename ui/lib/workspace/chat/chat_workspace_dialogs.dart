@@ -8,7 +8,6 @@ import '../../src/theme/tokens/ui_tokens.dart';
 import '../friends/friends_client.dart';
 import 'spaces_client.dart';
 
-/// Shared modal dialogs for [ChatWorkspaceWindow].
 class ChatWorkspaceDialogCard extends StatelessWidget {
   const ChatWorkspaceDialogCard({
     super.key,

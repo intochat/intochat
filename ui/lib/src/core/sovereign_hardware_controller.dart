@@ -56,8 +56,8 @@ class SovereignHardwareSnapshot {
   static const unavailable = SovereignHardwareSnapshot(available: false);
 
   final bool available;
-  final String bootMode; // ephemeral | portable | installed | installer
-  final String activeSlot; // A | B
+  final String bootMode;
+  final String activeSlot;
   final int? batteryPercent;
   final bool hasBattery;
   final bool onAcPower;
@@ -200,9 +200,6 @@ typedef SovereignUnlockVerifier = Future<bool> Function(
   String pinOrFidoAssertion,
 );
 
-/// Live controller bridging `intochat.os/hardware` (Wi-Fi `iwd`, `PipeWire` audio,
-/// `/sys/class/backlight`, battery/AC, NVIDIA RTX `D3cold` status, Bluetooth,
-/// `SW_LID` / idle screen lock, and Kernel UDS graceful power-off/reboot — #935, #937, #939).
 class SovereignHardwareController extends ChangeNotifier {
   SovereignHardwareController({
     MethodChannel? channel,
@@ -260,7 +257,6 @@ class SovereignHardwareController extends ChangeNotifier {
         notifyListeners();
       }
     } catch (_) {
-      // Remain unavailable on non-Sovereign platforms (Web/Windows/macOS).
     }
   }
 
@@ -477,8 +473,6 @@ class SovereignHardwareController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 1-tap StrongBox Lockdown (#991): revokes AFU biometric fingerprint unlock
-  /// and locks the screen immediately, requiring the Weaver-throttled Owner PIN.
   Future<void> engageLockdownRequirePin() async {
     _snapshot = _snapshot.copyWith(
       strongBoxLockdownActive: true,

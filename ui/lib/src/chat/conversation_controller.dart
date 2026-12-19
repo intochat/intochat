@@ -10,8 +10,6 @@ import '../widgets/voice/audio_out.dart';
 import '../widgets/voice/mic_stream.dart';
 import '../widgets/voice/talk_socket.dart';
 
-/// Dedicated RPC contract constants and wire helpers for `IConversation`
-/// neurons so widget state never hardcodes C# contract names.
 abstract final class ConversationRpc {
   static const String contract =
       'IntoChat.OS.Modules.Flutter.Conversations.IConversation';
@@ -19,8 +17,6 @@ abstract final class ConversationRpc {
   static const String readMethod = 'Read';
   static const String sayMethod = 'Say';
 
-  /// Normalizes a raw conversation id/key to the `conversations/<id>` form
-  /// expected by `IConversation` RPC calls, or returns `null` when empty.
   static String? normalizeConversationKey(String? raw) {
     final trimmed = raw?.trim();
     if (trimmed == null || trimmed.isEmpty) return null;
@@ -29,8 +25,6 @@ abstract final class ConversationRpc {
         : 'conversations/$trimmed';
   }
 
-  /// Serializes an [AttachmentNode] to the wire JSON expected by
-  /// `IConversation.Say`.
   static Map<String, Object?> attachmentToWireJson(AttachmentNode attachment) =>
       {
         'id': attachment.id,
@@ -44,7 +38,6 @@ abstract final class ConversationRpc {
       };
 }
 
-/// Active full-duplex voice session owned by [ConversationController].
 final class ConversationVoiceSession {
   const ConversationVoiceSession({
     required this.conversation,
@@ -59,10 +52,6 @@ final class ConversationVoiceSession {
   final AudioOut out;
 }
 
-/// Coordinates non-visual conversation state for `ConversationView`:
-/// - ephemeral `TextDelta` stream accumulation & gap healing
-/// - `SoLoudAudioOut` read-aloud and full-duplex voice playback lifecycle
-/// - `IConversation` attachment submission via [ConversationRpc]
 final class ConversationController extends ChangeNotifier {
   ConversationController({
     this._messages = const <MessageNode>[],
@@ -99,20 +88,14 @@ final class ConversationController extends ChangeNotifier {
   ConversationVoiceSession? _voiceSession;
   bool _disposed = false;
 
-  /// Current pending delta buffer (`entry`, `text`), if any.
   ({String entry, String text})? get pending => _pending;
 
-  /// Whether a gap-healing `IConversation.Read` request is in flight.
   bool get isHealing => _healing;
 
-  /// Message id currently being read aloud, or `null` when idle.
   String? get readingMessageId => _readingMessageId;
 
-  /// Active full-duplex voice session, or `null` when voice mode is closed.
   ConversationVoiceSession? get voiceSession => _voiceSession;
 
-  /// Returns the pending streamed text override for [message] when it is
-  /// still running and ahead of the persisted snapshot text.
   String? pendingTextFor(MessageNode message) {
     final pending = _pending;
     if (pending != null &&
@@ -124,7 +107,6 @@ final class ConversationController extends ChangeNotifier {
     return null;
   }
 
-  /// Synchronizes widget inputs on `didUpdateWidget`.
   void update({
     required List<MessageNode> messages,
     Stream<Map<String, dynamic>>? deltas,
@@ -173,7 +155,6 @@ final class ConversationController extends ChangeNotifier {
     _deltaSub = _deltas?.listen(_onDelta, onError: (Object _) {});
   }
 
-  /// Clears any buffered delta state and invalidates in-flight gap heals.
   void clearPending() {
     _pending = null;
     _queuedDeltas.clear();
@@ -293,7 +274,6 @@ final class ConversationController extends ChangeNotifier {
     }
   }
 
-  /// Stops any active read-aloud clip and resets [readingMessageId].
   Future<void> stopReadAloud() async {
     _readAloudEpoch++;
     if (_readingMessageId != null) {
@@ -306,8 +286,6 @@ final class ConversationController extends ChangeNotifier {
     }
   }
 
-  /// Starts or stops read-aloud playback for [messageId], cleanly stopping any
-  /// previously playing clip before synthesizing the new utterance.
   Future<void> toggleReadAloud(String messageId, String text) async {
     final speak = _speak;
     if (speak == null) return;
@@ -328,7 +306,6 @@ final class ConversationController extends ChangeNotifier {
       if (_disposed || epoch != _readAloudEpoch) return;
       await out.playClip(wav);
     } catch (_) {
-      // Recover button state cleanly when synthesis or playback fails.
     } finally {
       if (!_disposed && epoch == _readAloudEpoch) {
         _readingMessageId = null;
@@ -337,9 +314,6 @@ final class ConversationController extends ChangeNotifier {
     }
   }
 
-  /// Opens or closes full-duplex voice mode for [conversation]. Opening voice
-  /// mode stops any active read-aloud playback and constructs a fresh
-  /// [AudioOut] (defaulting to [SoLoudAudioOut] with smooth barge-in).
   void toggleVoiceMode(String conversation) {
     if (_voiceSession != null) {
       closeVoiceMode();
@@ -359,16 +333,12 @@ final class ConversationController extends ChangeNotifier {
     _notify();
   }
 
-  /// Closes the active voice session, if any.
   void closeVoiceMode() {
     if (_voiceSession == null) return;
     _voiceSession = null;
     _notify();
   }
 
-  /// Submits [draft] and [attachments] via [explicitSend] when provided, or
-  /// via [callNeuron] using [ConversationRpc.contract] / [ConversationRpc.sayMethod].
-  /// Returns `false` when neither transport is configured.
   Future<bool> sendWithAttachments({
     required String draft,
     required List<AttachmentNode> attachments,

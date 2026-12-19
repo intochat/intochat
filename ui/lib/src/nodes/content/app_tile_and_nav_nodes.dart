@@ -37,7 +37,6 @@ Widget renderNavItem(NavItemNode node, NodeContext ctx) => Builder(
   ),
 );
 
-// --- src/nodes/app_tile.dart ---
 Widget renderAppTile(AppTileNode node, NodeContext ctx) =>
     _AppTileCard(key: ValueKey('appTile:${node.key}'), node: node, ctx: ctx);
 

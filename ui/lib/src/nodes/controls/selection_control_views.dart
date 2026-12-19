@@ -9,10 +9,8 @@ import '../../theme/icons/ui_icon.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../node_context.dart';
 
-// --- src/nodes/tab_strip_view.dart ---
 Widget renderTabStripView(TabStripViewNode node, NodeContext ctx) {
   final props = TabStripProps.fromJson(ctx.childProps);
-  // A controlled control draws the parent's selection; otherwise the neuron's.
   final selectedId = props.selectedId ?? node.selectedId;
   final enabled = props.isEnabled && ctx.interactive;
   final index = props.items.indexWhere((item) => item.id == selectedId);
@@ -28,7 +26,6 @@ Widget renderTabStripView(TabStripViewNode node, NodeContext ctx) {
               : null,
       ],
       badges: [for (final item in props.items) item.badge],
-      // A selected id that names no tab of the props selects none.
       index: index,
       disabled: enabled
           ? const {}
@@ -42,10 +39,8 @@ Widget renderTabStripView(TabStripViewNode node, NodeContext ctx) {
   );
 }
 
-// --- src/nodes/combo_box_view.dart ---
 Widget renderComboBoxView(ComboBoxViewNode node, NodeContext ctx) {
   final props = ComboBoxProps.fromJson(ctx.childProps);
-  // A controlled control draws the parent's selection; otherwise the neuron's.
   final selectedId = props.selectedId ?? node.selectedId;
   final enabled = props.isEnabled && ctx.interactive;
   final selected = props.options.any((option) => option.id == selectedId)
@@ -70,10 +65,8 @@ Widget renderComboBoxView(ComboBoxViewNode node, NodeContext ctx) {
   );
 }
 
-// --- src/nodes/list_box_view.dart ---
 Widget renderListBoxView(ListBoxViewNode node, NodeContext ctx) {
   final props = ListBoxProps.fromJson(ctx.childProps);
-  // A controlled control draws the parent's selection; otherwise the neuron's.
   final selectedId = props.selectedId ?? node.selectedId;
   final selectable =
       props.isEnabled &&
@@ -88,7 +81,6 @@ Widget renderListBoxView(ListBoxViewNode node, NodeContext ctx) {
       spacing: 2,
       children: [
         for (final (index, item) in props.items.indexed) ...[
-          // A group header where the group changes from the item before.
           if (item.group != null &&
               item.group!.trim().isNotEmpty &&
               (index == 0 || props.items[index - 1].group != item.group))
@@ -110,7 +102,6 @@ Widget renderListBoxView(ListBoxViewNode node, NodeContext ctx) {
                 },
               ),
             ),
-          // A browser finds an item by its id: `flt-semantics-identifier="item:<id>"`.
           UiListItem(
             key: ValueKey('${node.key}/${item.id}'),
             semanticsId: 'item:${item.id}',

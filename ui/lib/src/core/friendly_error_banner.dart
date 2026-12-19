@@ -13,12 +13,6 @@ import '../theme/mix/ui_theme.dart';
 import '../theme/tokens/ui_tokens.dart';
 import 'friendly_error_formatter.dart';
 
-/// Bounded, overflow-proof Warm Ink & Paper error banner (`DESIGN.md §14.7`).
-///
-/// Always clamps height to [maxHeight] (default `96px`) and truncates copy to
-/// [maxLines] (default `3`), so even multi-kilobyte server faults never push a
-/// header `Column` into a `RenderFlex` overflow. Raw technical details open on
-/// demand inside a scrollable diagnostics dialog.
 class FriendlyErrorBanner extends StatelessWidget {
   const FriendlyErrorBanner({
     super.key,
@@ -120,8 +114,6 @@ class FriendlyErrorBanner extends StatelessWidget {
   }
 }
 
-/// Scrollable Warm Ink & Paper modal (`DESIGN.md §10.10`) displaying technical
-/// diagnostics with a one-click Copy action.
 Future<void> showErrorDiagnosticsDialog(
   BuildContext context, {
   required String title,

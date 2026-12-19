@@ -16,16 +16,10 @@ import '../controls/search_box_view.dart';
 import 'node_common.dart' show keyedControl;
 import '../node_context.dart';
 
-/// Maximum nested `NeuronRef` composition depth before halting recursion.
 const int maxEmbedDepth = 4;
 
-/// Returns true when [refKind] denotes an embeddable live `ViewHost` child
-/// (`"view"`, `"child"`, `"app"`, `"unit"`, or `""`), excluding `"browser"`,
-/// `"webbrowser"`, `"viewport"`, and `"confirmation"`.
 bool isEmbedRefKind(String refKind) => isEmbedNeuronRefKind(refKind);
 
-/// Normalizes a `NeuronRef` [neuronUri] into the target `view` neuron name
-/// relative to [parentView]'s brain scope when needed.
 String resolveEmbedTargetName({
   required String parentView,
   required String refKind,
@@ -62,8 +56,6 @@ String resolveEmbedTargetName({
   return uri;
 }
 
-/// A live neuron surface (a nested child or embedded view, a `viewport`, or a `webbrowser`)
-/// hosted in place; without a host (or for `confirmation`), its display-only URI chip.
 Widget renderNeuronRef(NeuronRefNode node, NodeContext ctx) {
   final rawUri = node.neuronUri.trim();
   if (isEmbedRefKind(node.refKind) && rawUri.isNotEmpty) {
@@ -72,7 +64,6 @@ Widget renderNeuronRef(NeuronRefNode node, NodeContext ctx) {
       refKind: node.refKind,
       neuronUri: rawUri,
     );
-    // A `child` names only its key: its host guards cycles by key path.
     final keyed = isScreenChild(node.refKind, rawUri);
     if (!keyed &&
         (ctx.childAncestors.contains(rawUri) ||
@@ -96,11 +87,6 @@ Widget renderNeuronRef(NeuronRefNode node, NodeContext ctx) {
       ? Map<String, dynamic>.from(props)
       : const <String, dynamic>{};
 
-  // Zero-latency synchronous fast-path for controlled UI ControlNeurons:
-  // When a `child` carries its `neuronType` and controlled props (so the parent
-  // already decided the drawn value), render on Frame 1 with zero HTTP round-trip
-  // or EmbedSkeleton flicker, while keeping LiveChildNeurons registration,
-  // `flt-semantics-identifier="child:<path>"`, and `POST /act` routing identical!
   final fastChild = _tryRenderControlledChildFastPath(
     node: node,
     rawUri: rawUri,
@@ -330,8 +316,6 @@ class _NeuronUriChip extends StatelessWidget {
   }
 }
 
-/// Non-recursive notice rendered when a `NeuronRef` child hits a cycle or
-/// exceeds [maxEmbedDepth].
 class EmbedGuardNotice extends StatelessWidget {
   const EmbedGuardNotice({
     super.key,
@@ -371,8 +355,6 @@ class EmbedGuardNotice extends StatelessWidget {
   }
 }
 
-/// Warm `surfaceSunk` skeleton shimmer (`DESIGN.md` §2.1 & §7: 1100 ms opacity
-/// pulse, static under reduced motion or widget test bindings).
 class EmbedSkeleton extends StatefulWidget {
   const EmbedSkeleton({super.key, this.compact = false});
 
@@ -428,7 +410,6 @@ class _EmbedSkeletonState extends State<EmbedSkeleton>
         ? const <double>[0.58, 0.36]
         : const <double>[0.45, 0.82, 0.64];
 
-    // In a row the skeleton has no width to take fractions of; it takes a fixed one.
     return LayoutBuilder(
       builder: (context, constraints) => constraints.hasBoundedWidth
           ? _skeleton(c, tokens, barFactors)

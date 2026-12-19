@@ -4,10 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Selected default brain mode chosen during onboarding.
 enum OnboardingBrainChoice { cloudFreeSpark, localModels }
 
-/// Result returned when the user completes the 4-step Warm Paper onboarding.
 class OnboardingResult {
   const OnboardingResult({
     required this.brainChoice,
@@ -20,11 +18,6 @@ class OnboardingResult {
   final bool pairingSkipped;
 }
 
-/// Clean 4-step Warm Paper (`#FBFAF7`) `<90s` onboarding flow:
-/// 1. Pick Brain: Cloud Free Spark vs Local Models
-/// 2. 10s Live Voice Check
-/// 3. Device Pairing intro/skip
-/// 4. Calm `EmptyHome`
 class WarmPaperOnboardingFlow extends StatefulWidget {
   const WarmPaperOnboardingFlow({
     super.key,

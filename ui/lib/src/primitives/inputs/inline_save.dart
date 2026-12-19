@@ -8,12 +8,8 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import 'text_field.dart';
 
-/// Lifecycle state for [UiInlineSave] (`FigCraft` `Control/InlineSave`, `DESIGN.md` §11.4).
 enum IcInlineSaveState { idle, dirty, saving, saved, invalid }
 
-/// Inline single-field edit-and-save compound control (`DESIGN.md` §11.4):
-/// embeds an `86px` fixed-width trailing action pill (`Save` → spinning `Saving`
-/// → `✓ Saved` / `! Fix`) so layout never jitters when state changes.
 final class UiInlineSave extends StatelessWidget {
   const UiInlineSave({
     super.key,

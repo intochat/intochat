@@ -25,15 +25,6 @@ const double kShellInspectorDefaultWidth = 320;
 const double kShellInspectorMinWidth = 260;
 const double kShellInspectorMaxWidth = 640;
 
-/// Studio-grade desktop application shell (`AppShellNode`):
-/// - Flush, compact `42px`–`48px` top toolbar header with 1-click sidebar and
-///   inspector collapse/expand buttons (`key:shell-toggle-sidebar`,
-///   `key:shell-toggle-inspector`).
-/// - Draggable & keyboard-adjustable resize sashes on `sidebar` (`180–360px`,
-///   default `248px`) and `inspector` (`260–640px`, default `320px`).
-/// - Smooth `180ms` animated body transitions (`fade-through`, `shared-axis-x`,
-///   `shared-axis-z`, `camera-fly-to`) respecting reduced-motion preferences.
-/// - Clean vertical stack fallback on compact viewports (`< 640px`).
 Widget renderAppShell(AppShellNode node, NodeContext ctx) => Semantics(
   container: true,
   explicitChildNodes: true,
@@ -41,7 +32,6 @@ Widget renderAppShell(AppShellNode node, NodeContext ctx) => Semantics(
   child: AppShellView(node: node, ctx: ctx),
 );
 
-/// Responsive desktop application shell view for [AppShellNode].
 class AppShellView extends StatefulWidget {
   const AppShellView({super.key, required this.node, required this.ctx});
 
@@ -59,7 +49,6 @@ class _AppShellViewState extends State<AppShellView> {
   bool _inspectorCollapsed = false;
   WindowStatusScope? _windowScope;
 
-  // Settings on a phone is an index → detail stack, not a squeezed two-pane.
   String? _settingsPageKey;
   bool _settingsShowBody = false;
 
@@ -111,7 +100,6 @@ class _AppShellViewState extends State<AppShellView> {
     super.dispose();
   }
 
-  // The hosting window draws the status dot and the "Open in browser" item.
   void _reportWindowStatus() {
     final scope = _windowScope;
     if (scope == null) return;
@@ -339,7 +327,6 @@ class _AppShellViewState extends State<AppShellView> {
         final showSidebar = hasSidebar && !_sidebarCollapsed;
         final showInspector = hasInspector && !_inspectorCollapsed;
 
-        // Compute clamped side rail widths so body always retains healthy space.
         final contentAvailWidth = boundedWidth
             ? math.max(0.0, constraints.maxWidth - 16.0)
             : 1440.0;
@@ -476,7 +463,6 @@ class _AppShellViewState extends State<AppShellView> {
                 label: 'Resize inspector',
                 enabled: ctx.enabled,
                 onDelta: (dx) {
-                  // Inspector sits on the right rail: dragging left (-dx) widens it.
                   setState(() {
                     _inspectorWidth = (effectiveInspector - dx).clamp(
                       kShellInspectorMinWidth,

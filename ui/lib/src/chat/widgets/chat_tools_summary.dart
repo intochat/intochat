@@ -16,9 +16,6 @@ String formatElapsedMs(int ms) => ms < 1000
     ? '$ms ms'
     : '${(ms / 1000).toStringAsFixed(ms >= 10000 ? 0 : 1)} s';
 
-/// A reply's tool calls folded into a calm, collapsible Apple-minimalist
-/// activity pill. While a tool runs, the pill surfaces the live step; tapping
-/// expands the full tool list with status and elapsed time.
 class ChatToolsSummary extends StatefulWidget {
   const ChatToolsSummary({super.key, required this.activities});
 

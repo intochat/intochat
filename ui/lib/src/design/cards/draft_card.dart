@@ -43,32 +43,23 @@ class DraftData {
 
   final DraftChannel channel;
 
-  /// Who it goes to, e.g. "Ingrid Solberg" or "#support".
   String to;
   String? cc;
 
-  /// Email only.
   String? subject;
 
-  /// Pre-filled by Ino in your voice; you correct it in place.
   String body;
 
-  /// The account it sends from, e.g. "jeff@nordlys.no".
   final String from;
 
-  /// Shown when the draft is not in your usual language, e.g. "German".
   final String? language;
 
-  /// Offers "Send <label>" next to Send, e.g. "tomorrow 08:00".
   final String? scheduleLabel;
   String sentAt;
   String? errorText;
   bool edited = false;
 }
 
-/// Draft: an email, Slack message or SMS that Ino wrote for you. Every part
-/// is pre-filled; click the recipient, subject or text to correct it, then
-/// send, schedule or discard. Ino never sends without this click.
 class DraftCard extends StatefulWidget {
   const DraftCard({
     super.key,
@@ -284,7 +275,6 @@ class _DraftCardState extends State<DraftCard> {
   }
 }
 
-/// One part of the draft: a label and a value you click to correct.
 class _Line extends StatefulWidget {
   const _Line({
     required this.value,
@@ -312,7 +302,6 @@ class _LineState extends State<_Line> {
   bool _editing = false;
   bool _hover = false;
 
-  /// Started from the keyboard: Return (⌘↵ for the text) or Esc go back to the card's list.
   bool _byKey = false;
   final _text = TextEditingController();
   final _focus = FocusNode();

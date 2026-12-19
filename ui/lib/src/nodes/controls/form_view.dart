@@ -7,7 +7,6 @@ import '../../generated/node_commands.dart';
 import '../../primitives/primitives.dart';
 import '../node_context.dart';
 
-// --- src/nodes/form_view.dart ---
 Widget renderFormView(FormViewNode node, NodeContext ctx) =>
     _FormView(node: node, ctx: ctx);
 
@@ -29,8 +28,6 @@ class _FormViewState extends State<_FormView> {
 
   static bool _isSecret(FormInput field) => field.kind == FormFieldKind.secret;
 
-  // The value drawn until the person types: the parent's, else the last
-  // submitted one; a secret field always starts empty.
   String _current(FormInput field) {
     if (_isSecret(field)) return '';
     if (field.value != null) return field.value!;
@@ -50,7 +47,6 @@ class _FormViewState extends State<_FormView> {
   @override
   void didUpdateWidget(covariant _FormView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // A field the person has not typed in follows the parent's and the neuron's current value.
     for (final field in _props.fields) {
       final controller = _controllers[field.key];
       if (controller == null ||
@@ -74,9 +70,6 @@ class _FormViewState extends State<_FormView> {
     super.dispose();
   }
 
-  // Stores each typed secret in the person's vault and returns the references
-  // by field key; null when a store failed, so nothing is submitted and the
-  // vault's own reason is shown on the field.
   Future<Map<String, String>?> _storeSecrets(List<FormInput> secrets) async {
     final store = widget.ctx.storeSecret;
     final refs = <String, String>{};
@@ -107,7 +100,6 @@ class _FormViewState extends State<_FormView> {
     if (secretRefs == null) {
       return;
     }
-    // A stored secret leaves the screen; only its reference is sent.
     for (final field in secrets) {
       _controller(field).clear();
     }
@@ -122,7 +114,6 @@ class _FormViewState extends State<_FormView> {
       secretRefs: secretRefs,
     );
     if (!mounted) return;
-    // Every field now follows the parent's or the neuron's value again.
     _typed.clear();
   }
 
@@ -176,8 +167,6 @@ class _FormViewState extends State<_FormView> {
   }
 }
 
-/// What a person reads when the vault refused a secret: the claim prompt for a
-/// guest brain (HTTP 428), else the vault's own diagnostic.
 String secretStoreFailureText(Object error) {
   if (error is UiRequestException) {
     if (error.statusCode == 428) {

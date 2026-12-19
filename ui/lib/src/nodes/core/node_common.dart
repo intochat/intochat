@@ -14,7 +14,6 @@ import '../../wire/wire.dart';
 
 export '../../wire/wire.dart' show UiNodeTone, nodeToneOf;
 
-/// The kit tone for a wire tone string (`neutral`, `done`, `working`, `error`, ...).
 UiTone toneOf(String tone) => switch (nodeToneOf(tone)) {
   UiNodeTone.done => UiTone.done,
   UiNodeTone.working => UiTone.working,
@@ -22,8 +21,6 @@ UiTone toneOf(String tone) => switch (nodeToneOf(tone)) {
   UiNodeTone.neutral || UiNodeTone.accent => UiTone.neutral,
 };
 
-/// The card source line for a node's system name, upgraded with allowlisted
-/// brand/provider/capability icons emitted by C# `VisualCatalog`.
 CardSource cardSource(
   String name, {
   String? iconKey,
@@ -59,7 +56,6 @@ CardSource cardSource(
   );
 }
 
-/// A child-button callback: sends the button's command, or performs its intent (see [pressCommand]), when it is enabled and the view is live.
 VoidCallback? pressOf(ButtonNode? button, NodeContext ctx) =>
     button == null || !button.enabled || !ctx.interactive
     ? null
@@ -71,9 +67,6 @@ VoidCallback? pressOf(ButtonNode? button, NodeContext ctx) =>
         intent: button.intent,
       );
 
-/// A data node's pick (a chart point, a table row, a scene edge): sends the
-/// node's own [command] with the picked item as `value` over the act route.
-/// The node has no key: its command is a member of it, not found by one.
 Future<ActivationOutcome> sendPick(
   Command command,
   NodeContext ctx,
@@ -88,14 +81,10 @@ Future<ActivationOutcome> sendPick(
   );
 }
 
-/// The children of a layout node, rendered one level deeper.
 List<Widget> renderAll(List<Node> nodes, NodeContext ctx) => [
   for (final node in nodes) NodeRenderer.render(node, ctx.deeper()),
 ];
 
-/// Tags a rendered control with its wire `key` (so tests and automation find it by
-/// `Key(node.key)`, and a browser by its semantics identifier `key:<key>`) and, when it
-/// declares one, its `automationName` as the semantics label.
 Widget keyedControl(String? key, Widget child, {String? automationName}) {
   var wrapped = child;
   if (automationName != null && automationName.isNotEmpty) {

@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Minimal spacing helper replacing ad-hoc `SizedBox(width/height)` calls.
 class IcGap extends StatelessWidget {
   const IcGap(this.size, {super.key});
 
@@ -18,7 +17,6 @@ class IcGap extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(width: size, height: size);
 }
 
-/// Lightweight tactile spring-scale wrapper for cards, pills, and buttons.
 class IcPressable extends StatefulWidget {
   const IcPressable({
     super.key,

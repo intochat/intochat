@@ -8,11 +8,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import '../bar/desktop_overlays.dart';
 import 'window_frame.dart';
 
-/// Reactive desktop window manager backed by [BrainSessionController].
-///
-/// Owns local [DesktopWindowState] instances, z-order stacking, pinning
-/// invariant (pinned windows always sit above unpinned windows), MRU ordering,
-/// cascade placement, and auto-arrange — completely outside widget `build()`.
 class DesktopWindowController extends ChangeNotifier {
   DesktopWindowController({
     required this._session,
@@ -42,8 +37,6 @@ class DesktopWindowController extends ChangeNotifier {
 
   DesktopWindowState? stateFor(String windowId) => _windowStates[windowId];
 
-  /// All active windows from the current projection ordered bottom-to-top by
-  /// z-order.
   List<DesktopWindowProjection> get orderedWindows {
     final windows = _session.projection?.windows ?? const [];
     if (windows.isEmpty) return const [];
@@ -51,7 +44,6 @@ class DesktopWindowController extends ChangeNotifier {
     return [for (final id in _zOrder) ?byId[id]];
   }
 
-  /// Active non-minimized windows (empty when [showDesktopOnly] is enabled).
   List<DesktopWindowProjection> get visibleWindows {
     if (_showDesktopOnly) return const [];
     return [
@@ -60,23 +52,19 @@ class DesktopWindowController extends ChangeNotifier {
     ];
   }
 
-  /// Active windows ordered top-to-bottom (most recently used first).
   List<DesktopWindowProjection> get mruWindows =>
       orderedWindows.reversed.toList(growable: false);
 
-  /// Top-most visible window, or `null` when none are visible.
   DesktopWindowProjection? get topWindow {
     final visible = visibleWindows;
     return visible.isEmpty ? null : visible.last;
   }
 
-  /// Lookup map of active projection windows by ID.
   Map<String, DesktopWindowProjection> get windowsById {
     final windows = _session.projection?.windows ?? const [];
     return {for (final w in windows) w.id: w};
   }
 
-  /// Finds the top-most open window for [appId], if any.
   DesktopWindowProjection? findOpenWindowForApp(String appId) {
     final norm = appId.trim().toLowerCase();
     for (final w in orderedWindows.reversed) {
@@ -89,7 +77,6 @@ class DesktopWindowController extends ChangeNotifier {
     return null;
   }
 
-  /// Builds MRU-ordered summaries for popovers and the Alt+` switcher.
   List<DesktopWindowSummary> windowSummaries(Set<String> pinnedAppIds) => [
     for (final w in mruWindows)
       DesktopWindowSummary(
@@ -102,8 +89,6 @@ class DesktopWindowController extends ChangeNotifier {
       ),
   ];
 
-  /// Re-binds to a new [BrainSessionController], tearing down local window
-  /// geometry if the brain changed.
   void attachSession(BrainSessionController nextSession) {
     if (_disposed || identical(_session, nextSession)) return;
     _session.removeListener(_onSessionChanged);
@@ -112,8 +97,6 @@ class DesktopWindowController extends ChangeNotifier {
     _syncFromSession(notify: true);
   }
 
-  /// Updates the cached desktop viewport size used for cascade placement of
-  /// newly opened windows. Does not mutate existing windows or notify.
   void updateDeskSize(Size desk) {
     if (_disposed || desk == _deskSize || desk.width <= 0 || desk.height <= 0) {
       return;
@@ -188,8 +171,6 @@ class DesktopWindowController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Binds a single [DesktopWindowActions] delegate for [spec] shared by both
-  /// floating [WindowFrame]s and [SpatialAppCanvas] cards.
   DesktopWindowActions? actionsFor(
     DesktopWindowProjection spec, {
     required Set<String> pinnedAppIds,
@@ -261,8 +242,6 @@ class DesktopWindowController extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  /// Auto-arranges unpinned, non-minimized windows into a clean grid while
-  /// strictly locking pinned windows.
   void autoArrange(Size desk) {
     if (_disposed) return;
     _deskSize = desk;
@@ -374,7 +353,6 @@ class DesktopWindowController extends ChangeNotifier {
     if (notify) notifyListeners();
   }
 
-  /// Ensures pinned windows (`isPinned == true`) stay above unpinned windows in `_zOrder`.
   void _normalizeZOrder() {
     final seen = <String>{};
     final unpinned = <String>[];

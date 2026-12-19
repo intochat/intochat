@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-/// Set of standalone ArtCraft studio and 3D compartment app identifiers whose
-/// window title bar `...` popover exposes OS-level studio & AI actions.
 const Set<String> kArtCraftStudioWindowAppIds = {
   'artcraft',
   'creative-studio',
@@ -25,8 +23,6 @@ const Set<String> kArtCraftStudioWindowAppIds = {
   'blender',
 };
 
-/// Returns `true` when [rawAppId] identifies one of the 16 standalone ArtCraft
-/// studios, the ArtCraft Suite Hub, or the isolated Blender 3D compartment.
 bool isArtCraftStudioWindowApp(String rawAppId) {
   var clean = rawAppId.trim().toLowerCase();
   if (clean.startsWith('app.')) {
@@ -37,9 +33,6 @@ bool isArtCraftStudioWindowApp(String rawAppId) {
   return kArtCraftStudioWindowAppIds.contains(clean);
 }
 
-/// OS-level Studio & AI actions section rendered inside the window title bar's
-/// `...` options popover for frameless ArtCraft studio windows (replacing any
-/// inner studio double-chrome bar).
 class WindowStudioActionsSection extends StatelessWidget {
   const WindowStudioActionsSection({
     super.key,

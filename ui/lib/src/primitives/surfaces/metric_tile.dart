@@ -10,9 +10,6 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../../theme/tokens/ui_type.dart';
 import '../feedback/badge.dart';
 
-/// Live workspace KPI tile (`FigCraft` `Data/MetricTile`) with tabular metric
-/// value, directional delta pill, status badge, smooth Canvas sparkline with
-/// dashed threshold rule, and quick actions.
 final class UiMetricTile extends StatefulWidget {
   const UiMetricTile({
     super.key,
@@ -299,8 +296,6 @@ class _UiMetricTileState extends State<UiMetricTile> {
   }
 }
 
-/// Custom painter for [UiMetricTile]'s smooth sparkline + area fill +
-/// optional horizontal dashed threshold line.
 class SparklinePainter extends CustomPainter {
   const SparklinePainter({
     required this.points,

@@ -41,7 +41,6 @@ class BrainNode3D {
   final String uri;
   final BrainNodeKind kind;
 
-  /// Normalized 3D coordinates in [-1.0, 1.0].
   final (double x, double y, double z) position;
   final BrainNodeStatus status;
   final String? subtitle;
@@ -79,7 +78,6 @@ class BrainSynapse3D {
   String get signalType => signalLabel ?? 'Signal';
 }
 
-/// A Fibonacci-sphere point for the [index]th of [count] nodes, normalized to [-1, 1].
 (double, double, double) fibonacciSpherePoint(int index, int count) {
   if (count <= 0) return (0.0, 0.0, 0.0);
   final y = 1 - (2 * index + 1) / count;
@@ -89,8 +87,6 @@ class BrainSynapse3D {
   return (r * ring * math.cos(theta), r * y, r * ring * math.sin(theta));
 }
 
-/// The live brain of a desktop or an app: a core node and one node per [members] entry
-/// on a Fibonacci sphere, each wired to the core.
 ({List<BrainNode3D> nodes, List<BrainSynapse3D> synapses}) liveBrainTopology({
   required BrainNode3D core,
   required List<BrainNode3D> members,
@@ -134,15 +130,11 @@ class BrainSynapse3D {
   return (nodes: nodes, synapses: synapses);
 }
 
-/// Semantic zoom LOD tiers for the Whole-Brain Observatory.
 enum BrainSemanticZoomTier {
-  /// 0.35x - 0.9x: Cortical Experience Lobes + inter-lobe trunk bundles & comets.
   macro,
 
-  /// 0.9x - 2.4x: Individual Aggregate Twins, Screens, and Behavior Scripts + edge labels.
   meso,
 
-  /// 2.4x - 6.0x: Tier 2 Memory (`OwnerRules`, `Facts`, `Episodes`) & RelateDB constellations.
   micro;
 
   static BrainSemanticZoomTier fromZoom(double zoom) {
@@ -158,15 +150,11 @@ enum BrainSemanticZoomTier {
   };
 }
 
-/// Topological tier of a node in the Whole-Brain hierarchy.
 enum BrainVizTier {
-  /// Tier 0: Cortical Experience Lobes on the golden-angle 3D ellipsoid.
   lobe,
 
-  /// Tier 1: Live Aggregate Twins, Screens, and Behavior Scripts.
   twinOrScript,
 
-  /// Tier 2: Memory (`OwnerRules`, `Facts`, `Episodes`) & RelateDB nodes.
   memoryOrGraph;
 
   static BrainVizTier fromInt(int tier) => switch (tier) {
@@ -176,7 +164,6 @@ enum BrainVizTier {
   };
 }
 
-/// Architectural kind of a rendered brain element.
 enum BrainVizNodeKind {
   lobe,
   twin,
@@ -209,7 +196,6 @@ enum BrainVizNodeKind {
       };
 }
 
-/// Structural synapse edge kind.
 enum BrainVizEdgeKind {
   signal,
   invoke,
@@ -234,7 +220,6 @@ enum BrainVizEdgeKind {
   };
 }
 
-/// Activity kind for live and replayed 3D Bezier comet pulses.
 enum BrainActivityKind {
   signalPublished,
   signalDelivered,
@@ -273,7 +258,6 @@ enum BrainActivityKind {
   };
 }
 
-/// Wire model for a node in the Whole-Brain Observatory.
 @immutable
 class BrainVizNode {
   const BrainVizNode({
@@ -366,7 +350,6 @@ class BrainVizNode {
   );
 }
 
-/// Wire model for a directed synapse edge between two [BrainVizNode]s.
 @immutable
 class BrainVizEdge {
   const BrainVizEdge({
@@ -390,7 +373,6 @@ class BrainVizEdge {
   final bool active;
 }
 
-/// Sovereign OS cognitive & runtime telemetry summary streamed on snapshot/delta frames.
 @immutable
 class BrainVizObservatorySummary {
   const BrainVizObservatorySummary({
@@ -422,7 +404,6 @@ class BrainVizObservatorySummary {
   final String activeReplica;
 }
 
-/// Initial or full topological snapshot of the Whole-Brain graph.
 @immutable
 class BrainVizSnapshot {
   const BrainVizSnapshot({
@@ -443,8 +424,6 @@ class BrainVizSnapshot {
   final List<BrainSignalFlight> recentFlights;
   final BrainVizObservatorySummary? observatory;
 
-  /// Adapts legacy [BrainNode3D] / [BrainSynapse3D] topology into a
-  /// [BrainVizSnapshot] so compact popovers and desktop views share one engine.
   factory BrainVizSnapshot.fromLegacyTopology({
     String brainId = 'local',
     required List<BrainNode3D> nodes,
@@ -498,7 +477,6 @@ class BrainVizSnapshot {
   }
 }
 
-/// Incremental graph topology delta pushed over the activity stream.
 @immutable
 class BrainVizTopologyDelta {
   const BrainVizTopologyDelta({
@@ -528,7 +506,6 @@ class BrainVizTopologyDelta {
   List<BrainVizEdge> get upsertedEdges => addedEdges;
 }
 
-/// A live or replayed signal flight comet travelling along a 3D arc.
 @immutable
 class BrainSignalFlight {
   const BrainSignalFlight({
@@ -560,7 +537,6 @@ class BrainSignalFlight {
   final double latencyMs;
 }
 
-/// Stream frame emitted by [BrainTelemetryDataSource.streamActivity].
 @immutable
 class BrainVizFrame {
   const BrainVizFrame({
@@ -576,7 +552,6 @@ class BrainVizFrame {
   final int serverTimeMs;
 }
 
-/// One hop in a causal execution trace waterfall.
 @immutable
 class BrainCausalHop {
   const BrainCausalHop({
@@ -606,8 +581,6 @@ class BrainCausalHop {
   final String? payloadJson;
 }
 
-/// Full drill-down inspection payload returned by
-/// [BrainTelemetryDataSource.inspectElement].
 @immutable
 class BrainElementInspection {
   const BrainElementInspection({
@@ -659,11 +632,6 @@ class BrainElementInspection {
   }
 }
 
-/// Abstract telemetry & inspection contract consumed by `WholeBrainScene`.
-///
-/// The desktop host adapts the generated `NeuronsClient` gRPC stream and RPCs
-/// into this interface; tests and offline previews can supply deterministic
-/// in-memory implementations directly.
 abstract class BrainTelemetryDataSource {
   Stream<BrainVizFrame> streamActivity({
     bool includeTier2 = false,
@@ -677,8 +645,6 @@ abstract class BrainTelemetryDataSource {
   });
 }
 
-/// Deterministic controller-backed [BrainTelemetryDataSource] for widget tests,
-/// offline previews, and headless verification.
 class InMemoryBrainTelemetryDataSource implements BrainTelemetryDataSource {
   InMemoryBrainTelemetryDataSource({
     BrainVizSnapshot? initialSnapshot,

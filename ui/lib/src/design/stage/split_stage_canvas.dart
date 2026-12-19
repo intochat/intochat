@@ -5,10 +5,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../theme/tokens/ui_type.dart';
 
-/// 60% Collaborative Split-Stage Canvas (`DESIGN.md` §13.4):
-/// sits beside the active conversation (`40%` chat / `60%` live stage) on flat
-/// `surfaceCard` with a `1px borderHairline` divider, `52px` header, `@agent`
-/// co-presence indicator, and Pop-Out / Close actions.
 class SplitStageCanvas extends StatelessWidget {
   const SplitStageCanvas({
     super.key,

@@ -1,4 +1,3 @@
-// Aligned with the IntoChat Warm Ink & Paper design language (DESIGN.md).
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -8,8 +7,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// A settings page's header: an optional back link, the page title
-/// (30/800 Inter Display), one line under it, and an optional trailing action.
 class UiSectionHeader extends StatelessWidget {
   const UiSectionHeader({
     super.key,
@@ -29,7 +26,6 @@ class UiSectionHeader extends StatelessWidget {
   final String? backLabel;
   final bool danger;
 
-  /// A line under [line] (status as icon + word, counts).
   final Widget? meta;
 
   @override
@@ -69,7 +65,6 @@ class UiSectionHeader extends StatelessWidget {
   }
 }
 
-/// "‹ Apps": the link back to the page a sub-page sits under.
 class UiBackLink extends StatelessWidget {
   const UiBackLink({super.key, required this.label, required this.onTap});
 
@@ -109,14 +104,12 @@ class UiBackLink extends StatelessWidget {
   }
 }
 
-/// Small UPPERCASE label above a group of rows (11.5/700).
 class UiGroupLabel extends StatelessWidget {
   const UiGroupLabel(this.text, {super.key, this.trailing, this.first = false});
 
   final String text;
   final Widget? trailing;
 
-  /// The first group on a page sits right under the header.
   final bool first;
 
   @override
@@ -144,8 +137,6 @@ class UiGroupLabel extends StatelessWidget {
   }
 }
 
-/// Two-column row: label and one help line on the left, the control on the
-/// right, hairline above (none on the first row of a panel).
 class UiSettingRow extends StatelessWidget {
   const UiSettingRow({
     super.key,
@@ -162,10 +153,8 @@ class UiSettingRow extends StatelessWidget {
   final String? help;
   final Widget? control;
 
-  /// Drawn right after the label (a tag chip such as "Person only"); the control stays at the trailing edge.
   final Widget? labelTrailing;
 
-  /// Full-width content under the label row (lists, details).
   final Widget? below;
   final Widget? leading;
   final bool first;

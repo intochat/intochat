@@ -16,11 +16,6 @@ part 'diff_card_sections.dart';
 Widget renderDiffCard(DiffCardNode node, NodeContext ctx) =>
     DiffCardView(node: node, ctx: ctx);
 
-/// Unified diff hunk viewer card for Feature-to-PR & self-improving code review.
-///
-/// Displays repository, target branch, short SHA badge, tabular `+add / -del`
-/// counts, collapsible per-file sections, and unified diff hunks with `+`/`-`
-/// tinting and line gutters.
 class DiffCardView extends StatefulWidget {
   const DiffCardView({super.key, required this.node, required this.ctx});
 
@@ -54,7 +49,6 @@ class _DiffCardViewState extends State<DiffCardView> {
   void _syncDefaultCollapsed() {
     if (_initialized) return;
     _initialized = true;
-    // Expand the first 5 files by default; collapse subsequent files on large PRs.
     if (widget.node.files.length > 5) {
       for (var i = 5; i < widget.node.files.length; i++) {
         _collapsedPaths.add(widget.node.files[i].path);

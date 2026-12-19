@@ -1,8 +1,6 @@
 part of 'ui_client.dart';
 
 extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
-  /// Transcribes recorded [audio] bytes (`fileName` names the audio format, e.g. `voice.wav`)
-  /// through `POST /ai/transcriptions` and returns the recognized text.
   Future<String> transcribe(Uint8List audio, String fileName) async {
     final trimmed = fileName.trim();
     final safeName = trimmed.isEmpty ? 'voice.wav' : trimmed;
@@ -26,8 +24,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     throw StateError('Transcription response missing text.');
   }
 
-  /// Mints a 30-second, single-use opaque ticket via `POST /ai/talk/ticket`
-  /// for authenticating browser WebSocket upgrades without query-string bearer tokens.
   Future<String> mintTalkTicket(String conversation) async {
     final trimmed = conversation.trim();
     if (trimmed.isEmpty) {
@@ -54,7 +50,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     throw StateError('Talk ticket response missing ticket.');
   }
 
-  /// Plans a voice or video call via `POST /ai/calls/start`.
   Future<Map<String, dynamic>> startCall({
     required String conversationId,
     String? mode,
@@ -85,7 +80,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     throw StateError('Start call response was not a JSON object.');
   }
 
-  /// Joins a LiveKit peer/group call room via `POST /ai/calls/join`.
   Future<Map<String, dynamic>> joinCall({
     required String roomId,
     required String conversationId,
@@ -118,7 +112,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     throw StateError('Join call response was not a JSON object.');
   }
 
-  /// Brings Ino into a room started without him via `POST /ai/calls/assistant`.
   Future<Map<String, dynamic>> summonIno({
     required String roomId,
     String? hostBrain,
@@ -141,7 +134,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     throw StateError('Summon Ino response was not a JSON object.');
   }
 
-  /// Creates a shareable guest invite link via `POST /ai/calls/{roomId}/invite`.
   Future<Map<String, dynamic>> createInvite({
     required String roomId,
     required String conversationId,
@@ -170,7 +162,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     throw StateError('Create invite response was not a JSON object.');
   }
 
-  /// Redeems a shareable `/join/{inviteCode}` call invite via `POST /ai/calls/join-by-invite`.
   Future<Map<String, dynamic>> joinByInvite({
     required String inviteCode,
     String? displayName,
@@ -194,7 +185,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     throw StateError('Join-by-invite response was not a JSON object.');
   }
 
-  /// Leaves a LiveKit peer/group call room via `POST /ai/calls/leave`.
   Future<void> leaveCall({
     required String roomId,
     String? hostBrain,
@@ -216,10 +206,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     );
   }
 
-  /// Reads the durable transcript of a call room via `GET /ai/calls/{roomId}/transcript`.
-  ///
-  /// Used to seed the caption rail for a late joiner or after a reconnect; live lines then
-  /// arrive on the `lk.transcription` text stream.
   Future<List<Map<String, dynamic>>> fetchCallTranscript({
     required String roomId,
     String? hostBrain,
@@ -244,13 +230,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     ];
   }
 
-  /// Opens a full-duplex voice-mode session over `GET /ai/talk?conversation={id}`.
-  ///
-  /// On Web, browser WebSockets drop custom `Authorization` / `X-IntoChat-Presence`
-  /// headers; when header credentials are present (or [useWebTicket] is true),
-  /// this mints a 30-second single-use opaque ticket via `POST /ai/talk/ticket`
-  /// (zero query-string bearer tokens). Cookie-only web sessions also authenticate
-  /// via the browser's HttpOnly `SameSite` session cookie.
   Future<TalkSocket> talk(
     String conversation, {
     bool useWebTicket = const bool.fromEnvironment('dart.library.js_interop'),
@@ -283,11 +262,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     );
   }
 
-  /// Uploads a validated attachment or voice-note clip via `POST /ai/attachments`.
-  ///
-  /// Files larger than [kChunkedUploadThresholdBytes] are sent in 8 MiB chunks
-  /// (`/ai/attachments/chunked/...`) so they pass proxies that cap a single
-  /// request at 100 MB and never hit one long request timeout.
   Future<AttachmentNode> uploadAttachment(
     Uint8List bytes,
     String fileName, {
@@ -388,7 +362,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     throw StateError('Attachment upload response was not a JSON object.');
   }
 
-  /// Downloads brain-owned attachment bytes via an authenticated `GET /ai/attachments/{id}`.
   Future<Uint8List> fetchAttachmentBytes(String url) async {
     final response = await _request(
       'GET',
@@ -398,7 +371,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     return Uint8List.fromList(response.bodyBytes);
   }
 
-  /// Synthesizes [text] into playable audio bytes (WAV) through `POST /ai/speech`.
   Future<Uint8List> speak(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) {
@@ -414,7 +386,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
   }
 }
 
-/// Attachments above this size use the chunked upload protocol.
 const int kChunkedUploadThresholdBytes = 8 * 1024 * 1024;
 
 Uri _talkUri(Uri baseUri, String conversation, {String? ticket}) {

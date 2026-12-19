@@ -6,16 +6,6 @@ import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 
 import 'neuron_channel.dart';
 
-/// Carries every node watch of one brain on as few `Watch` streams as the server allows
-/// ([maxSourceSignals] source signals per stream, `NeuronsService.MaximumWatches`).
-///
-/// Sources are placed in chunks; adding one reopens only its chunk, after [debounce], and a chunk
-/// closes once its last source leaves. The chunk's old stream keeps delivering until the new one
-/// yields, so a source with no retained signal loses nothing published during the switch. A chunk that breaks is reopened
-/// with exponential backoff and jitter from [retryAfter] up to [maxRetry]; a refusal that a retry
-/// cannot fix (permission, authentication, invalid argument) ends its listeners with the error.
-/// The server replays each source's retained last signal on every open, so a replay already
-/// delivered is dropped and a reopen does not make every view read again.
 final class NeuronWatchMux {
   NeuronWatchMux(
     this._link,
@@ -43,10 +33,8 @@ final class NeuronWatchMux {
   final _replayed = <String, int>{};
   bool _closed = false;
 
-  /// How many `Watch` streams are open; a screen's watches share them.
   int get openStreams => _chunks.where((c) => c.stream != null).length;
 
-  /// The source's signals for as long as the returned stream is listened to.
   Stream<NeuronSignal> watch(WatchSourceSpec spec) {
     late final StreamController<NeuronSignal> controller;
     controller = StreamController<NeuronSignal>(
@@ -90,8 +78,6 @@ final class NeuronWatchMux {
     _sources.remove(id);
     _replayed.removeWhere((key, _) => key.startsWith('${spec.key}\u0000'));
     for (final chunk in _chunks.toList()) {
-      // A source that leaves stays on the server's watch until the chunk next reopens; nothing is
-      // delivered for it. Only an emptied chunk closes.
       if (chunk.sources.remove(id) != null && chunk.sources.isEmpty) {
         _closeChunk(chunk);
       }
@@ -171,8 +157,6 @@ final class NeuronWatchMux {
     _schedule(chunk, backoffFor(chunk.failures++));
   }
 
-  /// The retry delay after [failures] consecutive breaks: doubling from [retryAfter], capped at
-  /// [maxRetry], with up to a quarter of jitter either way (never above the cap).
   Duration backoffFor(int failures) {
     final base = min(
       retryAfter.inMilliseconds * pow(2, min(failures, 16)).toDouble(),
@@ -200,13 +184,10 @@ final class NeuronWatchMux {
     }
   }
 
-  // Live signals recently delivered; while a chunk switches streams, the new stream's first signal may be
-  // one the old stream already delivered.
   final _recent = <String, DateTime>{};
   static const _recentWindow = Duration(seconds: 2);
 
   void _deliver(NeuronSignal signal, {bool overlapping = false}) {
-    // Live signals carry sequence 0; a retained replay carries its journal sequence.
     if (signal.sequence == 0) {
       final now = DateTime.now();
       _recent.removeWhere((_, at) => now.difference(at) > _recentWindow);
@@ -231,7 +212,6 @@ final class NeuronWatchMux {
     }
   }
 
-  /// Ends every stream; listeners receive done.
   Future<void> close() async {
     _closed = true;
     for (final chunk in _chunks) {

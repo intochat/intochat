@@ -9,7 +9,6 @@ import '../../theme/icons/ui_icon.dart' show uiIcon;
 import '../../wire/wire_app_ids.dart';
 import 'brand_glyph_painters.dart';
 
-/// Bespoke multi-layered vector and SVG brand glyphs for IntoChat OS apps.
 enum IcBrandGlyph {
   inoStar,
   aspireLogo,
@@ -28,7 +27,6 @@ enum IcBrandGlyph {
   solidcraftCube,
 }
 
-/// Metadata for an IntoChat OS app icon badge (squircle gradient + vector/SVG glyph).
 @immutable
 class IcAppIconSpec {
   const IcAppIconSpec({
@@ -61,9 +59,6 @@ class IcAppIconSpec {
       '#${gradientTop.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
 }
 
-/// First-class squircle app icon badge (`IcAppIcon`) with a two-stop gradient
-/// squircle (corner radius 22% of size), 1px specular border, and custom SVG/vector
-/// brand glyph or Lucide fallback.
 class IcAppIcon extends StatelessWidget {
   const IcAppIcon({
     super.key,
@@ -441,9 +436,6 @@ class IcAppIcon extends StatelessWidget {
 
   static String normalizeAppId(String raw) => normalizeWireAppId(raw);
 
-  /// Resolves an optional rich squircle [IcAppIcon] leading widget when [rawIcon]
-  /// or [showAppIcon] identifies an OS/ArtCraft/Brand app icon; otherwise returns `null`
-  /// so headless list primitives can fall back to standard Lucide glyphs.
   static Widget? maybeLeadingForListItem({
     required String? rawIcon,
     required bool showAppIcon,

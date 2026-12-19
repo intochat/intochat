@@ -14,7 +14,6 @@ import 'mascot_persona.dart';
 
 export 'mascot_persona.dart';
 
-/// Canonical 8-state interactive persona model for Living Mascots (Ino, Sizzy, Yasya).
 enum InoPersonaState {
   idle,
   listening,
@@ -25,7 +24,6 @@ enum InoPersonaState {
   sleeping,
   error;
 
-  /// Maps desktop [PresenceState] into the 8-state persona state machine.
   static InoPersonaState fromPresence(PresenceState state) => switch (state) {
     PresenceState.idle => InoPersonaState.idle,
     PresenceState.paused => InoPersonaState.sleeping,
@@ -38,7 +36,6 @@ enum InoPersonaState {
   };
 }
 
-/// Interactive state controller for [InoOrbV2] and Living Mascots.
 class InoPersonaController extends ChangeNotifier {
   InoPersonaController({
     InoPersonaState initialState = InoPersonaState.idle,
@@ -99,10 +96,6 @@ class InoPersonaController extends ChangeNotifier {
   }
 }
 
-/// Living Mascot Orb v2: 8-state interactive animated companion supporting
-/// Ino, Sizzy, and Yasya with 60fps Lottie assets, hybrid Dart micro-blink,
-/// live voice [audioLevel] reactivity, cursor-proximity tilt, and
-/// `UiMotion.effectiveDuration` reduced-motion freeze.
 final class InoOrbV2 extends StatefulWidget {
   const InoOrbV2({
     super.key,
@@ -126,7 +119,6 @@ final class InoOrbV2 extends StatefulWidget {
   final InoPersonaController? controller;
   final double size;
 
-  /// Normalized voice / mic amplitude in `0.0..1.0` for live listening/speaking pulse.
   final double audioLevel;
   final String? assetPath;
   final VoidCallback? onTap;
@@ -476,8 +468,6 @@ final class _FallbackSphereBackdrop extends StatelessWidget {
   }
 }
 
-/// Transparent-background flying companion overlay that smoothly flies
-/// [InoOrbV2] to any target [position] with drag-to-move and a compact HUD pill.
 final class InoFlyingOrbOverlay extends StatefulWidget {
   const InoFlyingOrbOverlay({
     super.key,

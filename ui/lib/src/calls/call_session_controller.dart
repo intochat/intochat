@@ -1,10 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
 
-/// Presentation mode of the unified IntoChat call surface.
 enum CallSurfaceMode { audioStage, videoStage, minimizedPip }
 
-/// Unified Ino agent lifecycle phase surfaced across LiveKit and `/ai/talk` calls.
 enum CallAgentPhase {
   connecting,
   waiting,
@@ -14,7 +12,6 @@ enum CallAgentPhase {
   failed,
 }
 
-/// Live caption / transcript entry shown during a call.
 @immutable
 final class CallCaptionEntry {
   const CallCaptionEntry({
@@ -44,7 +41,6 @@ final class CallCaptionEntry {
   }
 }
 
-/// Live tool activity chip emitted during a voice or video call.
 @immutable
 final class CallToolActivity {
   const CallToolActivity({
@@ -74,7 +70,6 @@ final class CallToolActivity {
   }
 }
 
-/// Transport-level capability flags driving controls in [CallStageView].
 @immutable
 final class CallDeviceCapabilities {
   const CallDeviceCapabilities({
@@ -96,13 +91,9 @@ final class CallDeviceCapabilities {
   final bool canPushToAsk;
   final bool canInterrupt;
 
-  /// Whether the assistant in this room can answer at all (a caption-only scribe cannot).
   final bool canAnswer;
 }
 
-/// Unified call session contract shared by [LiveKitCallController] (primary
-/// LiveKit audio+video transport) and [TalkCallSessionController] (offline
-/// `/ai/talk` WebSocket fallback).
 abstract interface class CallSessionController implements Listenable {
   String get callTitle;
   String get conversationId;
@@ -135,24 +126,17 @@ abstract interface class CallSessionController implements Listenable {
   List<CallToolActivity> get activeTools;
   CallDeviceCapabilities get capabilities;
 
-  /// True when this client may bring Ino into a room that was started without him.
   bool get canSummonIno;
 
-  /// Increments whenever a local media track is published (signals Web clients
-  /// to re-enumerate devices so browser permission-gated labels populate).
   int get localTrackPublishRevision;
 
-  /// Underlying LiveKit [Room] when backed by LiveKit; `null` for `/ai/talk`.
   Room? get liveKitRoom;
   LocalParticipant? get localParticipant;
   List<RemoteParticipant> get remoteParticipants;
   List<Participant> get allParticipants;
 
-  /// True when the local camera or any remote participant has an unmuted video track.
   bool get hasAnyActiveVideo;
 
-  /// Preferred expanded presentation mode ([CallSurfaceMode.videoStage] when any
-  /// video track is active, otherwise [CallSurfaceMode.audioStage]).
   CallSurfaceMode get preferredSurfaceMode;
 
   Future<void> toggleMic();

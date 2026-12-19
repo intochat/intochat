@@ -11,7 +11,6 @@ import 'card_shell.dart';
 
 enum ApprovalState { pending, saving, approved, rejected, error }
 
-/// One change to approve. [newValue] is pre-filled by the chat; the user may correct it.
 class ApprovalRow {
   ApprovalRow({
     required this.label,
@@ -27,7 +26,6 @@ class ApprovalRow {
   String newValue;
   bool edited = false;
 
-  /// Highlights the old value (for example a date already passed).
   final bool warn;
 }
 
@@ -52,23 +50,18 @@ class ApprovalData {
   final String labelHeader;
   final String amountHeader;
 
-  /// Name of the field being changed, e.g. "Close date".
   final String valueLabel;
 
-  /// Where the changes are saved, e.g. "Salesforce".
   final String systemName;
   String decidedBy;
   String decidedAt;
   String? errorText;
 
-  /// Shown after approving, e.g. "14 close dates updated in Salesforce".
   String? resultText;
 
   int get editedCount => rows.where((r) => r.edited).length;
 }
 
-/// Approval: everything is pre-filled; the user corrects values in place, then approves.
-/// Never a form to fill in.
 class ApprovalCard extends StatefulWidget {
   const ApprovalCard({
     super.key,
@@ -167,7 +160,6 @@ class _ApprovalCardState extends State<ApprovalCard> {
             style: UiType.textStyle(13, color: c.textMuted, height: 1.45),
           ),
           const SizedBox(height: 14),
-          // Table
           Container(
             decoration: BoxDecoration(
               border: Border.all(color: c.borderHairline),
@@ -331,7 +323,6 @@ class _RowState extends State<_Row> {
   bool _editing = false;
   bool _hover = false;
 
-  /// Started from the keyboard: Return or Esc go back to the card's list.
   bool _byKey = false;
   final _text = TextEditingController();
   final _focus = FocusNode();

@@ -4,9 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/tokens/ui_tokens.dart'
     show BarLayout, DesktopTone, IcStylePreset;
 
-/// Single source of truth for brain-synced user preferences in Flutter.
-/// Replaces the 8 bespoke `onRemote*` callbacks and 11 `_synced*` / `_remote*`
-/// fields previously duplicated across `BrainSessionController` and `WorkspaceApp`.
 @immutable
 class UserPreferences {
   const UserPreferences({
@@ -76,7 +73,6 @@ class UserPreferences {
     );
   }
 
-  /// Projects a raw `os.settings` (`UserSettingsState`) JSON map into a typed [UserPreferences].
   static UserPreferences fromRemoteJson(
     Map<String, dynamic> json, {
     UserPreferences fallback = defaults,

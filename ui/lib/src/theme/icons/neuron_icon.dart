@@ -58,8 +58,6 @@ enum NeuronIconKind {
   clock,
   generic;
 
-  /// Only known presentation keys may select a bundled icon. Never interpret a
-  /// server value as an asset path, URL, or a substring of a provider name.
   static NeuronIconKind fromKey(String? key) {
     if (key == null || key.isEmpty) return generic;
     final lower = key.trim().toLowerCase();
@@ -121,7 +119,6 @@ enum NeuronIconKind {
   };
 }
 
-/// One allowlisted local icon vocabulary for graph tiles and their inspectors.
 final class NeuronIcon extends StatelessWidget {
   const NeuronIcon({
     super.key,
@@ -191,7 +188,6 @@ final class NeuronIcon extends StatelessWidget {
     );
   }
 
-  /// The material glyph of a kind; brand kinds, drawn from PNG/SVG, answer a clean glyph fallback.
   static IconData glyphOf(NeuronIconKind kind) => switch (kind) {
     NeuronIconKind.assistant => Icons.auto_awesome_rounded,
     NeuronIconKind.conversation => Icons.chat_bubble_outline_rounded,

@@ -10,7 +10,6 @@ import '../../src/widgets/voice/mic_stream.dart';
 import '../../src/widgets/voice/talk_socket.dart';
 import 'chat_workspace_client.dart';
 
-/// Unified call coordinator for [ChatWorkspaceWindow] (`DESIGN.md §13.5`).
 class ChatCallCoordinator extends ChangeNotifier {
   ChatCallCoordinator({
     this.session,
@@ -72,10 +71,6 @@ class ChatCallCoordinator extends ChangeNotifier {
         session?.profileDisplayName ??
         session?.client?.displayName ??
         session?.client?.principalId;
-    // A call is hosted by whoever started it. The thread tells us which room is live and which
-    // brain hosts it; the thread's own host is only where the conversation lives. A call always
-    // starts with the assistant unless the room says otherwise: a DM's `includeIno` is a chat
-    // decision, not a call decision.
     final callHostBrain = thread.activeCallHostBrainId ?? thread.hostBrainId;
 
     try {

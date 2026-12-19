@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-/// App lifecycle operations dispatched through [AppLifecycleActivation].
 enum AppLifecycleKind {
   install('install'),
   update('update'),
@@ -22,25 +21,10 @@ String? _nonEmptyString(Object? value) {
   return value.trim().isEmpty ? null : value;
 }
 
-/// Sealed domain hierarchy for all shell activation envelopes routed by
-/// `ShellActivationRouter`.
-///
-/// Legacy wire envelopes such as `{'kind': 'settings', 'tab': ...}` and
-/// `{'view': 'configuration', 'application': ...}` are normalized once at the
-/// wire ingress boundary in [tryFromWireMap] / [fromWireMap].
 @immutable
 sealed class ShellActivation {
   const ShellActivation();
 
-  /// Parses a raw wire activation map into a typed [ShellActivation].
-  ///
-  /// Normalizes legacy `{'kind': 'settings', ...}` into
-  /// [WorkspaceAppActivation] (`application: 'settings'`, `operation: 'open'`,
-  /// `hasNavigationPayload: false`) and `{'view': 'configuration', ...}` into
-  /// [WorkspaceAppActivation] (`application: 'apps'`, `operation: 'open'`,
-  /// `input: 'installed:<app>'`) at this single ingress boundary.
-  ///
-  /// Returns `null` when [raw] does not match any supported activation shape.
   static ShellActivation? tryFromWireMap(Map<String, dynamic> raw) {
     final kind = raw['kind'];
     final brainId = _nonEmptyString(raw['brainId']);
@@ -123,12 +107,10 @@ sealed class ShellActivation {
         host: raw['host'] is String ? raw['host'] as String : 'window',
       );
     }
-    // Single-boundary normalization for legacy `{kind: 'settings', tab?}` wire envelopes.
     if (kind == 'settings') {
       final tab = raw['tab'] is String ? raw['tab'] as String : '';
       return WorkspaceAppActivation.settings(brainId: brainId, tab: tab);
     }
-    // Single-boundary normalization for `{view: 'configuration', application}`.
     if (raw['view'] == 'configuration' && raw['application'] is String) {
       return WorkspaceAppActivation.configuration(
         brainId: brainId,
@@ -197,7 +179,6 @@ sealed class ShellActivation {
     return null;
   }
 
-  /// Parses [raw] or throws [FormatException] when unrecognized.
   static ShellActivation fromWireMap(Map<String, dynamic> raw) {
     final parsed = tryFromWireMap(raw);
     if (parsed == null) {
@@ -206,11 +187,9 @@ sealed class ShellActivation {
     return parsed;
   }
 
-  /// Serializes this activation to its canonical wire map.
   Map<String, dynamic> toWireMap({String? brainId});
 }
 
-/// Switches or signs into another account.
 @immutable
 final class AccountActivation extends ShellActivation {
   const AccountActivation();
@@ -227,7 +206,6 @@ final class AccountActivation extends ShellActivation {
   int get hashCode => runtimeType.hashCode;
 }
 
-/// Reconnects the desktop root (e.g. after switching layouts).
 @immutable
 final class ReconnectActivation extends ShellActivation {
   const ReconnectActivation({
@@ -252,7 +230,6 @@ final class ReconnectActivation extends ShellActivation {
   };
 }
 
-/// Runs an app install, update, or remove lifecycle action.
 @immutable
 final class AppLifecycleActivation extends ShellActivation {
   const AppLifecycleActivation({
@@ -288,7 +265,6 @@ final class AppLifecycleActivation extends ShellActivation {
   };
 }
 
-/// Opens the workspace connections dialog.
 @immutable
 final class ConnectionsActivation extends ShellActivation {
   const ConnectionsActivation({
@@ -313,7 +289,6 @@ final class ConnectionsActivation extends ShellActivation {
   };
 }
 
-/// Starts Save My Brain for a guest brain (`os://window/save-brain`).
 @immutable
 final class SaveBrainActivation extends ShellActivation {
   const SaveBrainActivation();
@@ -330,8 +305,6 @@ final class SaveBrainActivation extends ShellActivation {
   int get hashCode => runtimeType.hashCode;
 }
 
-/// Opens the Secret Vault sheet (`os://window/secure`): the person types a
-/// secret that goes straight to their vault and never into neuron state.
 @immutable
 final class SecretVaultActivation extends ShellActivation {
   const SecretVaultActivation({this.brainId, this.name, this.label});
@@ -359,7 +332,6 @@ final class SecretVaultActivation extends ShellActivation {
   int get hashCode => Object.hash(brainId, name, label);
 }
 
-/// Opens an `os://window/open?...` URI from a client-gated intent.
 @immutable
 final class OpenWindowActivation extends ShellActivation {
   const OpenWindowActivation({
@@ -384,7 +356,6 @@ final class OpenWindowActivation extends ShellActivation {
   };
 }
 
-/// Focuses or navigates directly to a neuron address without an explicit app ID.
 @immutable
 final class ShowNeuronActivation extends ShellActivation {
   const ShowNeuronActivation({
@@ -407,11 +378,6 @@ final class ShowNeuronActivation extends ShellActivation {
   final String? fromNeuron;
   final bool? _hasNavigationPayload;
 
-  /// Whether this activation carries arrival state that should dispatch
-  /// `ui.navigate-to` (`INavigatedTo<TArgs>`) on the target neuron.
-  ///
-  /// Defaults to `true` when [input], [argsJson], or [rawTransition] is
-  /// non-empty, unless explicitly overridden.
   bool get hasNavigationPayload =>
       _hasNavigationPayload ??
       (_nonEmptyString(input) != null ||
@@ -430,7 +396,6 @@ final class ShowNeuronActivation extends ShellActivation {
   };
 }
 
-/// Opens or invokes an application inside a workspace brain.
 @immutable
 final class WorkspaceAppActivation extends ShellActivation {
   const WorkspaceAppActivation({
@@ -448,8 +413,6 @@ final class WorkspaceAppActivation extends ShellActivation {
     this.includeWireKind = true,
   });
 
-  /// Canonical activation for opening the Settings app (optionally on [tab]
-  /// or [section]) without dispatching `ui.navigate-to`.
   factory WorkspaceAppActivation.settings({
     String? brainId,
     String tab = '',
@@ -463,8 +426,6 @@ final class WorkspaceAppActivation extends ShellActivation {
     hasNavigationPayload: false,
   );
 
-  /// Canonical activation for opening an installed app's configuration view in
-  /// the Apps app.
   factory WorkspaceAppActivation.configuration({
     String? brainId,
     required String application,
@@ -487,12 +448,6 @@ final class WorkspaceAppActivation extends ShellActivation {
   final String? settingsSection;
   final bool? _hasNavigationPayload;
 
-  /// Whether this activation carries arrival state that should dispatch
-  /// `ui.navigate-to` (`INavigatedTo<TArgs>`) on the target screen.
-  ///
-  /// Defaults to `true` when [input], [argsJson], or [rawTransition] is
-  /// non-empty, unless explicitly overridden (for example by
-  /// [WorkspaceAppActivation.settings]).
   bool get hasNavigationPayload =>
       _hasNavigationPayload ??
       (nonEmptyInput != null ||

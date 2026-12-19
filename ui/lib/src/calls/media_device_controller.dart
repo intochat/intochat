@@ -5,14 +5,11 @@ import 'package:livekit_client/livekit_client.dart';
 
 import 'media_device_preferences.dart';
 
-/// Callback seam for switching the active microphone on a live [Room].
 typedef RoomAudioInputSwitcher = Future<void> Function(
   Room room,
   MediaDevice device,
 );
 
-/// Live media device controller backed by `livekit_client` 2.15+ `Room` and `Hardware` APIs.
-/// Properly switches active audio input, audio output, and video input devices on Desktop & Web.
 class MediaDeviceController extends ChangeNotifier {
   MediaDeviceController({
     this.room,
@@ -59,8 +56,6 @@ class MediaDeviceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// On Web, Safari/iOS and Firefox (without `speaker-selection`) report an
-  /// empty `audioOutputs` list; surface "System default" instead of an error.
   bool get supportsSpeakerSelection => !kIsWeb || _audioOutputs.isNotEmpty;
 
   void attachRoom(Room? nextRoom) {
@@ -101,11 +96,6 @@ class MediaDeviceController extends ChangeNotifier {
     }
   }
 
-  /// Resolves the active device from [list], preferring:
-  /// 1. The user's saved [preferredId] (when still connected),
-  /// 2. The OS/machine default device (`deviceId == 'default'` or a `'Default...'` label),
-  /// 3. The [current] hardware selection (when still connected),
-  /// 4. The first enumerated device.
   static MediaDevice? resolvePreferredOrDefaultDevice(
     List<MediaDevice> list, {
     String? preferredId,
@@ -166,16 +156,12 @@ class MediaDeviceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Switches the active microphone on [activeRoom] and restarts/replaces the
-  /// published [LocalAudioTrack] on desktop so WebRTC re-opens the newly selected
-  /// WASAPI/CoreAudio capture device instead of reusing the prior track's options.
   static Future<void> _switchRoomAudioInput(
     Room activeRoom,
     MediaDevice device,
   ) async {
     await activeRoom.setAudioInputDevice(device);
     if (kIsWeb) {
-      // On Web, Room.setAudioInputDevice already invokes track.setDeviceId(...).
       return;
     }
 
@@ -194,7 +180,6 @@ class MediaDeviceController extends ChangeNotifier {
         await track.restartTrack(nextOptions);
         return;
       } catch (_) {
-        // Fall back to unpublishing and republishing when in-place restart fails.
       }
     }
 

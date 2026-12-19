@@ -28,8 +28,6 @@ import 'space_rail.dart';
 import 'spaces_client.dart';
 import 'spaces_controller.dart';
 
-/// Unified native Warm Ink & Paper Chat, Friends, and 4-zone IntoChat Spaces
-/// window (`DESIGN.md §13` & `§15.7`).
 class ChatWorkspaceWindow extends StatefulWidget {
   const ChatWorkspaceWindow({
     super.key,

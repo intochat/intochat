@@ -13,8 +13,6 @@ import '../feedback/key_cap.dart';
 import '../actions/icon_button.dart';
 import '../surfaces/surface.dart';
 
-/// Ghost square icon button (`28×28`, `radiusSmall` corners) delegating directly
-/// to canonical [UiMixIconButton] (`DESIGN.md` §11.2).
 final class UiGhostIconButton extends StatelessWidget {
   const UiGhostIconButton({
     super.key,
@@ -42,14 +40,6 @@ final class UiGhostIconButton extends StatelessWidget {
   }
 }
 
-/// Pure headless popover menu primitive (`FigCraft` `Overlay/Menu`, `DESIGN.md` §10.6)
-/// built on `NakedMenu<int>` + `NakedMenuItem<int>` + `Mix 2.5` `BoxStyler`
-/// (zero Material `MenuAnchor` / `MenuItemButton` dependency):
-/// - `236px` chrome menu surface, `5px` outer padding, `10px` (`controlRadius`) corners
-/// - `32px` rows with `6px` (`xs`) corners, solid `accent` + `onAccent` hover highlight
-///   (or solid `error` + white on destructive actions)
-/// - Optional trailing shortcut `UiKeyCap.flat(...)`
-/// - Escape or outside tap closes the menu and restores focus to the trigger.
 final class UiMenu extends StatefulWidget {
   const UiMenu({
     super.key,

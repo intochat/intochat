@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 
-/// Audio output sink supporting low-latency streaming PCM16 playback (voice
-/// mode) and one-shot clip playback (read-aloud).
 abstract interface class AudioOut {
   Future<void> start(int sampleRate);
   void push(Uint8List pcm16);
@@ -13,8 +11,6 @@ abstract interface class AudioOut {
   Future<void> stop();
 }
 
-/// Injectable facade over [SoLoud] so [SoLoudAudioOut] can be unit-tested
-/// without loading the native FFI audio library.
 @visibleForTesting
 abstract interface class SoLoudBackend {
   bool get isInitialized;
@@ -108,17 +104,12 @@ final class _LiveSoLoudBackend implements SoLoudBackend {
   }
 }
 
-/// SoLoud-backed [AudioOut] using a mono s16le buffer stream for voice mode
-/// and `loadMem` for read-aloud WAV clips.
 final class SoLoudAudioOut implements AudioOut {
   SoLoudAudioOut({@visibleForTesting SoLoudBackend? backend})
     : _backend = backend ?? const _LiveSoLoudBackend();
 
-  /// Short linear fade-out applied to the interrupted voice handle on barge-in
-  /// to prevent an audible click/pop.
   static const bargeInFadeDuration = Duration(milliseconds: 25);
 
-  /// Stop scheduled immediately after [bargeInFadeDuration] completes.
   static const bargeInScheduleStopDelay = Duration(milliseconds: 30);
 
   final SoLoudBackend _backend;
@@ -205,7 +196,6 @@ final class SoLoudAudioOut implements AudioOut {
         _backend.fadeVolume(oldHandle, 0.0, bargeInFadeDuration);
         _backend.scheduleStop(oldHandle, bargeInScheduleStopDelay);
       } catch (_) {
-        // Handle may have already finished playing.
       }
     }
 

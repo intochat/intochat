@@ -1,4 +1,3 @@
-/// No-op remote control injector for platforms without native desktop input injection (e.g. Web).
 abstract final class RemoteControlInjector {
   static bool get isSupported => false;
 

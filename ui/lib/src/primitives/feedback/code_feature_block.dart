@@ -8,12 +8,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../theme/tokens/ui_type.dart';
 
-/// Structured code and Gherkin `.feature` viewer (`FigCraft`
-/// `Display/CodeFeatureBlock`, `DESIGN.md` §3.1).
-///
-/// Styled exclusively with [UiType.codeStyle] (`Inter` + tabular figures — zero
-/// `JetBrainsMono`), supporting Gherkin, C#, Dart, and JSON token highlighting,
-/// tabular line numbers, bounded scroll height, and one-click clipboard copy.
 final class UiCodeFeatureBlock extends StatefulWidget {
   const UiCodeFeatureBlock({
     super.key,

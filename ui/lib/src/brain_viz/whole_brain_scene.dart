@@ -21,12 +21,6 @@ import 'brain_viz_theme.dart';
 import 'whole_brain_painter.dart';
 import 'whole_brain_render_box.dart';
 
-/// 60–120fps GPU-batched 3D Whole-Brain Observatory scene with:
-/// - Background `Isolate` 3D Barnes-Hut layout (`O(N log N)`)
-/// - 3-tier semantic zoom (`Macro` / `Meso` / `Micro` auto-requesting Tier 2)
-/// - 60-second timeline scrubber with live replay of `BrainSignalFlight` history
-/// - Click-to-inspect causal trace highlighting + slide-over [BrainInspectorDrawer]
-/// - Clean `compact: true` mode for compact `AppBrainPopover` windows.
 class WholeBrainScene extends StatefulWidget {
   const WholeBrainScene({
     super.key,
@@ -98,14 +92,12 @@ class WholeBrainSceneState extends State<WholeBrainScene>
   int _revision = 0;
   BrainVizObservatorySummary? _observatory;
 
-  // Timeline scrubber state (`0.0` = Live, `-60.0 .. 0.0` = Replay offset in s).
   bool _isLive = true;
   bool _isPlaying = true;
   double _scrubOffsetSec = 0.0;
   double _latestServerMs = 0.0;
   double _lastReplayEvalMs = -1.0;
 
-  // Selection, hover, trace & inspector drawer state.
   String? _selectedId;
   String? _hoveredId;
   String? _highlightedTraceId;
@@ -113,7 +105,6 @@ class WholeBrainSceneState extends State<WholeBrainScene>
   bool _inspectionLoading = false;
   int _inspectSeq = 0;
 
-  // Gesture tracking.
   Offset? _lastFocalPoint;
   double _zoomAtScaleStart = 1.0;
   bool _rotationPausedByUser = false;
@@ -217,7 +208,6 @@ class WholeBrainSceneState extends State<WholeBrainScene>
       return;
     }
     if (identical(source, _subscribedSource) && _streamSub != null) {
-      // Re-subscribe only when Tier 2 upgrade is triggered.
       unawaited(_streamSub?.cancel());
     }
     _subscribedSource = source;

@@ -135,7 +135,6 @@ Widget renderActionRow(ActionRowNode node, NodeContext ctx) {
 Widget renderSpacer(SpacerNode node, NodeContext ctx) =>
     SizedBox.square(dimension: node.size.clamp(0, 512));
 
-// --- src/nodes/divider.dart ---
 Widget renderDivider(DividerNode node, NodeContext ctx) => Builder(
   builder: (context) {
     final c = UiColors.of(context);
@@ -161,7 +160,6 @@ Widget renderDivider(DividerNode node, NodeContext ctx) => Builder(
   },
 );
 
-// --- src/nodes/grid.dart ---
 const double kCompactGridBreakpoint = 640;
 const double _kSingleColumnGridBreakpoint = 400;
 
@@ -201,21 +199,9 @@ Widget renderGrid(GridNode node, NodeContext ctx) {
   );
 }
 
-// --- src/nodes/column.dart ---
 bool _isIntrinsicWidthControl(Node node) =>
     node is ButtonNode || node is TagPillNode || node is BadgeNode;
 
-/// Children top to bottom (`VStack` / `Column`).
-///
-/// Extent encoding (`node.extents[i]`):
-/// - `> 1`: fixed pixel height `SizedBox(height: extent)`.
-/// - `0 < extent <= 1`: proportional vertical `Expanded` when height is bounded.
-/// - `-1`: explicit full-width stretch (`SizedBox(width: double.infinity)`).
-/// - `-2`: horizontal center alignment.
-/// - `-3`: horizontal end alignment.
-/// - `-4`: horizontal start alignment.
-/// - Unannotated buttons, pills, and badges size to their content (`centerStart`)
-///   instead of stretching into full-window bars; cards/surfaces/inputs stretch.
 Widget renderColumn(ColumnNode node, NodeContext ctx) {
   final children = renderAll(node.children, ctx);
   final extents = node.extents ?? const <double>[];
@@ -312,7 +298,6 @@ Widget renderColumn(ColumnNode node, NodeContext ctx) {
   );
 }
 
-// --- src/nodes/row.dart ---
 bool _isInlineControl(Node n) =>
     n is BadgeNode ||
     n is TagPillNode ||
@@ -328,16 +313,6 @@ bool _isCenterAlignedRowChild(Node n) =>
 
 bool _isFlexSpacer(Node n) => n is SpacerNode && n.size <= 0;
 
-/// Children left to right (`HStack` / `HeaderBar` / `Row`).
-///
-/// Layout rules (WinUI / CSS flex parity):
-/// - Pure button/pill/badge/switch rows wrap cleanly on narrow viewports.
-/// - `Spacer(size <= 0)` (`FlexSpacer()`) expands to push trailing items right.
-/// - `extents[i] > 1`: fixed pixel width `SizedBox(width: extent)`.
-/// - `0 < extents[i] <= 1`: proportional flex `Expanded(flex: ...)`.
-/// - Unannotated children size to their natural content (`Auto`), never stretched
-///   into equal-width columns; text/headings shrink gracefully with `Flexible`
-///   when space is tight so rows never overflow.
 Widget renderRow(RowNode node, NodeContext ctx) {
   final extents = node.extents ?? const <double>[];
   final gap = node.gap.clamp(0.0, 128.0);
@@ -350,7 +325,6 @@ Widget renderRow(RowNode node, NodeContext ctx) {
   final hasExplicitExtents = extents.any((e) => e > 0);
   final hasFlexSpacer = node.children.any(_isFlexSpacer);
 
-  // Pure inline chip/button/toggle row without flex spacers wraps naturally.
   if (!hasExplicitExtents &&
       !hasFlexSpacer &&
       node.children.every(_isInlineControl)) {
@@ -409,9 +383,6 @@ Widget renderRow(RowNode node, NodeContext ctx) {
             boundedWidth &&
             (hasFlexSpacer || hasExplicitFlex || hasExpandingField);
 
-        // When every child in a bounded Row is a card/surface/stat without
-        // explicit extents (e.g. side-by-side equal cards `HStack(CardA, CardB)`),
-        // distribute equally so multi-card rows fill width cleanly.
         final allBlockCards =
             boundedWidth &&
             !hasAnyExpanded &&

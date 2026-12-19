@@ -9,9 +9,6 @@ import 'spaces_client.dart';
 import 'spaces_controller.dart';
 import 'voice_dock_bar.dart';
 
-/// 240 px collapsible Space category & 5-kind channel tree (`#text`, `feed`,
-/// `agent-ops`, `media-vault`, `voice-stage`), with persistent bottom
-/// [VoiceDockBar] when connected to a LiveKit voice lounge.
 class SpaceChannelSidebar extends StatelessWidget {
   const SpaceChannelSidebar({
     super.key,

@@ -16,7 +16,6 @@ import 'voice_file_io.dart'
     if (dart.library.js_interop) 'voice_file_web.dart'
     as voice_file;
 
-/// Recording produces a draft. Only the conversation's Send action submits it.
 class UiVoiceInput extends StatefulWidget {
   const UiVoiceInput({
     super.key,
@@ -31,12 +30,9 @@ class UiVoiceInput extends StatefulWidget {
     this.holdToRecord = false,
   });
 
-  /// Records while the button is held and finishes on release (a messenger
-  /// voice note); a tap alone does nothing but say so.
   final bool holdToRecord;
   final Future<String> Function(Uint8List audio, String fileName)? onTranscribe;
   final ValueChanged<String>? onDraft;
-  // Receives the raw recording instead of a transcript, for hosts that transcribe elsewhere.
   final Future<void> Function(Uint8List audio, String mimeType)? onAudio;
   final bool enabled;
   final String? label;
@@ -151,8 +147,6 @@ class _UiVoiceInputState extends State<UiVoiceInput>
             onDraft?.call(draft);
           }
         } finally {
-          // A cancelled transcription can finish after a new recording starts.
-          // Clean only the completed capture, never the new generation's path.
           await voice_file.deleteVoiceFile(path);
           if (_path == path) _path = null;
         }
@@ -226,7 +220,6 @@ class _UiVoiceInputState extends State<UiVoiceInput>
         try {
           await recorder?.dispose();
         } catch (_) {
-          // Ignore platform disposal failures during teardown.
         } finally {
           if (path != null) await voice_file.deleteVoiceFile(path);
         }

@@ -1,5 +1,3 @@
-/// Pure wire-protocol normalization, enum parsers, and document codecs
-/// (`L0` foundation — zero widget, primitive, design, or node imports).
 library;
 
 export 'codecs/markdraw_canvas_codec.dart';

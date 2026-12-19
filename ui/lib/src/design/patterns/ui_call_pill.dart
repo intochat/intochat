@@ -6,9 +6,6 @@ import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Compact Warm Ink & Paper active-call pill (`DESIGN.md §13.5`).
-/// Renders on `surfaceInk` with `onInk` text, a `radio` Lucide icon in `done`,
-/// optional tabular elapsed timer, and Mute / Expand / Hang-up buttons.
 class UiCallPill extends StatelessWidget {
   const UiCallPill({
     super.key,

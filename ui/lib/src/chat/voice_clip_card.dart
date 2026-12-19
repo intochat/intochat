@@ -12,10 +12,6 @@ import '../theme/tokens/ui_tokens.dart';
 import '../wire/wire.dart';
 import '../widgets/voice/audio_out.dart';
 
-/// Playable voice-note clip bubble for Ino chat messages.
-///
-/// Renders play/pause, duration, waveform progress bars, and an inline/expandable
-/// transcript using the warm palette tokens and Inter typography.
 class VoiceClipCard extends StatefulWidget {
   const VoiceClipCard({
     super.key,
@@ -320,7 +316,6 @@ class _VoiceClipCardState extends State<VoiceClipCard> {
   }
 }
 
-/// Image or file attachment preview card for Ino chat messages.
 class AttachmentPreviewCard extends StatefulWidget {
   const AttachmentPreviewCard({
     super.key,

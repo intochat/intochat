@@ -11,7 +11,6 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../feedback/empty_and_error_nodes.dart';
 import '../node_context.dart';
 
-// --- src/nodes/query_table_view.dart ---
 Widget renderQueryTableView(QueryTableViewNode node, NodeContext ctx) =>
     _QueryTable(node: node, ctx: ctx);
 
@@ -69,8 +68,6 @@ class _QueryTableState extends State<_QueryTable> {
       _draw(context, widget.node, widget.ctx, _filterCtrl);
 }
 
-/// The rows a table draws: the page the neuron read, or the props' inline
-/// rows through the neuron's query.
 ({List<String> columnIds, List<ShownTableRow> rows, int total, bool loaded})
 _shown(QueryTableViewNode node, QueryTableProps props) {
   final inline = props.rows;

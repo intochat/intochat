@@ -9,9 +9,6 @@ import 'brain_viz_models.dart';
 import 'brain_viz_theme.dart';
 import 'whole_brain_painter.dart';
 
-/// Mutable camera & frame state shared directly with [WholeBrainRenderObject]
-/// so 60–120fps camera orbit, pan, zoom, and pulse ticks trigger `markNeedsPaint`
-/// without rebuilding the widget tree.
 class WholeBrainSceneController extends ChangeNotifier {
   WholeBrainSceneController({
     double initialYaw = 0.42,
@@ -36,8 +33,6 @@ class WholeBrainSceneController extends ChangeNotifier {
   BrainSemanticZoomTier get semanticTier =>
       BrainSemanticZoomTier.fromZoom(_zoom);
 
-  /// Updates camera orbit in `O(1)` and requests a repaint without clearing
-  /// any in-flight pulses.
   void orbit({double deltaYaw = 0.0, double deltaPitch = 0.0}) {
     _yaw += deltaYaw;
     _pitch = (_pitch + deltaPitch).clamp(-1.35, 1.35);
@@ -74,14 +69,11 @@ class WholeBrainSceneController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Triggers a repaint when physics positions or pulse advances update.
   void markFrameDirty() {
     notifyListeners();
   }
 }
 
-/// Leaf [RenderObjectWidget] mounting [WholeBrainRenderObject] for
-/// zero-widget-rebuild 60–120fps 3D rendering.
 class WholeBrainRenderBox extends LeafRenderObjectWidget {
   const WholeBrainRenderBox({
     super.key,
@@ -153,8 +145,6 @@ class WholeBrainRenderBox extends LeafRenderObjectWidget {
   }
 }
 
-/// Custom [RenderBox] driving [WholeBrainRenderEngine] directly from
-/// [WholeBrainSceneController] notifications.
 class WholeBrainRenderObject extends RenderBox {
   WholeBrainRenderObject({
     required WholeBrainSceneController controller,

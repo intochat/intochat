@@ -9,9 +9,6 @@ import '../../design/stage/prompt_dock.dart';
 import '../../design/stage/voice_huddle_strip.dart';
 import '../node_context.dart';
 
-/// Draws the chat thread node `control.chatThread` publishes (`chatThreadView`):
-/// the thread's messages, composer, stop and retry, plus the thread's props as
-/// a `Conversation` node handed to the one conversation surface.
 Widget renderChatThreadView(ChatThreadViewNode node, NodeContext ctx) {
   final props = ChatThreadProps.fromJson(ctx.childProps);
   final conversation = ConversationNode(

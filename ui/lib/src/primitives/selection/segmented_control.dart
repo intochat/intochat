@@ -21,7 +21,6 @@ final class UiSegmentedOption<T> {
   final bool enabled;
 }
 
-/// Mix-styled pill segmented control with recessed track and elevated active thumb.
 final class UiSegmentedControl<T> extends StatelessWidget {
   const UiSegmentedControl({
     super.key,

@@ -9,8 +9,6 @@ import 'skill_bundle_card.dart';
 import 'spaces_client.dart';
 import 'spaces_controller.dart';
 
-/// Renders `feed` channels backed by `IPosts`: rich post cards, emoji
-/// reactions, inline comments, embedded `.intochatskill` cards, and composer.
 class FeedChannelView extends StatefulWidget {
   const FeedChannelView({
     super.key,

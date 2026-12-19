@@ -8,11 +8,8 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../../src/widgets/ino/ino_orb_v2.dart';
 
-/// How long the sphere flies to a focus; a cut under reduced motion.
 const presenceFlight = Duration(milliseconds: 420);
 
-/// Ino's presence over the desktop: a glass sphere whose mood follows [presence] and, when the presence points
-/// at something, a ring the layer draws around that target. Only the sphere and the ring take pointers.
 class PresenceLayer extends StatefulWidget {
   const PresenceLayer({
     super.key,
@@ -30,7 +27,6 @@ class PresenceLayer extends StatefulWidget {
   final VoidCallback onOpenIno;
   final ValueChanged<bool>? onHoldToTalkChanged;
 
-  /// Where focus targets resolve; [FocusRegistry.instance] when null.
   final FocusRegistry? registry;
 
   @override
@@ -63,19 +59,15 @@ class PresenceLayerState extends State<PresenceLayer>
 
   FocusRegistry get _registry => widget.registry ?? FocusRegistry.instance;
 
-  /// What the sphere shows: disconnected once the watch errors or ends.
   PresenceState get state => _dropped
       ? PresenceState.disconnected
       : (_presence?.state ?? PresenceState.idle);
   String? get neuronKind => _presence?.neuronKind;
 
-  /// Ino stays permanently pinned in the workspace (never vanishes on idle).
   bool get _isFloatingActive => true;
 
-  /// The sphere's centre in the layer's coordinates.
   Offset? get sphereCenter => _center.value;
 
-  /// The ring's rect in the layer's coordinates, or null when nothing is focused.
   Rect? get ringRect => _ring;
   bool get reducedMotion =>
       UiMotion.effectiveDuration(context, presenceFlight) == Duration.zero;
@@ -147,7 +139,6 @@ class PresenceLayerState extends State<PresenceLayer>
     }
     _syncTicker();
     if (focusChanged || next.focus == null) {
-      // The target's rect exists only after layout.
       SchedulerBinding.instance.addPostFrameCallback((_) => _focus(next.focus));
     }
   }
@@ -187,8 +178,6 @@ class PresenceLayerState extends State<PresenceLayer>
     _syncTicker();
   }
 
-  /// The target's rect in layer coordinates: the target itself, else its app's window when the target's name
-  /// carries an app (`.../apps/{appId}/...`).
   Rect? _resolve(String target) {
     final direct = _local(_registry.resolve(target));
     if (direct != null || target.startsWith('window:')) return direct;
@@ -394,7 +383,6 @@ class PresenceLayerState extends State<PresenceLayer>
     );
   }
 
-  /// The ring's four border bands: the ring takes taps, the target inside it keeps its own.
   static List<Rect> _edges(Rect r) {
     const band = 10.0;
     return [

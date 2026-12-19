@@ -7,13 +7,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/icons/ui_icon.dart';
 import '../core/transition_primitives.dart';
 
-/// Declarative Lottie vector animation primitive (`FigCraft` `Media/Lottie`,
-/// `IMotion`, `DESIGN.md` §7).
-///
-/// Supports both `.json` Lottie compositions and `.lottie` archives via
-/// [DotLottieLoader]. Falls back deterministically to [fallbackIcon] (or a
-/// frozen frame) whenever reduced motion is active, the asset is missing, or
-/// running under a widget-test binding so `pumpAndSettle` never hangs.
 final class UiLottie extends StatefulWidget {
   const UiLottie({
     super.key,

@@ -1,9 +1,5 @@
 part of 'model_picker.dart';
 
-/// Clean 3-row quick sheet:
-/// 1. Recommended (Auto: Local <2s else Spark)
-/// 2. Installed Local Models
-/// 3. Cloud / BYOK (behind a quiet disclosure link)
 class ModelPickerPopover extends StatefulWidget {
   const ModelPickerPopover({
     super.key,
@@ -52,8 +48,6 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
               parseModelSection(m.section) == WireModelSection.cloud &&
               !_isCloudSparkModel(m),
         );
-    // Keep Cloud / BYOK behind the quiet disclosure link unless the user is
-    // currently on a BYOK model or there are no local models at all.
     _cloudExpanded = activeIsCloudByok || !hasLocal;
   }
 
@@ -170,7 +164,6 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Row 1: Recommended (Auto: Local <2s else Spark)
               _RecommendedQuickRow(
                 active: isRecommendedActive,
                 onTap: widget.onSelect == null
@@ -185,7 +178,6 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
                 child: Container(height: 1, color: c.borderHairline),
               ),
 
-              // Row 2: Installed Local Models
               const _SectionHeader(
                 key: ValueKey('model-picker-local-section'),
                 title: 'Installed Local Models',
@@ -227,7 +219,6 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
                 child: Container(height: 1, color: c.borderHairline),
               ),
 
-              // Row 3: Cloud / BYOK behind a quiet disclosure link
               MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(

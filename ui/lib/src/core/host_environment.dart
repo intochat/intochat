@@ -11,12 +11,6 @@ import 'served_config_io.dart'
     if (dart.library.js_interop) 'served_config_web.dart'
     as served;
 
-/// Runtime shell presentation mode.
-///
-/// - [hostOs]: Native-first, chat-first shell on macOS, Windows, and Linux
-///   desktops where the host OS owns window chrome, task switching, and snap.
-/// - [sovereignBareMetal]: Full desktop-in-surface (`LiveDesktopShell` +
-///   `OsBar` + `WindowFrame`) for bare-metal PID 1 DRM images and Web demos.
 enum ShellMode { hostOs, sovereignBareMetal }
 
 abstract final class IntoChatOSHostEnv {
@@ -42,7 +36,6 @@ abstract final class IntoChatOSHostEnv {
     sovereignDrmVariable,
   };
 
-  /// True when running on bare-metal Sovereign OS (`ui/drm/intochat_drm_shell`).
   static bool isSovereignBareMetal({Map<String, String>? processEnvironment}) {
     final process = processEnvironment ?? process_env.readProcessEnvironment();
     final drm = process[sovereignDrmVariable]?.trim().toLowerCase() ?? '';
@@ -52,8 +45,6 @@ abstract final class IntoChatOSHostEnv {
     return resolveKernelUnixSocketPath(processEnvironment: process) != null;
   }
 
-  /// Resolves the Kernel Unix Domain Socket path (`/run/intochat/neurons.sock`)
-  /// from `INTOCHAT_KERNEL_UDS` or a `unix://` `INTOCHATOS_UI_BASE`.
   static String? resolveKernelUnixSocketPath({
     Map<String, String>? processEnvironment,
   }) {
@@ -85,25 +76,17 @@ abstract final class IntoChatOSHostEnv {
     return raw.isNotEmpty ? raw : defaultSovereignConfigDir;
   }
 
-  /// Optional `--presence-token` CLI argument captured in [main].
   static String? cliPresenceToken;
 
-  /// Optional `--shell-mode=<host|sovereign>` CLI argument captured in [main].
   static String? cliShellMode;
 
-  /// Optional `--into-window-app=<appId>` CLI argument for secondary native windows.
   static String? cliWindowApp;
 
-  /// Optional `--into-window-kind=<kind>` CLI argument (e.g. `orb`, `console`).
   static String? cliWindowKind;
 
-  /// True when launched as the standalone floating spotlight Console window
-  /// (`--into-window-kind=console`).
   static bool get isStandaloneConsoleWindow =>
       cliWindowKind?.trim().toLowerCase() == 'console';
 
-  /// Parses `--presence-token`, `--shell-mode`, `--into-window-app`, and
-  /// `--into-window-kind` from CLI [args].
   static void setCliArguments(List<String> args) {
     cliPresenceToken = parseCliOption(args, '--presence-token');
     cliShellMode = parseCliOption(args, '--shell-mode');
@@ -129,11 +112,6 @@ abstract final class IntoChatOSHostEnv {
     return null;
   }
 
-  /// Resolves the active [ShellMode]:
-  /// - [ShellMode.sovereignBareMetal] when [isSovereignBareMetal] is true,
-  ///   on Web (`kIsWeb`), or when `--shell-mode=sovereign` /
-  ///   `INTOCHATOS_SHELL=sovereign` is explicitly requested.
-  /// - [ShellMode.hostOs] by default on macOS, Windows, and Linux desktops.
   static ShellMode resolveShellMode({
     bool? isWebOverride,
     String fromDefine = const String.fromEnvironment(shellVariable),
@@ -163,8 +141,6 @@ abstract final class IntoChatOSHostEnv {
     return ShellMode.hostOs;
   }
 
-  /// Resolves the desktop presence proof token from CLI args, `--dart-define`,
-  /// or `Platform.environment['INTOCHAT_PRESENCE_TOKEN']`.
   static String? resolvePresenceToken({
     String fromDefine = const String.fromEnvironment(presenceTokenVariable),
     String fromAltDefine = const String.fromEnvironment('presence-token'),
@@ -185,17 +161,11 @@ abstract final class IntoChatOSHostEnv {
     return raw.isEmpty ? null : raw;
   }
 
-  /// Extracts `#presence=<token>` from `window.location.hash` on web and
-  /// strips it from the browser address bar immediately.
   static String? consumeWebPresenceToken() => surface.consumeWebPresenceToken();
 
-  /// The values config.json served next to a web bundle, loaded once at boot by
-  /// [loadServedConfig]. Keys are the host variable names above. Sits between
-  /// baked defines and the remaining fallbacks in every resolver.
   static Map<String, String> servedConfig = const {};
 
   static Future<void> loadServedConfig({http.Client? client}) async {
-    // A bundle with the define baked (the deployed shell) never fetches.
     if (const String.fromEnvironment(uiBaseVariable).isNotEmpty) {
       return;
     }
@@ -249,7 +219,6 @@ abstract final class IntoChatOSHostEnv {
       return browserKernelUri(parsed, surface.sameOriginUiBase());
     }
 
-    // Deployed shell served from intochat-os-ui (same origin) has no process env.
     final sameOrigin = surface.sameOriginUiBase();
     if (sameOrigin != null) {
       return sameOrigin;
@@ -260,10 +229,6 @@ abstract final class IntoChatOSHostEnv {
     );
   }
 
-  /// The kernel URL a browser page was pointed at. A `uiBase` query wins and is
-  /// remembered, because an installed PWA starts from its manifest start_url,
-  /// which carries no query: the next start reconnects to the same OS, local or
-  /// hosted. Without a query the remembered value applies.
   static String? rememberedUiBase({
     required String? query,
     required String? stored,
@@ -317,7 +282,6 @@ abstract final class IntoChatOSHostEnv {
   }
 }
 
-/// Keeps local shell and kernel cookies same-site without rewriting remote hosts.
 Uri browserKernelUri(Uri kernel, Uri? page) {
   const loopback = {'localhost', '127.0.0.1', '::1', '[::1]'};
   if (page != null &&

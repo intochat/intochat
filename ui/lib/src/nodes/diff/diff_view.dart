@@ -15,12 +15,9 @@ import '../node_context.dart';
 
 part 'diff_hunk_rows.dart';
 
-/// Renders a [CodeDiffViewNode] with multi-file navigation, +/- hunks, Roslyn diagnostic pills,
-/// review loop status, and inline comment submission.
 Widget renderCodeDiffView(CodeDiffViewNode node, NodeContext ctx) =>
     DiffViewWidget(key: ValueKey('codeDiff:${node.key}'), node: node, ctx: ctx);
 
-/// Interactive multi-file code diff & review loop widget backed by `control.codeDiff`.
 class DiffViewWidget extends StatefulWidget {
   const DiffViewWidget({super.key, required this.node, required this.ctx});
 

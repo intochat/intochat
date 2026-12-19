@@ -24,18 +24,8 @@ final class UiMixSelectItem<T> {
   final String? detail;
 }
 
-/// Searchable combobox alias for [UiMixSelect], which provides inline search
-/// filtering backed by `NakedSelect<T>` + `Mix 2.5`.
 typedef UiMixCombobox<T> = UiMixSelect<T>;
 
-/// Figma select backed by `NakedSelect<T>` + `NakedSelectOption<T>` and Mix 2.5
-/// `BoxStyler`: a full-width 48 high box, radius 12, `inputBorder`, with a
-/// 3 px `focus` ring. A null [onChanged] disables it. Lists over eight items
-/// get a search box.
-///
-/// [itemBuilder] replaces the default row (label and detail); it receives the
-/// width available for the row. [triggerBuilder] replaces the box, for callers
-/// that supply their own trigger.
 final class UiMixSelect<T> extends StatefulWidget {
   const UiMixSelect({
     super.key,
@@ -125,7 +115,6 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
           240.0,
           480.0,
         );
-        // Leading check column, overlay border/padding, and option padding.
         final rowWidth = menuWidth - (widget.value == null ? 36 : 64);
 
         final select = NakedSelect<T>(

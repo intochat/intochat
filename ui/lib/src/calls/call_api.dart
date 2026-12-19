@@ -4,7 +4,6 @@ import 'package:http/http.dart' as http;
 
 import '../core/ui_client.dart';
 
-/// Parsed launch transport returned by `POST /ai/calls/start`.
 enum CallLaunchKind {
   websocketTalk,
   peerRoom,
@@ -13,7 +12,6 @@ enum CallLaunchKind {
   unknown,
 }
 
-/// Server-computed plan returned by `POST /ai/calls/start`.
 final class CallLaunchPlan {
   const CallLaunchPlan({
     required this.kind,
@@ -33,10 +31,8 @@ final class CallLaunchPlan {
   final String? unavailableReason;
   final bool videoEnabled;
 
-  /// The brain that hosts and pays for the call (the caller's brain).
   final String? hostBrain;
 
-  /// The brain that hosts the conversation the call belongs to (may be a friend's).
   final String? conversationBrain;
 
   CallLaunchKind get launchKind => switch (kind.trim().toLowerCase()) {
@@ -64,7 +60,6 @@ final class CallLaunchPlan {
   }
 }
 
-/// Shareable guest invite returned by `POST /ai/calls/{roomId}/invite`.
 final class CallInviteTicket {
   const CallInviteTicket({
     required this.roomId,
@@ -88,7 +83,6 @@ final class CallInviteTicket {
   }
 }
 
-/// LiveKit room join credentials returned by `POST /ai/calls/join`.
 final class RoomJoinTicket {
   const RoomJoinTicket({
     required this.serverUrl,
@@ -109,13 +103,10 @@ final class RoomJoinTicket {
   final bool agentDispatched;
   final String? agentDispatchError;
 
-  /// The brain that hosts the call room (the caller's brain).
   final String? hostBrain;
 
-  /// The brain that hosts the conversation the call belongs to.
   final String? conversationBrain;
 
-  /// True when this caller may summon Ino into a room started without him (host only).
   final bool canSummonIno;
 
   factory RoomJoinTicket.fromJson(Map<String, dynamic> json) {
@@ -133,7 +124,6 @@ final class RoomJoinTicket {
   }
 }
 
-/// Result of `POST /ai/calls/ino`: whether the assistant joined and why not.
 final class CallDispatchResult {
   const CallDispatchResult({required this.dispatched, this.error});
 
@@ -148,7 +138,6 @@ final class CallDispatchResult {
   }
 }
 
-/// One line of a call transcript returned by `GET /ai/calls/{roomId}/transcript`.
 final class CallTranscriptLine {
   const CallTranscriptLine({
     required this.speaker,
@@ -163,11 +152,9 @@ final class CallTranscriptLine {
   final String text;
   final String? at;
 
-  /// Stable speaker identity (a brain id, or `assistant`).
   final String? speakerId;
   final String? turnId;
 
-  /// False while the speaker is still talking; the final version of the turn replaces it.
   final bool isFinal;
 
   factory CallTranscriptLine.fromJson(Map<String, dynamic> json) {
@@ -184,7 +171,6 @@ final class CallTranscriptLine {
   }
 }
 
-/// HTTP client for IntoChat.OS `/ai/calls/*` endpoints.
 final class CallApi {
   CallApi({
     required this.baseUri,
@@ -194,7 +180,6 @@ final class CallApi {
   }) : _client = client ?? http.Client(),
        _headers = headers ?? const {};
 
-  /// Preferred constructor: reuses [IntoChatOSUiClient]'s authenticated `_request` pipeline.
   factory CallApi.fromUiClient(IntoChatOSUiClient uiClient) =>
       CallApi(baseUri: uiClient.baseUri, uiClient: uiClient);
 
@@ -332,7 +317,6 @@ final class CallApi {
     }
   }
 
-  /// Reads the durable transcript of [roomId] (late joiner / reconnect history).
   Future<List<CallTranscriptLine>> fetchCallTranscript({
     required String roomId,
     String? hostBrain,
@@ -370,7 +354,6 @@ final class CallApi {
     ];
   }
 
-  /// Brings Ino into a room started without him (host only) via `POST /ai/calls/assistant`.
   Future<CallDispatchResult> summonIno({
     required String roomId,
     String? hostBrain,

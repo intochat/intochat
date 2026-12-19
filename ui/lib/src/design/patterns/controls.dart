@@ -1,4 +1,3 @@
-// Ported from the design prototype (E:\intochat\design, packages/ui). Copied, not depended on.
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -10,7 +9,6 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../wire/wire.dart' show UiNodeTone;
 
-/// Compact framed tag / status pill (DESIGN.md §11.8).
 class UiTag extends StatelessWidget {
   const UiTag(
     this.label, {
@@ -93,7 +91,6 @@ class UiTag extends StatelessWidget {
   }
 }
 
-/// Square icon button delegating to canonical [UiMixIconButton] (`DESIGN.md` §11.2).
 class UiIconBtn extends StatelessWidget {
   const UiIconBtn({
     super.key,
@@ -133,7 +130,6 @@ class UiIconBtn extends StatelessWidget {
   }
 }
 
-/// Small label shown under (or above) a widget while hovered (DESIGN.md §10.8).
 class UiHoverHint extends StatefulWidget {
   const UiHoverHint({
     super.key,

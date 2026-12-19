@@ -119,8 +119,6 @@ Color _friendsSheetBarrier(BuildContext context) {
   return c.surfaceInk.withValues(alpha: isDark ? 0.5 : 0.28);
 }
 
-/// Modal sheet (`DESIGN.md §10.10 & §15.7`) to find a friend by `@handle`
-/// (with live preview + optional note) or redeem a 15-minute Friend Code.
 Future<void> showAddFriendSheet(
   BuildContext context, {
   required FriendsController controller,
@@ -235,7 +233,6 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Mode segmented toggle
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
@@ -571,8 +568,6 @@ class _LookupPreviewCard extends StatelessWidget {
   }
 }
 
-/// Focused sheet (`DESIGN.md §15.7`) to generate, copy, monitor countdown,
-/// and revoke a 15-minute single-use Friend Code.
 Future<void> showShareFriendCodeSheet(
   BuildContext context, {
   required FriendsController controller,
@@ -734,7 +729,6 @@ class _ShareFriendCodeSheetState extends State<_ShareFriendCodeSheet> {
   }
 }
 
-/// 460px confirmation sheet (`DESIGN.md §10.10 & §15.7`) before removing a friend.
 Future<void> showUnfriendConfirmSheet(
   BuildContext context, {
   required FriendEntryDto friend,

@@ -8,13 +8,10 @@ import 'talk_ws_io.dart'
     if (dart.library.js_interop) 'talk_ws_web.dart'
     as talk_ws;
 
-/// Voice-mode phase reported by the Kernel over `/ai/talk`.
 enum TalkPhase { listening, thinking, speaking }
 
-/// Execution status reported by the Kernel for a live tool call over `/ai/talk`.
 enum TalkToolStatus { running, done, failed }
 
-/// Control/status event sent by the Kernel as a JSON text frame on `/ai/talk`.
 sealed class TalkEvent {
   const TalkEvent();
 
@@ -88,7 +85,6 @@ final class TalkToolEvent extends TalkEvent {
   final TalkToolStatus status;
   final String? label;
 
-  /// Humanized label for display, falling back to [name] when [label] is absent.
   String get displayLabel => label ?? name;
 }
 
@@ -102,10 +98,6 @@ final class TalkErrorEvent extends TalkEvent {
   final String message;
 }
 
-/// Full-duplex WebSocket wrapper for `GET /ai/talk?conversation={id}`.
-///
-/// Splits incoming frames by kind: JSON text frames stream through [events] and
-/// binary PCM16 frames stream through [audio].
 final class TalkSocket {
   TalkSocket(WebSocketChannel channel) : _channel = channel {
     _events = StreamController<TalkEvent>.broadcast(
@@ -118,7 +110,6 @@ final class TalkSocket {
     );
   }
 
-  /// Opens a platform-appropriate WebSocket connection to [uri].
   static Future<TalkSocket> connect(
     Uri uri, {
     Map<String, String> headers = const {},
@@ -170,7 +161,6 @@ final class TalkSocket {
           }
         }
       } catch (_) {
-        // Ignore malformed or unknown control frames.
       }
       return;
     }
@@ -183,7 +173,6 @@ final class TalkSocket {
     }
   }
 
-  /// Sends a raw PCM16 LE 16 kHz mono mic frame to the Kernel.
   void send(Uint8List pcm16) {
     if (_closed || pcm16.isEmpty) return;
     try {
@@ -191,7 +180,6 @@ final class TalkSocket {
     } catch (_) {}
   }
 
-  /// Requests immediate barge-in / interruption of the current spoken turn.
   void interrupt() {
     if (_closed) return;
     try {
@@ -199,7 +187,6 @@ final class TalkSocket {
     } catch (_) {}
   }
 
-  /// Sends `{"type":"end"}` and closes the underlying WebSocket cleanly.
   Future<void> close() async {
     if (_closed) return;
     _closed = true;

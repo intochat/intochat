@@ -3,19 +3,14 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Runtime topology for Plane 4 client secret storage.
 enum SecretStoreTopology {
-  /// Standard desktop/mobile/web platform where `flutter_secure_storage` is safe.
   standard,
 
-  /// Sovereign OS DRM embedded runner (`ui/drm`): no D-Bus `org.freedesktop.secrets` / `libsecret`.
   sovereignDrm,
 
-  /// Halium mobile Linux embedder (`ui/halium`): no desktop keyring daemon.
   halium,
 }
 
-/// Delegate representing Kernel `SecretsEndpoints` / `PinVault` (`ICPV1`) custody.
 abstract interface class KernelSecretsDelegate {
   Future<String?> read(String key);
 
@@ -24,8 +19,6 @@ abstract interface class KernelSecretsDelegate {
   Future<void> delete(String key);
 }
 
-/// Detects whether the current process runs on Sovereign DRM (`ui/drm`) or Halium (`ui/halium`),
-/// where `flutter_secure_storage_linux` must NEVER be invoked.
 SecretStoreTopology detectSecretStoreTopology({
   bool? isSovereignDrm,
   bool? isHalium,
@@ -60,12 +53,6 @@ SecretStoreTopology detectSecretStoreTopology({
   return SecretStoreTopology.standard;
 }
 
-/// Plane 4 client secret store wrapper around [FlutterSecureStorage].
-///
-/// Explicitly gates [FlutterSecureStorage] off `ui/drm` (Sovereign DRM) and
-/// `ui/halium`, delegating to [KernelSecretsDelegate] (`SecretsEndpoints` /
-/// `PinVault` `ICPV1`) on those topologies so `flutter_secure_storage_linux`
-/// is never invoked without D-Bus `libsecret`.
 final class SecretStore {
   SecretStore({
     SecretStoreTopology? topology,
@@ -80,7 +67,6 @@ final class SecretStore {
   final FlutterSecureStorage Function() _secureStorageFactory;
   FlutterSecureStorage? _secureStorage;
 
-  /// True when `flutter_secure_storage` is bypassed in favor of Kernel custody.
   bool get usesKernelCustody =>
       topology == SecretStoreTopology.sovereignDrm ||
       topology == SecretStoreTopology.halium;

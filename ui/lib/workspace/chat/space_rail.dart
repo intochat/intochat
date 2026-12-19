@@ -6,10 +6,6 @@ import '../../src/theme/mix/ui_theme.dart';
 import '../../src/theme/tokens/ui_tokens.dart';
 import 'spaces_controller.dart';
 
-/// 64 px far-left IntoChat Space Rail:
-/// - **My Brain** DMs/`@Ino` home pill (with unread badge)
-/// - Space avatars with unread / `@mention` badges + active voice indicator
-/// - `+` Create / Join Space action button
 class SpaceRail extends StatelessWidget {
   const SpaceRail({
     super.key,

@@ -8,19 +8,8 @@ import '../friends/friends_client.dart';
 import '../friends/friends_controller.dart';
 import 'chat_workspace_client.dart';
 
-/// Primary view surface inside the unified [ChatWorkspaceWindow].
 enum ChatWorkspaceMode { thread, people, history }
 
-/// Native Flutter state controller for the unified Chat & Friends workspace.
-///
-/// Coordinates:
-/// - Shelf projection (`GetShelf` + `chat.shelf.changed` live refresh)
-/// - Active thread timeline (`GetThread` + `conversation.changed` / `text-delta` / `typing`)
-/// - Optimistic message submission & streaming delta buffer
-/// - Per-thread vs default model switching
-/// - Debounced typing indicator & presence heartbeat
-/// - Integrated [FriendsController] for in-place `People & Friends`
-/// - [FriendlyErrorFormatter]-sanitized error banners
 class ChatWorkspaceController extends ChangeNotifier {
   ChatWorkspaceController({
     required this.client,
@@ -88,7 +77,6 @@ class ChatWorkspaceController extends ChangeNotifier {
 
   FriendlyError? get error => _error;
 
-  /// Combined list of server entries plus any pending optimistic entries not yet echoed.
   List<ChatEntryDto> get visibleEntries {
     final server = _activeThread?.entries ?? const <ChatEntryDto>[];
     if (_optimisticEntries.isEmpty) return server;
@@ -143,8 +131,6 @@ class ChatWorkspaceController extends ChangeNotifier {
     _assistantBaselineEntries = baselineAssistantCount;
     _assistantTurnSafetyTimer?.cancel();
     _assistantTurnPollTimer?.cancel();
-    // Lightweight fallback poll every 1.2s while awaiting/running so replies
-    // always appear promptly even if a proxy buffers HTTP/1.1 gRPC-Web chunks.
     _assistantTurnPollTimer = Timer.periodic(
       const Duration(milliseconds: 1200),
       (_) {
@@ -176,7 +162,6 @@ class ChatWorkspaceController extends ChangeNotifier {
     }
   }
 
-  /// Available models for the active thread (falls back to shelf models).
   List<ModelChoice> get availableModels {
     final threadModels = _activeThread?.models ?? const <ModelChoice>[];
     return threadModels.isNotEmpty ? threadModels : _shelf.models;
@@ -271,7 +256,6 @@ class ChatWorkspaceController extends ChangeNotifier {
     await refreshShelf(includeArchived: true, silent: true);
   }
 
-  /// Loads shelf, friends directory, and initial thread, and attaches signal watches.
   Future<void> initialize() async {
     if (_disposed) return;
     _shelfSub ??= client.watchShelfChanges().listen((payload) {
@@ -762,7 +746,6 @@ class ChatWorkspaceController extends ChangeNotifier {
     }
   }
 
-  /// Debounced typing signal emitter for the active composer.
   void notifyComposerChanged(String text) {
     final id = _activeThreadId;
     if (id == null || id.isEmpty || _disposed) return;
@@ -847,7 +830,6 @@ class ChatWorkspaceController extends ChangeNotifier {
               _streamingBuffer += delta.substring(overlap);
             }
           } else {
-            // Offset gap detected — append optimistically and reconcile from server snapshot.
             _streamingBuffer += delta;
             unawaited(refreshActiveThread(silent: true));
           }
@@ -859,7 +841,6 @@ class ChatWorkspaceController extends ChangeNotifier {
     }, onError: (Object _) {});
     _typingSub = client.watchTyping(threadId).listen((payload) {
       if (_disposed || _activeThreadId != threadId) return;
-      // C# single-account event: `{ id, account, isTyping }`
       final rawAccount = payload['account'] ?? payload['Account'];
       if (rawAccount != null && rawAccount.toString().trim().isNotEmpty) {
         final account = rawAccount.toString().trim();
@@ -890,7 +871,6 @@ class ChatWorkspaceController extends ChangeNotifier {
         return;
       }
 
-      // Legacy list payload: `{ typingNames: [...] }`
       final rawNames = payload['typingNames'] ?? payload['names'];
       if (rawNames is List) {
         _liveTypingNames = [

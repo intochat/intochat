@@ -57,7 +57,6 @@ class _TopActionPill extends StatelessWidget {
   }
 }
 
-/// 44×44px Apple-minimalist circular control button for the voice stage dock.
 class _CircularStageControl extends StatelessWidget {
   const _CircularStageControl({
     super.key,
@@ -114,7 +113,6 @@ class _CircularStageControl extends StatelessWidget {
   }
 }
 
-/// 44×44px circular primary toggle paired with a compact device-picker chevron.
 class _SplitDeviceControl extends StatelessWidget {
   const _SplitDeviceControl({
     super.key,

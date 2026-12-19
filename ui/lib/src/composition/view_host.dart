@@ -20,8 +20,6 @@ import 'child_route.dart';
 import 'live_child_neurons.dart';
 import 'shell_activation.dart';
 
-/// Cohesive value object holding optional host capability overrides for
-/// [ViewHost]. Any omitted field falls back to [BrainSessionScope.readOf].
 @immutable
 final class ViewHostOverrides {
   const ViewHostOverrides({
@@ -50,8 +48,6 @@ final class ViewHostOverrides {
   final VoiceSpeaker? speak;
   final SecretStore? storeSecret;
 
-  /// Returns a copy with [watch] cleared, used when hosting inline screen
-  /// children that have no watchable neuron name of their own.
   ViewHostOverrides withoutWatch() => watch == null
       ? this
       : ViewHostOverrides(
@@ -68,12 +64,6 @@ final class ViewHostOverrides {
         );
 }
 
-/// Hosts one node of the brain: a published view (`view`, `confirmation`), a
-/// window onto another app's view (`viewport`), a live nested child or embed
-/// (`neuronRef`), or the hosted web browser (`webbrowser`). A chat transcript
-/// and its composer are view nodes. It reads the node once on mount and once
-/// per change signal (`ViewChanged` for a view) and hands a view to
-/// [NodeRenderer].
 class ViewHost extends StatefulWidget {
   const ViewHost({
     super.key,
@@ -97,34 +87,19 @@ class ViewHost extends StatefulWidget {
 
   final String kind, name;
 
-  /// Grouped host capability overrides forwarded as a single object to nested
-  /// child and reference hosts. Any omitted callback falls back to
-  /// [BrainSessionScope.readOf].
   final ViewHostOverrides? overrides;
 
-  /// True for a host reached through another (a viewport's root, a view's
-  /// `neuronRef`): it never answers a confirmation, whatever its kind, so an
-  /// approval card inside an app or unit view stays display-only.
   final bool embedded;
 
-  /// True when mounted inline via a `NeuronRef` (`Screen.Child<T>`, wire
-  /// `refKind: 'child'`) inside a parent view or chat turn.
   final bool inlineChild;
 
-  /// Current `NeuronRef` (`Screen.Child<T>`) recursion depth (capped at
-  /// [maxEmbedDepth] = 4).
   final int childDepth;
 
-  /// Visited `neuronUri` / resolved view names along the active child-ref chain.
   final Set<String> childAncestors;
 
-  /// For a UI child (wire `refKind: 'child'`): the root neuron its acts name
-  /// and its key path from it (see [NodeContext.actNeuron]).
   final String? actNeuron;
   final String childPath;
 
-  /// For a UI child: the props its parent wrote on the `NeuronRef` node (see
-  /// [NodeContext.childProps]).
   final Map<String, dynamic> childProps;
 
   final Set<String> ancestors;
@@ -133,13 +108,9 @@ class ViewHost extends StatefulWidget {
   final NeuronEventQueue? events;
   final Duration refreshEvery;
 
-  /// Test hook: receives each view context this host builds, so a widget test
-  /// can act through the real host (its dispatch, refusal display and reload).
   @visibleForTesting
   static void Function(String name, NodeContext ctx)? debugOnContext;
 
-  /// The brain's journal tail from its head: given, the view's brain scenes
-  /// draw it as pulses ([BrainSignals]). Only the Creator's window passes one.
   final Stream<List<JournalTailSignal>> Function()? signals;
 
   @override
@@ -196,7 +167,6 @@ class _ViewHostState extends State<ViewHost> {
   SecretStore? get _effectiveStoreSecret =>
       _overrides?.storeSecret ?? _session?.storeSecret;
 
-  // One tail per host, opened on first use and shared by the view's scenes.
   Stream<List<JournalTailSignal>>? get _brainSignals {
     final open = widget.signals;
     if (open == null) return null;
@@ -221,7 +191,6 @@ class _ViewHostState extends State<ViewHost> {
     }
   }
 
-  // A UI child reports itself to its app's Live Brain while it is mounted.
   static void _mountChild(ViewHost host) {
     final root = host.actNeuron;
     if (root != null && host.childPath.isNotEmpty) {
@@ -322,9 +291,6 @@ class _ViewHostState extends State<ViewHost> {
     );
   }
 
-  // A stream that ends or breaks (a proxy idle-close, a silo roll) is reopened
-  // after a pause; the pause reads the node once so nothing published meanwhile
-  // is missed.
   void _reopen(Stream<void> Function(String, String) watch, int subGeneration) {
     if (!mounted || subGeneration != _watchGeneration || _resubscribe != null) {
       return;
@@ -470,8 +436,6 @@ class _ViewHostState extends State<ViewHost> {
     try {
       return await _events.dispatch(send, action);
     } catch (error) {
-      // A refusal (a stale generation, a changed view) reads the view again;
-      // a 409 marked stale is retried silently by the caller without a snackbar.
       final stale =
           error is UiRequestException &&
           error.statusCode == 409 &&
@@ -501,9 +465,6 @@ class _ViewHostState extends State<ViewHost> {
     embedded: true,
   );
 
-  /// Dedicated surface kinds hosted via `ViewHost` (`viewport`, `webbrowser`).
-  /// Live `NeuronRef` view kinds are handled via [isEmbedRefKind];
-  /// `confirmation` is never referable.
   static const _referable = {'viewport', 'webbrowser'};
 
   Widget? _buildReference(
@@ -532,11 +493,6 @@ class _ViewHostState extends State<ViewHost> {
     final trimmedUri = rawName.trim();
     if (trimmedUri.isEmpty) return null;
 
-    // A `child` naming a bare key is this view's child: it is read and acted on
-    // through this view's root app with its key path (`{root}/children/{path}`),
-    // never by the child's own neuron name (the kernel sends a screen's children
-    // by key only). A child naming a whole address (`local/units/bank`) embeds
-    // that neuron's own view by name.
     final isChild = isScreenChild(kind, trimmedUri);
     final root =
         widget.actNeuron ??
@@ -601,8 +557,6 @@ class _ViewHostState extends State<ViewHost> {
   @override
   Widget build(BuildContext context) {
     final content = KeyedSubtree(key: _focusKey, child: _content(context));
-    // A child names its key path in the semantics tree, so a browser finds it as
-    // `flt-semantics-identifier="child:<path>"` without reading widget keys.
     return widget.childPath.isEmpty
         ? content
         : Semantics(
@@ -808,9 +762,6 @@ class _ViewHostState extends State<ViewHost> {
       connection: isLocalWasmStudio ? '' : payload.connection,
       error: isLocalWasmStudio ? '' : payload.error,
       actualUrl: isLocalWasmStudio ? '' : payload.actualUrl,
-      // Browser reports go to the brain's browser routes
-      // (IntoChatOSUiClient.webBrowser), not to the UI event route.
-      // Same-origin /artcraft/* WASM studios render directly without waiting on Playwright CDP attachment.
       onConnect: isLocalWasmStudio
           ? null
           : (port, sessionId) => action(
@@ -935,8 +886,6 @@ class _ReadState extends StatelessWidget {
               trailing: null,
             ),
     );
-    // The retry is the host's own action, not a command of any view: the line
-    // runs it directly, and its context sends nothing.
     final retryCtx = NodeContext(
       view: viewName,
       send: onRetry == null ? null : (_) async => null,

@@ -18,8 +18,6 @@
     <Project Path="src/Contexts/IntoChat.Browser/IntoChat.Browser.csproj" />
     <Project Path="src/IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <Project Path="src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
-    <Project Path="src/IntoChat.OS.Kernel.Observatory/IntoChat.OS.Kernel.Observatory.csproj" />
-    <Project Path="src/IntoChat.OS.OrleansHost/IntoChat.OS.OrleansHost.csproj" />
     <Project Path="src/IntoChat.OS.Plugins.Media/IntoChat.OS.Plugins.Media.csproj" />
     <Project Path="src/IntoChat.OS.Release/IntoChat.OS.Release.csproj" />
     <Project Path="src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />

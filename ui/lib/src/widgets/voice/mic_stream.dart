@@ -5,14 +5,11 @@ import 'package:record/record.dart';
 
 import '../../core/host_environment.dart';
 
-/// Live microphone PCM16 stream source for full-duplex voice mode.
 abstract interface class MicStream {
   Future<Stream<Uint8List>> start();
   Future<void> stop();
 }
 
-/// Native GTK-free PipeWire / ALSA 16 kHz PCM16 microphone bridge over
-/// `intochat.os/audio` & `intochat.os/audio_pcm` (#933).
 final class SovereignPipeWireMicStream implements MicStream {
   SovereignPipeWireMicStream({
     MethodChannel? controlChannel,
@@ -53,9 +50,6 @@ final class SovereignPipeWireMicStream implements MicStream {
   }
 }
 
-/// Captures 16 kHz mono PCM16 LE frames using `package:record` with hardware
-/// echo cancellation and noise suppression enabled (or [SovereignPipeWireMicStream]
-/// on bare-metal Sovereign DRM where GTK plugins are absent).
 final class RecordMicStream implements MicStream {
   RecordMicStream({
     AudioRecorder Function()? createRecorder,

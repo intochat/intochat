@@ -6,19 +6,10 @@ import '../../src/calls/call_session_controller.dart';
 import '../windowing/host_window_manager.dart';
 import 'host_tray_and_orb_controller.dart';
 
-/// Factory creating a tool-capable voice [CallSessionController] (such as
-/// `TalkCallSessionController` over `/ai/talk`) in the main host process.
 typedef HostVoiceSessionFactory = Future<CallSessionController> Function({
   String? mascotId,
 });
 
-/// Main-host voice action bridge (Option 1A):
-///
-/// Keeps a single [CallSessionController] inside the main host process, maps
-/// `CallAgentPhase` + `CallToolActivity` -> `{state, audioLevel, activeToolLabel}`,
-/// spawns native windows (e.g., `figcraft`) via [HostWindowManager] when tools
-/// open apps, and pushes lightweight state updates to the floating companion orb
-/// via [HostTrayAndOrbController.pushCompanionState].
 class HostVoiceActionBridge extends ChangeNotifier {
   HostVoiceActionBridge({
     required this.trayController,
@@ -49,7 +40,6 @@ class HostVoiceActionBridge extends ChangeNotifier {
   bool get isActive =>
       _session != null && (_session!.isConnected || _session!.isConnecting);
 
-  /// Starts a voice session if idle, or stops it if already active.
   Future<void> toggleVoiceSession({String? mascotId}) async {
     if (isActive) {
       await stopVoiceSession();
@@ -58,7 +48,6 @@ class HostVoiceActionBridge extends ChangeNotifier {
     }
   }
 
-  /// Starts a host-owned voice turn for [mascotId] (defaults to active mascot).
   Future<void> startVoiceSession({String? mascotId}) async {
     if (_disposed) return;
     if (mascotId != null && mascotId.trim().isNotEmpty) {
@@ -81,7 +70,6 @@ class HostVoiceActionBridge extends ChangeNotifier {
     attachSession(created, ownsSession: true);
   }
 
-  /// Stops and detaches the active voice session.
   Future<void> stopVoiceSession() async {
     _happyTimer?.cancel();
     _happyTimer = null;
@@ -94,8 +82,6 @@ class HostVoiceActionBridge extends ChangeNotifier {
     await _publishState(state: 'idle', audioLevel: 0.0);
   }
 
-  /// Attaches an existing [CallSessionController] (e.g. `TalkCallSessionController`)
-  /// so its phase and tool events drive the desktop companion mascot.
   void attachSession(
     CallSessionController session, {
     bool ownsSession = false,
@@ -110,7 +96,6 @@ class HostVoiceActionBridge extends ChangeNotifier {
     _syncFromSession();
   }
 
-  /// Detaches the currently watched [CallSessionController].
   void detachSession() {
     _session?.removeListener(_syncFromSession);
     _session = null;
@@ -119,7 +104,6 @@ class HostVoiceActionBridge extends ChangeNotifier {
     _hadRunningToolInTurn = false;
   }
 
-  /// Resolves a native app ID to spawn when a voice tool opens a studio/app.
   static String? resolveNativeAppId(CallToolActivity tool) {
     final name = tool.name.toLowerCase();
     final label = tool.label.toLowerCase();

@@ -10,8 +10,6 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import 'ic_app_icon.dart';
 
-/// Metadata for one member app inside an OS App Folder Group (such as the
-/// 16 craft studios inside **Creative Studio**).
 @immutable
 class IcFolderMemberApp {
   const IcFolderMemberApp({
@@ -29,9 +27,6 @@ class IcFolderMemberApp {
   final String extensionsLabel;
 }
 
-/// Canonical Creative Studio App Group catalog (16 craft studios organized into
-/// 4 human creative disciplines, powered by the single `app.creative-studio`
-/// neuron without dock clutter).
 abstract final class CreativeStudioFolderCatalog {
   static const String groupAppId = 'creative-studio';
 
@@ -174,7 +169,6 @@ abstract final class CreativeStudioFolderCatalog {
   }
 }
 
-/// Android / macOS / Windows 11-style **2×2 mini-icon squircle folder badge**.
 class IcAppFolderBadge extends StatelessWidget {
   const IcAppFolderBadge({
     super.key,
@@ -227,8 +221,6 @@ class IcAppFolderBadge extends StatelessWidget {
   }
 }
 
-/// Interactive OS App Folder view showing all 16 Creative Studio craft apps
-/// with bespoke `IcAppIcon` vector badges, instant search, and category tabs.
 class CreativeStudioFolderSheet extends StatefulWidget {
   const CreativeStudioFolderSheet({
     super.key,

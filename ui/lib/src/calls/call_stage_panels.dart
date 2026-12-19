@@ -7,9 +7,6 @@ final RegExp _kToolEnvelopePattern = RegExp(
 );
 final RegExp _kWhitespaceRunPattern = RegExp(r'\s+');
 
-/// Sanitizes live voice transcript text for display in `_TranscriptRail`.
-/// Strips fenced code blocks and drops raw JSON or tool-envelope strings,
-/// returning `null` when nothing speakable remains.
 String? sanitizeCallTranscriptText(String raw) {
   final stripped = raw.replaceAll(_kFencedBlockPattern, ' ').trim();
   if (stripped.isEmpty) return null;

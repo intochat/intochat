@@ -8,7 +8,6 @@ import '../../src/composition/brain_session_controller.dart';
 import '../../src/generated/workspace_rpc.dart';
 import '../shared/json_map_reader.dart';
 
-/// Formats byte counts into compact human-readable strings (e.g. `14.2 MB`).
 String formatByteSize(int? bytes) {
   if (bytes == null || bytes < 0) return '—';
   if (bytes < 1024) return '$bytes B';
@@ -27,7 +26,6 @@ String formatByteSize(int? bytes) {
   return '$formatted ${units[unitIndex]}';
 }
 
-/// Summary of a connected storage location returned by `ListStorages()`.
 final class StorageSummaryDto {
   const StorageSummaryDto({
     required this.connection,
@@ -90,7 +88,6 @@ final class StorageSummaryDto {
   }
 }
 
-/// Breadcrumb segment for the active folder path.
 final class BreadcrumbDto {
   const BreadcrumbDto({required this.id, required this.name});
 
@@ -105,7 +102,6 @@ final class BreadcrumbDto {
   final String name;
 }
 
-/// A single file or folder item in a directory listing or search group.
 final class FileItemDto {
   const FileItemDto({
     required this.id,
@@ -189,7 +185,6 @@ final class FileItemDto {
       neuronUri ?? 'neuron://storage/$connection/$id';
 }
 
-/// Paginated directory listing returned by `Browse(...)`.
 final class DirectoryPageDto {
   const DirectoryPageDto({
     required this.connection,
@@ -233,7 +228,6 @@ final class DirectoryPageDto {
   final String? error;
 }
 
-/// Search results for a single storage location.
 final class SearchGroupDto {
   const SearchGroupDto({
     required this.connection,
@@ -267,7 +261,6 @@ final class SearchGroupDto {
   final String? cursor;
 }
 
-/// Grouped search results returned by `Search(...)`.
 final class SearchResultsDto {
   const SearchResultsDto({required this.query, this.groups = const []});
 
@@ -286,7 +279,6 @@ final class SearchResultsDto {
   int get totalItems => groups.fold(0, (sum, g) => sum + g.items.length);
 }
 
-/// File preview payload returned by `Preview(...)`.
 final class FilePreviewDto {
   const FilePreviewDto({
     required this.connection,
@@ -328,7 +320,6 @@ final class FilePreviewDto {
       name.toLowerCase().endsWith('.webp');
 }
 
-/// Long-running file operation status returned by `ListOperations()`.
 final class OperationStatusDto {
   const OperationStatusDto({
     required this.id,
@@ -359,7 +350,6 @@ final class OperationStatusDto {
   bool get isActive => !done && !failed;
 }
 
-/// Injectable transport contract for the native Files workspace.
 abstract interface class FilesBrowserClient {
   Future<List<StorageSummaryDto>> listStorages();
 
@@ -429,7 +419,6 @@ abstract interface class FilesBrowserClient {
   Stream<Map<String, dynamic>> watchChanges();
 }
 
-/// Live [FilesBrowserClient] backed by [BrainSessionController].
 final class BrainFilesBrowserClient implements FilesBrowserClient {
   BrainFilesBrowserClient({required this.session, this.httpClient});
 
@@ -633,7 +622,6 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     final client = injectedClient ?? sessionHttpClient ?? http.Client();
     final ownsClient = injectedClient == null && sessionHttpClient == null;
     try {
-      // Step 1: Request an authenticated upload ticket.
       final ticketResponse = await client.post(ticketUri);
       if (ticketResponse.statusCode < 200 || ticketResponse.statusCode >= 300) {
         final detail = ticketResponse.body.trim();
@@ -644,7 +632,6 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
         );
       }
 
-      // Step 2: Parse the ticket response ({ "ticket": "...", "url": "..." }).
       final Object? decoded;
       try {
         decoded = jsonDecode(ticketResponse.body);
@@ -666,7 +653,6 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
         fallbackBase: ticketUri.hasScheme ? ticketUri : null,
       );
 
-      // Step 3: PUT raw file bytes to the ticketed content URL.
       final putResponse = await client.put(
         uploadUri,
         headers: {
@@ -688,7 +674,7 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
             );
           }
         } on FormatException {
-          // Non-JSON conflict body; fall back to generic conflict message.
+          planId = null;
         }
         throw StateError(
           planId != null

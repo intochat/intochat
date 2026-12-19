@@ -1,7 +1,3 @@
-/// Inline cards that apps put into chat sessions.
-///
-/// Rule for every card: the chat never asks you to fill in a form. It
-/// pre-fills everything it can; you correct values in place, then decide.
 library;
 
 export 'approval_card.dart';

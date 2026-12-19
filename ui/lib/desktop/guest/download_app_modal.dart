@@ -134,8 +134,6 @@ const List<GuestPlatformDownload> kGuestPlatformDownloads = [
   ),
 ];
 
-/// Clean in-shell modal presenting all 5 IntoChat OS platform downloads,
-/// 1-line install commands, 2-tap iOS PWA guidance, and a `/download` hub link.
 class DownloadAppModal extends StatefulWidget {
   const DownloadAppModal({
     super.key,
@@ -588,8 +586,6 @@ class _AssetChipState extends State<_AssetChip> {
   }
 }
 
-/// Opens the desktop & mobile downloads as a dialog (account menu,
-/// Settings > General).
 Future<void> showDownloadAppsDialog(
   BuildContext context, {
   void Function(Uri url)? onOpenUrl,

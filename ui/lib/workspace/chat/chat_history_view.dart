@@ -11,8 +11,6 @@ import '../../src/theme/tokens/ui_tokens.dart';
 import 'chat_workspace_client.dart';
 import 'chat_workspace_controller.dart';
 
-/// Searchable archived sessions view (`DESIGN.md §13.3`) with hover lift and
-/// 1-click Restore.
 class ChatHistoryView extends StatefulWidget {
   const ChatHistoryView({super.key, required this.controller});
 

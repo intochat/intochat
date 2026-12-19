@@ -8,10 +8,6 @@ import '../../wire/wire.dart';
 
 export '../../primitives/core/transition_primitives.dart' show UiMotion;
 
-/// Smooth 180ms ticker-driven transition (`fade-through`, `shared-axis-x`,
-/// `shared-axis-z`, `camera-fly-to`) that starts settled (`value: 1`) on mount,
-/// honours `MediaQuery.disableAnimationsOf(context)`, preserves incoming box
-/// constraints, and leaves zero pending timers in widget tests.
 class UiViewTransition extends StatefulWidget {
   const UiViewTransition({
     super.key,

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Motion curve & duration presets.
 enum UiMotionPreset {
   instant(Duration.zero, Curves.linear),
   snappy(Duration(milliseconds: 110), Curves.easeOutCubic),
@@ -16,7 +15,6 @@ enum UiMotionPreset {
   final Curve curve;
 }
 
-/// Snapshot of local 120fps pointer & focus interaction state.
 @immutable
 final class UiInteractionSnapshot {
   const UiInteractionSnapshot({
@@ -32,10 +30,6 @@ final class UiInteractionSnapshot {
   final bool isEnabled;
 }
 
-/// Interaction & animation wrapper for Flutter UI controls: zero-latency local
-/// hover, press-scale, and focus-ring transitions using [UiMotionPreset] &
-/// [UiColors]. Hover, press and focus stay in the client; nothing is sent to
-/// the server.
 final class UiControlSurface extends StatefulWidget {
   const UiControlSurface({
     super.key,

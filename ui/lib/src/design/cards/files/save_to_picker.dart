@@ -22,25 +22,19 @@ class SaveToData {
     this.decidedAt,
   });
 
-  /// Pre-filled from the naming convention; the person corrects it in place.
   String fileName;
 
-  /// Pre-filled from the project structure, e.g. "IntoChat storage › 30 Projects › Acme Corp".
   String folder;
 
-  /// Other folders that fit, for the folder menu.
   final List<String> folders;
   final IconData icon;
 
-  /// Why this folder: "It's the project folder for Acme Corp."
   final String? why;
 
   String decidedBy;
   String? decidedAt;
 }
 
-/// Save-to picker: when Ino must choose where a file goes. Folder and name
-/// are pre-filled; the person corrects them in place and approves. Never a form.
 class SaveToPicker extends StatefulWidget {
   const SaveToPicker({
     super.key,
@@ -65,7 +59,6 @@ class _SaveToPickerState extends State<SaveToPicker> {
   bool _editingName = false;
   bool _foldersOpen = false;
 
-  /// Started from the keyboard: Return or Esc go back to the card's list.
   bool _byKey = false;
   late final _name = TextEditingController(text: widget.data.fileName);
   final _focus = FocusNode();

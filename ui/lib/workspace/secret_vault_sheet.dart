@@ -5,9 +5,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import '../src/core/ui_client.dart' show UiRequestException;
 import '../src/nodes/controls/form_view.dart' show secretStoreFailureText;
 
-/// The shell's `pin-vault` Secret Custody sheet for `os://window/secure`:
-/// works identically in the browser and on desktop because the secret goes
-/// straight to the vault through [store] and only its `secret://` reference is kept.
 class SecretVaultSheet extends StatefulWidget {
   const SecretVaultSheet({
     super.key,
@@ -21,7 +18,6 @@ class SecretVaultSheet extends StatefulWidget {
   final String? initialName;
   final String? initialLabel;
 
-  /// Called when the vault answers that this guest brain must be saved first.
   final VoidCallback? onClaimRequired;
 
   @override
@@ -64,7 +60,6 @@ class _SecretVaultSheetState extends State<SecretVaultSheet> {
     try {
       final label = _label.text.trim().isEmpty ? name : _label.text.trim();
       final reference = await widget.store(name, label, value);
-      // The sheet may have closed while the vault answered.
       if (!mounted) return;
       _value.clear();
       setState(() {
@@ -107,7 +102,6 @@ class _SecretVaultSheetState extends State<SecretVaultSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Secure custody band (DESIGN.md §15.5)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               color: c.surfaceInk,

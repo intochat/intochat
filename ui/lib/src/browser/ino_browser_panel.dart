@@ -15,11 +15,6 @@ import '../theme/colors/ui_colors.dart';
 import '../theme/mix/ui_theme.dart';
 import '../theme/tokens/ui_tokens.dart';
 
-/// Built-in IntoChat browser panel for Ino & the user (`DESIGN.md` §13 & §21).
-///
-/// Uses native WebView2 on Windows desktop (no X-Frame-Options blocks for
-/// Linear/GitHub/Gmail) and falls back to the server-side `IBrowserSession` API
-/// on Web/other platforms.
 class InoBrowserPanel extends StatefulWidget {
   const InoBrowserPanel({
     super.key,

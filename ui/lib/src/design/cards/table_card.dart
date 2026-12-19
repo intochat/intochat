@@ -20,10 +20,8 @@ class TableColumn {
 
   final String label;
 
-  /// Right aligned, tabular figures. Sorts by the number in the text.
   final bool numeric;
 
-  /// Day and month like "12 Aug". Sorts by date.
   final bool date;
   final int flex;
 }
@@ -43,11 +41,8 @@ const _months = [
   'dec',
 ];
 
-/// Minimum row count before the quick client filter bar is shown automatically.
 const int kQuickFilterRowThreshold = 8;
 
-/// The value a cell sorts by: a number for numeric and date columns, else the
-/// lowercased text.
 Comparable<Object> _sortValue(String text, TableColumn col) {
   if (col.numeric) {
     return double.tryParse(text.replaceAll(RegExp(r'[^0-9.\-]'), '')) ?? 0;
@@ -76,20 +71,14 @@ class TableData {
   final List<TableColumn> columns;
   final List<List<String>> rows;
 
-  /// Where the rows come from, e.g. "Salesforce".
   final String from;
   final String emptyText;
   final String errorText;
   final String? sourceNeuronUri;
 }
 
-/// Canonical alias for [TablePreviewCard].
 typedef TableCard = TablePreviewCard;
 
-/// Table preview: rows Ino looked up, a few at a time. Click a column head to
-/// sort every row in the card (numbers and dates biggest first, text A to Z;
-/// again reverses, a third time goes back to Ino's order). Tables with >= 8
-/// rows expose an inline quick filter input (`UK-11`).
 class TablePreviewCard extends StatefulWidget {
   const TablePreviewCard({
     super.key,

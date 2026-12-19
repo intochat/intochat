@@ -10,9 +10,6 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../../theme/tokens/ui_type.dart';
 import '../actions/button.dart';
 
-/// Recoverable error boundary card (`FigCraft` `Feedback/ErrorBoundaryCard`,
-/// `DESIGN.md` §14.7 & §16) showing a plain-English summary, optional
-/// scrollable technical diagnostics modal, and optional Retry CTA.
 final class UiErrorBoundaryCard extends StatelessWidget {
   const UiErrorBoundaryCard({
     super.key,

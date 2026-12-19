@@ -9,8 +9,6 @@ import '../actions/icon_button.dart';
 
 typedef UiInfoBar = UiMixInfoBar;
 
-/// Option B `mix`-styled severity-tinted message bar (`DESIGN.md` §12.4).
-/// Severity is `info|success|warning|error`; anything else renders as `info`.
 final class UiMixInfoBar extends StatelessWidget {
   const UiMixInfoBar({
     super.key,

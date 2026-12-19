@@ -7,8 +7,6 @@ import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../surfaces/surface.dart';
 
-/// Pure headless anchored popover primitive (`FigCraft` `Overlay/Popover`,
-/// `DESIGN.md` §10.7) backed by `NakedPopover` + `Mix 2.5` `BoxStyler`.
 final class UiPopover extends StatefulWidget {
   const UiPopover({
     super.key,

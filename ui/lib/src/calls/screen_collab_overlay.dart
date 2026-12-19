@@ -14,9 +14,6 @@ import '../theme/tokens/ui_shadows.dart';
 import '../theme/tokens/ui_tokens.dart';
 import 'livekit_call_controller.dart';
 
-/// Full-bleed screen/window share stage with live Collaboration Mode (cursors +
-/// laser pings) and consent-gated Remote Control (normalized
-/// mouse/scroll/keyboard over LiveKit DataChannel).
 class ScreenCollabStage extends StatefulWidget {
   const ScreenCollabStage({
     super.key,
@@ -40,7 +37,6 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
   @override
   void initState() {
     super.initState();
-    // Periodically repaint to fade out collab pings and stale cursors.
     _fadeTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (mounted &&
           (widget.controller.collabPings.isNotEmpty ||
@@ -59,9 +55,7 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
 
   int? _mapLogicalKeyToWin32Vk(LogicalKeyboardKey key) {
     final id = key.keyId;
-    // ASCII letters a-z -> 0x41..0x5A
     if (id >= 0x61 && id <= 0x7A) return id - 0x20;
-    // Digits 0-9 -> 0x30..0x39
     if (id >= 0x30 && id <= 0x39) return id;
     if (key == LogicalKeyboardKey.space) return 0x20;
     if (key == LogicalKeyboardKey.enter ||
@@ -113,7 +107,6 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
       focusNode: _focusNode,
       autofocus: ctrl.isRemoteControlling,
       onKeyEvent: (node, event) {
-        // Emergency kill switch: Escape immediately revokes remote control or cancels Ino action.
         if (event is KeyDownEvent &&
             event.logicalKey == LogicalKeyboardKey.escape) {
           if (ctrl.pendingInoAction != null) {
@@ -147,7 +140,6 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
           ),
           child: Column(
             children: [
-              // Top toolbar: Sharer badge, Audio badge, Collaboration toggle, Remote Control controls
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -252,7 +244,6 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
                   ],
                 ),
               ),
-              // Consent banner on sharer side when a viewer requests remote control
               if (isLocalSharer && ctrl.remoteControlRequestFrom != null)
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -298,7 +289,6 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
                     ],
                   ),
                 ),
-              // Interactive video surface with collab cursors, laser pings & remote control capture
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
@@ -389,7 +379,6 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
                                 fit: VideoViewFit.contain,
                               ),
                             ),
-                            // Live collaborative cursors
                             for (final cursor in ctrl.collabCursors)
                               Positioned(
                                 left: cursor.nx * size.width,
@@ -401,7 +390,6 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
                                   ),
                                 ),
                               ),
-                            // Ephemeral laser / click pings
                             for (final ping in ctrl.collabPings)
                               Positioned(
                                 left: ping.nx * size.width - 18,
@@ -413,7 +401,6 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
                                   ),
                                 ),
                               ),
-                            // Ino visual action approval ring (Skydive mode)
                             if (ctrl.pendingInoAction case final action?)
                               Positioned(
                                 left: (action.nx * size.width - 24).clamp(

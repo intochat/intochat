@@ -36,7 +36,6 @@ final class FilesClipboardEntry {
   final bool isMove;
 }
 
-/// Controller for the native Flutter Files workspace (`DESIGN.md §15.2`).
 class FilesWorkspaceController extends ChangeNotifier {
   FilesWorkspaceController({required this.client});
 
@@ -85,7 +84,6 @@ class FilesWorkspaceController extends ChangeNotifier {
 
   List<OperationStatusDto> _operations = const [];
 
-  // ── Getters ────────────────────────────────────────────────────────────────
 
   List<StorageSummaryDto> get storages => _storages;
   String? get activeConnection => _activeConnection;
@@ -142,7 +140,6 @@ class FilesWorkspaceController extends ChangeNotifier {
     return null;
   }
 
-  /// Sorted directory items (folders first, then sorted by [_sortField]).
   List<FileItemDto> get sortedItems {
     final copy = List<FileItemDto>.of(_items);
     copy.sort((a, b) {
@@ -186,7 +183,6 @@ class FilesWorkspaceController extends ChangeNotifier {
     return items.isEmpty ? null : items.first;
   }
 
-  // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   Future<void> initialize() async {
     unawaited(_changeSub?.cancel());
@@ -207,7 +203,6 @@ class FilesWorkspaceController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  // ── Loading & Navigation ───────────────────────────────────────────────────
 
   Future<void> loadStorages() async {
     _loading = true;
@@ -366,7 +361,6 @@ class FilesWorkspaceController extends ChangeNotifier {
     await browse(conn, folderId: parentId);
   }
 
-  // ── Sidebar Folder Tree ────────────────────────────────────────────────────
 
   String treeKey(String connection, String folderId) =>
       '$connection::$folderId';
@@ -395,7 +389,6 @@ class FilesWorkspaceController extends ChangeNotifier {
     }
   }
 
-  // ── View & Sort ────────────────────────────────────────────────────────────
 
   void setViewMode(FilesViewMode mode) {
     if (_viewMode == mode) return;
@@ -413,7 +406,6 @@ class FilesWorkspaceController extends ChangeNotifier {
     _notify();
   }
 
-  // ── Selection ──────────────────────────────────────────────────────────────
 
   void selectSingle(String itemId) {
     _selectedIds
@@ -496,7 +488,6 @@ class FilesWorkspaceController extends ChangeNotifier {
     }
   }
 
-  // ── Search ─────────────────────────────────────────────────────────────────
 
   Future<void> runSearch(String query, {bool? everywhere}) async {
     final trimmed = query.trim();
@@ -538,7 +529,6 @@ class FilesWorkspaceController extends ChangeNotifier {
     _notify();
   }
 
-  // ── QuickView ──────────────────────────────────────────────────────────────
 
   Future<void> openQuickView(FileItemDto item) async {
     _quickViewOpen = true;
@@ -611,7 +601,6 @@ class FilesWorkspaceController extends ChangeNotifier {
     await refresh();
   }
 
-  // ── Mutations ──────────────────────────────────────────────────────────────
 
   Future<void> openItem(FileItemDto item) async {
     if (item.isFolder) {

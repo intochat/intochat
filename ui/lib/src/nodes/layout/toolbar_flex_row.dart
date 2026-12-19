@@ -135,10 +135,6 @@ class _RenderFlexSpacerToolbarRow extends RenderBox
       defaultHitTestChildren(result, position: position);
 }
 
-/// Bounded toolbar row that lays out non-action-row siblings first within a
-/// capped budget and then grants all remaining width as a finite [maxWidth]
-/// constraint to [ActionRowNode] children so [UiOverflowSafeActionRow]
-/// collapses trailing actions into `"More"` cleanly on narrow viewports.
 class _BoundedActionToolbarRow extends MultiChildRenderObjectWidget {
   const _BoundedActionToolbarRow({
     required this.viewportWidth,
@@ -266,7 +262,6 @@ class _RenderBoundedActionToolbarRow extends RenderBox
     var usedOtherWidth = 0.0;
     var maxHeight = 0.0;
 
-    // 1. Lay out non-spacer, non-actionRow siblings within their budget.
     var index = 0;
     child = firstChild;
     while (child != null) {
@@ -294,8 +289,6 @@ class _RenderBoundedActionToolbarRow extends RenderBox
       index++;
     }
 
-    // 2. Lay out ActionRow children with explicit bounded remaining width so
-    //    UiOverflowSafeActionRow collapses trailing items into "More" cleanly.
     final remainingForActions = math.max(0.0, usableWidth - usedOtherWidth);
     final perActionMaxWidth = actionCount > 0
         ? remainingForActions / actionCount

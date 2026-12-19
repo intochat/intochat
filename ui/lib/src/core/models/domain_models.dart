@@ -1,6 +1,5 @@
 import '../../generated/wire_models.dart' show OsNotificationItem;
 
-// --- src/core/models/installed_app.dart ---
 class InstalledAppSummary {
   const InstalledAppSummary({
     required this.id,
@@ -36,7 +35,6 @@ class InstalledAppSummary {
       );
 }
 
-// --- src/core/models/compute_usage.dart ---
 class EnclaveAttestationProof {
   const EnclaveAttestationProof({
     required this.activeExecutionTier,
@@ -128,7 +126,6 @@ class ComputeRow {
   );
 }
 
-// --- src/core/models/journal_models.dart ---
 final class JournaledSignalView {
   const JournaledSignalView({
     required this.sequence,
@@ -148,7 +145,6 @@ final class JournaledSignalView {
   final String? traceId;
   final String? causationId;
 
-  /// The journal alias of the signal ([type] is the payload's record name); null when the source does not say.
   final String? alias;
 
   factory JournaledSignalView.fromJson(Map<String, dynamic> json) =>
@@ -175,7 +171,6 @@ final class JournaledSignalView {
   };
 }
 
-/// One signal of the journal tail (`GET /brains/{id}/journal/tail`): who published it under which alias, never the payload.
 final class JournalTailSignal {
   const JournalTailSignal({
     required this.seq,
@@ -200,14 +195,12 @@ final class JournalTailSignal {
         causationId: json['causationId'] as String?,
       );
 
-  /// The signals of one `journaled-signal` event's data, `{"signals":[...]}`.
   static List<JournalTailSignal> batch(Map<String, dynamic> json) =>
       (json['signals'] as List? ?? [])
           .map((item) => JournalTailSignal.fromJson((item as Map).cast()))
           .toList(growable: false);
 }
 
-// --- src/core/models/notification_models.dart ---
 final class OsNotificationList {
   const OsNotificationList({required this.items, required this.unreadCount});
 
@@ -231,7 +224,6 @@ final class OsNotificationList {
   }
 }
 
-// --- src/core/models/scene_models.dart ---
 List<Map<String, dynamic>> _objects(Object? value) =>
     (value as List<Object?>? ?? const [])
         .whereType<Map<Object?, Object?>>()
@@ -395,7 +387,6 @@ final class SceneState {
   }
 }
 
-// --- src/core/models/table_models.dart ---
 final class TableRequestException implements Exception {
   const TableRequestException(this.statusCode, this.message);
   final int statusCode;
@@ -404,7 +395,6 @@ final class TableRequestException implements Exception {
   String toString() => 'Table request failed ($statusCode): $message';
 }
 
-// --- src/core/models/tree_models.dart ---
 final class TreeNode {
   const TreeNode({
     required this.kind,

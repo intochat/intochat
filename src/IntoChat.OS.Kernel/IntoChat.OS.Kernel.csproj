@@ -35,9 +35,16 @@
     <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
     <DefineConstants>$(DefineConstants);INTOCHAT_OS_OPENAPI</DefineConstants>
   </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <Compile Remove="Observatory/**/*.cs" />
+  </ItemGroup>
   <ItemGroup Condition="'$(PublishAot)' != 'true'">
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
-    <ProjectReference Include="../IntoChat.OS.Kernel.Observatory/IntoChat.OS.Kernel.Observatory.csproj" />
+    <PackageReference Include="Microsoft.Agents.AI.DevUI" />
+    <PackageReference Include="Microsoft.Agents.AI.Hosting.AGUI.AspNetCore" />
+    <PackageReference Include="Microsoft.Agents.AI.Hosting.OpenAI" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Orleans.Dashboard" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="AspireServer/RelateStudio.html" LogicalName="IntoChat.OS.Kernel.AspireServer.RelateStudio.html" />
@@ -52,8 +59,12 @@
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans.Azure/DigitalBrain.Runtime.Orleans.Azure.csproj" />
     <PackageReference Include="Grpc.AspNetCore" />
     <PackageReference Include="Grpc.AspNetCore.Web" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="Microsoft.Orleans.Clustering.AzureStorage" />
+    <PackageReference Include="Microsoft.Orleans.Journaling" />
+    <PackageReference Include="Microsoft.Orleans.Reminders" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Orleans.Server" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <PackageReference Include="QuikGraph" />
   </ItemGroup>
@@ -77,9 +88,10 @@
     <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../IntoChat.OS.Plugins.Media/IntoChat.OS.Plugins.Media.csproj" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
-    <ProjectReference Include="../IntoChat.OS.OrleansHost/IntoChat.OS.OrleansHost.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.OS.Core" />
+    <InternalsVisibleTo Include="IntoChat.OS.Tests.Support" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.E2E" />

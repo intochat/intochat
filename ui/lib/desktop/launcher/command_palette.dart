@@ -28,7 +28,6 @@ class CommandPaletteEntry {
   final String? accentHex;
 }
 
-/// Deterministic recursive-descent arithmetic evaluator for `=` Console mode.
 double? evaluateConsoleExpression(String raw) {
   final src = raw.trim();
   if (src.isEmpty) return null;
@@ -138,8 +137,6 @@ class _CalcParser {
   }
 }
 
-/// PowerToys-style floating spotlight Console (`Alt+Space` / `⌘K`) with `=`
-/// inline calculator, `>` quick commands, grouped results, and standalone mode.
 class CommandPalette extends StatefulWidget {
   const CommandPalette({
     super.key,

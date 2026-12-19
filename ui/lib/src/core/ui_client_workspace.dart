@@ -1,11 +1,9 @@
 part of 'ui_client.dart';
 
 extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
-  /// The brain's shared watch: every node watch of a screen rides one `Watch` stream.
   NeuronWatchMux watches(String brainId) =>
       _watches[brainId] ??= NeuronWatchMux(() => channel, brainId);
 
-  /// The node's own change signal; the view reads the node once per event.
   Stream<NeuronSignal> watchNode(String brainId, String kind, String name) {
     if (kind == 'screen' ||
         (kind == 'view' && _isExplicitScreenAddress(name))) {
@@ -29,7 +27,6 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
         .map(_logSignalLatency);
   }
 
-  /// This brain's apps, with where each installed copy came from and whether an update is offered.
   Future<List<InstalledAppSummary>> listInstalledApps(String workspace) async {
     final body = await _tableRequest(
       'GET',
@@ -44,7 +41,6 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
         .toList();
   }
 
-  /// Publishes a request to an app; the app answers through neurons, never through this call.
   Future<String> requestApp(
     String brainId,
     String appId,
@@ -105,8 +101,6 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
     ),
   );
 
-  /// The brain's journal as batches of signals after [since] (a sequence number), each new one as it is journaled; the
-  /// stream reopens from the last sequence seen when the connection drops and fails with [JournalTailRefused] when refused.
   Stream<List<JournalTailSignal>> watchJournal(
     String brainId, {
     int since = 0,
@@ -115,7 +109,6 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
     httpClient: _http,
   ).watch(brainId, since: since);
 
-  /// Spend and balance for one brain, grouped by [by]; rows are most expensive first.
   Future<ComputeSummary> readCompute(
     String brainId, {
     String by = 'app',
@@ -173,14 +166,12 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
-  /// Reads the typed desktop shell projection (`GET /brains/{workspace}/apps/desktop/projection`).
   Future<DesktopShellProjection> readDesktopProjection(
     String workspace,
   ) async => DesktopShellProjection.fromJson(
     await appRequest(workspace, 'desktop/projection'),
   );
 
-  /// Executes a typed workspace window/dock command directly on `IWorkspace` (`POST /brains/{workspace}/workspace/command`).
   Future<Map<String, dynamic>> workspaceCommand(
     String workspace, {
     required String operation,
@@ -208,9 +199,6 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
         : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
-  /// Reads one UI node of the brain (`GET /brains/{workspace}/apps/node?kind=...&name=...`,
-  /// or for `kind == 'child'` its key path `GET /brains/{workspace}/apps/{app}/children/{path}`)
-  /// and decodes it into a typed [UiNodePayload].
   Future<UiNodePayload> readNode(
     String workspace,
     String kind,
@@ -228,10 +216,6 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
     return UiNodePayload.fromDynamic(kind, decoded);
   }
 
-  /// Posts one typed [UiAction] from a [NodeContext] or [ViewHost]:
-  /// - [ActAction] -> `POST /brains/{workspace}/act` (`AppUiEndpoints.ActRequest`)
-  /// - [ConfirmationAction] -> [answerConfirmation]
-  /// - [WebBrowserAction] -> [webBrowser]
   Future<Map<String, dynamic>> uiEvent(
     String workspace,
     UiAction action,
@@ -255,9 +239,6 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
-  /// Answers one plan of the brain's confirmation inbox as the person:
-  /// `POST /brains/{workspace}/confirmations/{planId}` `{approve}`
-  /// (ConfirmationEndpoints). A plan id may hold `/`; each segment is escaped.
   Future<Map<String, dynamic>> answerConfirmation(
     String workspace,
     String planId, {
@@ -273,10 +254,6 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
     return _bodyMap(response.body);
   }
 
-  /// Reports the embedded browser's attachment to its browser neuron:
-  /// `POST /brains/{workspace}/browsers/{connect|disconnect|unavailable}`
-  /// with `{name, port, sessionId}`, `{name, sessionId}` or `{name, reason}`
-  /// (WebBrowserEndpoints).
   Future<Map<String, dynamic>> webBrowser(
     String workspace,
     WebBrowserAction report,
@@ -403,7 +380,6 @@ String _unitScreenKey(String brainId, String name) {
 }
 
 NeuronSignal _logSignalLatency(NeuronSignal signal) {
-  // Delivery latency as the comparison measures it: envelope stamp to arrival.
   developer.log(
     'neuron.latency ms=${DateTime.now().millisecondsSinceEpoch - signal.serverTimeMs} type=${signal.type} source=${signal.source}',
     name: 'intochatos.channel',

@@ -9,14 +9,6 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../feedback/badge.dart';
 
-/// Unified WinUI 3 / macOS-grade selectable list & navigation item primitive
-/// backed by `NakedButton` and Mix 2.5 `BoxStyler`:
-/// - Soft tinted selection surface (`accentTint`) + crisp `3px` vertical left
-///   accent indicator pill (never a blinding full-bleed neon bar!).
-/// - Supports both compact Lucide glyphs and full squircle `IcAppIcon` brand
-///   artwork (`BrandVisuals` / `ArtCraft` / `.NET Aspire`).
-/// - Keyboard focus ring (`SelectionRing` + `Stop`) and optional trailing
-///   semantic `UiBadge` or custom widget.
 final class UiListItem extends StatelessWidget {
   const UiListItem({
     super.key,

@@ -29,7 +29,7 @@ Future<LocalAccount?> readLocalAccount(
       );
     }
   } on Object {
-    // Never expose a credential-file parse error (which can contain its content).
+    assert(true);
   }
   throw StateError('The local account file could not be read.');
 }

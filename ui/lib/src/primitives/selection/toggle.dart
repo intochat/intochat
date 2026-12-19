@@ -10,11 +10,6 @@ import '../core/focus_stops.dart';
 import '../core/style.dart';
 import '../core/ui_control_surface.dart';
 
-/// Headless switch primitive (`FigCraft` `Control/Switch`, `DESIGN.md` §11.7):
-/// - `36 × 20px` pill track (`surfaceSunk` + `borderInput` when off, `accent` when on)
-/// - `14px` circular thumb (`onAccent` when on, `borderStrong` when off)
-/// - First-class [locked] state (`lock` 13px Lucide glyph + [lockedReason] tooltip, `45%` opacity)
-/// - [Stop] + [SelectionRing] keyboard navigation.
 final class UiMixToggle extends StatefulWidget {
   const UiMixToggle({
     super.key,

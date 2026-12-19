@@ -20,10 +20,6 @@ import 'friends_sheets.dart';
 part 'friends_panel_rows.dart';
 part 'friends_panel_chrome.dart';
 
-/// Native Warm Ink & Paper Friends workspace view (`DESIGN.md §15.7`).
-///
-/// Centred 760px column on `surfacePage` designed to mount standalone in
-/// `LiveDesktopShell` (P1) and directly inside `ChatWorkspaceWindow` (P2).
 class FriendsPanelView extends StatefulWidget {
   const FriendsPanelView({
     super.key,

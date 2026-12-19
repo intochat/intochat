@@ -1,11 +1,8 @@
-/// Pure helper parsing `#presence=<token>` or `#/route?presence=<token>` and
-/// returning the stripped fragment without leaving the token in browser history.
 ({String token, String remainingHash})? parsePresenceFragment(String rawHash) {
   if (rawHash.isEmpty) return null;
   final body = rawHash.startsWith('#') ? rawHash.substring(1) : rawHash;
   if (body.isEmpty) return null;
 
-  // Case 1: `#presence=<token>` or `#foo=1&presence=<token>` (key=value fragment).
   if (!body.startsWith('/')) {
     final parts = body.split('&');
     String? token;
@@ -28,7 +25,6 @@
     );
   }
 
-  // Case 2: `#/open?app=ino&presence=<token>` (route fragment with query).
   final q = body.indexOf('?');
   if (q < 0) return null;
   final routePath = body.substring(0, q);

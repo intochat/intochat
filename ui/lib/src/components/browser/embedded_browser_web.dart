@@ -28,8 +28,6 @@ class EmbeddedBrowser extends StatelessWidget {
         child: Text('Choose an HTTP or HTTPS page to display.'),
       );
     }
-    // Cross-origin frames cannot report their document or CDP attachment state.
-    // Leave network and framing errors visible in the browser's own frame.
     return ClipRRect(
       borderRadius: BorderRadius.circular(UiTokens.of(context).controlRadius),
       child: HtmlElementView.fromTagName(

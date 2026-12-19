@@ -19,11 +19,8 @@ export '../../generated/figcraft_tokens.g.dart'
 export '../../wire/wire_tones.dart' show UiDensity;
 export 'desktop_tones.dart';
 
-/// Alias for [IcDensity], which FigCraft exports as the `Compact` mode base class.
 typedef IcDensityCompact = IcDensity;
 
-/// Unified spatial, geometry, sizing, and motion design tokens carried on
-/// [ThemeData.extensions], backed by FigCraft `IcFoundation` and `IcDensity`.
 @immutable
 class UiTokens extends ThemeExtension<UiTokens> {
   const UiTokens({
@@ -160,7 +157,6 @@ class UiTokens extends ThemeExtension<UiTokens> {
 
   static const defaults = UiTokens();
 
-  /// Compact density preset backed directly by FigCraft [IcDensityCompact].
   static const compact = UiTokens(
     spaceSmall: 7,
     spaceMedium: 13,
@@ -179,10 +175,8 @@ class UiTokens extends ThemeExtension<UiTokens> {
     sheetPad: IcDensityCompact.sheetPad,
   );
 
-  /// Comfortable density preset backed directly by FigCraft [IcDensityComfortable].
   static const comfortable = defaults;
 
-  /// Spacious density preset backed directly by FigCraft [IcDensitySpacious].
   static const spacious = UiTokens(
     spaceSmall: 9,
     spaceMedium: 19,
@@ -201,7 +195,6 @@ class UiTokens extends ThemeExtension<UiTokens> {
     sheetPad: IcDensitySpacious.sheetPad,
   );
 
-  /// Returns the canonical FigCraft-backed [UiTokens] preset for [density].
   static UiTokens forDensity(UiDensity density) => switch (density) {
     UiDensity.compact => compact,
     UiDensity.comfortable => comfortable,
@@ -634,7 +627,6 @@ class UiTokens extends ThemeExtension<UiTokens> {
   ]);
 }
 
-/// The radius scale as constants, for `const` decorations. The same values as [UiTokens].
 abstract final class UiRadius {
   static const xs = 6.0;
   static const sm = 8.0;
@@ -646,7 +638,6 @@ abstract final class UiRadius {
   static const pill = 999.0;
 }
 
-/// Motion as constants, for `const` animations. The same values as [UiTokens].
 abstract final class UiMotionTokens {
   static const ease = Cubic(0.2, 0.8, 0.2, 1);
   static const spring = Cubic(0.16, 1.0, 0.3, 1.0);

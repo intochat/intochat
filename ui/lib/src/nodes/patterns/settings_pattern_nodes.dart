@@ -11,12 +11,7 @@ import '../actions/button_nodes.dart';
 import '../core/node_renderer.dart';
 import '../node_context.dart';
 
-// The designed patterns as nodes: a screen in C# picks the pattern and the
-// kit draws it, so every page gets the same rows, labels and spacing.
 
-/// A settings or app page: back link, page title, line, meta, then sections.
-/// Always owns its own scroll view and reading-width cap (860px, matching design/apps/os)
-/// so tall settings sections never trigger a RenderFlex bottom overflow.
 Widget renderSettingsPage(SettingsPageNode node, NodeContext ctx) {
   final inner = ctx.deeper();
   return Semantics(
@@ -85,7 +80,6 @@ Widget renderSettingsPage(SettingsPageNode node, NodeContext ctx) {
 Widget _withFirst(Widget child, bool first) =>
     _FirstSection(first: first, child: child);
 
-/// Tells a section whether it is the first on its page (no gap above its label).
 class _FirstSection extends InheritedWidget {
   const _FirstSection({required this.first, required super.child});
 
@@ -99,7 +93,6 @@ class _FirstSection extends InheritedWidget {
   bool updateShouldNotify(_FirstSection oldWidget) => oldWidget.first != first;
 }
 
-/// A group label over one hairline panel of rows.
 Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
   final inner = ctx.deeper();
   return LayoutBuilder(
@@ -159,7 +152,6 @@ Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
   );
 }
 
-/// Tells a row whether it opens its panel (no hairline above).
 class _FirstRow extends InheritedWidget {
   const _FirstRow({required this.first, required super.child});
 
@@ -172,13 +164,11 @@ class _FirstRow extends InheritedWidget {
   bool updateShouldNotify(_FirstRow oldWidget) => oldWidget.first != first;
 }
 
-/// One setting: label and help at the left, the control at the right.
 Widget renderSettingRow(SettingRowNode node, NodeContext ctx) {
   final inner = ctx.deeper();
   return Builder(
     builder: (context) {
       final c = UiColors.of(context);
-      // A row that names an icon keeps its place in the column even when the kit does not know the name.
       final icon = node.icon == null
           ? null
           : uiIcon(node.icon!) ?? LucideIcons.appWindow;
@@ -194,7 +184,6 @@ Widget renderSettingRow(SettingRowNode node, NodeContext ctx) {
           leading: icon == null
               ? null
               : Icon(icon, size: 16, color: c.textMuted),
-          // The tag is a word about the setting, so it sits right after the label; the control keeps the trailing edge.
           labelTrailing: tag == null || tag.isEmpty ? null : UiTag(tag),
           control: node.control == null
               ? null
@@ -208,7 +197,6 @@ Widget renderSettingRow(SettingRowNode node, NodeContext ctx) {
   );
 }
 
-/// One thread in a chat sidebar.
 Widget renderThreadRow(ThreadRowNode node, NodeContext ctx) => Builder(
   builder: (context) {
     final c = UiColors.of(context);

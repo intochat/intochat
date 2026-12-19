@@ -1,4 +1,3 @@
-/// Headless `Mix 2.5` + `naked_ui 1.5` UI primitives (`L2` layer).
 library;
 
 export 'actions/button.dart';

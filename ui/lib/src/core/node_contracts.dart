@@ -1,8 +1,6 @@
-/// The contract and change signal behind an app UI kind; the same table AppUiEndpoints keys on.
 final class NodeContract {
   const NodeContract(this.contract, this.changed);
 
-  /// A shell-watched source that is not an app UI kind, so it stays out of the UI kind table.
   const NodeContract.source(this.contract, this.changed);
   final String contract, changed;
 }
@@ -27,7 +25,6 @@ abstract final class NodeContracts {
     ),
   };
 
-  // The shell's own watches (Ino's presence, the user settings); not UI kinds a view may reference.
   static const _shellSources = <String, NodeContract>{
     'ino.presence': NodeContract.source(
       'IntoChat.OS.Modules.Apps.IPresence',

@@ -4,20 +4,12 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../../src/widgets/ino/ino_orb_v2.dart';
 
-/// Canonical logical size for the desktop companion overlay (`148×164`).
 const Size kCompanionMascotSize = Size(148, 164);
 
-/// Expanded logical size when the inline Quick Ask prompt bar is open (`340×176`).
 const Size kCompanionMascotExpandedSize = Size(340, 176);
 
-/// Supported mascot identifiers.
 const List<String> kCompanionMascotIds = <String>['ino', 'sizzy', 'yasya'];
 
-/// Frameless transparent desktop companion widget (Option 3B):
-/// animated mascot on top + sleek dark translucent floating pill
-/// `[ ✎ Quick Ask | 🎙 Live Voice ]` that expands inline into a prompt bar,
-/// with OS-native drag (`onStartDrag`), right-click context menu, and a live
-/// `activeToolLabel` badge when `stateName == 'acting'`.
 class CompanionMascotWidget extends StatefulWidget {
   const CompanionMascotWidget({
     super.key,
@@ -54,7 +46,6 @@ class CompanionMascotWidget extends StatefulWidget {
   final ValueChanged<Offset>? onDragDelta;
   final ValueChanged<Offset>? onSnapToEdge;
 
-  /// Maps any 8-state companion string to the nearest [InoPersonaState].
   static InoPersonaState mapPersonaState(String stateName) =>
       switch (stateName) {
         'listening' => InoPersonaState.listening,

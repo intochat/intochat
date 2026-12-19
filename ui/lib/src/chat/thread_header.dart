@@ -6,8 +6,6 @@ import '../theme/colors/ui_colors.dart';
 import '../theme/tokens/ui_tokens.dart';
 import '../wire/wire.dart';
 
-/// The face a thread header shows: the Ino tile for agents, initials for a
-/// person, a hash for rooms and squads (no coloured discs, no status dots).
 Widget threadLeading(WireAvatarKind kind, String title) => switch (kind) {
   WireAvatarKind.agent => const UiInoTile(size: 28),
   WireAvatarKind.room ||
@@ -15,7 +13,6 @@ Widget threadLeading(WireAvatarKind kind, String title) => switch (kind) {
   WireAvatarKind.person => UiAvatar(name: title, size: 28),
 };
 
-/// The icon beside a presence word ("online", "end-to-end encrypted").
 IconData? presenceIcon(String? presence) => isOnlinePresence(presence)
     ? LucideIcons.circleCheck
     : (presence == null || presence.trim().isEmpty ? null : LucideIcons.lock);

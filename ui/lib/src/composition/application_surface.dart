@@ -5,8 +5,6 @@ import 'brain_session_controller.dart';
 import 'shell_activation.dart';
 import 'view_host.dart';
 
-/// Renders the surface an application declares. The host decides how the application is
-/// started; the application owns the component tree.
 class ApplicationSurface extends StatefulWidget {
   const ApplicationSurface({
     super.key,
@@ -23,7 +21,6 @@ class ApplicationSurface extends StatefulWidget {
   final Future<Map<String, dynamic>> Function() start;
   final ValueChanged<ShellActivation>? onActivate;
 
-  /// The apps an OpenWindow intent may open.
   final bool Function(String app) knowsApp;
 
   @override

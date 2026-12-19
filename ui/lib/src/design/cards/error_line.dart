@@ -5,7 +5,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// One error Ino can show in a session, with what you can do about it.
 class InoError {
   const InoError(
     this.key,
@@ -20,18 +19,13 @@ class InoError {
   final IconData icon;
   final String text;
 
-  /// The one thing to do next; null when there is nothing to do.
   final String? action;
 
-  /// Ino is still trying (shows a spinner instead of the icon).
   final bool working;
 
-  /// When it shows, for the copy deck.
   final String when;
 }
 
-/// An error in a session: one line that says what happened, what didn't, and
-/// the one thing to do next. Ino is still trying when [InoError.working].
 class ErrorLine extends StatelessWidget {
   const ErrorLine({
     super.key,

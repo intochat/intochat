@@ -17,19 +17,13 @@ class SecretRequestData {
     this.savedIn = 'Variables and secrets',
   });
 
-  /// What Ino needs, e.g. "Sveve API key".
   final String name;
 
-  /// One line on what it is for.
   final String why;
 
-  /// Where it lands: "Variables and secrets", or "API keys" for a model key.
   final String savedIn;
 }
 
-/// Credential request: Ino needs a password, token or key. You never type it
-/// into the session: the button opens a secure window, and the value goes
-/// straight to Settings. The session only ever says that it was saved.
 class SecretCard extends StatelessWidget {
   const SecretCard({
     super.key,

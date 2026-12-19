@@ -10,7 +10,6 @@ import 'active_pulse_pool.dart';
 import 'brain_viz_models.dart';
 import 'brain_viz_theme.dart';
 
-/// Result of hit-testing a pointer tap or hover in the 3D brain scene.
 @immutable
 class BrainHitResult {
   const BrainHitResult({
@@ -28,7 +27,6 @@ class BrainHitResult {
   final BrainVizEdge? edge;
 }
 
-/// Reusable preallocated GPU-batched render engine used by `WholeBrainRenderBox`.
 class WholeBrainRenderEngine {
   static const int _cometSegments = 8;
   static const int _maxLabelsPerFrame = 42;
@@ -47,17 +45,14 @@ class WholeBrainRenderEngine {
   Uint8List _nodeVisible = Uint8List(0);
   Int32List _sortIndices = Int32List(0);
 
-  // Preallocated batched line buffers [x0, y0, x1, y1, ...].
   Float32List _dimEdgeLines = Float32List(1024 * 4);
   Float32List _activeEdgeLines = Float32List(1024 * 4);
   Float32List _highlightEdgeLines = Float32List(512 * 4);
   Float32List _inhibitEdgeLines = Float32List(256 * 4);
 
-  // Preallocated batched point buffers [x0, y0, ...].
   Float32List _dustPoints = Float32List(4096 * 2);
   Float32List _glowPoints = Float32List(4096 * 2);
 
-  // Preallocated batched comet triangle ribbon buffers.
   Float32List _cometTriVerts = Float32List(
     ActivePulsePool.defaultCapacity * _cometSegments * 6 * 2,
   );
@@ -70,13 +65,11 @@ class WholeBrainRenderEngine {
   );
   final Int32List _pulseHeadCounts = Int32List(BrainActivityKind.values.length);
 
-  // Hit-test cache of last painted pulse heads.
   final Float32List _hitPulseX = Float32List(ActivePulsePool.defaultCapacity);
   final Float32List _hitPulseY = Float32List(ActivePulsePool.defaultCapacity);
   final Int32List _hitPulseSlot = Int32List(ActivePulsePool.defaultCapacity);
   int _hitPulseCount = 0;
 
-  // Reusable Paint instances (zero allocations per frame).
   final Paint _linePaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round;
@@ -87,7 +80,6 @@ class WholeBrainRenderEngine {
   final Paint _vertexPaint = Paint()..style = PaintingStyle.fill;
   final Paint _ringPaint = Paint()..style = PaintingStyle.stroke;
 
-  // Label layout cache & screen-space collision boxes.
   final Map<String, TextPainter> _labelCache = {};
   final List<Rect> _occupiedLabelRects = [];
 
@@ -96,8 +88,6 @@ class WholeBrainRenderEngine {
   Map<String, int> _lastIdToIndex = const {};
   ActivePulsePool? _lastPulsePool;
 
-  /// Normalized cyclic phase in `[0.0, 1.0)` advanced by `WholeBrainScene` ticks
-  /// for driving 60/120Hz `isStablePattern` harmonic pulse rings.
   double pulsePhase = 0.0;
 
   void _ensureNodeBuffers(int count) {
@@ -111,7 +101,6 @@ class WholeBrainRenderEngine {
     _sortIndices = Int32List(_nodeCapacity);
   }
 
-  /// Updates the single `Matrix4` perspective view-projection matrix in `O(1)`.
   void _updateViewProjectionMatrix(
     Size size,
     double yaw,
@@ -124,19 +113,15 @@ class WholeBrainRenderEngine {
     final baseRadius = math.min(size.width, size.height) * 0.34 * zoom;
     const fov = 3.2;
 
-    // View rotation: RotateX(pitch) * RotateY(yaw)
     _viewMatrix
       ..setIdentity()
       ..rotateX(pitch)
       ..rotateY(yaw);
 
-    // Perspective homogeneous divisor: w = 1 + rz / fov
     _projMatrix
       ..setIdentity()
       ..setEntry(3, 2, 1.0 / fov);
 
-    // Screen scale & viewport center placed in homogeneous translation column
-    // so perspective divide keeps center fixed at (centerX, centerY).
     _screenMatrix
       ..setIdentity()
       ..setEntry(0, 0, baseRadius)
@@ -187,7 +172,6 @@ class WholeBrainRenderEngine {
     if (n == 0 || positions.length < n * 3) return;
     _ensureNodeBuffers(n);
 
-    // 1. Project all world coordinates through the single Matrix4 in one tight loop.
     final m = _vpMatrix.storage;
     final m0 = m[0], m4 = m[4], m8 = m[8], m12 = m[12];
     final m1 = m[1], m5 = m[5], m9 = m[9], m13 = m[13];
@@ -229,7 +213,6 @@ class WholeBrainRenderEngine {
       };
       _nodeVisible[i] = visible ? 1 : 0;
 
-      // In Macro zoom, draw Tier 1 nodes as subtle cortical dust via drawRawPoints.
       if (lod == BrainSemanticZoomTier.macro && tier == 1) {
         if ((dustCount + 1) * 2 > _dustPoints.length) {
           _dustPoints = _growFloat32(_dustPoints, _dustPoints.length * 2);
@@ -251,7 +234,6 @@ class WholeBrainRenderEngine {
       );
     }
 
-    // Collect node IDs participating in the active causal trace if one is selected.
     final traceNodeIds = <String>{};
     if (highlightedTraceId != null && highlightedTraceId.isNotEmpty) {
       for (var i = 0; i < pulsePool.capacity; i++) {
@@ -265,7 +247,6 @@ class WholeBrainRenderEngine {
       }
     }
 
-    // 2. GPU-batched edges via Canvas.drawRawPoints(PointMode.lines, ...).
     _paintEdgesBatched(
       canvas: canvas,
       palette: palette,
@@ -278,7 +259,6 @@ class WholeBrainRenderEngine {
       traceNodeIds: traceNodeIds,
     );
 
-    // 3. GPU-batched active 3D Bezier comet tails + heads from ActivePulsePool.
     _paintPulsesBatched(
       canvas: canvas,
       palette: palette,
@@ -291,7 +271,6 @@ class WholeBrainRenderEngine {
       highlightedTraceId: highlightedTraceId,
     );
 
-    // 4. Sort visible nodes back-to-front and render them.
     var visCount = 0;
     for (var i = 0; i < n; i++) {
       if (_nodeVisible[i] == 1) {
@@ -302,7 +281,6 @@ class WholeBrainRenderEngine {
       _quicksortByDepth(0, visCount - 1);
     }
 
-    // Batch ambient glow halos for visible non-lobe nodes in one drawRawPoints pass.
     var glowCount = 0;
     for (var k = 0; k < visCount; k++) {
       final idx = _sortIndices[k];
@@ -510,7 +488,6 @@ class WholeBrainRenderEngine {
       if (fi == null || ti == null) continue;
       if (_nodeVisible[fi] == 0 || _nodeVisible[ti] == 0) {
         if (lod != BrainSemanticZoomTier.macro || e.tier > 1) continue;
-        // Bundle cross-lobe edges up to their owning Tier 0 Lobes in Macro zoom.
         if (_nodeVisible[fi] == 0) {
           fi = idToIndex[nodes[fi].lobeId];
         }
@@ -641,7 +618,6 @@ class WholeBrainRenderEngine {
       );
     }
 
-    // In Meso/Micro zoom, draw edge alias labels for highlighted or selected edges.
     if (lod != BrainSemanticZoomTier.macro && hlCount > 0) {
       var edgeLabels = 0;
       for (var i = 0; i < edges.length && edgeLabels < 10; i++) {
@@ -724,7 +700,6 @@ class WholeBrainRenderEngine {
       final y2 = positions[tBase + 1];
       final z2 = positions[tBase + 2];
 
-      // 3D Quadratic Bezier control point arching outward from cortical origin.
       final mx = (x0 + x2) * 0.5;
       final my = (y0 + y2) * 0.5;
       final mz = (z0 + z2) * 0.5;
@@ -809,7 +784,6 @@ class WholeBrainRenderEngine {
           }
 
           final vOff = triVertCount * 2;
-          // Triangle 1: prevA, prevB, currA
           _cometTriVerts[vOff] = prevSx + prevNx * halfW0;
           _cometTriVerts[vOff + 1] = prevSy + prevNy * halfW0;
           _cometTriColors[triVertCount] = c0;
@@ -822,7 +796,6 @@ class WholeBrainRenderEngine {
           _cometTriVerts[vOff + 5] = sy + ny * halfW1;
           _cometTriColors[triVertCount + 2] = c1;
 
-          // Triangle 2: prevB, currB, currA
           _cometTriVerts[vOff + 6] = prevSx - prevNx * halfW0;
           _cometTriVerts[vOff + 7] = prevSy - prevNy * halfW0;
           _cometTriColors[triVertCount + 3] = c0;
@@ -884,7 +857,6 @@ class WholeBrainRenderEngine {
       final color = palette.colorForActivity(kind);
       final pts = Float32List.sublistView(_pulseHeadByKind[k], 0, count * 2);
 
-      // Soft outer halo + crisp bright comet head via batched drawRawPoints.
       _pointPaint
         ..color = color.withValues(alpha: 0.34)
         ..strokeWidth = 11.0;
@@ -1055,9 +1027,7 @@ class WholeBrainRenderEngine {
     return true;
   }
 
-  /// Frontmost hit-testing against projected pulses, nodes, and edges.
   BrainHitResult? hitTest(Offset localPos, {double zoom = 1.0}) {
-    // 1. Active comet heads (highest priority so clicking a flight inspects its trace).
     final pool = _lastPulsePool;
     if (pool != null) {
       var bestPulseDist = 16.0;
@@ -1083,7 +1053,6 @@ class WholeBrainRenderEngine {
       }
     }
 
-    // 2. Visible nodes sorted front-to-back (smallest Z first).
     final n = _lastNodes.length;
     var bestNodeIdx = -1;
     var bestDepth = double.infinity;
@@ -1106,7 +1075,6 @@ class WholeBrainRenderEngine {
       );
     }
 
-    // 3. Visible edges (only in Meso/Micro or when close to a wire).
     var bestEdgeDist = 9.0;
     BrainVizEdge? bestEdge;
     for (final e in _lastEdges) {

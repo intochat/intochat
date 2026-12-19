@@ -8,7 +8,6 @@ import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../node_context.dart';
 
-// --- src/nodes/slider_view.dart ---
 Widget renderSliderView(SliderViewNode node, NodeContext ctx) =>
     _SliderView(key: ValueKey('slider:${node.key}'), node: node, ctx: ctx);
 
@@ -23,8 +22,6 @@ class _SliderView extends StatefulWidget {
 }
 
 class _SliderViewState extends State<_SliderView> {
-  // The dragged (then released) value, drawn instead of the props or the
-  // neuron until the next view or props arrive.
   double? _dragged;
 
   @override

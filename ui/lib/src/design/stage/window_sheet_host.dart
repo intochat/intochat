@@ -6,9 +6,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Window-scoped modal sheet host (`DESIGN.md` §10.10):
-/// renders a centered `520px` flat Warm Paper/Ink sheet over a window-scoped
-/// scrim, with `Esc` to dismiss.
 class WindowSheetHost extends StatelessWidget {
   const WindowSheetHost({
     super.key,

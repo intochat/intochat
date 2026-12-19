@@ -3,9 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-/// Native `Notes & Recorder` workspace window: local markdown scratchpad with
-/// note list, 1-click voice dictation / meeting-note capture, and Ask Ino
-/// handoff.
 class NotesRecorderWindow extends StatefulWidget {
   const NotesRecorderWindow({
     super.key,

@@ -4,9 +4,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Jailed offscreen WPE WebKit DMA-BUF external texture surface for Sovereign OS
-/// (`bwrap --unshare-net --cap-drop ALL`, confined strictly to the Kernel's
-/// `/artcraft/*` & `/brains/{id}/browsers/*` UDS proxy with 0% raw WAN access — #938).
 class SovereignJailedWpeBrowser extends StatefulWidget {
   const SovereignJailedWpeBrowser({
     super.key,

@@ -4,12 +4,6 @@ import '../../theme/mix/mix_tokens.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Shared motion helpers and reduced-motion duration resolver (`ITransitions`).
-///
-/// Wraps [UiMotion] (cross-fade / identity swapper) alongside [effectiveDuration]
-/// so animations collapse cleanly to [Duration.zero] whenever platform
-/// reduced motion (`MediaQuery.disableAnimationsOf`) or user `motion == 'reduced'`
-/// is active (`DESIGN.md` §7).
 class UiMotion extends StatefulWidget {
   const UiMotion({
     super.key,
@@ -22,8 +16,6 @@ class UiMotion extends StatefulWidget {
   final Widget child;
   final bool animate;
 
-  /// Resolves [base] duration while honouring platform `disableAnimations` and
-  /// explicit or inherited user `motion == 'reduced'` preferences.
   static Duration effectiveDuration(
     BuildContext context,
     Duration base, {
@@ -49,8 +41,6 @@ class UiMotion extends StatefulWidget {
     return base;
   }
 
-  /// Resolves a wire curve token (`"ease-out-cubic"`, `"ease"`, `"spring"`)
-  /// into its canonical Flutter [Curve].
   static Curve resolveCurve(String? curve) =>
       switch (curve?.trim().toLowerCase()) {
         'spring' => UiMotionTokens.spring,
@@ -110,9 +100,6 @@ class _UiMotionState extends State<UiMotion>
   );
 }
 
-/// Fade-through transition (`DESIGN.md` §7, `ViewTransition.FadeThrough`):
-/// fades in with a subtle `0.97 -> 1.0` scale, starting settled on mount and
-/// collapsing cleanly under reduced motion.
 class UiFadeThroughTransition extends StatefulWidget {
   const UiFadeThroughTransition({
     super.key,
@@ -203,9 +190,6 @@ class _UiFadeThroughTransitionState extends State<UiFadeThroughTransition>
   }
 }
 
-/// Shared-axis transition (`ViewTransition.SharedAxisX` / `SharedAxisZ`):
-/// horizontal slide or depth scale paired with fade, collapsing to instant swap
-/// under reduced motion.
 class UiSharedAxisTransition extends StatefulWidget {
   const UiSharedAxisTransition({
     super.key,
@@ -306,10 +290,6 @@ class _UiSharedAxisTransitionState extends State<UiSharedAxisTransition>
   }
 }
 
-/// Shared-element hero/morph wrapper (`ViewTransition.HeroMorph`) tagging
-/// matching shells, tiles, or cards across navigation/window boundaries while
-/// staying a transparent pass-through when [sharedElementKey] is empty or
-/// reduced motion is active.
 class UiHeroShellWrapper extends StatelessWidget {
   const UiHeroShellWrapper({
     super.key,

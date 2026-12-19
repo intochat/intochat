@@ -9,7 +9,6 @@ import '../../theme/mix/ui_theme.dart';
 import '../core/node_renderer.dart';
 import '../node_context.dart';
 
-/// Canonical WinUI 3 `ListDetailsView` master-detail window template (`masterDetail`).
 Widget renderMasterDetail(MasterDetailNode node, NodeContext ctx) {
   final inner = ctx.deeper();
   return UiMasterDetail(
@@ -31,8 +30,6 @@ Widget renderMasterDetail(MasterDetailNode node, NodeContext ctx) {
   );
 }
 
-/// Canonical studio/IDE workbench page template (`workbenchPage`) with
-/// deterministic `Expanded` stage geometry (eliminating dead flex voids).
 Widget renderWorkbenchPage(WorkbenchPageNode node, NodeContext ctx) {
   final inner = ctx.deeper();
   return Semantics(

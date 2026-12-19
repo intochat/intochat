@@ -15,14 +15,6 @@ import 'companion/host_tray_and_orb_controller.dart';
 import 'companion/host_voice_action_bridge.dart';
 import 'windowing/host_window_manager.dart';
 
-/// Native-First, Chat-First root shell for macOS, Windows, and Linux
-/// (`ShellMode.hostOs`).
-///
-/// Opens directly into [ChatWorkspaceWindow] with zero `OsBar`, zero fake
-/// `WindowFrame` chrome, and zero `EmptyHome` splash screen. Secondary studios
-/// and apps spawn as real native OS windows via [HostWindowManager], while
-/// lightweight `screen.dynamic/*` previews can dock in the optional right
-/// Workspace Split-Pane (`⌘\` / `Ctrl+\`) with 1-click `Pop Out to Window ↗`.
 class HostChatFirstShell extends StatefulWidget {
   const HostChatFirstShell({
     super.key,
@@ -206,8 +198,6 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
     super.dispose();
   }
 
-  /// Handles `intochat://voice?persona=...` and `intochat://chat?persona=...`
-  /// mobile/desktop deep-links.
   Future<void> handleDeepLink(Uri uri) async {
     if (uri.scheme.toLowerCase() != 'intochat') return;
     final persona = uri.queryParameters['persona'];

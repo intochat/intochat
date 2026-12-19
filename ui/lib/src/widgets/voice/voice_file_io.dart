@@ -19,11 +19,8 @@ Future<void> deleteVoiceFile(String path) async {
       await File(path).delete();
       return;
     } on PathNotFoundException {
-      // The recorder or another cleanup already removed this capture.
       return;
     } on FileSystemException catch (error) {
-      // Windows can report access denied while another handle's deletion is
-      // pending. Retry briefly, but retain real permission and other failures.
       if (!Platform.isWindows || ![5, 32].contains(error.osError?.errorCode)) {
         rethrow;
       }

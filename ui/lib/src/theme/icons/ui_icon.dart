@@ -1,10 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Default glyph size, matching the Figma `Icon` component.
 const double uiIconSize = 18;
 
-/// Canonical icon categories in the IntoChat OS Icon System.
 const List<String> uiIconCategories = <String>[
   'OS',
   'Code/DDD',
@@ -16,7 +14,6 @@ const List<String> uiIconCategories = <String>[
   'Devices',
 ];
 
-/// Metadata entry for a canonical Lucide icon slug in the IntoChat OS catalog.
 final class UiIconEntry {
   const UiIconEntry(this.slug, this.category, this.icon);
 
@@ -25,10 +22,7 @@ final class UiIconEntry {
   final IconData icon;
 }
 
-/// Categorized Lucide icon sets (`OS`, `Code/DDD`, `AI/Neurons`, `Files`,
-/// `Media`, `Navigation`, `Status`, `Devices`).
 const List<UiIconEntry> uiIconCatalog = <UiIconEntry>[
-  // 1. OS
   UiIconEntry('app-window', 'OS', LucideIcons.appWindow),
   UiIconEntry('settings', 'OS', LucideIcons.settings),
   UiIconEntry('sliders-horizontal', 'OS', LucideIcons.slidersHorizontal),
@@ -79,7 +73,6 @@ const List<UiIconEntry> uiIconCatalog = <UiIconEntry>[
   UiIconEntry('hash', 'OS', LucideIcons.hash),
   UiIconEntry('calculator', 'OS', LucideIcons.calculator),
 
-  // 2. Code/DDD
   UiIconEntry('code', 'Code/DDD', LucideIcons.code),
   UiIconEntry('code-xml', 'Code/DDD', LucideIcons.codeXml),
   UiIconEntry('braces', 'Code/DDD', LucideIcons.braces),
@@ -117,7 +110,6 @@ const List<UiIconEntry> uiIconCatalog = <UiIconEntry>[
   UiIconEntry('list-todo', 'Code/DDD', LucideIcons.listTodo),
   UiIconEntry('list-ordered', 'Code/DDD', LucideIcons.listOrdered),
 
-  // 3. AI/Neurons
   UiIconEntry('sparkles', 'AI/Neurons', LucideIcons.sparkles),
   UiIconEntry('wand-sparkles', 'AI/Neurons', LucideIcons.wandSparkles),
   UiIconEntry('brain', 'AI/Neurons', LucideIcons.brain),
@@ -139,7 +131,6 @@ const List<UiIconEntry> uiIconCatalog = <UiIconEntry>[
   UiIconEntry('send', 'AI/Neurons', LucideIcons.arrowUp),
   UiIconEntry('send-horizontal', 'AI/Neurons', LucideIcons.sendHorizontal),
 
-  // 4. Files
   UiIconEntry('file', 'Files', LucideIcons.file),
   UiIconEntry('file-text', 'Files', LucideIcons.fileText),
   UiIconEntry('file-code', 'Files', LucideIcons.fileCode),
@@ -169,7 +160,6 @@ const List<UiIconEntry> uiIconCatalog = <UiIconEntry>[
   UiIconEntry('paperclip', 'Files', LucideIcons.paperclip),
   UiIconEntry('mail', 'Files', LucideIcons.mail),
 
-  // 5. Media
   UiIconEntry('image', 'Media', LucideIcons.image),
   UiIconEntry('camera', 'Media', LucideIcons.camera),
   UiIconEntry('aperture', 'Media', LucideIcons.aperture),
@@ -194,7 +184,6 @@ const List<UiIconEntry> uiIconCatalog = <UiIconEntry>[
   UiIconEntry('pen-tool', 'Media', LucideIcons.penTool),
   UiIconEntry('pencil', 'Media', LucideIcons.pencil),
 
-  // 6. Navigation
   UiIconEntry('house', 'Navigation', LucideIcons.house),
   UiIconEntry('search', 'Navigation', LucideIcons.search),
   UiIconEntry('menu', 'Navigation', LucideIcons.menu),
@@ -238,7 +227,6 @@ const List<UiIconEntry> uiIconCatalog = <UiIconEntry>[
   UiIconEntry('rotate-ccw', 'Navigation', LucideIcons.rotateCcw),
   UiIconEntry('refresh-cw', 'Navigation', LucideIcons.refreshCw),
 
-  // 7. Status
   UiIconEntry('check', 'Status', LucideIcons.check),
   UiIconEntry('circle-check', 'Status', LucideIcons.circleCheck),
   UiIconEntry('check-check', 'Status', LucideIcons.checkCheck),
@@ -276,7 +264,6 @@ const List<UiIconEntry> uiIconCatalog = <UiIconEntry>[
   UiIconEntry('trending-up', 'Status', LucideIcons.trendingUp),
   UiIconEntry('trending-down', 'Status', LucideIcons.trendingDown),
 
-  // 8. Devices
   UiIconEntry('monitor', 'Devices', LucideIcons.monitor),
   UiIconEntry('laptop', 'Devices', LucideIcons.laptop),
   UiIconEntry('smartphone', 'Devices', LucideIcons.smartphone),
@@ -310,8 +297,6 @@ final Map<String, IconData> _catalogLookup = <String, IconData>{
   for (final entry in uiIconCatalog) entry.slug: entry.icon,
 };
 
-/// Normalizes raw icon identifiers (trimming, case folding, converting
-/// `camelCase` or `snake_case` to `kebab-case`) before lookup.
 String _normalizeIconName(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return '';
@@ -325,7 +310,6 @@ String _normalizeIconName(String raw) {
   return kebab;
 }
 
-/// Lucide glyph for a Figma / `Kit.Icons` / catalogue icon name, or null when unknown.
 IconData? uiIcon(String name) {
   final normalized = _normalizeIconName(name);
   final direct = _catalogLookup[normalized];

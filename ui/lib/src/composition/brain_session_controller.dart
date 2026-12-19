@@ -16,8 +16,6 @@ import '../theme/tokens/ui_tokens.dart' show DesktopTone, IcStylePreset;
 import 'folded_apps.dart';
 import 'shell_activation.dart';
 
-/// Allowed shell-originated `(scope, operation)` requests for `requestApp`.
-/// `window` stands for any open window's app (sandbox controls).
 const _desktopShellOperations = <(String, String)>{
   ('desktop', 'open'),
   ('desktop', 'close-app'),
@@ -52,10 +50,6 @@ typedef JournalTailWatcher = Stream<List<JournalTailSignal>> Function(
   int since,
 );
 
-/// Unified brain-scoped session controller encapsulating [IntoChatOSUiClient],
-/// [NeuronWatchMux], typed [DesktopShellProjection] reads/watches, and
-/// deterministic subscription lifecycles for desktop state, user settings,
-/// Ino presence, and notifications with full teardown on brain switch.
 class BrainSessionController extends ChangeNotifier {
   BrainSessionController({
     required this._brainId,
@@ -105,10 +99,8 @@ class BrainSessionController extends ChangeNotifier {
 
   static const _settingsContract = 'IntoChat.OS.Modules.Apps.IUserSettings';
 
-  /// Single typed source of truth for brain-synced user preferences.
   final UserPreferencesStore preferences = UserPreferencesStore();
 
-  /// Sends a single atomic `PreferencesPatch` to `os.settings` (`IUserSettings.Patch`).
   Future<void> patchPreferences(Map<String, dynamic> patch) async {
     await callNeuron(_settingsContract, 'settings', 'Patch', [patch]);
   }
@@ -289,28 +281,21 @@ class BrainSessionController extends ChangeNotifier {
   bool get computeLoading => _computeLoading;
   Set<String> get installedApps => Set.unmodifiable(_installedApps);
 
-  /// Memoized catalog of all launchable apps (projection tiles, open windows,
-  /// pins, and installed apps) recomputed only when projection, installed apps,
-  /// or brain changes.
   List<SmartAppTileSpec> get launcherApps {
     _ensureCatalog();
     return _launcherApps;
   }
 
-  /// Memoized ordered dock apps derived from [launcherApps], pins, units, and
-  /// open windows.
   List<SmartAppTileSpec> get dockApps {
     _ensureCatalog();
     return _dockApps;
   }
 
-  /// Memoized lowercase-ID lookup table for [launcherApps].
   Map<String, SmartAppTileSpec> get catalogById {
     _ensureCatalog();
     return _catalogById;
   }
 
-  /// Resolves the display title for [appId] from the memoized catalog.
   String titleForAppId(String appId) {
     final normalized = appId.trim().toLowerCase();
     if (catalogById[normalized] case final spec? when spec.name.isNotEmpty) {
@@ -448,8 +433,6 @@ class BrainSessionController extends ChangeNotifier {
     _notify();
   }
 
-  /// Switches the active brain, deterministically tearing down ALL subscriptions
-  /// and timers (desktop, settings, presence, notifications) before re-subscribing.
   void switchBrain(String nextBrainId, {bool? desktopEnabled}) {
     if (_disposed) return;
     final nextDesktop = desktopEnabled ?? _desktopEnabled;
@@ -485,7 +468,6 @@ class BrainSessionController extends ChangeNotifier {
     }
   }
 
-  // ── Unified Transport & Capability Facade ────────────────────────────────
 
   Future<UiNodePayload> loadNode(String kind, String name) {
     if (_loadNodeOverride != null) return _loadNodeOverride(kind, name);
@@ -514,7 +496,6 @@ class BrainSessionController extends ChangeNotifier {
     final firstSlash = clean.indexOf('/');
     if (firstSlash > 0) {
       final rest = clean.substring(firstSlash + 1);
-      // Full NeuronId: `{hostBrain}/conversation/conversations/{room}` or `{hostBrain}/social.posts/default`.
       if (rest.startsWith('conversation/conversations/')) {
         final hostBrain = clean.substring(0, firstSlash);
         final innerKey = rest.substring('conversation/'.length);
@@ -541,8 +522,6 @@ class BrainSessionController extends ChangeNotifier {
     if (client == null || !client.grpcLive) return const Stream.empty();
     final (targetBrain, scopedKey) = _resolveBrainScopedTarget(_brainId, key);
     if (targetBrain != _brainId) {
-      // Foreign brains reject gRPC Watch with PermissionDenied; cross-brain DM/Room
-      // updates arrive via own-brain ThreadRevisionChanged -> ChatShelfChanged.
       return const Stream.empty();
     }
     return client
@@ -600,7 +579,6 @@ class BrainSessionController extends ChangeNotifier {
   void activate(ShellActivation activation) =>
       _onActivateCallback?.call(activation);
 
-  /// Brain-wide live telemetry & inspection data source for `WholeBrainScene`.
   BrainTelemetryDataSource? get brainTelemetry {
     if (_brainTelemetryOverride != null) return _brainTelemetryOverride;
     if (_client == null &&
@@ -626,8 +604,6 @@ class BrainSessionController extends ChangeNotifier {
     return _brainTelemetry;
   }
 
-  /// Live journal tail stream for brain graph pulses across desktop, popover,
-  /// and Creator surfaces scoped to the active brain.
   Stream<List<JournalTailSignal>> Function()? journalFor(String view) {
     final watchJournal =
         _journalOverride ??
@@ -683,7 +659,6 @@ class BrainSessionController extends ChangeNotifier {
     };
   }
 
-  // ── Typed Desktop Commands ───────────────────────────────────────────────
 
   static const Set<String> _workspaceCommandOps = <String>{
     'open',
@@ -821,7 +796,6 @@ class BrainSessionController extends ChangeNotifier {
     }
   }
 
-  // ── Desktop Projection, Settings, Presence & Notifications Lifecycles ────
 
   void _startDesktopSubscriptions() {
     final epoch = _epoch;
@@ -1073,7 +1047,6 @@ class BrainSessionController extends ChangeNotifier {
       _presenceState = presence.state;
       _notify();
     } catch (_) {
-      // Next change signal reads again.
     }
     await _readApprovals(epoch);
   }
@@ -1224,7 +1197,6 @@ class BrainSessionController extends ChangeNotifier {
             }
           }, onError: (Object _) {});
     } catch (_) {
-      // Live watch is optional; opening the popover refreshes over HTTP.
     }
   }
 
@@ -1362,9 +1334,6 @@ class BrainSessionController extends ChangeNotifier {
   }
 }
 
-/// Provides the active [BrainSessionController] down the shell host tree
-/// (`WorkspaceApp` -> `LiveDesktopShell` -> `ViewHost` -> `ApplicationSurface`)
-/// without prop-drilling transport or capability closures.
 class BrainSessionScope extends InheritedNotifier<BrainSessionController> {
   const BrainSessionScope({
     super.key,
@@ -1382,9 +1351,6 @@ class BrainSessionScope extends InheritedNotifier<BrainSessionController> {
   static BrainSessionController? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<BrainSessionScope>()?.notifier;
 
-  /// Non-subscribing O(1) lookup for widgets that only invoke controller
-  /// transport/capability methods (e.g. [ViewHost], [ApplicationSurface])
-  /// without rebuilding on desktop projection or notification updates.
   static BrainSessionController? readOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<BrainSessionScope>()?.notifier;
 }

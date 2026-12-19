@@ -8,9 +8,6 @@ import 'window_chrome.dart';
 export 'window_chrome.dart';
 export 'window_models.dart';
 
-/// Free-floating, draggable, 8-way resizable Acrylic window frame (`38px` title
-/// bar with Close/Minimise/Zoom traffic lights, Pin, Reload/Hard-Restart, and
-/// Sandbox & Execution Mode Settings Popover).
 class WindowFrame extends StatefulWidget {
   const WindowFrame({
     super.key,

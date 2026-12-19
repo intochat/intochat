@@ -12,7 +12,6 @@ export '../../primitives/surfaces/metric_tile.dart' show SparklinePainter;
 Widget renderMetricTile(MetricTileNode node, NodeContext ctx) =>
     MetricTileView(node: node, ctx: ctx);
 
-/// Live workspace KPI tile delegating directly to [UiMetricTile].
 class MetricTileView extends StatelessWidget {
   const MetricTileView({super.key, required this.node, required this.ctx});
 

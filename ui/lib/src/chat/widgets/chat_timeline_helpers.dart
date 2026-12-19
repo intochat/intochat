@@ -24,8 +24,6 @@ bool _isEmptyFailedAssistantStub(MessageNode msg) {
   return true;
 }
 
-/// Deduplicates timeline messages by exact `msg.id` as well as duplicate
-/// voice transcripts sharing `(turnId / normalizedText)` within a 2s window.
 List<MessageNode> deduplicateChatTimelineMessages(
   List<MessageNode> messages, {
   Map<String, DateTime>? seenAt,
@@ -123,8 +121,6 @@ String? stripConversationsPrefix(String? raw) {
   return stripped.isEmpty ? null : stripped;
 }
 
-/// Appends dictated or transcribed [addition] onto [existing] draft text with
-/// clean single-space separation.
 String? appendChatDraftText(String existing, String addition) {
   final trimmed = addition.trim();
   if (trimmed.isEmpty) return null;

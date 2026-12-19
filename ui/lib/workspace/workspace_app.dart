@@ -67,7 +67,6 @@ class WorkspaceApp extends StatefulWidget {
 
 class WorkspaceAppState extends State<WorkspaceApp>
     with WidgetsBindingObserver {
-  // A connector may mount any app-authored root. Product composition stays in that app.
   static const _root = String.fromEnvironment('INTOCHATOS_ROOT');
   static String get _effectiveRoot {
     final q = Uri.base.queryParameters['root']?.trim() ?? '';
@@ -107,7 +106,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
     }
   }
 
-  // The apps an OpenWindow intent may open: the launcher's and the brain's installed apps.
   Set<String> _knownApps = knownAppsFor(const []);
   BrainSessionController? _session;
 
@@ -205,7 +203,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
             width: 560,
             height: 520,
             child: ConnectWindow(
-              // Connect preselects its connector; the connection is the one the activation names, else the connector.
               initialConnectorId: activation.connectorId,
               initialConnectionId: connectWindowConnectionId(wireAction),
               request: (path, {body}) =>
@@ -325,7 +322,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
         setState(() => _knownApps = next);
       }
     } catch (_) {
-      // An installed app opens again after the next read.
     }
   }
 
@@ -553,8 +549,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
   void _handleCallInvite(String inviteCode, {required bool fromLink}) {
     final client = widget.programmingClient;
     if (client == null || !mounted) return;
-    // A Day-0 guest cannot redeem an invite: the server refuses an anonymous join. The deep link
-    // keeps /join/{code} as the return address; the dialog refuses earlier and keeps no code.
     if (_isGuestSession) {
       _triggerSaveGuestBrain();
       return;
@@ -564,8 +558,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
           _navigator.currentState?.overlay?.context ??
           _navigator.currentContext;
       if (!mounted || overlayContext == null) return;
-      // One overlay owns the call: a join replaces whatever call was live, so no second
-      // controller lingers under the new one.
       _closeGlobalCall?.call();
       _activeGlobalCallRoomId = null;
       _closeGlobalCall = showLiveKitCallOverlay(
@@ -703,9 +695,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
     });
   }
 
-  // LiveDesktopShell handles responsive narrow/wide layout natively via LayoutBuilder.
 
-  // The request is handled asynchronously, so connect again (a few times, briefly) until the root changes.
   Future<void> _reconnect(ReconnectActivation activation) async {
     final brain = _brain!;
     final app = activation.application;
@@ -718,7 +708,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
         activation.input ?? '',
       );
     }
-    // A fixed root (INTOCHATOS_ROOT or ?root=...) never changes on connect: say so at once.
     if (_effectiveRoot.isEmpty) {
       final before = _rootName;
       for (var attempt = 0; attempt < 10 && mounted; attempt++) {
@@ -1433,7 +1422,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
   }
 }
 
-/// Paste a call link or an invite code and join the room it names.
 class _JoinCallDialog extends StatefulWidget {
   const _JoinCallDialog();
 

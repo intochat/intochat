@@ -22,7 +22,6 @@ class _WebMediaDevicePreferencesStore implements MediaDevicePreferencesStore {
         return MediaDevicePreferences.fromJson(decoded.cast<String, Object?>());
       }
     } catch (_) {
-      // Ignore corrupt/unreadable localStorage entries.
     }
     return const MediaDevicePreferences();
   }
@@ -35,7 +34,6 @@ class _WebMediaDevicePreferencesStore implements MediaDevicePreferencesStore {
         jsonEncode(preferences.toJson()),
       );
     } catch (_) {
-      // Best-effort local persistence.
     }
   }
 }

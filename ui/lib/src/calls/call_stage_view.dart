@@ -26,11 +26,6 @@ import 'talk_call_session_controller.dart';
 part 'call_stage_panels.dart';
 part 'call_stage_controls.dart';
 
-/// Returns true when [participant] has no active unmuted audio publication.
-///
-/// LiveKit Agents workers can publish TTS audio under [TrackSource.unknown]
-/// instead of [TrackSource.microphone], so checking `isMicrophoneEnabled()`
-/// alone would erroneously flag a speaking agent as muted.
 bool isParticipantAudioMuted(Participant participant) {
   if (participant.isMicrophoneEnabled()) return false;
   for (final pub in participant.audioTrackPublications) {
@@ -41,13 +36,6 @@ bool isParticipantAudioMuted(Participant participant) {
   return true;
 }
 
-/// Unified Warm Ink & Paper voice and video call stage (`DESIGN.md §13.5`).
-///
-/// Auto-switches cleanly between [_AudioOrbStage] (voice-reactive orb &
-/// waveform when no video tracks are active) and [_VideoParticipantStage]
-/// (1:1 PiP or multi-participant grid when local or remote video is active),
-/// with live device pickers, toggleable transcript rail, tool chips, Ask Ino
-/// group controls, and overflow-proof compact layout.
 final Color _kVoiceStageSurface = UiColors.linearCarbonDark.surface;
 final Color _kVoiceStageTile = UiColors.linearCarbonDark.elevated;
 final Color _kVoiceStagePrimary = UiColors.linearCarbonDark.accent;
@@ -147,23 +135,15 @@ class _CallStageViewState extends State<CallStageView> {
     final nextRev = _session.localTrackPublishRevision;
     if (nextRev != _lastPublishRevision) {
       _lastPublishRevision = nextRev;
-      // On Web, browser device labels unlock only after getUserMedia succeeds;
-      // refresh automatically as soon as a local track publishes.
       unawaited(_devices.refreshDevices());
     }
     if (!mounted) return;
-    // Audio levels only reach the orb through its own [AnimatedBuilder]; every
-    // other leaf is rebuilt from this snapshot, so a level-only notification
-    // must not repaint the whole stage.
     final nextSnapshot = _renderSnapshot();
     if (nextSnapshot == _lastRenderSnapshot) return;
     _lastRenderSnapshot = nextSnapshot;
     setState(() {});
   }
 
-  /// Primitive fingerprint of everything outside the audio-level leaves that
-  /// [_CallStageViewState.build] reads. Cheap to compute on every notification;
-  /// equality means the rendered tree would be identical.
   String _renderSnapshot() {
     final session = _session;
     final talkSession = session is TalkCallSessionController ? session : null;
@@ -668,11 +648,6 @@ class _CallStageViewState extends State<CallStageView> {
         _session.remoteParticipants,
       );
     }
-    // The orb's glow and waveform bars are the only leaves driven by
-    // `localAudioLevel`/`remoteAudioLevel`, which notify several times per
-    // second while anyone speaks. Listening here keeps those ticks out of the
-    // rest of the stage; the enclosing state rebuild reconstructs this builder
-    // for the slow-moving values (title, phase, elapsed).
     return AnimatedBuilder(
       animation: _session,
       builder: (context, _) => _AudioOrbStage(

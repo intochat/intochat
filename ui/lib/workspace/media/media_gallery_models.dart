@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import '../files/artcraft_file_routing.dart';
 import '../files/files_browser_client.dart';
 
-/// Canonical consumer Media & Creations Gallery filter categories.
 enum MediaGalleryCategory {
   all('All'),
   photosRaster('Photos & Raster'),
@@ -28,7 +27,6 @@ enum MediaGalleryCategory {
   }
 }
 
-/// Immutable creative asset item displayed in the native Flutter Gallery (`app.media`).
 @immutable
 final class MediaAssetItem {
   const MediaAssetItem({
@@ -95,8 +93,6 @@ final class MediaAssetItem {
     previewBytes: previewBytes ?? this.previewBytes,
   );
 
-  /// Classifies a workspace [FileItemDto] into a [MediaAssetItem] if it is a
-  /// visual, audio, video, UI design, 3D/CAD, or AI/Space creation asset.
   static MediaAssetItem? tryFromFileItem(
     FileItemDto file, {
     String storageLabel = 'Workspace',

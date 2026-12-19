@@ -9,12 +9,6 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../core/focus_stops.dart';
 import '../core/style.dart';
 
-/// Canonical `naked_ui` (`NakedButton`) + `Mix 2.5` square icon button
-/// (`FigCraft` `Control/IconButton`, `DESIGN.md` §11.2):
-/// - `28px` standard / `24px` compact, `sm` (`8px`) corner radius
-/// - `active` toggle state (`accentTint` surface + `accent` glyph)
-/// - `Stop` + `SelectionRing` keyboard-first navigation
-/// - Warm Ink & Paper / dark-mode styled tooltip
 final class UiMixIconButton extends StatelessWidget {
   const UiMixIconButton({
     super.key,

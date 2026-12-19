@@ -9,8 +9,6 @@ import 'window_studio_actions_section.dart';
 
 export 'window_studio_actions_section.dart';
 
-/// Shared host managing [AppTestingMenuPopover] positioning, action dispatch
-/// through [DesktopWindowActions], and automatic dismissal.
 class WindowTestingMenuHost extends StatelessWidget {
   const WindowTestingMenuHost({
     super.key,
@@ -106,7 +104,6 @@ class WindowTestingMenuHost extends StatelessWidget {
   }
 }
 
-/// Floating options, Studio AI actions, & testing menu anchored to the app window.
 class AppTestingMenuPopover extends StatelessWidget {
   const AppTestingMenuPopover({
     super.key,

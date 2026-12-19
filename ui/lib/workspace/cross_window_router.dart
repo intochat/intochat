@@ -11,8 +11,6 @@ String? _nonEmptyOrNull(Object? value) {
   return trimmed.isEmpty ? null : value;
 }
 
-/// Normalizes a view transition token, defaulting empty/unknown values to
-/// [fallback] (`'fade-through'` for cross-window arrivals).
 String normalizeViewTransition(
   String? raw, {
   String fallback = 'fade-through',
@@ -29,9 +27,6 @@ String normalizeViewTransition(
   };
 }
 
-/// Extracts a `{brain}/apps/{app}` screen neuron address from a view or neuron
-/// name (returning `null` for `desktop/view` or non-screen legacy `/surface`
-/// paths).
 String? screenNeuronFromViewName(String? name, {String? brain}) {
   if (name == null) return null;
   final trimmed = name.trim();
@@ -50,8 +45,6 @@ String? screenNeuronFromViewName(String? name, {String? brain}) {
   return null;
 }
 
-/// Parsed `os://window/open?app=<targetApp>&input=...&args=...&transition=...`
-/// cross-window navigation payload.
 final class OpenWindowRoute {
   OpenWindowRoute({
     required this.app,
@@ -73,8 +66,6 @@ final class OpenWindowRoute {
   bool get hasExplicitTransition =>
       rawTransition != null && rawTransition!.trim().isNotEmpty;
 
-  /// Whether this route carries arrival state that should dispatch
-  /// `ui.navigate-to` (`INavigatedTo<TArgs>`) on the target screen.
   bool get hasNavigationPayload =>
       (input != null && input!.isNotEmpty) ||
       (argsJson != null && argsJson!.isNotEmpty) ||
@@ -127,11 +118,6 @@ final class OpenWindowRoute {
   }
 }
 
-/// The route of an `os_uri` window activation: the gated [uriString]
-/// (`IntentGate` keeps only the app and its input), merged with the rich
-/// `OpenWindow` metadata (`args`, `transition`, `from`) of the node's own
-/// [intent] argument when it opens the same app with the same input. The
-/// source screen falls back to [fallbackFromNeuron].
 OpenWindowRoute? openWindowRouteOf(
   String? uriString, {
   String? intent,
@@ -192,10 +178,6 @@ ActAction buildNavigateToActEvent({
   },
 );
 
-/// Extracts a human-readable refusal message ONLY when `/act` rejected
-/// `ui.navigate-from` due to a domain `Rule`. Returns `null` when the screen
-/// does not handle `ui.navigate-from` or fails for transport/host reasons
-/// (fail-open).
 String? extractRuleRejectionMessage(Map<String, dynamic>? payload) {
   if (payload == null) return null;
   final reason = payload['reason'];
@@ -233,9 +215,6 @@ String? extractRuleRejectionMessage(Map<String, dynamic>? payload) {
   return 'Navigation blocked by domain rule.';
 }
 
-/// Sends `ui.navigate-from` (`Force: false`) via `/act` to [fromNeuron].
-/// Fails open (`null`) when the screen does not handle `ui.navigate-from`;
-/// returns the refusal message only when `/act` returns a `Rule` rejection.
 Future<String?> checkDepartureGuard({
   required Future<Object?> Function(UiAction action) sendAct,
   required String fromNeuron,
@@ -263,7 +242,6 @@ Future<String?> checkDepartureGuard({
         return extractRuleRejectionMessage(Map<String, dynamic>.from(decoded));
       }
     } catch (_) {
-      // Non-JSON error body is not a domain Rule rejection; fail open.
     }
     return null;
   } catch (_) {
@@ -271,8 +249,6 @@ Future<String?> checkDepartureGuard({
   }
 }
 
-/// Dispatches `ui.navigate-to` to [targetNeuron] via `/act`, failing open if
-/// the target is a legacy app without `AggregateScreen` navigation handlers.
 Future<bool> dispatchNavigateTo({
   required Future<Object?> Function(UiAction action) sendAct,
   required String targetNeuron,

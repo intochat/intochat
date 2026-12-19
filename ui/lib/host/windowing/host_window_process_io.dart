@@ -1,8 +1,5 @@
 import 'dart:io';
 
-/// Spawns a secondary native window process using `Platform.resolvedExecutable`
-/// with `--into-window-app=<appId>`, inheriting `INTOCHATOS_UI_BASE` and
-/// `INTOCHAT_PRESENCE_TOKEN` so it attaches to the same running Kernel.
 Future<bool> spawnSecondaryWindowProcess({
   required String appId,
   required String title,

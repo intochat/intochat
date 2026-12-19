@@ -16,11 +16,6 @@ export 'chart_models.dart';
 
 part 'chart_painters.dart';
 
-/// Chart: one series in the accent colour; the title names it, so there is no
-/// legend. Comparing with an earlier period adds that series in warm grey
-/// (dashed as a line), a legend, and both values plus the change in the
-/// tooltip and the table. Only the highest and the latest value carry a label;
-/// hover any mark for its value, or switch to the table. Never two y-axes.
 class ChartCard extends StatefulWidget {
   const ChartCard({
     super.key,
@@ -139,7 +134,6 @@ class _ChartCardState extends State<ChartCard> {
           ],
         ),
       ),
-      // Keyboard: select the chart, then ← → move through its points.
       ChartState.ready =>
         _table
             ? _tableView(c, d)
@@ -485,7 +479,6 @@ class _ChartCardState extends State<ChartCard> {
                       ),
                     ),
                   ),
-                  // Y ticks.
                   for (final t in ticks)
                     Positioned(
                       left: 0,
@@ -499,7 +492,6 @@ class _ChartCardState extends State<ChartCard> {
                         style: axisStyle,
                       ),
                     ),
-                  // X labels.
                   for (final (i, p) in pts.indexed)
                     Positioned(
                       left: xOf(i) - slot / 2,
@@ -555,7 +547,6 @@ class _ChartCardState extends State<ChartCard> {
                         ),
                       ),
                     ),
-                  // Tooltip.
                   if (hi != null)
                     Positioned(
                       left: (xOf(hi) - (cmp == null ? 70 : 110)).clamp(
@@ -854,7 +845,6 @@ class _ChartCardState extends State<ChartCard> {
     );
   }
 
-  /// Clean ticks from 0, 3 to 5 of them, the last at or above [maxV].
   static List<double> _ticks(double maxV) {
     if (maxV <= 0) return [0, 1];
     final raw = maxV / 3;

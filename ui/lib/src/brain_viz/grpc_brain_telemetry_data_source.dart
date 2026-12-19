@@ -12,11 +12,6 @@ typedef BrainContractReader = Future<Map<String, dynamic>?> Function(
   String method,
 );
 
-/// Live [BrainTelemetryDataSource] backed by `NeuronsClient` gRPC
-/// (`StreamBrainActivity` + `InspectBrainElement`) when `grpcLive` is active,
-/// with automatic HTTP `IDebuggerReads.Topology` + journal-tail fallback when
-/// running under `--dart-define=INTOCHATOS_UI_TRANSPORT=http` or HTTP test
-/// clients.
 class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
   GrpcBrainTelemetryDataSource({
     required this.brainId,
@@ -81,8 +76,6 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
             if (!controller.isClosed) await controller.close();
             return;
           } catch (_) {
-            // Fall through to HTTP topology + journal tail if the gRPC stream
-            // cannot be established on this host/transport.
             innerSub = null;
           }
         }

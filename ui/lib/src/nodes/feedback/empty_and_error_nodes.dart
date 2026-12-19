@@ -31,8 +31,6 @@ Widget renderErrorBoundary(ErrorBoundaryNode node, NodeContext ctx) =>
 Widget renderErrorLine(ErrorLineNode node, NodeContext ctx) =>
     ErrorLineView(node: node, ctx: ctx);
 
-/// Inline session or app error line: says what happened, optional detail,
-/// and the single next action button.
 class ErrorLineView extends StatelessWidget {
   const ErrorLineView({
     super.key,
@@ -44,8 +42,6 @@ class ErrorLineView extends StatelessWidget {
   final ErrorLineNode node;
   final NodeContext ctx;
 
-  /// Runs the action instead of sending its command on [ctx]'s view: an action
-  /// a parent or the host decided, whose node is not in this view.
   final VoidCallback? onAction;
 
   @override
@@ -126,12 +122,9 @@ class ErrorLineView extends StatelessWidget {
   }
 }
 
-// --- src/nodes/empty_state.dart ---
 Widget renderEmptyState(EmptyStateNode node, NodeContext ctx) =>
     EmptyStateView(node: node, ctx: ctx);
 
-/// Centered empty session or view state with title, optional body,
-/// and keyboard-navigable suggestion cards.
 class EmptyStateView extends StatelessWidget {
   const EmptyStateView({super.key, required this.node, required this.ctx});
 

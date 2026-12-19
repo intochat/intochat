@@ -15,7 +15,6 @@ class RecordField {
   final String label;
   final String value;
 
-  /// Shows the value in the error colour (for example an overdue date).
   final bool warn;
 }
 
@@ -35,7 +34,6 @@ class RecordData {
   final String linkLabel;
 }
 
-/// Record card: one CRM record with its key fields.
 class RecordCard extends StatelessWidget {
   const RecordCard({
     super.key,

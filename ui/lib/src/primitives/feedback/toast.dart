@@ -18,14 +18,12 @@ enum UiTone {
   working,
   error;
 
-  /// The tone for a wire int; anything unknown is [neutral].
   static UiTone fromWire(Object? value) =>
       value is int && value > 0 && value < values.length
       ? values[value]
       : neutral;
 }
 
-/// Default display lifetime for a kit toast.
 const kitToastLifetime = Duration(seconds: 4);
 
 OverlayEntry? _current;
@@ -39,10 +37,6 @@ void _hide() {
   entry?.remove();
 }
 
-/// Shows the Figma `.toast` over the root overlay of [context] (or [context]
-/// itself when it is an [Overlay]'s, e.g. a navigator's `overlay.context`),
-/// replacing any toast already up. It hides after [kitToastLifetime], when
-/// its action runs, or when its overlay goes away.
 void showKitToast(
   BuildContext context,
   String message, {
@@ -114,11 +108,8 @@ class _LifetimeState extends State<_Lifetime> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Legacy alias for [UiMixToastBody].
 typedef KitToastBody = UiMixToastBody;
 
-/// Option B `mix` Toast box: radius `controlRadius` (10), padding 10x12,
-/// `strong` fill, `page` text in [UiType.toast], shadow-lg.
 final class UiMixToastBody extends StatelessWidget {
   const UiMixToastBody({
     super.key,

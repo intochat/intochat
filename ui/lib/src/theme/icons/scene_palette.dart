@@ -1,6 +1,5 @@
 import 'dart:ui' show Color;
 
-/// Shared overlay, desktop, and presence chrome colours outside [UiColors].
 abstract final class DesktopOverlayColors {
   static const Color launcherScrim = Color(0x66000000);
   static const Color paletteScrim = Color(0x55000000);
@@ -9,10 +8,8 @@ abstract final class DesktopOverlayColors {
   static const Color pureBlack = Color(0xFF000000);
 }
 
-/// Colour pair for squircle app tiles and brand glyphs.
 typedef TileGradient = ({Color top, Color bottom});
 
-/// Canonical app tile gradient and glyph palette (`lib/src/design/app_icon/ic_app_icon.dart`).
 abstract final class AppTilePalette {
   static const Color glyphWhite = Color(0xFFFFFFFF);
   static const Color tileBorder = Color(0x42FFFFFF);
@@ -25,7 +22,6 @@ abstract final class AppTilePalette {
   static const Color aspireMid = Color(0xFFB9AAEE);
   static const Color aspireLight = Color(0xFFDCD5F6);
 
-  // ArtCraft creative studio tiles (crisp single-tone fills)
   static const TileGradient photocraft = (
     top: Color(0xFF0369A1),
     bottom: Color(0xFF0369A1),
@@ -95,7 +91,6 @@ abstract final class AppTilePalette {
     bottom: Color(0xFF0F766E),
   );
 
-  // Built-in OS apps — unified Warm Ink house style (DESIGN.md §8.2)
   static const TileGradient _warmInkTile = (
     top: Color(0xFF17140F),
     bottom: Color(0xFF17140F),
@@ -122,7 +117,6 @@ abstract final class AppTilePalette {
   static const TileGradient indigo = _warmInkTile;
 }
 
-/// Ino orb presence and surface palette (`lib/src/widgets/ino/ino_orb_v2.dart`).
 abstract final class OrbPalette {
   static const Color idle = Color(0xFF34D399);
   static const Color listening = Color(0xFF38BDF8);
@@ -136,7 +130,6 @@ abstract final class OrbPalette {
   static const Color labelPillBg = Color(0xCC0F172A);
 }
 
-/// Spatial desktop cluster colours (`lib/workspace/spatial_app_canvas.dart`).
 abstract final class SpatialClusterColors {
   static const Color primary = Color(0xFF3D7EFF);
   static const Color studio = Color(0xFFFF5D8F);
@@ -144,14 +137,12 @@ abstract final class SpatialClusterColors {
   static const Color system = Color(0xFFC96442);
 }
 
-/// 3D brain scene palette (`lib/src/design/brain_scene_3d.dart`).
 abstract final class BrainScenePalette {
   static const Color goldTrail = Color(0xFFFFB800);
   static const Color highlight = Color(0xFFFFFFFF);
   static const Color shadow = Color(0xFF000000);
 }
 
-/// Flame 2D scene, prefab, and node palette (`lib/src/flame/*`).
 abstract final class FlameScenePalette {
   static const Color stageBackground = Color(0xFF0B0F14);
   static const Color accent = Color(0xFF3D7EFF);
@@ -196,6 +187,5 @@ abstract final class FlameScenePalette {
   static const Color nodeTooltipBg = Color(0xEE0B121C);
   static const Color errorOverlayBg = Color(0xEE2B0E14);
 
-  /// Constructs an opaque colour from a 24-bit RGB integer parsed from scene JSON.
   static Color opaqueRgb(int rgb) => Color(0xFF000000 | rgb);
 }

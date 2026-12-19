@@ -13,12 +13,6 @@ import '../launcher/app_catalog_launcher.dart';
 part 'popovers/bar_popover_chrome.dart';
 part 'popovers/notifications_and_dock_popovers.dart';
 
-/// Canonical Day-0 guest/ephemeral session check shared by `WorkspaceApp`
-/// and `LiveDesktopShell`.
-///
-/// Explicit [isGuest], [isEphemeral], or [clientIsGuest] overrides take
-/// precedence when non-null; otherwise falls back to [principalId] `try-`
-/// prefix, or [brainId] `try-` prefix when no principal or session flag exists.
 bool resolveIsGuestSession({
   bool? isGuest,
   bool? isEphemeral,
@@ -44,8 +38,6 @@ enum DesktopPopoverKind {
   sovereignHardware,
 }
 
-/// Configuration for the shared Day-0 guest chip (`GuestStatusPill`) hosted
-/// by [DesktopChromeOverlayHost] on shells without an OS bar.
 @immutable
 class DesktopGuestChromeConfig {
   const DesktopGuestChromeConfig({
@@ -61,8 +53,6 @@ class DesktopGuestChromeConfig {
   final bool useSafeArea;
 }
 
-/// Configuration for the expanded OS Bar popover layer hosted by
-/// [DesktopChromeOverlayHost].
 @immutable
 class DesktopPopoverOverlayConfig {
   const DesktopPopoverOverlayConfig({
@@ -126,8 +116,6 @@ class DesktopPopoverOverlayConfig {
   final double backdropBottom;
 }
 
-/// Configuration for the `Alt+\`` MRU window switcher overlay hosted by
-/// [DesktopChromeOverlayHost].
 @immutable
 class DesktopWindowSwitcherConfig {
   const DesktopWindowSwitcherConfig({
@@ -143,13 +131,6 @@ class DesktopWindowSwitcherConfig {
   final VoidCallback onCancel;
 }
 
-/// Canonical overlay host shared by `LiveDesktopShell`, `DesktopAdaptiveShell`,
-/// and `WorkspaceApp`.
-///
-/// Unifies popover backdrop + [DesktopBarPopover], [AltBacktickWindowSwitcher],
-/// optional presence layer, [AllAppsLauncherOverlay], and
-/// [GuestChromeOverlay] (including owned download modal open/close & Escape
-/// handling) in one place.
 class DesktopChromeOverlayHost extends StatefulWidget {
   const DesktopChromeOverlayHost({
     super.key,
@@ -298,7 +279,6 @@ class DesktopWindowSummary {
   final bool isPinned;
 }
 
-/// `Alt+\`` (`⌥\``) visual MRU window thumbnail switcher with `IcAppIcon` previews.
 class AltBacktickWindowSwitcher extends StatelessWidget {
   const AltBacktickWindowSwitcher({
     super.key,

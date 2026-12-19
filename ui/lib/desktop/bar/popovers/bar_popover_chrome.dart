@@ -1,6 +1,5 @@
 part of '../desktop_overlays.dart';
 
-/// Unclipped hover tooltip rendered above the `48px` `OsBar`.
 class BarTooltip extends StatelessWidget {
   const BarTooltip({
     super.key,
@@ -57,8 +56,6 @@ class BarTooltip extends StatelessWidget {
   }
 }
 
-/// Acrylic flyout popover for Clock, Tokens & Compute, Notifications, and
-/// Right-Click Dock Context Menu.
 class DesktopBarPopover extends StatelessWidget {
   const DesktopBarPopover({
     super.key,
@@ -318,7 +315,7 @@ class _ClockPopover extends StatelessWidget {
     final headerText =
         '${_weekdays[now.weekday - 1]}, ${now.day} ${_months[now.month - 1]}';
     final firstOfMonth = DateTime(now.year, now.month, 1);
-    final startOffset = firstOfMonth.weekday - 1; // 0 = Mon .. 6 = Sun
+    final startOffset = firstOfMonth.weekday - 1;
     final daysInMonth = DateUtils.getDaysInMonth(now.year, now.month);
     final cells = <int?>[
       for (var i = 0; i < startOffset; i++) null,

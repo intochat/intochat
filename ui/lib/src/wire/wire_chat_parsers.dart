@@ -2,8 +2,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 enum WireMessageRole { user, assistant, other }
 
-/// The model's name as a person reads it under a reply; null for an internal id
-/// such as the host's `default`, which says nothing to a person.
 String? displayModelName(String? label) {
   final name = label?.trim();
   if (name == null || name.isEmpty) return null;
@@ -13,7 +11,6 @@ String? displayModelName(String? label) {
   };
 }
 
-/// How a thread header draws its avatar (`ChatThreadProps.AvatarKind`).
 enum WireAvatarKind { agent, person, room, squad }
 
 WireAvatarKind parseAvatarKind(String? raw) =>
@@ -24,8 +21,6 @@ WireAvatarKind parseAvatarKind(String? raw) =>
       _ => WireAvatarKind.agent,
     };
 
-/// Whether a thread header's presence line (`ChatThreadProps.Presence`) says
-/// the other side is there now.
 bool isOnlinePresence(String? raw) => raw?.trim().toLowerCase() == 'online';
 
 enum WireMessageStatus { sending, running, failed, interrupted, other }
@@ -77,9 +72,6 @@ WireModelAbility? parseModelAbility(String ability) =>
 bool isInstallableModelNote(String? note) =>
     note != null && note.trimLeft().startsWith('Install');
 
-/// Maps a model card's provider name or icon key (`OpenAI`, `provider:anthropic`,
-/// `claude-sonnet-4-6`, etc.) to the canonical keyed provider ID accepted by
-/// `PUT /brains/{brainId}/entries/provider:{id}` and `IModelCatalog.SaveProviderCredential`.
 String? resolveKeyedProviderId(ModelChoice choice) {
   final raw = (choice.icon ?? '').trim().toLowerCase();
   final stripped = raw.startsWith('provider:')
@@ -133,9 +125,6 @@ final class WireTextDelta {
   final int at;
 }
 
-/// Parses an ephemeral `TextDelta` payload (`{id, entry, delta, at}`),
-/// accepting `entry` as either a plain string (`EntryIdJsonConverter`) or
-/// an object (`{value: ...}`).
 WireTextDelta? parseTextDelta(Map<String, dynamic> payload) {
   final rawEntry = payload['entry'];
   final String? entry;
@@ -157,8 +146,6 @@ WireTextDelta? parseTextDelta(Map<String, dynamic> payload) {
   return WireTextDelta(entry: entry, delta: delta, at: at);
 }
 
-/// Extracts `active.reply` from an `IConversation.Read` response when
-/// `active.runId` matches [entry] (`"{runId}/reply"` or `runId`).
 String? parseActiveConversationReply(Map<String, dynamic>? view, String entry) {
   if (view == null) return null;
   final active = view['active'] ?? view['Active'];
@@ -173,8 +160,6 @@ String? parseActiveConversationReply(Map<String, dynamic>? view, String entry) {
   return null;
 }
 
-/// Parsed components of a `device:{name}/{modelId}` wire model identifier,
-/// or `null` when [raw] is not a valid device model id.
 final class ParsedDeviceModelId {
   const ParsedDeviceModelId(this.device, this.modelId);
 

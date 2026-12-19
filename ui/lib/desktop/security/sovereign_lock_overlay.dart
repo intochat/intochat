@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-/// Hardware-backed Sovereign Lock & Recovery Screen (#939):
-/// When active, `LiveDesktopShell` completely unmounts all workspace `WindowFrame`s,
-/// `OsBar`, dock items, and keyboard shortcuts (`Alt+\``, `⌘K`, `Escape`) from both
-/// the widget and `Semantics` trees until Owner PIN or FIDO2 security key unlock succeeds!
 class SovereignLockOverlay extends StatefulWidget {
   const SovereignLockOverlay({
     super.key,

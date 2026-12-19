@@ -5,8 +5,6 @@ import 'package:intochat_os_flutter_shell/workspace/known_apps.dart';
 export 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
     show SmartAppTileSpec;
 
-/// Categorized "All Apps" Launcher modal displaying all apps provided by the
-/// desktop view (`AppTileNode` catalog) with search and dynamic category filters.
 class AllAppsLauncherOverlay extends StatefulWidget {
   final List<SmartAppTileSpec> apps;
   final ValueChanged<String> onLaunchApp;
@@ -44,10 +42,7 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
     final result = <SmartAppTileSpec>[];
     for (final spec in widget.apps) {
       final norm = normalizeOsAppId(spec.id);
-      // Remove duplicate ArtCraft folder in favor of a single Creative Studio entry.
       if (norm == 'artcraft') continue;
-      // Never dump the 16 individual Craft Studios at top level; they live inside
-      // Creative Studio (or are invoked on-demand by Ino).
       if (craftStudioAppIds.contains(norm) && norm != 'creative-studio') {
         continue;
       }
@@ -133,7 +128,6 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
                           key: const ValueKey('launcher-all-apps-grid'),
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Header row
                             Row(
                               children: [
                                 Icon(
@@ -211,7 +205,6 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
                               ],
                             ),
                             const SizedBox(height: 14),
-                            // Category filter bar
                             Align(
                               alignment: Alignment.centerLeft,
                               child: Builder(
@@ -234,7 +227,6 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            // Grid of apps
                             Expanded(
                               child: SingleChildScrollView(
                                 child: Wrap(

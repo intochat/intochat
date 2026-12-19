@@ -10,8 +10,6 @@ import '../../theme/tokens/ui_tokens.dart';
 
 typedef UiProgress = UiMixProgress;
 
-/// Option B `mix`-styled linear or circular progress indicator; [value] is
-/// clamped to 0..1 and ignored when [determinate] is false.
 final class UiMixProgress extends StatelessWidget {
   const UiMixProgress({
     super.key,
@@ -26,10 +24,8 @@ final class UiMixProgress extends StatelessWidget {
   final double value;
   final String label;
 
-  /// Draws it in the error tone: the work stopped.
   final bool error;
 
-  /// Draws a 20px ring beside the label instead of a bar.
   final bool ring;
 
   @override
@@ -231,7 +227,6 @@ class _HeadlessProgressBarState extends State<_HeadlessProgressBar>
   }
 }
 
-/// "Working": a loader that spins while a session or app is busy.
 class WorkingSpinner extends StatefulWidget {
   const WorkingSpinner({super.key, this.size = 14, this.color});
 

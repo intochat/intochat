@@ -6,8 +6,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Shared attachment chip used in both staged composer previews and sent
-/// message bubbles across [ChatThreadView] and [ConversationView].
 class UiAttachmentChip extends StatelessWidget {
   const UiAttachmentChip({
     super.key,
@@ -87,10 +85,6 @@ class UiAttachmentChip extends StatelessWidget {
   }
 }
 
-/// Shared Send / Stop submit button for chat composers.
-///
-/// When [onStop] is provided and [busy] is true, renders a Stop square button.
-/// When [onStop] is null and [busy] is true, renders a [WorkingSpinner].
 class UiComposerSubmitButton extends StatelessWidget {
   const UiComposerSubmitButton({
     super.key,
@@ -174,9 +168,6 @@ class UiComposerSubmitButton extends StatelessWidget {
   }
 }
 
-/// Shared bottom dock container that centers the composer or docked prompt
-/// inside a constrained reading column with either a soft gradient fade or a
-/// hairline top divider.
 class UiComposerDockSurface extends StatelessWidget {
   const UiComposerDockSurface({
     super.key,

@@ -1,7 +1,6 @@
 part of 'ui_colors.dart';
 
 abstract final class _WarmPaperPalettes {
-  /// Warm Paper Light (Figma / FigCraft `IcSemantic · WarmPaperLight`).
   static const intochatLight = UiColors(
     preset: IcStylePreset.warmPaper,
     page: IcSemantic.surfacePage,
@@ -58,7 +57,6 @@ abstract final class _WarmPaperPalettes {
     barHoverOverlay: IcSemantic.overlayBarHover,
   );
 
-  /// Warm Paper Dark (`IcSemantic · WarmPaperDark` — `DESIGN.md §2.1`).
   static const intochatDark = UiColors(
     preset: IcStylePreset.warmPaper,
     page: IcSemanticWarmPaperDark.surfacePage,

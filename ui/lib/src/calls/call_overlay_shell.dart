@@ -13,11 +13,8 @@ import 'livekit_call_controller.dart';
 import 'talk_call_session_controller.dart';
 import 'web_audio_unlock.dart';
 
-/// Presentation state for an active call so users can minimize to a floating PiP bar
-/// while continuing to browse Chat, Memory, or Studios.
 enum CallPresentation { hidden, expanded, minimizedPip }
 
-/// Shell-level controller tracking whether a call is expanded or minimized.
 class CallOverlayController extends ChangeNotifier {
   CallPresentation _presentation = CallPresentation.hidden;
   String _callTitle = 'Call';
@@ -68,8 +65,6 @@ class CallOverlayController extends ChangeNotifier {
   }
 }
 
-/// Floating compact call pill shown when a call is minimized (`DESIGN.md §13.5`,
-/// matching `IcCallPill` in `intochat_design_ui` with Material hover tooltips).
 class MinimizedCallPill extends StatelessWidget {
   const MinimizedCallPill({
     super.key,
@@ -106,10 +101,6 @@ String? _formatOverlayDuration(Duration elapsed) {
   return elapsed.inHours > 0 ? '${elapsed.inHours}:$m:$s' : '$m:$s';
 }
 
-/// Launches ANY unified [CallSessionController] (LiveKit voice/video or offline
-/// `/ai/talk` fallback) inside the root [Overlay], hosting [CallStageView]
-/// offstage across `expanded <-> minimizedPip` so timers and device selections
-/// are preserved while the user browses Chat, Memory, or Studios.
 VoidCallback showCallOverlay({
   required BuildContext context,
   required CallSessionController session,
@@ -145,8 +136,6 @@ VoidCallback showCallOverlay({
     onClosed?.call();
   }
 
-  // Keep CallStageView mounted across expanded <-> minimizedPip transitions
-  // so MediaDeviceController selections and call timer state are never lost.
   final stageView = CallStageView(
     session: session,
     api: api,
@@ -196,7 +185,6 @@ VoidCallback showCallOverlay({
   return () => unawaited(closeCall());
 }
 
-/// Launches a LiveKit voice or video call inside the root [Overlay] via [showCallOverlay].
 VoidCallback showLiveKitCallOverlay({
   required BuildContext context,
   required CallApi api,
@@ -239,7 +227,6 @@ VoidCallback showLiveKitCallOverlay({
   return close;
 }
 
-/// Launches an offline/local `/ai/talk` WebSocket call inside the root [Overlay].
 VoidCallback showVoiceTalkOverlay({
   required BuildContext context,
   required String conversationId,
@@ -267,9 +254,6 @@ VoidCallback showVoiceTalkOverlay({
   return close;
 }
 
-/// Shared call-plan negotiation & overlay launcher used by both [ChatCallCoordinator]
-/// and [ConversationView] (`primeWebAudioFromUserGesture` -> `CallApi.startCall` ->
-/// `CallLaunchKind` routing -> `FriendlyErrorFormatter`).
 Future<({VoidCallback? closeHandle, FriendlyError? error})> executeCallLaunch({
   required BuildContext context,
   required CallApi? api,

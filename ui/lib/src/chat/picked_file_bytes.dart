@@ -18,12 +18,6 @@ export 'package:file_picker/file_picker.dart'
 
 typedef SovereignWorkspaceFilesLoader = Future<List<PlatformFile>> Function();
 
-/// Unified OS-aware file picker facade (#931):
-/// - On Web, Windows, macOS, and standard GTK Linux desktop clients, delegates
-///   transparently to `FilePicker.platform.pickFiles(...)`.
-/// - On bare-metal Sovereign OS (`IntoChatOSHostEnv.isSovereignBareMetal`), opens
-///   [SovereignWorkspaceFilePickerModal] inside the Flutter shell so zero
-///   `zenity` / `kdialog` / `xdg-desktop-portal` subprocesses ever spawn.
 abstract final class OsFilePicker {
   @visibleForTesting
   static bool? debugForceSovereignMode;
@@ -61,14 +55,11 @@ abstract final class OsFilePicker {
   }
 }
 
-/// Resolves bytes for a [PlatformFile], falling back to streaming from [PlatformFile.path]
-/// on desktop/mobile when `FilePicker` omits in-memory bytes for large files.
 Future<Uint8List?> resolvePickedFileBytes(PlatformFile picked) async {
   if (picked.bytes != null) return picked.bytes;
   return file_bytes.readLocalFileBytes(picked.path);
 }
 
-/// In-shell Sovereign Workspace & Confined USB media file selector (#931).
 class SovereignWorkspaceFilePickerModal extends StatefulWidget {
   const SovereignWorkspaceFilePickerModal({
     super.key,
@@ -129,11 +120,11 @@ class _SovereignWorkspaceFilePickerModalState
   }
 
   static const List<List<int>> _imageSuffixAscii = [
-    [0x2e, 0x70, 0x6e, 0x67], // .png
-    [0x2e, 0x6a, 0x70, 0x67], // .jpg
-    [0x2e, 0x6a, 0x70, 0x65, 0x67], // .jpeg
-    [0x2e, 0x77, 0x65, 0x62, 0x70], // .webp
-    [0x2e, 0x67, 0x69, 0x66], // .gif
+    [0x2e, 0x70, 0x6e, 0x67],
+    [0x2e, 0x6a, 0x70, 0x67],
+    [0x2e, 0x6a, 0x70, 0x65, 0x67],
+    [0x2e, 0x77, 0x65, 0x62, 0x70],
+    [0x2e, 0x67, 0x69, 0x66],
   ];
 
   static bool _looksLikeImage(String name) {

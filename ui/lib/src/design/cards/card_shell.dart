@@ -8,7 +8,6 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// The app a card comes from, shown small at the top of the card.
 class CardSource {
   const CardSource(this.name, this.icon);
 
@@ -16,12 +15,8 @@ class CardSource {
   final Widget icon;
 }
 
-/// Alias for [CardShell].
 typedef CardFrame = CardShell;
 
-/// Frame shared by every inline card: radius 14, padding 18, hairline, shadow sm.
-/// With keyboard focus: accent edge and ring. Docked in place of the composer
-/// (see [PromptScope]): the composer's width and shadow.
 class CardShell extends StatelessWidget {
   const CardShell({
     super.key,
@@ -35,12 +30,10 @@ class CardShell extends StatelessWidget {
   final CardSource source;
   final Widget child;
 
-  /// Optional chip on the right of the source line.
   final Widget? status;
   final double width;
   final bool showSourceHeader;
 
-  /// The box around a value being edited in place: accent edge and ring.
   static BoxDecoration editingDecoration(
     UiColors c, {
     double radius = UiRadius.xs,
@@ -117,7 +110,6 @@ class CardShell extends StatelessWidget {
   }
 }
 
-/// Small status pill.
 class CardChip extends StatelessWidget {
   const CardChip({
     super.key,
@@ -154,7 +146,6 @@ class CardChip extends StatelessWidget {
 
 enum ResultTone { done, rejected, error, neutral }
 
-/// An answered card collapses to one line. Click it to see what was decided.
 class CardResult extends StatefulWidget {
   const CardResult({
     super.key,
@@ -171,7 +162,6 @@ class CardResult extends StatefulWidget {
   final String? detail;
   final ResultTone tone;
 
-  /// Read-only view of the card, shown when the line is opened.
   final Widget? expanded;
   final double width;
 
@@ -302,7 +292,6 @@ class _CardResultState extends State<CardResult> {
   }
 }
 
-/// A line of text with a spinner, for "saving" and "loading" states.
 class CardWorking extends StatelessWidget {
   const CardWorking({super.key, required this.text});
 
@@ -330,7 +319,6 @@ class CardWorking extends StatelessWidget {
   }
 }
 
-/// Error message with an optional Retry button.
 class CardError extends StatelessWidget {
   const CardError({
     super.key,
@@ -381,7 +369,6 @@ class CardError extends StatelessWidget {
   }
 }
 
-/// Grey bars standing in for text while a card loads.
 class Skeleton extends StatefulWidget {
   const Skeleton({super.key, required this.width, this.height = 12});
 

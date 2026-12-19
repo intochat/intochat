@@ -33,7 +33,6 @@ part 'ui_client_voice.dart';
 part 'ui_client_workspace.dart';
 
 final class IntoChatOSUiClient {
-  /// Gated on the kernel; 404 when the kernel runs ungated.
   static const authCheckPath = '/auth/check';
   static const authCapabilitiesPath = '/auth/capabilities';
   static const localPresencePath = '/auth/local-presence';
@@ -42,10 +41,6 @@ final class IntoChatOSUiClient {
   static const screenContract = 'DigitalBrain.IScreen';
   static const screenChangedSignal = 'ViewChanged';
 
-  /// Live updates ride the neuron channel when the client owns its transport (a real kernel),
-  /// unless the build is told to keep HTTP polling (`--dart-define=INTOCHATOS_UI_TRANSPORT=http`)
-  /// so the comparison can run both. A test that injects its HTTP client keeps the HTTP path,
-  /// or supplies a [link] of its own.
   static const liveTransportEnv = 'INTOCHATOS_UI_TRANSPORT';
   static const _liveTransport = String.fromEnvironment(
     liveTransportEnv,
@@ -54,8 +49,6 @@ final class IntoChatOSUiClient {
 
   static IntoChatOSUiClient? _activeClient;
 
-  /// The most recently constructed live client, used by embedded WebViews to
-  /// exchange the shell's authenticated session for a one-time launch ticket.
   static IntoChatOSUiClient? get activeClient => _activeClient;
 
   IntoChatOSUiClient({
@@ -100,7 +93,6 @@ final class IntoChatOSUiClient {
 
   final Uri baseUri;
 
-  /// Non-secret scope for local workspace preferences; never includes credentials.
   String workspaceIdentity;
   String? principalId;
   String? accountId;
@@ -116,7 +108,6 @@ final class IntoChatOSUiClient {
   bool isEphemeralSession = false;
   DateTime? guestExpiresAt;
 
-  /// True when the active session renders without surrounding desktop shell chrome.
   bool chromeless = false;
 
   final CookieHttpClient _http;
@@ -127,7 +118,6 @@ final class IntoChatOSUiClient {
   NeuronLink? _link;
   final _watches = <String, NeuronWatchMux>{};
 
-  /// Authenticated HTTP client carrying session cookies, credentials, and presence proof.
   http.Client get httpClient => _http;
 
   set link(NeuronLink value) => _link = value;
@@ -157,15 +147,9 @@ final class IntoChatOSUiClient {
     },
   );
 
-  /// True when [name] explicitly addresses an `app.<name>` screen neuron rather
-  /// than an `IView` node path (`{brain}/apps/{name}/view`).
   static bool isExplicitScreenAddress(String name) =>
       _isExplicitScreenAddress(name);
 
-  /// Resolves the canonical `{brainId}/{screenAlias}/default` neuron key of an
-  /// `IScreen` from a view or screen address (`{brain}/apps/{app}/view`,
-  /// `apps/{app}/view`, `{brain}/app.{app}/default`, `app.{app}`, etc.), or
-  /// `null` when [name] does not name an app screen.
   static String? screenNeuronKey(
     String brainId,
     String name, {
@@ -182,7 +166,6 @@ final class IntoChatOSUiClient {
     return base.resolve(path);
   }
 
-  /// Builds the `ws` / `wss` URI for `GET /ai/talk?conversation={id}` from [baseUri].
   static Uri talkUri(Uri baseUri, String conversation) =>
       _talkUri(baseUri, conversation);
 
@@ -222,8 +205,6 @@ final class IntoChatOSUiClient {
         : await operation.timeout(
             timeout,
             onTimeout: () {
-              // Stop the actual request, so timed-out graph polls cannot accumulate
-              // network work while the store schedules a retry.
               abort!.complete();
               throw TimeoutException('$method $path timed out', timeout);
             },
@@ -268,8 +249,6 @@ final class IntoChatOSUiClient {
     String path, [
     Object? body,
   ]) async {
-    // Creating or authoring an app is one model inference call; everything else on the
-    // apps surface (implement) answers immediately with 202.
     final authoring =
         method == 'POST' &&
         (path.endsWith('/apps') || path.endsWith('/author'));
@@ -300,7 +279,6 @@ final class IntoChatOSUiClient {
   }
 }
 
-/// Includes status without requiring callers to parse server error text.
 final class UiRequestException extends StateError {
   factory UiRequestException(
     String method,
@@ -334,7 +312,6 @@ final class UiRequestException extends StateError {
   final String body;
   final String? detail;
 
-  /// The answer's own `error` and `status` strings, when it is a JSON object that carries them.
   final String? error, status;
 
   static Map<Object?, Object?>? _decodeMap(String body) {
@@ -343,7 +320,6 @@ final class UiRequestException extends StateError {
       final value = jsonDecode(body);
       return value is Map ? value : null;
     } on FormatException {
-      // Non-JSON failures keep their existing diagnostic text.
       return null;
     }
   }

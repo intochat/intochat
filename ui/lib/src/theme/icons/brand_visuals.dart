@@ -5,11 +5,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../colors/ui_colors.dart';
 import '../tokens/ui_type.dart';
 
-/// Immutable allowlisted visual descriptor bound from C# `VisualCatalog` node fields.
-///
-/// Security invariant: [pngAsset] and [svgAsset] are strictly populated from
-/// compile-time allowlisted local asset paths under `assets/brands/` — never
-/// from arbitrary external URLs or untrusted wire paths.
 class BrandVisualSpec {
   const BrandVisualSpec({
     required this.key,
@@ -32,11 +27,6 @@ class BrandVisualSpec {
   bool get hasAsset => pngAsset != null || svgAsset != null;
 }
 
-/// Asset-path-only registry keyed by canonical C# `VisualCatalog` icon keys
-/// (`brand:*`, `provider:*`, `capability:*`, `artcraft:*`, `app:*`).
-///
-/// Brand labels, model display formatting, and semantic categories come exclusively
-/// from C# (`VisualCatalog`) on the wire node — never duplicated in Dart.
 abstract final class BrandVisuals {
   static const Map<String, String> pngAssetPaths = {
     'brand:aspire': 'assets/brands/aspire.png',
@@ -121,22 +111,16 @@ abstract final class BrandVisuals {
     'app:brain': LucideIcons.brain,
   };
 
-  /// Returns the allowlisted PNG asset path for an unprefixed app/brand/ArtCraft
-  /// identifier (checking `artcraft:<id>` then `brand:<id>`), or `null`.
   static String? pngAssetForId(String id) {
     final norm = id.trim().toLowerCase();
     return pngAssetPaths['artcraft:$norm'] ?? pngAssetPaths['brand:$norm'];
   }
 
-  /// Returns the allowlisted SVG asset path for an unprefixed brand/provider
-  /// identifier (checking `brand:<id>` then `provider:<id>`), or `null`.
   static String? svgAssetForId(String id) {
     final norm = id.trim().toLowerCase();
     return svgAssetPaths['brand:$norm'] ?? svgAssetPaths['provider:$norm'];
   }
 
-  /// Looks up a bundled asset or capability glyph by canonical C# `iconKey`.
-  /// Returns `null` for unrecognized or untrusted external keys.
   static BrandVisualSpec? tryForIconKey(
     String? iconKey, {
     String? label,
@@ -161,8 +145,6 @@ abstract final class BrandVisuals {
     );
   }
 
-  /// Constructs a display [BrandVisualSpec] directly from C#-emitted node label,
-  /// optional canonical [iconKey], and optional [accentHex].
   static BrandVisualSpec fromNode({
     required String? label,
     String? iconKey,
@@ -193,9 +175,6 @@ abstract final class BrandVisuals {
   }
 }
 
-/// Renders a crisp brand/provider/capability icon from an allowlisted
-/// [BrandVisualSpec] using bundled PNG (`Image.asset`), SVG (`SvgPicture.asset`),
-/// or vector fallback (`Icon`).
 class IcBrandIcon extends StatelessWidget {
   const IcBrandIcon({super.key, required this.spec, this.size = 16});
 
@@ -242,7 +221,6 @@ class IcBrandIcon extends StatelessWidget {
   }
 }
 
-/// Compact pill displaying a [BrandVisualSpec] icon + human-readable label.
 class IcBrandChip extends StatelessWidget {
   const IcBrandChip({
     super.key,
@@ -302,5 +280,4 @@ class IcBrandChip extends StatelessWidget {
   }
 }
 
-/// Alias for [IcBrandChip] so callers can refer to either `IcBrandBadge` or `IcBrandChip`.
 typedef IcBrandBadge = IcBrandChip;

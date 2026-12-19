@@ -1,4 +1,3 @@
-/// Server-Driven UI (`DigitalBrain.UI.View`) node renderers (`L4` layer).
 library;
 
 export 'actions/button_nodes.dart';

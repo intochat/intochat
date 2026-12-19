@@ -211,7 +211,6 @@ class ChatMentionPills extends StatelessWidget {
   }
 }
 
-/// Shared descriptor for a staged attachment chip rendered above the composer.
 class ChatStagedAttachmentItem {
   const ChatStagedAttachmentItem({
     required this.id,

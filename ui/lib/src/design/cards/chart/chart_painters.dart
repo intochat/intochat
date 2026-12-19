@@ -38,7 +38,6 @@ class _ChartPainter extends CustomPainter {
     double xOf(int i) => axisWidth + slot * (i + 0.5);
     double yOf(double v) => 10 + (plotHeight - 10) * (1 - v / top);
 
-    // Hairline grid at the ticks; the baseline is the 0 tick.
     final gridPaint = Paint()
       ..color = grid
       ..strokeWidth = 1;
@@ -62,7 +61,6 @@ class _ChartPainter extends CustomPainter {
 
     if (kind == ChartKind.columns) {
       if (cmp != null) {
-        // Pairs: last year left in grey, this year right in the accent, 2px apart.
         final w = math.min(16.0, (slot * 0.6 - 2) / 2);
         for (var i = 0; i < values.length; i++) {
           final x = xOf(i);
@@ -71,7 +69,6 @@ class _ChartPainter extends CustomPainter {
         }
         return;
       }
-      // Thin columns, 24px at most, 4px rounded top, square on the baseline.
       final w = math.min(24.0, slot - 2 - slot * 0.4);
       for (var i = 0; i < values.length; i++) {
         final x = xOf(i);
@@ -80,7 +77,6 @@ class _ChartPainter extends CustomPainter {
       return;
     }
 
-    // The comparison line first, dashed, so the accent line stays on top.
     if (cmp != null) {
       final dash = Paint()
         ..color = context
@@ -101,7 +97,6 @@ class _ChartPainter extends CustomPainter {
       }
     }
 
-    // Line: 2px, round joins, a 10% wash under it, end dot with a surface ring.
     final path = Path();
     final area = Path()..moveTo(xOf(0), yOf(0));
     for (var i = 0; i < values.length; i++) {
@@ -222,8 +217,6 @@ class _PiePainter extends CustomPainter {
       old.colors != colors;
 }
 
-/// Legend and tooltip key: a small square, or a short line (dashed for the
-/// comparison) when the chart is a line.
 class _Swatch extends StatelessWidget {
   const _Swatch({required this.color, this.line = false, this.dashed = false});
 

@@ -68,9 +68,6 @@ List<_Row> _flatten(Object? root) {
   return rows;
 }
 
-/// Read-only JSON as a tree the person can expand and filter. Which members
-/// are open and the filter are the viewer's own: they live here and are never
-/// sent. Text that does not parse is shown as it is.
 class UiJsonTree extends StatefulWidget {
   const UiJsonTree({super.key, required this.title, required this.json});
 

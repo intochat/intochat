@@ -33,13 +33,11 @@ class JobData {
   final List<JobStep> steps;
   double progress;
 
-  /// Collapsed line when done, e.g. "Checked 16 opportunities, 14 slipped".
   String? resultText;
   String? errorText;
   String? elapsed;
 }
 
-/// Job progress: a task running in the background, step by step.
 class JobCard extends StatelessWidget {
   const JobCard({
     super.key,

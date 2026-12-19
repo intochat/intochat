@@ -16,13 +16,10 @@ import 'web_audio_unlock.dart';
 
 export 'call_session_controller.dart';
 
-/// LiveKit data-channel topic for collaborative cursors & laser pings.
 const String kCollabTopic = 'intochat.collab';
 
-/// LiveKit data-channel topic for consent-gated remote control input.
 const String kRemoteControlTopic = 'intochat.remote_control';
 
-/// A remote participant's live cursor over the shared screen (normalized 0..1).
 class CollabCursor {
   const CollabCursor({
     required this.identity,
@@ -39,7 +36,6 @@ class CollabCursor {
   final DateTime updatedAt;
 }
 
-/// An ephemeral click/laser ping over the shared screen (normalized 0..1).
 class CollabPing {
   const CollabPing({
     required this.identity,
@@ -70,31 +66,24 @@ class InoActionProposal {
   final double ny;
 }
 
-/// DataChannel topic used by the `ino-voice` worker for live events.
 const String kInoCallEventsTopic = 'ino.call.events';
 
-/// DataChannel topic used by the client to send control commands to `ino-voice`.
 const String kInoCallControlTopic = 'ino.call.control';
 
-/// LiveKit Agents 1.x text stream topic for live user and agent transcriptions.
 const String kLiveKitTranscriptionTopic = 'lk.transcription';
 
-/// Returns true when [participant] is the Ino voice agent participant.
 bool isInoParticipant(Participant participant) =>
     roleOf(participant) == CallParticipantRole.assistant;
 
-/// Returns true when [identity] identifies the Ino voice agent.
 bool isInoIdentity(String identity) =>
     identity == 'agent-ino' || identity.startsWith('agent-');
 
-/// Optional test seam for publishing DataChannel payloads without a live room.
 typedef CallDataPublisher = Future<void> Function(
   List<int> data, {
   String? topic,
   bool? reliable,
 });
 
-/// Controller for peer and group audio/video calls over LiveKit.
 class LiveKitCallController extends ChangeNotifier
     implements CallSessionController {
   LiveKitCallController({
@@ -115,11 +104,8 @@ class LiveKitCallController extends ChangeNotifier
   @override
   final String conversationId;
 
-  /// The brain that hosts the call room. The launch plan/ticket supplies it; it is not
-  /// necessarily the brain that hosts the conversation (a friend may have created the DM).
   String? hostBrain;
 
-  /// The brain that hosts the conversation the call belongs to.
   String? conversationHost;
   @override
   final String callTitle;
@@ -146,7 +132,6 @@ class LiveKitCallController extends ChangeNotifier
   CameraPosition _cameraPosition = CameraPosition.front;
   String? _error;
 
-  // Screen sharing, collaboration & remote control state.
   bool _screenShareEnabled = false;
   bool _screenShareAudioEnabled = false;
   bool _screenShareMediaMode = false;
@@ -159,9 +144,9 @@ class LiveKitCallController extends ChangeNotifier
   String? _remoteControlRequestFrom;
   String? _remoteControlRequestName;
   String?
-  _remoteControlGrantedTo; // Sharer side: identity allowed to control us
+  _remoteControlGrantedTo;
   String?
-  _remoteControlHostIdentity; // Viewer side: sharer who granted us control
+  _remoteControlHostIdentity;
   bool _remoteControlRequestedByMe = false;
   InoActionProposal? _pendingInoAction;
 
@@ -203,7 +188,6 @@ class LiveKitCallController extends ChangeNotifier
   bool get isRemoteControlRequestedByMe => _remoteControlRequestedByMe;
   bool get isRemoteControlling => _remoteControlHostIdentity != null;
 
-  /// Returns the currently active screen-share video track (local or remote), if any.
   (Participant, VideoTrack)? get activeScreenShare {
     final local = _room?.localParticipant;
     if (local != null) {
@@ -227,7 +211,6 @@ class LiveKitCallController extends ChangeNotifier
     return null;
   }
 
-  /// Starts sharing an entire screen or specific window, with optional system audio & 60fps film mode.
   Future<void> startScreenShare({
     String? sourceId,
     String? sourceName,
@@ -269,7 +252,6 @@ class LiveKitCallController extends ChangeNotifier
     }
   }
 
-  /// Stops local screen sharing and revokes any active remote control grant.
   Future<void> stopScreenShare() async {
     final local = _room?.localParticipant;
     if (_remoteControlGrantedTo != null) {
@@ -332,7 +314,6 @@ class LiveKitCallController extends ChangeNotifier
     );
   }
 
-  /// Viewer: requests remote control from the active screen sharer.
   Future<void> requestRemoteControl() async {
     final share = activeScreenShare;
     if (share == null || share.$1 is LocalParticipant) return;
@@ -344,7 +325,6 @@ class LiveKitCallController extends ChangeNotifier
     });
   }
 
-  /// Sharer: approves the pending remote control request.
   Future<void> approveRemoteControl() async {
     final requester = _remoteControlRequestFrom;
     if (requester == null) return;
@@ -358,7 +338,6 @@ class LiveKitCallController extends ChangeNotifier
     });
   }
 
-  /// Sharer: denies the pending remote control request.
   Future<void> denyRemoteControl() async {
     final requester = _remoteControlRequestFrom;
     _remoteControlRequestFrom = null;
@@ -372,7 +351,6 @@ class LiveKitCallController extends ChangeNotifier
     }
   }
 
-  /// Sharer or Viewer: immediately revokes / releases remote control.
   Future<void> revokeRemoteControl() async {
     final prevGranted = _remoteControlGrantedTo;
     final prevHost = _remoteControlHostIdentity;
@@ -449,11 +427,9 @@ class LiveKitCallController extends ChangeNotifier
       final bytes = utf8.encode(jsonEncode(payload));
       await local.publishData(bytes, reliable: reliable, topic: topic);
     } catch (_) {
-      // Best-effort data channel send.
     }
   }
 
-  // Ino live state, captions, tools & dispatch diagnostics.
   bool _includeIno = false;
   bool _agentDispatched = false;
   String? _agentDispatchError;
@@ -462,15 +438,10 @@ class LiveKitCallController extends ChangeNotifier
   int _interruptedEpoch = -1;
   bool _inoPlayoutBlockedByInterrupt = false;
 
-  /// Current monotonic speaking turn epoch received on `ino.call.events`.
   int get currentTurnEpoch => _currentTurnEpoch;
 
-  /// True while Ino's remote audio track is muted after an interrupt until a
-  /// newer speaking turn (`turnEpoch > interruptedEpoch`) begins.
   bool get isInoPlayoutBlockedByInterrupt => _inoPlayoutBlockedByInterrupt;
   String? _inoError;
-  // Null until the kernel says whether this room can answer; false hides Ask Ino instead of
-  // offering a button that can never work (captions-only rooms, no voice model).
   bool? _answerCapable;
   bool _pushToAskActive = false;
   bool _canSummonIno = false;
@@ -540,8 +511,6 @@ class LiveKitCallController extends ChangeNotifier
       return CallAgentPhase.failed;
     }
     if (isInoConnected) return CallAgentPhase.listening;
-    // A guest does not dispatch the agent itself; the call host does. Do not report
-    // "unavailable" just because this client's join ticket says it did not dispatch.
     return CallAgentPhase.waiting;
   }
 
@@ -561,9 +530,6 @@ class LiveKitCallController extends ChangeNotifier
 
   @override
   CallDeviceCapabilities get capabilities {
-    // Presence comes from what the server did with the assistant, not from this client's request
-    // to include it: a joiner's ticket reports the host's dispatch, and a summoned assistant
-    // announces itself with a state event before it publishes.
     final hasIno = _agentDispatched || isInoConnected || _inoState != null;
     final canAsk = hasIno && (_answerCapable ?? true);
     return CallDeviceCapabilities(
@@ -625,7 +591,6 @@ class LiveKitCallController extends ChangeNotifier
     }
   }
 
-  /// Starts or joins a LiveKit peer/group call room, or redeems a shareable [inviteCode].
   Future<void> connect({
     String? roomId,
     String? inviteCode,
@@ -732,8 +697,6 @@ class LiveKitCallController extends ChangeNotifier
         final webUnlocked = kIsWeb ? await unlockWebAudioPlayback() : true;
         _canPlaybackAudio = room.canPlaybackAudio || webUnlocked;
       } catch (_) {
-        // Browser autoplay policies may block startAudio until a user gesture;
-        // surface via canPlaybackAudio without failing the call.
         _canPlaybackAudio = false;
       }
 
@@ -741,7 +704,6 @@ class LiveKitCallController extends ChangeNotifier
         try {
           await room.setAudioOutputDevice(initialDevices.audioOutput!);
         } catch (_) {
-          // Best-effort applying preferred/default speaker.
         }
       }
 
@@ -749,7 +711,6 @@ class LiveKitCallController extends ChangeNotifier
         try {
           await room.setAudioInputDevice(initialDevices.audioInput!);
         } catch (_) {
-          // Best-effort applying preferred/default microphone before publishing.
         }
       }
 
@@ -772,7 +733,6 @@ class LiveKitCallController extends ChangeNotifier
                 : null,
           );
         } catch (cameraError) {
-          // Allow joining audio-only if camera permission/device is unavailable.
           _cameraEnabled = false;
           _error = 'Camera unavailable: $cameraError';
         }
@@ -798,7 +758,6 @@ class LiveKitCallController extends ChangeNotifier
     try {
       prefs = await _preferencesStore.load();
     } catch (_) {
-      // Fall back to system default devices when preferences cannot be read.
     }
 
     List<MediaDevice> audioInputs = const [];
@@ -952,12 +911,10 @@ class LiveKitCallController extends ChangeNotifier
       try {
         await track.start();
       } catch (_) {
-        // Best-effort ensure remote audio track is enabled on desktop/mobile.
       }
     }
   }
 
-  /// Surfaces remote track subscription failures instead of silently dropping them.
   void handleTrackSubscriptionException(TrackSubscriptionExceptionEvent event) {
     if (_disposed) return;
     final participant = event.participant;
@@ -978,14 +935,12 @@ class LiveKitCallController extends ChangeNotifier
     _safeNotify();
   }
 
-  /// Updates audio playback status from LiveKit's [AudioPlaybackStatusChanged] event.
   void handleAudioPlaybackStatusChanged(bool isPlaying) {
     if (_disposed) return;
     _canPlaybackAudio = isPlaying;
     _safeNotify();
   }
 
-  /// Records the server's LiveKit agent dispatch status from `/ai/calls/join`.
   void handleAgentDispatchResult({required bool dispatched, String? error}) {
     if (_disposed) return;
     _agentDispatched = dispatched;
@@ -993,9 +948,6 @@ class LiveKitCallController extends ChangeNotifier
     _safeNotify();
   }
 
-  /// Applies the server's `/ai/calls/join` ticket before the room connects: the brains the server
-  /// resolved, the room the token belongs to, and whether the assistant was dispatched or is only
-  /// summonable.
   void handleJoinTicket(RoomJoinTicket ticket) {
     if (_disposed) return;
     hostBrain = ticket.hostBrain ?? hostBrain;
@@ -1010,7 +962,6 @@ class LiveKitCallController extends ChangeNotifier
     );
   }
 
-  /// Unlocks browser audio playback on a user gesture and retries subscribed remote audio tracks.
   @override
   Future<void> enableAudioPlayback() async {
     if (_disposed) return;
@@ -1026,7 +977,6 @@ class LiveKitCallController extends ChangeNotifier
               try {
                 await track.start();
               } catch (_) {
-                // Individual track retry is best-effort.
               }
             }
           }
@@ -1041,7 +991,6 @@ class LiveKitCallController extends ChangeNotifier
     }
   }
 
-  /// Toggles remote audio playback mute across all subscribed remote audio tracks.
   @override
   Future<void> toggleSpeakerMute() async {
     if (_disposed) return;
@@ -1062,7 +1011,6 @@ class LiveKitCallController extends ChangeNotifier
                 await track.enable();
               }
             } catch (_) {
-              // Best-effort per-track mute toggle.
             }
           }
         }
@@ -1071,7 +1019,6 @@ class LiveKitCallController extends ChangeNotifier
     _safeNotify();
   }
 
-  /// Handles speaking state changes for a participant (including Ino).
   void handleSpeakingChanged(Participant participant, bool speaking) {
     if (_disposed) return;
     if (isInoParticipant(participant)) {
@@ -1085,7 +1032,6 @@ class LiveKitCallController extends ChangeNotifier
     _safeNotify();
   }
 
-  /// Handles incoming LiveKit DataChannel messages (e.g. `ino.call.events`).
   void handleDataReceived({
     required List<int> data,
     String? topic,
@@ -1163,11 +1109,9 @@ class LiveKitCallController extends ChangeNotifier
           }
       }
     } catch (_) {
-      // Ignore malformed data payloads from unknown senders.
     }
   }
 
-  /// Handles incoming LiveKit Agents 1.x `lk.transcription` text streams.
   void _handleTranscriptionTextStream(
     TextStreamReader reader,
     String participantIdentity,
@@ -1181,8 +1125,6 @@ class LiveKitCallController extends ChangeNotifier
               ? info!.id
               : 'stream-${_captions.length + 1}');
     final isAgentStream = isInoIdentity(participantIdentity);
-    // The kernel publishes every human's captions on its own behalf, so the speaker travels in
-    // the attributes; fall back to the sender identity when a participant published its own.
     final attributeSpeaker = attributes['intoChat.speaker']?.trim();
     final speaker = (attributeSpeaker != null && attributeSpeaker.isNotEmpty)
         ? _resolveSpeakerLabel(attributeSpeaker)
@@ -1233,14 +1175,11 @@ class LiveKitCallController extends ChangeNotifier
         );
       },
       onError: (_) {
-        // Ignore transient text stream read failures during reconnect/disconnect.
       },
       cancelOnError: true,
     );
   }
 
-  /// Seeds the caption rail with the durable transcript so a late joiner or a reconnect sees the
-  /// lines spoken before they arrived. Live lines then arrive on `lk.transcription`.
   Future<void> seedTranscriptFromHistory() async {
     final roomId = _roomId;
     if (roomId == null || roomId.isEmpty || _captions.isNotEmpty) return;
@@ -1270,11 +1209,9 @@ class LiveKitCallController extends ChangeNotifier
       }
       _safeNotify();
     } catch (_) {
-      // History is best effort; live captions still arrive on lk.transcription.
     }
   }
 
-  /// Upserts a LiveKit Agents 1.x `lk.transcription` text segment into live captions.
   void handleTranscriptionTextChunk({
     required String segmentId,
     required String participantIdentity,
@@ -1310,7 +1247,6 @@ class LiveKitCallController extends ChangeNotifier
     return participantIdentity.isNotEmpty ? participantIdentity : 'Participant';
   }
 
-  /// Handles LiveKit [TranscriptionEvent] segments into the live caption list.
   void handleTranscription(TranscriptionEvent event) {
     if (_disposed || event.segments.isEmpty) return;
     final p = event.participant;
@@ -1362,7 +1298,6 @@ class LiveKitCallController extends ChangeNotifier
     }
   }
 
-  /// Brings Ino into a room that was started without him (host only).
   @override
   Future<void> summonIno() async {
     final roomId = _roomId;
@@ -1379,7 +1314,6 @@ class LiveKitCallController extends ChangeNotifier
     }
   }
 
-  /// Publishes a `push_to_ask` control payload on `ino.call.control`.
   @override
   Future<void> sendPushToAsk({bool active = true}) async {
     if (_disposed) return;
@@ -1391,8 +1325,6 @@ class LiveKitCallController extends ChangeNotifier
     });
   }
 
-  /// Publishes an `interrupt` control payload on `ino.call.control` and keeps
-  /// Ino's remote audio muted until a newer speaking `turnEpoch` arrives.
   @override
   Future<void> sendInterrupt() async {
     if (_disposed) return;
@@ -1549,7 +1481,6 @@ class LiveKitCallController extends ChangeNotifier
           conversationId: conversationId,
         );
       } catch (_) {
-        // Best-effort server cleanup on hangup.
       }
     }
     _safeNotify();
@@ -1717,27 +1648,22 @@ class LiveKitCallController extends ChangeNotifier
       try {
         await listener.dispose();
       } catch (_) {
-        // Best-effort listener cleanup.
       }
     }
     if (room != null) {
       try {
         room.unregisterTextStreamHandler(kLiveKitTranscriptionTopic);
       } catch (_) {
-        // Handler may not be registered or room already torn down.
       }
       try {
         await room.disconnect();
       } on PlatformException catch (e) {
-        // flutter_webrtc on Windows can raise PlatformException(dataChannelCloseFailed)
-        // when tearing down already-closed SCTP data channels.
         if (e.code != 'dataChannelCloseFailed') {
           debugPrint(
             'LiveKit disconnect PlatformException: ${e.code} ${e.message}',
           );
         }
       } catch (_) {
-        // Best-effort disconnect on teardown.
       }
       try {
         await room.dispose();
@@ -1748,7 +1674,6 @@ class LiveKitCallController extends ChangeNotifier
           );
         }
       } catch (_) {
-        // Best-effort dispose on teardown.
       }
     }
   }

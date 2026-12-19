@@ -2,9 +2,6 @@ import 'media_device_preferences_io.dart'
     if (dart.library.js_interop) 'media_device_preferences_web.dart'
     as platform_store;
 
-/// Machine-local preferred audio/video device IDs.
-/// Stored locally per device (not in brain-global settings) because OS hardware
-/// device IDs are machine-specific.
 class MediaDevicePreferences {
   const MediaDevicePreferences({
     this.audioInputId,
@@ -46,13 +43,10 @@ class MediaDevicePreferences {
   }
 }
 
-/// Persistence seam for [MediaDevicePreferences].
 abstract interface class MediaDevicePreferencesStore {
   Future<MediaDevicePreferences> load();
   Future<void> save(MediaDevicePreferences preferences);
 }
 
-/// Creates the default platform-backed [MediaDevicePreferencesStore]
-/// (JSON file in app support directory on Desktop/Mobile; `localStorage` on Web).
 MediaDevicePreferencesStore createDefaultMediaDevicePreferencesStore() =>
     platform_store.createPlatformMediaDevicePreferencesStore();

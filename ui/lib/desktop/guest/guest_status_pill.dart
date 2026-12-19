@@ -5,8 +5,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 export 'download_app_modal.dart';
 
-/// Formats the remaining lifetime for a Day-0 guest brain status pill.
-/// Falls back to `24h` when no explicit duration is provided.
 String formatGuestRemaining(Duration? remaining) {
   if (remaining == null) return '24h';
   if (remaining <= Duration.zero) return 'Expiring';
@@ -22,10 +20,6 @@ String formatGuestRemaining(Duration? remaining) {
   return '${hours}h ${minutes}m';
 }
 
-/// Compact guest status chip (TTL + `Save My Brain`) shown while the active
-/// session runs on an ephemeral/guest brain. The desktop docks it into the OS
-/// bar's status tray; app downloads live in the account menu
-/// ([showDownloadAppsDialog]), never on this chip.
 class GuestStatusPill extends StatelessWidget {
   const GuestStatusPill({super.key, this.remaining, this.onSaveBrain});
 
@@ -180,8 +174,6 @@ class GuestPillActionButtonState extends State<GuestPillActionButton> {
   }
 }
 
-/// The guest status chip for shells without an OS bar (Compact, Medium and
-/// non-desktop roots): docked at the bottom edge, clear of window title bars.
 class GuestChromeOverlay extends StatelessWidget {
   const GuestChromeOverlay({
     super.key,

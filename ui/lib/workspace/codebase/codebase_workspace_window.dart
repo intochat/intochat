@@ -9,14 +9,6 @@ enum CodebaseWorkspaceTab { atlas, hotspots, workbench }
 
 enum _AtlasStatusFilter { all, hotspots, activeTasks, inhibited }
 
-/// Native Codebase Architecture Atlas & Self-Hosting Workbench (`app.codebase`):
-/// - **Atlas 3D / 3-Tier Explorer**: Interactive 3-tier architecture topology
-///   (`Bounded Contexts -> Modules -> Hotspot Files`) powered by [UiSplitPane],
-///   [WholeBrainScene], [UiMetricTile], [UiMasteryBadge], and [UiCodeFeatureBlock].
-/// - **Hotspots & Bloat**: Searchable & filterable table of largest source &
-///   test files with LOC, callers, coupled tests, and `-1.0` GI inhibitions.
-/// - **Workbench**: Seamless toggle to the underlying `CodebaseSessionScreen` (`ViewHost`).
-/// - **1-Click "Grill & Refactor with @Ino"** + **"Compiler Oracle"** closed-loop GI verification.
 class CodebaseWorkspaceWindow extends StatefulWidget {
   const CodebaseWorkspaceWindow({
     super.key,

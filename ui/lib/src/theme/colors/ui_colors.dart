@@ -9,13 +9,7 @@ import '../tokens/ui_tokens.dart';
 part 'warm_paper_palette.dart';
 part 'preset_palettes.dart';
 
-/// Semantic colour tokens carried on [ThemeData.extensions].
-///
-/// Single authoritative palette registry for all 7 OS UI Identities
-/// (`fluent-acrylic`, `spatial-glass`, `cyber-synaptic`, `warm-paper`,
-/// `fluent-warm-mica`, `linear-carbon`, `nordic-tactical`).
 final class UiColors extends ThemeExtension<UiColors> {
-  /// Nothing drawn: the fill of a row that is neither hovered nor selected.
   static const transparent = Color(0x00000000);
 
   const UiColors({
@@ -121,13 +115,10 @@ final class UiColors extends ThemeExtension<UiColors> {
   final Color? _accentCopyHover;
   final Color? _focus;
 
-  /// Text-contrast accent (`--color-accent-text`). Defaults to [accent].
   Color get accentCopy => _accentCopy ?? accent;
 
-  /// Hover partner for [accentCopy]. Defaults to [accentHover].
   Color get accentCopyHover => _accentCopyHover ?? accentHover;
 
-  /// Translucent focus ring fill (`--color-accent-focus`).
   Color get focus => _focus ?? accent.withValues(alpha: 0.35);
 
   final Color done;
@@ -188,7 +179,6 @@ final class UiColors extends ThemeExtension<UiColors> {
   Color get secondaryGlow => _secondaryGlow ?? done;
   Color get chartContext => _chartContext ?? subtle;
 
-  // --- Authoritative DESIGN.md §2 canonical token aliases & status/overlay pairs ---
   Color get surfacePage => page;
   Color get surfaceSunk => recessed;
   Color get surfaceCard => surface;
@@ -216,8 +206,6 @@ final class UiColors extends ThemeExtension<UiColors> {
   Color get onBubbleMine => userText;
   Color get scrim => isDark ? const Color(0x80110F0B) : const Color(0x4717140F);
 
-  /// Top-edge specular sheen stops & card/elevated Mix shadows so primitives
-  /// and nodes never need literal `Color(0x...)` values outside `src/theme/`.
   Color get cardSpecularTop =>
       isDark ? const Color(0x0FFFFFFF) : const Color(0x99FFFFFF);
   Color get cardSpecularBottom => const Color(0x00FFFFFF);
@@ -228,7 +216,6 @@ final class UiColors extends ThemeExtension<UiColors> {
   Color get mixCardShadow =>
       isDark ? const Color(0x33000000) : const Color(0x0D17140F);
 
-  /// Overlay hover & selection fills (`DESIGN.md` §2.8).
   Color get hoverOverlay =>
       _hoverOverlay ??
       (isDark ? const Color(0x14FBFAF7) : const Color(0x0A17140F));
@@ -240,7 +227,6 @@ final class UiColors extends ThemeExtension<UiColors> {
   Color get selectedOverlay =>
       isDark ? const Color(0x1FFBFAF7) : const Color(0x1217140F);
 
-  /// Desktop background tones (`DESIGN.md` §2.7).
   Color get desktopCream =>
       isDark ? const Color(0xFF1D1914) : const Color(0xFFF2EFE9);
   Color get desktopSand =>
@@ -257,7 +243,6 @@ final class UiColors extends ThemeExtension<UiColors> {
     DesktopTone.ink => desktopInk,
   };
 
-  /// Inferred brightness from [page] luminance.
   Brightness get brightness =>
       page.computeLuminance() < 0.5 ? Brightness.dark : Brightness.light;
 
@@ -270,7 +255,6 @@ final class UiColors extends ThemeExtension<UiColors> {
     return theme.brightness == Brightness.dark ? intochatDark : intochatLight;
   }
 
-  /// Resolves the canonical palette for an [IcStylePreset] in light or dark mode.
   static UiColors forPreset(
     IcStylePreset preset, {
     bool dark = true,
@@ -288,9 +272,6 @@ final class UiColors extends ThemeExtension<UiColors> {
       dark ? nordicTacticalDark : nordicTacticalLight,
   };
 
-  /// Resolves a stored theme preference string (including legacy v1 names
-  /// mapped strictly at preference ingress) into its canonical [UiColors]
-  /// palette for [brightness].
   static UiColors forStoredTheme(
     String? stored, {
     required Brightness brightness,
@@ -311,10 +292,8 @@ final class UiColors extends ThemeExtension<UiColors> {
     };
   }
 
-  /// Warm Paper Light (Figma / FigCraft IcSemantic · WarmPaperLight).
   static const intochatLight = _WarmPaperPalettes.intochatLight;
 
-  /// Warm Paper Dark (IcSemantic · WarmPaperDark — DESIGN.md §2.1).
   static const intochatDark = _WarmPaperPalettes.intochatDark;
 
   static const warmPaperLight = _WarmPaperPalettes.warmPaperLight;

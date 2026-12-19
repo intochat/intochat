@@ -11,9 +11,6 @@ import 'package:webview_windows/webview_windows.dart';
 import '../../design/artcraft_web_url.dart' show resolveHttpOrigin;
 import 'embedded_browser_drm.dart';
 
-// One native environment per process. User-facing embedded web apps (Muncly CRM, Orleans, Relate, DevUI)
-// use a persistent brain-scoped userDataPath WITHOUT `--remote-debugging-port` so persisted cookies and
-// logins are never exposed over an unauthenticated localhost CDP socket.
 
 Future<int>? _environment;
 typedef EnvironmentFactory = Future<int> Function();
@@ -64,18 +61,6 @@ bool _isAllowedDirectBrowserUri(String raw) {
       (uri.scheme == 'http' || uri.scheme == 'https');
 }
 
-/// Pure, app-agnostic URL resolver for Windows WebView2.
-/// Resolves any root-relative Kernel route (e.g. `/orleans`, `/aspire`,
-/// `/widgetbook`, `/devui/`, `/artcraft/{id}/index.html`) against the host
-/// environment's resolved UI base, or the active authenticated
-/// [IntoChatOSUiClient]'s origin. Rejects non-HTTP(S) schemes (`file://`,
-/// `javascript:`, `data:`, `unix://`) and empty hosts by returning `''`.
-///
-/// When the resolved URL shares the same origin as the active authenticated
-/// [IntoChatOSUiClient], exchanges the shell session for a one-time launch
-/// ticket via `POST /auth/webview-ticket` so the WebView receives a valid
-/// session cookie via `/auth/webview-enter?ticket=...`, falling back
-/// gracefully to the direct URL if the endpoint is unavailable.
 String _resolveAllowedOrigin() {
   final uiBase = IntoChatOSHostEnv.resolveUiBaseRaw();
   final parsedUiBase = uiBase.isNotEmpty
@@ -91,8 +76,6 @@ WebviewPermissionDecision resolveWebviewPermissionDecision(
   bool isUserInitiated, {
   String? allowedOrigin,
 }) {
-  // webview_windows 0.4.0 maps newer WebView2 permission kinds such as
-  // COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE to WebviewPermissionKind.unknown.
   if (kind != WebviewPermissionKind.clipboardRead &&
       kind != WebviewPermissionKind.unknown) {
     return WebviewPermissionDecision.deny;
@@ -315,7 +298,6 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
     try {
       await widget.onDisconnect?.call(_session);
     } catch (_) {
-      /* The native page is also closed below. */
     }
   }
 

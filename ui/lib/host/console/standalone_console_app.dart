@@ -5,8 +5,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import '../../desktop/launcher/command_palette.dart';
 import '../windowing/host_window_manager.dart';
 
-/// Root Flutter application for the standalone frameless `680×440` floating
-/// spotlight Console window (`--into-window-kind=console`).
 class StandaloneConsoleApp extends StatefulWidget {
   const StandaloneConsoleApp({
     super.key,

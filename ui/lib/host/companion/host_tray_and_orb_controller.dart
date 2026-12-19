@@ -6,9 +6,6 @@ import '../../src/widgets/ino/ino_orb_v2.dart';
 import '../windowing/host_window_manager.dart';
 import 'companion_mascot_widget.dart';
 
-/// Dart bridge over `MethodChannel('intochat.os/host_shell')` that syncs
-/// mascot state, global hotkey, and companion orb ergonomics to the native
-/// Menu Bar / System Tray and companion window.
 class HostTrayAndOrbController extends ChangeNotifier {
   HostTrayAndOrbController({
     this.channel = kHostShellChannel,
@@ -46,7 +43,6 @@ class HostTrayAndOrbController extends ChangeNotifier {
 
   InoPersonaState get personaState => _personaState;
 
-  /// Opt-in floating desktop companion mascot — **off by default**.
   bool get companionOrbEnabled => _companionOrbEnabled;
 
   String get mascotId => _mascotId;
@@ -60,7 +56,6 @@ class HostTrayAndOrbController extends ChangeNotifier {
     return kCompanionMascotIds.contains(lower) ? lower : 'ino';
   }
 
-  /// Pushes the active [InoPersonaState] to the native Menu Bar / System Tray.
   Future<void> syncPersonaState(InoPersonaState state) async {
     if (_personaState == state && _companionStateName == state.name) return;
     _personaState = state;
@@ -69,7 +64,6 @@ class HostTrayAndOrbController extends ChangeNotifier {
     await _invokeSafe('updatePresenceState', {'state': state.name});
   }
 
-  /// Toggles the opt-in floating desktop companion window.
   Future<void> setCompanionOrbEnabled(bool enabled) async {
     if (_companionOrbEnabled == enabled) return;
     _companionOrbEnabled = enabled;
@@ -81,7 +75,6 @@ class HostTrayAndOrbController extends ChangeNotifier {
     });
   }
 
-  /// Switches the active mascot (`ino` / `sizzy` / `yasya`) and syncs native.
   Future<void> setMascot(String mascotId) async {
     final normalized = normalizeMascotId(mascotId);
     if (_mascotId == normalized) return;
@@ -91,7 +84,6 @@ class HostTrayAndOrbController extends ChangeNotifier {
     await _invokeSafe('setMascot', {'mascot': normalized});
   }
 
-  /// Registers or updates the system-wide global Console hotkey.
   Future<void> setGlobalHotkey(String hotkey) async {
     final trimmed = hotkey.trim();
     if (trimmed.isEmpty || _globalHotkey == trimmed) return;
@@ -100,8 +92,6 @@ class HostTrayAndOrbController extends ChangeNotifier {
     await _invokeSafe('setGlobalHotkey', {'hotkey': trimmed});
   }
 
-  /// Pushes full companion state (including `happy` / `sleeping` and
-  /// `activeToolLabel`) to the companion orb process over `intochat.os/host_shell`.
   Future<void> pushCompanionState({
     String? mascot,
     required String state,
@@ -128,9 +118,9 @@ class HostTrayAndOrbController extends ChangeNotifier {
     try {
       await channel.invokeMethod<void>(method, args);
     } on MissingPluginException {
-      // Ignore when native runner is not attached (e.g. widget tests).
+      return;
     } on PlatformException {
-      // Ignore platform errors to keep UI responsive.
+      return;
     }
   }
 
@@ -185,8 +175,6 @@ class HostTrayAndOrbController extends ChangeNotifier {
   }
 }
 
-/// Chromeless, transparent, `148×164` companion root widget for
-/// `--into-window-kind=orb`.
 class InoCompanionOrbApp extends StatefulWidget {
   const InoCompanionOrbApp({
     super.key,

@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../theme/tokens/ui_tokens.dart';
 
-/// Hosts that stream tokens expose current text through this scope.
 final class UiStreamCopy extends InheritedNotifier<ChangeNotifier> {
   const UiStreamCopy({
     super.key,
@@ -22,8 +21,6 @@ final class UiStreamCopy extends InheritedNotifier<ChangeNotifier> {
   }
 }
 
-/// Selectable message body plus a whole-message copy control and optional
-/// extra inline message actions (e.g. read-aloud).
 final class UiCopyableMessage extends StatefulWidget {
   const UiCopyableMessage({
     super.key,
@@ -33,7 +30,6 @@ final class UiCopyableMessage extends StatefulWidget {
     this.keepActionsVisible = false,
   });
 
-  /// Resolved on build (button visibility) and again on tap (latest stream text).
   final String Function(BuildContext context) copyText;
   final Widget child;
   final List<Widget> actions;

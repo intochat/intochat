@@ -185,8 +185,6 @@ final class CodebaseAtlasSnapshotDto {
 
   double get testLineRatio => totalLines <= 0 ? 0.0 : testLines / totalLines;
 
-  /// Projects the 3-tier Codebase Architecture Atlas onto [BrainVizSnapshot]
-  /// so `WholeBrainScene` renders interactive 120Hz 3D semantic zoom natively!
   BrainVizSnapshot toBrainVizSnapshot({String brainId = 'local'}) {
     final vizNodes = <BrainVizNode>[];
     for (final n in nodes) {
@@ -264,8 +262,6 @@ final class CodebaseAtlasSnapshotDto {
   }
 }
 
-/// Client facade for `codebase.session` and `chat.workspace` powering the
-/// native Codebase Atlas window & 1-click `@Ino` Grill & Refactor workflow.
 class CodebaseAtlasClient {
   CodebaseAtlasClient({required this.session})
     : _codebaseRpc = CodebaseSessionRpc(session.callNeuron),
@@ -320,8 +316,6 @@ class CodebaseAtlasClient {
     return CodebaseBuildOracleDto.fromJson(map);
   }
 
-  /// Selects the target in `CodebaseSession`, creates/opens a dedicated `@Ino`
-  /// architectural review session, and dispatches the structured Grill & Refactor prompt.
   Future<String?> sendGrillAndRefactorToIno(CodebaseAtlasNodeDto node) async {
     if (node.relativePath.isNotEmpty && node.relativePath != '.') {
       final isFile = node.tier == 2 || node.kind.contains('file');

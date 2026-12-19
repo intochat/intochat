@@ -14,8 +14,6 @@ Color uiKitShadowBase(BuildContext context) =>
     ? Colors.black
     : UiColors.of(context).strong;
 
-/// Reusable WinUI 3 / visionOS Acrylic Frosted Glass surface driven directly
-/// by [UiColors] and [UiTokens].
 final class UiAcrylicSurface extends StatelessWidget {
   const UiAcrylicSurface({
     super.key,
@@ -92,11 +90,8 @@ final class UiAcrylicSurface extends StatelessWidget {
   }
 }
 
-/// Visual elevation tier for [UiMixSurface].
 enum UiMixSurfaceVariant { card, elevated, recessed }
 
-/// Surface primitive driven by [UiColors] and [UiTokens] for card, elevated,
-/// recessed, and glassmorphic containers.
 final class UiMixSurface extends StatelessWidget {
   const UiMixSurface({
     super.key,

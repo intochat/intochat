@@ -7,9 +7,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 
-/// Shared Markdown renderer consolidating all [GptMarkdown] call sites with
-/// Apple-dark `#1C1C1E` fenced code blocks (11 px radius, language header,
-/// 1-click Copy, monospace `c.textStrong`) and `url_launcher` link handling.
 class UiMarkdown extends StatelessWidget {
   const UiMarkdown(this.text, {super.key, this.style, this.onLinkTap});
 

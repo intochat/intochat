@@ -13,12 +13,6 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../surfaces/surface.dart';
 
-/// Pure headless desktop-dense text field (`FigCraft` `Control/Field`, `DESIGN.md` §11.3)
-/// built on `NakedTextField` + `Mix 2.5` `BoxStyler` (zero Material `TextField` / `InputDecoration` dependency):
-/// - `13/600` label, `6px` gap, `36px` single-line box (`42px` large search)
-/// - `radius.button` (`10px`) default / `12px` large search, `borderInput` rest border, `surfaceCard` fill
-/// - Focus turns border `1.5px` `accent` + outer `focus` ring glow
-/// - Compound [prefix] and [suffix] widget slots, tabular figures (`tnum: true`), and inline clear/secret actions.
 final class UiMixField extends StatefulWidget {
   const UiMixField({
     super.key,
@@ -56,19 +50,14 @@ final class UiMixField extends StatefulWidget {
   final bool clearable;
   final bool showSecretToggle;
 
-  /// Optional leading icon name (resolved via [uiIcon]), e.g. `'search'`.
   final String? leadingIcon;
 
-  /// Optional compound leading slot widget inside the input frame.
   final Widget? prefix;
 
-  /// Optional compound trailing slot widget inside the input frame.
   final Widget? suffix;
 
-  /// When true, renders `42px` height and `12px` (`radius.input`) search/command geometry.
   final bool large;
 
-  /// Enables OpenType tabular figures (`tnum`) for ports, URLs, numbers, and API keys.
   final bool tabularFigures;
 
   final TextInputType? keyboardType;

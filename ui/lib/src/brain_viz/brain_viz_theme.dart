@@ -4,10 +4,6 @@ import '../theme/icons/scene_palette.dart';
 import '../theme/colors/ui_colors.dart';
 import 'brain_viz_models.dart';
 
-/// Theme-aware color palette for the 3D Whole-Brain Observatory.
-///
-/// Strictly derives every color from [UiColors] and `scene_palette.dart`
-/// tokens so light/dark modes across all 7 OS UI Identities remain compliant.
 @immutable
 final class BrainVizPalette {
   const BrainVizPalette({
@@ -64,22 +60,16 @@ final class BrainVizPalette {
 
   final UiColors colors;
 
-  /// `SignalPublished` / `SignalDelivered` — Electric Cyan.
   final Color signalCyan;
 
-  /// `NeuronInvoke` (`Brain.Get<T>` call) — Royal Violet.
   final Color invokeViolet;
 
-  /// `MemoryRead` — Mint.
   final Color memoryMint;
 
-  /// `MemoryWrite` — Magenta.
   final Color memoryMagenta;
 
-  /// `ConfirmationGate` — Warm Amber.
   final Color confirmationAmber;
 
-  /// `Fault` (`isError == true`) — Crimson.
   final Color faultCrimson;
 
   final Color lobeCore;
@@ -143,7 +133,6 @@ final class BrainVizPalette {
     };
   }
 
-  /// Resolves theme-token color coding for a Zettel-Knot's `KnotModality`.
   Color? colorForKnotModality(String modality) {
     final key = modality.trim().toLowerCase().replaceAll('_', '');
     return switch (key) {

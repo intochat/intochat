@@ -7,10 +7,6 @@ import '../../theme/tokens/ui_type.dart';
 import '../core/transition_primitives.dart';
 import '../inputs/text_field.dart';
 
-/// Canonical WinUI 3 `ListDetailsView` master-detail window template
-/// (`FigCraft` `Layout/MasterDetail`) with responsive `<720px` collapse,
-/// overflow-safe header action slot, optional filter bar, and empty-detail
-/// state support.
 final class UiMasterDetail extends StatelessWidget {
   const UiMasterDetail({
     super.key,

@@ -21,9 +21,6 @@ abstract final class UiTheme {
     'nordic-tactical',
   ];
 
-  /// Normalizes a stored theme preference into a canonical preset wire ID,
-  /// mapping legacy v1 names (`midnight` / `paper` -> `warm-paper`,
-  /// `lumen` -> `cyber-synaptic`) strictly at preference ingress.
   static String paletteName(String? stored) => switch (stored) {
     'intochat' => 'intochat',
     'warm-paper' || 'dark' || 'midnight' || 'light' || 'paper' => 'warm-paper',
@@ -45,8 +42,6 @@ abstract final class UiTheme {
     },
   };
 
-  /// Light theme for a stored palette, built directly from its [UiColors]
-  /// palette so every preset renders its exact identity colors.
   static ThemeData light(
     String? stored, {
     UiDensity density = UiDensity.comfortable,
@@ -55,8 +50,6 @@ abstract final class UiTheme {
     density: density,
   );
 
-  /// Dark theme for a stored palette, built directly from its [UiColors]
-  /// palette.
   static ThemeData dark(
     String? stored, {
     UiDensity density = UiDensity.comfortable,
@@ -65,8 +58,6 @@ abstract final class UiTheme {
     density: density,
   );
 
-  /// Builds a complete Material 3 [ThemeData] directly from a [UiColors]
-  /// palette and [UiTokens] scale (or [density] preset when [tokens] is omitted).
   static ThemeData fromColors(
     UiColors c, {
     UiTokens? tokens,
@@ -239,7 +230,6 @@ abstract final class UiTheme {
     );
   }
 
-  /// IntoChat (Warm Ink & Paper) theme.
   static ThemeData intochat(
     Brightness brightness, {
     UiDensity density = UiDensity.comfortable,
@@ -250,7 +240,6 @@ abstract final class UiTheme {
     density: density,
   );
 
-  /// Canonical theme for one of the 7 OS [IcStylePreset] identities.
   static ThemeData forPreset(
     IcStylePreset preset, {
     Brightness brightness = Brightness.dark,
@@ -265,7 +254,6 @@ abstract final class UiTheme {
   static ThemeData baseLight() => fromColors(UiColors.intochatLight);
 }
 
-/// Installs the transparent Material surface foundation below MaterialApp.
 final class UiThemeScope extends StatelessWidget {
   const UiThemeScope({super.key, required this.child, this.brightness});
 
@@ -278,9 +266,6 @@ final class UiThemeScope extends StatelessWidget {
   }
 }
 
-/// Inherited controller allowing any desktop button, settings panel, or
-/// studio widget to inspect and live-morph the active [UiThemeSeeds] across
-/// the entire Desktop OS shell in real time.
 class UiThemeSeedsController extends InheritedWidget {
   const UiThemeSeedsController({
     super.key,

@@ -38,7 +38,6 @@ class _IoMediaDevicePreferencesStore implements MediaDevicePreferencesStore {
         return MediaDevicePreferences.fromJson(decoded.cast<String, Object?>());
       }
     } catch (_) {
-      // Ignore corrupt/unreadable local preferences and fall back to defaults.
     }
     return const MediaDevicePreferences();
   }
@@ -51,7 +50,6 @@ class _IoMediaDevicePreferencesStore implements MediaDevicePreferencesStore {
       await file.parent.create(recursive: true);
       await file.writeAsString(jsonEncode(preferences.toJson()));
     } catch (_) {
-      // Best-effort local persistence; never block call device switching.
     }
   }
 }

@@ -1,6 +1,5 @@
 part of 'ui_client.dart';
 
-/// Server-reported authentication capabilities from `GET /auth/capabilities`.
 final class AuthCapabilities {
   const AuthCapabilities({
     this.passwordLogin = true,
@@ -31,9 +30,6 @@ final class AuthCapabilities {
   final bool cloudAuth;
 }
 
-/// Outcome of a Cloud `/auth/signup` or `/auth/login` step: either an
-/// immediate sign-in (with an optional OS `/identity/external?t=...` redirect)
-/// or an email/TOTP verification challenge (`202 Accepted`).
 final class CloudAuthStepResult {
   const CloudAuthStepResult._({
     this.signedIn = false,
@@ -64,8 +60,6 @@ final class CloudAuthStepResult {
 }
 
 extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
-  /// Reads the anonymous `/auth/capabilities` manifest, falling back to safe
-  /// host-inferred defaults when talking to an older or offline endpoint.
   Future<AuthCapabilities> readAuthCapabilities() async {
     try {
       final response = await _http
@@ -83,7 +77,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
         }
       }
     } catch (_) {
-      // Fallback below.
     }
     final loopback =
         baseUri.scheme == 'unix' ||
@@ -96,8 +89,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     );
   }
 
-  /// Exchanges a web `#presence=<token>` fragment proof for an `HttpOnly; SameSite=Strict`
-  /// `IntoChatPresence` cookie before probing the kernel session.
   Future<void> exchangeLocalPresence(String token) async {
     if (token.isEmpty) return;
     await _request(
@@ -108,12 +99,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     );
   }
 
-  /// Probes the kernel's gated `/auth/check`.
-  ///
-  /// Returns true when the kernel accepts the attached credentials — including
-  /// the ungated case, where the endpoint is absent and any request already
-  /// succeeds. Returns false only on an explicit 401, so a wrong password is
-  /// distinguishable from an unreachable kernel, which throws.
   Future<bool> checkAuth() async {
     final uri = IntoChatOSUiClient.resolveHttpEndpointUri(
       baseUri,
@@ -132,10 +117,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     );
   }
 
-  /// True when the active session is an ephemeral / guest brain, either explicitly flagged
-  /// by the session payload, stamped as the `guest` app, or carrying the reserved `try-`
-  /// guest principal prefix. Note: a promoted in-place brain keeps its `try-` brain ID while
-  /// its `principalId` becomes durable (`ext-...`) and `residency.isEphemeral` becomes `false`.
   bool get isGuestSession {
     if (sessionAppId == 'guest' || (principalId?.startsWith('try-') ?? false)) {
       return true;
@@ -149,7 +130,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     return isEphemeralSession || (defaultBrainId?.startsWith('try-') ?? false);
   }
 
-  ///Remaining lifetime of the guest session when the server reported an expiration time.
   Duration? get guestRemaining {
     final expires = guestExpiresAt;
     if (expires == null) return null;
@@ -209,9 +189,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     _useSession(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
-  /// Begins Cloud sign-up (`POST /auth/signup`) or sign-in (`POST /auth/login`),
-  /// returning either a completed sign-in (with OS external-ticket redirect URL
-  /// when fronted by IntoChat Cloud) or a pending verification code challenge.
   Future<CloudAuthStepResult> beginCloudAuth(
     String email,
     String password, {
@@ -238,7 +215,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     return _parseCloudAuthResponse(response, isSignUpCode: register);
   }
 
-  /// Verifies a 6-digit email or TOTP code for an active Cloud sign-up or login challenge.
   Future<CloudAuthStepResult> verifyCloudAuthCode({
     required String challengeId,
     required String code,
@@ -296,7 +272,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     return CloudAuthStepResult.signedIn(redirectUrl: redirect);
   }
 
-  /// Creates an owned workspace; clients never choose or claim an existing id.
   Future<String> createWorkspace() async {
     final response = await _request(
       'POST',
@@ -308,7 +283,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
         as String;
   }
 
-  /// The brains the signed-in person is in, with their kind.
   Future<List<BrainEntry>> listBrains() async {
     final body = await _tableRequest('GET', '/identity/brains');
     return (body as List)
@@ -318,8 +292,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
         .toList();
   }
 
-  /// Switches the active OS session cookie to [brainId] under [targetAccountId]
-  /// (`POST /identity/session/brain`) and refreshes session metadata.
   Future<void> selectSessionBrain(
     String brainId, {
     String? targetAccountId,
@@ -343,8 +315,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
       '/identity/logout',
       timeout: const Duration(seconds: 10),
     );
-    // When fronted by IntoChat Cloud, also revoke & clear the control-plane
-    // `intochat_cloud` cookie on the same origin (best-effort; 404 on local installs).
     try {
       await _http
           .post(
@@ -352,7 +322,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
           )
           .timeout(const Duration(seconds: 5));
     } catch (_) {
-      // Standalone OS installs do not map `/auth/logout`.
     }
   }
 
@@ -418,8 +387,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
         : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
-  /// Stores [value] as the signed-in person's secret [name] and returns only
-  /// its reference (`secret://{owner}/{name}`), which a form submits.
   Future<String> storeSecretReference(
     String name,
     String label,
@@ -433,11 +400,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     return reference;
   }
 
-  /// Mints a one-time SSO launch ticket for an internal WebView route on this
-  /// Kernel origin (e.g. `/orleans/`, `/devui/`, `/widgetbook/`).
-  ///
-  /// Returns the relative enter URL (e.g. `/auth/webview-enter?ticket=...`),
-  /// or `null` when the endpoint is unavailable or the request fails.
   Future<String?> mintWebViewTicket(String targetPath) async {
     final trimmed = targetPath.trim();
     if (!trimmed.startsWith('/') ||

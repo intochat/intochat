@@ -27,10 +27,6 @@ import 'widgets/chat_conversation_header.dart';
 import 'widgets/chat_conversation_timeline.dart';
 import 'widgets/chat_timeline_helpers.dart';
 
-/// Declarative conversation surface rendered from a `ConversationNode`.
-///
-/// Holds only ephemeral client interaction state (composer draft, focus, and
-/// scroll position); all session state lives in the C# brain.
 class ConversationView extends StatefulWidget {
   const ConversationView({
     super.key,

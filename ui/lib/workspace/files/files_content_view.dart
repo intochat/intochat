@@ -41,12 +41,6 @@ String _formatDate(DateTime? dt) {
   return '$y-$m-$d';
 }
 
-/// Virtualized file canvas (`DESIGN.md §15.2`):
-/// - List mode: pinned `30px` sortable column header + `SliverFixedExtentList.builder` (`itemExtent: 32`)
-/// - Grid mode: `SliverGrid.builder` (`112×132` tiles)
-/// - Search mode: results grouped by storage
-/// - Single clean empty state when 0 items
-/// - Right-click `MenuAnchor` context menus for items and background
 class FilesContentView extends StatelessWidget {
   const FilesContentView({
     super.key,

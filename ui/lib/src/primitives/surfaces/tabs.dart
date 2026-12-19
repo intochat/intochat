@@ -6,9 +6,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Option B `naked_ui` (`NakedButton`) + `mix` Tabs control with roving
-/// `←` / `→` keyboard navigation, horizontal overflow scrolling, active tab
-/// reveal, and disabled tab support.
 final class UiMixTabs extends StatefulWidget {
   const UiMixTabs({
     super.key,

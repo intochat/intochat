@@ -57,7 +57,6 @@ Widget renderApprovalCard(ApprovalCardNode node, NodeContext ctx) {
   );
 }
 
-// --- src/nodes/choice_card.dart ---
 
 Widget renderChoiceCard(ChoiceCardNode node, NodeContext ctx) => ChoiceCard(
   source: cardSource('Ino'),
@@ -77,7 +76,6 @@ Widget renderChoiceCard(ChoiceCardNode node, NodeContext ctx) => ChoiceCard(
       : null,
 );
 
-// --- src/nodes/draft_card.dart ---
 
 Widget renderDraftCard(DraftCardNode node, NodeContext ctx) => DraftCard(
   key: ValueKey('draft:${node.id}'),
@@ -94,7 +92,6 @@ Widget renderDraftCard(DraftCardNode node, NodeContext ctx) => DraftCard(
   onDiscard: pressOf(node.discard, ctx),
 );
 
-// --- src/nodes/record_card.dart ---
 
 Widget renderRecordCard(RecordCardNode node, NodeContext ctx) => RecordCard(
   source: cardSource(node.objectLabel),
@@ -111,7 +108,6 @@ Widget renderRecordCard(RecordCardNode node, NodeContext ctx) => RecordCard(
   onOpen: pressOf(node.open, ctx),
 );
 
-// --- src/nodes/secret_card.dart ---
 
 Widget renderSecretCard(SecretCardNode node, NodeContext ctx) => SecretCard(
   source: cardSource(node.savedIn),
@@ -125,7 +121,6 @@ Widget renderSecretCard(SecretCardNode node, NodeContext ctx) => SecretCard(
   onSkip: pressOf(node.skip, ctx),
 );
 
-// --- src/nodes/job_card.dart ---
 
 Widget renderJobCard(JobCardNode node, NodeContext ctx) => JobCard(
   source: cardSource('Job'),
@@ -148,7 +143,6 @@ Widget renderJobCard(JobCardNode node, NodeContext ctx) => JobCard(
   openArtifactLabel: node.openArtifact?.label ?? 'Open artifact',
 );
 
-// --- src/nodes/stat_card.dart ---
 Widget renderStatCard(StatCardNode node, NodeContext ctx) => Semantics(
   container: true,
   explicitChildNodes: true,

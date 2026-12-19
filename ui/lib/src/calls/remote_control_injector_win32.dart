@@ -1,11 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
 
-// Win32 INPUT struct layout on 64-bit Windows (40 bytes total):
-//   DWORD type (4 bytes) + 4 bytes padding
-//   union (32 bytes):
-//     MOUSEINPUT: dx(4), dy(4), mouseData(4), dwFlags(4), time(4), pad(4), dwExtraInfo(8)
-//     KEYBDINPUT: wVk(2), wScan(2), dwFlags(4), time(4), pad(4), dwExtraInfo(8)
 
 final class _MouseInput extends Struct {
   @Int32()
@@ -57,8 +52,6 @@ typedef _SendInputDart = int Function(
   int cbSize,
 );
 
-/// Pure Win32 `SendInput` injector over `dart:ffi` — zero external binaries,
-/// zero drivers, zero tunnels, zero firewall prompts.
 abstract final class RemoteControlInjector {
   static const int _inputMouse = 0;
   static const int _inputKeyboard = 1;
@@ -92,8 +85,6 @@ abstract final class RemoteControlInjector {
       _sendInputFn = user32.lookupFunction<_SendInputNative, _SendInputDart>(
         'SendInput',
       );
-      // Allocate a single reusable INPUT struct via VirtualAlloc/calloc-free native buffer
-      // using kernel32 HeapAlloc on the process heap so we need no extra package:ffi dep.
       final kernel32 = DynamicLibrary.open('kernel32.dll');
       final getProcessHeap = kernel32
           .lookupFunction<Pointer<Void> Function(), Pointer<Void> Function()>(
@@ -107,7 +98,7 @@ abstract final class RemoteControlInjector {
       final heap = getProcessHeap();
       final mem = heapAlloc(
         heap,
-        0x00000008 /* HEAP_ZERO_MEMORY */,
+        0x00000008 ,
         sizeOf<_Win32Input>(),
       );
       if (mem == nullptr) {
@@ -173,7 +164,6 @@ abstract final class RemoteControlInjector {
       final buf = _inputBuf!;
       buf.ref.type = _inputMouse;
       buf.ref.u.mi.dwFlags = _mouseEventfWheel;
-      // Flutter scroll deltaY > 0 means scroll down; Win32 WHEEL_DELTA is negative for down.
       buf.ref.u.mi.mouseData = (-dy * 120.0).round() & 0xFFFFFFFF;
       _sendInputFn!(1, buf, sizeOf<_Win32Input>());
     }

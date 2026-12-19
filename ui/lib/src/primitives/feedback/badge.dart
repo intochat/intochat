@@ -18,9 +18,6 @@ enum UiBadgeTone {
   warning,
   danger;
 
-  /// Parses wire or node tone representations (`UiBadgeTone`, `UiNodeTone`,
-  /// integer tone indices `0..3`, or string names such as `done`, `working`,
-  /// `error`, `needs-you`, `idle`, `accent`, `success`, `warning`, `danger`).
   static UiBadgeTone fromWire(Object? raw) {
     if (raw is UiBadgeTone) return raw;
     if (raw is UiNodeTone) {
@@ -51,8 +48,6 @@ enum UiBadgeTone {
   }
 }
 
-/// Mix-styled status and metadata badge unified across primitives and wire
-/// nodes (`DESIGN.md` §2.5 & §11.8).
 final class UiBadge extends StatelessWidget {
   const UiBadge({
     super.key,
@@ -66,9 +61,6 @@ final class UiBadge extends StatelessWidget {
     this.semanticsId,
   });
 
-  /// Creates a [UiBadge] from wire/node values (supporting string/int/enum
-  /// tones, `BrandVisuals` `:` keys, `uiIcon` keys, and `DESIGN.md` §2.5 status
-  /// icon pairing).
   factory UiBadge.fromWire({
     Key? key,
     required String label,
@@ -103,12 +95,8 @@ final class UiBadge extends StatelessWidget {
   final String? iconKey;
   final bool dot;
 
-  /// True for status pills (`BadgeNode` / `needs-you` / `idle`), pairing
-  /// `accent` with `hand` and `neutral` with `clock` per `DESIGN.md` §2.5.
   final bool statusBadge;
 
-  /// When true, renders the default semantic icon for `success`, `warning`,
-  /// and `danger` tones when no explicit [icon] or [iconKey] is provided.
   final bool showToneIcon;
   final String? semanticsId;
 
@@ -225,7 +213,6 @@ final class UiBadge extends StatelessWidget {
 
 enum TagTone { neutral, accent, done, working, error }
 
-/// Compact status / metadata pill with optional icon.
 class TagPill extends StatelessWidget {
   const TagPill({
     super.key,
@@ -287,11 +274,8 @@ class TagPill extends StatelessWidget {
   }
 }
 
-/// Canonical status taxonomy (`FigCraft` `Display/StatusChip`, `DESIGN.md` §1.6 & §2.5):
-/// always pairs an explicit semantic glyph with a readable word — never a color dot.
 enum IcStatusKind { done, working, needsYou, error, idle }
 
-/// Semantic status chip (`FigCraft` `Display/StatusChip`).
 final class UiStatusChip extends StatelessWidget {
   const UiStatusChip({
     super.key,

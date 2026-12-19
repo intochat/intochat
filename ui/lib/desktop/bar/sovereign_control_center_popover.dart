@@ -4,9 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-/// Compact Sovereign hardware status pill rendered inside `OsBar` ONLY when
-/// [SovereignHardwareController.isAvailable] is `true` (renders `SizedBox.shrink()`
-/// on Web, Windows, and macOS so existing layouts remain 100% unchanged — #935).
 class SovereignHardwareTrayPill extends StatelessWidget {
   const SovereignHardwareTrayPill({
     super.key,
@@ -167,11 +164,6 @@ class SovereignHardwareTrayPill extends StatelessWidget {
   }
 }
 
-/// Glass Sovereign System Control Center Popover (#935, #937):
-/// Wi-Fi `iwd` WPA3 network selector, `PipeWire` audio volume & mute,
-/// `/sys/class/backlight` screen brightness (`>= 5%`), Bluetooth headset/HID
-/// pairing (`Discoverable = false` default), A/B slot & GPU status, Session Lock,
-/// and Kernel UDS graceful Power Off / Reboot.
 class SovereignControlCenterPopover extends StatefulWidget {
   const SovereignControlCenterPopover({
     super.key,
@@ -252,7 +244,6 @@ class _SovereignControlCenterPopoverState
                 ],
               ),
               const SizedBox(height: 10),
-              // Wi-Fi + Bluetooth quick toggles
               Row(
                 children: [
                   Expanded(
@@ -415,7 +406,6 @@ class _SovereignControlCenterPopoverState
                 ),
               ],
               const SizedBox(height: 10),
-              // Screen Brightness Slider (clamped >= 5%)
               Row(
                 children: [
                   Icon(LucideIcons.sun, size: 14, color: c.textBody),
@@ -439,7 +429,6 @@ class _SovereignControlCenterPopoverState
                   ),
                 ],
               ),
-              // PipeWire Audio Volume Slider + Mute
               Row(
                 children: [
                   UiMixIconButton(

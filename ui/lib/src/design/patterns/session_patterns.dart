@@ -1,4 +1,3 @@
-// Ported from the design prototype (E:\intochat\design, apps/os chat/sidebar.dart). Copied, not depended on.
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -8,8 +7,6 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import '../../primitives/primitives.dart';
 
-/// One thread in the chat sidebar: a 32 px row (44 with a preview line), the
-/// active one raised as a card. Status is an icon, never a dot.
 class UiSessionRow extends StatefulWidget {
   const UiSessionRow({
     super.key,
@@ -28,13 +25,11 @@ class UiSessionRow extends StatefulWidget {
   final IconData? icon;
   final Widget? leading;
 
-  /// The thread's latest line; null draws one line.
   final String? preview;
   final bool active;
   final int unread;
   final bool working;
 
-  /// A word at the right ("Pinned" is shown as a pin icon by the caller instead).
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -148,8 +143,6 @@ class _UiSessionRowState extends State<UiSessionRow> {
   }
 }
 
-/// A sidebar section heading ("Friends & rooms", "Today") with an optional
-/// icon action at the right.
 class UiSidebarHeading extends StatelessWidget {
   const UiSidebarHeading(this.text, {super.key, this.action});
 
@@ -181,8 +174,6 @@ class UiSidebarHeading extends StatelessWidget {
   }
 }
 
-/// The Ino app tile: the messages glyph on an ink tile (SPEC §3), used where
-/// Ino needs a face instead of a letter avatar.
 class UiInoTile extends StatelessWidget {
   const UiInoTile({super.key, this.size = 32});
 

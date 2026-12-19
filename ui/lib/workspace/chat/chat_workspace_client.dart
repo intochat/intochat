@@ -100,7 +100,6 @@ ModelChoice _parseModelChoice(Map<String, dynamic> m) {
   });
 }
 
-/// Kind of conversation in the unified Chat workspace.
 enum ChatThreadKind {
   ino,
   dm,
@@ -126,7 +125,6 @@ enum ChatThreadKind {
   }
 }
 
-/// Kind of entry in a conversation timeline.
 enum ChatEntryKind {
   message,
   callSummary,
@@ -154,7 +152,6 @@ enum ChatEntryKind {
   }
 }
 
-/// Current generation state of a thread.
 enum ChatRunStatus {
   idle,
   running,
@@ -182,7 +179,6 @@ enum ChatRunStatus {
       this == ChatRunStatus.running || this == ChatRunStatus.streaming;
 }
 
-/// One thread summary on the Chat sidebar shelf (mirrors C# `ChatThreadSummaryDto`).
 final class ChatShelfThreadDto {
   const ChatShelfThreadDto({
     required this.threadId,
@@ -307,11 +303,8 @@ final class ChatShelfThreadDto {
   final bool inCall;
   final String? activeCallRoomId;
 
-  /// The brain that hosts the call the thread is in; a call is hosted by whoever started it,
-  /// which is not always the brain that hosts the thread.
   final String? activeCallHostBrainId;
 
-  /// The thread's canonical identity ("host|conversations/id"), the one value every path parses.
   final String? threadRef;
   final String? trustPosture;
   final String? hostBrainId;
@@ -377,7 +370,6 @@ final class ChatShelfThreadDto {
   );
 }
 
-/// One contact in the unified Chat roster (`@ino` or confirmed human friend, mirrors C# `ChatContactDto`).
 final class ChatContactDto {
   const ChatContactDto({
     required this.contactId,
@@ -414,7 +406,6 @@ final class ChatContactDto {
   final String? avatarUrl;
 }
 
-/// One attachment on a chat timeline entry (mirrors C# `AttachmentRef`).
 final class ChatAttachmentDto {
   const ChatAttachmentDto({
     required this.id,
@@ -463,10 +454,6 @@ final class ChatAttachmentDto {
   final String? transcript;
 }
 
-/// Full shelf projection returned by `IChatWorkspace.GetShelf`.
-///
-/// Server responses are already partitioned & sorted by `ChatWorkspaceDomain.BuildShelf`.
-/// Test fixtures passing a flat `threads` list derive partitions lazily.
 final class ChatShelfDto {
   const ChatShelfDto({
     this.activeThreadId,
@@ -666,7 +653,6 @@ final class ChatShelfDto {
       ];
 }
 
-/// One member's live presence inside a thread (mirrors C# `ChatPresenceMemberDto`).
 final class ChatPresenceMemberDto {
   const ChatPresenceMemberDto({
     required this.account,
@@ -700,7 +686,6 @@ final class ChatPresenceMemberDto {
   final DateTime? lastSeenAt;
 }
 
-/// One line inside a structured call transcript.
 final class CallTranscriptLineDto {
   const CallTranscriptLineDto({
     required this.speaker,
@@ -727,11 +712,9 @@ final class CallTranscriptLineDto {
   final String text;
   final String? timestamp;
 
-  /// Stable identity of the speaker (a brain id for calls); the display name is [speaker].
   final String? speakerId;
 }
 
-/// Structured call summary embedded inside a `call_summary` timeline entry.
 final class CallSummaryDto {
   const CallSummaryDto({
     required this.callId,
@@ -808,7 +791,6 @@ final class CallSummaryDto {
   }
 }
 
-/// One emoji reaction on a chat timeline entry (mirrors C# `ChatReactionDto`).
 final class ChatReactionDto {
   const ChatReactionDto({required this.emoji, this.accounts = const []});
 
@@ -822,8 +804,6 @@ final class ChatReactionDto {
   final List<String> accounts;
 }
 
-/// Per-turn GI observability receipt emitted by `ResonanceContextProvider`
-/// (mirrors C# `GiTurnReceipt`).
 final class GiTurnReceiptDto {
   const GiTurnReceiptDto({
     this.turnId = '',
@@ -919,7 +899,6 @@ final class GiTurnReceiptDto {
   final int autoCompileVersion;
 }
 
-/// Rich embed card attached to a message or feed post (mirrors C# `RichEmbedDto`).
 enum RichEmbedKind {
   codePatch,
   skillBundle,
@@ -983,7 +962,6 @@ final class RichEmbedDto {
   final int? sizeBytes;
 }
 
-/// One timeline item inside a thread page (mirrors C# `ChatMessageDto`).
 final class ChatEntryDto {
   const ChatEntryDto({
     required this.id,
@@ -1133,7 +1111,6 @@ final class ChatEntryDto {
   final bool optimistic;
 }
 
-/// Live presence snapshot for a thread.
 final class ChatPresenceDto {
   const ChatPresenceDto({
     required this.threadId,
@@ -1186,7 +1163,6 @@ final class ChatPresenceDto {
   final String? statusText;
 }
 
-/// Full thread page returned by `IChatWorkspace.GetThread`.
 final class ChatThreadPageDto {
   const ChatThreadPageDto({
     required this.thread,
@@ -1342,7 +1318,6 @@ final class ChatThreadPageDto {
   );
 }
 
-/// Typed client contract for the headless `chat.workspace` neuron (`IChatWorkspace`).
 abstract interface class ChatWorkspaceClient {
   Future<ChatShelfDto> getShelf({bool includeArchived = false});
   Future<ChatThreadPageDto> getThread(String threadId, {int sinceRevision = 0});
@@ -1394,7 +1369,6 @@ abstract interface class ChatWorkspaceClient {
   Stream<Map<String, dynamic>> watchTyping(String threadId);
 }
 
-/// Live [ChatWorkspaceClient] backed by [BrainSessionController] gRPC-Web RPCs and signals.
 final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
   BrainChatWorkspaceClient({required this.session});
 
@@ -1407,9 +1381,6 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
   static const String conversationTextDeltaSignal = 'conversation.text-delta';
   static const String conversationTypingSignal = 'conversation.typing';
 
-  /// Formats the conversation grain key (`conversations/$threadId`, or preserves
-  /// a cross-brain `{hostBrain}/conversation/conversations/{room}` NeuronId)
-  /// for [BrainSessionController.watchSignal].
   static String conversationKey(String threadId) {
     final clean = threadId.trim();
     if (clean.contains('/conversation/conversations/')) {

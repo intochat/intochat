@@ -9,10 +9,6 @@ import '../../src/widgets/ino/ino_orb_v2.dart';
 import '../windowing/host_window_manager.dart';
 import 'host_tray_and_orb_controller.dart';
 
-/// Dedicated `Companion & Shortcuts` settings panel with a 3-card live
-/// animated mascot picker (`Ino`, `Sizzy`, `Yasya`), floating companion &
-/// flavor toggles, interactive Global Console Hotkey recorder, and Start at
-/// Login toggle wired to `intochat.os/host_shell`.
 class CompanionSettingsPanel extends StatefulWidget {
   const CompanionSettingsPanel({
     super.key,
@@ -90,9 +86,9 @@ class _CompanionSettingsPanelState extends State<CompanionSettingsPanel> {
         'enabled': enabled,
       });
     } on MissingPluginException {
-      // No-op in headless widget tests.
+      return;
     } on PlatformException {
-      // Keep UI responsive on platform error.
+      return;
     }
   }
 

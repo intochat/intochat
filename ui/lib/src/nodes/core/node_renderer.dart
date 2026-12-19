@@ -36,11 +36,9 @@ import '../patterns/workbench_template_nodes.dart';
 import 'neuron_ref.dart';
 import 'node_common.dart' show keyedControl;
 
-/// The one renderer: a published `DigitalBrain.UI.View` node tree to widgets.
 abstract final class NodeRenderer {
   static const maxDepth = 48;
 
-  /// True for a root node that manages its own vertical scrolling and fills its host box.
   static bool fills(Node root) => switch (root) {
     ConversationNode() => true,
     ChatThreadViewNode() => true,
@@ -70,11 +68,8 @@ abstract final class NodeRenderer {
     _ => false,
   };
 
-  /// Draws a whole view: its root node.
   static Widget view(AppView view, NodeContext ctx) => render(view.root, ctx);
 
-  /// Test hook: returns a widget to draw in place of a node, or null to draw
-  /// it as usual (the scenario driver's bite test blanks one node kind).
   @visibleForTesting
   static Widget? Function(Node node)? debugReplace;
 
@@ -86,8 +81,6 @@ abstract final class NodeRenderer {
     );
   }
 
-  /// Renders a [ButtonNode] inside an overflow-safe row or toolbar without
-  /// label ellipsis clipping while preserving [debugReplace] and wire keys.
   static Widget renderUnclippedButton(ButtonNode node, NodeContext ctx) {
     if (ctx.depth > maxDepth) return const _Unsupported();
     return keyedControl(
@@ -96,8 +89,6 @@ abstract final class NodeRenderer {
     );
   }
 
-  /// The wire `key` of the nodes whose generated model declares one (every such
-  /// model is covered; `showcase_catalog_test.dart` fails when a new one is not).
   static String? keyOf(Node node) => switch (node) {
     AppShellNode(:final key) => key,
     AppTileNode(:final key) => key,

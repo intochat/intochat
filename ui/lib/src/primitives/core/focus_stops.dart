@@ -4,10 +4,8 @@ import 'package:flutter/widgets.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-/// Alias for [PromptKeys] keyboard navigation group.
 typedef KeyGroup = PromptKeys;
 
-/// Where the selection lands when a group gets focus.
 enum PromptEntry { initial, first, last, none }
 
 class PromptKeys extends StatefulWidget {
@@ -22,10 +20,8 @@ class PromptKeys extends StatefulWidget {
 
   final Widget child;
 
-  /// Runs on Escape instead of the default (leaving for the chat), when set.
   final VoidCallback? onEscape;
 
-  /// The host's node for this group, so it can move focus between groups.
   final FocusNode? focusNode;
   final bool autofocus;
   final bool defaultSelection;
@@ -35,7 +31,6 @@ class PromptKeys extends StatefulWidget {
 
   static final _entry = Expando<PromptEntry>();
 
-  /// Focuses the group that owns [node], with the selection at [at].
   static void focus(FocusNode node, {PromptEntry at = PromptEntry.initial}) {
     _entry[node] = at;
     if (node.hasPrimaryFocus) {
@@ -57,7 +52,6 @@ class PromptKeysState extends State<PromptKeys> {
   final _notifier = _Notifier();
   _StopState? _selected;
 
-  /// The group or something in it (a value being corrected) has focus.
   bool get focused => node.hasFocus;
 
   @override
@@ -67,7 +61,6 @@ class PromptKeysState extends State<PromptKeys> {
     super.dispose();
   }
 
-  /// Back to the group after correcting a value with the keyboard.
   void refocus() => node.requestFocus();
 
   void _register(_StopState s) => _stops.add(s);
@@ -77,7 +70,6 @@ class PromptKeysState extends State<PromptKeys> {
     if (_selected == s) _selected = null;
   }
 
-  /// Stops in reading order: top to bottom, then left to right.
   List<_StopState> get _ordered {
     final live = [
       for (final s in _stops)
@@ -279,7 +271,6 @@ class _GroupScope extends InheritedNotifier<_Notifier> {
   final PromptKeysState state;
 }
 
-/// What a [Stop] draws with.
 class StopView {
   const StopView({this.selected = false, this.groupFocused = false});
 
@@ -287,7 +278,6 @@ class StopView {
   final bool groupFocused;
 }
 
-/// One thing the keyboard can reach inside a [PromptKeys] group.
 class Stop extends StatefulWidget {
   const Stop({
     super.key,
@@ -352,8 +342,6 @@ class _StopState extends State<Stop> {
   }
 }
 
-/// The keyboard selection on a button, value or toggle: a 1.5px accent edge
-/// and the focus ring around it.
 class SelectionRing extends StatelessWidget {
   const SelectionRing({
     super.key,

@@ -28,7 +28,6 @@ class DesktopWindowState extends ChangeNotifier {
   String? sandboxStatusBadge;
   final String? accentHex;
 
-  /// What the app inside asked the title bar to show (status dot, "Open in browser").
   WindowAppStatus appStatus = WindowAppStatus.none;
 
   void setAppStatus(WindowAppStatus next) {
@@ -149,25 +148,12 @@ class DesktopTabSpec {
 const double kDesktopTitleBarHeight = 38.0;
 const double kSpatialCardHeaderHeight = 42.0;
 
-/// Visual chrome variant rendered by [WindowHeaderBar].
 enum WindowChromeVariant {
-  /// Free-floating desktop window title bar (`38px`) with macOS-style traffic
-  /// lights on the left, centered app identity, and snap/reload/pin/options
-  /// actions on the right.
   floating,
 
-  /// Spatial canvas card header (`42px`) with clickable app identity + menu
-  /// chevron on the left, inline tab strip in the middle, and
-  /// reload/pin/zoom/close actions on the right.
   spatialCard,
 }
 
-/// Single cohesive action/command delegate bound once per window.
-///
-/// Owns all [DesktopWindowState] mutations (`togglePinned`, `recordReload`,
-/// `recordHardRestart`, `setExecutionMode`) and host/shell dispatch so floating
-/// windows and spatial canvas cards share one mutation path, consistent toast
-/// feedback, and a single `reloadEpoch` increment.
 class DesktopWindowActions {
   const DesktopWindowActions({
     required this.window,

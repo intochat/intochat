@@ -36,7 +36,6 @@ Widget renderChart(ChartNode node, NodeContext ctx) {
   );
 }
 
-// --- src/nodes/data_table.dart ---
 Widget renderDataTable(DataTableNode node, NodeContext ctx) {
   final select = node.select;
   final isChatCard =
@@ -70,7 +69,6 @@ Widget renderDataTable(DataTableNode node, NodeContext ctx) {
   );
 }
 
-// --- src/nodes/live_chart_view.dart ---
 Widget renderLiveChartView(LiveChartViewNode node, NodeContext ctx) {
   final props = LiveChartProps.fromJson(ctx.childProps);
   if (!liveChartKinds.contains(props.kind)) {

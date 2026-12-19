@@ -4,8 +4,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../bar/sovereign_control_center_popover.dart';
 
-/// The compact shell's five honest destinations. Each is a page, not a modal
-/// pretending to be a tab.
 enum CompactPlace { today, chat, active, apps, you }
 
 final class CompactActivePage extends StatelessWidget {

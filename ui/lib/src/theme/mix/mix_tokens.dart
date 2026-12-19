@@ -9,7 +9,6 @@ import 'ui_theme.dart';
 
 export '../tokens/ui_tokens.dart' show UiDensity;
 
-/// Corner radius scale for controls, cards, and surfaces.
 enum UiRadiusScale {
   sharp(0.4),
   fluent(1.0),
@@ -17,11 +16,9 @@ enum UiRadiusScale {
 
   const UiRadiusScale(this.factor);
 
-  /// Multiplier applied to base corner radius tokens.
   final double factor;
 }
 
-/// Global motion feel for animated transitions.
 enum UiMotionMode {
   snappy(0.72),
   spring(1.0),
@@ -29,11 +26,9 @@ enum UiMotionMode {
 
   const UiMotionMode(this.durationFactor);
 
-  /// Multiplier applied to animation durations (`0.0` disables motion).
   final double durationFactor;
 }
 
-/// Computes the WCAG 2.1 contrast ratio between two opaque colours (`1.0`–`21.0`).
 double contrastRatio(Color a, Color b) {
   final l1 = a.computeLuminance();
   final l2 = b.computeLuminance();
@@ -42,8 +37,6 @@ double contrastRatio(Color a, Color b) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-/// Returns the highest-contrast readable foreground (`white` or warm dark ink)
-/// for a given [accent] colour.
 Color deriveOnAccent(Color accent) {
   const lightInk = Color(0xFFFFFFFF);
   const darkInk = Color(0xFF17140F);
@@ -52,7 +45,6 @@ Color deriveOnAccent(Color accent) {
       : darkInk;
 }
 
-/// Returns a concise WCAG 2.1 compliance badge (`AAA`, `AA`, `AA Large`, `Fail`).
 String wcagContrastGrade(double ratio) {
   if (ratio >= 7.0) return 'AAA';
   if (ratio >= 4.5) return 'AA';
@@ -60,14 +52,6 @@ String wcagContrastGrade(double ratio) {
   return 'Fail';
 }
 
-/// Canonical `mix` 2.5.0 design tokens populated by [UiThemeSeeds.toMixTokens],
-/// provided via [MixScope], and consumed lazily via callable references
-/// (`UiMixTokens.accent()`, `UiMixTokens.spaceMedium()`,
-/// `UiMixTokens.controlRadius()`, etc.) in [UiStyleMapper] and Mix primitives.
-///
-/// Backed by [ContextToken] so every token reads [MixScope] overrides first and
-/// falls back cleanly to [UiColors.of] / [UiTokens.of] when rendered outside a
-/// [MixScope] (for example, isolated widget tests).
 abstract final class UiMixTokens {
   static Color _accent(BuildContext context) => UiColors.of(context).accent;
   static Color _accentHover(BuildContext context) =>
@@ -156,7 +140,6 @@ abstract final class UiMixTokens {
   static Duration _slowDuration(BuildContext context) =>
       UiTokens.of(context).slow;
 
-  // Colour tokens
   static const accent = ContextToken<Color>(_accent);
   static const accentHover = ContextToken<Color>(_accentHover);
   static const accentTint = ContextToken<Color>(_accentTint);
@@ -188,7 +171,6 @@ abstract final class UiMixTokens {
   static const error = ContextToken<Color>(_error);
   static const errorBg = ContextToken<Color>(_errorBg);
 
-  // Spacing & density tokens
   static const spaceSmall = ContextToken<double>(_spaceSmall);
   static const spaceMedium = ContextToken<double>(_spaceMedium);
   static const spaceLarge = ContextToken<double>(_spaceLarge);
@@ -204,7 +186,6 @@ abstract final class UiMixTokens {
   static const cardPad = ContextToken<double>(_cardPad);
   static const sheetPad = ContextToken<double>(_sheetPad);
 
-  // Radius tokens
   static const smallRadius = ContextToken<Radius>(_smallRadius);
   static const controlRadius = ContextToken<Radius>(_controlRadius);
   static const fieldRadius = ContextToken<Radius>(_fieldRadius);
@@ -212,13 +193,10 @@ abstract final class UiMixTokens {
   static const surfaceRadius = ContextToken<Radius>(_surfaceRadius);
   static const pillRadius = ContextToken<Radius>(_pillRadius);
 
-  // Motion duration tokens
   static const fastDuration = ContextToken<Duration>(_fastDuration);
   static const baseDuration = ContextToken<Duration>(_baseDuration);
   static const slowDuration = ContextToken<Duration>(_slowDuration);
 
-  /// Resolves [token] from the enclosing [MixScope], falling back cleanly to
-  /// [fallback] when rendered outside a [MixScope] (e.g., isolated widget tests).
   static T resolveOr<T>(BuildContext context, MixToken<T> token, T fallback) {
     final scope = MixScope.maybeOf(context, 'tokens');
     if (scope == null || scope.tokens?[token] == null) return fallback;
@@ -226,15 +204,6 @@ abstract final class UiMixTokens {
   }
 }
 
-/// Unified seed-to-ramp theme definition driving every OS identity and live
-/// morphing control from one immutable value.
-///
-/// A single [UiThemeSeeds] drives:
-/// - [UiColors] (`UiColors.of(context)`) across all 7 [IcStylePreset] identities
-/// - [UiTokens] (`UiTokens.of(context)`)
-/// - [UiTypeSet] (`UiType.of(context)`)
-/// - [MixScope] tokens ([UiMixTokens])
-/// - Material 3 [ThemeData]
 @immutable
 final class UiThemeSeeds {
   const UiThemeSeeds({
@@ -246,7 +215,6 @@ final class UiThemeSeeds {
     this.motion = UiMotionMode.spring,
   });
 
-  /// Builds canonical seeds for one of the 7 OS [IcStylePreset] identities.
   factory UiThemeSeeds.forPreset(
     IcStylePreset preset, {
     Brightness brightness = Brightness.dark,
@@ -269,9 +237,6 @@ final class UiThemeSeeds {
     );
   }
 
-  /// Builds canonical seeds from a persisted theme string (either one of the 7
-  /// OS [IcStylePreset] wire IDs or a legacy v1 preference name mapped at
-  /// ingress).
   factory UiThemeSeeds.fromStoredTheme(
     String? stored, {
     required Brightness brightness,
@@ -297,7 +262,6 @@ final class UiThemeSeeds {
   final UiRadiusScale radiusScale;
   final UiMotionMode motion;
 
-  /// Warm Paper Light (IntoChat default light theme).
   static const warmPaper = UiThemeSeeds(
     preset: IcStylePreset.warmPaper,
     accent: Color(0xFF1F5EFF),
@@ -307,7 +271,6 @@ final class UiThemeSeeds {
     motion: UiMotionMode.spring,
   );
 
-  /// Warm Dark (IntoChat default dark theme).
   static const warmDark = UiThemeSeeds(
     preset: IcStylePreset.warmPaper,
     accent: Color(0xFF4B7DFF),
@@ -317,7 +280,6 @@ final class UiThemeSeeds {
     motion: UiMotionMode.spring,
   );
 
-  /// Fluent Blue (Windows Fluent Acrylic in light mode).
   static const fluentBlue = UiThemeSeeds(
     preset: IcStylePreset.fluentAcrylic,
     accent: Color(0xFF0078D4),
@@ -327,7 +289,6 @@ final class UiThemeSeeds {
     motion: UiMotionMode.snappy,
   );
 
-  /// Emerald Studio (Cyber Synaptic dark studio with emerald accent).
   static const emeraldStudio = UiThemeSeeds(
     preset: IcStylePreset.cyberSynaptic,
     accent: Color(0xFF10B981),
@@ -337,7 +298,6 @@ final class UiThemeSeeds {
     motion: UiMotionMode.spring,
   );
 
-  /// Compact Pro (Linear Carbon high-density dark workspace with crisp corners).
   static const compactPro = UiThemeSeeds(
     preset: IcStylePreset.linearCarbon,
     accent: Color(0xFFC96442),
@@ -347,7 +307,6 @@ final class UiThemeSeeds {
     motion: UiMotionMode.snappy,
   );
 
-  /// Named presets for theme pickers and live studios.
   static const List<({String label, UiThemeSeeds seeds})> presets = [
     (label: 'Warm Paper', seeds: warmPaper),
     (label: 'Warm Dark', seeds: warmDark),
@@ -359,7 +318,6 @@ final class UiThemeSeeds {
   UiColors get _baseColors =>
       UiColors.forPreset(preset, dark: brightness == Brightness.dark);
 
-  /// Guaranteed readable foreground colour on top of [accent].
   Color get onAccent {
     final base = _baseColors;
     return accent.toARGB32() == base.accent.toARGB32()
@@ -367,10 +325,8 @@ final class UiThemeSeeds {
         : deriveOnAccent(accent);
   }
 
-  /// WCAG 2.1 contrast ratio between [accent] and [onAccent].
   double get accentContrastRatio => contrastRatio(accent, onAccent);
 
-  /// WCAG 2.1 compliance badge (`AAA`, `AA`, `AA Large`, `Fail`).
   String get accentContrastGrade => wcagContrastGrade(accentContrastRatio);
 
   UiThemeSeeds copyWith({
@@ -389,11 +345,6 @@ final class UiThemeSeeds {
     motion: motion ?? this.motion,
   );
 
-  /// Derives a full [UiColors] ramp from [preset], [brightness], and [accent].
-  ///
-  /// When [accent] matches the preset's canonical accent, returns the exact
-  /// hand-tuned [UiColors] palette verbatim (zero rounding drift). Otherwise
-  /// morphs the accent ramp on top of the active preset's surfaces and glass.
   UiColors toUiColors() {
     final base = _baseColors;
     if (accent.toARGB32() == base.accent.toARGB32()) {
@@ -427,9 +378,6 @@ final class UiThemeSeeds {
     );
   }
 
-  /// Derives scaled [UiTokens] from [density] (using canonical FigCraft
-  /// `IcDensity` / `IcDensityComfortable` / `IcDensitySpacious` values),
-  /// [radiusScale], and [motion].
   UiTokens toUiTokens() {
     final base = UiTokens.forDensity(density);
     if (radiusScale == UiRadiusScale.fluent &&
@@ -487,8 +435,6 @@ final class UiThemeSeeds {
     );
   }
 
-  /// Builds the `mix` 2.5.0 [MixScope] token map synchronized with [toUiColors]
-  /// and [toUiTokens].
   Map<MixToken<Object?>, Object> toMixTokens() {
     final c = toUiColors();
     final t = toUiTokens();
@@ -546,8 +492,6 @@ final class UiThemeSeeds {
     };
   }
 
-  /// Builds a complete Material 3 [ThemeData] carrying both [UiColors] and
-  /// [UiTokens] derived from these seeds.
   ThemeData toThemeData() =>
       UiTheme.fromColors(toUiColors(), tokens: toUiTokens());
 
@@ -569,12 +513,6 @@ final class UiThemeSeeds {
 
 typedef IcTokens = UiMixTokens;
 
-/// Provides [Theme] (`UiColors` + `UiTokens`), `mix` [MixScope], and
-/// [UiThemeScope] from a single [UiThemeSeeds] source of truth.
-///
-/// Set [wrapTheme] to `false` when mounted directly inside a `MaterialApp`
-/// whose `theme` was already constructed via [UiThemeSeeds.toThemeData] so no
-/// duplicate nested `Theme` scope is introduced.
 final class UiSeedThemeScope extends StatelessWidget {
   const UiSeedThemeScope({
     super.key,

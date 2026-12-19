@@ -1,8 +1,5 @@
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-/// Canonical IDs for the compiled OS neuron apps, native OS surfaces,
-/// Media Gallery, UI Kit, Blender 3D compartment, and the 16 standalone
-/// ArtCraft studios (`SPEC.md §2.2`).
 const Set<String> compiledOsAppIds = {
   'settings',
   'marketplace',
@@ -47,8 +44,6 @@ const Set<String> compiledOsAppIds = {
   'browser',
 };
 
-/// Normalizes OS app identifiers (stripping optional `app.` prefixes and
-/// resolving canonical aliases such as `videocraft` -> `filmcraft`).
 String normalizeOsAppId(String app) {
   var norm = app.trim().toLowerCase();
   if (norm.startsWith('app.')) {
@@ -61,7 +56,6 @@ String normalizeOsAppId(String app) {
   return norm;
 }
 
-/// A single app entry returned by the server-driven `/apps/manifest` endpoint.
 class ServerAppManifestEntry {
   const ServerAppManifestEntry({
     required this.id,
@@ -99,8 +93,6 @@ class ServerAppManifestEntry {
   }
 }
 
-/// Server-driven app manifest (`GET /brains/{brain}/apps/manifest`), used as
-/// the primary source of truth for known/allowed app IDs and capabilities.
 class ServerAppManifest {
   const ServerAppManifest({
     this.schemaVersion = 1,
@@ -142,10 +134,6 @@ class ServerAppManifest {
   }
 }
 
-/// The app keys the shell can open a window for: the brain's installed apps
-/// reported by the desktop catalog and apps endpoint, merged with any
-/// server-provided [manifest] entries. A view's `OpenWindow` intent for any
-/// other app, except a folded or dynamic one, is refused by the intent gate.
 Set<String> knownAppsFor(
   Iterable<String> installed, {
   ServerAppManifest? manifest,
@@ -155,9 +143,6 @@ Set<String> knownAppsFor(
   if (manifest != null) ...manifest.knownIds,
 };
 
-/// Returns true when [app] is an explicit dynamic VibeOS screen identifier
-/// (`screen.dynamic/<id>` or `dynamic:<id>`) that can be opened without waiting
-/// for a static compile-time whitelist.
 bool isDynamicScreenAppId(String app) {
   final norm = normalizeOsAppId(app);
   if (norm.startsWith('screen.dynamic/')) {
@@ -169,10 +154,6 @@ bool isDynamicScreenAppId(String app) {
   return false;
 }
 
-/// The intent gate's question: an installed app (including dynamic VibeOS apps
-/// returned by the backend manifest), an explicit dynamic screen id, or one
-/// folded into another app's surface ([foldedApps]) that opens by id though
-/// the launcher hides it.
 bool Function(String app) knowsAppIn(Set<String> known) => (app) {
   final norm = normalizeOsAppId(app);
   return known.contains(norm) ||
@@ -180,14 +161,9 @@ bool Function(String app) knowsAppIn(Set<String> known) => (app) {
       isDynamicScreenAppId(norm);
 };
 
-/// Resolves the canonical [IcAppIconSpec] for any compiled OS app, native
-/// surface, or ArtCraft studio ID.
 IcAppIconSpec iconSpecForKnownApp(String appId) =>
     IcAppIcon.resolveSpec(normalizeOsAppId(appId));
 
-/// The 16 standalone Craft Studios.
-/// Hidden from the default consumer launcher (they live inside the unified
-/// Creative Studio / ArtCraft entry or are invoked on-demand by Ino).
 const Set<String> craftStudioAppIds = {
   'photocraft',
   'filmcraft',
@@ -208,8 +184,6 @@ const Set<String> craftStudioAppIds = {
   'blender',
 };
 
-/// Internal developer / QA tools hidden from the default consumer launcher
-/// behind the Developer toggle.
 const Set<String> developerHiddenAppIds = {
   'devui',
   'aspire',
@@ -219,7 +193,6 @@ const Set<String> developerHiddenAppIds = {
   'muncly',
 };
 
-/// The 4 calm top-level surfaces in the IntoChat OS launcher.
 const List<String> calmLauncherSurfaces = [
   'Home',
   'Spaces & Calls',
@@ -227,10 +200,6 @@ const List<String> calmLauncherSurfaces = [
   'System',
 ];
 
-/// Returns true if [appId] is a Craft Studio or internal developer tool that
-/// should stay hidden from the default consumer launcher unless Developer mode
-/// is enabled (or invoked on demand by Ino). When [manifest] contains [appId],
-/// its server-declared `hidden` flag takes precedence over hardcoded sets.
 bool isDeveloperOrOnDemandApp(String appId, {ServerAppManifest? manifest}) {
   final norm = normalizeOsAppId(appId);
   final entry = manifest?.entryFor(norm);
@@ -239,10 +208,6 @@ bool isDeveloperOrOnDemandApp(String appId, {ServerAppManifest? manifest}) {
       developerHiddenAppIds.contains(norm);
 }
 
-/// Maps any OS app ID to one of the 4 calm launcher surfaces:
-/// `Home`, `Spaces & Calls`, `Workspace`, or `System`.
-/// When [manifest] contains [appId] with a recognized calm surface category,
-/// the server-declared category takes precedence.
 String calmSurfaceForApp(String appId, {ServerAppManifest? manifest}) {
   final norm = normalizeOsAppId(appId);
   final entry = manifest?.entryFor(norm);
@@ -275,8 +240,6 @@ String calmSurfaceForApp(String appId, {ServerAppManifest? manifest}) {
   };
 }
 
-/// Canonical `ITransitions` transition token (`ViewTransition`) used when
-/// launching or focusing [appId].
 String transitionForKnownApp(String appId) => switch (normalizeOsAppId(appId)) {
   'settings' || 'marketplace' || 'codebase' => 'hero-morph',
   'files' || 'tasks' || 'usage' => 'shared-axis-x',

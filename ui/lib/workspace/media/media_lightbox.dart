@@ -10,8 +10,6 @@ import '../../src/theme/tokens/ui_tokens.dart';
 import '../files/files_browser_client.dart';
 import 'media_gallery_models.dart';
 
-/// Full-bleed asset preview + provenance & metadata inspector + 1-click
-/// *"Edit in PhotoCraft / VectorCraft / FilmCraft / SolidCraft"* launcher.
 class MediaLightbox extends StatelessWidget {
   const MediaLightbox({
     super.key,

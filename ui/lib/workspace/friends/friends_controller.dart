@@ -5,14 +5,8 @@ import 'package:flutter/foundation.dart';
 import '../../src/core/friendly_error_formatter.dart';
 import 'friends_client.dart';
 
-/// Top-level tabs inside [FriendsPanelView].
 enum FriendsTab { connected, requests, codes }
 
-/// Native Flutter state controller for the Friends workspace (`DESIGN.md §15.7`).
-///
-/// Manages the [FriendsDirectoryDto] snapshot, live `friends.changed` signal
-/// refreshes, `@handle` lookup state, 1-second active code countdown ticks,
-/// and [FriendlyErrorFormatter]-sanitized error banners.
 class FriendsController extends ChangeNotifier {
   FriendsController({required this.client, DateTime Function()? clock})
     : _clock = clock ?? (() => DateTime.now().toUtc()) {
@@ -67,7 +61,6 @@ class FriendsController extends ChangeNotifier {
   int get totalRequestsCount =>
       incomingRequests.length + outgoingRequests.length;
 
-  /// Formats the remaining lifetime of [code] as tabular `MM:SS` (or `Expired`).
   String formatRemaining(ActiveFriendCodeDto code) {
     final remaining = code.remainingAt(_now);
     if (remaining <= Duration.zero) return 'Expired';
@@ -107,7 +100,6 @@ class FriendsController extends ChangeNotifier {
     _notify();
   }
 
-  /// Type-ahead over public profiles: finding someone should not need the exact spelling.
   Future<void> searchHandles(String prefix) async {
     if (_disposed) return;
     final clean = prefix.trim();
@@ -134,7 +126,6 @@ class FriendsController extends ChangeNotifier {
     }
   }
 
-  /// Loads the initial directory and subscribes to live `friends.changed` signals.
   Future<void> initialize() async {
     if (_disposed) return;
     _changeSub ??= client.watchChanges().listen(
@@ -184,7 +175,6 @@ class FriendsController extends ChangeNotifier {
       final minted = await client.mintShortCode();
       if (_disposed) return null;
       _now = _clock();
-      // Optimistically show the newly minted code immediately, then reconcile.
       final merged = <ActiveFriendCodeDto>[
         minted,
         for (final existing in _directory.activeCodes)

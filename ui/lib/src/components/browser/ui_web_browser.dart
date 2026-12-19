@@ -36,9 +36,6 @@ final class UiWebBrowser extends StatefulWidget {
   final bool frameless;
   final String chrome;
 
-  /// The site refuses to be framed. Where the page would sit in a frame (the
-  /// web shell) one "Open in browser" card stands in for it; a native web
-  /// view still shows the page.
   final bool embedBlocked;
   bool get isFrameless =>
       frameless || chrome.trim().toLowerCase() == 'frameless';
@@ -104,7 +101,6 @@ class _UiWebBrowserState extends State<UiWebBrowser> {
       fit: StackFit.expand,
       children: [
         EmbeddedBrowser(
-          // Reconnect replaces the native page and its marked connector session.
           key: ValueKey(_session),
           uri: url,
           onConnect: widget.onConnect,
@@ -233,10 +229,6 @@ final class UiWebBrowserPart {
   };
 }
 
-/// Resolves same-origin root-relative paths (such as `/orleans#/overview`) to an
-/// absolute HTTP/HTTPS URL when hosted in a web browser frame so `EmbeddedBrowser`
-/// passes authority validation cleanly while continuing to reject non-HTTP schemes
-/// and protocol-relative `//` URLs.
 String resolveEmbeddedBrowserWebUrl(
   String rawUrl, {
   String? uiBaseOrigin,
@@ -262,7 +254,6 @@ String resolveEmbeddedBrowserWebUrl(
   return rawUrl;
 }
 
-/// The one card a window shows instead of a site that refuses to be framed.
 final class BlockedEmbedCard extends StatelessWidget {
   const BlockedEmbedCard({
     super.key,
@@ -277,8 +268,6 @@ final class BlockedEmbedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // On the kit (DESIGN 2, 8.2, 11.1): page and card surfaces, a hairline, the initial on an ink tile (the accent is for
-    // action only), and the kit's primary button.
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
     final initial = title.trim().isEmpty ? '?' : title.trim()[0].toUpperCase();

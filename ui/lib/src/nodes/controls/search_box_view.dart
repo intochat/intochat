@@ -7,7 +7,6 @@ import '../../generated/node_commands.dart';
 import '../../primitives/primitives.dart';
 import '../node_context.dart';
 
-// --- src/nodes/search_box_view.dart ---
 Widget renderSearchBoxView(SearchBoxViewNode node, NodeContext ctx) =>
     _SearchBoxControlView(
       key: ValueKey('searchBox:${node.key}'),

@@ -5,9 +5,6 @@ import '../../theme/tokens/ui_tokens.dart';
 import '../../theme/tokens/ui_type.dart';
 import '../actions/overflow_safe_action_row.dart';
 
-/// Responsive section or detail toolbar (`FigCraft` `Navigation/AdaptiveToolbar`)
-/// pairing a title/subtitle block with an overflow-safe action row so titles
-/// and trailing actions never squeeze button labels into ellipsis.
 final class UiAdaptiveToolbar extends StatelessWidget {
   const UiAdaptiveToolbar({
     super.key,

@@ -5,7 +5,6 @@ import '../../src/composition/brain_session_controller.dart';
 import '../files/files_browser_client.dart';
 import 'media_gallery_models.dart';
 
-/// Injectable transport contract for the native Consumer Media & Creations Gallery (`app.media`).
 abstract interface class MediaGalleryClient {
   Future<List<MediaAssetItem>> listAssets();
 
@@ -14,7 +13,6 @@ abstract interface class MediaGalleryClient {
   Stream<Map<String, dynamic>> watchChanges();
 }
 
-/// Live [MediaGalleryClient] backed by [FilesBrowserClient] across connected Brain storages.
 final class BrainMediaGalleryClient implements MediaGalleryClient {
   BrainMediaGalleryClient({
     FilesBrowserClient? filesClient,
