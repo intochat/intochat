@@ -77,21 +77,11 @@ internal sealed class LiveKitAudioEgressPipeline : ICallAudioOutput, ICallEventS
         };
 
     public static void HandleControlPacket(
-        DataReceivedEventArgs ev,
-        string controlTopic,
-        CallSession call,
-        ConversationFloor floor,
-        CascadedBrainResponder? cascaded,
-        RealtimeVoiceTurnEngine? turnEngine,
-        ICallAudioOutput audioOutput,
-        TalkToolDispatcher? tools,
-        IRealtimeClientSession? realtimeSession,
-        ICallEventSink eventSink,
-        ILogger logger,
-        CancellationToken ct)
+        DataReceivedEventArgs ev, string controlTopic, CallSession call, ConversationFloor floor,
+        CascadedBrainResponder? cascaded, RealtimeVoiceTurnEngine? turnEngine, ICallAudioOutput? audioOutput,
+        TalkToolDispatcher? tools, IRealtimeClientSession? realtimeSession, ICallEventSink eventSink, ILogger logger, CancellationToken ct)
     {
-        if (turnEngine is null && cascaded is null) { return; }
-        if (!string.Equals(ev.Topic, controlTopic, StringComparison.Ordinal)
+        if ((turnEngine is null && cascaded is null) || !string.Equals(ev.Topic, controlTopic, StringComparison.Ordinal)
             || !CallDataChannelCodec.TryDecodeControl(ev.Data, out var cmd))
         {
             return;
@@ -106,18 +96,26 @@ internal sealed class LiveKitAudioEgressPipeline : ICallAudioOutput, ICallEventS
 
         if (cmd.Kind == CallControlCommandKind.PushToAsk)
         {
-            floor.Ask(cmd.Active, out var interrupted);
-            if (cmd.Active)
-            {
-                cascaded?.Interrupt();
-                audioOutput.ClearQueue();
-                tools?.CancelActive();
-                if (turnEngine is not null && interrupted is not null) { _ = turnEngine.InterruptAndNotifyAsync(ct); }
-            }
-            else if (realtimeSession is not null && call.Audience is CallAudience.SoloOwner)
-            {
-                _ = VoiceSessionTurnCoordinator.SendCreateResponseSafeAsync(realtimeSession, logger, ct);
-            }
+            HandlePushToAsk(cmd.Active, call, floor, cascaded, turnEngine, audioOutput, tools, realtimeSession, logger, ct);
+        }
+    }
+
+    private static void HandlePushToAsk(
+        bool active, CallSession call, ConversationFloor floor, CascadedBrainResponder? cascaded,
+        RealtimeVoiceTurnEngine? turnEngine, ICallAudioOutput? audioOutput, TalkToolDispatcher? tools,
+        IRealtimeClientSession? realtimeSession, ILogger logger, CancellationToken ct)
+    {
+        floor.Ask(active, out var interrupted);
+        if (active)
+        {
+            cascaded?.Interrupt();
+            audioOutput?.ClearQueue();
+            tools?.CancelActive();
+            if (turnEngine is not null && interrupted is not null) { _ = turnEngine.InterruptAndNotifyAsync(ct); }
+        }
+        else if (realtimeSession is not null && call.Audience is CallAudience.SoloOwner)
+        {
+            _ = VoiceRealtimeSessionCommands.SendCreateResponseSafeAsync(realtimeSession, logger, ct);
         }
     }
 

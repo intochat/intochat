@@ -19,14 +19,12 @@ internal sealed partial class LiveKitTranscriptWriter(
     public async Task WriteAsync(TranscriptSegment segment, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(segment.Text)) { return; }
-
         if (segment.IsFinal)
         {
             var line = new CallTranscriptLine(
                 segment.SegmentId, segment.SpeakerId, segment.SpeakerName, segment.Text.Trim(), segment.At, IsFinal: true);
             await durable.Append([line], ct).ConfigureAwait(false);
         }
-
         if (room is not { IsConnected: true } || room.LocalParticipant is not { } local) { return; }
 
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -36,7 +34,6 @@ internal sealed partial class LiveKitTranscriptWriter(
             [SpeakerAttribute] = segment.Sender,
         };
         if (!string.IsNullOrWhiteSpace(segment.TrackSid)) { attributes[TrackAttribute] = segment.TrackSid; }
-
         try
         {
             await using var writer = await local
@@ -44,10 +41,7 @@ internal sealed partial class LiveKitTranscriptWriter(
                 .WaitAsync(ct).ConfigureAwait(false);
             await writer.WriteAsync(segment.Text, ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            LogPublishFailed(logger, ex, segment.SegmentId);
-        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { LogPublishFailed(logger, ex, segment.SegmentId); }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "lk.transcription publish failed for segment {SegmentId}.")]

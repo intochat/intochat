@@ -1,5 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Components;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;

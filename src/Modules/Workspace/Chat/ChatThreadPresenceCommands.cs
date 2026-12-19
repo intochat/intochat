@@ -1,5 +1,6 @@
 using DigitalBrain;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;

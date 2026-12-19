@@ -3,6 +3,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
 using DigitalBrain.State;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Notifications;
 using IntoChat.Sdk;
 using Microsoft.Extensions.Logging;

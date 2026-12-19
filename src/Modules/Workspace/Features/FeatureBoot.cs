@@ -15,6 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Orleans.Runtime;
+using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -52,7 +53,7 @@ internal sealed class FeatureReconciler(
             catalog,
             loader,
             brainId,
-            async name => await Get<IApp>(AppRef.Of(Id.Brain, name).Neuron).Read().WaitAsync(token),
+            async name => await Get<IApp>(HostAppRef.Of(Id.Brain, name).Neuron).Read().WaitAsync(token),
             (error, app) => logger.LogWarning(error, "Default app {App} did not install in brain {Brain}.", app, brainId),
             token,
             logger).ConfigureAwait(true);
@@ -85,7 +86,7 @@ internal sealed class FeatureReconciler(
         List<string> names = [];
         await foreach (var instance in kernel.InstancesIn(brainId, kernel.TypeOf(typeof(IApp)), token))
         {
-            if (AppRef.TryParse(Id.Brain, instance.Key, out var app)) { names.Add(app.Name); }
+            if (HostAppRef.TryParse(Id.Brain, instance.Key, out var app)) { names.Add(app.Name); }
         }
         foreach (var name in names)
         {
@@ -97,7 +98,7 @@ internal sealed class FeatureReconciler(
     private async Task ReconcileSingleAppAsync(string brainId, string name, CancellationToken token)
     {
         AppSnapshot snapshot;
-        try { snapshot = await Get<IApp>(AppRef.Of(Id.Brain, name).Neuron).Read().WaitAsync(token); }
+        try { snapshot = await Get<IApp>(HostAppRef.Of(Id.Brain, name).Neuron).Read().WaitAsync(token); }
         catch (Exception error) when (error is not OperationCanceledException && !token.IsCancellationRequested)
         { logger.LogWarning(error, "Could not read {Brain}/{App} to reconcile it.", brainId, name); return; }
 

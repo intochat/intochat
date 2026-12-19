@@ -75,19 +75,19 @@ internal sealed class RealtimeVoiceTurnEngine(
     }
 
     internal static Task SendCancelSafeAsync(IRealtimeClientSession session, ILogger logger, CancellationToken ct)
-        => VoiceSessionTurnCoordinator.SendCancelAndTruncateSafeAsync(session, null, 0, logger, ct);
+        => VoiceRealtimeSessionCommands.SendCancelAndTruncateSafeAsync(session, null, 0, logger, ct);
 
     internal static Task SendCancelAndTruncateSafeAsync(
         IRealtimeClientSession session, string? interruptedItemId, int playedAudioMs, ILogger logger, CancellationToken ct)
-        => VoiceSessionTurnCoordinator.SendCancelAndTruncateSafeAsync(session, interruptedItemId, playedAudioMs, logger, ct);
+        => VoiceRealtimeSessionCommands.SendCancelAndTruncateSafeAsync(session, interruptedItemId, playedAudioMs, logger, ct);
 
     internal static Task SendCreateResponseSafeAsync(IRealtimeClientSession session, ILogger logger, CancellationToken ct)
-        => VoiceSessionTurnCoordinator.SendCreateResponseSafeAsync(session, logger, ct);
+        => VoiceRealtimeSessionCommands.SendCreateResponseSafeAsync(session, logger, ct);
 
     internal static Task SendUserPromptAndCreateResponseSafeAsync(
         IRealtimeClientSession session, string prompt, ILogger logger, CancellationToken ct)
-        => VoiceSessionTurnCoordinator.SendUserPromptAndCreateResponseSafeAsync(session, prompt, logger, ct);
+        => VoiceRealtimeSessionCommands.SendUserPromptAndCreateResponseSafeAsync(session, prompt, logger, ct);
 
     internal static bool IsBargeInSignal(RealtimeServerMessage message)
-        => VoiceSessionTurnCoordinator.IsBargeInSignal(message);
+        => VoiceRealtimeSessionCommands.IsBargeInSignal(message);
 }

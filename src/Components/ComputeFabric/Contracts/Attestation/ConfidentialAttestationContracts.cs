@@ -1,8 +1,5 @@
 namespace IntoChat.ComputeFabric;
 
-/// <summary>
-/// Pinned silicon attestation policy and verified enclave receipt contracts for Tier-2 Confidential Cloud TEEs (#974, #981).
-/// </summary>
 public static class ConfidentialTeeKinds
 {
     public const string AmdSevSnp = "amd-sev-snp";

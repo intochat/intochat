@@ -42,8 +42,8 @@ internal sealed partial class InstalledAppsNeuron(
     {
         var tiles = new List<AppTile>();
         var seen = new HashSet<string>(exclude ?? [], StringComparer.OrdinalIgnoreCase);
-        if (catalog is not null) { await AppendCompiledTilesAsync(catalog, tiles, seen).ConfigureAwait(false); }
-        if (proxies is not null && observer is not null) { await AppendRuntimeTilesAsync(proxies, observer, scope, tiles, seen, logger).ConfigureAwait(false); }
+        if (catalog is not null) { await AppendCompiledTilesAsync(catalog, tiles, seen).ConfigureAwait(true); }
+        if (proxies is not null && observer is not null) { await AppendRuntimeTilesAsync(proxies, observer, scope, tiles, seen, logger).ConfigureAwait(true); }
         return [.. tiles
             .Where(t => visibility.Visible(t.Id, t.Category, caller, scope))
             .OrderBy(static t => t.Dock ?? int.MaxValue)
@@ -53,11 +53,11 @@ internal sealed partial class InstalledAppsNeuron(
 
     private static async Task AppendCompiledTilesAsync(FeatureCatalog catalog, List<AppTile> tiles, HashSet<string> seen)
     {
-        var bundles = await catalog.Bundles().ConfigureAwait(false);
+        var bundles = await catalog.Bundles().ConfigureAwait(true);
         foreach (var ((owner, name), bundle) in bundles.OrderBy(static p => p.Key.Name, StringComparer.Ordinal))
         {
             if (string.IsNullOrWhiteSpace(name) || ShippedApps.Services.Contains(name)) { continue; }
-            if (bundle.Manifest.Headless || await catalog.Availability(owner, name).ConfigureAwait(false) is not AppAvailability.Ready)
+            if (bundle.Manifest.Headless || await catalog.Availability(owner, name).ConfigureAwait(true) is not AppAvailability.Ready)
             {
                 seen.Add(name);
                 continue;
@@ -74,7 +74,7 @@ internal sealed partial class InstalledAppsNeuron(
             name, string.IsNullOrWhiteSpace(m.Title) ? FormatTitle(name) : m.Title, NormalizeIcon(m.Icon), m.Category, m.Dock,
             m.Launch, "compiled", string.IsNullOrWhiteSpace(m.Description) ? null : m.Description, ShippedApps.Publisher,
             string.IsNullOrWhiteSpace(bundle.Version) ? null : bundle.Version,
-            (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0));
+            CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0));
     }
 
     private static async Task AppendRuntimeTilesAsync(
@@ -82,7 +82,7 @@ internal sealed partial class InstalledAppsNeuron(
     {
         try
         {
-            var runtimeApps = await InstalledApps.Read(proxies, observer, scope, CancellationToken.None, skipNames: seen).ConfigureAwait(false);
+            var runtimeApps = await InstalledApps.Read(proxies, observer, scope, CancellationToken.None, skipNames: seen).ConfigureAwait(true);
             foreach (var (name, snapshot) in runtimeApps)
             {
                 if (string.IsNullOrWhiteSpace(name) || ShippedApps.Services.Contains(name)
@@ -107,7 +107,7 @@ internal sealed partial class InstalledAppsNeuron(
             name, m.Title, NormalizeIcon(m.Icon), string.IsNullOrWhiteSpace(m.Category) ? "Workspace" : m.Category, m.Dock,
             m.Launch, m.Agent is not null ? "agent" : "runtime", string.IsNullOrWhiteSpace(m.Description) ? null : m.Description,
             snapshot.Origin?.Publisher, string.IsNullOrWhiteSpace(snapshot.Version) ? snapshot.Origin?.Version : snapshot.Version,
-            (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0));
+            CapabilityCount: (m.Requires?.Capabilities?.Length ?? 0) + (m.Requires?.SemanticTypes?.Length ?? 0));
     }
 
     private static string? NormalizeIcon(string? icon)

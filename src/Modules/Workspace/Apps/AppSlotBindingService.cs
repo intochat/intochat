@@ -13,8 +13,7 @@ internal sealed class AppSlotBindingService(
     Func<string> brainId,
     Func<string> fullKey,
     Func<IConnectionRequests?> connectionCatalog,
-    Func<CancellationToken, Task<Dictionary<string, string>>> readConnections,
-    Func<IReadOnlyDictionary<string, string>, CancellationToken, Task> bindConnections)
+    Func<CancellationToken, Task<Dictionary<string, string>>> readConnections)
 {
     public async Task<(Dictionary<string, string>? Canonical, string? Refusal)> ResolveAsync(
         AppManifest manifest, IReadOnlyDictionary<string, string> requested, CancellationToken ct)
@@ -116,9 +115,9 @@ internal sealed class AppSlotBindingService(
         IServiceProvider? services, string brainId, string selfName, string? handle)
     {
         if (string.IsNullOrWhiteSpace(handle)) { return null; }
-        var proxies = services?.GetService(typeof(DigitalBrain.Neurons.INeuronProxies)) as DigitalBrain.Neurons.INeuronProxies;
-        var observer = services?.GetService(typeof(DigitalBrain.Kernel.IBrainObserver)) as DigitalBrain.Kernel.IBrainObserver;
-        if (proxies is null || observer is null) { return null; }
+        if (services?.GetService(typeof(DigitalBrain.Neurons.INeuronProxies)) is not DigitalBrain.Neurons.INeuronProxies proxies
+            || services?.GetService(typeof(DigitalBrain.Kernel.IBrainObserver)) is not DigitalBrain.Kernel.IBrainObserver observer)
+        { return null; }
         var normalized = AppAgentHandle.Normalize(handle);
         var others = await InstalledApps.Read(proxies, observer, brainId, CancellationToken.None, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { selfName }).ConfigureAwait(true);
         foreach (var (otherName, snapshot) in others)

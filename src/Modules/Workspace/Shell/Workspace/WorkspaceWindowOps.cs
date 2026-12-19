@@ -16,7 +16,7 @@ internal static class WorkspaceWindowOps
 
         if (isApp)
         {
-            (openViews, windows, focusedViewId) = OpenOrFocusAppView(brainId, state.BrainIdOrFallback(brainId.Value), openViews, windows, focusedViewId, app, unitAlias);
+            (openViews, windows, focusedViewId) = OpenOrFocusAppView(brainId, openViews, windows, focusedViewId, app, unitAlias);
         }
 
         return state with { Path = nextPath, Open = nextOpen, OpenViews = openViews, Windows = windows, FocusedViewId = focusedViewId };
@@ -121,7 +121,7 @@ internal static class WorkspaceWindowOps
     }
 
     private static (WorkspaceViewRef[] OpenViews, WorkspaceWindow[] Windows, string? FocusedViewId) OpenOrFocusAppView(
-        BrainId brainId, string brainStr, WorkspaceViewRef[] openViews, WorkspaceWindow[] windows, string? focusedViewId,
+        BrainId brainId, WorkspaceViewRef[] openViews, WorkspaceWindow[] windows, string? focusedViewId,
         string app, Func<string, string?> unitAlias)
     {
         var existing = openViews.FirstOrDefault(v => v.App == app

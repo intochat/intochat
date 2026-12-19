@@ -25,28 +25,21 @@ internal sealed class MarketplaceCore(
     public Task<MarketplaceListing[]> List() => Task.FromResult(State.Listings ?? []);
 
     public Task<MarketplaceListing?> Read(string publisher, string name)
-        => Task.FromResult((State.Listings ?? []).FirstOrDefault(item =>
-            string.Equals(item.Publisher, publisher, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)));
+        => Task.FromResult((State.Listings ?? []).FirstOrDefault(i => string.Equals(i.Publisher, publisher, StringComparison.OrdinalIgnoreCase) && string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase)));
 
     public async Task Upsert(MarketplaceListing listing)
     {
-        ArgumentNullException.ThrowIfNull(listing);
-        ArgumentException.ThrowIfNullOrWhiteSpace(listing.Publisher);
-        ArgumentException.ThrowIfNullOrWhiteSpace(listing.Name);
-        var next = (State.Listings ?? []).Where(i => !(string.Equals(i.Publisher, listing.Publisher, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(i.Name, listing.Name, StringComparison.OrdinalIgnoreCase))).Append(listing)
-            .OrderBy(static i => i.Publisher, StringComparer.OrdinalIgnoreCase).ThenBy(static i => i.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        ArgumentNullException.ThrowIfNull(listing); ArgumentException.ThrowIfNullOrWhiteSpace(listing.Publisher); ArgumentException.ThrowIfNullOrWhiteSpace(listing.Name);
+        var next = (State.Listings ?? []).Where(i => !(string.Equals(i.Publisher, listing.Publisher, StringComparison.OrdinalIgnoreCase) && string.Equals(i.Name, listing.Name, StringComparison.OrdinalIgnoreCase)))
+            .Append(listing).OrderBy(static i => i.Publisher, StringComparer.OrdinalIgnoreCase).ThenBy(static i => i.Name, StringComparer.OrdinalIgnoreCase).ToArray();
         await SaveState(State with { Listings = next }).ConfigureAwait(true);
     }
 
     public async Task Remove(string publisher, string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(publisher);
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(publisher); ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var existing = State.Listings ?? [];
-        var next = existing.Where(i => !(string.Equals(i.Publisher, publisher, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var next = existing.Where(i => !(string.Equals(i.Publisher, publisher, StringComparison.OrdinalIgnoreCase) && string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))).ToArray();
         if (next.Length != existing.Length) { await SaveState(State with { Listings = next }).ConfigureAwait(true); }
     }
 
@@ -148,6 +141,7 @@ internal sealed class MarketplaceCore(
 
     public Task<bool> IsPublished(string publisher, string slug, CancellationToken ct = default)
     {
+        _ = ct;
         var key = $"{publisher}/{slug}";
         return Task.FromResult((State.Listings ?? []).Any(i => string.Equals(i.Publisher, publisher, StringComparison.OrdinalIgnoreCase) && string.Equals(i.Name, slug, StringComparison.OrdinalIgnoreCase))
             || AllExperienceEntries().Any(i => string.Equals(i.Manifest.ExperienceId, key, StringComparison.OrdinalIgnoreCase))
@@ -231,15 +225,13 @@ internal sealed class MarketplaceCore(
         var publishedAt = norm.Manifest.PublishedAt == DateTimeOffset.UnixEpoch ? (time ?? TimeProvider.System).GetUtcNow() : norm.Manifest.PublishedAt;
         var updatedManifest = norm.Manifest with
         {
-            Sha256 = digest, PublishedAt = publishedAt, CompiledHeadCount = norm.CompiledHeads?.Length ?? 0,
-            ZettelCount = norm.Expertise?.Zettels?.Length ?? 0, RuleCount = norm.Expertise?.Rules?.Length ?? 0,
-            ScriptCount = norm.Scripts?.Length ?? 0, FeatureCount = norm.FeatureFiles?.Length ?? 0,
+            Sha256 = digest, PublishedAt = publishedAt, CompiledHeadCount = norm.CompiledHeads?.Length ?? 0, ZettelCount = norm.Expertise?.Zettels?.Length ?? 0,
+            RuleCount = norm.Expertise?.Rules?.Length ?? 0, ScriptCount = norm.Scripts?.Length ?? 0, FeatureCount = norm.FeatureFiles?.Length ?? 0,
             OwnerRuleCount = norm.OwnerRules?.Length ?? norm.Manifest.OwnerRuleCount,
         };
-        var normalizedBundle = norm with { Manifest = updatedManifest, Sha256 = digest };
-        var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(normalizedBundle, MarketplaceContractsJson.Default.SkillBundle);
+        var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(norm with { Manifest = updatedManifest, Sha256 = digest }, MarketplaceContractsJson.Default.SkillBundle);
         if (bytes.Length > SkillBundle.MaxBundleBytes) { throw new InvalidDataException($"SkillBundle '{updatedManifest.SkillId}' exceeds the {SkillBundle.MaxBundleBytes}-byte (20 MiB) limit."); }
-        var withSize = normalizedBundle with { Manifest = updatedManifest with { TotalSizeBytes = bytes.LongLength } };
+        var withSize = norm with { Manifest = updatedManifest with { TotalSizeBytes = bytes.LongLength }, Sha256 = digest };
         return new(withSize.Manifest, await Blobs.PutJsonAsync(withSize, MarketplaceContractsJson.Default.SkillBundle).ConfigureAwait(true), digest);
     }
 
@@ -250,7 +242,6 @@ internal sealed class MarketplaceCore(
         var listingDigest = listed.Package?.Digest ?? AppPublicationDigest.Of(new AppBundle(listed.Name, listed.Version, new AppManifest(listed.Title, listed.Description, [], [], [], Requires: listed.Requires), string.Empty, new()));
         if (digest is not null && !string.Equals(listingDigest, digest, StringComparison.OrdinalIgnoreCase)) { return null; }
         var casHash = await Blobs.PutJsonAsync(listed, MarketplaceContractsJson.Default.MarketplaceListing, ct).ConfigureAwait(true);
-        return new(id, CapabilityKind.App, listed.Version, listingDigest, casHash, listed.Title, listed.Description ?? string.Empty,
-            listed.Icon, string.Empty, CapabilityRequirements.Of(listed.Requires), listed.Source, Package: listed.Package);
+        return new(id, CapabilityKind.App, listed.Version, listingDigest, casHash, listed.Title, listed.Description ?? string.Empty, listed.Icon, string.Empty, CapabilityRequirements.Of(listed.Requires), listed.Source, Package: listed.Package);
     }
 }

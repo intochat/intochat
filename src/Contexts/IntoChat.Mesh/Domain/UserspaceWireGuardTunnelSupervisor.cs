@@ -24,15 +24,10 @@ public sealed class UserspaceWireGuardTunnelSupervisor : IDisposable
     private string? _reflexiveHint;
 
     public UserspaceWireGuardTunnelSupervisor(
-        MeshOptions options,
-        StunHolePuncher? stun = null,
-        BlindMeshRelay? blindRelay = null,
-        TimeProvider? clock = null,
-        ILogger<UserspaceWireGuardTunnelSupervisor>? logger = null,
-        Func<string, string?>? binaryResolver = null)
+        MeshOptions options, StunHolePuncher? stun = null, BlindMeshRelay? blindRelay = null,
+        TimeProvider? clock = null, ILogger<UserspaceWireGuardTunnelSupervisor>? logger = null, Func<string, string?>? binaryResolver = null)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        _options = options;
+        _options = options ?? throw new ArgumentNullException(nameof(options));
         _stun = stun ?? new StunHolePuncher();
         _blindRelay = blindRelay ?? new BlindMeshRelay(clock);
         _clock = clock ?? TimeProvider.System;
@@ -42,7 +37,6 @@ public sealed class UserspaceWireGuardTunnelSupervisor : IDisposable
     }
 
     public string LocalWireGuardPublicKeyBase64 => _localWgPublicKeyBase64;
-
     public BlindMeshRelay BlindRelay => _blindRelay;
 
     public MeshTunnelSupervisorStatus GetStatus()
@@ -58,101 +52,63 @@ public sealed class UserspaceWireGuardTunnelSupervisor : IDisposable
                     : MeshTunnelTransportMode.BlindRelayFallback;
 
         return new MeshTunnelSupervisorStatus(
-            ActiveMode: mode,
-            PairedPeerCount: pairedCount,
-            OpenWanPortCount: pairedCount == 0 ? 0 : (_options.Enabled ? 1 : 0),
-            LocalWireGuardPublicKeyBase64: _localWgPublicKeyBase64,
-            ActiveSocks5ProxyUri: _activeSocks5Uri ?? _options.Socks5ProxyUri,
-            ReflexiveEndpointHint: _reflexiveHint,
-            Routes: routes);
+            mode, pairedCount, pairedCount == 0 ? 0 : (_options.Enabled ? 1 : 0),
+            _localWgPublicKeyBase64, _activeSocks5Uri ?? _options.Socks5ProxyUri, _reflexiveHint, routes);
     }
 
-    public async Task<MeshTunnelSupervisorStatus> ReconcilePeersAsync(
-        IReadOnlyList<MeshPeerTarget> peers,
-        bool probeStun = false,
-        CancellationToken ct = default)
+    public async Task<MeshTunnelSupervisorStatus> ReconcilePeersAsync(IReadOnlyList<MeshPeerTarget> peers, bool probeStun = false, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(peers);
         ct.ThrowIfCancellationRequested();
+        if (peers.Count == 0) { StopUserspaceDaemon(); _routes.Clear(); return GetStatus(); }
 
-        if (peers.Count == 0)
+        if (probeStun && _reflexiveHint is null && await _stun.DiscoverReflexiveEndpointAsync(ct: ct).ConfigureAwait(false) is { } ep)
         {
-            StopUserspaceDaemon();
-            _routes.Clear();
-            return GetStatus();
+            _reflexiveHint = ep.ToString();
         }
 
-        if (probeStun && _reflexiveHint is null)
-        {
-            var ep = await _stun.DiscoverReflexiveEndpointAsync(ct: ct).ConfigureAwait(false);
-            if (ep is not null) { _reflexiveHint = ep.ToString(); }
-        }
+        var socksUri = ResolveAndEnsureSocksDaemon(peers);
+        UpdatePeerRoutes(peers, socksUri, _clock.GetUtcNow());
+        return GetStatus();
+    }
 
+    private string? ResolveAndEnsureSocksDaemon(IReadOnlyList<MeshPeerTarget> peers)
+    {
         var wgSocksBinary = _binaryResolver("wg-socks") ?? _binaryResolver("wireguard-go");
         var socksUri = !string.IsNullOrWhiteSpace(_options.Socks5ProxyUri)
             ? _options.Socks5ProxyUri!.Trim()
             : wgSocksBinary is not null ? "socks5://127.0.0.1:1055" : null;
+        if (wgSocksBinary is not null && string.IsNullOrWhiteSpace(_options.Socks5ProxyUri)) { TryEnsureUserspaceDaemon(wgSocksBinary, peers, socksUri!); }
+        return socksUri;
+    }
 
-        if (wgSocksBinary is not null && string.IsNullOrWhiteSpace(_options.Socks5ProxyUri))
-        {
-            TryEnsureUserspaceDaemon(wgSocksBinary, peers, socksUri!);
-        }
-
-        var now = _clock.GetUtcNow();
+    private void UpdatePeerRoutes(IReadOnlyList<MeshPeerTarget> peers, string? socksUri, DateTimeOffset now)
+    {
         var activeIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var peer in peers)
         {
-            activeIds.Add(peer.PeerId);
-            var hasWgKey = !string.IsNullOrWhiteSpace(peer.WireGuardPublicKeyBase64)
-                && !string.IsNullOrWhiteSpace(peer.WireGuardEndpointHint);
-            var hasDirectHttps = Uri.TryCreate(peer.EndpointUri, UriKind.Absolute, out var directUri)
-                && string.Equals(directUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
-
-            var routeMode = hasWgKey && socksUri is not null
-                ? MeshTunnelTransportMode.UserspaceWireGuard
-                : hasDirectHttps
-                    ? MeshTunnelTransportMode.DirectTls7443
-                    : MeshTunnelTransportMode.BlindRelayFallback;
-
-            _routes[peer.PeerId] = new MeshPeerTunnelRoute(
-                peer.PeerId,
-                routeMode,
-                peer.EndpointUri,
-                peer.WireGuardEndpointHint,
-                routeMode == MeshTunnelTransportMode.UserspaceWireGuard ? socksUri : null,
-                now);
+            _ = activeIds.Add(peer.PeerId);
+            var hasWg = !string.IsNullOrWhiteSpace(peer.WireGuardPublicKeyBase64) && !string.IsNullOrWhiteSpace(peer.WireGuardEndpointHint);
+            var hasHttps = Uri.TryCreate(peer.EndpointUri, UriKind.Absolute, out var u) && string.Equals(u.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+            var mode = hasWg && socksUri is not null ? MeshTunnelTransportMode.UserspaceWireGuard
+                : hasHttps ? MeshTunnelTransportMode.DirectTls7443 : MeshTunnelTransportMode.BlindRelayFallback;
+            _routes[peer.PeerId] = new MeshPeerTunnelRoute(peer.PeerId, mode, peer.EndpointUri, peer.WireGuardEndpointHint, mode == MeshTunnelTransportMode.UserspaceWireGuard ? socksUri : null, now);
         }
 
-        foreach (var stale in _routes.Keys.Where(id => !activeIds.Contains(id)).ToArray())
-        {
-            _routes.TryRemove(stale, out _);
-        }
-
-        return GetStatus();
+        foreach (var stale in _routes.Keys.Where(id => !activeIds.Contains(id)).ToArray()) { _ = _routes.TryRemove(stale, out _); }
     }
 
     public string RenderUserspaceConfig(IReadOnlyList<MeshPeerTarget> peers, string socksBind = "127.0.0.1:1055")
     {
         ArgumentNullException.ThrowIfNull(peers);
-        var sb = new StringBuilder();
-        sb.AppendLine("[Interface]");
-        sb.Append("PrivateKey = ").AppendLine(Convert.ToBase64String(_localWgPrivateKey32));
-        sb.AppendLine("Address = fd7a:115c:a1e0::1/64");
-        sb.AppendLine("[Socks5]");
-        sb.Append("BindAddress = ").AppendLine(socksBind);
-
-        foreach (var peer in peers)
+        var sb = new StringBuilder().AppendLine("[Interface]")
+            .Append("PrivateKey = ").AppendLine(Convert.ToBase64String(_localWgPrivateKey32))
+            .AppendLine("Address = fd7a:115c:a1e0::1/64").AppendLine("[Socks5]").Append("BindAddress = ").AppendLine(socksBind);
+        foreach (var peer in peers.Where(static p => !string.IsNullOrWhiteSpace(p.WireGuardPublicKeyBase64) && !string.IsNullOrWhiteSpace(p.WireGuardEndpointHint)))
         {
-            if (string.IsNullOrWhiteSpace(peer.WireGuardPublicKeyBase64) || string.IsNullOrWhiteSpace(peer.WireGuardEndpointHint))
-            {
-                continue;
-            }
-
-            sb.AppendLine("[Peer]");
-            sb.Append("PublicKey = ").AppendLine(peer.WireGuardPublicKeyBase64.Trim());
-            sb.Append("Endpoint = ").AppendLine(peer.WireGuardEndpointHint.Trim());
-            sb.AppendLine("AllowedIPs = fd7a:115c:a1e0::/48, 10.254.0.0/16");
-            sb.AppendLine("PersistentKeepalive = 25");
+            _ = sb.AppendLine("[Peer]").Append("PublicKey = ").AppendLine(peer.WireGuardPublicKeyBase64!.Trim())
+                .Append("Endpoint = ").AppendLine(peer.WireGuardEndpointHint!.Trim())
+                .AppendLine("AllowedIPs = fd7a:115c:a1e0::/48, 10.254.0.0/16").AppendLine("PersistentKeepalive = 25");
         }
 
         return sb.ToString();
@@ -166,19 +122,12 @@ public sealed class UserspaceWireGuardTunnelSupervisor : IDisposable
             try
             {
                 var configDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IntoChat", "wg-userspace");
-                Directory.CreateDirectory(configDir);
+                _ = Directory.CreateDirectory(configDir);
                 var cfgPath = Path.Combine(configDir, "wg-personal.conf");
                 File.WriteAllText(cfgPath, RenderUserspaceConfig(peers));
-
-                if (binaryPath.EndsWith("wg-socks", StringComparison.OrdinalIgnoreCase)
-                    || binaryPath.EndsWith("wg-socks.exe", StringComparison.OrdinalIgnoreCase))
+                if (binaryPath.EndsWith("wg-socks", StringComparison.OrdinalIgnoreCase) || binaryPath.EndsWith("wg-socks.exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    _userspaceProcess = Process.Start(new ProcessStartInfo(binaryPath)
-                    {
-                        ArgumentList = { "-c", cfgPath },
-                        CreateNoWindow = true,
-                        UseShellExecute = false,
-                    });
+                    _userspaceProcess = Process.Start(new ProcessStartInfo(binaryPath) { ArgumentList = { "-c", cfgPath }, CreateNoWindow = true, UseShellExecute = false });
                     _activeSocks5Uri = socksUri;
                 }
             }
@@ -195,12 +144,7 @@ public sealed class UserspaceWireGuardTunnelSupervisor : IDisposable
         {
             try { if (_userspaceProcess is { HasExited: false }) { _userspaceProcess.Kill(entireProcessTree: true); } }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { _logger.LogDebug(ex, "WireGuard exited."); }
-            finally
-            {
-                _userspaceProcess?.Dispose();
-                _userspaceProcess = null;
-                _activeSocks5Uri = null;
-            }
+            finally { _userspaceProcess?.Dispose(); _userspaceProcess = null; _activeSocks5Uri = null; }
         }
     }
 
@@ -216,19 +160,9 @@ public sealed class UserspaceWireGuardTunnelSupervisor : IDisposable
     private static string? DefaultBinaryResolver(string binaryName)
     {
         var fileName = OperatingSystem.IsWindows() ? binaryName + ".exe" : binaryName;
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var candidate = Path.Combine(dir, fileName);
-            if (File.Exists(candidate)) { return candidate; }
-        }
-
-        return null;
+        return (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(dir => Path.Combine(dir, fileName)).FirstOrDefault(File.Exists);
     }
 
-    public void Dispose()
-    {
-        StopUserspaceDaemon();
-        _blindRelay.Dispose();
-        CryptographicOperations.ZeroMemory(_localWgPrivateKey32);
-    }
+    public void Dispose() { StopUserspaceDaemon(); _blindRelay.Dispose(); CryptographicOperations.ZeroMemory(_localWgPrivateKey32); }
 }

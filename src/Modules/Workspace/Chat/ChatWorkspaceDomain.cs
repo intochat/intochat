@@ -51,8 +51,8 @@ internal static partial class ChatWorkspaceDomain
             Math.Max(0, entry.UnreadCount), entry.IsPinned, entry.IsFavourite, entry.Archived,
             entry.Folder, entry.IsHost, entry.ModelChoice, hostBrain, ComputeCanCall(entry),
             entry.ActiveCallRoomId, isMain, entry.IncludeIno ?? (entry.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad),
-            matchedFriend?.AvatarUrl, entry.ActiveCallHostBrainId,
-            entry.Thread is { } thread ? ThreadRef.From(thread).ToWire() : ThreadRef.Local(ownBrain, entry.Id).ToWire());
+            matchedFriend?.AvatarUrl, ActiveCallHostBrainId: entry.ActiveCallHostBrainId,
+            Thread: entry.Thread is { } thread ? ThreadRef.From(thread).ToWire() : ThreadRef.Local(ownBrain, entry.Id).ToWire());
     }
 
     internal static Friend? ResolveDirectThreadFriend(BrainId ownBrain, ThreadEntry entry, Friend[] friends)

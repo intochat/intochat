@@ -1,6 +1,8 @@
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Brains;
 using DigitalBrain.Components;
+using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
@@ -180,7 +182,7 @@ internal static partial class AppsEndpoints
 
     private static async Task<PublishedView?> TryReadDirectViewAsync(INeuronProxies brain, string viewKey, ILogger? logger, CancellationToken ct)
     {
-        try { return await brain.Get<IView>(viewKey).Read().WaitAsync(ct).ConfigureAwait(false); }
+        try { return await brain.Get<IView>(PlainNeuronContracts.IdOf(typeof(IView), viewKey)).Read().WaitAsync(ct).ConfigureAwait(false); }
         catch (Exception error) when (error is InvalidOperationException or BindingException or ArgumentException)
         {
             if (logger is not null) { WarnIViewLookup(logger, error); }

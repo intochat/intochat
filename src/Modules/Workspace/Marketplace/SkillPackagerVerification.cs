@@ -22,7 +22,7 @@ internal static partial class SkillPackagerVerification
             return (0, 0, errors, peBlobs);
         }
         var bridge = roslynBridge ?? services?.GetService(typeof(IRoslynSandboxBridge)) as IRoslynSandboxBridge ?? IRoslynSandboxBridge.TestDefault;
-        var canUseBridge = bridge is not null and not UnconfiguredRoslynSandboxBridge;
+        var canUseBridge = bridge is not null && !string.Equals(bridge.GetType().Name, "UnconfiguredRoslynSandboxBridge", StringComparison.Ordinal);
         int passed = 0, total = 0;
         foreach (var feature in features)
         {

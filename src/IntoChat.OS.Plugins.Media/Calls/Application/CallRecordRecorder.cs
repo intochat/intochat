@@ -12,23 +12,13 @@ internal sealed partial class CallRecordRecorder(
     EdgeAuthority? edge = null)
 {
     public async Task<CallRecordDto?> RecordAsync(
-        BrainId host,
-        string callId,
-        string conversationId,
-        string media,
-        DateTimeOffset startedAt,
-        DateTimeOffset endedAt,
-        CallRecordParticipantDto[] participants,
-        CallTranscriptLine[] transcript,
-        string? summary,
-        string hostAccount,
-        CancellationToken ct)
+        BrainId host, string callId, string conversationId, string media, DateTimeOffset startedAt, DateTimeOffset endedAt,
+        CallRecordParticipantDto[] participants, CallTranscriptLine[] transcript, string? summary, string hostAccount, CancellationToken ct)
     {
         if (transcript.Length == 0) { return null; }
 
         var record = new CallRecordDto(
             callId, host.Value, conversationId, startedAt, endedAt, media, participants, transcript, summary);
-
         try
         {
             var shares = CallShares.For(record, clock);

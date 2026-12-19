@@ -52,7 +52,7 @@ internal sealed partial class AppNeuron(
 
     private AppInstallationCollaborator Installer => _installer ??= new(
         services, hostedAppTypes, logger, clock, () => State, Name, BrainId, () => Key, () => Context.Caller,
-        IsOwnerInPerson, CapturePublisher, Check, h => Lifecycle.CheckAgentHandleUniqueAsync(h), ForgetConnections, Reopen,
+        IsOwnerInPerson, CapturePublisher, Check, Lifecycle.CheckAgentHandleUniqueAsync, ForgetConnections, Reopen,
         AdvanceProgram, Record, Persist, Snapshot, Describe, MaxActivity);
 
     private AppPublicationCollaborator Publisher => _publisher ??= new(
@@ -60,12 +60,12 @@ internal sealed partial class AppNeuron(
         Check, (next, first, second) => Save(next, first, second), Snapshot);
 
     private AppSlotBindingService Slots => _slots ??= new(
-        storageHooks, logger, () => State, BrainId, () => Key, () => ConnectionCatalog, Connections, BindConnections);
+        storageHooks, logger, () => State, BrainId, () => Key, () => ConnectionCatalog, Connections);
 
     private AppLifecycleService Lifecycle => _lifecycle ??= new(
         clock, options, storageHooks, services, Slots, Installer, () => State, Name, BrainId, () => Key,
         IsOwnerInPerson, CapturePublisher, () => Marketplace, () => Edge, () => Confirmations, Check,
-        Persist, s => Store(s), (s, sig) => Save(s, sig), (s, f, sec) => Save(s, f, sec), s => PublishEphemeral(s),
+        Persist, Store, (s, sig) => Save(s, sig), (s, f, sec) => Save(s, f, sec), PublishEphemeral,
         Connections, BindConnections, ForgetConnections, ClearAndDeleteAsync, Snapshot, AdvanceProgram, Record);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
@@ -82,7 +82,7 @@ internal sealed partial class AppNeuron(
         }
         if (State.Manifest is null || State.Refused is not null) { return; }
         await MigrateLegacyConnections(cancellationToken).ConfigureAwait(true);
-        if (AppInstallationCollaborator.HasProgram(State)) { Defer(() => Installer.RestoreAsync()); }
+        if (AppInstallationCollaborator.HasProgram(State)) { Defer(Installer.RestoreAsync); }
     }
 
     public Task<AppSnapshot> Read() => Snapshot();
@@ -149,7 +149,7 @@ internal sealed partial class AppNeuron(
 
     private bool IsOwnerInPerson() => Context.Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
     private AppPublisher? CapturePublisher() => Context.Caller is { For: { } person } caller && CallerRules.ActsFor(caller) is not null ? new AppPublisher(person.Account, caller.Brain.Value) : null;
-    private string Name() => AppRef.TryParse(Id.Brain, Key, out var app) ? app.Name : AppRef.TryParse(Id.Brain, Id.Key, out var alt) ? alt.Name : Id.Key;
+    private string Name() => IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, Key, out var app) ? app.Name : IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, Id.Key, out var alt) ? alt.Name : Id.Key;
     private string BrainId() => Id.Brain.Value;
     private async Task Reopen() { foreach (var hook in storageHooks) { await hook.OnCreated(BrainId(), Key, CancellationToken.None).ConfigureAwait(true); } }
     private static void AdvanceProgram(AppState next) { next.ProgramRevision = checked(next.ProgramRevision + 1); next.Presentation = null; }

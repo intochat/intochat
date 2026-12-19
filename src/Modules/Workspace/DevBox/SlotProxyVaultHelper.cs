@@ -3,6 +3,7 @@ using System.Security;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;

@@ -1,6 +1,9 @@
 using DigitalBrain;
+using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Calls.Application;
+using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Voice;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
@@ -9,7 +12,7 @@ namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
 internal static partial class CallSummaryRecorder
 {
     public static async Task PostVoiceSessionSummaryAsync(
-        IConversation conversation, CallRecord callRecord, CallTranscriptLine[] lines, string hostBrainId,
+        IConversation conversation, CallRecord callRecord, Voice.CallTranscriptLine[] lines, string hostBrainId,
         string conversationId, DateTimeOffset startedAt, TimeProvider clock, CallRecordRecorder? recordRecorder, ILogger logger)
     {
         var elapsed = clock.GetElapsedTime(callRecord.Started);
@@ -26,8 +29,9 @@ internal static partial class CallSummaryRecorder
             if (recordRecorder is not null && lines.Length > 0 && !string.IsNullOrWhiteSpace(hostBrainId))
             {
                 var p = new CallRecordParticipantDto(hostBrainId, hostBrainId, hostBrainId, CallRecordParticipantDto.RoleHost);
+                var mapped = lines.Select(static l => new CallTranscriptLine(l.TurnId, l.SpeakerId, l.SpeakerName, l.Text, l.At, l.IsFinal)).ToArray();
                 await recordRecorder.RecordAsync(
-                    new BrainId(hostBrainId), callId, conversationId, "voice", startedAt, endedAt, [p], lines,
+                    new BrainId(hostBrainId), callId, conversationId, "voice", startedAt, endedAt, [p], mapped,
                     $"Voice call · {Math.Max(1, (int)Math.Round(elapsed.TotalSeconds))} s", hostBrainId, CancellationToken.None).ConfigureAwait(false);
             }
         }

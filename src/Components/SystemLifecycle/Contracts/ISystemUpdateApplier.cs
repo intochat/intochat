@@ -1,9 +1,5 @@
 namespace IntoChat.SystemLifecycle;
 
-/// <summary>
-/// Hexagonal port abstracting OS update staging and activation across Hosted Desktop Harness
-/// (Velopack binary deltas on macOS/Windows) and Bare-Metal Sovereign OS (A/B EROFS + dm-verity slots).
-/// </summary>
 public interface ISystemUpdateApplier
 {
     string ApplierKind { get; }

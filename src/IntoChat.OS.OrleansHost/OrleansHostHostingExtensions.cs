@@ -1,5 +1,14 @@
+using DigitalBrain.State;
+using IntoChat.OS.Host.Storage;
+using IntoChat.OS.Modules.AI.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Orleans.Configuration;
 using Orleans.Hosting;
+using Orleans.Journaling;
+using Orleans.Serialization;
+using Orleans.Storage;
 
 namespace IntoChat.OS.OrleansHost;
 
@@ -15,6 +24,7 @@ public static class OrleansHostHostingExtensions
         IEnumerable<IOrleansHostModule>? modules = null)
     {
         ArgumentNullException.ThrowIfNull(silo);
+        _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(WorkItemGrain).Assembly));
         if (modules is not null)
         {
             foreach (var module in modules)
@@ -24,6 +34,39 @@ public static class OrleansHostHostingExtensions
         }
 
         return silo;
+    }
+
+    public static ISiloBuilder AddSqliteJournalStorage(this ISiloBuilder silo, string providerName = "Default")
+    {
+        ArgumentNullException.ThrowIfNull(silo);
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerName);
+        return silo.AddJournalStorage<SqliteJournalStorageProvider>(
+            providerName,
+            static sp => new SqliteJournalStorageProvider(
+                sp.GetRequiredService<SqliteBrainStateStore>(),
+                sp.GetService<IOptions<JournaledStateManagerOptions>>()));
+    }
+
+    public static IServiceCollection AddSqliteGrainStorage(this IServiceCollection services, string storeName)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(storeName);
+        foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IGrainStorage) && Equals(d.ServiceKey, storeName)).ToArray())
+        {
+            _ = services.Remove(descriptor);
+        }
+
+        return services.AddKeyedSingleton<IGrainStorage>(storeName, (sp, _) => new SqliteGrainStorage(
+            storeName,
+            sp.GetRequiredService<SqliteBrainStateStore>(),
+            sp.GetRequiredService<IGrainStorageSerializer>()));
+    }
+
+    public static IServiceCollection AddSqliteReminderTable(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        _ = services.RemoveAll<IReminderTable>();
+        return services.AddSingleton<IReminderTable>(static sp => new SqliteReminderTable(sp.GetRequiredService<SqliteBrainStateStore>()));
     }
 
     public static void ConfigureSingleSiloMembership(

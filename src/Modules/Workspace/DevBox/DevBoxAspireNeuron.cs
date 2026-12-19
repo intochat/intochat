@@ -26,7 +26,7 @@ internal sealed class DevBoxAspireNeuron(DevBoxBackendRouter router) : Neuron<De
             new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "aspire.start", WorktreeId: worktreeId,
                 WorkspaceRoot: info.Placement.WorkspaceRoot, RelativePath: appHostRelativePath, ExtraArgs: extraArgs),
             ct).ConfigureAwait(true);
-        var status = resp.AspireStatus ?? new DevBoxAspireStatus(resp.Ok, appHostRelativePath, null, [], LastError: resp.Error);
+        var status = resp.AspireStatus ?? new DevBoxAspireStatus(resp.Ok, appHostRelativePath, null, null, [], 0, resp.Error, Context.Time.GetUtcNow());
         var tracesResp = await DispatchOrThrowAsync(
             info.Placement,
             new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "aspire.traces", WorktreeId: worktreeId,
@@ -43,7 +43,7 @@ internal sealed class DevBoxAspireNeuron(DevBoxBackendRouter router) : Neuron<De
             info.Placement,
             new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "aspire.stop", WorktreeId: worktreeId, WorkspaceRoot: info.Placement.WorkspaceRoot),
             ct).ConfigureAwait(true);
-        var status = resp.AspireStatus ?? new DevBoxAspireStatus(false, State.AppHostPath, null, []);
+        var status = resp.AspireStatus ?? new DevBoxAspireStatus(false, State.AppHostPath, null, null, [], 0, null, Context.Time.GetUtcNow());
         var tracesResp = await DispatchOrThrowAsync(
             info.Placement,
             new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "aspire.traces", WorktreeId: worktreeId,

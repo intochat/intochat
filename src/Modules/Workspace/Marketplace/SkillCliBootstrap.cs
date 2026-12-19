@@ -7,6 +7,8 @@ public static class SkillCliBootstrap
 {
     public const int UsageExitCode = 2;
 
+    public static Func<string, SkillBundle?>? ShippedSkillResolver { get; set; }
+
     public delegate Task<(int StatusCode, string ResponseBody)> SkillPublishHttpPostAsync(
         string url, byte[] payloadUtf8, string? bearerToken, CancellationToken ct);
 

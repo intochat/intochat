@@ -53,6 +53,16 @@
     <InternalsVisibleTo Include="IntoChat.OS.Core" />
     <InternalsVisibleTo Include="IntoChat.OS.Kernel" />
     <InternalsVisibleTo Include="IntoChat.OS.AppHost" />
+    <InternalsVisibleTo Include="IntoChat.OS.OrleansHost" />
+    <InternalsVisibleTo Include="IntoChat.OS.Plugins.Media" />
+    <InternalsVisibleTo Include="IntoChat.OS.Modules.Workspace" />
+    <InternalsVisibleTo Include="IntoChat.Features.Shell" />
+    <InternalsVisibleTo Include="IntoChat.Features.Studios" />
+    <InternalsVisibleTo Include="IntoChat.Components.Aspire" />
+    <InternalsVisibleTo Include="IntoChat.Components.CiRunners" />
+    <InternalsVisibleTo Include="IntoChat.Components.ComputeFabric" />
+    <InternalsVisibleTo Include="IntoChat.Components.SystemLifecycle" />
+    <InternalsVisibleTo Include="IntoChat.Mesh" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Support" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />

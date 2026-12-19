@@ -6,8 +6,6 @@ using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.AI.Calls.Presentation;
-using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Devices.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -43,15 +41,7 @@ internal sealed class LiveKitSessionRunner(
     IVoiceActivityDetector? vad)
 {
     private readonly ConcurrentBag<Task> _trackTasks = [];
-    private LiveKitAudioBridge? _audioBridge;
-    private LiveKitAudioEgressPipeline? _egress;
-    private IRealtimeClient? _realtimeClient;
-    private IRealtimeClientSession? _realtimeSession;
-    private CascadedVoicePipeline? _cascadedPipeline;
-    private Voice<ITextToSpeechClient>? _groupSpeak;
-    private CascadedBrainResponder? _cascadedResponder;
-    private TalkToolDispatcher? _tools;
-    private RealtimeVoiceTurnEngine? _turnEngine;
+    private LiveKitVoiceSetupResult? _voice;
     private IConversation? _conversation;
     private Caller? _sessionCaller;
     private string? _lastFinalUtterance;
@@ -65,98 +55,35 @@ internal sealed class LiveKitSessionRunner(
             using var callerScope = edge.Enter(_sessionCaller);
             if (!await tracker.WaitForHumanOrDisconnectAsync(ct).ConfigureAwait(false)) { return; }
 
-            var (convKey, parsedConv, convSlot) = ResolveConversation(conversationId);
+            var (convKey, parsedConv, convSlot) = LiveKitSessionSetup.ResolveConversation(neuronProxies, hostBrain, conversationId);
             _conversation = convSlot;
             var talk = voicePreferences?.CaptionsOnly == true
                 ? new TalkVoice(null, null, false, 24_000, "The assistant is not in this call.")
                 : await voiceClients.Talk(hostBrain.Value, parsedConv, ct).ConfigureAwait(false);
-            var locale = await VoiceLocalePolicy.ResolveForBrainAsync(neuronProxies, hostBrain, logger, ct).ConfigureAwait(false);
-            var floor = new ConversationFloor(clock);
-            _answerReason = talk.Unavailable;
-
-            if (talk.IsReady) { await SetupVoiceAsync(convKey, convSlot, talk, locale, floor, ct).ConfigureAwait(false); }
-            else { logger.LogInformation("LiveKit room {RoomId} runs captions only: {Reason}", roomId.Value, _answerReason ?? "no answering model is ready."); }
-
-            await eventSink.PublishCapabilitiesAsync(tracker.Session.Answers, true, _answerReason, ct).ConfigureAwait(false);
-            tracker.MarkCapabilitiesPublished(_answerReason);
-            await RunTrackLoopAsync(talk, locale, floor, ct).ConfigureAwait(false);
+            await InitializeAndRunLoopAsync(convKey, convSlot, talk, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { logger.LogDebug("Assistant LiveKit session cancelled for room {RoomId}.", roomId.Value); }
         catch (Exception ex) { logger.LogError(ex, "Assistant LiveKit session error in room {RoomId}.", roomId.Value); await eventSink.PublishErrorAsync(ex.Message, CancellationToken.None).ConfigureAwait(false); }
         finally { await CleanupAsync().ConfigureAwait(false); }
     }
 
-    private (string ConvKey, ConversationId ParsedConv, IConversation Slot) ResolveConversation(string rawConvId)
+    private async Task InitializeAndRunLoopAsync(string convKey, IConversation convSlot, TalkVoice talk, CancellationToken ct)
     {
-        var convKey = CallTargetResolver.NormalizeConversationKey(rawConvId, hostBrain.Value);
-        var rawShort = convKey.StartsWith("conversations/", StringComparison.OrdinalIgnoreCase) ? convKey["conversations/".Length..] : convKey;
-        if (!ConversationId.TryParse(rawShort, out var parsedConv)) { _ = ConversationId.TryParse("main", out parsedConv); }
-        return (convKey, parsedConv, neuronProxies.Get<IConversation>(new NeuronId(hostBrain, IConversation.Type, convKey)));
-    }
-
-    private async Task SetupVoiceAsync(
-        string convKey, IConversation convSlot, TalkVoice talk, VoiceLocalePolicy locale, ConversationFloor floor, CancellationToken ct)
-    {
-        tracker.Session.Assistant = AssistantPresence.Answering;
-        _answerReason = null;
-        var rawVoice = !string.IsNullOrWhiteSpace(voicePreferences?.Voice)
-            ? VoiceSettings.NormalizeVoicePersona(voicePreferences.Voice)
-            : await VoiceSettings.ReadVoicePersonaAsync(neuronProxies, hostBrain, ct, logger).ConfigureAwait(false);
-        _audioBridge = await LiveKitAudioBridge.CreateAndPublishAsync(
-            active.Room, $"{host.AgentIdentity}-audio", InoLiveKitSessionHost.OutputSampleRate, clock, logger, ct: ct).ConfigureAwait(false);
-        _egress = new LiveKitAudioEgressPipeline(_audioBridge, active.Room, host.EventTopic, logger);
-
-        await AttachCascadedAsync(convSlot, talk, rawVoice, ct).ConfigureAwait(false);
-        if (talk.Client is not null) { await AttachRealtimeAsync(convKey, convSlot, talk, rawVoice, locale, floor, ct).ConfigureAwait(false); }
-    }
-
-    private async Task AttachCascadedAsync(IConversation convSlot, TalkVoice talk, string? rawVoice, CancellationToken ct)
-    {
-        if (talk.Cascaded is { } cascaded)
+        var locale = await VoiceLocalePolicy.ResolveForBrainAsync(neuronProxies, hostBrain, logger, ct).ConfigureAwait(false);
+        var floor = new ConversationFloor(clock);
+        _answerReason = talk.Unavailable;
+        if (talk.IsReady)
         {
-            _cascadedPipeline = cascaded;
-            _cascadedResponder = new CascadedBrainResponder(
-                host.AgentIdentity, host.AgentDisplayName, cascaded.OpenChatAsync, cascaded.Speak,
-                _egress!, eventSink, transcripts, callRecord, clock, rawVoice, logger);
-            return;
+            _voice = await LiveKitSessionSetup.SetupVoiceAsync(
+                host, active, hostBrain, roomId, convKey, convSlot, talk, voicePreferences, locale, floor,
+                callRecord, tracker, transcripts, eventSink, voiceClients, neuronProxies, brains, edge, clock,
+                logger, surface, () => Volatile.Read(ref _lastFinalUtterance), ct).ConfigureAwait(false);
+            _answerReason = null;
         }
-
-        var speakVoice = await voiceClients.Speak(hostBrain.Value, ct).ConfigureAwait(false);
-        if (speakVoice.Client is null) { return; }
-        _groupSpeak = speakVoice;
-        _cascadedResponder = new CascadedBrainResponder(
-            host.AgentIdentity, host.AgentDisplayName,
-            (onTool, _) => Task.FromResult<IChatClient>(new Conversations.ConversationChatClient(
-                convSlot, brains.Open(hostBrain.Value),
-                onTool is null ? null : (ev, token) => onTool(new TalkTool(ev.Id, ev.Name, ev.Status, ev.Label), token))),
-            speakVoice.Client, _egress!, eventSink, transcripts, callRecord, clock, rawVoice, logger);
-    }
-
-    private async Task AttachRealtimeAsync(
-        string convKey, IConversation convSlot, TalkVoice talk, string? rawVoice, VoiceLocalePolicy locale, ConversationFloor floor, CancellationToken ct)
-    {
-        _realtimeClient = talk.Client!;
-        var resolvedVoice = ResolveProviderVoice(talk.Model, rawVoice);
-        var curatedTools = await VoiceContextAssembler.BuildVoiceToolsAsync(neuronProxies, hostBrain, convKey, surface, edge, logger, ct).ConfigureAwait(false);
-        var instructions = await VoiceContextAssembler.BuildInstructionsAsync(
-            neuronProxies, hostBrain, convSlot, host.AgentDisplayName, tracker.Session.IsSoloOwnerCall, logger, ct, locale, edge).ConfigureAwait(false);
-        var options = TalkEndpoint.BuildSessionOptions(talk, resolvedVoice, instructions, curatedTools, false, locale.IsoCode);
-        _realtimeSession = await _realtimeClient.CreateSessionAsync(options, ct).ConfigureAwait(false);
-
-        _tools = new TalkToolDispatcher(
-            (ev, token) => LiveKitAudioEgressPipeline.ForwardTalkEventAsync(eventSink, ev, token),
-            _realtimeSession,
-            (req, token, onTool) => TalkToolDispatcher.ExecuteBrainTurnAsync(convSlot, brains, hostBrain.Value, req, token, onTool),
-            logger,
-            curatedTools: curatedTools.OfType<AIFunction>()
-                .Where(static f => !string.Equals(f.Name, TalkToolDispatcher.BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
-                .ToDictionary(static f => f.Name, StringComparer.OrdinalIgnoreCase),
-            allowPrivateOwnerTools: speakerId => CallTurnPolicy.MayUseOwnerTools(tracker.Session, speakerId));
-
-        _turnEngine = new RealtimeVoiceTurnEngine(
-            roomId, host.AgentIdentity, host.AgentDisplayName, convSlot, talk, _realtimeSession,
-            _egress!, eventSink, transcripts, _tools, callRecord, clock, logger,
-            () => Volatile.Read(ref _lastFinalUtterance), floor: floor);
+        else { logger.LogInformation("LiveKit room {RoomId} runs captions only: {Reason}", roomId.Value, _answerReason ?? "no answering model is ready."); }
+        await eventSink.PublishCapabilitiesAsync(tracker.Session.Answers, true, _answerReason, ct).ConfigureAwait(false);
+        tracker.MarkCapabilitiesPublished(_answerReason);
+        await RunTrackLoopAsync(talk, locale, floor, ct).ConfigureAwait(false);
     }
 
     private async Task RunTrackLoopAsync(TalkVoice talk, VoiceLocalePolicy locale, ConversationFloor floor, CancellationToken ct)
@@ -165,32 +92,27 @@ internal sealed class LiveKitSessionRunner(
             hostBrain, host.AgentIdentity.Replace("agent-", "", StringComparison.Ordinal), talk.InputRate, locale,
             tracker.Session, floor, callRecord, transcript, transcripts, eventSink, voiceClients, edge, clock, logger,
             text => Volatile.Write(ref _lastFinalUtterance, text),
-            _audioBridge, _realtimeSession, _turnEngine, _cascadedResponder, _cascadedPipeline?.Vad ?? vad);
-
+            _voice?.AudioBridge, _voice?.RealtimeSession, _voice?.TurnEngine, _voice?.CascadedResponder, _voice?.CascadedPipeline?.Vad ?? vad);
         void OnData(object? _, DataReceivedEventArgs ev) => LiveKitAudioEgressPipeline.HandleControlPacket(
-            ev, host.ControlTopic, tracker.Session, floor, _cascadedResponder, _turnEngine, _egress ?? (ICallAudioOutput)_audioBridge!, _tools, _realtimeSession, eventSink, logger, ct);
+            ev, host.ControlTopic, tracker.Session, floor, _voice?.CascadedResponder, _voice?.TurnEngine,
+            _voice?.Egress ?? (ICallAudioOutput?)_voice?.AudioBridge, _voice?.Tools, _voice?.RealtimeSession, eventSink, logger, ct);
         void OnSubscribed(object? _, TrackSubscribedEventArgs ev) => AttachTrack(ev.Track, ev.Participant, ingress, ct);
-
         active.Room.DataReceived += OnData;
         active.Room.TrackSubscribed += OnSubscribed;
-        try
-        {
-            AttachExistingTracks(ingress, ct);
-            await eventSink.PublishStateAsync("listening", ct).ConfigureAwait(false);
-            if (_turnEngine is not null && _realtimeSession is not null && tracker.Session.IsSoloOwnerCall && !talk.RecordsItself)
-            {
-                _ = VoiceSessionTurnCoordinator.SendUserPromptAndCreateResponseSafeAsync(_realtimeSession, locale.BuildInitialGreetingPrompt(), logger, ct);
-            }
+        try { await PumpActiveRoomAsync(ingress, talk, locale, ct).ConfigureAwait(false); }
+        finally { active.Room.DataReceived -= OnData; active.Room.TrackSubscribed -= OnSubscribed; if (_voice?.Tools is not null) { await _voice.Tools.CancelAndDrainAsync().ConfigureAwait(false); } }
+    }
 
-            if (_turnEngine is not null) { await _turnEngine.RunAsync(ct).ConfigureAwait(false); }
-            else { await Task.WhenAny(tracker.DisconnectedTask, Task.Delay(Timeout.InfiniteTimeSpan, clock, ct)).ConfigureAwait(false); }
-        }
-        finally
+    private async Task PumpActiveRoomAsync(LiveKitAudioIngressPipeline ingress, TalkVoice talk, VoiceLocalePolicy locale, CancellationToken ct)
+    {
+        AttachExistingTracks(ingress, ct);
+        await eventSink.PublishStateAsync("listening", ct).ConfigureAwait(false);
+        if (_voice?.TurnEngine is not null && _voice.RealtimeSession is not null && tracker.Session.IsSoloOwnerCall && !talk.RecordsItself)
         {
-            active.Room.DataReceived -= OnData;
-            active.Room.TrackSubscribed -= OnSubscribed;
-            if (_tools is not null) { await _tools.CancelAndDrainAsync().ConfigureAwait(false); }
+            _ = VoiceRealtimeSessionCommands.SendUserPromptAndCreateResponseSafeAsync(_voice.RealtimeSession, locale.BuildInitialGreetingPrompt(), logger, ct);
         }
+        if (_voice?.TurnEngine is not null) { await _voice.TurnEngine.RunAsync(ct).ConfigureAwait(false); }
+        else { await Task.WhenAny(tracker.DisconnectedTask, Task.Delay(Timeout.InfiniteTimeSpan, clock, ct)).ConfigureAwait(false); }
     }
 
     private void AttachExistingTracks(LiveKitAudioIngressPipeline ingress, CancellationToken ct)
@@ -240,26 +162,20 @@ internal sealed class LiveKitSessionRunner(
 
     private async Task DisposeResourcesAsync()
     {
-        if (_cascadedResponder is not null)
+        if (_voice is null) { return; }
+        if (_voice.CascadedResponder is not null)
         {
-            try { await _cascadedResponder.DisposeAsync().ConfigureAwait(false); }
+            try { await _voice.CascadedResponder.DisposeAsync().ConfigureAwait(false); }
             catch (Exception ex) { logger.LogDebug(ex, "Error disposing cascaded responder for room {RoomId}.", roomId.Value); }
         }
-        _cascadedPipeline?.Dispose();
-        _groupSpeak?.Client?.Dispose();
-        if (_realtimeSession is not null)
+        _voice.CascadedPipeline?.Dispose();
+        _voice.GroupSpeak?.Client?.Dispose();
+        if (_voice.RealtimeSession is not null)
         {
-            try { await _realtimeSession.DisposeAsync().ConfigureAwait(false); }
+            try { await _voice.RealtimeSession.DisposeAsync().ConfigureAwait(false); }
             catch (Exception ex) { logger.LogDebug(ex, "Error disposing realtime session for room {RoomId}.", roomId.Value); }
         }
-        _realtimeClient?.Dispose();
-        if (_egress is not null) { await _egress.DisposeAsync().ConfigureAwait(false); }
-        else { _audioBridge?.Dispose(); }
-    }
-
-    private static string? ResolveProviderVoice(ModelId? model, string? rawVoice)
-    {
-        var card = model is { Value.Length: > 0 } ? KnownModels.Find(model.Value.Value) : null;
-        return card?.Provider == AiProvider.Google ? rawVoice : VoiceSettings.ResolveOpenAiRealtimeVoice(rawVoice);
+        _voice.RealtimeClient?.Dispose();
+        await _voice.Egress.DisposeAsync().ConfigureAwait(false);
     }
 }

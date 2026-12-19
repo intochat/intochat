@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
 using System.Text.Json;
+using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Neurons;
@@ -130,28 +131,24 @@ internal static partial class TalkEndpoint
         limitCts.CancelAfter(MaxSessionDuration);
         using var timer = preemption is not null ? new PeriodicTimer(TimeSpan.FromSeconds(10), clock) : null;
         var heartbeat = timer is not null ? RunHeartbeatAsync(timer, preemption!, leaseId, limitCts.Token) : Task.CompletedTask;
-
         try
         {
-            if (talk.Cascaded is { } cascaded)
-            {
-                using var _cascaded = cascaded;
-                using var ws = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), limitCts.Token, logger);
-                await new CascadedTalkWebSocketBridge(
-                    ws, cascaded.Hear, cascaded.Speak, cascaded.Vad, cascaded.OpenChatAsync,
-                    conversation, caller.Brain, conversationId.Value, voicePersona, clock, logger!, recorder, locale)
-                    .RunAsync(limitCts.Token).ConfigureAwait(false);
-                return;
-            }
-
+            if (talk.Cascaded is { } cascaded) { await RunCascadedSessionAsync(http, cascaded, conversation, caller, conversationId, voicePersona, clock, logger, recorder, locale, limitCts.Token).ConfigureAwait(false); return; }
             await RunRealtimeSessionAsync(http, brain, brains, caller, conversationId, convKey, conversation, talk, voicePersona, locale, clock, recorder, loggerFactory, logger, limitCts.Token, ct).ConfigureAwait(false);
         }
-        finally
-        {
-            await limitCts.CancelAsync().ConfigureAwait(false);
-            try { await heartbeat.ConfigureAwait(false); }
-            catch (OperationCanceledException ex) { _ = ex; }
-        }
+        finally { await limitCts.CancelAsync().ConfigureAwait(false); try { await heartbeat.ConfigureAwait(false); } catch (OperationCanceledException ex) { _ = ex; } }
+    }
+
+    private static async Task RunCascadedSessionAsync(
+        HttpContext http, CascadedVoicePipeline cascaded, IConversation conversation, Caller caller, ConversationId conversationId,
+        string? voicePersona, TimeProvider clock, ILogger? logger, CallRecordRecorder? recorder, VoiceLocalePolicy locale, CancellationToken limitCt)
+    {
+        using var _cascaded = cascaded;
+        using var ws = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), limitCt, logger);
+        await new CascadedTalkWebSocketBridge(
+            ws, cascaded.Hear, cascaded.Speak, cascaded.Vad, cascaded.OpenChatAsync,
+            conversation, caller.Brain, conversationId.Value, voicePersona, clock, logger!, recorder, locale)
+            .RunAsync(limitCt).ConfigureAwait(false);
     }
 
     private static async Task RunRealtimeSessionAsync(

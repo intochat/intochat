@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.Packages;
 using Org.BouncyCastle.Crypto.Parameters;
@@ -20,7 +21,7 @@ public sealed record PackageValidationResult(
     public static PackageValidationResult Fail(string error) => new(false, Error: error);
 }
 
-public static class PackageArchiveValidator
+public static partial class PackageArchiveValidator
 {
     private const int Ed25519PublicKeyBytes = 32;
     private const int Ed25519SignatureBytes = 64;
@@ -110,10 +111,10 @@ public static class PackageArchiveValidator
         ZipArchive archive;
         try { archive = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: false); }
         catch (InvalidDataException) { return PackageValidationResult.Fail("Package archive is not a valid ZIP container."); }
-        using (archive) { return ValidateArchiveEntries(archive, sha256, knowledgeIngestor ?? new OsKnowledgeIngestor()); }
+        using (archive) { return ValidateArchiveEntries(archive, sha256, knowledgeIngestor); }
     }
 
-    private static PackageValidationResult ValidateArchiveEntries(ZipArchive archive, string contentSha256, IOsKnowledgeIngestor ingestor)
+    private static PackageValidationResult ValidateArchiveEntries(ZipArchive archive, string contentSha256, IOsKnowledgeIngestor? ingestor)
     {
         if (!ValidateZipContainment(archive, Path.Combine(Path.GetTempPath(), "intochat-pkg-verify"), out var zipErr))
         { return PackageValidationResult.Fail(zipErr!); }
@@ -143,7 +144,7 @@ public static class PackageArchiveValidator
         return true;
     }
 
-    private static string? ValidateSettingsAndPrivacy(PackageManifest manifest, string manifestJson, IOsKnowledgeIngestor ingestor)
+    private static string? ValidateSettingsAndPrivacy(PackageManifest manifest, string manifestJson, IOsKnowledgeIngestor? ingestor)
     {
         foreach (var setting in manifest.SettingsSchema?.Entries ?? [])
         {
@@ -151,9 +152,36 @@ public static class PackageArchiveValidator
             if (!r.IsValid) { return r.Error; }
         }
         var envelope = new KnowledgeEnvelope("package-validation", $"pkg:{manifest.Id}@{manifest.Version}", "package-manifest",
-            "packages", manifest.Title ?? manifest.Id, manifestJson, DateTimeOffset.UtcNow, [$"package:{manifest.Id}@{manifest.Version}"]);
-        return ingestor.IsBlockedByVaultOrPiiGate(envelope, out var reason) ? $"Package manifest blocked by Vault/PII privacy gate: {reason}" : null;
+            "packages", manifest.Title ?? manifest.Id, manifestJson, DateTimeOffset.UtcNow, Tags: [$"package:{manifest.Id}@{manifest.Version}"]);
+        var blocked = ingestor is not null
+            ? ingestor.IsBlockedByVaultOrPiiGate(envelope, out var reason)
+            : IsBlockedByVaultOrPiiGate(envelope, out reason);
+        return blocked ? $"Package manifest blocked by Vault/PII privacy gate: {reason}" : null;
     }
+
+    internal static bool IsBlockedByVaultOrPiiGate(KnowledgeEnvelope envelope, out string? reason)
+    {
+        foreach (var value in new[] { envelope.Title, envelope.Text })
+        {
+            if (string.IsNullOrWhiteSpace(value)) { continue; }
+            foreach (var token in BlockedTokens)
+            {
+                if (value.Contains(token, StringComparison.OrdinalIgnoreCase)) { reason = $"vault_or_secret:{token}"; return true; }
+            }
+            if (AwsAccessKeyRegex().IsMatch(value)) { reason = "secret:aws_access_key"; return true; }
+            if (UsSsnRegex().IsMatch(value)) { reason = "pii:us_ssn"; return true; }
+        }
+        reason = null;
+        return false;
+    }
+
+    private static readonly string[] BlockedTokens = ["pinvault://", "vault://", "-----BEGIN ", "sk-", "ghp_", "glpat-"];
+
+    [GeneratedRegex(@"\bAKIA[0-9A-Z]{16}\b", RegexOptions.CultureInvariant)]
+    private static partial Regex AwsAccessKeyRegex();
+
+    [GeneratedRegex(@"\b\d{3}-\d{2}-\d{4}\b", RegexOptions.CultureInvariant)]
+    private static partial Regex UsSsnRegex();
 
     private static string? ValidateSandboxAssembly(ZipArchive archive, PackageManifest manifest)
     {

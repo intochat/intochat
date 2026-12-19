@@ -25,6 +25,9 @@
     <ProjectReference Include="../IntoChat.OS.Release/IntoChat.OS.Release.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../IntoChat.OS.Plugins.Media/IntoChat.OS.Plugins.Media.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../IntoChat.OS.OrleansHost/IntoChat.OS.OrleansHost.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" IsAspireProjectResource="false" />

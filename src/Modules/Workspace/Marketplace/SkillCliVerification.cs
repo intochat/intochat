@@ -44,11 +44,7 @@ internal static class SkillCliVerification
     }
 
     public static SkillBundle? FindShippedSkill(string skillId)
-    {
-        if (ShippedSkillCatalog.FindById(skillId) is { } direct) { return direct; }
-        var trimmed = skillId.Trim();
-        return ShippedSkillCatalog.All.FirstOrDefault(b => b.Manifest.SkillId.EndsWith("/" + trimmed, StringComparison.OrdinalIgnoreCase));
-    }
+        => string.IsNullOrWhiteSpace(skillId) ? null : SkillCliBootstrap.ShippedSkillResolver?.Invoke(skillId.Trim());
 
     private static SkillBundle BuildFromShipped(
         SkillBundle shipped, GiExportedExpertisePack? csrExpertise, string skillId, string slug, string? versionOverride, string? publisherOverride)

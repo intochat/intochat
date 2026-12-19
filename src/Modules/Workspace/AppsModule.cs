@@ -4,6 +4,7 @@ using System.Reflection;
 using DigitalBrain.Brains;
 using DigitalBrain.Invocation;
 using DigitalBrain.Modules;
+using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Modules.Options;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans.Capabilities;
@@ -27,6 +28,8 @@ namespace IntoChat.OS.Modules.Apps;
 [DigitalBrain.Modules.Module("apps")]
 public sealed partial class AppsModule : DigitalBrain.Modules.Module, IHttpModule
 {
+    internal const string ManifestName = "apps";
+
     public static ModuleManifest Manifest { get; } = new(
         Provides: [],
         Requires: [],
@@ -70,9 +73,6 @@ public sealed partial class AppsModule : DigitalBrain.Modules.Module, IHttpModul
         RuntimeProtocol.Register(WorkspaceJsonContext.Default);
         RuntimeProtocol.Register(WorkspacePascalJsonContext.Default);
         RuntimeProtocol.Register(InstallationJsonContext.Default);
-        RuntimeProtocol.Register(HandleLandingJsonContext.Default);
-        RuntimeProtocol.Register(SpaceHttpJsonContext.Default);
-        RuntimeProtocol.Register(SpaceSkillBundleJsonContext.Default);
     }
 
     private static void ConfigureCatalogAndSandbox(IServiceCollection services)
@@ -111,7 +111,6 @@ public sealed partial class AppsModule : DigitalBrain.Modules.Module, IHttpModul
             sp.GetService<TimeProvider>()));
         services.TryAddSingleton<IInstallationStore, InstallationStoreProvider>();
         services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, FeatureBootLifecycle>();
-        services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, FilesLifecycle>();
     }
 
     public void Configure(IEndpointRouteBuilder endpoints)

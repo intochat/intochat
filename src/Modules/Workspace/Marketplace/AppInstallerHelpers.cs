@@ -9,6 +9,8 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.State;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 using Idn = DigitalBrain.Capabilities.Identity;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -17,7 +19,7 @@ internal static class AppInstallerHelpers
 {
     public static IApp AppIn(IServiceProvider plain, string scope, string name)
     {
-        var app = AppRef.Of(new BrainId(scope), name);
+        var app = HostAppRef.Of(new BrainId(scope), name);
         return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
             ? proxies.Get<IApp>(app.Neuron)
             : SiloNeurons.Get<IApp>(plain, app.Neuron);
@@ -56,7 +58,7 @@ internal static class AppInstallerHelpers
             var brain = caller.Brain;
             foreach (var type in types)
             {
-                await identityClient.GrantAsOwner(brain.Value, Idn.Grant.Tuple($"brain:{brain.Value}", $"app:{appKey}", AppRef.Of(brain, appKey).Key, type)).ConfigureAwait(true);
+                await identityClient.GrantAsOwner(brain.Value, Idn.Grant.Tuple($"brain:{brain.Value}", $"app:{appKey}", HostAppRef.Of(brain, appKey).Key, type)).ConfigureAwait(true);
             }
             return;
         }

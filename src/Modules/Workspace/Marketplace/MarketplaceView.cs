@@ -77,7 +77,7 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
         if (listing.Source is AppSource.Shipped) { return await catalog.Find(listing.Publisher, listing.Name).WaitAsync(ct).ConfigureAwait(true); }
         if (listing.Source is AppSource.Brain published && published.Scope() is { } scope && services.GetService<INeuronProxies>() is { } proxies)
         {
-            return await proxies.Get<IApp>(AppRef.Of(new BrainId(scope), listing.Name).Neuron).ExportPublished().WaitAsync(ct).ConfigureAwait(true);
+            return await proxies.Get<IApp>(IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(scope), listing.Name).Neuron).ExportPublished().WaitAsync(ct).ConfigureAwait(true);
         }
         return null;
     }

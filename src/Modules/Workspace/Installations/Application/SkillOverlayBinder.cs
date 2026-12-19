@@ -55,7 +55,7 @@ internal sealed partial class SkillOverlayBinder(
             foreach (var r in bundle.Expertise.Rules ?? []) { if (!string.IsNullOrWhiteSpace(r.RuleId)) { trackedRules.Add(r.RuleId.Trim()); trackedKnots.Add(r.RuleId.Trim()); rules++; } }
         }
         _ = await resonance.Observe(new KnotObservation(overlayAnchor, KnotModality.StablePattern, casHash, overlayAnchor,
-            [.. trackedKnots.Where(k => !string.Equals(k, overlayAnchor, StringComparison.Ordinal)).Take(24)], 1.15f,
+            [.. trackedKnots.Where(k => !string.Equals(k, overlayAnchor, StringComparison.Ordinal)).Take(24)], null, 1.15f,
             $"{bundle.Manifest.Title}: {bundle.Manifest.Summary}"), ct).ConfigureAwait(false);
         var (sz, sr) = await ImportScreenRoutingExpertiseAsync(resonance, bundle, skillId, overlayAnchor, mountedScreenKeys, trackedKnots, trackedRules, ct).ConfigureAwait(false);
         return (zettels + sz, rules + sr);
@@ -158,39 +158,10 @@ internal sealed partial class SkillOverlayBinder(
         return localFallback(contract);
     }
 
-    private async Task<(int Zettels, int Rules)> ImportScreenRoutingExpertiseAsync(
+    private Task<(int Zettels, int Rules)> ImportScreenRoutingExpertiseAsync(
         IResonanceField resonance, SkillBundle bundle, string skillId, string overlayAnchor,
         List<string> mountedScreenKeys, HashSet<string> trackedKnots, HashSet<string> trackedRules, CancellationToken ct)
-    {
-        if (mountedScreenKeys.Count == 0) { return (0, 0); }
-        var synthZettels = new List<GiExportedZettel>();
-        var synthRules = new List<GiExportedRule>();
-        foreach (var screenKey in mountedScreenKeys)
-        {
-            var token = SanitizeScreenToken(screenKey);
-            var screenAnchor = $"screen:{screenKey}";
-            string zettelId = $"zettel:screen:{token}", ruleId = $"rule:screen:{token}";
-            var hadZettel = trackedKnots.Contains(zettelId) || (bundle.Expertise?.Zettels ?? []).Any(z => string.Equals(z.KnotId, zettelId, StringComparison.OrdinalIgnoreCase));
-            trackedKnots.UnionWith([screenAnchor, zettelId, ruleId]);
-            trackedRules.Add(ruleId);
-            if (!hadZettel)
-            {
-                synthZettels.Add(new(zettelId, $"DynamicScreen '{screenKey}' for {bundle.Manifest.Title}: {bundle.Manifest.Summary}",
-                    KnotModality.StablePattern, screenAnchor, [overlayAnchor, screenAnchor], 0.96f));
-            }
-            if (!(bundle.Expertise?.Rules ?? []).Any(r => string.Equals(r.RuleId, ruleId, StringComparison.OrdinalIgnoreCase)))
-            {
-                synthRules.Add(new(ruleId, SkillActivationPipeline.BuildScreenRoutingRuleExpression(screenKey, skillId), 1,
-                    [new("screenKey", screenKey), new("skillId", skillId)], 0.98f, 1, [overlayAnchor, screenAnchor]));
-            }
-        }
-        if (synthZettels.Count > 0 || synthRules.Count > 0)
-        {
-            _ = await resonance.ImportExperienceExpertise(new(overlayAnchor, clock.GetUtcNow().ToUnixTimeMilliseconds(),
-                [.. synthZettels], [.. synthRules]), overlayAnchor, ct).ConfigureAwait(false);
-        }
-        return (synthZettels.Count, synthRules.Count);
-    }
+        => SkillScreenRoutingHelper.ImportScreenRoutingExpertiseAsync(resonance, bundle, skillId, overlayAnchor, mountedScreenKeys, trackedKnots, trackedRules, clock, ct);
 
     private async Task SyncSkillRegistryAsync(Func<string, ISkill>? resolveSkill, SkillBundle bundle, ExperienceBehaviorScript script, string sha, CancellationToken ct)
     {
@@ -256,19 +227,7 @@ internal sealed partial class SkillOverlayBinder(
     }
 
     private static CompiledDecisionHead BuildScreenRoutingHead(string skillId, string screenKey, string title, string summary)
-    {
-        const int dim = ProcrustesCompassAligner.CanonicalDimensions;
-        string[] actions = [$"open-screen:{screenKey}"];
-        var embedded = HybridMemoryEmbedder.LocalDeterministicEmbed($"{title} {summary} {screenKey} {skillId}".Trim());
-        var weights = new float[dim];
-        Array.Copy(embedded, weights, Math.Min(embedded.Length, dim));
-        SimdOutcomeSlab.NormalizeInPlace(weights);
-        var tag = new VectorTag("screen-router-384", 1, "aligned-384", dim, ["screen", "skill"]);
-        float[] biases = [0.25f];
-        var sha = CompiledDecisionHead.ComputeWeightsSha256(HeadKind.LinearChoice, tag, actions, weights, biases, 1.0f, 0.25f);
-        return new($"screen-router:{SanitizeScreenToken(screenKey)}", $"screen:{screenKey}", HeadKind.LinearChoice,
-            tag, actions, weights, biases, 1.0f, 0.25f, 0.01, true, sha);
-    }
+        => SkillScreenRoutingHelper.BuildScreenRoutingHead(skillId, screenKey, title, summary);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional IBehaviorHost mount skipped in minimal test host for '{ScriptId}'.")]
     private static partial void LogOptionalMountSkipped(ILogger logger, Exception ex, string scriptId);

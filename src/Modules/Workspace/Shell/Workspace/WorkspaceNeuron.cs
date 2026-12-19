@@ -8,6 +8,7 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Workspace.Signals;
+using AppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Modules.Flutter.Workspace;
 
@@ -181,7 +182,7 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
         if (matchedName is null) { return false; }
 
         var appKey = AppRef.Of(Id.Brain, matchedName).Key;
-        return ShippedApps.Is(await (proxies is not null ? proxies.Get<IApp>(appKey) : Brain.Get<IApp>(PlainNeuronContracts.IdOf(typeof(IApp), appKey))).Read(), matchedName);
+        return ShippedApps.Is(await (proxies is not null ? proxies.Get<IApp>(PlainNeuronContracts.IdOf(typeof(IApp), appKey)) : Brain.Get<IApp>(PlainNeuronContracts.IdOf(typeof(IApp), appKey))).Read(), matchedName);
     }
 
     private void ValidateApplyInput(WorkspaceUpdate next, string operationId)

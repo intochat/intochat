@@ -2,10 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace IntoChat.Aspire;
 
-// The one redactor for everything Aspire hands an agent: resource URLs, console lines, command replies, structured logs and
-// traces. The AppHost's bridge mapping calls it before a value reaches the socket, and AspireNeuron calls it again on every
-// IAspire output, so an older AppHost cannot leak through either. A resource URL loses its fragment, because a fragment
-// carries a browser-only secret (#presence=).
 public static partial class AspireRedaction
 {
     public const string Redacted = "[redacted]";
@@ -103,7 +99,6 @@ public static partial class AspireRedaction
     [GeneratedRegex(@"(?i)\b(password|pwd|client_secret|access_token|refresh_token|api_key|apikey)\s*([=:])\s*([^\s;,""'\}]+)", RegexOptions.CultureInvariant)]
     private static partial Regex KvSecretRegex();
 
-    // presence=<token> (a URL fragment or query) and INTOCHAT_PRESENCE_TOKEN=<token> (a dart-define or an environment line).
     [GeneratedRegex(@"(?i)\b(presence|INTOCHAT_PRESENCE_TOKEN)=(?!\[redacted\])[^\s&#;,""'\]\}\)]+", RegexOptions.CultureInvariant)]
     private static partial Regex PresenceAssignmentRegex();
 

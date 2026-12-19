@@ -82,15 +82,8 @@ internal sealed partial class StartCallHandler(
     }
 
     private async Task<CallLaunchPlan> StartPeerRoomAsync(
-        BrainId callHost,
-        BrainId conversationBrain,
-        bool isConversationHost,
-        string conversationId,
-        bool includeIno,
-        string? roomId,
-        bool videoEnabled,
-        bool liveKitConfigured,
-        CancellationToken ct)
+        BrainId callHost, BrainId conversationBrain, bool isConversationHost, string conversationId,
+        bool includeIno, string? roomId, bool videoEnabled, bool liveKitConfigured, CancellationToken ct)
     {
         if (!liveKitConfigured)
         {

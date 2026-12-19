@@ -18,6 +18,10 @@
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\Components\Mesh\Contracts\IntoChat.Mesh.Contracts.csproj" />
     <ProjectReference Include="..\..\IntoChat.OS\IntoChat.OS.csproj" />
     <ProjectReference Include="..\..\IntoChat.OS.Host\IntoChat.OS.Host.csproj" />
@@ -26,5 +30,6 @@
     <ProjectReference Include="..\..\..\framework\src\DigitalBrain\DigitalBrain.csproj" />
     <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Identity.Local\DigitalBrain.Identity.Local.csproj" />
     <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Runtime.Http\DigitalBrain.Runtime.Http.csproj" />
+    <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Runtime.Orleans\DigitalBrain.Runtime.Orleans.csproj" />
   </ItemGroup>
 </Project>

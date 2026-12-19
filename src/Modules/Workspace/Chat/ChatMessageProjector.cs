@@ -137,7 +137,7 @@ internal static partial class ChatWorkspaceDomain
             var runTools = run.ToolCalls.Length > 0 ? run.ToolCalls.Where(static t => !string.IsNullOrWhiteSpace(t.Name)).Select(static t => t.Name).ToArray() : null;
             messages.Add(new ChatMessageDto(runEntryId, "assistant", defaultAgentId, defaultAgentName, run.Reply ?? string.Empty,
                 run.EndedAt ?? run.StartedAt, run.Model?.Model, null, [], [], null, false,
-                runTools is { Length: > 0 } ? runTools : null, ErrorText: run.Error));
+                ToolNames: runTools is { Length: > 0 } ? runTools : null, ErrorText: run.Error));
         }
     }
 
@@ -153,7 +153,7 @@ internal static partial class ChatWorkspaceDomain
         return new ChatMessageDto(
             said.Id.Value, role, authorId, authorName, displayText, said.At, said.Model?.Value, said.ReplyTo?.Value,
             said.Attachments ?? [], reactions, said.EditedAt, said.Deleted, said.CallSummary, said.MessageId,
-            toolNames, isSelf, authorAvatarUrl)
+            ToolNames: toolNames, IsSelf: isSelf, AuthorAvatarUrl: authorAvatarUrl)
         { GiReceipt = said.GiReceipt, Embeds = embeds };
     }
 

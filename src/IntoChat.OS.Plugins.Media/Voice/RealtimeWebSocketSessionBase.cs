@@ -21,38 +21,36 @@ internal abstract partial class RealtimeWebSocketSessionBase(
         Func<CancellationToken, Task> onInterruptAsync,
         CancellationTokenSource pumpCts)
     {
-        var buffer = new byte[16 * 1024];
-        var lastAudioTimestamp = clock.GetTimestamp();
-
         try
         {
-            while (!pumpCts.IsCancellationRequested && transport.IsOpen)
-            {
-                var remainingSilence = SilenceTimeout - clock.GetElapsedTime(Volatile.Read(ref lastAudioTimestamp));
-                if (remainingSilence <= TimeSpan.Zero) { break; }
+            await PumpFramesAsync(onBinaryAsync, onInterruptAsync, pumpCts).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { await pumpCts.CancelAsync().ConfigureAwait(false); }
+        catch (WebSocketException error) { WarnReadingFrame(logger, error); }
+        catch (InvalidDataException error) { WarnOversizedFrame(logger, error); }
+    }
 
-                using var silenceCts = CancellationTokenSource.CreateLinkedTokenSource(pumpCts.Token);
-                silenceCts.CancelAfter(remainingSilence);
-                var (messageType, payload) = await transport.ReceiveFrameAsync(buffer, silenceCts.Token).ConfigureAwait(false);
-                if (messageType == WebSocketMessageType.Close) { break; }
+    private async Task PumpFramesAsync(
+        Func<byte[], CancellationToken, Task> onBinaryAsync,
+        Func<CancellationToken, Task> onInterruptAsync,
+        CancellationTokenSource pumpCts)
+    {
+        var buffer = new byte[16 * 1024];
+        var lastAudioTimestamp = clock.GetTimestamp();
+        while (!pumpCts.IsCancellationRequested && transport.IsOpen)
+        {
+            var remainingSilence = SilenceTimeout - clock.GetElapsedTime(Volatile.Read(ref lastAudioTimestamp));
+            if (remainingSilence <= TimeSpan.Zero) { break; }
 
-                var keepGoing = await DispatchFrameAsync(
-                    messageType, payload, () => Volatile.Write(ref lastAudioTimestamp, clock.GetTimestamp()),
-                    onBinaryAsync, onInterruptAsync, pumpCts.Token).ConfigureAwait(false);
-                if (!keepGoing) { break; }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            await pumpCts.CancelAsync().ConfigureAwait(false);
-        }
-        catch (WebSocketException error)
-        {
-            WarnReadingFrame(logger, error);
-        }
-        catch (InvalidDataException error)
-        {
-            WarnOversizedFrame(logger, error);
+            using var silenceCts = CancellationTokenSource.CreateLinkedTokenSource(pumpCts.Token);
+            silenceCts.CancelAfter(remainingSilence);
+            var (messageType, payload) = await transport.ReceiveFrameAsync(buffer, silenceCts.Token).ConfigureAwait(false);
+            if (messageType == WebSocketMessageType.Close) { break; }
+
+            var keepGoing = await DispatchFrameAsync(
+                messageType, payload, () => Volatile.Write(ref lastAudioTimestamp, clock.GetTimestamp()),
+                onBinaryAsync, onInterruptAsync, pumpCts.Token).ConfigureAwait(false);
+            if (!keepGoing) { break; }
         }
     }
 

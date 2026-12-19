@@ -156,7 +156,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         if (refusal is not null) { return AppInstallOutcome.Refused(refusal); }
         if ((requires.SemanticTypes is { Length: > 0 } || resolvedBindings is { Count: > 0 }) && !await IsOwner(scope, caller).ConfigureAwait(true))
         { return AppInstallOutcome.Refused(OwnerOnly); }
-        var key = AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
+        var key = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
         var app = AppIn(scope, name);
         var existed = exact && (await app.Read().WaitAsync(ct).ConfigureAwait(true)).Manifest.Title.Length > 0;
         var consented = origin with { Consented = AppConsent.IsEmpty(requires) ? null : requires };
@@ -196,7 +196,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
 
     private async Task<AppInstallOutcome> ApplyUpdateAsync(string scope, string name, AppBundle bundle, AppOrigin origin, AppSnapshot current, string? consent, CancellationToken ct)
     {
-        var key = AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
+        var key = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
         var requires = bundle.Manifest.Requires ?? new AppRequirements();
         var added = AppConsent.Added(origin.Consented ?? current.Manifest.Requires, requires);
         var next = origin with { PublicationDigest = null };

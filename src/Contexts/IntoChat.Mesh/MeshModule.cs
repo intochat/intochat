@@ -30,11 +30,15 @@ public sealed class MeshModule : Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-
         var section = ModuleConfiguration.ModuleOptionsSection(ManifestName);
-        services.AddOptions<MeshOptions>().BindConfiguration(section);
+        _ = services.AddOptions<MeshOptions>().BindConfiguration(section);
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<MeshOptions>>().Value);
+        RegisterShardAndTrustServices(services);
+        RegisterMeshClientAndSupervisors(services);
+    }
 
+    private static void RegisterShardAndTrustServices(IServiceCollection services)
+    {
         services.TryAddSingleton<IMeshShardStore>(sp =>
         {
             var opts = sp.GetRequiredService<MeshOptions>();
@@ -47,13 +51,9 @@ public sealed class MeshModule : Module
             sp.GetService<TimeProvider>() ?? TimeProvider.System,
             sp.GetService<IMasterKeyCustody>()));
 
-        services.TryAddSingleton(sp =>
-        {
-            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
-            return new PinnedPeerCertificateValidator(
-                trust.IsTrustedPeerSpki,
-                sp.GetService<TimeProvider>() ?? TimeProvider.System);
-        });
+        services.TryAddSingleton(sp => new PinnedPeerCertificateValidator(
+            sp.GetRequiredService<DynamicMeshTrustStore>().IsTrustedPeerSpki,
+            sp.GetService<TimeProvider>() ?? TimeProvider.System));
 
         services.TryAddSingleton(sp =>
         {
@@ -63,20 +63,17 @@ public sealed class MeshModule : Module
                 issuerTrustPredicate: trust.IsTrustedGrantIssuer,
                 minimumRevocationEpochLookup: trust.GetMinimumRevocationEpoch);
         });
+    }
 
-        services.AddMeshEgressClient(MeshPeerClient.DefaultEgressName, sp =>
+    private static void RegisterMeshClientAndSupervisors(IServiceCollection services)
+    {
+        _ = services.AddMeshEgressClient(MeshPeerClient.DefaultEgressName, sp =>
         {
             var opts = sp.GetRequiredService<MeshOptions>();
             var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
             var validator = sp.GetRequiredService<PinnedPeerCertificateValidator>();
             Uri? socksUri = !string.IsNullOrWhiteSpace(opts.Socks5ProxyUri) ? new Uri(opts.Socks5ProxyUri, UriKind.Absolute) : null;
-            return new MeshPeerOptions(
-                ClientCertificate: trust.EnsureLocalCertificate(),
-                ValidateServerCertificate: validator.Validate,
-                LoopbackSocks5ProxyUri: socksUri,
-                AllowLoopbackDirect: true,
-                AllowWireGuardUlaAndPrivateLan: true,
-                Tls13Only: opts.Tls13Only);
+            return new MeshPeerOptions(trust.EnsureLocalCertificate(), validator.Validate, socksUri, true, true, opts.Tls13Only);
         });
 
         services.TryAddSingleton(sp => new MeshPeerClient(sp.GetRequiredService<IEgress>()));
@@ -87,6 +84,6 @@ public sealed class MeshModule : Module
         services.TryAddSingleton<ContinuousMeshBackupCoordinator>();
         services.TryAddSingleton<MeshDirectEnvelopeTransport>();
         services.TryAddSingleton<LanMeshBeacon>();
-        services.AddHostedService(sp => sp.GetRequiredService<LanMeshBeacon>());
+        _ = services.AddHostedService(sp => sp.GetRequiredService<LanMeshBeacon>());
     }
 }

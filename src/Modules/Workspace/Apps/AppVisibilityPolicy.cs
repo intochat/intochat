@@ -1,5 +1,6 @@
 using DigitalBrain.Access;
 using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Modules.Apps;

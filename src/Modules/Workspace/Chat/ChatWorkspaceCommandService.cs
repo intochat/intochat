@@ -147,7 +147,7 @@ internal static partial class ChatWorkspaceCommandService
         {
             var tied = baseReceipt.WokenZettelIds is { Length: > 0 } z ? z : baseReceipt.ActiveSkillIds;
             var primaryKnot = $"turn:{cleanThread}:{turnId}";
-            await resonance.Observe(new KnotObservation(primaryKnot, KnotModality.Text, null, $"conversations/{cleanThread}", tied ?? [], score, text.Length <= 240 ? text : text[..240]), ct).ConfigureAwait(true);
+            await resonance.Observe(new KnotObservation(primaryKnot, KnotModality.Text, null, $"conversations/{cleanThread}", tied ?? [], OutcomeScore: score, Summary: text.Length <= 240 ? text : text[..240]), ct).ConfigureAwait(true);
             if (isNegative && tied is { Length: > 0 })
             {
                 await resonance.Inhibit(new KnotInhibition(primaryKnot, tied, -1.0f, $"User reacted {emoji} on entry {targetId.Value}."), ct).ConfigureAwait(true);

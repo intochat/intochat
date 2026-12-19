@@ -62,7 +62,7 @@ internal sealed class FilesBrowserNeuron : Neuron<FilesBrowserState>, IFilesBrow
             "Files",
             "Browse, search, create and manage files across connected storages, with safe confirmations.",
             [], [], [],
-            new AppRequirements(Capabilities: ["storage@1"]),
+            Requires: new AppRequirements(Capabilities: ["storage@1"]),
             Icon: "folder",
             Category: "Workspace",
             Dock: 2),

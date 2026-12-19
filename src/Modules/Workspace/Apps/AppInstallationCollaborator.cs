@@ -217,7 +217,7 @@ internal sealed partial class AppInstallationCollaborator(
             await _deployer.DeployPackageAsync(package, CancellationToken.None).ConfigureAwait(true);
             return;
         }
-        VerifyCompiledProgramType(allowRetiredShipped: true);
+        _deployer.VerifyCompiledProgramType(hostedAppTypes, describe, allowRetiredShipped: true);
     }
 
     public static bool HasProgram(AppState state)
@@ -231,27 +231,7 @@ internal sealed partial class AppInstallationCollaborator(
             await _deployer.DeployPackageAsync(package, CancellationToken.None).ConfigureAwait(true);
             return;
         }
-        VerifyCompiledProgramType(allowRetiredShipped: false);
-    }
-
-    private void VerifyCompiledProgramType(bool allowRetiredShipped)
-    {
-        var current = readState();
-        if (!current.Settings.TryGetValue(AppTrust.CompiledTypeSetting, out var typeName) || string.IsNullOrWhiteSpace(typeName))
-        {
-            return;
-        }
-        var hosted = hostedAppTypes ?? services?.GetService<IHostedAppTypes>();
-        var name = appName();
-        var isUneditedShipped = ShippedApps.Is(describe(current, []), name);
-        if (hosted is not null && isUneditedShipped && hosted.IsHostLoaded(name)) { return; }
-        if (CompiledApps.IsRegisteredCompiledType(typeName)) { return; }
-        if (allowRetiredShipped && isUneditedShipped && hosted is not null && !hosted.IsHostLoaded(name) && !ShippedApps.Roots.Contains(name))
-        {
-            logger.LogInformation("Skipping restore of retired shipped app {App}; compiled type '{Type}' is no longer hosted.", fullKey(), typeName);
-            return;
-        }
-        throw new InvalidOperationException($"Compiled app type '{typeName}' could not be resolved.");
+        _deployer.VerifyCompiledProgramType(hostedAppTypes, describe, allowRetiredShipped: false);
     }
 
     public Task RemoveAppPrincipalAsync() => _deployer.RemoveAppPrincipalAsync();

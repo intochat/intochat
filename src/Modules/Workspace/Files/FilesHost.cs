@@ -26,7 +26,7 @@ internal sealed partial class FilesHost(
         });
         _ = Task.Run(() => EnsureAsync("owner"), stoppingToken);
         var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var _ = stoppingToken.Register(static state => ((TaskCompletionSource)state!).TrySetResult(), stopped);
+        using var registration = stoppingToken.Register(static state => ((TaskCompletionSource)state!).TrySetResult(), stopped);
         await stopped.Task.ConfigureAwait(false);
     }
 

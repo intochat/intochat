@@ -129,7 +129,7 @@ internal sealed partial class BehaviorCompilationService(
         using var readyTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2), clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, readyTimeout.Token);
         try { await readyTcs.Task.WaitAsync(linked.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { readyTcs.TrySetCanceled(linked.Token); }
     }
 
     private async Task RunRemotePumpAsync(MountedBehaviorContext host, MountedBehaviorInstance instance, IBehaviorSandboxExecutor remoteExecutor, CancellationToken loopCt)
@@ -145,7 +145,8 @@ internal sealed partial class BehaviorCompilationService(
             if (host.Held is not null) { await PumpHeldAsync(host, instance, remoteExecutor, stream, streamKey, aliases, after, loopCt).ConfigureAwait(false); }
             else if (host.SignalHistory is not null) { await PumpHistoryAsync(host, instance, remoteExecutor, streamKey, aliases, after, loopCt).ConfigureAwait(false); }
         }
-        catch (OperationCanceledException) when (loopCt.IsCancellationRequested) { }
+        catch (OperationCanceledException ex) when (loopCt.IsCancellationRequested)
+        { logger.LogDebug(ex, "Remote behavior pump cancelled for '{ScriptId}'.", instance.ScriptId); }
         catch (Exception error)
         {
             instance.LastError = error.Message;

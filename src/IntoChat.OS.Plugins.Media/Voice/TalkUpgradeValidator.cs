@@ -76,32 +76,41 @@ internal static class TalkUpgradeValidator
 
         if (!string.IsNullOrWhiteSpace(rawTicket))
         {
-            var ticketStore = http.RequestServices.GetService<TalkTicketStore>();
-            if (ticketStore is null || !ticketStore.TryRedeem(rawTicket, conversationId, out var redeemed))
-            {
-                http.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                return false;
-            }
-            if (stampedCaller is not null && !SamePrincipal(stampedCaller, redeemed))
-            {
-                http.Response.StatusCode = StatusCodes.Status403Forbidden;
-                return false;
-            }
-
-            caller = redeemed;
-            if (stampedCaller is null) { ticketCallerScope = http.RequestServices.GetRequiredService<EdgeAuthority>().Enter(caller); }
+            if (!TryRedeemTicketCaller(http, conversationId, rawTicket, stampedCaller, out caller, out ticketCallerScope)) { return false; }
         }
         else if (stampedCaller is not null) { caller = stampedCaller; }
         else { http.Response.StatusCode = StatusCodes.Status401Unauthorized; return false; }
 
-        if (caller is null || !caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
+        if (caller is not null && caller.IsPersonInPerson(caller.Brain) && !GuestSurface.Is(caller) && BrainScope.IsValidId(caller.Brain.Value))
         {
-            ticketCallerScope?.Dispose();
-            ticketCallerScope = null;
+            return true;
+        }
+
+        ticketCallerScope?.Dispose();
+        ticketCallerScope = null;
+        http.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return false;
+    }
+
+    private static bool TryRedeemTicketCaller(
+        HttpContext http, ConversationId conversationId, string rawTicket, Caller? stampedCaller,
+        out Caller? caller, out IDisposable? ticketCallerScope)
+    {
+        caller = null;
+        ticketCallerScope = null;
+        var ticketStore = http.RequestServices.GetService<TalkTicketStore>();
+        if (ticketStore is null || !ticketStore.TryRedeem(rawTicket, conversationId, out var redeemed))
+        {
+            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return false;
+        }
+        if (stampedCaller is not null && !SamePrincipal(stampedCaller, redeemed))
+        {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return false;
         }
-
+        caller = redeemed;
+        if (stampedCaller is null) { ticketCallerScope = http.RequestServices.GetRequiredService<EdgeAuthority>().Enter(caller); }
         return true;
     }
 

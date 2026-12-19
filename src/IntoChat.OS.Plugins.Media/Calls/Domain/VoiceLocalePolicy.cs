@@ -12,12 +12,8 @@ internal readonly record struct VoiceLocalePolicy(string DisplayLanguage, string
     public static VoiceLocalePolicy FromUserSetting(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) { return DefaultEnglish; }
-
         var trimmed = raw.Trim();
-        var normalized = trimmed.ToLowerInvariant();
-        if (normalized.Contains('-')) { normalized = normalized.Split('-', 2)[0]; }
-        else if (normalized.Contains('_')) { normalized = normalized.Split('_', 2)[0]; }
-
+        var normalized = trimmed.ToLowerInvariant().Split(['-', '_'], 2)[0];
         return normalized switch
         {
             "en" or "english" => DefaultEnglish,

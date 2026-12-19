@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Rules;
 using IntoChat.OS.Modules.Apps.Rules;
 using IntoChat.OS.Modules.Apps.Signals;
@@ -58,7 +57,7 @@ internal sealed class AppPublicationCollaborator(
     }
 
     private async Task<AppState> ApplyPublishStateAsync(
-        AppState current, string name, string brain, Account person, MarketplaceListing? listed)
+        AppState current, string name, string brain, Actor.Person person, MarketplaceListing? listed)
     {
         var next = current.Clone();
         next.PublishedVersion = next.Version;

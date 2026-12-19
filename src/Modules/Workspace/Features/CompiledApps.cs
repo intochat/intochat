@@ -1,9 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using DigitalBrain.Components;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Modules.Apps.Swarm;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -19,8 +18,7 @@ internal static class CompiledApps
     private static readonly Dictionary<Type, AppBundle> BuiltInBundles = new();
     private static readonly Dictionary<string, Type> BuiltInTypesByName = new(StringComparer.Ordinal);
 
-    [ModuleInitializer]
-    internal static void InitializeBuiltInApps()
+    static CompiledApps()
     {
         RegisterBuiltIn(typeof(FilesBrowserNeuron), FilesBrowserNeuron.Bundle);
         RegisterBuiltIn(typeof(ChatWorkspaceNeuron), ChatWorkspaceNeuron.Bundle);
@@ -78,7 +76,7 @@ internal static class CompiledApps
             var name = reg.Id.Value["app.".Length..];
             if (!emitted.Add(name)) { continue; }
             var component = ComponentManifests.Of(reg.ClrType) ?? ComponentManifests.Of(reg.Id);
-            var overlay = BuiltInBundles.TryGetValue(reg.ClrType, out var builtIn) ? builtIn : TryReadLegacyBundle(reg.ClrType);
+            var overlay = BuiltInBundles.GetValueOrDefault(reg.ClrType);
             if (component is null && overlay is null) { continue; }
             yield return CreateCompiled(name, reg.ClrType, component, overlay, origin);
         }
@@ -91,15 +89,6 @@ internal static class CompiledApps
             ? MergeWithBase(name, appType, component, overlay)
             : overlay! with { CompiledType = overlay.CompiledType ?? appType.AssemblyQualifiedName };
         return new(ShippedApps.Publisher, resolved, origin, appType);
-    }
-
-    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Legacy Core screens expose static Bundle until migrated out of IntoChat.OS.Core.")]
-    private static AppBundle? TryReadLegacyBundle(Type clrType)
-    {
-        var property = clrType.GetProperty("Bundle", BindingFlags.Public | BindingFlags.Static);
-        return property is { PropertyType: var kind, GetMethod: not null } && kind == typeof(AppBundle)
-            ? property.GetValue(null) as AppBundle
-            : null;
     }
 
     private static AppBundle MergeWithBase(string name, Type appType, ComponentManifest component, AppBundle? overlay)
@@ -133,15 +122,11 @@ internal static class CompiledApps
 internal sealed class CompiledAppsList(IEnumerable<CompiledAppsRegistration> registrations) : ICompiledApps
 {
     public IReadOnlyList<CompiledApp> List()
-    {
-        var list = registrations
+        => [.. registrations
             .Select(r => r.Assembly)
             .Distinct()
             .SelectMany(CompiledApps.Of)
-            .Select(c => new CompiledApp(c.Bundle.Name, c.Bundle, c.AppType))
-            .ToList();
-        return list;
-    }
+            .Select(c => new CompiledApp(c.Bundle.Name, c.Bundle.Manifest.Title))];
 }
 
 internal sealed class CatalogHostedAppTypes(FeatureCatalog catalog) : IHostedAppTypes
@@ -149,7 +134,7 @@ internal sealed class CatalogHostedAppTypes(FeatureCatalog catalog) : IHostedApp
     public bool IsHostLoaded(string appKey)
     {
         if (string.IsNullOrWhiteSpace(appKey)) { return false; }
-        var name = AppRef.TryParse(appKey, out var app)
+        var name = IntoChat.OS.Host.Primitives.AppRef.TryParse(appKey, out var app)
             ? app.Name
             : !appKey.Contains('/') ? appKey : null;
         return name is not null && catalog.IsCompiledHostApp(name);

@@ -43,7 +43,7 @@ public static class AppSettingsSchemaValidator
         {
             return PackageSettingValidationResult.Fail($"Integer setting '{entry.Key}' has min > max.");
         }
-        return PackageSettingValidationResult.Ok();
+        return PackageSettingValidationResult.Ok(string.Empty);
     }
 
     public static PackageSettingValidationResult ValidateValue(PackageSettingSchema schema, string key, string? rawValue)

@@ -25,18 +25,10 @@ internal sealed partial class TalkSessionBridge : RealtimeWebSocketSessionBase
     private DateTimeOffset _startedAt;
 
     public TalkSessionBridge(
-        TalkWebSocketTransport transport,
-        IRealtimeClientSession session,
-        IConversation conversation,
-        IIntoChatOSBrains brains,
-        string brainId,
-        TalkVoice talk,
-        TimeProvider clock,
-        ILogger logger,
-        IReadOnlyList<AITool>? curatedTools = null,
-        ILoggerFactory? loggerFactory = null,
-        string? conversationId = null,
-        CallRecordRecorder? recordRecorder = null)
+        TalkWebSocketTransport transport, IRealtimeClientSession session, IConversation conversation,
+        IIntoChatOSBrains brains, string brainId, TalkVoice talk, TimeProvider clock, ILogger logger,
+        IReadOnlyList<AITool>? curatedTools = null, ILoggerFactory? loggerFactory = null,
+        string? conversationId = null, CallRecordRecorder? recordRecorder = null)
         : base(transport, clock, logger)
     {
         _session = session;
@@ -47,13 +39,9 @@ internal sealed partial class TalkSessionBridge : RealtimeWebSocketSessionBase
         _recordRecorder = recordRecorder;
         _tools = TalkToolDispatcher.ForSession(transport, session, conversation, brains, brainId, logger, curatedTools, loggerFactory);
         _coordinator = new VoiceSessionTurnCoordinator(
-            session, conversation, talk,
-            new WsAudioOutput(transport), new WsEventSink(transport),
-            _tools, _call, clock, logger,
-            outputSampleRate: TalkEndpoint.ClientOutputRate,
-            turnIdPrefix: "voice",
-            onAssistantTextAsync: HandleAssistantTextAsync,
-            onInputTranscriptionAsync: HandleInputTranscriptionAsync,
+            session, conversation, talk, new WsAudioOutput(transport), new WsEventSink(transport), _tools, _call, clock, logger,
+            outputSampleRate: TalkEndpoint.ClientOutputRate, turnIdPrefix: "voice",
+            onAssistantTextAsync: HandleAssistantTextAsync, onInputTranscriptionAsync: HandleInputTranscriptionAsync,
             onInterruptedAsync: ct => transport.SendEventAsync(new TalkCancel(), ct));
     }
 

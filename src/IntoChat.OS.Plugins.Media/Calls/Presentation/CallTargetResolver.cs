@@ -25,11 +25,7 @@ internal static class CallTargetResolver
     }
 
     public static bool TryResolveSharedCallTarget(
-        string? requestedHostBrain,
-        string rawConversationId,
-        BrainId callerBrain,
-        out BrainId hostBrain,
-        out string canonicalConversationId)
+        string? requestedHostBrain, string rawConversationId, BrainId callerBrain, out BrainId hostBrain, out string canonicalConversationId)
     {
         var cleanConv = (rawConversationId ?? string.Empty).Trim();
         if (ThreadRef.TryParse(cleanConv, out var thread) && thread.Key.StartsWith(ThreadRef.KeyPrefix, StringComparison.Ordinal))
@@ -42,17 +38,14 @@ internal static class CallTargetResolver
                 canonicalConversationId = string.Empty;
                 return false;
             }
-
             canonicalConversationId = thread.ShortKey;
             return true;
         }
-
         if (!TryResolveHostBrain(requestedHostBrain, callerBrain, out hostBrain))
         {
             canonicalConversationId = string.Empty;
             return false;
         }
-
         canonicalConversationId = ThreadRef.Local(hostBrain, cleanConv).ShortKey;
         return true;
     }

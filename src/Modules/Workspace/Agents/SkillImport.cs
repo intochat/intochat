@@ -23,7 +23,7 @@ public static class SkillImport
         var title = ResolveTitle(parsed, file.Name);
         if (string.IsNullOrWhiteSpace(title)) { throw new InvalidDataException("Skill file must declare a title, name, or top-level heading."); }
         var manifest = new AppManifest(title, ResolveDescription(parsed, title), [], [],
-            includeTregSlot ? [TregPreset.Slot(required: true)] : [], parsed.Icon, parsed.Category ?? "Skills", parsed.Launch,
+            includeTregSlot ? [TregPreset.Slot(required: true)] : [], Icon: parsed.Icon, Category: parsed.Category ?? "Skills", Launch: parsed.Launch,
             Agent: new AppAgent(parsed.Instructions, model, !string.IsNullOrWhiteSpace(handle) ? handle : parsed.Handle,
                 toolSources is { Length: > 0 } ? toolSources : null, memoryScope ?? parsed.MemoryScope));
         return manifest.Validated();

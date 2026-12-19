@@ -13,6 +13,7 @@ using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Trace;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Runtime;

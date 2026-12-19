@@ -32,6 +32,7 @@ using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Identity;
 using IntoChat.OS.Modules.Identity.Hosting;
 using IntoChat.OS.Modules.Infrastructure.Secrets;
+using IntoChat.OS.OrleansHost;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -152,6 +153,7 @@ public static partial class ServerHostingExtensions
         HostCustodyHosting.AddHostMasterKeyCustody(silo.Services, silo.Configuration);
         SovereignStorageHosting.PreConfigureSiloJournaling(silo);
         DigitalBrain.Runtime.Orleans.TopologyHosting.ConfigureTopologySilo(silo);
+        _ = silo.AddIntoChatOrleansHost();
         RegisterSiloTelemetryAndCustody(silo, startupTimings);
         ConfigureSiloMembershipAndTimeouts(silo, builder);
         _ = silo.Services.AddIntoChatOSClient();

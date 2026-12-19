@@ -156,7 +156,7 @@ internal sealed class LiveKitAudioIngressPipeline(
                 history, utterance.TurnId, utterance.Speaker, utterance.Text,
                 CallTurnPolicy.MayUseOwnerTools(call, utterance.ParticipantId));
             await eventSink.PublishStateAsync("thinking", token).ConfigureAwait(false);
-            await VoiceSessionTurnCoordinator.SendUserPromptAndCreateResponseSafeAsync(realtimeSession, prompt, logger, token).ConfigureAwait(false);
+            await VoiceRealtimeSessionCommands.SendUserPromptAndCreateResponseSafeAsync(realtimeSession, prompt, logger, token).ConfigureAwait(false);
         }
     }
 

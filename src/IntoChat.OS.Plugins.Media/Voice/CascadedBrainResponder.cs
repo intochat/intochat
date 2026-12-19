@@ -126,7 +126,6 @@ internal sealed class CascadedBrainResponder(
         var fullReply = new StringBuilder();
         var sentences = Channel.CreateBounded<string>(new BoundedChannelOptions(8) { SingleReader = true, SingleWriter = true });
         var ttsTask = Task.Run(() => ConsumeSentencesAsync(sentences.Reader, ct, sessionCt), ct);
-
         var emittedFirst = false;
         try
         {
@@ -137,13 +136,8 @@ internal sealed class CascadedBrainResponder(
                 fullReply.Append(update.Text);
                 pending.Append(update.Text);
                 await WriteTranscriptSegmentAsync(replyTurnId, fullReply.ToString().Trim(), isFinal: false, ct).ConfigureAwait(false);
-                foreach (var s in SentenceChunker.Complete(pending, allowFirstClauseSplit: !emittedFirst))
-                {
-                    emittedFirst = true;
-                    await sentences.Writer.WriteAsync(s, ct).ConfigureAwait(false);
-                }
+                foreach (var s in SentenceChunker.Complete(pending, allowFirstClauseSplit: !emittedFirst)) { emittedFirst = true; await sentences.Writer.WriteAsync(s, ct).ConfigureAwait(false); }
             }
-
             var remainder = pending.ToString().Trim();
             if (remainder.Length > 0) { await sentences.Writer.WriteAsync(remainder, ct).ConfigureAwait(false); }
             sentences.Writer.TryComplete();

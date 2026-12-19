@@ -108,29 +108,19 @@ internal static class GeminiLiveWireProtocol
             var callId = call.TryGetProperty("id", out var ip) && ip.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(ip.GetString())
                 ? ip.GetString()! : Guid.NewGuid().ToString("N");
             callNames[callId] = name;
-
             Dictionary<string, object?>? args = null;
             if (call.TryGetProperty("args", out var argsProp) && argsProp.ValueKind == JsonValueKind.Object)
             {
                 args = new Dictionary<string, object?>(StringComparer.Ordinal);
                 foreach (var prop in argsProp.EnumerateObject()) { args[prop.Name] = prop.Value.Clone(); }
             }
-
             calls.Add(new FunctionCallContent(callId, name, args));
         }
 
         if (calls.Count == 0) { return; }
         var responseId = $"gemini-tool-{Interlocked.Increment(ref turnCounter)}";
-        writer.TryWrite(new ResponseOutputItemRealtimeServerMessage(RealtimeServerMessageType.ResponseOutputItemDone)
-        {
-            ResponseId = responseId,
-            Item = new RealtimeConversationItem(calls),
-        });
-        writer.TryWrite(new ResponseCreatedRealtimeServerMessage(RealtimeServerMessageType.ResponseDone)
-        {
-            ResponseId = responseId,
-            Status = RealtimeResponseStatus.Completed,
-        });
+        writer.TryWrite(new ResponseOutputItemRealtimeServerMessage(RealtimeServerMessageType.ResponseOutputItemDone) { ResponseId = responseId, Item = new RealtimeConversationItem(calls) });
+        writer.TryWrite(new ResponseCreatedRealtimeServerMessage(RealtimeServerMessageType.ResponseDone) { ResponseId = responseId, Status = RealtimeResponseStatus.Completed });
     }
 
     public static string BuildSetupJson(string modelId, RealtimeSessionOptions? options)
@@ -173,7 +163,7 @@ internal static class GeminiLiveWireProtocol
         if (options?.Tools is { Count: > 0 } tools) { WriteTools(writer, tools); }
     }
 
-    private static void WriteTools(Utf8JsonWriter writer, IList<AITool> tools)
+    private static void WriteTools(Utf8JsonWriter writer, IReadOnlyList<AITool> tools)
     {
         var declarations = tools.OfType<AIFunctionDeclaration>().ToArray();
         if (declarations.Length == 0) { return; }

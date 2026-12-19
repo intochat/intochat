@@ -54,20 +54,10 @@ internal sealed partial class TalkToolDispatcher(
         INeuronProxies brain, BrainId brainId, string toolName, JsonElement? arguments, CancellationToken ct)
         => TalkCuratedTools.TryExecuteCuratedToolAsync(brain, brainId, toolName, arguments, ct);
 
-    internal static async Task<string> ExecuteBrainTurnAsync(
+    internal static Task<string> ExecuteBrainTurnAsync(
         IConversation conversation, IIntoChatOSBrains brains, string brainId, string request, CancellationToken ct,
         Func<TalkTool, CancellationToken, Task>? onToolEvent = null, ILogger<ConversationChatClient>? chatLogger = null)
-    {
-        ArgumentNullException.ThrowIfNull(conversation);
-        ArgumentNullException.ThrowIfNull(brains);
-        ArgumentException.ThrowIfNullOrWhiteSpace(request);
-
-        var watch = brains.Open(brainId);
-        using var chat = new ConversationChatClient(conversation, watch, onToolEvent is null ? null : (ev, token) => onToolEvent(new TalkTool(ev.Id, ev.Name, ev.Status, ev.Label), token), chatLogger);
-        var response = await chat.GetResponseAsync([new ChatMessage(ChatRole.User, request)], null, ct).ConfigureAwait(false);
-        var text = response.Text?.Trim();
-        return string.IsNullOrWhiteSpace(text) ? "Done." : text;
-    }
+        => TalkBrainTurnExecutor.ExecuteAsync(conversation, brains, brainId, request, ct, onToolEvent, chatLogger);
 
     internal static string? ExtractToolRequest(FunctionCallContent call, string? fallbackHeard)
     {
@@ -169,28 +159,17 @@ internal sealed partial class TalkToolDispatcher(
         {
             return "Private owner memory and brain tools are disabled while multiple people or guests are in the call.";
         }
-
         if (!string.Equals(call.Name, BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
         {
             return await ExecuteCuratedCallAsync(call, markDelegated, ct).ConfigureAwait(false);
         }
-
-        if (!TryReserveBrainTurn())
-        {
-            return "Voice session tool call limit reached. Ask the user to start a new voice session or continue in text chat.";
-        }
-
+        if (!TryReserveBrainTurn()) { return "Voice session tool call limit reached. Ask the user to start a new voice session or continue in text chat."; }
         var request = ExtractToolRequest(call, peekHeard());
         if (string.IsNullOrWhiteSpace(request)) { return "No request was provided for the brain turn."; }
-
         try
         {
             markDelegated();
-            return await executeBrainTurn(request, ct, (tool, token) =>
-            {
-                token.ThrowIfCancellationRequested();
-                return sendEvent(tool, sessionCt);
-            }).ConfigureAwait(false);
+            return await executeBrainTurn(request, ct, (tool, token) => { token.ThrowIfCancellationRequested(); return sendEvent(tool, sessionCt); }).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception error) { if (logger is not null) { WarnBrainTurnFailed(logger, error); } return "I could not complete that action right now."; }

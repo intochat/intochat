@@ -35,7 +35,7 @@ internal sealed partial class ChatWorkspaceNeuron(ILogger<ChatWorkspaceNeuron> l
     public static AppBundle Bundle { get; } = new(
         Name: ChatWorkspaceDefaults.AppName, Version: "4.0.0",
         Manifest: new AppManifest("Chat", "Chat with @Ino, friends, DMs, encrypted rooms, and voice/video calls.",
-            [], [], [], null, Icon: "message-square", Category: "Social", Dock: 1),
+            [], [], [], Icon: "message-square", Category: "Social", Dock: 1),
         Spec: string.Empty, Files: new Dictionary<string, string>(StringComparer.Ordinal),
         CompiledType: typeof(ChatWorkspaceNeuron).AssemblyQualifiedName);
 
@@ -117,8 +117,8 @@ internal sealed partial class ChatWorkspaceNeuron(ILogger<ChatWorkspaceNeuron> l
             using var kernelScope = Context.Caller is { Actor: not (Actor.Person or Actor.Kernel) } activeCaller && activeCaller.Brain == Id.Brain
                 ? services.GetService<EdgeAuthority>()?.EnterKernel(Id.Brain) : null;
             var host = Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey));
-            Func<string, Behaviors.ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
-                ? skillId => Brain.Get<Behaviors.ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId))) : null;
+            Func<string, Modules.Behaviors.ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
+                ? skillId => Brain.Get<Modules.Behaviors.ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId))) : null;
             await seeder.EnsureMountedAsync(host, ct, skillResolver);
             _defaultBehaviorsEnsured = true;
         }

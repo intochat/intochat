@@ -44,7 +44,7 @@ internal static partial class AppUiEndpoints
         var pinVault = await ReadOptionalPinVaultAsync(pinVaultReader, caller, logger, ct);
 
         return OkJson(
-            new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, pinVault),
+            new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, PinVault: pinVault),
             WorkspaceJsonContext.Default.DesktopShellProjection);
     }
 

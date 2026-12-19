@@ -140,11 +140,7 @@ internal static class CallsEndpoints
         if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
         var req = await http.Request.ReadFromJsonAsync(PluginsMediaJsonContext.Default.StartCallRequest, ct).ConfigureAwait(false);
         if (req is null || string.IsNullOrWhiteSpace(req.ConversationId)) { return BadError("conversationId is required."); }
-        if (!CallTargetResolver.TryResolveSharedCallTarget(req.HostBrain, req.ConversationId, caller.Brain, out var convHost, out var canonicalConvId))
-        {
-            return BadError("Invalid hostBrain.");
-        }
-
+        if (!CallTargetResolver.TryResolveSharedCallTarget(req.HostBrain, req.ConversationId, caller.Brain, out var convHost, out var canonicalConvId)) { return BadError("Invalid hostBrain."); }
         var pref = req.Mode?.Trim().ToLowerInvariant() switch
         {
             "cloud" or "webrtc" => VoiceModePreference.CloudWebRtc,
@@ -155,8 +151,7 @@ internal static class CallsEndpoints
         try
         {
             var canonicalRoomId = string.IsNullOrWhiteSpace(req.RoomId) ? null : CallTargetResolver.NormalizeRoomId(req.RoomId, canonicalConvId);
-            var plan = await handler.HandleAsync(
-                caller, canonicalConvId, pref, req.IncludeIno, canonicalRoomId, ct, req.VideoEnabled, convHost).ConfigureAwait(false);
+            var plan = await handler.HandleAsync(caller, canonicalConvId, pref, req.IncludeIno, canonicalRoomId, ct, req.VideoEnabled, convHost).ConfigureAwait(false);
             if (plan.RoomId is { Length: > 0 } startedRoomId)
             {
                 await CallActivityNotifier.TryNotifyConversationCallActivityAsync(

@@ -1,6 +1,7 @@
 using DigitalBrain.Graph;
 using DigitalBrain.Kernel;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
@@ -16,6 +17,8 @@ internal sealed partial class CapabilityActivationProjection(
     IServiceProvider services, MarketplaceView marketplace, FeatureLoader loader, FeatureCatalog catalog, ILogger logger)
 {
     private readonly CapabilityScreenActivator _helper = new(services, marketplace, loader, catalog, logger);
+    private ExperienceOverlayCleanup? _cleanup;
+    private ExperienceOverlayCleanup Cleanup => _cleanup ??= new(_helper, logger);
 
     public async Task ApplyAsync(string scope, CapabilityKind kind, CapabilityRef id, bool active, CancellationToken ct)
     {
@@ -190,90 +193,30 @@ internal sealed partial class CapabilityActivationProjection(
         catch (Exception error) when (error is not OperationCanceledException) { WarnFeatureProjection(logger, error, id.Key); }
     }
 
-    private async Task TrySyncSkillAsync(ISkill? skill, ExperienceBundle bundle, string source, string featureText, string sha, CancellationToken ct)
-    {
-        if (skill is null) { return; }
-        try { await skill.SyncInstalled(new(bundle.Manifest.Title, bundle.Manifest.Summary, source, featureText, sha, bundle.RequiredContracts ?? []), ct).WaitAsync(ct).ConfigureAwait(true); }
-        catch (Exception err) when (err is not OperationCanceledException) { WarnSkillSync(logger, err); }
-    }
+    private Task TrySyncSkillAsync(ISkill? skill, ExperienceBundle bundle, string source, string featureText, string sha, CancellationToken ct)
+        => Cleanup.TrySyncSkillAsync(skill, bundle, source, featureText, sha, ct);
 
-    private async Task RollbackScriptsAsync(IBehaviorHost? host, List<string> mountedScripts, CancellationToken ct)
-    {
-        if (host is null) { return; }
-        foreach (var id in mountedScripts)
-        {
-            try { await host.Unmount(id, ct).WaitAsync(ct).ConfigureAwait(true); }
-            catch (Exception err) when (err is not OperationCanceledException) { WarnRollbackUnmount(logger, err); }
-        }
-    }
+    private Task RollbackScriptsAsync(IBehaviorHost? host, List<string> mountedScripts, CancellationToken ct)
+        => Cleanup.RollbackScriptsAsync(host, mountedScripts, ct);
 
-    private async Task<(HashSet<string> Ids, bool Removed)> CollectAndUnmountExperienceScriptsAsync(
+    private Task<(HashSet<string> Ids, bool Removed)> CollectAndUnmountExperienceScriptsAsync(
         IBehaviorHost? host, string experienceId, IEnumerable<string>? extraIds, CancellationToken ct)
-    {
-        var ids = new HashSet<string>(extraIds ?? [], StringComparer.OrdinalIgnoreCase);
-        var removed = false;
-        if (host is null) { return (ids, false); }
-        try
-        {
-            foreach (var item in await host.ListMounted(ct).WaitAsync(ct).ConfigureAwait(true))
-            { if (string.Equals(item.ExperienceId, experienceId, StringComparison.OrdinalIgnoreCase)) { ids.Add(item.ScriptId); } }
-            foreach (var id in ids) { if (await host.Unmount(id, ct).WaitAsync(ct).ConfigureAwait(true)) { removed = true; } }
-        }
-        catch (Exception err) when (err is not OperationCanceledException) { WarnRollbackUnmount(logger, err); }
-        return (ids, removed);
-    }
+        => Cleanup.CollectAndUnmountExperienceScriptsAsync(host, experienceId, extraIds, ct);
 
-    private async Task SeedRulesListAsync(string scope, string memScope, ExperienceOwnerRule[]? rules, List<string>? seededRuleIds, CancellationToken ct)
-    {
-        if (rules is not { Length: > 0 } || _helper.Resolve<IMemory>(scope, "ai.memory", IMemory.DefaultKey) is not { } memory) { return; }
-        foreach (var old in await memory.ListRules(memScope, ct).WaitAsync(ct).ConfigureAwait(true)) { await memory.Delete(old.Id, ct).WaitAsync(ct).ConfigureAwait(true); }
-        foreach (var r in rules)
-        {
-            if (string.IsNullOrWhiteSpace(r.Subject) || string.IsNullOrWhiteSpace(r.RuleText)) { continue; }
-            var saved = await memory.RememberRule(r.Subject.Trim(), r.RuleText.Trim(), scope: memScope, importance: Math.Clamp(r.Importance, 1, 10)).WaitAsync(ct).ConfigureAwait(true);
-            seededRuleIds?.Add(saved.Id);
-        }
-    }
+    private Task SeedRulesListAsync(string scope, string memScope, ExperienceOwnerRule[]? rules, List<string>? seededRuleIds, CancellationToken ct)
+        => Cleanup.SeedRulesListAsync(scope, memScope, rules, seededRuleIds, ct);
 
-    private async Task<bool> DeleteMemoryRulesAsync(string scope, string[] memScopes, IEnumerable<string>? extraIds, CancellationToken ct)
-    {
-        if (_helper.Resolve<IMemory>(scope, "ai.memory", IMemory.DefaultKey) is not { } memory) { return false; }
-        var removed = false;
-        try
-        {
-            var ids = new HashSet<string>(extraIds ?? [], StringComparer.Ordinal);
-            foreach (var ms in memScopes) { foreach (var r in await memory.ListRules(ms, ct).WaitAsync(ct).ConfigureAwait(true)) { ids.Add(r.Id); } }
-            foreach (var id in ids) { if (await memory.Delete(id, ct).WaitAsync(ct).ConfigureAwait(true)) { removed = true; } }
-        }
-        catch (Exception err) when (err is not OperationCanceledException) { WarnMemoryOptional(logger, err); }
-        return removed;
-    }
+    private Task<bool> DeleteMemoryRulesAsync(string scope, string[] memScopes, IEnumerable<string>? extraIds, CancellationToken ct)
+        => Cleanup.DeleteMemoryRulesAsync(scope, memScopes, extraIds, ct);
 
-    private async Task<bool> DeletePublishedScreensAsync(string scope, string[]? screenKeys, string? pub1, string? pub2, CancellationToken ct)
-    {
-        var removed = false;
-        foreach (var raw in screenKeys ?? [])
-        {
-            var key = raw?.Trim();
-            if (string.IsNullOrWhiteSpace(key) || ShippedApps.Roots.Contains(key)) { continue; }
-            var existing = await _helper.ReadAppAsync(scope, key, ct).ConfigureAwait(true);
-            if (existing.Origin is { Publisher: var p } && (string.Equals(p, pub1, StringComparison.OrdinalIgnoreCase) || string.Equals(p, pub2, StringComparison.OrdinalIgnoreCase)))
-            { await _helper.DeleteAppAsync(scope, key, ct).ConfigureAwait(true); removed = true; }
-        }
-        return removed;
-    }
+    private Task<bool> DeletePublishedScreensAsync(string scope, string[]? screenKeys, string? pub1, string? pub2, CancellationToken ct)
+        => Cleanup.DeletePublishedScreensAsync(scope, screenKeys, pub1, pub2, ct);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Optional runtime port unavailable while projecting {Port}.")]
     private static partial void WarnOptionalNeuron(ILogger logger, Exception error, string port);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Skill registry neuron is optional in minimal test hosts.")]
-    private static partial void WarnSkillSync(ILogger logger, Exception exception);
-
     [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to unmount script during Experience install rollback.")]
     private static partial void WarnRollbackUnmount(ILogger logger, Exception exception);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Memory neuron is optional in minimal test hosts.")]
-    private static partial void WarnMemoryOptional(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Resonance field neuron is optional in minimal test hosts during Experience uninstall.")]
     private static partial void WarnResonanceUninstall(ILogger logger, Exception exception);

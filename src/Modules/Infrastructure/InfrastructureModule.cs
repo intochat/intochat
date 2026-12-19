@@ -5,6 +5,10 @@ using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Devices;
+using IntoChat.OS.Modules.Microsoft.Windows;
+using IntoChat.OS.Modules.Postgres.Tables;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -39,5 +43,7 @@ public sealed class InfrastructureModule : DigitalBrain.Modules.Module
             ?? new SlabBrainVectorStore(
                 sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration),
                 sp.GetService<IMasterKeyCustody>()));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppStorageHook, TableStorageHook>());
+        services.TryAddSingleton<IConsentedFolderRootProvider, WindowsConsentedFolderRootProvider>();
     }
 }

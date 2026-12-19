@@ -63,9 +63,15 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         ArgumentException.ThrowIfNullOrWhiteSpace(conversationId);
         var next = State with
         {
-            Initialized = true, RoomId = string.IsNullOrWhiteSpace(State.RoomId) ? Id.Key : State.RoomId,
-            ConversationId = conversationId.Trim(), IncludeIno = includeIno, Media = media,
-            AgentDispatched = false, AgentDispatchError = null, Participants = [], Attendees = [],
+            Initialized = true,
+            RoomId = string.IsNullOrWhiteSpace(State.RoomId) ? Id.Key : State.RoomId,
+            ConversationId = conversationId.Trim(),
+            IncludeIno = includeIno,
+            Media = media,
+            AgentDispatched = false,
+            AgentDispatchError = null,
+            Participants = [],
+            Attendees = [],
         };
         using var module = sameBrain ? null : OwnModule();
         await Store(next).ConfigureAwait(true);
@@ -138,8 +144,10 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         RequireSameBrain();
         var next = State with
         {
-            Initialized = true, RoomId = string.IsNullOrWhiteSpace(State.RoomId) ? Id.Key : State.RoomId,
-            AgentDispatched = dispatched, AgentDispatchError = error,
+            Initialized = true,
+            RoomId = string.IsNullOrWhiteSpace(State.RoomId) ? Id.Key : State.RoomId,
+            AgentDispatched = dispatched,
+            AgentDispatchError = error,
         };
         await Store(next).ConfigureAwait(true);
     }
@@ -155,7 +163,8 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         var invites = State.Invites.Where(i => !string.Equals(i.Code, invite.Code, StringComparison.Ordinal)).Append(invite).ToArray();
         var next = State with
         {
-            Initialized = true, RoomId = string.IsNullOrWhiteSpace(State.RoomId) ? Id.Key : State.RoomId,
+            Initialized = true,
+            RoomId = string.IsNullOrWhiteSpace(State.RoomId) ? Id.Key : State.RoomId,
             ConversationId = string.IsNullOrWhiteSpace(State.ConversationId) ? conversationId.Trim() : State.ConversationId,
             Invites = invites,
         };

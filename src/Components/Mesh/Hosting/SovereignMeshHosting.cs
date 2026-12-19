@@ -6,10 +6,6 @@ using IntoChat.OS.Aspire.Hosting;
 
 namespace IntoChat.Mesh.Hosting;
 
-/// <summary>
-/// Sovereign zero-sidecar Aspire hosting helpers configuring native Kestrel <c>:7443</c> TLS 1.3 Mutual TLS
-/// and direct P2P WireGuard peer options without third-party coordination containers or SaaS DERP dependencies.
-/// </summary>
 public static class SovereignMeshHosting
 {
     public const int DefaultMeshPort = 7443;
@@ -26,36 +22,25 @@ public static class SovereignMeshHosting
         ArgumentNullException.ThrowIfNull(target);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(meshPort, 0);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(meshPort, 65535);
-
         var section = ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName);
         var builder = target
             .WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:Enabled"), "true")
             .WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:MeshPort"), meshPort.ToString(CultureInfo.InvariantCulture))
             .WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:Tls13Only"), tls13Only ? "true" : "false");
-
-        if (!string.IsNullOrWhiteSpace(bindAddress))
-        {
-            builder = builder.WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:BindAddress"), bindAddress.Trim());
-        }
-
-        if (!string.IsNullOrWhiteSpace(socks5ProxyUri))
-        {
-            builder = builder.WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:Socks5ProxyUri"), socks5ProxyUri.Trim());
-        }
-
-        if (!string.IsNullOrWhiteSpace(shardStorageDirectory))
-        {
-            builder = builder.WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:ShardStorageDirectory"), shardStorageDirectory.Trim());
-        }
-
-        return builder;
+        builder = ApplyOptionalSetting(builder, section, "BindAddress", bindAddress);
+        builder = ApplyOptionalSetting(builder, section, "Socks5ProxyUri", socks5ProxyUri);
+        return ApplyOptionalSetting(builder, section, "ShardStorageDirectory", shardStorageDirectory);
     }
+
+    private static IResourceBuilder<TResource> ApplyOptionalSetting<TResource>(
+        IResourceBuilder<TResource> builder, string section, string key, string? value)
+        where TResource : IResourceWithEnvironment
+        => string.IsNullOrWhiteSpace(value)
+            ? builder
+            : builder.WithEnvironment(ModuleConfiguration.EnvironmentName($"{section}:{key}"), value.Trim());
 }
 
 public sealed class MeshModuleHosting : ModuleHosting<MeshModule>
 {
-    public override void Configure(IntoChatOSBuilder brain)
-    {
-        ArgumentNullException.ThrowIfNull(brain);
-    }
+    public override void Configure(IntoChatOSBuilder brain) => ArgumentNullException.ThrowIfNull(brain);
 }

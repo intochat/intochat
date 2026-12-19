@@ -22,6 +22,7 @@
     <Project Path="src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
     <Project Path="src/IntoChat.OS.Kernel.Observatory/IntoChat.OS.Kernel.Observatory.csproj" />
     <Project Path="src/IntoChat.OS.OrleansHost/IntoChat.OS.OrleansHost.csproj" />
+    <Project Path="src/IntoChat.OS.Plugins.Media/IntoChat.OS.Plugins.Media.csproj" />
     <Project Path="src/IntoChat.OS.Release/IntoChat.OS.Release.csproj" />
     <Project Path="src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
     <Project Path="src/IntoChat.OS.SkillVerifier/IntoChat.OS.SkillVerifier.csproj" />
@@ -56,6 +57,7 @@
   </Folder>
   <Folder Name="/src/Modules/Workspace/">
     <Project Path="src/Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
+    <Project Path="src/Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/IntoChat.OS.Tests.Support/IntoChat.OS.Tests.Support.csproj" />

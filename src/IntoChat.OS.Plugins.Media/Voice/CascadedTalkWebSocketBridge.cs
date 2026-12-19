@@ -29,6 +29,7 @@ internal sealed partial class CascadedTalkWebSocketBridge(
     private const int InputSampleRate = TalkEndpoint.ClientInputRate;
     private static readonly TimeSpan BargeInDuration = TimeSpan.FromMilliseconds(120);
     private readonly VoiceLocalePolicy _locale = locale ?? VoiceLocalePolicy.DefaultEnglish;
+    private int _turnSeq;
 
     public async Task RunAsync(CancellationToken sessionLimitCt)
     {
@@ -36,31 +37,24 @@ internal sealed partial class CascadedTalkWebSocketBridge(
         var startedAt = Clock.GetUtcNow();
         var ledger = new List<CallTranscriptLine>();
         var ledgerGate = new Lock();
-
         using var activity = vad.Open(InputSampleRate);
         await using var responder = CreateResponder(callRecord, ledger, ledgerGate);
         using var pumpCts = CancellationTokenSource.CreateLinkedTokenSource(sessionLimitCt);
-        var turnSeq = 0;
-
         var sttChannel = Channel.CreateBounded<(ReadOnlyMemory<byte> Segment, int TurnSeq)>(
             new BoundedChannelOptions(8) { SingleReader = true, SingleWriter = true, FullMode = BoundedChannelFullMode.DropOldest });
         var sttWorker = RunSttWorkerAsync(sttChannel.Reader, responder, callRecord, ledger, ledgerGate, pumpCts.Token);
-
         try
         {
             await RunClientReceiveLoopAsync(
-                (payload, ct) => HandleAudioFrameAsync(payload, activity, responder, sttChannel.Writer, ref turnSeq, ct),
-                ct => InterruptResponderAsync(responder, ct),
-                pumpCts).ConfigureAwait(false);
+                (payload, ct) => HandleAudioFrameAsync(payload, activity, responder, sttChannel.Writer, ct),
+                ct => InterruptResponderAsync(responder, ct), pumpCts).ConfigureAwait(false);
         }
         finally
         {
             sttChannel.Writer.TryComplete();
             await pumpCts.CancelAsync().ConfigureAwait(false);
-            try { await sttWorker.ConfigureAwait(false); }
-            catch (OperationCanceledException ex) { _ = ex; }
+            try { await sttWorker.ConfigureAwait(false); } catch (OperationCanceledException ex) { _ = ex; }
         }
-
         await CloseTransportSafelyAsync().ConfigureAwait(false);
         CallTranscriptLine[] lines;
         lock (ledgerGate) { lines = [.. ledger]; }
@@ -77,7 +71,7 @@ internal sealed partial class CascadedTalkWebSocketBridge(
 
     private async Task HandleAudioFrameAsync(
         byte[] payload, IVoiceActivity activity, CascadedBrainResponder responder,
-        ChannelWriter<(ReadOnlyMemory<byte>, int)> sttWriter, ref int turnSeq, CancellationToken ct)
+        ChannelWriter<(ReadOnlyMemory<byte>, int)> sttWriter, CancellationToken ct)
     {
         var va = activity.Push(payload);
         if (va.Speaking && va.SpeakingFor >= BargeInDuration && responder.IsSpeaking)
@@ -89,7 +83,7 @@ internal sealed partial class CascadedTalkWebSocketBridge(
         {
             foreach (var segment in va.Ended)
             {
-                if (!segment.IsEmpty) { sttWriter.TryWrite((segment, ++turnSeq)); }
+                if (!segment.IsEmpty) { sttWriter.TryWrite((segment, ++_turnSeq)); }
             }
         }
     }

@@ -15,28 +15,20 @@ internal sealed class DevBoxAspireLocalSupervisor(
     private readonly ConcurrentDictionary<string, AspireLocalSession> _sessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, RetainedTelemetrySnapshot> _retained = new(StringComparer.OrdinalIgnoreCase);
 
-    private sealed record RetainedTelemetrySnapshot(
-        DevBoxAspireResource[] Resources,
-        DevBoxAspireSpan[] Spans,
-        DevBoxAspireLogLine[] Logs);
+    private sealed record RetainedTelemetrySnapshot(DevBoxAspireResource[] Resources, DevBoxAspireSpan[] Spans, DevBoxAspireLogLine[] Logs);
 
-    public async Task<DevBoxAspireStatus> StartAsync(
-        string sessionKey, string worktreeRoot, string? appHostRelativePath, string[]? extraArgs, CancellationToken ct)
+    public async Task<DevBoxAspireStatus> StartAsync(string sessionKey, string worktreeRoot, string? appHostRelativePath, string[]? extraArgs, CancellationToken ct)
     {
         var normalizedRoot = PathConfinement.Normalize(worktreeRoot);
         var appHostPath = ResolveAppHostPath(normalizedRoot, appHostRelativePath);
         if (_sessions.TryRemove(sessionKey, out var previous)) { await previous.DisposeAsync().ConfigureAwait(false); }
-
         var otlp = new DevBoxAspireOtlpReceiver(clock, logger);
         await otlp.StartAsync(ct).ConfigureAwait(false);
         var runCts = new CancellationTokenSource();
         var session = new AspireLocalSession(sessionKey, normalizedRoot, appHostPath, otlp, runCts, clock, logger);
         _sessions[sessionKey] = session;
-
         var workDir = Path.GetDirectoryName(appHostPath) ?? normalizedRoot;
-        var args = BuildRunArgs(appHostPath, extraArgs);
-        var env = BuildOtlpEnv(otlp.Endpoint);
-        session.BackgroundTask = Task.Run(() => RunHostAsync(session, args, workDir, env, runCts.Token), CancellationToken.None);
+        session.BackgroundTask = Task.Run(() => RunHostAsync(session, BuildRunArgs(appHostPath, extraArgs), workDir, BuildOtlpEnv(otlp.Endpoint), runCts.Token), CancellationToken.None);
         await Task.Delay(TimeSpan.FromMilliseconds(350), clock, ct).ConfigureAwait(false);
         return session.SnapshotStatus();
     }
@@ -192,12 +184,7 @@ internal sealed partial class AspireLocalSession(
     public DevBoxAspireStatus SnapshotStatus()
     {
         var errorSpans = otlp.SnapshotSpans(DevBoxAspireOtlpReceiver.MaxStoredSpans, errorsOnly: true);
-        lock (_gate)
-        {
-            return new DevBoxAspireStatus(
-                _running, Path.GetRelativePath(worktreeRoot, appHostPath).Replace('\\', '/'),
-                otlp.Endpoint, null, SnapshotResources(), errorSpans.Length, _lastError, _updatedAt);
-        }
+        lock (_gate) { return new DevBoxAspireStatus(_running, Path.GetRelativePath(worktreeRoot, appHostPath).Replace('\\', '/'), otlp.Endpoint, null, SnapshotResources(), errorSpans.Length, _lastError, _updatedAt); }
     }
 
     public DevBoxAspireResource[] SnapshotResources()
@@ -205,16 +192,11 @@ internal sealed partial class AspireLocalSession(
         var state = _running ? "Running" : (_lastError is null ? "Stopped" : "Failed");
         var list = new List<DevBoxAspireResource> { new("apphost", "project", state, []) };
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "apphost" };
-        foreach (var declared in DiscoverDeclaredProjectNames())
-        {
-            if (seen.Add(declared)) { list.Add(new DevBoxAspireResource(declared, "project", state, [])); }
-        }
+        foreach (var declared in DiscoverDeclaredProjectNames()) { if (seen.Add(declared)) { list.Add(new DevBoxAspireResource(declared, "project", state, [])); } }
         foreach (var span in otlp.SnapshotSpans(DevBoxAspireOtlpReceiver.MaxStoredSpans, errorsOnly: false))
         {
             if (!string.IsNullOrWhiteSpace(span.ServiceName) && !string.Equals(span.ServiceName, "unknown", StringComparison.OrdinalIgnoreCase) && seen.Add(span.ServiceName))
-            {
-                list.Add(new DevBoxAspireResource(span.ServiceName, "project", state, []));
-            }
+            { list.Add(new DevBoxAspireResource(span.ServiceName, "project", state, [])); }
         }
         return [.. list];
     }

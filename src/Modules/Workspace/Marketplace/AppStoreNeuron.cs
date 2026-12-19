@@ -9,6 +9,7 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Runtime;
 using Microsoft.Extensions.Logging;
+using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -96,7 +97,7 @@ internal sealed partial class AppStoreNeuron(
         try { exact = reference.IsExact(); } catch (ArgumentException) { return null; }
         var listing = await marketplace.Read(reference.Publisher, reference.App, default).ConfigureAwait(true);
         var bundle = await TryReadReleaseBundleAsync(reference, exact, listing).ConfigureAwait(true);
-        var local = await proxies.Get<IApp>(AppRef.Of(Id.Brain, reference.App).Key).Read().ConfigureAwait(true);
+        var local = await proxies.Get<IApp>(HostAppRef.Of(Id.Brain, reference.App).Key).Read().ConfigureAwait(true);
         var installed = local.Manifest.Title.Length > 0 && local.Origin is { } o && o.Publisher == reference.Publisher && o.Name == reference.App ? local : null;
         return bundle is null && installed is null ? null : CatalogEntry.FromDetail(reference, listing, bundle, local).ToAppDetail(bundle is not null);
     }
@@ -107,7 +108,7 @@ internal sealed partial class AppStoreNeuron(
         {
             if (exact && listing?.Source is AppSource.Brain pub)
             {
-                var rel = await proxies.Get<IApp>(AppRef.Of(new DigitalBrain.BrainId(pub.Scope()!), reference.App).Key).ExportRelease(reference.Version!, reference.Digest!).ConfigureAwait(true);
+                var rel = await proxies.Get<IApp>(HostAppRef.Of(new DigitalBrain.BrainId(pub.Scope()!), reference.App).Key).ExportRelease(reference.Version!, reference.Digest!).ConfigureAwait(true);
                 return rel.Version == reference.Version && AppPublicationDigest.Of(rel) == reference.Digest ? rel : null;
             }
             return !exact && listing is not null ? await installer.Bundle(listing.Source, listing.Publisher, reference.App, default).ConfigureAwait(true) : null;

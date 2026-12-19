@@ -66,13 +66,13 @@ internal sealed class WorkbenchSlotService(
         BrainId brainId, string goal, string? repositoryPath, string? baseRef, string? defaultRepoPath, CancellationToken ct)
     {
         var project = ResolveProject(repositoryPath, defaultRepoPath);
-        var slug = WorkbenchCommandService.SanitizeGoalSlug(goal);
+        var slug = WorkbenchTextAndGitHelpers.SanitizeGoalSlug(goal);
         var branchName = $"ino/{slug}-{Guid.NewGuid().ToString("N")[..6]}";
         var holder = FormatBrainHolder(brainId);
         var lease = await slotPool!.AcquireAsync(holder, project, branchName, null, ct).ConfigureAwait(false);
         if (proxyBridge is not null) { _ = await proxyBridge.PrepareSlotOnAcquireAsync(lease.SlotId, project, ct).ConfigureAwait(false); }
         idleTracker?.Touch(holder, lease.SlotId);
-        return new InoWorktreeSession(lease.SlotId, branchName, string.IsNullOrWhiteSpace(baseRef) ? "main" : WorkbenchCommandService.ValidateGitRef(baseRef),
+        return new InoWorktreeSession(lease.SlotId, branchName, string.IsNullOrWhiteSpace(baseRef) ? "main" : WorkbenchTextAndGitHelpers.ValidateGitRef(baseRef),
             string.Empty, project, $"{SlotPathPrefix}{lease.SlotId}", null);
     }
 
@@ -104,7 +104,7 @@ internal sealed class WorkbenchSlotService(
 
     public async Task WriteFileAsync(BrainId brainId, InoWorktreeSession session, string relPath, string content, CancellationToken ct)
     {
-        WorkbenchCommandService.EnsureRelativeNotGitMetadata(relPath);
+        WorkbenchTextAndGitHelpers.EnsureRelativeNotGitMetadata(relPath);
         await EnsureActiveAsync(brainId, session, ct).ConfigureAwait(false);
         if (slotOps is not null)
         {
@@ -154,7 +154,7 @@ internal sealed class WorkbenchSlotService(
         var (files, diff) = await ReadSlotDiffAsync(holder, session.WorktreeId, workdir, ct).ConfigureAwait(false);
         var (pushErr, pushed, remoteRef, detail) = pushToRemote
             ? await PushSlotBranchAsync(holder, session, commitSha!, files, diff, workdir, ct).ConfigureAwait(false)
-            : (null, false, (string?)null, "Committed cleanly inside orchestrated slot.");
+            : (null, false, null, "Committed cleanly inside orchestrated slot.");
         if (pushErr is not null) { return pushErr; }
         idleTracker?.Touch(holder, session.WorktreeId);
         _ = clock.GetUtcNow();

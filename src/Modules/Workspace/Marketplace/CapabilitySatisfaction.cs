@@ -3,7 +3,9 @@ using DigitalBrain.Capabilities.Connections.Requests;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI;
+using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.Modules.Workspace.Entities;
 using IntoChat.OS.Runtime;
 
 namespace IntoChat.OS.Modules.Apps;

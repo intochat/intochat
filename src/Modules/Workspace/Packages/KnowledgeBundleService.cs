@@ -50,7 +50,7 @@ public sealed class KnowledgeBundleService(IOsKnowledgeIngestor? ingestor = null
     public const string ManifestEntryName = "manifest.json";
     public const string CorpusEntryName = "corpus.jsonl";
 
-    private readonly IOsKnowledgeIngestor _ingestor = ingestor ?? new OsKnowledgeIngestor();
+    private readonly IOsKnowledgeIngestor? _ingestor = ingestor;
     private readonly KnowledgeBundleProvenanceIndex _index = provenanceIndex ?? new KnowledgeBundleProvenanceIndex();
 
     public KnowledgeBundleProvenanceIndex ProvenanceIndex => _index;
@@ -92,8 +92,9 @@ public sealed class KnowledgeBundleService(IOsKnowledgeIngestor? ingestor = null
         var sb = new StringBuilder();
         foreach (var chunk in chunks)
         {
-            var env = new KnowledgeEnvelope("package-pack", $"{provenanceTag}/{chunk.Id}", "knowledge-bundle", domainPrefix, chunk.Title, chunk.Content, createdAtUtc ?? DateTimeOffset.UtcNow, chunk.Tags);
-            if (_ingestor.IsBlockedByVaultOrPiiGate(env, out var reason)) { error = $"Chunk '{chunk.Id}' blocked at pack time by Vault/PII gate: {reason}"; return null; }
+            var env = new KnowledgeEnvelope("package-pack", $"{provenanceTag}/{chunk.Id}", "knowledge-bundle", domainPrefix, chunk.Title, chunk.Content, createdAtUtc ?? DateTimeOffset.UtcNow, Tags: chunk.Tags);
+            var blocked = _ingestor is not null ? _ingestor.IsBlockedByVaultOrPiiGate(env, out var reason) : PackageArchiveValidator.IsBlockedByVaultOrPiiGate(env, out reason);
+            if (blocked) { error = $"Chunk '{chunk.Id}' blocked at pack time by Vault/PII gate: {reason}"; return null; }
             sb.AppendLine(JsonSerializer.Serialize(chunk with { ContentSha256 = CanonicalSha256.Hex(chunk.Content) }, PackageJsonContext.Default.KnowledgeBundleChunk));
         }
         error = null;
@@ -107,7 +108,8 @@ public sealed class KnowledgeBundleService(IOsKnowledgeIngestor? ingestor = null
         {
             using (var mw = archive.CreateEntry(ManifestEntryName, CompressionLevel.Optimal).Open())
             { mw.Write(JsonSerializer.SerializeToUtf8Bytes(manifest, PackageJsonContext.Default.KnowledgeBundleManifest)); }
-            using (var cw = archive.CreateEntry(CorpusEntryName, CompressionLevel.Optimal).Open()) { cw.Write(corpusBytes); }
+            using var cw = archive.CreateEntry(CorpusEntryName, CompressionLevel.Optimal).Open();
+            cw.Write(corpusBytes);
         }
         return ms.ToArray();
     }
@@ -140,8 +142,9 @@ public sealed class KnowledgeBundleService(IOsKnowledgeIngestor? ingestor = null
             if (string.IsNullOrWhiteSpace(line)) { continue; }
             var chunk = JsonSerializer.Deserialize(line, PackageJsonContext.Default.KnowledgeBundleChunk);
             if (chunk is null) { continue; }
-            var env = new KnowledgeEnvelope(brainId, $"{tag}/{chunk.Id}", "knowledge-bundle", manifest.DomainPrefix, chunk.Title, chunk.Content, manifest.CreatedAtUtc, [tag, .. chunk.Tags ?? []]);
-            if (_ingestor.IsBlockedByVaultOrPiiGate(env, out var reason))
+            var env = new KnowledgeEnvelope(brainId, $"{tag}/{chunk.Id}", "knowledge-bundle", manifest.DomainPrefix, chunk.Title, chunk.Content, manifest.CreatedAtUtc, Tags: [tag, .. chunk.Tags ?? []]);
+            var blocked = _ingestor is not null ? _ingestor.IsBlockedByVaultOrPiiGate(env, out var reason) : PackageArchiveValidator.IsBlockedByVaultOrPiiGate(env, out reason);
+            if (blocked)
             { return new(false, tag, 0, [], $"Chunk '{chunk.Id}' blocked at install time by Vault/PII gate: {reason}"); }
             chunks.Add(chunk);
         }

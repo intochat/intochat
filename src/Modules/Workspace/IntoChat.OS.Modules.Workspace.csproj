@@ -45,6 +45,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Endpoints\Assets\**" Condition="Exists('Endpoints\Assets')" />
     <EmbeddedResource Include="UI\Controls\CanvasSchema.json" Condition="Exists('UI\Controls\CanvasSchema.json')" />
+    <AdditionalFiles Include="Apps\Swarm\*.spec.md" />
     <AdditionalFiles Include="UI\Controls\*.spec.md" />
     <AdditionalFiles Include="Shell\Screens\*.spec.md" />
   </ItemGroup>
@@ -53,6 +54,15 @@
     <InternalsVisibleTo Include="IntoChat.OS.Core" />
     <InternalsVisibleTo Include="IntoChat.OS.Kernel" />
     <InternalsVisibleTo Include="IntoChat.OS.AppHost" />
+    <InternalsVisibleTo Include="IntoChat.OS.OrleansHost" />
+    <InternalsVisibleTo Include="IntoChat.OS.Plugins.Media" />
+    <InternalsVisibleTo Include="IntoChat.Features.Shell" />
+    <InternalsVisibleTo Include="IntoChat.Features.Studios" />
+    <InternalsVisibleTo Include="IntoChat.Components.Aspire" />
+    <InternalsVisibleTo Include="IntoChat.Components.CiRunners" />
+    <InternalsVisibleTo Include="IntoChat.Components.ComputeFabric" />
+    <InternalsVisibleTo Include="IntoChat.Components.SystemLifecycle" />
+    <InternalsVisibleTo Include="IntoChat.Mesh" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Support" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />

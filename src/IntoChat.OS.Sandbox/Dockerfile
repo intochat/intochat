@@ -15,7 +15,7 @@ COPY src/IntoChat.OS.Host/ ./src/IntoChat.OS.Host/
 COPY src/IntoChat.OS.UI/ ./src/IntoChat.OS.UI/
 COPY src/IntoChat.OS.Sandbox/ ./src/IntoChat.OS.Sandbox/
 COPY src/Modules/AI/Generators/ ./src/Modules/AI/Generators/
-COPY src/IntoChat.OS.Core/Contexts/AI/Models/models.json ./src/IntoChat.OS.Core/Contexts/AI/Models/models.json
+COPY src/Modules/AI/Models/models.json ./src/Modules/AI/Models/models.json
 COPY src/Modules/Identity/Contracts/ ./src/Modules/Identity/Contracts/
 # The contexts' Contracts assemblies IntoChat.OS.Contracts forwards to (#642 stage 2).
 COPY src/Modules/AI/Contracts/ ./src/Modules/AI/Contracts/

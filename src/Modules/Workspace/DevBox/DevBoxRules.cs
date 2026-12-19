@@ -9,26 +9,46 @@ internal sealed record DevBoxPlacementStickyRule(DevBoxPlacement Current, DevBox
     {
         get
         {
-            if (Requested is null || Current.Kind == DevBoxPlacementKind.None) { return false; }
-            if (Requested.PlacementKind != DevBoxPlacementKind.None && Requested.PlacementKind != Current.Kind) { return true; }
-            if (!string.IsNullOrWhiteSpace(Requested.Repo) && !string.Equals(Requested.Repo, Current.Repo, StringComparison.Ordinal)) { return true; }
-            return Requested.PlacementKind == DevBoxPlacementKind.LocalDirect
-                && !string.IsNullOrWhiteSpace(Requested.WorkspaceRoot)
-                && !string.Equals(Path.GetFullPath(Requested.WorkspaceRoot), Path.GetFullPath(Current.WorkspaceRoot ?? string.Empty), StringComparison.Ordinal);
+            if (Current.Kind == DevBoxPlacementKind.Unassigned || Requested is null)
+            {
+                return false;
+            }
+            if (Requested.PreferredPlacement is { } requestedKind && requestedKind != Current.Kind)
+            {
+                return true;
+            }
+            if (!string.IsNullOrWhiteSpace(Requested.PreferredMachineId)
+                && Current.Kind == DevBoxPlacementKind.PairedPc
+                && !string.Equals(Requested.PreferredMachineId.Trim(), Current.MachineId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+            if (!string.IsNullOrWhiteSpace(Requested.ContainerEndpoint)
+                && Current.Kind == DevBoxPlacementKind.CloudContainer
+                && !string.Equals(Requested.ContainerEndpoint.Trim().TrimEnd('/'), Current.Endpoint?.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            return false;
         }
     }
 
-    public override string Message => "DevBox placement is immutable after provisioning; destroy and recreate to move placements.";
+    public override string Message => $"DevBox placement is sticky at {Current.Kind} and cannot change mid-session.";
 }
 
 internal sealed record DevBoxReadyRule(DevBoxPlacement Placement, DevBoxLifecycleState Lifecycle) : Rule("devbox.lifecycle.ready")
 {
-    public override bool Broken => Placement.Kind == DevBoxPlacementKind.None || Lifecycle is DevBoxLifecycleState.Destroyed;
-    public override string Message => "DevBox is not provisioned; call Ensure before running code operations.";
+    public override bool Broken
+        => Placement.Kind == DevBoxPlacementKind.Unassigned
+        || Lifecycle is DevBoxLifecycleState.Uninitialized or DevBoxLifecycleState.Hibernated or DevBoxLifecycleState.Offline;
+
+    public override string Message => $"DevBox is not ready (placement={Placement.Kind}, lifecycle={Lifecycle}). Call EnsureReady first.";
 }
 
 internal sealed record DevBoxExpectedShaRule(string ExpectedSha, string ActualSha) : Rule("devbox.git.expected-sha")
 {
-    public override bool Broken => !string.IsNullOrWhiteSpace(ExpectedSha) && !string.Equals(ExpectedSha, ActualSha, StringComparison.OrdinalIgnoreCase);
-    public override string Message => $"Stale HEAD SHA: expected {ExpectedSha}, actual {ActualSha}.";
+    public override bool Broken
+        => !string.Equals(ExpectedSha.Trim(), ActualSha.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    public override string Message => $"Expected commit SHA '{ExpectedSha}' does not match current HEAD '{ActualSha}'.";
 }

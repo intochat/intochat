@@ -177,8 +177,11 @@ internal sealed class NativeOpenAiRealtimeSession(
         }
         return new ResponseCreatedRealtimeServerMessage(RealtimeServerMessageType.ResponseDone)
         {
-            MessageId = responseDone.EventId, ResponseId = responseDone.Response?.Id,
-            Status = MapResponseStatus(responseDone.Response?.Status), Items = items, RawRepresentation = responseDone,
+            MessageId = responseDone.EventId,
+            ResponseId = responseDone.Response?.Id,
+            Status = MapResponseStatus(responseDone.Response?.Status),
+            Items = items,
+            RawRepresentation = responseDone,
         };
     }
 
@@ -193,8 +196,10 @@ internal sealed class NativeOpenAiRealtimeSession(
         }
         return new ErrorRealtimeServerMessage
         {
-            Type = RealtimeServerMessageType.Error, MessageId = err.EventId,
-            Error = new ErrorContent(err.Error?.Message ?? "Realtime voice session error.") { ErrorCode = code }, RawRepresentation = err,
+            Type = RealtimeServerMessageType.Error,
+            MessageId = err.EventId,
+            Error = new ErrorContent(err.Error?.Message ?? "Realtime voice session error.") { ErrorCode = code },
+            RawRepresentation = err,
         };
     }
 

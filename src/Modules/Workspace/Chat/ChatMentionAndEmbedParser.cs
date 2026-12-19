@@ -108,7 +108,7 @@ internal static partial class ChatMentionAndEmbedParser
                 RichEmbedKind.SkillBundle, m.Groups[4].Value.Trim(),
                 summary.Length > 0 ? summary : "Verified .intochatskill workflow",
                 m.Groups[1].Value.Trim(), sha.Length > 0 ? sha : null,
-                "application/vnd.intochat.skill+json", size > 0 ? size : null));
+                LanguageOrMime: "application/vnd.intochat.skill+json", SizeBytes: size > 0 ? size : null));
         }
         return SkillBundleTag().Replace(text, string.Empty).Trim();
     }
@@ -140,7 +140,7 @@ internal static partial class ChatMentionAndEmbedParser
             if (!string.IsNullOrWhiteSpace(att.Sha256) && att.FileName.EndsWith(".intochatskill", StringComparison.OrdinalIgnoreCase))
             {
                 embeds.Add(new RichEmbedDto(RichEmbedKind.SkillBundle, att.FileName, "Attached .intochatskill bundle",
-                    att.Id, att.Sha256, att.MediaType, att.SizeBytes));
+                    att.Id, att.Sha256, LanguageOrMime: att.MediaType, SizeBytes: att.SizeBytes));
             }
         }
     }

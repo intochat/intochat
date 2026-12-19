@@ -2,6 +2,7 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.Confirmation;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
@@ -28,7 +29,7 @@ internal static partial class AppUiEndpoints
         if (kind == UIVocabulary.ConfirmationType)
         {
             if (name != IConfirmationInbox.Key(scope)) { throw new UnauthorizedAccessException(); }
-            return OkJson(ConfirmationView.Render(await brain.Get<IConfirmationInbox>(name).Read().WaitAsync(ct), caller, scope), WorkspaceJsonContext.Default.View);
+            return OkJson(ConfirmationView.Render(await brain.Get<IConfirmationInbox>(PlainNeuronContracts.IdOf(typeof(IConfirmationInbox), name)).Read().WaitAsync(ct), caller, scope), WorkspaceJsonContext.Default.View);
         }
 
         var unit = kind is UIVocabulary.ViewType or "viewport" ? ScreenViewResolver.UnitAlias(scope, name) : null;
@@ -42,7 +43,7 @@ internal static partial class AppUiEndpoints
         {
             "viewport" => await ReadViewportNodeAsync(name, unit, brain, brainId, scope, logger, hosted, resolver, hostedNeurons, ct),
             UIVocabulary.ViewType => await ReadViewNodeAsync(name, unit, brain, brainId, scope, logger, hosted, resolver, hostedNeurons, ct),
-            UIVocabulary.WebBrowserType => OkJson(await brain.Get<IWebBrowser>(name).Read().WaitAsync(ct), WorkspaceJsonContext.Default.WebBrowserView),
+            UIVocabulary.WebBrowserType => OkJson(await brain.Get<IWebBrowser>(PlainNeuronContracts.IdOf(typeof(IWebBrowser), name)).Read().WaitAsync(ct), WorkspaceJsonContext.Default.WebBrowserView),
             _ => throw new ArgumentException("Unknown app UI kind."),
         };
     }
@@ -61,7 +62,7 @@ internal static partial class AppUiEndpoints
                 WorkspaceJsonContext.Default.UnitViewportResponse);
         }
 
-        var viewport = await brain.Get<IViewport>(name).Read().WaitAsync(ct);
+        var viewport = await brain.Get<IViewport>(PlainNeuronContracts.IdOf(typeof(IViewport), name)).Read().WaitAsync(ct);
         if (viewport.Target is not { } target)
         {
             return await ReadUntargetedViewportAsync(name, viewport, brain, brainId, scope, logger, hosted, resolver, hostedNeurons, ct);
@@ -89,7 +90,7 @@ internal static partial class AppUiEndpoints
                     return OkJson(new UnitViewportResponse(published.Generation, null, new ViewRef(UIVocabulary.ViewType, directViewName), null), WorkspaceJsonContext.Default.UnitViewportResponse);
                 }
             }
-            if (await brain.Get<IView>(directViewName).Read().WaitAsync(ct) is { } directView)
+            if (await brain.Get<IView>(PlainNeuronContracts.IdOf(typeof(IView), directViewName)).Read().WaitAsync(ct) is { } directView)
             {
                 return OkJson(new UnitViewportResponse(directView.Generation, null, new ViewRef(UIVocabulary.ViewType, directViewName), null), WorkspaceJsonContext.Default.UnitViewportResponse);
             }
@@ -115,7 +116,7 @@ internal static partial class AppUiEndpoints
             {
                 return OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, new ViewRef(UIVocabulary.ViewType, HostAppRef.Of(brainId, appName).ViewKey), null), WorkspaceJsonContext.Default.TargetedViewportResponse);
             }
-            if (appRef != default && await brain.Get<IView>(appRef.ViewKey).Read().WaitAsync(ct) is not null)
+            if (appRef != default && await brain.Get<IView>(PlainNeuronContracts.IdOf(typeof(IView), appRef.ViewKey)).Read().WaitAsync(ct) is not null)
             {
                 return OkJson(new TargetedViewportResponse(viewport.Revision, viewport.Target, new ViewRef(UIVocabulary.ViewType, appRef.ViewKey), null), WorkspaceJsonContext.Default.TargetedViewportResponse);
             }
@@ -147,7 +148,7 @@ internal static partial class AppUiEndpoints
                     return OkJson(ChildKeys.Screen(published), WorkspaceJsonContext.Default.PublishedView);
                 }
             }
-            else if (await brain.Get<IView>(name).Read().WaitAsync(ct) is { } directAppView)
+            else if (await brain.Get<IView>(PlainNeuronContracts.IdOf(typeof(IView), name)).Read().WaitAsync(ct) is { } directAppView)
             {
                 return OkJson(ChildKeys.Hide(directAppView), WorkspaceJsonContext.Default.PublishedView);
             }
@@ -161,7 +162,7 @@ internal static partial class AppUiEndpoints
                 }
             }
         }
-        return OkJson(ChildKeys.Hide(await brain.Get<IView>(name).Read().WaitAsync(ct)), WorkspaceJsonContext.Default.PublishedView);
+        return OkJson(ChildKeys.Hide(await brain.Get<IView>(PlainNeuronContracts.IdOf(typeof(IView), name)).Read().WaitAsync(ct)), WorkspaceJsonContext.Default.PublishedView);
     }
 
     private static async Task<IResult> ReadForeignShareableNodeAsync(

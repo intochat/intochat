@@ -54,16 +54,12 @@ internal sealed partial class LiveKitHealthCheck(
     private async Task<HealthCheckResult> ProbeLiveKitAsync(LiveKitOptions options, CancellationToken ct)
     {
         var targetBase = string.IsNullOrWhiteSpace(options.InternalUrl) ? options.ServerUrl : options.InternalUrl;
-        var httpBase = targetBase
-            .Replace("wss://", "https://", StringComparison.OrdinalIgnoreCase)
-            .Replace("ws://", "http://", StringComparison.OrdinalIgnoreCase)
-            .TrimEnd('/');
-
+        var httpBase = targetBase.Replace("wss://", "https://", StringComparison.OrdinalIgnoreCase)
+            .Replace("ws://", "http://", StringComparison.OrdinalIgnoreCase).TrimEnd('/');
         var now = clock.GetUtcNow();
         var adminJwt = LiveKitMediaRoomAdapter.CreateLiveKitAdminJwt(
             options.ApiKey, options.ApiSecret, string.Empty,
             now.AddSeconds(-30).ToUnixTimeSeconds(), now.AddMinutes(2).ToUnixTimeSeconds(), roomList: true);
-
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{httpBase}/twirp/livekit.RoomService/ListRooms")
@@ -71,7 +67,6 @@ internal sealed partial class LiveKitHealthCheck(
                 Content = new StringContent("{\"names\":[\"__intochat_healthcheck__\"]}", Encoding.UTF8, "application/json"),
             };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminJwt);
-
             using var client = egress.Client(LiveKitMediaRoomAdapter.HttpClientName);
             using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
             return EvaluateProbeResponse(httpBase, options.ApiKey, response.StatusCode, response.IsSuccessStatusCode);

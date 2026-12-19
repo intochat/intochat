@@ -1,4 +1,5 @@
 using DigitalBrain.Capabilities.Http;
+using DigitalBrain.Components;
 using DigitalBrain.Modules;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Calls.Application;
@@ -32,21 +33,23 @@ public sealed class MediaModuleHook : DigitalBrain.Modules.Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-
-        services.AddEgressClient(GeminiHttpClientName, EgressPolicy.PublicOnly);
-        services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.PublicOnly);
+        services.AddEgressClient(GeminiHttpClientName, EgressPolicy.Public);
+        services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.Public);
         services.TryAddSingleton<ISherpaVoiceEngine, SherpaVoiceEngine>();
         services.TryAddSingleton<IRealtimeClientProvider, RealtimeClientProvider>();
         services.TryAddSingleton<IAudioConverter, OggOpusToWavConverter>();
         services.TryAddSingleton<IPcmAudioDecoder, VoicePcmAudioDecoder>();
         services.TryAddSingleton<IAttachmentVoiceTranscriber, AttachmentVoiceTranscriber>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAiMediaExtension, AiMediaExtension>());
+        ConfigureCallsAndVoiceServices(services);
+        services.AddHealthChecks().AddCheck<LiveKitHealthCheck>("livekit", tags: ["ready"]);
+    }
 
+    private static void ConfigureCallsAndVoiceServices(IServiceCollection services)
+    {
         services.TryAddSingleton<TalkTicketStore>();
         services.TryAddSingleton<IVoiceClients, VoiceClients>();
-        services.TryAddSingleton<CallAuthority>(sp => new CallAuthority(
-            sp.GetService<IFriendCheck>(),
-            sp.GetService<TimeProvider>()));
+        services.TryAddSingleton<CallAuthority>(sp => new CallAuthority(sp.GetService<IFriendCheck>(), sp.GetService<TimeProvider>()));
         services.TryAddSingleton<ICallRoomRepository, NeuronCallRoomRepository>();
         services.TryAddSingleton<LiveKitMediaRoomAdapter>();
         services.TryAddSingleton<MeshDirectCallSignalBroker>();
@@ -60,6 +63,5 @@ public sealed class MediaModuleHook : DigitalBrain.Modules.Module
         services.TryAddSingleton<CallMemoryIndexer>();
         services.TryAddSingleton<CallRecordRecorder>();
         services.TryAddSingleton<CallArchiveSync>();
-        services.AddHealthChecks().AddCheck<LiveKitHealthCheck>("livekit", tags: ["ready"]);
     }
 }

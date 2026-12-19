@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using DigitalBrain;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Calls.Domain;
@@ -16,38 +15,23 @@ internal sealed partial class JoinCallHandler(
     ILogger<JoinCallHandler>? logger = null)
 {
     public async Task<RoomJoinToken> HandleAsync(
-        CallId callId,
-        string conversationId,
-        Participant human,
-        CancellationToken ct,
-        bool? includeIno = null,
-        string? brainId = null,
-        BrainId? hostBrain = null,
-        string? modelId = null,
-        string? voice = null)
+        CallId callId, string conversationId, Participant human, CancellationToken ct,
+        bool? includeIno = null, string? brainId = null, BrainId? hostBrain = null, string? modelId = null, string? voice = null)
     {
         var resolvedHost = ResolveBrain(hostBrain, brainId);
         var callerBrain = ParseBrainOrDefault(brainId, resolvedHost);
         var (room, wasEmpty) = await rooms.JoinParticipantAsync(
             resolvedHost, callId, conversationId, human, includeIno, inviteCode: null, ct).ConfigureAwait(false);
-
         var isHostJoin = callerBrain == resolvedHost;
         var (dispatched, dispatchError) = await MaybeDispatchOnJoinAsync(
             isHostJoin, wasEmpty, room, resolvedHost, callId, conversationId, modelId, voice, ct).ConfigureAwait(false);
-
         var token = await transport.ConnectAsync(callId, human, ct).ConfigureAwait(false);
         if (archiveSync is not null && !isHostJoin)
         {
             await TrySyncArchiveAsync(archiveSync, logger, callerBrain, callerBrain.Value, resolvedHost, ct).ConfigureAwait(false);
         }
 
-        return token with
-        {
-            AgentDispatched = dispatched,
-            AgentDispatchError = dispatchError,
-            HostBrain = resolvedHost.Value,
-            CanSummonIno = true,
-        };
+        return token with { AgentDispatched = dispatched, AgentDispatchError = dispatchError, HostBrain = resolvedHost.Value, CanSummonIno = true };
     }
 
     public async Task<AgentDispatchResult> SummonInoAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
@@ -89,48 +73,25 @@ internal sealed partial class JoinCallHandler(
     public Task<CallTranscriptLine[]> ReadTranscriptAsync(CallId callId, CancellationToken ct, BrainId? hostBrain = null)
         => rooms.ReadTranscriptAsync(hostBrain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId), callId, ct);
 
-    public async Task<CallInviteTicket> CreateInviteAsync(
+    public Task<CallInviteTicket> CreateInviteAsync(
         CallId callId,
         string conversationId,
         TimeSpan ttl,
         CancellationToken ct,
         BrainId? hostBrain = null)
-    {
-        var resolvedHost = hostBrain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
-        var randomHex = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
-        var code = CallInviteCode.Format(resolvedHost.Value, callId, randomHex);
-        var expiresAt = DateTimeOffset.UtcNow.Add(ttl <= TimeSpan.Zero ? TimeSpan.FromHours(2) : ttl);
-        var invite = await rooms.IssueInviteAsync(resolvedHost, callId, conversationId, code, expiresAt, ct).ConfigureAwait(false);
-        return new CallInviteTicket(callId.Value, invite.Code, JoinPathFor(invite.Code), invite.ExpiresAtUtc);
-    }
+        => JoinCallInviteOperations.CreateInviteAsync(
+            rooms, configuration, callId, conversationId, ttl, hostBrain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId), ct);
 
-    public async Task<RoomJoinToken?> JoinByInviteAsync(
+    public Task<RoomJoinToken?> JoinByInviteAsync(
         string inviteCode,
         string displayName,
         CancellationToken ct,
         ParticipantId? authenticatedParticipantId = null)
-    {
-        if (string.IsNullOrWhiteSpace(inviteCode)) { return null; }
-        var trimmed = inviteCode.Trim();
-        var existing = await rooms.FindByInviteCodeAsync(trimmed, DateTimeOffset.UtcNow, ct).ConfigureAwait(false);
-        if (existing is null) { return null; }
-
-        var participantId = authenticatedParticipantId
-            ?? ParticipantId.From($"guest-{Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant()}");
-        var participant = new Participant(
-            participantId,
-            string.IsNullOrWhiteSpace(displayName) ? "Guest" : displayName.Trim(),
-            ParticipantKind.Human);
-        var (hostBrain, roomId) = ResolveInviteTarget(trimmed, existing);
-        var (room, wasEmpty) = await rooms.JoinParticipantAsync(
-            hostBrain, roomId, existing.ConversationId, participant, includeIno: null, inviteCode: trimmed, ct).ConfigureAwait(false);
-
-        var (dispatched, dispatchError) = await MaybeDispatchInviteHostAsync(
-            authenticatedParticipantId, hostBrain, room, wasEmpty, ct).ConfigureAwait(false);
-        var token = await transport.ConnectAsync(CallId.From(room.RoomId), participant, ct).ConfigureAwait(false);
-        await SyncGuestArchiveAsync(authenticatedParticipantId, hostBrain, ct).ConfigureAwait(false);
-        return token with { AgentDispatched = dispatched, AgentDispatchError = dispatchError, HostBrain = hostBrain.Value, CanSummonIno = true };
-    }
+        => JoinCallInviteOperations.JoinByInviteAsync(
+            rooms, transport, agentHost, inviteCode, displayName, authenticatedParticipantId,
+            (host, roomId, convId, video, token) => JoinInoAgentAsync(host, roomId, convId, video, null, null, false, token),
+            SyncGuestArchiveAsync,
+            ct);
 
     private async Task<(bool Dispatched, string? Error)> MaybeDispatchOnJoinAsync(
         bool isHostJoin,
@@ -155,25 +116,6 @@ internal sealed partial class JoinCallHandler(
         return (dispatch.Dispatched, dispatch.Error);
     }
 
-    private async Task<(bool Dispatched, string? Error)> MaybeDispatchInviteHostAsync(
-        ParticipantId? authenticatedParticipantId,
-        BrainId hostBrain,
-        CallRoomSnapshot room,
-        bool wasEmpty,
-        CancellationToken ct)
-    {
-        var isHost = authenticatedParticipantId is { } auth && string.Equals(auth.Value, hostBrain.Value, StringComparison.Ordinal);
-        if (!isHost || agentHost is null || (!wasEmpty && room.AgentDispatched))
-        {
-            return (room.AgentDispatched, room.AgentDispatchError);
-        }
-
-        var dispatch = await JoinInoAgentAsync(
-            hostBrain, CallId.From(room.RoomId), room.ConversationId, room.Media == CallMediaKind.Video, null, null, !room.IncludeIno, ct).ConfigureAwait(false);
-        await rooms.MarkAgentDispatchedAsync(hostBrain, CallId.From(room.RoomId), dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
-        return (dispatch.Dispatched, dispatch.Error);
-    }
-
     private Task SyncGuestArchiveAsync(ParticipantId? guestId, BrainId hostBrain, CancellationToken ct)
     {
         if (archiveSync is null || guestId is not { } guest || !BrainId.IsValid(guest.Value)
@@ -183,26 +125,6 @@ internal sealed partial class JoinCallHandler(
         }
 
         return TrySyncArchiveAsync(archiveSync, logger, new BrainId(guest.Value), guest.Value, hostBrain, ct);
-    }
-
-    private static (BrainId HostBrain, CallId RoomId) ResolveInviteTarget(string code, CallRoomSnapshot existing)
-    {
-        if (CallInviteCode.TryParse(code, out var parsedHost, out var parsedRoomId) && BrainId.IsValid(parsedHost))
-        {
-            return (new BrainId(parsedHost), parsedRoomId);
-        }
-
-        var host = !string.IsNullOrWhiteSpace(existing.HostBrain) && BrainId.IsValid(existing.HostBrain)
-            ? new BrainId(existing.HostBrain)
-            : new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
-        return (host, CallId.From(existing.RoomId));
-    }
-
-    private string JoinPathFor(string code)
-    {
-        var relative = $"/join/{code}";
-        var configured = configuration?["IntoChatOS:PublicUrl"]?.Trim();
-        return string.IsNullOrWhiteSpace(configured) ? relative : $"{configured.TrimEnd('/')}{relative}";
     }
 
     private static BrainId ResolveBrain(BrainId? hostBrain, string? brainId)

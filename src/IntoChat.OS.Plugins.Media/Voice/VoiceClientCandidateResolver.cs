@@ -1,4 +1,5 @@
 using DigitalBrain;
+using DigitalBrain.Brains;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Logging;

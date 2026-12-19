@@ -16,7 +16,19 @@ internal sealed class DevBoxRoslynNeuron(DevBoxBackendRouter router) : Neuron, I
             info.Placement,
             new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "roslyn.state", WorktreeId: worktreeId, WorkspaceRoot: info.Placement.WorkspaceRoot),
             ct).ConfigureAwait(true);
-        return resp.RoslynState ?? new DevBoxRoslynState(false, null, 0, []);
+        return resp.RoslynState ?? new DevBoxRoslynState(
+            devBoxKey,
+            worktreeId,
+            null,
+            false,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            "No state returned.",
+            Context.Time.GetUtcNow());
     }
 
     [ReadOnlyCall]
@@ -26,7 +38,7 @@ internal sealed class DevBoxRoslynNeuron(DevBoxBackendRouter router) : Neuron, I
         var resp = await DispatchOrThrowAsync(
             info.Placement,
             new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "roslyn.search-symbols", WorktreeId: worktreeId,
-                WorkspaceRoot: info.Placement.WorkspaceRoot, Query: query, Limit: limit),
+                WorkspaceRoot: info.Placement.WorkspaceRoot, SymbolQuery: query, Limit: limit),
             ct).ConfigureAwait(true);
         return resp.Symbols ?? [];
     }

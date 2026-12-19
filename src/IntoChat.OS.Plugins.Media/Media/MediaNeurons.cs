@@ -71,7 +71,8 @@ internal sealed class ImageGeneratorNeuron(IServiceProvider services) : MediaNeu
 internal sealed class EmbeddingNeuron(IServiceProvider services) : MediaNeuron, IEmbeddingModel
 {
     public Task<MediaCapabilities> Describe() => Task.FromResult(Capabilities(MediaOperation.Embedding,
-        () => services.GetService<IEmbeddingGenerator<string, Embedding<float>>>() is not null) with { MaxBatchItems = 128 });
+        () => services.GetService<IEmbeddingGenerator<string, Embedding<float>>>() is not null) with
+    { MaxBatchItems = 128 });
 
     public Task<EmbeddingResult> Embed(EmbeddingRequest request, CancellationToken cancellationToken = default)
         => Execute(MediaOperation.Embedding, cancellationToken, async id =>

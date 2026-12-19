@@ -39,43 +39,30 @@ public sealed class MeshOptions : IModuleOptions
     public string StunServerUri { get; set; } = Domain.StunHolePuncher.DefaultStunServer;
 
     public static MeshOptions ResolveDesktopAware(
-        MeshOptions? configured,
-        string? topology = null,
-        string? instanceName = null,
-        bool isCandidate = false)
+        MeshOptions? configured, string? topology = null, string? instanceName = null, bool isCandidate = false)
     {
         var opts = configured ?? new MeshOptions();
-        if (isCandidate)
+        if (isCandidate || opts.Enabled || !IntoChat.OS.Host.Configuration.IntoChatOSNames.UsesLocalModuleDefaults(topology))
         {
             return opts;
         }
 
-        var replicaOffset = ResolveClusterReplicaOffset(instanceName);
-        if (!opts.Enabled && IntoChat.OS.Host.Configuration.IntoChatOSNames.UsesLocalModuleDefaults(topology))
+        return new MeshOptions
         {
-            return new MeshOptions
-            {
-                Enabled = true,
-                MeshPort = opts.MeshPort + replicaOffset,
-                BindAddress = string.IsNullOrWhiteSpace(opts.BindAddress) ? "127.0.0.1" : opts.BindAddress,
-                Socks5ProxyUri = opts.Socks5ProxyUri,
-                ShardStorageDirectory = opts.ShardStorageDirectory,
-                MaxHostedBytesPerPeer = opts.MaxHostedBytesPerPeer,
-                MaxShardBytes = opts.MaxShardBytes,
-                Tls13Only = opts.Tls13Only,
-                EnableLanDiscovery = opts.EnableLanDiscovery,
-                LanDiscoveryPort = opts.LanDiscoveryPort,
-                StunServerUri = opts.StunServerUri,
-            };
-        }
-
-        return opts;
+            Enabled = true,
+            MeshPort = opts.MeshPort + ResolveClusterReplicaOffset(instanceName),
+            BindAddress = string.IsNullOrWhiteSpace(opts.BindAddress) ? "127.0.0.1" : opts.BindAddress,
+            Socks5ProxyUri = opts.Socks5ProxyUri,
+            ShardStorageDirectory = opts.ShardStorageDirectory,
+            MaxHostedBytesPerPeer = opts.MaxHostedBytesPerPeer,
+            MaxShardBytes = opts.MaxShardBytes,
+            Tls13Only = opts.Tls13Only,
+            EnableLanDiscovery = opts.EnableLanDiscovery,
+            LanDiscoveryPort = opts.LanDiscoveryPort,
+            StunServerUri = opts.StunServerUri,
+        };
     }
 
-    /// <summary>
-    /// Computes a deterministic port offset for multi-replica local kernel clusters (<c>os-a</c> -&gt; 0, <c>os-b</c> -&gt; 1, ...),
-    /// ensuring sibling silos on the same host never collide on <c>127.0.0.1:7443</c>.
-    /// </summary>
     public static int ResolveClusterReplicaOffset(string? instanceName)
     {
         if (string.IsNullOrWhiteSpace(instanceName))
@@ -85,13 +72,9 @@ public sealed class MeshOptions : IModuleOptions
 
         var trimmed = instanceName.Trim();
         var dash = trimmed.LastIndexOf('-');
-        if (dash >= 0 && dash == trimmed.Length - 2)
+        if (dash >= 0 && dash == trimmed.Length - 2 && char.ToLowerInvariant(trimmed[^1]) is >= 'a' and <= 'z' and var suffix)
         {
-            var suffix = char.ToLowerInvariant(trimmed[^1]);
-            if (suffix is >= 'a' and <= 'z')
-            {
-                return suffix - 'a';
-            }
+            return suffix - 'a';
         }
 
         return 0;
@@ -103,19 +86,15 @@ public sealed class MeshOptions : IModuleOptions
         ArgumentOutOfRangeException.ThrowIfGreaterThan(MeshPort, 65535);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(MaxHostedBytesPerPeer, 0);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(MaxShardBytes, 0);
-
         if (!string.IsNullOrWhiteSpace(BindAddress) && !System.Net.IPAddress.TryParse(BindAddress.Trim(), out _))
         {
             throw new ArgumentException($"MeshOptions.BindAddress must be a valid IP literal, got '{BindAddress}'.");
         }
 
-        if (!string.IsNullOrWhiteSpace(Socks5ProxyUri))
+        if (!string.IsNullOrWhiteSpace(Socks5ProxyUri)
+            && (!Uri.TryCreate(Socks5ProxyUri, UriKind.Absolute, out var uri) || !string.Equals(uri.Scheme, "socks5", StringComparison.OrdinalIgnoreCase)))
         {
-            if (!Uri.TryCreate(Socks5ProxyUri, UriKind.Absolute, out var uri)
-                || !string.Equals(uri.Scheme, "socks5", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ArgumentException($"Socks5ProxyUri must be an absolute socks5:// URI, got '{Socks5ProxyUri}'.");
-            }
+            throw new ArgumentException($"Socks5ProxyUri must be an absolute socks5:// URI, got '{Socks5ProxyUri}'.");
         }
     }
 }

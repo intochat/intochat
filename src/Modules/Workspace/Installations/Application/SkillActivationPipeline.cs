@@ -96,7 +96,9 @@ internal static partial class SkillActivationPipeline
         var features = bundle.FeatureFiles ?? [];
         if (features.Length == 0) { return (true, null); }
         var bridge = roslynBridge ?? services?.GetService<IRoslynSandboxBridge>() ?? IRoslynSandboxBridge.TestDefault;
-        var canUseBridge = (bundle.CompiledHeads?.Length ?? 0) > 0 && bridge is not null and not UnconfiguredRoslynSandboxBridge;
+        var canUseBridge = (bundle.CompiledHeads?.Length ?? 0) > 0
+            && bridge is not null
+            && !string.Equals(bridge.GetType().Name, "UnconfiguredRoslynSandboxBridge", StringComparison.Ordinal);
         var scripts = bundle.Scripts ?? [];
         ExperienceBehaviorScript[] toVerify = scripts.Length > 0 ? scripts : [new(bundle.Manifest.SkillId, "await Task.CompletedTask;")];
         foreach (var feature in features)

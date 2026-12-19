@@ -24,7 +24,8 @@ internal sealed class InstalledModulesNeuron : DigitalBrain.Neurons.Neuron, IIns
             if (!rows.ContainsKey(id))
             {
                 var caps = string.Join(", ", component.Provides.Select(static p => p.ToString()).Order(StringComparer.Ordinal));
-                rows[id] = new(id, component.ModuleType.Name, caps);
+                var title = string.IsNullOrWhiteSpace(component.Face?.Title) ? id : component.Face.Title;
+                rows[id] = new(id, title, caps);
             }
         }
         return [.. rows.Values.OrderBy(static r => r.Id, StringComparer.Ordinal).ThenBy(static r => r.Name, StringComparer.Ordinal)];

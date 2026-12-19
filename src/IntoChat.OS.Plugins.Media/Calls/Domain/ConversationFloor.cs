@@ -42,25 +42,12 @@ internal sealed class ConversationFloor(TimeProvider? clock = null)
         }
     }
 
-    public bool TryAcceptOutboundAudio(
-        long epoch,
-        string? itemId,
-        int pcm16ByteCount,
-        int sampleRate,
-        out bool becameSpeaking)
+    public bool TryAcceptOutboundAudio(long epoch, string? itemId, int pcm16ByteCount, int sampleRate, out bool becameSpeaking)
     {
-        var chunkMs = sampleRate > 0 && pcm16ByteCount >= 2
-            ? pcm16ByteCount / 2.0 * 1000.0 / sampleRate
-            : 0.0;
-
+        var chunkMs = sampleRate > 0 && pcm16ByteCount >= 2 ? pcm16ByteCount / 2.0 * 1000.0 / sampleRate : 0.0;
         lock (_gate)
         {
-            if (epoch != _epoch)
-            {
-                becameSpeaking = false;
-                return false;
-            }
-
+            if (epoch != _epoch) { becameSpeaking = false; return false; }
             becameSpeaking = _phase != FloorPhase.Speaking;
             if (becameSpeaking)
             {
@@ -68,7 +55,6 @@ internal sealed class ConversationFloor(TimeProvider? clock = null)
                 _speakingStartedTicks = _clock.GetTimestamp();
                 _queuedAudioMs = 0;
             }
-
             if (!string.IsNullOrWhiteSpace(itemId)) { _activeItemId = itemId; }
             _queuedAudioMs += chunkMs;
             return true;

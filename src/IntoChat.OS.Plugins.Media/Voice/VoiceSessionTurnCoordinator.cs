@@ -60,7 +60,7 @@ internal sealed class VoiceSessionTurnCoordinator(
             }
         }
 
-        await SendCancelAndTruncateSafeAsync(session, transition.InterruptedItemId, transition.TruncateAudioMs, logger, ct).ConfigureAwait(false);
+        await VoiceRealtimeSessionCommands.SendCancelAndTruncateSafeAsync(session, transition.InterruptedItemId, transition.TruncateAudioMs, logger, ct).ConfigureAwait(false);
         if (onInterruptedAsync is not null) { await onInterruptedAsync(ct).ConfigureAwait(false); }
         await eventSink.PublishStateAsync("listening", ct).ConfigureAwait(false);
     }
@@ -75,7 +75,7 @@ internal sealed class VoiceSessionTurnCoordinator(
 
     private async Task HandleMessageAsync(RealtimeServerMessage message, CancellationToken ct)
     {
-        if (IsBargeInSignal(message)) { await InterruptAndNotifyAsync(ct).ConfigureAwait(false); return; }
+        if (VoiceRealtimeSessionCommands.IsBargeInSignal(message)) { await InterruptAndNotifyAsync(ct).ConfigureAwait(false); return; }
         if (message.Type == VoiceRealtimeMessageTypes.ToolEvent && message.RawRepresentation is TalkTool toolEvent)
         {
             await eventSink.PublishToolAsync(toolEvent.CallId, toolEvent.Name, toolEvent.Status, toolEvent.Label, ct).ConfigureAwait(false);
@@ -86,6 +86,11 @@ internal sealed class VoiceSessionTurnCoordinator(
             await eventSink.PublishErrorAsync(string.IsNullOrWhiteSpace(err.Error?.Message) ? "Voice session error." : err.Error!.Message!, ct).ConfigureAwait(false);
             return;
         }
+        await HandleTurnMessageAsync(message, ct).ConfigureAwait(false);
+    }
+
+    private async Task HandleTurnMessageAsync(RealtimeServerMessage message, CancellationToken ct)
+    {
         if (message is InputAudioTranscriptionRealtimeServerMessage input
             && message.Type == RealtimeServerMessageType.InputAudioTranscriptionCompleted
             && !string.IsNullOrWhiteSpace(input.Transcription)
@@ -216,51 +221,4 @@ internal sealed class VoiceSessionTurnCoordinator(
         var speakerAtDispatch = _turnState.PeekHeardSpeaker();
         tools.DispatchInBackground(allCalls.ToArray(), () => heardAtDispatch, _turnState.MarkDelegatedToBrain, ct, () => speakerAtDispatch);
     }
-
-    internal static async Task SendCancelAndTruncateSafeAsync(
-        IRealtimeClientSession session, string? interruptedItemId, int playedAudioMs, ILogger logger, CancellationToken ct)
-    {
-        try
-        {
-            if (session.GetService<IInterruptibleRealtimeSession>() is { } interruptible)
-            {
-                await interruptible.InterruptAndTruncateAsync(interruptedItemId, playedAudioMs, ct).ConfigureAwait(false);
-                return;
-            }
-
-            if (session.GetService<OpenAI.Realtime.RealtimeSessionClient>() is { } rawOpenAi)
-            {
-                await rawOpenAi.CancelResponseAsync(ct).ConfigureAwait(false);
-                await rawOpenAi.SendCommandAsync(new OpenAI.Realtime.RealtimeClientCommandOutputAudioBufferClear(), ct).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(interruptedItemId))
-                {
-                    await rawOpenAi.TruncateItemAsync(interruptedItemId, 0, TimeSpan.FromMilliseconds(Math.Max(0, playedAudioMs)), ct).ConfigureAwait(false);
-                }
-                return;
-            }
-
-            await session.SendAsync(new RealtimeClientMessage { RawRepresentation = new OpenAI.Realtime.RealtimeClientCommandResponseCancel() }, ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogDebug(ex, "Realtime interrupt/cancel signal failed."); }
-    }
-
-    internal static async Task SendCreateResponseSafeAsync(IRealtimeClientSession session, ILogger logger, CancellationToken ct)
-    {
-        try { await session.SendAsync(new CreateResponseRealtimeClientMessage(), ct).ConfigureAwait(false); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogDebug(ex, "Realtime response trigger failed."); }
-    }
-
-    internal static async Task SendUserPromptAndCreateResponseSafeAsync(IRealtimeClientSession session, string prompt, ILogger logger, CancellationToken ct)
-    {
-        try
-        {
-            await session.SendAsync(new CreateConversationItemRealtimeClientMessage(new RealtimeConversationItem([new TextContent(prompt)], ChatRole.User)), ct).ConfigureAwait(false);
-            await session.SendAsync(new CreateResponseRealtimeClientMessage(), ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Realtime text-prompt response trigger failed."); }
-    }
-
-    internal static bool IsBargeInSignal(RealtimeServerMessage message)
-        => message.Type == VoiceRealtimeMessageTypes.Interrupted
-            || message.RawRepresentation is OpenAI.Realtime.RealtimeServerUpdateInputAudioBufferSpeechStarted;
 }

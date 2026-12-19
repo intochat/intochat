@@ -12,6 +12,7 @@ using DigitalBrain.Units;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
+using AppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Modules.Flutter.Views;
 

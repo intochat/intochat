@@ -6,6 +6,7 @@ using DigitalBrain.Capabilities;
 using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
 using DigitalBrain.Scripting;
+using IntoChat.OS.Host.Surface;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Scripts;
@@ -91,7 +92,7 @@ internal sealed partial class MountedBehaviorInstance(
     {
         if (_loopTask is not { } task) { return; }
         try { await task.WaitAsync(timeout).ConfigureAwait(false); }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException ex) { log.LogDebug(ex, "Behavior loop cancelled for '{ScriptId}'.", ScriptId); }
         catch (TimeoutException error) { LogLoopTimeout(log, error, ScriptId, timeout.TotalSeconds); }
         catch (Exception error) { LogLoopError(log, error, ScriptId); }
     }

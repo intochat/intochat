@@ -220,10 +220,7 @@ internal sealed class DevBoxGitOperations(DevBoxProcessRunner runProcess, TimePr
     private void CleanupTempAskPass(string tempDir)
     {
         try { if (Directory.Exists(tempDir)) { Directory.Delete(tempDir, recursive: true); } }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogDebug(ex, "Could not clean up temporary askpass directory '{TempDir}'.", tempDir);
-        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { logger.LogDebug(ex, "Could not clean up temporary askpass directory '{TempDir}'.", tempDir); }
     }
 
     private async Task EnsureGitAuthorAsync(string repoRoot, CancellationToken ct)
@@ -236,15 +233,9 @@ internal sealed class DevBoxGitOperations(DevBoxProcessRunner runProcess, TimePr
 
     private static string NormalizeRepoUrl(string raw)
     {
-        if (raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-            || raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            || raw.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+        if (raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
         {
-            if (Uri.TryCreate(raw, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.UserInfo))
-            {
-                throw new ArgumentException("Repository URL must not embed credentials.");
-            }
-            return raw;
+            return Uri.TryCreate(raw, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.UserInfo) ? throw new ArgumentException("Repository URL must not embed credentials.") : raw;
         }
         return !raw.Contains("://", StringComparison.Ordinal) && raw.Count(static c => c == '/') == 1 && !raw.Contains(' ')
             ? string.Create(CultureInfo.InvariantCulture, $"https://github.com/{raw}.git")
@@ -252,9 +243,6 @@ internal sealed class DevBoxGitOperations(DevBoxProcessRunner runProcess, TimePr
     }
 
     private static string ValidateGitRef(string raw)
-    {
-        var trimmed = raw.Trim();
-        return string.IsNullOrWhiteSpace(trimmed) || trimmed.StartsWith('-') || trimmed.Contains("..", StringComparison.Ordinal) || trimmed.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c))
+        => raw.Trim() is var trimmed && (string.IsNullOrWhiteSpace(trimmed) || trimmed.StartsWith('-') || trimmed.Contains("..", StringComparison.Ordinal) || trimmed.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c)))
             ? throw new ArgumentException($"Invalid git ref '{raw}'.") : trimmed;
-    }
 }

@@ -12,27 +12,17 @@ public sealed record ContinuousBackupTickResult(
     long PaddedSnapshotBytes,
     bool SkippedDueToVoiceOrMeteredNetwork);
 
-public sealed class ContinuousMeshBackupCoordinator
+public sealed class ContinuousMeshBackupCoordinator(
+    MeshBrainReplicator replicator,
+    TimeProvider? clock = null,
+    Func<bool>? isVoiceCallActive = null,
+    Func<bool>? isMeteredCellularNetwork = null)
 {
     public const int BlockAlignmentBytes = 4096;
 
-    private readonly MeshBrainReplicator _replicator;
-    private readonly TimeProvider _clock;
-    private readonly Func<bool>? _isVoiceCallActive;
-    private readonly Func<bool>? _isMeteredCellularNetwork;
+    private readonly MeshBrainReplicator _replicator = replicator ?? throw new ArgumentNullException(nameof(replicator));
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private long _lastSequence;
-
-    public ContinuousMeshBackupCoordinator(
-        MeshBrainReplicator replicator,
-        TimeProvider? clock = null,
-        Func<bool>? isVoiceCallActive = null,
-        Func<bool>? isMeteredCellularNetwork = null)
-    {
-        _replicator = replicator ?? throw new ArgumentNullException(nameof(replicator));
-        _clock = clock ?? TimeProvider.System;
-        _isVoiceCallActive = isVoiceCallActive;
-        _isMeteredCellularNetwork = isMeteredCellularNetwork;
-    }
 
     public static byte[] PadTo4KiBBlockBoundary(ReadOnlySpan<byte> rawPlaintext)
     {
@@ -61,95 +51,55 @@ public sealed class ContinuousMeshBackupCoordinator
     }
 
     public async Task<ContinuousBackupTickResult> RunIncrementalCheckpointAsync(
-        BrainId brainId,
-        ReadOnlyMemory<byte> rawCheckpointBytes,
-        ReadOnlyMemory<byte> ownerMasterKey,
-        ECDsa ownerSigningKey,
-        IReadOnlyList<MeshPeerTarget> peers,
-        Func<long, Task>? onSequenceReplicated = null,
-        bool allowOnMeteredCellular = false,
-        long revocationEpoch = 0,
-        CancellationToken ct = default)
+        BrainId brainId, ReadOnlyMemory<byte> rawCheckpointBytes, ReadOnlyMemory<byte> ownerMasterKey,
+        ECDsa ownerSigningKey, IReadOnlyList<MeshPeerTarget> peers, Func<long, Task>? onSequenceReplicated = null,
+        bool allowOnMeteredCellular = false, long revocationEpoch = 0, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(ownerSigningKey);
         ArgumentNullException.ThrowIfNull(peers);
-
-        if ((_isVoiceCallActive?.Invoke() ?? false)
-            || (!allowOnMeteredCellular && (_isMeteredCellularNetwork?.Invoke() ?? false)))
+        if ((isVoiceCallActive?.Invoke() ?? false) || (!allowOnMeteredCellular && (isMeteredCellularNetwork?.Invoke() ?? false)))
         {
-            return new ContinuousBackupTickResult(0, Interlocked.Read(ref _lastSequence), 0, 0, 0, SkippedDueToVoiceOrMeteredNetwork: true);
+            return new ContinuousBackupTickResult(0, Interlocked.Read(ref _lastSequence), 0, 0, 0, true);
         }
 
-        var eligiblePeers = peers
-            .Where(static p => p.AllowedScopes is not null && p.AllowedScopes.Contains(MeshScopes.ShardReadWrite, StringComparer.Ordinal))
-            .ToArray();
-        if (eligiblePeers.Length == 0)
-        {
-            return new ContinuousBackupTickResult(0, Interlocked.Read(ref _lastSequence), 0, 0, 0, SkippedDueToVoiceOrMeteredNetwork: false);
-        }
+        var eligible = peers.Where(static p => p.AllowedScopes is not null && p.AllowedScopes.Contains(MeshScopes.ShardReadWrite, StringComparer.Ordinal)).ToArray();
+        if (eligible.Length == 0) { return new ContinuousBackupTickResult(0, Interlocked.Read(ref _lastSequence), 0, 0, 0, false); }
 
         var padded = PadTo4KiBBlockBoundary(rawCheckpointBytes.Span);
-        try
+        try { return await ReplicatePaddedToPeersAsync(brainId, padded, ownerMasterKey, ownerSigningKey, eligible, onSequenceReplicated, revocationEpoch, ct).ConfigureAwait(false); }
+        finally { CryptographicOperations.ZeroMemory(padded); }
+    }
+
+    private async Task<ContinuousBackupTickResult> ReplicatePaddedToPeersAsync(
+        BrainId brainId, byte[] padded, ReadOnlyMemory<byte> ownerMasterKey, ECDsa ownerSigningKey,
+        MeshPeerTarget[] eligiblePeers, Func<long, Task>? onSequenceReplicated, long revocationEpoch, CancellationToken ct)
+    {
+        var nextSeq = Interlocked.Increment(ref _lastSequence);
+        var now = _clock.GetUtcNow();
+        var totalShards = 0;
+        var uploadedDelta = 0;
+        var replicatedPeers = 0;
+        foreach (var peer in eligiblePeers)
         {
-            var nextSeq = Interlocked.Increment(ref _lastSequence);
-            var now = _clock.GetUtcNow();
-            var totalShards = 0;
-            var uploadedDelta = 0;
-            var replicatedPeers = 0;
-
-            foreach (var peer in eligiblePeers)
-            {
-                if (!Uri.TryCreate(peer.EndpointUri, UriKind.Absolute, out var peerUri))
-                {
-                    continue;
-                }
-
-                var peerSpki = Convert.FromBase64String(peer.PeerSigningSpkiBase64);
-                var grant = CapabilityGrantVerifier.MintGrant(
-                    grantId: $"backup-{brainId.Value}-{nextSeq}",
-                    issuerBrainId: brainId,
-                    issuerSigningKey: ownerSigningKey,
-                    subjectPeerId: peer.PeerId,
-                    subjectPublicKeySpki: peerSpki,
-                    allowedScopes: [MeshScopes.ShardReadWrite, MeshScopes.ShardRead],
-                    maxStorageBytes: peer.MaxStorageBytes,
-                    maxRequestsPerMinute: Math.Max(60, peer.MaxRequestsPerMinute),
-                    issuedAtUtc: now.AddMinutes(-1),
-                    expiresAtUtc: now.AddMinutes(15),
-                    revocationEpoch: Math.Max(0, revocationEpoch));
-
-                var receipt = await _replicator.ReplicateAsync(
-                    brainId,
-                    nextSeq,
-                    padded,
-                    ownerMasterKey,
-                    ownerSigningKey,
-                    peer.PeerId,
-                    peerUri,
-                    grant,
-                    ct).ConfigureAwait(false);
-
-                totalShards = receipt.TotalShardCount;
-                uploadedDelta += receipt.UploadedShardCount;
-                replicatedPeers++;
-            }
-
-            if (replicatedPeers > 0 && onSequenceReplicated is not null)
-            {
-                await onSequenceReplicated(nextSeq).ConfigureAwait(false);
-            }
-
-            return new ContinuousBackupTickResult(
-                ReplicatedPeerCount: replicatedPeers,
-                Sequence: nextSeq,
-                TotalShards: totalShards,
-                UploadedDeltaShards: uploadedDelta,
-                PaddedSnapshotBytes: padded.Length,
-                SkippedDueToVoiceOrMeteredNetwork: false);
+            if (!Uri.TryCreate(peer.EndpointUri, UriKind.Absolute, out var peerUri)) { continue; }
+            var receipt = await ReplicateSinglePeerAsync(brainId, nextSeq, padded, ownerMasterKey, ownerSigningKey, peer, peerUri, now, revocationEpoch, ct).ConfigureAwait(false);
+            totalShards = receipt.TotalShardCount;
+            uploadedDelta += receipt.UploadedShardCount;
+            replicatedPeers++;
         }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(padded);
-        }
+
+        if (replicatedPeers > 0 && onSequenceReplicated is not null) { await onSequenceReplicated(nextSeq).ConfigureAwait(false); }
+        return new ContinuousBackupTickResult(replicatedPeers, nextSeq, totalShards, uploadedDelta, padded.Length, false);
+    }
+
+    private Task<MeshReplicationReceipt> ReplicateSinglePeerAsync(
+        BrainId brainId, long nextSeq, byte[] padded, ReadOnlyMemory<byte> ownerMasterKey, ECDsa ownerSigningKey,
+        MeshPeerTarget peer, Uri peerUri, DateTimeOffset now, long revocationEpoch, CancellationToken ct)
+    {
+        var grant = CapabilityGrantVerifier.MintGrant(
+            $"backup-{brainId.Value}-{nextSeq}", brainId, ownerSigningKey, peer.PeerId,
+            Convert.FromBase64String(peer.PeerSigningSpkiBase64), [MeshScopes.ShardReadWrite, MeshScopes.ShardRead],
+            peer.MaxStorageBytes, Math.Max(60, peer.MaxRequestsPerMinute), now.AddMinutes(-1), now.AddMinutes(15), Math.Max(0, revocationEpoch));
+        return _replicator.ReplicateAsync(brainId, nextSeq, padded, ownerMasterKey, ownerSigningKey, peer.PeerId, peerUri, grant, ct);
     }
 }

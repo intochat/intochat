@@ -1,4 +1,5 @@
 using DigitalBrain.Rules;
+using IntoChat.OS.Modules.Apps.Signals;
 
 namespace IntoChat.OS.Modules.Apps.Rules;
 

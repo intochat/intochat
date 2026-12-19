@@ -7,9 +7,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.CiRunners.Hosting;
 
-/// <summary>
-/// Options for registering the <c>ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator</c> on-demand Aspire resource.
-/// </summary>
 public sealed class CiRunnerContainerOptions
 {
     public const string SectionName = "IntoChatOS:CiRunners";
@@ -24,10 +21,6 @@ public sealed class CiRunnerContainerOptions
     public long MemoryFloorMiB { get; set; } = CiRunnerSchedulePolicy.DefaultMemoryFloorMiB;
 }
 
-/// <summary>
-/// Registers <c>ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator</c> with <c>.WithExplicitStart()</c> so normal
-/// daily OS boot runs 0 containers and shares the single on-demand Moby/Kata OCI engine socket when started.
-/// </summary>
 public static class CiRunnerHosting
 {
     public const string DefaultImage = "ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator";

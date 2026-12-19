@@ -112,12 +112,12 @@ internal sealed partial class CapabilityScreenActivator(
             if (string.IsNullOrWhiteSpace(rule.Subject) || string.IsNullOrWhiteSpace(rule.RuleText)) { continue; }
             idx++;
             _ = await resonance.Observe(new KnotObservation($"zettel:exp-{slug}-rule-{idx}", KnotModality.StablePattern, null,
-                $"experience:{experienceId}", [], 1.15f, $"{rule.Subject.Trim()}: {rule.RuleText.Trim()}"), ct).WaitAsync(ct).ConfigureAwait(true);
+                $"experience:{experienceId}", [], null, 1.15f, $"{rule.Subject.Trim()}: {rule.RuleText.Trim()}"), ct).WaitAsync(ct).ConfigureAwait(true);
         }
     }
 
     private static IApp AppIn(INeuronProxies proxies, string scope, string name)
-        => proxies.Get<IApp>(AppRef.Of(new BrainId(scope), name).Neuron);
+        => proxies.Get<IApp>(IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(scope), name).Neuron);
 
     private static string NormalizeSlug(string experienceId)
     {

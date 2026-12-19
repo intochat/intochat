@@ -1,4 +1,5 @@
 using DigitalBrain;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Notifications;
 using IntoChat.Sdk;
 
