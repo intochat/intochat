@@ -1,9 +1,9 @@
+using System;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 
 namespace DigitalBrain.Analyzers;
 
-// Every id here is listed in AnalyzerReleases.Unshipped.md (RS2008). Attributes are matched by full metadata name only.
 internal static class Rules
 {
     private const string Category = "DigitalBrain";
@@ -18,13 +18,11 @@ internal static class Rules
         "'{0}' carries the Orleans attribute '{1}'; Orleans attributes belong to the runtime, not to DigitalBrain types",
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
-    // 04-03 (CORE-06): ids DB0013/DB0014 sit after Phase 8's reserved DB0001..DB0012 set.
     public static readonly DiagnosticDescriptor SignalLoop = new(
         "DB0013", "Signal loop inside a Neuron or App",
         "'{0}' loops over a {1} stream; use an [On] reaction and Context.Wires.Ensure",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    // The first rule off by default: consumers opt in with `dotnet_diagnostic.DB0040.severity = warning` in .editorconfig.
     public static readonly DiagnosticDescriptor BareInvariant = new(
         "DB0040", "Bare exception for an invariant inside a neuron or app",
         "'{0}' throws {1} with a message; express the invariant as a Rule and call Check",
@@ -50,14 +48,11 @@ internal static class Rules
         "'{0}' is an [On] reaction in a synapse assembly; write it as a [Synapse] function",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    // The synapse host refuses a build that references the same list (BannedApis), so skipping this analyzer does not get a build in.
     public static readonly DiagnosticDescriptor BannedApi = new(
         "DB0045", "Banned API in a synapse assembly",
         "'{0}' is banned in a synapse assembly (no network, disk, processes, environment, reflection, native code, dynamic or thread pool); reach the outside through a typed contract",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    // On Orleans a neuron runs on its activation's scheduler; ConfigureAwait(false) moves the rest of the method to the thread pool,
-    // where it runs beside an interleaving call, an Admit or a state inspection of the same activation.
     public static readonly DiagnosticDescriptor TurnContinuation = new(
         "DB0050", "ConfigureAwait(false) inside a neuron turn",
         "'{0}' leaves the neuron's turn with ConfigureAwait(false); await on the turn (a bare await or ConfigureAwait(true))",
@@ -136,7 +131,6 @@ internal static class Rules
     public const string CapabilityAttribute = "DigitalBrain.CapabilityAttribute";
     public const string TickType = "DigitalBrain.Time.Tick";
 
-    // Deliberate copy of DigitalBrain.SynapseReasons (the analyzer package cannot reference the core); the facts on both sides assert the same strings.
     public static class SynapseReasons
     {
         public const string GateNeedsSignal = "gate needs a signal";
@@ -175,11 +169,7 @@ internal static class Rules
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {
-            var name = FullName(current);
-            if (name == fullName || name == fullName + "`1"
-                || (fullName.StartsWith("DigitalBrain.", System.StringComparison.Ordinal)
-                    && (name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1)
-                        || name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1) + "`1")))
+            if (MatchesTypeOrLegacyName(FullName(current), fullName))
             {
                 return true;
             }
@@ -191,11 +181,7 @@ internal static class Rules
     {
         for (var current = type as INamedTypeSymbol; current is not null; current = current.BaseType)
         {
-            var name = FullName(current.OriginalDefinition);
-            if (name == fullName || name == fullName + "`1"
-                || (fullName.StartsWith("DigitalBrain.", System.StringComparison.Ordinal)
-                    && (name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1)
-                        || name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1) + "`1")))
+            if (MatchesTypeOrLegacyName(FullName(current.OriginalDefinition), fullName))
             {
                 return true;
             }
@@ -203,12 +189,21 @@ internal static class Rules
         return false;
     }
 
+    private static bool MatchesTypeOrLegacyName(string name, string fullName)
+        => name == fullName || name == fullName + "`1"
+            || (fullName.StartsWith("DigitalBrain.", StringComparison.Ordinal)
+                && (name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1)
+                    || name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1) + "`1"));
+
     public static bool Has(ISymbol symbol, string attribute)
     {
         foreach (var data in symbol.GetAttributes())
         {
             var name = FullName(data.AttributeClass);
-            if (name == attribute || (attribute.StartsWith("DigitalBrain.", System.StringComparison.Ordinal) && name == "DigitalBrain." + attribute.Substring(attribute.LastIndexOf('.') + 1))) { return true; }
+            if (name == attribute || (attribute.StartsWith("DigitalBrain.", StringComparison.Ordinal) && name == "DigitalBrain." + attribute.Substring(attribute.LastIndexOf('.') + 1)))
+            {
+                return true;
+            }
         }
         return false;
     }

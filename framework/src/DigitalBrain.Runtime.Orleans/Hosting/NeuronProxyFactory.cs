@@ -6,9 +6,6 @@ using Orleans;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>
-/// Creates typed <see cref="NeuronProxy"/> instances for local and offered targets on behalf of a hosted neuron.
-/// </summary>
 internal sealed class NeuronProxyFactory(
     NeuronId callerId,
     Type callerClass,

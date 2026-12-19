@@ -1,42 +1,38 @@
+using DigitalBrain.Hosting;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Testing;
-using DigitalBrain.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DigitalBrain.Testing.Conformance.Host;
 
-/// <summary>The silo's clock for facts: the system clock plus an offset <see cref="RunningTarget.Advance"/> moves. Timers stay real.</summary>
 public sealed class OffsetClock : TimeProvider
 {
     private long _offsetTicks;
 
     public override DateTimeOffset GetUtcNow() => System.GetUtcNow() + TimeSpan.FromTicks(Interlocked.Read(ref _offsetTicks));
 
-    public void Advance(TimeSpan by) => Interlocked.Add(ref _offsetTicks, by.Ticks);
+    public void Advance(TimeSpan by) => _ = Interlocked.Add(ref _offsetTicks, by.Ticks);
 }
 
-/// <summary>The shared mapping of the controls onto an Orleans in-process host: <c>RuntimeTestHooks</c> over <see cref="IInProcessHost.Services"/>.</summary>
 public sealed class OrleansRun(IInProcessHost host, FrameworkHostOptions options) : RunningTarget
 {
     private IServiceProvider Services => host.Services;
 
-    /// <summary>Retention for the options path <see cref="RuntimeOptions.RetentionSection"/>.</summary>
     public static Dictionary<string, string?> Configuration(FrameworkHostOptions options)
     {
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        var Retention = RuntimeOptions.Default.RetentionSection;
-        if (options.HistoryWindowSignals is { } signals) { values[Retention + ":HistoryWindowSignals"] = signals.ToString(System.Globalization.CultureInfo.InvariantCulture); }
-        if (options.HistoryWindowAge is { } age) { values[Retention + ":HistoryWindowAge"] = age.ToString("c"); }
-        if (options.StaleCursorAfter is { } stale) { values[Retention + ":StaleCursorAfter"] = stale.ToString("c"); }
+        var retention = RuntimeOptions.Default.RetentionSection;
+        if (options.HistoryWindowSignals is { } signals) { values[retention + ":HistoryWindowSignals"] = signals.ToString(System.Globalization.CultureInfo.InvariantCulture); }
+        if (options.HistoryWindowAge is { } age) { values[retention + ":HistoryWindowAge"] = age.ToString("c"); }
+        if (options.StaleCursorAfter is { } stale) { values[retention + ":StaleCursorAfter"] = stale.ToString("c"); }
         return values;
     }
 
-    /// <summary>The services callback: the silo reads time from <paramref name="clock"/>.</summary>
     public static Action<IServiceCollection> ClockServices(OffsetClock clock) => services =>
     {
-        services.RemoveAll<TimeProvider>();
-        services.AddSingleton<TimeProvider>(clock);
+        _ = services.RemoveAll<TimeProvider>();
+        _ = services.AddSingleton<TimeProvider>(clock);
     };
 
     public required OffsetClock Clock { get; init; }
@@ -48,10 +44,8 @@ public sealed class OrleansRun(IInProcessHost host, FrameworkHostOptions options
         return run;
     }
 
-    public override DigitalBrain.Access.EdgeAuthority Edge => Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DigitalBrain.Access.EdgeAuthority>(Services);
-
+    public override DigitalBrain.Access.EdgeAuthority Edge => Services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>();
     public override T Get<T>(NeuronId id) => RuntimeTestHooks.Get<T>(Services, id);
-
     public override Task Deactivate(NeuronId id) => RuntimeTestHooks.Deactivate(Services, id);
 
     public override async Task Restart(CancellationToken ct)
@@ -61,18 +55,10 @@ public sealed class OrleansRun(IInProcessHost host, FrameworkHostOptions options
     }
 
     public override void FailNextPublishAfterAppend(NeuronId publisher) => RuntimeTestHooks.FailNextPublishAfterAppend(Services, publisher);
-
     public override void Advance(TimeSpan by) => Clock.Advance(by);
-
     public override Task ForceCheckpoint(BrainId brain, CancellationToken ct) => RuntimeTestHooks.ForceCheckpoint(Services, brain.Value, ct);
-
     public override Task Idle() => Task.CompletedTask;
-
-    public override Task<int> SubscriptionCount(NeuronId subscriber, NeuronId source, Type signal)
-        => RuntimeTestHooks.SubscriptionCount(Services, subscriber, source, signal);
-
+    public override Task<int> SubscriptionCount(NeuronId subscriber, NeuronId source, Type signal) => RuntimeTestHooks.SubscriptionCount(Services, subscriber, source, signal);
     public override ValueTask DisposeAsync() => host.DisposeAsync();
-
     private void ApplyFaults() => RuntimeTestHooks.DuplicateEach(Services, options.DuplicateDelivery);
 }
-

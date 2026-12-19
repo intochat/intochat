@@ -1,12 +1,9 @@
-#pragma warning disable CA1822 // Mark members as static
-
-using System.Text.Json;
+using System.Diagnostics.CodeAnalysis;
 using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
 
 namespace DigitalBrain.Units;
 
-/// <summary>What one turn has decided so far. The host commits it as ONE journal entry.</summary>
 internal sealed record UnitStep<TState>(TState State, PublishedView? View, bool Changed, IReadOnlyList<Signal> Signals) where TState : class
 {
     public StoredUnit<TState> Stored => new(State, View);
@@ -19,9 +16,9 @@ internal enum ViewOutcome
     DeclaresBy
 }
 
-/// <summary>The pure rules of a unit. No context, no journal, no clock; no function is called here: results come in, a step goes out.</summary>
 internal sealed class UnitMachine<TState>(string alias, string neuron) where TState : class, new()
 {
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Preserves instance state machine API.")]
     public UnitStep<TState> Start(StoredUnit<TState> stored) =>
         new(stored.State ?? new TState(), stored.View, Changed: false, Signals: []);
 
@@ -34,11 +31,11 @@ internal sealed class UnitMachine<TState>(string alias, string neuron) where TSt
             {
                 State = said.Next,
                 Changed = true,
-                Signals = said.Signals.Count == 0 ? Silent(step, cause) : [.. step.Signals, .. said.Signals]
+                Signals = said.Signals.Count == 0 ? Silent(neuron, step, cause) : [.. step.Signals, .. said.Signals]
             },
         TState same when ReferenceEquals(same, step.State) => step,
         TState next =>
-            step with { State = next, Changed = true, Signals = Silent(step, cause) },
+            step with { State = next, Changed = true, Signals = Silent(neuron, step, cause) },
         _ =>
             throw new InvalidOperationException(
                 $"A reaction of '{alias}' returned {result?.GetType().FullName ?? "null"}, not {typeof(TState).Name} or Reaction<{typeof(TState).Name}>.")
@@ -46,26 +43,16 @@ internal sealed class UnitMachine<TState>(string alias, string neuron) where TSt
 
     public (UnitStep<TState> Step, ViewOutcome Outcome) Viewed(UnitStep<TState> step, object? result)
     {
-        if (result is null || result.GetType().FullName != ViewNodes.ViewType)
-        {
-            return (step, ViewOutcome.NotAView);
-        }
-
-        var type = result.GetType();
-        var wire = PooledJson.Encode(result, type);
-        if (ViewNodes.DeclaresBy(wire))
-        {
-            return (step, ViewOutcome.DeclaresBy);
-        }
-
+        if (result is null || result.GetType().FullName != ViewNodes.ViewType) { return (step, ViewOutcome.NotAView); }
+        var wire = PooledJson.Encode(result, result.GetType());
+        if (ViewNodes.DeclaresBy(wire)) { return (step, ViewOutcome.DeclaresBy); }
         var view = new PublishedView(alias, (step.View?.Generation ?? 0) + 1, wire);
         return (step with { View = view, Signals = [.. step.Signals, new ViewChanged(alias, view.Generation)] }, ViewOutcome.Stored);
     }
 
-    private IReadOnlyList<Signal> Silent(UnitStep<TState> step, Signal cause)
+    private static IReadOnlyList<Signal> Silent(string neuron, UnitStep<TState> step, Signal cause)
     {
         var changed = new StateChanged(neuron, SignalAliases.Of(cause));
         return step.Signals.Contains(changed) ? step.Signals : [.. step.Signals, changed];
     }
 }
-#pragma warning restore CA1822

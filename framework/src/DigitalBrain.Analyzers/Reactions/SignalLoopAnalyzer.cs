@@ -6,19 +6,15 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Reactions;
 
-/// <summary>DB0013 (CORE-06): no <c>await foreach</c> over a Signal stream inside a Neuron or App; reactions are [On] methods.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SignalLoopAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.SignalLoop);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        // T-04-07: syntax-node registration; the semantic lookup runs only on await-foreach nodes.
         context.RegisterSyntaxNodeAction(Analyze, SyntaxKind.ForEachStatement, SyntaxKind.ForEachVariableStatement);
     }
 

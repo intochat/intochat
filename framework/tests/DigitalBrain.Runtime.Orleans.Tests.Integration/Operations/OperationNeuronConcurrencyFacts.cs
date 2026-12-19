@@ -261,18 +261,23 @@ public sealed class OperationNeuronConcurrencyFacts(OperationSilo silo) : IClass
 
         var inbox = NeuronHosting.Get<IConfirmationInbox>(silo.Services, IConfirmationRequests.Of(new BrainId(brain)));
 
-        // Resolve as an app of the brain, not a person
         var edge = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DigitalBrain.Access.EdgeAuthority>(silo.Services);
         using (edge.Enter(edge.App("probe-app", new DigitalBrain.Access.Actor.Person("person", "person"), new BrainId(brain))))
         {
-            await inbox.Resolve(state.ApprovalPlanId, approve: true);
+            var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbox.Resolve(state.ApprovalPlanId, approve: true));
+            Assert.Contains("person-only", denied.Message, StringComparison.Ordinal);
         }
 
-        // Wait for operation to complete
+        Assert.Equal(OperationPhase.AwaitingApproval, (await neuron.Get())!.Phase);
+
+        using (edge.Enter(edge.Stand(edge.Person("person", "person", new BrainId(brain)), DigitalBrain.Access.Standing.Owner)))
+        {
+            await inbox.Resolve(state.ApprovalPlanId, approve: false);
+        }
+
         var doneResult = await ((OperationHandle)operation).Completion.WaitAsync(TimeSpan.FromSeconds(10), ct);
         var failed = Assert.IsType<OperationResult.Failed>(doneResult);
         Assert.Equal("declined", failed.Code);
-        Assert.Equal("Only a person can approve this.", failed.Message);
 
         var finalState = (await neuron.Get())!;
         Assert.Equal(OperationPhase.Done, finalState.Phase);

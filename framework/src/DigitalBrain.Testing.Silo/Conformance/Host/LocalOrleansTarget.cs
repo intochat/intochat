@@ -1,11 +1,9 @@
+using DigitalBrain.Hosting;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Testing;
-using DigitalBrain.Hosting;
-using DigitalBrain.Testing;
 
 namespace DigitalBrain.Testing.Conformance.Host;
 
-/// <summary>The local topology (LocalProfile on a temp Home: BrainLog cluster store).</summary>
 public sealed class LocalOrleansTarget : OrleansFrameworkTarget
 {
     public const string TargetName = "local-orleans";

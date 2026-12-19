@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace DigitalBrain.Modules;
 
-// The rule for names that later become store names, folder names and container names (T-03-12).
 internal static partial class Names
 {
     [GeneratedRegex("^[a-z][a-z0-9-]{0,62}$", RegexOptions.CultureInvariant)]

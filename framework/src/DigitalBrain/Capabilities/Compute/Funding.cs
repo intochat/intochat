@@ -10,7 +10,6 @@ public enum FundingKind
     Circle = 3,
 }
 
-// The selected connection determines funding; these values never establish caller authority.
 public readonly record struct Funding(
     FundingKind Kind,
     string? CircleKey = null)

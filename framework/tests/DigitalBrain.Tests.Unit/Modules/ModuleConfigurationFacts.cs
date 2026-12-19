@@ -16,10 +16,10 @@ public sealed class ModuleConfigurationFacts
             Assert.Equal("DigitalBrain:Modules:gmail", ModuleConfiguration.ModuleSection("gmail"));
             Assert.Equal("DigitalBrain:Modules:gmail:Options", ModuleConfiguration.ModuleOptionsSection("gmail"));
 
-            ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
-            Assert.Equal("IntoChatOS:Modules:gmail", ModuleConfiguration.ModuleSection(new ModuleId("gmail")));
-            Assert.Equal("IntoChatOS:Modules:gmail", ModuleConfiguration.ModuleSection("gmail"));
-            Assert.Equal("IntoChatOS:Modules:gmail:Options", ModuleConfiguration.ModuleOptionsSection("gmail"));
+            ModuleConfigurationOptions.Current = new() { Root = "CustomOS" };
+            Assert.Equal("CustomOS:Modules:gmail", ModuleConfiguration.ModuleSection(new ModuleId("gmail")));
+            Assert.Equal("CustomOS:Modules:gmail", ModuleConfiguration.ModuleSection("gmail"));
+            Assert.Equal("CustomOS:Modules:gmail:Options", ModuleConfiguration.ModuleOptionsSection("gmail"));
         }
         finally
         {

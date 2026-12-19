@@ -14,8 +14,6 @@ public static class MeteredHttpClients
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (!services.Any(descriptor => descriptor.ImplementationInstance is MeteredHttpClientRegistration registration && registration.Name == name))
         { services.AddSingleton(new MeteredHttpClientRegistration(name)); }
-        // The outermost builder filter runs last after next(), so even an earlier
-        // filter's retry handlers stay outside this final attempt boundary.
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(IHttpMessageHandlerBuilderFilter)
             && descriptor.ImplementationType == typeof(AttemptFilter)))
         { services.Insert(0, ServiceDescriptor.Singleton<IHttpMessageHandlerBuilderFilter, AttemptFilter>()); }
@@ -35,7 +33,6 @@ public static class MeteredHttpClients
                 case ISingleAttemptHttpTransport: break;
                 default: throw new InvalidOperationException("A metered custom primary handler must implement ISingleAttemptHttpTransport.");
             }
-            // Without a cost meter the call is not charged.
             if (builder.Services.GetService<ICostMeter>() is not { } meter
                 || builder.Services.GetService<IExternalCallContextAccessor>() is not { } accessor)
             { return; }

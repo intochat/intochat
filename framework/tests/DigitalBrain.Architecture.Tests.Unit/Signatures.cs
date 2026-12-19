@@ -6,7 +6,6 @@ internal static class Signatures
 {
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-    // Base type, interfaces, fields, method and constructor signatures; arrays, by-refs and generic arguments unwrapped.
     public static IEnumerable<Type> Of(Type type, bool visibleOnly)
     {
         IEnumerable<Type?> direct =

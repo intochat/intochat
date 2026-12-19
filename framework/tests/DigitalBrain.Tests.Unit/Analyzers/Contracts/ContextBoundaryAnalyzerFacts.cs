@@ -63,10 +63,10 @@ public sealed class ContextBoundaryAnalyzerFacts
     }
 
     [Theory]
-    [InlineData("C:\\repo\\src\\IntoChat.OS.Core\\Contexts\\Workspace\\File.cs", "Workspace")]
-    [InlineData("/repo/src/IntoChat.OS.Core/Contexts/AI/File.cs", "AI")]
-    [InlineData("/repo/src/IntoChat.OS.Core/Contexts/Infrastructure/Platform/File.cs", "Infrastructure")]
-    [InlineData("/repo/src/IntoChat.OS.Core/File.cs", null)]
+    [InlineData("C:\\repo\\src\\Product.Core\\Contexts\\Workspace\\File.cs", "Workspace")]
+    [InlineData("/repo/src/Product.Core/Contexts/AI/File.cs", "AI")]
+    [InlineData("/repo/src/Product.Core/Contexts/Infrastructure/Platform/File.cs", "Infrastructure")]
+    [InlineData("/repo/src/Product.Core/File.cs", null)]
     public void ContextOfPathReadsTheFirstContextSegment(string path, string? expected)
         => Assert.Equal(expected, ContextBoundaryAnalyzer.ContextOfPath(path));
 

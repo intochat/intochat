@@ -28,9 +28,7 @@ internal sealed class HeldSynapses(
     private long _retries;
 
     internal long Retries => Interlocked.Read(ref _retries);
-
     internal Func<NeuronId, Task>? BeforeWrite { get; set; }
-
     private TimeSpan RenewEvery => retention.Value.StaleCursorAfter / 2;
 
     public async Task Hold(HeldStream stream, long from, CancellationToken ct = default)
@@ -38,16 +36,17 @@ internal sealed class HeldSynapses(
         ArgumentNullException.ThrowIfNull(stream);
         var aliases = Named(stream.Aliases);
         var journal = coordinator.For(stream.Subscriber.Brain.Value);
+        await journal.EnsureLoadedAsync(ct).ConfigureAwait(false);
         var now = time.GetUtcNow();
         Position? start = null;
-        var journalId = JournalId(stream);
-        var existing = await LoadSubscriptionsAsync(journal, journalId, ct).ConfigureAwait(false);
+        var existing = await LoadSubscriptionsAsync(journal, JournalId(stream), ct).ConfigureAwait(false);
         if (existing.Of(stream.Source) is null)
         {
-            var floor = journal.ReadStoredBrainSlice(journal.Last.Value, 1).Floor;
-            start = (await ResumeAsync(journal, stream, floor, ct).ConfigureAwait(false))
+            var slice = await journal.ReadStoredBrainSliceAsync(journal.Last.Value, 1, ct).ConfigureAwait(false);
+            start = (await ResumeAsync(journal, stream, slice.Floor, ct).ConfigureAwait(false))
                 ?? (from > 0 ? new Position(from) : journal.Last);
         }
+
         await ChangeAsync(journal, stream, held =>
         {
             if (held.Of(stream.Source) is { } kept) { return held.Renew(kept, now); }
@@ -66,17 +65,29 @@ internal sealed class HeldSynapses(
         var synapse = subs.Of(stream.Source)
             ?? throw new InvalidOperationException($"{subscriber} holds no stream of {string.Join(", ", stream.Aliases)}.");
         var from = Math.Max(after, synapse.Cursor.Value);
-        var slice = journal.ReadStoredBrainSlice(from, limit);
+        var slice = await journal.ReadStoredBrainSliceAsync(from, limit, ct).ConfigureAwait(false);
+        await RenewIfDueAsync(journal, stream, synapse, ct).ConfigureAwait(false);
+        var signals = await CollectHeardSignalsAsync(journal, synapse, subscriber, slice.Held, ct).ConfigureAwait(false);
+        var read = slice.Held.Length == 0 ? Math.Max(from, slice.Last) : slice.Held[^1].Position;
+        return new HeldPage(synapse.Cursor.Value, from, slice.Floor, read, slice.Held.Length == limit, signals);
+    }
+
+    private async Task RenewIfDueAsync(OrleansBrainJournal journal, HeldStream stream, Subscription synapse, CancellationToken ct)
+    {
         var now = time.GetUtcNow();
         if (now - synapse.At >= RenewEvery)
         {
             await ChangeAsync(journal, stream, held => held.Of(stream.Source) is { } live ? held.Renew(live, now) : held, ct).ConfigureAwait(false);
         }
+    }
 
+    private async Task<List<HeldSignal>> CollectHeardSignalsAsync(
+        OrleansBrainJournal journal, Subscription synapse, NeuronId subscriber, StoredSignal[] held, CancellationToken ct)
+    {
         var typeOf = TypeOf(journal);
         var heard = new Dictionary<(string, string), bool>();
         var signals = new List<HeldSignal>();
-        foreach (var item in slice.Held)
+        foreach (var item in held)
         {
             if (!NeuronId.TryParse(item.Publisher, out var publisher) || publisher == subscriber) { continue; }
             var alias = item.Payload.Type;
@@ -87,14 +98,14 @@ internal sealed class HeldSynapses(
             }
             if (hears) { signals.Add(new HeldSignal(item.Position, publisher, alias, item.Payload.Json)); }
         }
-        var read = slice.Held.Length == 0 ? Math.Max(from, slice.Last) : slice.Held[^1].Position;
-        return new HeldPage(synapse.Cursor.Value, from, slice.Floor, read, slice.Held.Length == limit, signals);
+        return signals;
     }
 
     public async Task Advance(HeldStream stream, long position, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
         var journal = coordinator.For(stream.Subscriber.Brain.Value);
+        await journal.EnsureLoadedAsync(ct).ConfigureAwait(false);
         var to = new Position(Math.Min(position, journal.Last.Value));
         await ChangeAsync(journal, stream, held => held.Of(stream.Source) is { } synapse && to.Value > synapse.Cursor.Value
             ? held.Advance(synapse, to, time.GetUtcNow()) : held, ct).ConfigureAwait(false);
@@ -105,18 +116,20 @@ internal sealed class HeldSynapses(
         ArgumentNullException.ThrowIfNull(stream);
         var arrived = _arrivals.GetOrAdd(JournalId(stream), _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
         var journal = coordinator.For(stream.Subscriber.Brain.Value);
+        await journal.EnsureLoadedAsync(ct).ConfigureAwait(false);
         if (journal.Last.Value > after) { return; }
         try { await arrived.Task.WaitAsync(wait, time, ct).ConfigureAwait(false); }
-        catch (TimeoutException) { }
+        catch (TimeoutException ex) { _ = ex; }
     }
 
-    public Task<IReadOnlyList<HeldSynapseSummary>> List(BrainId brain, CancellationToken ct = default)
+    public async Task<IReadOnlyList<HeldSynapseSummary>> List(BrainId brain, CancellationToken ct = default)
     {
         var journal = coordinator.For(brain.Value);
+        await journal.EnsureLoadedAsync(ct).ConfigureAwait(false);
         var head = journal.Last.Value;
         var now = time.GetUtcNow();
         var staleAfter = retention.Value.StaleCursorAfter;
-        IReadOnlyList<HeldSynapseSummary> list = [.. journal.Subscriptions.All
+        return [.. journal.Subscriptions.All
             .Where(held => IsHeld(journal, held.Subscriber))
             .Select(held => (Held: held, Owner: StreamOwner(held.Subscriber)))
             .Where(static stream => stream.Owner is not null)
@@ -129,16 +142,16 @@ internal sealed class HeldSynapses(
                 StreamHead: head,
                 LastActiveAt: entry.At,
                 Status: now - entry.At <= staleAfter ? "active" : "stale")))];
-        return Task.FromResult(list);
     }
 
     public async Task Release(NeuronId subscriber, CancellationToken ct = default)
     {
         var journal = coordinator.For(subscriber.Brain.Value);
+        await journal.EnsureLoadedAsync(ct).ConfigureAwait(false);
         NeuronId[] records = [.. StreamsOf(journal, subscriber).Select(held => held.Subscriber), subscriber];
         foreach (var record in records)
         {
-            if (_arrivals.TryRemove(record, out var arrived)) { arrived.TrySetResult(); }
+            if (_arrivals.TryRemove(record, out var arrived)) { _ = arrived.TrySetResult(); }
             await ChangeAsync(journal, record, subscriber, held => held.Entries.IsEmpty ? held : Subscriptions.None(record), ct).ConfigureAwait(false);
         }
     }
@@ -168,11 +181,7 @@ internal sealed class HeldSynapses(
             var legacyRaw = await journal.ReadRawRecordAsync(Owner(subscriber), Subscriptions.RecordName, ct).ConfigureAwait(false);
             legacySelf = Subscriptions.Decode(subscriber, legacyRaw?.Bytes ?? ReadOnlyMemory<byte>.Empty);
         }
-        var cursors = siblings.Append(legacySelf)
-            .SelectMany(held => held.Entries)
-            .Where(entry => entry.Cursor.Value >= floor)
-            .Select(entry => entry.Cursor.Value)
-            .ToArray();
+        var cursors = siblings.Append(legacySelf).SelectMany(held => held.Entries).Where(entry => entry.Cursor.Value >= floor).Select(entry => entry.Cursor.Value).ToArray();
         return cursors.Length == 0 ? null : new Position(cursors.Min());
     }
 
@@ -189,7 +198,7 @@ internal sealed class HeldSynapses(
     internal bool Wake(NeuronId subscriber)
     {
         if (coordinator.TryOpen(subscriber.Brain.Value) is not { } journal || !IsHeld(journal, subscriber)) { return false; }
-        if (_arrivals.TryRemove(subscriber, out var arrived)) { arrived.TrySetResult(); }
+        if (_arrivals.TryRemove(subscriber, out var arrived)) { _ = arrived.TrySetResult(); }
         return true;
     }
 
@@ -208,18 +217,14 @@ internal sealed class HeldSynapses(
 
     private static bool IsHeld(OrleansBrainJournal journal, NeuronId subscriber)
         => journal.Subscriptions.OwnerOf(subscriber)?.StartsWith(OwnerPrefix, StringComparison.Ordinal) == true;
-
     private static async Task<Subscriptions> LoadSubscriptionsAsync(OrleansBrainJournal journal, NeuronId subscriber, CancellationToken ct)
     {
         var raw = await journal.ReadRawRecordAsync(Owner(subscriber), Subscriptions.RecordName, ct).ConfigureAwait(false);
         return Subscriptions.Decode(subscriber, raw?.Bytes ?? ReadOnlyMemory<byte>.Empty);
     }
-
     private static Func<string, Type?> TypeOf(OrleansBrainJournal journal) => alias => journal.Payloads.Types.TryResolve(alias, out var type) ? type : null;
-
     private Task ChangeAsync(OrleansBrainJournal journal, HeldStream stream, Func<Subscriptions, Subscriptions> change, CancellationToken ct)
         => ChangeAsync(journal, JournalId(stream), stream.Subscriber, change, ct);
-
     private async Task ChangeAsync(OrleansBrainJournal journal, NeuronId subscriber, NeuronId owner, Func<Subscriptions, Subscriptions> change, CancellationToken ct)
     {
         while (true)
@@ -230,15 +235,8 @@ internal sealed class HeldSynapses(
             if (ReferenceEquals(changed, held)) { return; }
             var write = new RecordWrite(Subscriptions.RecordName, StateChange.Write, changed.Encode(), raw?.Version);
             if (BeforeWrite is { } before) { await before(owner).ConfigureAwait(false); }
-            try
-            {
-                await journal.AppendRawAsync(Owner(subscriber), null, write, "", [], ct).ConfigureAwait(false);
-                return;
-            }
-            catch (Exception stale) when (stale is StaleVersionException or InconsistentStateException)
-            {
-                Interlocked.Increment(ref _retries);
-            }
+            try { _ = await journal.AppendRawAsync(Owner(subscriber), null, write, "", [], ct).ConfigureAwait(false); return; }
+            catch (Exception stale) when (stale is StaleVersionException or InconsistentStateException) { _ = Interlocked.Increment(ref _retries); }
         }
     }
 }

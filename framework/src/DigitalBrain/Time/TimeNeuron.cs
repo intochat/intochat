@@ -3,18 +3,9 @@ using DigitalBrain.Time;
 
 namespace DigitalBrain.Scheduling;
 
-/// <summary>
-/// The time neuron of a brain (<c>{brain}/time/default</c>). It runs one reminder per distinct schedule text, however many owners
-/// share it, and publishes one durable <see cref="Tick"/> per firing.
-/// </summary>
-/// <remarks>
-/// Daily and weekly schedules re-anchor their dueTime to the next true UTC boundary on every tick,
-/// eliminating reminder drift and keeping ticks aligned with calendar time.
-/// </remarks>
 [Neuron("time")]
 public sealed class TimeNeuron : Neuron<TimeState>, ITime
 {
-    /// <inheritdoc />
     public async Task Register(string owner, string schedule, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(owner);
@@ -27,7 +18,6 @@ public sealed class TimeNeuron : Neuron<TimeState>, ITime
         await Start(parsed).ConfigureAwait(true);
     }
 
-    /// <inheritdoc />
     public async Task Unregister(string owner, CancellationToken ct)
     {
         var removed = State.Registrations.Where(r => r.Owner == owner).ToList();
@@ -40,10 +30,8 @@ public sealed class TimeNeuron : Neuron<TimeState>, ITime
         }
     }
 
-    /// <inheritdoc />
     public Task<IReadOnlyList<ScheduleRegistration>> Registered(CancellationToken ct) => Task.FromResult(State.Registrations);
 
-    /// <inheritdoc />
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         foreach (var text in State.Registrations.Select(r => r.Schedule).Distinct())
@@ -52,7 +40,6 @@ public sealed class TimeNeuron : Neuron<TimeState>, ITime
         }
     }
 
-    /// <inheritdoc />
     protected override async Task OnReminder(string name, CancellationToken cancellationToken)
     {
         if (State.Registrations.Any(r => r.Schedule == name))
@@ -65,13 +52,10 @@ public sealed class TimeNeuron : Neuron<TimeState>, ITime
                 var dueTime = schedule.NextAfter(now) - now;
                 await Context.Reminders.Start(schedule.Text, dueTime, schedule.Period).ConfigureAwait(true);
             }
-            catch (FormatException)
-            {
-            }
+            catch (FormatException error) { _ = error; }
         }
     }
 
-    // Starting a reminder again replaces it, so registering and activating are idempotent.
     private Task Start(Schedule schedule)
     {
         var now = Context.Time.GetUtcNow();

@@ -1,11 +1,10 @@
 using System.Globalization;
-using System.Text.Json;
+using DigitalBrain.Runtime.Orleans.Storage;
 using Orleans;
 using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans;
 
-/// <summary>File-backed reminder table storing Orleans reminders atomically under <c>&lt;Home&gt;/state/reminders.json</c>.</summary>
 internal sealed class FileReminderTable : IReminderTable
 {
     private readonly string _filePath;
@@ -22,10 +21,7 @@ internal sealed class FileReminderTable : IReminderTable
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        lock (_gate)
-        {
-            LoadLocked();
-        }
+        lock (_gate) { LoadLocked(); }
         return Task.CompletedTask;
     }
 
@@ -36,8 +32,7 @@ internal sealed class FileReminderTable : IReminderTable
         lock (_gate)
         {
             LoadLocked();
-            var rows = _entries.Values.Where(r => r.GrainId == grainId).Select(Clone).ToList();
-            return Task.FromResult(new ReminderTableData(rows));
+            return Task.FromResult(new ReminderTableData(_entries.Values.Where(r => r.GrainId == grainId).Select(Clone).ToList()));
         }
     }
 
@@ -46,8 +41,7 @@ internal sealed class FileReminderTable : IReminderTable
         lock (_gate)
         {
             LoadLocked();
-            var rows = _entries.Values.Where(r => MemoryReminderTable.InRange((uint)r.GrainId.GetUniformHashCode(), begin, end)).Select(Clone).ToList();
-            return Task.FromResult(new ReminderTableData(rows));
+            return Task.FromResult(new ReminderTableData(_entries.Values.Where(r => InRange((uint)r.GrainId.GetUniformHashCode(), begin, end)).Select(Clone).ToList()));
         }
     }
 
@@ -67,7 +61,7 @@ internal sealed class FileReminderTable : IReminderTable
         {
             LoadLocked();
             var nextEtag = Guid.NewGuid().ToString("N");
-            var copy = new ReminderEntry
+            _entries[Key(entry.GrainId, entry.ReminderName)] = new ReminderEntry
             {
                 GrainId = entry.GrainId,
                 ReminderName = entry.ReminderName,
@@ -75,7 +69,6 @@ internal sealed class FileReminderTable : IReminderTable
                 Period = entry.Period,
                 ETag = nextEtag,
             };
-            _entries[Key(entry.GrainId, entry.ReminderName)] = copy;
             FlushLocked();
             return Task.FromResult<string?>(nextEtag);
         }
@@ -87,14 +80,11 @@ internal sealed class FileReminderTable : IReminderTable
         {
             LoadLocked();
             var key = Key(grainId, reminderName);
-            if (!_entries.TryGetValue(key, out var existing) || !string.Equals(existing.ETag, eTag, StringComparison.Ordinal))
+            if (!_entries.TryGetValue(key, out var existing) || !string.Equals(existing.ETag, eTag, StringComparison.Ordinal) || !_entries.Remove(key))
             {
                 return Task.FromResult(false);
             }
-            if (!_entries.Remove(key))
-            {
-                return Task.FromResult(false);
-            }
+
             FlushLocked();
             return Task.FromResult(true);
         }
@@ -121,32 +111,31 @@ internal sealed class FileReminderTable : IReminderTable
             if (bytes.Length > 0)
             {
                 var rows = (DigitalBrain.Invocation.RuntimeProtocol.Deserialize(bytes, typeof(StoredReminderRow[])) as StoredReminderRow[]) ?? [];
-                foreach (var row in rows)
-                {
-                    if (string.IsNullOrWhiteSpace(row.GrainId) || string.IsNullOrWhiteSpace(row.ReminderName)) { continue; }
-                    var grainId = GrainId.Parse(row.GrainId, CultureInfo.InvariantCulture);
-                    var entry = new ReminderEntry
-                    {
-                        GrainId = grainId,
-                        ReminderName = row.ReminderName,
-                        StartAt = DateTime.SpecifyKind(row.StartAtUtc, DateTimeKind.Utc),
-                        Period = TimeSpan.FromTicks(row.PeriodTicks),
-                        ETag = row.ETag,
-                    };
-                    _entries[Key(grainId, row.ReminderName)] = entry;
-                }
+                AddLoadedRows(rows);
             }
         }
         _loaded = true;
     }
 
+    private void AddLoadedRows(StoredReminderRow[] rows)
+    {
+        foreach (var row in rows)
+        {
+            if (string.IsNullOrWhiteSpace(row.GrainId) || string.IsNullOrWhiteSpace(row.ReminderName)) { continue; }
+            var grainId = GrainId.Parse(row.GrainId, CultureInfo.InvariantCulture);
+            _entries[Key(grainId, row.ReminderName)] = new ReminderEntry
+            {
+                GrainId = grainId,
+                ReminderName = row.ReminderName,
+                StartAt = DateTime.SpecifyKind(row.StartAtUtc, DateTimeKind.Utc),
+                Period = TimeSpan.FromTicks(row.PeriodTicks),
+                ETag = row.ETag,
+            };
+        }
+    }
+
     private void FlushLocked()
     {
-        var dir = Path.GetDirectoryName(_filePath);
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
         var rows = _entries.Values
             .OrderBy(r => r.GrainId.ToString(), StringComparer.Ordinal)
             .ThenBy(r => r.ReminderName, StringComparer.Ordinal)
@@ -157,18 +146,7 @@ internal sealed class FileReminderTable : IReminderTable
                 r.Period.Ticks,
                 r.ETag ?? string.Empty))
             .ToArray();
-        var bytes = DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(rows, typeof(StoredReminderRow[]));
-        var tempPath = $"{_filePath}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            File.WriteAllBytes(tempPath, bytes);
-            File.Move(tempPath, _filePath, overwrite: true);
-        }
-        catch
-        {
-            try { if (File.Exists(tempPath)) { File.Delete(tempPath); } } catch { }
-            throw;
-        }
+        AtomicFileStore.WriteBytes(_filePath, DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(rows, typeof(StoredReminderRow[])));
     }
 
     private static ReminderEntry Clone(ReminderEntry entry) => new()
@@ -181,6 +159,9 @@ internal sealed class FileReminderTable : IReminderTable
     };
 
     private static string Key(GrainId grainId, string name) => $"{grainId}|{name}";
+
+    private static bool InRange(uint hash, uint begin, uint end)
+        => begin < end ? hash > begin && hash <= end : hash > begin || hash <= end;
 
     internal sealed record StoredReminderRow(
         string GrainId,

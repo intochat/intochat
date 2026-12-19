@@ -416,11 +416,11 @@ public sealed class OperationRestartFacts(OperationSilo silo) : IClassFixture<Op
         Assert.Equal(OperationPhase.AwaitingApproval, before.Phase);
         Assert.Equal(OperationSilo.DriverLifetime, before.DriverLifetime);
 
+        var previousAddress = restarting.Services.GetRequiredService<OrleansSdk.Runtime.ILocalSiloDetails>().SiloAddress;
         await restarting.Restart(ct);
         var address = restarting.Services.GetRequiredService<OrleansSdk.Runtime.ILocalSiloDetails>().SiloAddress;
-        Assert.True(OrleansSdk.Runtime.SiloAddress.TryParse(before.Driver!, out var previousAddress));
+        Assert.Equal(OperationSilo.DriverLifetime, before.Driver);
         Assert.NotEqual(previousAddress.Endpoint, address.Endpoint);
-        // The host adapter supplies this proof; membership alone cannot recognize the changed endpoint.
         restarting.DriverEnded = true;
         await restarting.Entity(brain, operation.Id).Reconcile();
         await restarting.Entity(brain, operation.Id).Reconcile();

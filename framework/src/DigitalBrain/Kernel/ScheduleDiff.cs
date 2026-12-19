@@ -2,26 +2,16 @@ using DigitalBrain.Time;
 
 namespace DigitalBrain.Kernel;
 
-/// <summary>Represents the deterministic diff between registered and desired schedule declarations.</summary>
-/// <param name="Unchanged">Schedules that remain in place.</param>
-/// <param name="Added">Schedules that must be registered.</param>
-/// <param name="Removed">Schedules that must be unregistered.</param>
 internal readonly record struct ScheduleDelta(
     IReadOnlySet<string> Unchanged,
     IReadOnlySet<string> Added,
     IReadOnlySet<string> Removed)
 {
-    /// <summary>Whether any schedule was added or removed.</summary>
     public bool HasChanges => Added.Count > 0 || Removed.Count > 0;
 }
 
-/// <summary>
-/// Pure deterministic comparison and diffing of neuron schedule declarations.
-/// Zero dependencies on Orleans or test frameworks.
-/// </summary>
 internal static class ScheduleDiff
 {
-    /// <summary>Computes the delta between held and wanted schedules using ordinal string comparison.</summary>
     public static ScheduleDelta Diff(IEnumerable<string> heldSchedules, IEnumerable<string> wantedSchedules)
     {
         ArgumentNullException.ThrowIfNull(heldSchedules);
@@ -37,7 +27,6 @@ internal static class ScheduleDiff
         return new ScheduleDelta(unchanged, added, removed);
     }
 
-    /// <summary>Whether the set of held schedules differs from the set of wanted schedules.</summary>
     public static bool NeedsUpdate(IEnumerable<string> heldSchedules, IEnumerable<string> wantedSchedules)
     {
         ArgumentNullException.ThrowIfNull(heldSchedules);
@@ -48,7 +37,6 @@ internal static class ScheduleDiff
         return !held.SetEquals(wanted);
     }
 
-    /// <summary>Replaces the owner's registrations only when they differ, so an unchanged install leaves its reminders running.</summary>
     public static async Task Apply(ITime time, string owner, IReadOnlyList<Schedule> schedules, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(time);

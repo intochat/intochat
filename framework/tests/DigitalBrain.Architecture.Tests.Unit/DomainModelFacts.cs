@@ -6,10 +6,6 @@ using Xunit;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
 
-/// <summary>
-/// The house style for aggregates: refusals are values with one stable code each, union cases are concrete so stored state reads back,
-/// and neither reaches for a runtime, a task or the clock.
-/// </summary>
 public sealed partial class DomainModelFacts
 {
     [GeneratedRegex("""\)\s*:\s*Refusal\(\s*"(?<code>[^"]*)"\s*\)""")]
@@ -18,7 +14,6 @@ public sealed partial class DomainModelFacts
     [GeneratedRegex("^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+$")]
     private static partial Regex CodeShape();
 
-    // Framework and product sources: a code is a wire contract across both.
     private static IEnumerable<(string File, string Code)> Codes =>
         new[] { Path.Combine(Repository.Root, "src"), Path.GetFullPath(Path.Combine(Repository.Root, "..", "src")) }
             .SelectMany(directory => Repository.SourceFiles(directory, "*.cs"))

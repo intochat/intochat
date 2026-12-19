@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../DigitalBrain.Simulation/DigitalBrain.Simulation.csproj" />
+    <ProjectReference Include="../DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Reqnroll" />

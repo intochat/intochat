@@ -10,6 +10,7 @@ public static class BrainClientHosting
 {
     public static IServiceCollection AddIntoChatOSClient(this IServiceCollection services)
     {
+        Configuration.IntoChatOSHostConventions.EnsureRegistered();
         services.TryAddSingleton<BrainClient>();
         services.TryAddSingleton<IIntoChatOSBrains>(provider => provider.GetRequiredService<BrainClient>());
         services.TryAddSingleton<IBrainRouteInitializer, OsBrainRouteInitializer>();

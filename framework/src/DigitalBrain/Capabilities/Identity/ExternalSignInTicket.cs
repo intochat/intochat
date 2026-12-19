@@ -4,38 +4,17 @@ using System.Text.Json.Serialization;
 
 namespace DigitalBrain.Capabilities.Identity;
 
-/// <summary>What an issuer vouches for. <c>Amr</c> is how the issuer authenticated the person (<c>pwd</c>, <c>google</c>, <c>otp</c>, <c>api</c>).</summary>
-/// <param name="Issuer">The issuer name (header <c>kid</c>, payload <c>iss</c>).</param>
-/// <param name="Audience">The install origin the ticket is for.</param>
-/// <param name="Email">The verified address.</param>
-/// <param name="Name">The display name.</param>
-/// <param name="EmailVerified">Must be true.</param>
-/// <param name="Amr">The authentication method.</param>
-/// <param name="Jti">The ticket id; the verifier owns replay.</param>
-/// <param name="ExpiresAt">At most 60 seconds after signing.</param>
-/// <param name="Picture">Optional verified HTTPS avatar URL.</param>
 public sealed record ExternalSignInClaims(string Issuer, string Audience, string Email, string Name, bool EmailVerified,
     string Amr, string Jti, DateTimeOffset ExpiresAt, string? Picture = null);
 
-/// <summary>
-/// identity@1 external sign-in ticket, a byte-compatible port of the os type. The wire format, shared by the issuer that signs and the OS install that verifies: a compact JWS
-/// signed with ES256 (P-256, SHA-256, IEEE P1363 signature). Header {"alg":"ES256","typ":"JWT","kid":<issuer name>};
-/// payload {"iss","aud","exp","jti","email","name","email_verified","amr","picture"?}. A ticket lives at most 60 seconds and is
-/// redeemed once; the verifier owns replay.
-/// </summary>
 public static class ExternalSignInTicket
 {
-    /// <summary>The longest ticket lifetime in seconds.</summary>
     public const int LifetimeSeconds = 60;
-    /// <summary>The longest ticket accepted, in characters.</summary>
     public const int MaxTokenLength = 4096;
-    /// <summary>The longest avatar URL accepted, in characters.</summary>
     public const int MaxPictureLength = 500;
     private const string P256Oid = "1.2.840.10045.3.1.7";
     private static readonly string[] Methods = ["pwd", "google", "otp", "api"];
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>The P-256 key from SubjectPublicKeyInfo DER in base64; throws for anything else.</summary>
     public static ECDsa ImportPublicKey(string spkiBase64)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(spkiBase64);
@@ -53,7 +32,6 @@ public static class ExternalSignInTicket
         }
     }
 
-    /// <summary>Signs <paramref name="claims"/>; throws <see cref="ArgumentException"/> for claims a verifier would refuse.</summary>
     public static string Sign(ExternalSignInClaims claims, ECDsa privateKey, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(claims);
@@ -68,10 +46,6 @@ public static class ExternalSignInTicket
             privateKey);
     }
 
-    /// <summary>
-    /// The claims of a ticket a trusted issuer signed for this audience, still within its lifetime; null for anything else.
-    /// <paramref name="keyOf"/> answers the issuer's key and expected audience by issuer name, or null for an unknown issuer.
-    /// </summary>
     public static ExternalSignInClaims? Verify(string? token, Func<string, (ECDsa Key, string Audience)?> keyOf, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(keyOf);
@@ -98,7 +72,6 @@ public static class ExternalSignInTicket
         catch (CryptographicException) { return null; }
     }
 
-    /// <summary>Trim and lowercase; null when empty, over 255 characters or without an @ between non-empty parts.</summary>
     public static string? NormalizeEmail(string? email)
     {
         if (string.IsNullOrWhiteSpace(email)) { return null; }
@@ -108,7 +81,6 @@ public static class ExternalSignInTicket
         return at <= 0 || at == normalized.Length - 1 || normalized.IndexOf('@', at + 1) >= 0 ? null : normalized;
     }
 
-    /// <summary>Validates and normalizes an HTTPS picture URL up to <see cref="MaxPictureLength"/> characters; null otherwise.</summary>
     public static string? NormalizePictureUrl(string? picture)
     {
         if (string.IsNullOrWhiteSpace(picture)) { return null; }

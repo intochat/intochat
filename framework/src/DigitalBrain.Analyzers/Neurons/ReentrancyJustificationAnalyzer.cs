@@ -10,10 +10,8 @@ public sealed class ReentrancyJustificationAnalyzer : DiagnosticAnalyzer
     private const string ReentrantAttribute = "DigitalBrain.Neurons.ReentrantAttribute";
     private const int MinJustificationLength = 10;
 
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.ReentrancyJustification);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);

@@ -1,11 +1,10 @@
-using DigitalBrain.Neurons;
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Contracts;
+using DigitalBrain.Neurons;
 
 namespace APP_NAMESPACE;
 
-/// <summary>The app's private durable counter contract; its alias stays frozen after installation.</summary>
 [NeuronAlias("APP_ID.counter")]
 public interface ICounter
 {
@@ -22,7 +21,6 @@ public sealed record CounterState
 [Signal("APP_ID.counted")]
 public sealed record Counted([property: JsonPropertyName("count")] int Count) : Signal;
 
-/// <summary>State belongs to a neuron, so it survives deactivation and runtime restart.</summary>
 [Neuron("APP_ID.counter")]
 public sealed class CounterNeuron : Neuron<CounterState>, ICounter
 {

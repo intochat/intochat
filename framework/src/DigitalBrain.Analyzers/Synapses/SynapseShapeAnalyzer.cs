@@ -6,7 +6,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Synapses;
 
-/// <summary>DB0041: a <c>[Synapse]</c> method is a reaction or a view; the rules mirror DigitalBrain.SynapseShape over symbols.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SynapseShapeAnalyzer : DiagnosticAnalyzer
 {
@@ -19,15 +18,32 @@ public sealed class SynapseShapeAnalyzer : DiagnosticAnalyzer
     private const string AnsweredType = "DigitalBrain.Answered";
     private const string LegacyAnsweredType = "DigitalBrain.Units.Answered";
 
-    // Mirrors DigitalBrain.Time.Schedule: HH:mm, Day HH:mm, every Nm / every Nh (N from 1 to 999999).
-    private static readonly Regex ScheduleRule = new Regex(
+    private static readonly Regex ScheduleRule = new(
         @"^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:[01][0-9]|2[0-3]):[0-5][0-9]|every (?<n>[0-9]{1,6})[mh])\z",
         RegexOptions.CultureInvariant);
 
-    /// <inheritdoc />
+    private sealed record ParameterShape(
+        int Signals,
+        int Envelopes,
+        int StateCount,
+        int Tokens,
+        int Answers,
+        bool Unknown,
+        bool MisplacedToken,
+        ITypeSymbol? SignalParameter)
+    {
+        public int Signals { get; } = Signals;
+        public int Envelopes { get; } = Envelopes;
+        public int StateCount { get; } = StateCount;
+        public int Tokens { get; } = Tokens;
+        public int Answers { get; } = Answers;
+        public bool Unknown { get; } = Unknown;
+        public bool MisplacedToken { get; } = MisplacedToken;
+        public ITypeSymbol? SignalParameter { get; } = SignalParameter;
+    }
+
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.SynapseShape);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
@@ -70,117 +86,92 @@ public sealed class SynapseShapeAnalyzer : DiagnosticAnalyzer
             return $"a synapse function must be {Rules.SynapseReasons.PublicStatic} on a static class or a top-level type, not nested in a non-static class.";
         }
 
-        // [Synapse(Type from, string into)] declares a signal; [Synapse(string signalAlias, string into)] an alias reaction; [Synapse(string from)] is a view.
         var args = attribute.ConstructorArguments;
         var hasSignal = args.Length > 1;
         var byAlias = hasSignal && args[0].Value is string;
         var into = (hasSignal ? args[1] : args[0]).Value as string ?? string.Empty;
-        var slash = into.IndexOf('/');
-        var alias = slash < 0 ? into : into.Substring(0, slash);
+        var alias = into.IndexOf('/') is var slash && slash < 0 ? into : into.Substring(0, slash);
         var state = FindState(compilation, alias);
 
-        var signals = 0;
-        var envelopes = 0;
-        var stateCount = 0;
-        var tokens = 0;
-        var answers = 0;
-        var unknown = false;
-        var misplacedToken = false;
-        var hasSignalParameter = false;
+        var p = InspectParameters(method, byAlias, state);
+        if (ValidateParameterShape(p, byAlias, alias, state) is { } paramError) { return paramError; }
+        return ValidateReturnAndAttribute(method, attribute, p, state, hasSignal, byAlias);
+    }
+
+    private static ParameterShape InspectParameters(IMethodSymbol method, bool byAlias, INamedTypeSymbol? state)
+    {
+        int signals = 0, envelopes = 0, stateCount = 0, tokens = 0, answers = 0;
+        bool unknown = false, misplacedToken = false;
         ITypeSymbol? signalParameter = null;
         for (var i = 0; i < method.Parameters.Length; i++)
         {
             var type = method.Parameters[i].Type;
-            if (Rules.IsOrDerivesFrom(type, Rules.SignalType))
-            {
-                signals++;
-                hasSignalParameter = true;
-                signalParameter = type;
-            }
-            else if (byAlias && Rules.FullName(type as INamedTypeSymbol) == EnvelopeType)
-            {
-                envelopes++;
-            }
-            else if (Rules.FullName(type as INamedTypeSymbol) == CancellationTokenType)
-            {
-                tokens++;
-                misplacedToken |= i != method.Parameters.Length - 1;
-            }
-            else if (Rules.FullName(type as INamedTypeSymbol) == AnswerType || Rules.FullName(type as INamedTypeSymbol) == LegacyAnswerType)
-            {
-                answers++;
-            }
-            else if (state is not null && SymbolEqualityComparer.Default.Equals(type, state))
-            {
-                stateCount++;
-            }
-            else
-            {
-                unknown = true;
-            }
+            var full = Rules.FullName(type as INamedTypeSymbol);
+            if (Rules.IsOrDerivesFrom(type, Rules.SignalType)) { signals++; signalParameter = type; }
+            else if (byAlias && full == EnvelopeType) { envelopes++; }
+            else if (full == CancellationTokenType) { tokens++; misplacedToken |= i != method.Parameters.Length - 1; }
+            else if (full == AnswerType || full == LegacyAnswerType) { answers++; }
+            else if (state is not null && SymbolEqualityComparer.Default.Equals(type, state)) { stateCount++; }
+            else { unknown = true; }
         }
+        return new ParameterShape(signals, envelopes, stateCount, tokens, answers, unknown, misplacedToken, signalParameter);
+    }
 
-        if (byAlias && (signals > 0 || envelopes != 1))
-        {
-            return $"an {Rules.SynapseReasons.AliasNeedsEnvelope}.";
-        }
+    private static string? ValidateParameterShape(ParameterShape p, bool byAlias, string alias, INamedTypeSymbol? state)
+    {
+        if (byAlias && (p.Signals > 0 || p.Envelopes != 1)) { return $"an {Rules.SynapseReasons.AliasNeedsEnvelope}."; }
+        if (p.Signals > 1) { return $"a synapse takes {Rules.SynapseReasons.AtMostOneSignal}."; }
+        if (state is null || p.StateCount != 1) { return $"a synapse takes exactly one {Rules.SynapseReasons.StateRecord} '{alias}' parameter."; }
+        if (p.Unknown || p.Tokens > 1 || p.MisplacedToken) { return $"a parameter is {Rules.SynapseReasons.UnknownParameter}."; }
+        return null;
+    }
 
-        if (signals > 1)
-        {
-            return $"a synapse takes {Rules.SynapseReasons.AtMostOneSignal}.";
-        }
-
-        if (state is null || stateCount != 1)
-        {
-            return $"a synapse takes exactly one {Rules.SynapseReasons.StateRecord} '{alias}' parameter.";
-        }
-
-        if (unknown || tokens > 1 || misplacedToken)
-        {
-            return $"a parameter is {Rules.SynapseReasons.UnknownParameter}.";
-        }
-
+    private static string? ValidateReturnAndAttribute(
+        IMethodSymbol method,
+        AttributeData attribute,
+        ParameterShape p,
+        INamedTypeSymbol? state,
+        bool hasSignal,
+        bool byAlias)
+    {
         var returned = Unwrap(method.ReturnType);
         var isReaction = SymbolEqualityComparer.Default.Equals(returned, state)
             || (returned is INamedTypeSymbol { IsGenericType: true } generic
                 && Rules.FullName(generic.OriginalDefinition) == ReactionType
                 && SymbolEqualityComparer.Default.Equals(generic.TypeArguments[0], state));
-        var isAsync = !SymbolEqualityComparer.Default.Equals(returned, method.ReturnType);
+        var declared = hasSignal && !byAlias ? attribute.ConstructorArguments[0].Value as INamedTypeSymbol : null;
 
-        var declared = hasSignal && !byAlias ? args[0].Value as INamedTypeSymbol : null;
-        var declaredFullName = Rules.FullName(declared);
-        if (answers > 0 && (answers > 1 || (declaredFullName != AnsweredType && declaredFullName != LegacyAnsweredType) || !isReaction || isAsync || tokens > 0))
+        if (p.Answers > 0 && (p.Answers > 1 || !IsAnsweredType(declared) || !isReaction || !SymbolEqualityComparer.Default.Equals(returned, method.ReturnType) || p.Tokens > 0))
         {
             return $"an {Rules.SynapseReasons.AnswerNeedsAnswered}.";
         }
-
         if (byAlias)
         {
             return isReaction ? EveryRefusal(attribute, isReaction: false, declared: null) : $"an {Rules.SynapseReasons.AliasNeedsEnvelope}.";
         }
-
         if (!isReaction)
         {
-            if (hasSignalParameter || tokens > 0 || hasSignal)
-            {
-                return $"a {Rules.SynapseReasons.ViewTakesOnlyState}; a function with a signal must return the state.";
-            }
-
-            return EveryRefusal(attribute, isReaction: false, declared: null);
+            return p.Signals > 0 || p.Tokens > 0 || hasSignal
+                ? $"a {Rules.SynapseReasons.ViewTakesOnlyState}; a function with a signal must return the state."
+                : EveryRefusal(attribute, isReaction: false, declared: null);
         }
+        return ValidateReactionSignal(attribute, p, hasSignal, declared);
+    }
 
-        if (!hasSignalParameter || !hasSignal)
+    private static bool IsAnsweredType(INamedTypeSymbol? declared)
+        => Rules.FullName(declared) is AnsweredType or LegacyAnsweredType;
+
+    private static string? ValidateReactionSignal(AttributeData attribute, ParameterShape p, bool hasSignal, INamedTypeSymbol? declared)
+    {
+        if (p.Signals == 0 || !hasSignal)
         {
             return $"a {Rules.SynapseReasons.GateNeedsSignal} (a reaction as well), declared by [Synapse] and taken as a parameter.";
         }
-
-        if (declared is not null && signalParameter is INamedTypeSymbol parameter
-            && !Rules.IsOrDerivesFrom(declared, Rules.FullName(parameter)))
+        if (declared is not null && p.SignalParameter is INamedTypeSymbol parameter && !Rules.IsOrDerivesFrom(declared, Rules.FullName(parameter)))
         {
             return $"the {Rules.SynapseReasons.SignalFitsParameter}.";
         }
-
-        return EveryRefusal(attribute, isReaction, declared);
+        return EveryRefusal(attribute, isReaction: true, declared);
     }
 
     private static string? EveryRefusal(AttributeData attribute, bool isReaction, INamedTypeSymbol? declared)
@@ -189,11 +180,7 @@ public sealed class SynapseShapeAnalyzer : DiagnosticAnalyzer
         {
             if (named.Key != "Every") { continue; }
             if (named.Value.Value is not string text) { return null; }
-
-            if (!isReaction || Rules.FullName(declared) != Rules.TickType)
-            {
-                return $"an {Rules.SynapseReasons.EveryNeedsTick}.";
-            }
+            if (!isReaction || Rules.FullName(declared) != Rules.TickType) { return $"an {Rules.SynapseReasons.EveryNeedsTick}."; }
 
             var match = ScheduleRule.Match(text);
             var valid = match.Success
@@ -210,11 +197,8 @@ public sealed class SynapseShapeAnalyzer : DiagnosticAnalyzer
             : returned;
 
     private static INamedTypeSymbol? FindState(Compilation compilation, string alias)
-    {
-        // Source first; referenced assemblies only when the alias is not declared here.
-        return Find(compilation.Assembly.GlobalNamespace, alias)
+        => Find(compilation.Assembly.GlobalNamespace, alias)
             ?? compilation.SourceModule.ReferencedAssemblySymbols.Select(assembly => Find(assembly.GlobalNamespace, alias)).FirstOrDefault(found => found is not null);
-    }
 
     private static INamedTypeSymbol? Find(INamespaceOrTypeSymbol container, string alias)
     {

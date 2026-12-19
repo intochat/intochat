@@ -7,24 +7,15 @@ using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Runtime.Orleans.Signalling;
 
-/// <summary>The runtime-internal contract of the listener neuron; <see cref="BrainListeners"/> is its only caller.</summary>
 [NeuronAlias("runtime.listener")]
 internal interface IBrainListenerHost
 {
-    /// <summary>Adds <paramref name="aliases"/> to the brain-wide synapse.</summary>
     Task Listen(string[] aliases);
 
-    /// <summary>The silo this listener runs on.</summary>
     [ReadOnlyCall]
     Task<string> Silo();
 }
 
-/// <summary>
-/// The per-brain listener neuron (04 D-02, R4-03) on <c>neuron.host</c>, keyed by the brain: owns the one brain-wide synapse and
-/// dispatches each delivered signal to the <see cref="IBrainListeners"/> handlers of its silo. Brain-affine placement puts it with
-/// the brain's neurons. With no handler on its silo for a full <see cref="SessionSynapseOptions.SessionTtl"/> it removes its
-/// synapse and ends.
-/// </summary>
 [Neuron(BrainListeners.NeuronType)]
 internal sealed class BrainListenerNeuron(IOptions<SessionSynapseOptions> options, RuntimeClock clock, BrainListeners listeners)
     : Neuron, IBrainListenerHost, ISignalSink

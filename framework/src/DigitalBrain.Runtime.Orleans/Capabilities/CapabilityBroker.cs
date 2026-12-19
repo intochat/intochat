@@ -6,11 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Runtime.Orleans.Capabilities;
 
-/// <summary>
-/// Resolves capabilities for a brain (R4-02, D-10). Many-connection capabilities come from <see cref="ICapabilityConnections"/>:
-/// connected connections whose Provides satisfies the capability, in Settings order; none raises a connection request and returns
-/// empty. Single-connection capabilities come from the host's keyed registration under the capability id (<c>secrets@1</c>).
-/// </summary>
 public sealed class CapabilityBroker : ICapabilityBroker
 {
     private readonly CapabilityRegistry _registry;
@@ -18,7 +13,6 @@ public sealed class CapabilityBroker : ICapabilityBroker
     private readonly IServiceProvider _services;
     private readonly ICapabilityBindingInterceptor[] _interceptors;
 
-    /// <summary>Creates the broker for the runtime itself (caller app <c>runtime</c>); use <see cref="ForApp"/> per calling app.</summary>
     public CapabilityBroker(CapabilityRegistry registry, ICapabilityConnections connections, IServiceProvider services, IEnumerable<ICapabilityBindingInterceptor> interceptors)
         : this(registry, connections, services, [.. interceptors ?? throw new ArgumentNullException(nameof(interceptors))], "runtime")
     {
@@ -36,17 +30,14 @@ public sealed class CapabilityBroker : ICapabilityBroker
         CallerApp = callerApp;
     }
 
-    /// <summary>The app on whose behalf this broker binds and requests connections.</summary>
     public string CallerApp { get; }
 
-    /// <summary>The same broker acting for <paramref name="callerApp"/>.</summary>
     public CapabilityBroker ForApp(string callerApp)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(callerApp);
         return new CapabilityBroker(_registry, _connections, _services, _interceptors, callerApp);
     }
 
-    /// <inheritdoc />
     public Task<TCapability> Resolve<TCapability>(BrainId brain, CancellationToken ct) where TCapability : class
     {
         var capability = _registry.CapabilityOf(typeof(TCapability));
@@ -63,17 +54,11 @@ public sealed class CapabilityBroker : ICapabilityBroker
         };
     }
 
-    /// <inheritdoc />
     public async Task<IReadOnlyList<CapabilityConnection<TCapability>>> ResolveAll<TCapability>(BrainId brain, CancellationToken ct) where TCapability : class
         => await Bind<TCapability>(brain, _registry.CapabilityOf(typeof(TCapability)), await Satisfying(brain, typeof(TCapability), ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
-    /// <summary>Every connected storage connection of <paramref name="brain"/> in Settings order; <c>ResolveAll&lt;IStorage&gt;</c>.</summary>
     public Task<IReadOnlyList<CapabilityConnection<IStorage>>> Storages(BrainId brain, CancellationToken ct) => ResolveAll<IStorage>(brain, ct);
 
-    /// <summary>
-    /// The storage connection owning <paramref name="item"/>: the connected connection whose <see cref="BrainConnection.Root"/> is the
-    /// longest ordinal prefix of the id; with no owning root, every storage connection in Settings order.
-    /// </summary>
     public async Task<IReadOnlyList<CapabilityConnection<IStorage>>> ResolveFor(BrainId brain, ItemId item, CancellationToken ct)
     {
         var satisfying = await Satisfying(brain, typeof(IStorage), ct).ConfigureAwait(false);
@@ -84,7 +69,6 @@ public sealed class CapabilityBroker : ICapabilityBroker
         return await Bind<IStorage>(brain, Capability.Storage.V1, owner is null ? satisfying : [owner], ct).ConfigureAwait(false);
     }
 
-    /// <summary>Every single-connection capability registered more than once as a keyed service in <paramref name="services"/>.</summary>
     public static IReadOnlyList<string> SingleRegistrationIssues(CapabilityRegistry registry, IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(registry);

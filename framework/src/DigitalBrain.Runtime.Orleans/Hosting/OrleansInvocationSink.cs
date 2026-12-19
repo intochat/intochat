@@ -13,10 +13,6 @@ using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>
-/// The in-silo <see cref="IInvocationSink"/> behind <c>Get&lt;T&gt;(NeuronId)</c>: picks the host grain by the class's policy,
-/// keys it <c>brain/type/key</c> and stamps the caller into RequestContext, where the host grain reads provenance.
-/// </summary>
 internal sealed class OrleansInvocationSink(
     IGrainFactory grains,
     NeuronTypeRegistry? types,
@@ -56,7 +52,6 @@ internal sealed class OrleansInvocationSink(
             static async (resolved, stamped, _) => { await OrleansNeuronDispatcher.PostAsync(resolved, stamped).ConfigureAwait(false); return null; },
             CancellationToken.None);
 
-    // Async state machine: InProcessCallerScope and RequestContext changes stay scoped to the child ExecutionContext.
     private async Task<T> DispatchObservedAsync<T>(
         NeuronId target,
         RuntimeInvocation call,
@@ -70,6 +65,17 @@ internal sealed class OrleansInvocationSink(
             return await ExecuteCoreAsync(target, call, remoteCall, localCall, cancellationToken).ConfigureAwait(false);
         }
 
+        return await DispatchTappedAsync(tap, target, call, remoteCall, localCall, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<T> DispatchTappedAsync<T>(
+        IBrainActivityTap tap,
+        NeuronId target,
+        RuntimeInvocation call,
+        Func<IBrainTransport, NeuronId, RuntimeInvocation, CancellationToken, Task<T>> remoteCall,
+        Func<ResolvedNeuronHost, RuntimeInvocation, CancellationToken, Task<T>> localCall,
+        CancellationToken cancellationToken)
+    {
         var sourceNeuron = caller ?? _callers.Current?.Via;
         var traceId = CurrentCause.Stamp().TraceId ?? Activity.Current?.TraceId.ToString();
         var start = Stopwatch.GetTimestamp();

@@ -19,7 +19,7 @@ The template writes these files. `AppName` becomes the name you passed with `-n`
 | File | Holds |
 | --- | --- |
 | `AppName/AppName.cs` | The screen: a `Screen<TState>` class with one `[On]` method per operation |
-| `AppName/AppName.spec.md` | The spec comment: description, `Role`, `Shipped`, `Operations` and the scenarios |
+| `AppName/AppName.spec.md` | The spec file: description, `Role`, `Shipped`, `Operations` and the scenarios |
 | `AppName/CounterNeuron.cs` | A `Neuron<TState>` that keeps durable state |
 | `AppName.Tests.Unit/AppNameFacts.cs` | The `ScreenBaseline` theory and one fact per scenario |
 | `AppName.Tests.Integration/AppNameRuntimeFacts.cs` | Facts on both runtimes through `BothRuntimesFixture` |
@@ -45,7 +45,7 @@ From `templates/DigitalBrain.Templates/content/digitalbrain-app/AppName/AppName.
 
 1. Declare a signal: a record with `[Signal]` that derives from `Signal`.
 2. Add an `[On]` method that takes it and calls `Show` with the next state.
-3. Add it to `Operations` in the spec comment and write a scenario for it.
+3. Add it to `Operations` in the `.spec.md` file and write a scenario for it.
 4. Add one fact for the scenario. `ScreenBaseline` picks up the new `[On]` method by itself.
 
 ## Read the real example

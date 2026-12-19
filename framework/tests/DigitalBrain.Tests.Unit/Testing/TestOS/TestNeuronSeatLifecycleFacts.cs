@@ -3,9 +3,6 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
 using OS = DigitalBrain.Testing.TestOS;
-using Xunit;
-
-#pragma warning disable CA1859
 
 namespace DigitalBrain.Testing.Tests.Unit.Neurons;
 
@@ -29,25 +26,12 @@ public interface ISeatProbe
 }
 
 [Neuron("seat-probe")]
-public sealed class SeatProbeNeuron : Neuron<SeatProbeState>, ISeatProbe
+public sealed class SeatProbeNeuron(
+    IOperations operations,
+    IOperationsQuery query,
+    ISignalHistory history,
+    IConfirmations confirmations) : Neuron<SeatProbeState>, ISeatProbe
 {
-    private readonly IOperations? _operations;
-    private readonly IOperationsQuery? _query;
-    private readonly ISignalHistory? _history;
-    private readonly IConfirmations? _confirmations;
-
-    public SeatProbeNeuron(
-        IOperations operations,
-        IOperationsQuery query,
-        ISignalHistory history,
-        IConfirmations confirmations)
-    {
-        _operations = operations;
-        _query = query;
-        _history = history;
-        _confirmations = confirmations;
-    }
-
     public Task<int> GetCounter() => Task.FromResult(State.Counter);
     public Task<string> GetMessage() => Task.FromResult(State.Message);
 
@@ -57,24 +41,15 @@ public sealed class SeatProbeNeuron : Neuron<SeatProbeState>, ISeatProbe
         return Save(next, new SeatProbeIncremented(next.Counter));
     }
 
-    public async Task ClearSeat()
-    {
-        await Seat.Clear();
-    }
+    public Task ClearSeat() => Seat.Clear();
 
     public Task DirectSave(int val, string msg)
-    {
-        var next = new SeatProbeState(val, msg);
-        return Seat.Save(next, [new SeatProbeIncremented(val)]);
-    }
+        => Seat.Save(new SeatProbeState(val, msg), [new SeatProbeIncremented(val)]);
 
     public Task<SeatProbeState?> DirectLoad() => Seat.Load<SeatProbeState>();
 
     public Task<bool> HasInjectedServices() =>
-        Task.FromResult(_operations is not null &&
-        _query is not null &&
-        _history is not null &&
-        _confirmations is not null);
+        Task.FromResult(operations is not null && query is not null && history is not null && confirmations is not null);
 
     public Task<NeuronId> GetInjectedNeuronId() => Task.FromResult(Id);
 }
@@ -103,11 +78,8 @@ public sealed class TestNeuronSeatLifecycleFacts
         await os.Activate(ProbeAlpha);
         await os.Idle();
 
-        var hasServices = await probe.HasInjectedServices();
-        Assert.True(hasServices, "All 4 DI services (IOperations, IOperationsQuery, ISignalHistory, IConfirmations) must be resolved.");
-
-        var id = await probe.GetInjectedNeuronId();
-        Assert.Equal(ProbeAlpha, id);
+        Assert.True(await probe.HasInjectedServices(), "All 4 DI services must be resolved.");
+        Assert.Equal(ProbeAlpha, await probe.GetInjectedNeuronId());
     }
 
     [Fact]
@@ -119,51 +91,27 @@ public sealed class TestNeuronSeatLifecycleFacts
 
         await os.Activate(ProbeAlpha);
         await os.Idle();
+        Assert.Equal((0, string.Empty), (await probe.GetCounter(), await probe.GetMessage()));
 
-        // 1. Initial State should be default (0, "")
-        Assert.Equal(0, await probe.GetCounter());
-        Assert.Equal(string.Empty, await probe.GetMessage());
-
-        // 2. Perform state updates via Save(next, signal)
         await probe.Increment(5, "first-step");
         await os.Idle();
+        Assert.Equal((5, "first-step"), (await probe.GetCounter(), await probe.GetMessage()));
 
-        Assert.Equal(5, await probe.GetCounter());
-        Assert.Equal("first-step", await probe.GetMessage());
+        await RestartAndActivateAsync(os, ProbeAlpha);
+        Assert.Equal((5, "first-step"), (await probe.GetCounter(), await probe.GetMessage()));
 
-        // 3. Restart TestOS to simulate activation eviction and reload from journal
-        await os.Restart();
-        await os.Activate(ProbeAlpha);
-        await os.Idle();
-
-        Assert.Equal(5, await probe.GetCounter());
-        Assert.Equal("first-step", await probe.GetMessage());
-
-        // 4. Clear state via INeuronSeat.Clear()
         await probe.ClearSeat();
         await os.Idle();
+        Assert.Null(await probe.DirectLoad());
 
-        // Direct Load after clear returns null
-        var loadedAfterClear = await probe.DirectLoad();
-        Assert.Null(loadedAfterClear);
+        await RestartAndActivateAsync(os, ProbeAlpha);
+        Assert.Equal((0, string.Empty), (await probe.GetCounter(), await probe.GetMessage()));
 
-        // 5. Restart again to verify clear persists across host restarts
-        await os.Restart();
-        await os.Activate(ProbeAlpha);
-        await os.Idle();
-
-        // Once re-activated with cleared state, State should re-initialize to default new()
-        Assert.Equal(0, await probe.GetCounter());
-        Assert.Equal(string.Empty, await probe.GetMessage());
-
-        // 6. Direct Save via INeuronSeat works after Clear
         await probe.DirectSave(42, "resurrected");
         await os.Idle();
-
         var reloaded = await probe.DirectLoad();
         Assert.NotNull(reloaded);
-        Assert.Equal(42, reloaded.Counter);
-        Assert.Equal("resurrected", reloaded.Message);
+        Assert.Equal((42, "resurrected"), (reloaded.Counter, reloaded.Message));
     }
 
     [Fact]
@@ -173,38 +121,31 @@ public sealed class TestNeuronSeatLifecycleFacts
         await using var os = CreateTestOS();
         var probeAlpha = os.Get<ISeatProbe>(ProbeAlpha);
         var probeBeta = os.Get<ISeatProbe>(ProbeBeta);
-
         await os.Activate(ProbeAlpha);
         await os.Activate(ProbeBeta);
         await os.Idle();
 
-        // Mutate Alpha
         await probeAlpha.Increment(10, "alpha-data");
         await os.Idle();
+        Assert.Equal((10, "alpha-data"), (await probeAlpha.GetCounter(), await probeAlpha.GetMessage()));
+        Assert.Equal((0, string.Empty), (await probeBeta.GetCounter(), await probeBeta.GetMessage()));
 
-        // Verify Alpha has state, Beta remains pristine default
-        Assert.Equal(10, await probeAlpha.GetCounter());
-        Assert.Equal("alpha-data", await probeAlpha.GetMessage());
-
-        Assert.Equal(0, await probeBeta.GetCounter());
-        Assert.Equal(string.Empty, await probeBeta.GetMessage());
-
-        // Mutate Beta
         await probeBeta.Increment(25, "beta-data");
         await os.Idle();
+        Assert.Equal((10, 25), (await probeAlpha.GetCounter(), await probeBeta.GetCounter()));
 
-        // Both states are preserved independently
-        Assert.Equal(10, await probeAlpha.GetCounter());
-        Assert.Equal(25, await probeBeta.GetCounter());
-
-        // Clearing Alpha does not affect Beta
         await probeAlpha.ClearSeat();
         await os.Idle();
-
         Assert.Null(await probeAlpha.DirectLoad());
         var betaState = await probeBeta.DirectLoad();
         Assert.NotNull(betaState);
-        Assert.Equal(25, betaState.Counter);
-        Assert.Equal("beta-data", betaState.Message);
+        Assert.Equal((25, "beta-data"), (betaState.Counter, betaState.Message));
+    }
+
+    private static async Task RestartAndActivateAsync(OS os, NeuronId id)
+    {
+        await os.Restart();
+        await os.Activate(id);
+        await os.Idle();
     }
 }

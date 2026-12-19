@@ -1,6 +1,5 @@
 namespace DigitalBrain.Brains;
 
-// Every brain-owned neuron key is "{brain}" or starts with "{brain}/".
 public static class BrainKey
 {
     public static string BrainOf(string key)
@@ -23,7 +22,5 @@ public static class BrainKey
             : key.Length > brain.Length && key[brain.Length] == '/' && key.StartsWith(brain, StringComparison.Ordinal);
     }
 
-    // The brain a key belongs to for access checks: the first '/'-segment, when it is a brain id.
-    // A key with no '/' names nothing brain-scoped.
     public static string? ScopeOf(string key) => NeuronAddress.ScopeOf(key);
 }

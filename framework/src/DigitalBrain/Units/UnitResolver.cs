@@ -1,9 +1,5 @@
 namespace DigitalBrain.Units;
 
-/// <summary>
-/// Single-point resolution service mapping (brain, alias) to executable <see cref="UnitHandle"/>.
-/// Resolves through the durable sources directory and unit deployment aggregates.
-/// </summary>
 public sealed class UnitResolver(
     IUnitLoader loader,
     ISynapseCatalogSource catalogs,
@@ -18,100 +14,61 @@ public sealed class UnitResolver(
 
     private string ContractAbiHash => contractAbi();
 
-    /// <summary>Resolves a state alias for the specified brain and view (Live or Proposed) to a refcounted unit handle.</summary>
     public async Task<UnitHandle?> Resolve(BrainId brain, string alias, UnitView view, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(alias);
         using var stamp = stampPlatform?.Invoke(brain);
-
-        var sourcesNeuron = sources(new NeuronId(brain, "synapse.sources", "default"));
-        var sourceKey = await sourcesNeuron.OwnerOf(alias, ct).ConfigureAwait(true);
-        if (sourceKey is null)
-        {
-            if (view == UnitView.Live && catalogs.Static.States.ContainsKey(alias))
-            {
-                return UnitHandle.Static(catalogs.Static);
-            }
-
-            return null;
-        }
-
+        var sourceKey = await sources(new NeuronId(brain, "synapse.sources", "default")).OwnerOf(alias, ct).ConfigureAwait(true);
+        if (sourceKey is null) { return view == UnitView.Live && catalogs.Static.States.ContainsKey(alias) ? UnitHandle.Static(catalogs.Static) : null; }
         var deployment = deployments(new NeuronId(brain, "synapse.deployment", sourceKey));
         var abi = ContractAbiHash;
         for (var attempt = 0; attempt < RebuildAttempts; attempt++)
         {
-            var buildRef = await deployment.Ref(view, ct).ConfigureAwait(true);
-            if (buildRef is null)
-            {
-                return null;
-            }
-
-            if (await deployment.Build(buildRef.Value.Hash, ct).ConfigureAwait(true) is not { } stored)
-            {
-                return null;
-            }
-
-            // A build compiled against another contract ABI is stale: it never loads; it is marked and rebuilt from its
-            // stored source against the current contracts, then the fresh handle is resolved once more.
-            if (stored.StaleAgainst(abi) is { } stale)
-            {
-                if (!string.Equals(stale, StoredBuild.ContractAbiChanged, StringComparison.Ordinal))
-                {
-                    return null;
-                }
-
-                await deployment.MarkStale(abi, ct).ConfigureAwait(true);
-                if (rebuilder is null || !await rebuilder.Rebuild(brain, sourceKey, ct).ConfigureAwait(true))
-                {
-                    return null;
-                }
-
-                continue;
-            }
-
-            var handle = loader.TryAcquire(buildRef.Value);
-            if (handle is null)
-            {
-                try
-                {
-                    handle = loader.Acquire(stored.Image);
-                }
-                catch (UnitRefusedException ex) when (string.Equals(ex.Disallowed, StoredBuild.ContractAbiChanged, StringComparison.Ordinal))
-                {
-                    // The image itself was compiled against another ABI: mark stale and rebuild once.
-                    await deployment.MarkStale(abi, ct).ConfigureAwait(true);
-                    if (rebuilder is null || !await rebuilder.Rebuild(brain, sourceKey, ct).ConfigureAwait(true))
-                    {
-                        return null;
-                    }
-
-                    continue;
-                }
-                catch (UnitRefusedException ex)
-                {
-                    await deployment.Refuse(buildRef.Value.Hash, ex.Disallowed, ct).ConfigureAwait(true);
-                    return null;
-                }
-            }
-
-            if (!handle.Catalog.States.ContainsKey(alias))
-            {
-                handle.Dispose();
-                return null;
-            }
-
-            if (view == UnitView.Live)
-            {
-                live.Set(brain, buildRef.Value);
-            }
-
+            var (outcome, handle) = await TryResolveAttemptAsync(brain, sourceKey, alias, view, deployment, abi, ct).ConfigureAwait(true);
+            if (outcome == ResolveStepOutcome.Retry) { continue; }
             return handle;
         }
-
         return null;
     }
 
-    /// <summary>Returns catalogs for all live units deployed to the brain, plus the static catalog.</summary>
+    private enum ResolveStepOutcome { Done, Retry }
+
+    private async Task<(ResolveStepOutcome Outcome, UnitHandle? Handle)> TryResolveAttemptAsync(
+        BrainId brain, string sourceKey, string alias, UnitView view, IUnitDeployment deployment, string abi, CancellationToken ct)
+    {
+        if (await deployment.Ref(view, ct).ConfigureAwait(true) is not { } buildRef) { return (ResolveStepOutcome.Done, null); }
+        if (await deployment.Build(buildRef.Hash, ct).ConfigureAwait(true) is not { } stored) { return (ResolveStepOutcome.Done, null); }
+        if (stored.StaleAgainst(abi) is { } stale)
+        {
+            return string.Equals(stale, StoredBuild.ContractAbiChanged, StringComparison.Ordinal) && await RebuildStaleAsync(brain, sourceKey, deployment, abi, ct).ConfigureAwait(true)
+                ? (ResolveStepOutcome.Retry, null) : (ResolveStepOutcome.Done, null);
+        }
+        var (outcome, handle) = await AcquireHandleAsync(brain, sourceKey, buildRef, stored, deployment, abi, ct).ConfigureAwait(true);
+        if (outcome == ResolveStepOutcome.Retry || handle is null) { return (outcome, null); }
+        if (!handle.Catalog.States.ContainsKey(alias)) { handle.Dispose(); return (ResolveStepOutcome.Done, null); }
+        if (view == UnitView.Live) { live.Set(brain, buildRef); }
+        return (ResolveStepOutcome.Done, handle);
+    }
+
+    private async Task<(ResolveStepOutcome Outcome, UnitHandle? Handle)> AcquireHandleAsync(
+        BrainId brain, string sourceKey, BuildRef buildRef, StoredBuild stored, IUnitDeployment deployment, string abi, CancellationToken ct)
+    {
+        if (loader.TryAcquire(buildRef) is { } cached) { return (ResolveStepOutcome.Done, cached); }
+        try { return (ResolveStepOutcome.Done, loader.Acquire(stored.Image)); }
+        catch (UnitRefusedException ex) when (string.Equals(ex.Disallowed, StoredBuild.ContractAbiChanged, StringComparison.Ordinal))
+        {
+            return await RebuildStaleAsync(brain, sourceKey, deployment, abi, ct).ConfigureAwait(true)
+                ? (ResolveStepOutcome.Retry, null) : (ResolveStepOutcome.Done, null);
+        }
+        catch (UnitRefusedException ex) { await deployment.Refuse(buildRef.Hash, ex.Disallowed, ct).ConfigureAwait(true); return (ResolveStepOutcome.Done, null); }
+    }
+
+    private async Task<bool> RebuildStaleAsync(BrainId brain, string sourceKey, IUnitDeployment deployment, string abi, CancellationToken ct)
+    {
+        await deployment.MarkStale(abi, ct).ConfigureAwait(true);
+        return rebuilder is not null && await rebuilder.Rebuild(brain, sourceKey, ct).ConfigureAwait(true);
+    }
+
     public async Task<IReadOnlyList<SynapseCatalog>> Catalogs(BrainId brain, CancellationToken ct = default)
     {
         using var stamp = stampPlatform?.Invoke(brain);

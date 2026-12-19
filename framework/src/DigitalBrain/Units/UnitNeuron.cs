@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using DigitalBrain.Invocation;
@@ -7,40 +8,6 @@ using DigitalBrain.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Units;
-
-internal static partial class UnitLimits
-{
-    public static readonly TimeSpan ReactionTimeout = TimeSpan.FromSeconds(5);
-    public const int MaxStateBytes = 2 * 1024 * 1024;
-    internal static readonly JsonElement NoResult = ParseNullElement();
-
-    private static JsonElement ParseNullElement()
-    {
-        using var doc = JsonDocument.Parse("null");
-        return doc.RootElement.Clone();
-    }
-
-    public static void RequireFits<TState>(TState state, NeuronId id)
-    {
-        var bytes = RuntimeProtocol.SerializeToUtf8Bytes(state, typeof(TState));
-        if (bytes.Length > MaxStateBytes)
-        {
-            throw new InvalidOperationException(
-                $"State '{typeof(TState).Name}' of neuron '{id}' serialized to {bytes.Length} bytes, exceeding the {MaxStateBytes}-byte cap.");
-        }
-    }
-}
-
-internal static partial class UnitLog
-{
-    [Microsoft.Extensions.Logging.LoggerMessage(EventId = 4140, EventName = "ViewNotStored", Level = Microsoft.Extensions.Logging.LogLevel.Warning,
-        Message = "View synapse {Synapse} returned {Type}, not a DigitalBrain.UI.View; its result is not stored or announced.")]
-    public static partial void ViewNotStored(Microsoft.Extensions.Logging.ILogger logger, string synapse, string type);
-
-    [Microsoft.Extensions.Logging.LoggerMessage(EventId = 4141, EventName = "ViewDeclaresBy", Level = Microsoft.Extensions.Logging.LogLevel.Warning,
-        Message = "View synapse {Synapse} declares the host-reserved \"by\" in a command's args; the view is refused and not published.")]
-    public static partial void ViewDeclaresBy(Microsoft.Extensions.Logging.ILogger logger, string synapse);
-}
 
 internal sealed partial class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseReceiver, IViewReader, IScreen, IUnit, IStateReader, IStateInspectable
     where TState : class, new()
@@ -59,8 +26,7 @@ internal sealed partial class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, I
         ArgumentNullException.ThrowIfNull(loggerFactory);
         _catalog = catalog;
         _logger = loggerFactory.CreateLogger("DigitalBrain.Synapses");
-        var current = catalog.Of(typeof(TState));
-        _stateAlias = current.States.FirstOrDefault(s => s.Value == typeof(TState)).Key
+        _stateAlias = catalog.Of(typeof(TState)).States.FirstOrDefault(s => s.Value == typeof(TState)).Key
             ?? throw new ArgumentException($"{typeof(TState).FullName} is not a [State] partial record of the catalog.", nameof(catalog));
     }
 
@@ -81,17 +47,13 @@ internal sealed partial class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, I
     Task<JsonElement?> IStateInspectable.InspectState(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var state = State.State;
-        if (state is null) { return Task.FromResult<JsonElement?>(null); }
-        var type = typeof(TState);
-        return Task.FromResult<JsonElement?>(PooledJson.Encode(state, type));
+        return Task.FromResult<JsonElement?>(State.State is { } state ? PooledJson.Encode(state, typeof(TState)) : null);
     }
 
-    // A view stored before every action was a command: a legacy emit in it reads as the command it means until the next render.
     internal override async Task<StoredUnit<TState>?> LoadState()
     {
         var stored = await base.LoadState().ConfigureAwait(true);
-        return stored?.View is { } view ? stored with { View = view with { View = DigitalBrain.UI.LegacyViewJson.Normalize(view.View) } } : stored;
+        return stored?.View is { } view ? stored with { View = view with { View = UI.LegacyViewJson.Normalize(view.View) } } : stored;
     }
 
     protected override Task OnActivate(CancellationToken cancellationToken) => OnActivateAsync(cancellationToken);
@@ -99,89 +61,64 @@ internal sealed partial class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, I
     private async Task OnActivateAsync(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken).ConfigureAwait(true);
-        var isRuntimeUnit = !_catalog.Static.States.ContainsKey(_stateAlias);
-        if (isRuntimeUnit && State.View is null)
-        {
-            await RenderView().ConfigureAwait(true);
-        }
+        if (!_catalog.Static.States.ContainsKey(_stateAlias) && State.View is null) { await RenderView().ConfigureAwait(true); }
     }
 
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Initial view failure must not prevent activation.")]
     private async Task RenderView()
     {
-        var functions = Functions;
         var step = Machine.Start(State);
-        foreach (var view in functions.Views)
+        foreach (var view in Functions.Views)
         {
-#pragma warning disable CA1031
-            try
-            {
-                await Run(view, UnitCall.None, step.State, null, result =>
-                {
-                    (step, var outcome) = Machine.Viewed(step, result);
-                    if (outcome == ViewOutcome.DeclaresBy) { UnitLog.ViewDeclaresBy(_logger, view.Name); }
-                    else if (outcome == ViewOutcome.NotAView && _warned.Add(view.Name)) { UnitLog.ViewNotStored(_logger, view.Name, result?.GetType().FullName ?? "null"); }
-                    return Task.FromResult(outcome == ViewOutcome.DeclaresBy ? "refused" : "viewed");
-                }, CancellationToken.None).ConfigureAwait(true);
-            }
-            catch (Exception error) when (error is not OutOfMemoryException)
-            {
-                Warn_Rendering_initial_synapse_view_faile(_logger, error);
-            }
-#pragma warning restore CA1031
+            try { step = await RunViewSynapseAsync(view, step).ConfigureAwait(true); }
+            catch (Exception error) when (error is not OutOfMemoryException) { UnitLog.InitialViewFailed(_logger, error); }
         }
-
         if (step.View is null)
         {
             using var doc = JsonDocument.Parse("{}");
-            var empty = doc.RootElement.Clone();
-            var view = new PublishedView(_stateAlias, 1, empty);
-            step = step with { View = view, Signals = [.. step.Signals, new ViewChanged(_stateAlias, 1)] };
+            step = step with { View = new PublishedView(_stateAlias, 1, doc.RootElement.Clone()), Signals = [.. step.Signals, new ViewChanged(_stateAlias, 1)] };
         }
+        if (step.Signals.Count > 0) { await Save(new StoredUnit<TState>(State.State, step.View), step.Signals).ConfigureAwait(true); }
+    }
 
-        if (step.Signals.Count > 0)
+    private async Task<UnitStep<TState>> RunViewSynapseAsync(BoundFunction view, UnitStep<TState> step)
+    {
+        await Run(view, UnitCall.None, step.State, null, result =>
         {
-            var stored = new StoredUnit<TState>(State.State, step.View);
-            await Save(stored, step.Signals).ConfigureAwait(true);
-        }
+            (step, var outcome) = Machine.Viewed(step, result);
+            if (outcome == ViewOutcome.DeclaresBy) { UnitLog.ViewDeclaresBy(_logger, view.Name); }
+            else if (outcome == ViewOutcome.NotAView && _warned.Add(view.Name)) { UnitLog.ViewNotStored(_logger, view.Name, result?.GetType().FullName ?? "null"); }
+            return Task.FromResult(outcome == ViewOutcome.DeclaresBy ? "refused" : "viewed");
+        }, CancellationToken.None).ConfigureAwait(true);
+        return step;
     }
 
     public Task<PublishedView?> Open() => Read(_stateAlias);
-
-    public Task<PublishedView?> Read(string? alias = null) =>
-        Task.FromResult(State.View is { } view && (alias is null || string.Equals(view.Alias, alias, StringComparison.Ordinal)) ? view : null);
-
+    public Task<PublishedView?> Read(string? alias = null)
+        => Task.FromResult(State.View is { } view && (alias is null || string.Equals(view.Alias, alias, StringComparison.Ordinal)) ? view : null);
     Task<PublishedView?> IViewReader.Read(string alias) => Read(alias);
 
     Task<JsonElement> IStateReader.Read(string alias) =>
         Task.FromResult(State.State is not null && string.Equals(Functions.Alias, alias, StringComparison.Ordinal)
-            ? PooledJson.Encode(State.State, typeof(TState))
-            : UnitLimits.NoResult);
+            ? PooledJson.Encode(State.State, typeof(TState)) : UnitLimits.NoResult);
 
-    public Task Receive(Signal signal, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(signal);
-        return Turn(signal, null, null, null, ct);
-    }
+    public Task Receive(Signal signal, CancellationToken ct) { ArgumentNullException.ThrowIfNull(signal); return Turn(signal, null, null, null, null, ct); }
 
     public Task Receive(JournaledSignal journaled, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(journaled);
-        return Turn(journaled.Signal, journaled.TraceId, journaled.CausationId, null, ct,
-            causeAddress: Causation.Address(journaled.Publisher, journaled.Sequence));
+        return Turn(journaled.Signal, journaled.TraceId, journaled.CausationId, null, Causation.Address(journaled.Publisher, journaled.Sequence), ct);
     }
 
-    // A unit has no UI children: only "." reaches it. The reaction hears who acted from the kernel-stamped caller, never from the
-    // args, as a screen's does (Screen.Send): a declared "by" is replaced or dropped.
-    public Task Dispatch(DigitalBrain.UI.Command command)
+    public Task Dispatch(UI.Command command)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (command.Target != ".") { return Task.FromException(new ActivationRefusedException(ActivationRefusedException.UnknownChild)); }
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Signal);
         var emitted = new EmittedSignal(command.Signal, ViewNodes.Payload(command.Args, fieldValue: null, by: Context.Caller?.For?.Principal));
-        return Turn(emitted, Context.TraceId, null, said: emitted, CancellationToken.None);
+        return Turn(emitted, Context.TraceId, null, said: emitted, null, CancellationToken.None);
     }
 
-    // A unit has no UI children: no key path reaches a child.
     public Task<PublishedView?> ReadChild(string path)
         => Task.FromException<PublishedView?>(new ActivationRefusedException(ActivationRefusedException.UnknownChild));
 
@@ -189,117 +126,83 @@ internal sealed partial class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, I
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(signal);
         var emitted = new EmittedSignal(signal, ViewNodes.Payload(args, fieldValue: null, by: null));
-        return Turn(emitted, Context.TraceId, null, said: emitted, CancellationToken.None);
+        return Turn(emitted, Context.TraceId, null, said: emitted, null, CancellationToken.None);
     }
 
     public async Task<Answer> Handle(Ask ask, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(ask);
         ct.ThrowIfCancellationRequested();
-        try
-        {
-            if (string.Equals(ask.Operation, "state", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(ask.Operation, "readState", StringComparison.OrdinalIgnoreCase))
-            {
-                var val = State.State is not null
-                    ? PooledJson.Encode(State.State, typeof(TState))
-                    : UnitLimits.NoResult;
-                return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Ok, val, null, 0);
-            }
-            if (string.Equals(ask.Operation, "view", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(ask.Operation, "readView", StringComparison.OrdinalIgnoreCase))
-            {
-                var val = State.View is not null
-                    ? PooledJson.Encode(State.View, typeof(PublishedView))
-                    : UnitLimits.NoResult;
-                return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Ok, val, null, 0);
-            }
-
-            var payload = ask.Arguments.ValueKind is JsonValueKind.Undefined
-                ? UnitLimits.NoResult
-                : ask.Arguments;
-            var signal = new EmittedSignal(ask.Operation, payload);
-            await Turn(signal, Context.TraceId, null, said: signal, ct).ConfigureAwait(true);
-            var resultState = State.State is not null
-                ? PooledJson.Encode(State.State, typeof(TState))
-                : UnitLimits.NoResult;
-            return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Ok, resultState, null, 0);
-        }
-        catch (OperationCanceledException)
-        {
-            return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Cancelled, default, "Cancelled", 0, "Operation cancelled or timed out.");
-        }
-        catch (Exception ex)
-        {
-            return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Failed, default, ex.Message, 0, ex.GetType().Name);
-        }
+        try { return await HandleCoreAsync(ask, ct).ConfigureAwait(true); }
+        catch (OperationCanceledException) { return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Cancelled, default, "Cancelled", 0, "Operation cancelled or timed out."); }
+        catch (Exception ex) { return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Failed, default, ex.Message, 0, ex.GetType().Name); }
     }
 
-    private async Task Turn(Signal signal, string? traceId, string? causationId, Signal? said, CancellationToken ct, string? causeAddress = null)
+    private async Task<Answer> HandleCoreAsync(Ask ask, CancellationToken ct)
+    {
+        if (string.Equals(ask.Operation, "state", StringComparison.OrdinalIgnoreCase) || string.Equals(ask.Operation, "readState", StringComparison.OrdinalIgnoreCase))
+        {
+            return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Ok, State.State is not null ? PooledJson.Encode(State.State, typeof(TState)) : UnitLimits.NoResult, null, 0);
+        }
+        if (string.Equals(ask.Operation, "view", StringComparison.OrdinalIgnoreCase) || string.Equals(ask.Operation, "readView", StringComparison.OrdinalIgnoreCase))
+        {
+            return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Ok, State.View is not null ? PooledJson.Encode(State.View, typeof(PublishedView)) : UnitLimits.NoResult, null, 0);
+        }
+        var payload = ask.Arguments.ValueKind is JsonValueKind.Undefined ? UnitLimits.NoResult : ask.Arguments;
+        var signal = new EmittedSignal(ask.Operation, payload);
+        await Turn(signal, Context.TraceId, null, said: signal, null, ct).ConfigureAwait(true);
+        return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Ok, State.State is not null ? PooledJson.Encode(State.State, typeof(TState)) : UnitLimits.NoResult, null, 0);
+    }
+
+    private async Task Turn(Signal signal, string? traceId, string? causationId, Signal? said, string? causeAddress, CancellationToken ct)
     {
         if (string.Equals(SignalAliases.Of(signal), "unit.answered", StringComparison.Ordinal)) { return; }
+        var step = await ExecuteReactionsAsync(signal, traceId, causationId, said, causeAddress, ct).ConfigureAwait(true);
+        ExceptionDispatchInfo? viewFailed = null;
+        if (step.Changed) { (step, viewFailed) = await RenderChangedViewsAsync(step).ConfigureAwait(true); }
+        if (step.Changed) { await Save(step.Stored, said is null ? step.Signals : [said, .. step.Signals]).ConfigureAwait(true); }
+        else if (said is not null) { await Publish(said).ConfigureAwait(true); }
+        viewFailed?.Throw();
+    }
 
-        var functions = Functions;
+    private async Task<UnitStep<TState>> ExecuteReactionsAsync(
+        Signal signal, string? traceId, string? causationId, Signal? said, string? causeAddress, CancellationToken ct)
+    {
         var call = new UnitCall(signal, traceId, causationId);
         var step = Machine.Start(State);
-
         try
         {
-            foreach (var reaction in functions.ReactionsTo(signal))
+            foreach (var reaction in Functions.ReactionsTo(signal))
             {
-                await Run(reaction, call, step.State, causeAddress, result =>
-                {
-                    var next = Machine.Reacted(step, signal, result);
-                    if (result is Reaction<TState> { Asks.Count: > 0 } withAsks)
-                    {
-                        var asked = new Asked(Id.Type, Guid.NewGuid().ToString("N"), withAsks.Asks);
-                        next = next with { Signals = [.. next.Signals, asked] };
-                    }
-                    var outcome = ReferenceEquals(next, step) ? "unchanged" : "saved";
-                    step = next;
-                    return Task.FromResult(outcome);
-                }, ct).ConfigureAwait(true);
+                await Run(reaction, call, step.State, causeAddress, result => { step = ApplyReaction(step, signal, result, out var outcome); return Task.FromResult(outcome); }, ct).ConfigureAwait(true);
             }
-
             if (step.Changed) { UnitLimits.RequireFits(step.State, Id); }
+            return step;
         }
-        catch when (said is not null)
-        {
-            await Publish(said).ConfigureAwait(true);
-            throw;
-        }
+        catch when (said is not null) { await Publish(said).ConfigureAwait(true); throw; }
+    }
 
+    private UnitStep<TState> ApplyReaction(UnitStep<TState> step, Signal signal, object? result, out string outcome)
+    {
+        var next = Machine.Reacted(step, signal, result);
+        if (result is Reaction<TState> { Asks.Count: > 0 } withAsks)
+        {
+            next = next with { Signals = [.. next.Signals, new Asked(Id.Type, Guid.NewGuid().ToString("N"), withAsks.Asks)] };
+        }
+        outcome = ReferenceEquals(next, step) ? "unchanged" : "saved";
+        return next;
+    }
+
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "View failure is rethrown after state persistence.")]
+    private async Task<(UnitStep<TState> Step, ExceptionDispatchInfo? Failure)> RenderChangedViewsAsync(UnitStep<TState> step)
+    {
         ExceptionDispatchInfo? viewFailed = null;
-        if (step.Changed)
+        foreach (var view in Functions.Views)
         {
-            foreach (var view in functions.Views)
-            {
-#pragma warning disable CA1031
-                try
-                {
-                    await Run(view, UnitCall.None, step.State, null, result =>
-                    {
-                        (step, var outcome) = Machine.Viewed(step, result);
-                        if (outcome == ViewOutcome.DeclaresBy) { UnitLog.ViewDeclaresBy(_logger, view.Name); }
-                        else if (outcome == ViewOutcome.NotAView && _warned.Add(view.Name)) { UnitLog.ViewNotStored(_logger, view.Name, result?.GetType().FullName ?? "null"); }
-                        return Task.FromResult(outcome == ViewOutcome.DeclaresBy ? "refused" : "viewed");
-                    }, CancellationToken.None).ConfigureAwait(true);
-                }
-                catch (Exception error) { viewFailed ??= ExceptionDispatchInfo.Capture(error); }
-#pragma warning restore CA1031
-            }
+            try { step = await RunViewSynapseAsync(view, step).ConfigureAwait(true); }
+            catch (Exception error) { viewFailed ??= ExceptionDispatchInfo.Capture(error); }
         }
-
-        if (step.Changed)
-        {
-            await Save(step.Stored, said is null ? step.Signals : [said, .. step.Signals]).ConfigureAwait(true);
-        }
-        else if (said is not null)
-        {
-            await Publish(said).ConfigureAwait(true);
-        }
-
-        viewFailed?.Throw();
+        return (step, viewFailed);
     }
 
     private async Task Run(BoundFunction function, UnitCall call, TState state, string? causeAddress, Func<object?, Task<string>> settle, CancellationToken ct)
@@ -308,35 +211,25 @@ internal sealed partial class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, I
         var arriving = call.Signal is null ? Functions.Alias : SignalAliases.Of(call.Signal);
         await PublishEphemeral(new SynapseStarted(neuron, function.Name, arriving)).ConfigureAwait(true);
         var clock = Stopwatch.StartNew();
-        string outcome;
-
         try
         {
-            var result = await function.Invoke(call, state, ct).ConfigureAwait(true);
-            outcome = await settle(result).ConfigureAwait(true);
+            var outcome = await settle(await function.Invoke(call, state, ct).ConfigureAwait(true)).ConfigureAwait(true);
+            await PublishEphemeral(new SynapseFinished(neuron, function.Name, outcome, clock.Elapsed.TotalMilliseconds)).ConfigureAwait(true);
         }
         catch (Exception error)
         {
             await PublishEphemeral(new SynapseFinished(neuron, function.Name, "failed", clock.Elapsed.TotalMilliseconds)).ConfigureAwait(true);
-            if (!string.Equals(arriving, "synapse.failed", StringComparison.Ordinal))
-            {
-                var message = error.Message.Length > 500 ? error.Message[..500] : error.Message;
-#pragma warning disable CA1031
-                try { await Publish(new SynapseFailed(Functions.Alias, function.Name, arriving, causeAddress, error.GetType().Name, message)).ConfigureAwait(true); }
-                catch (Exception publishError) when (publishError is not OutOfMemoryException)
-                {
-                    Warn_Publishing_SynapseFailed_signal_fail(_logger, publishError);
-                }
-#pragma warning restore CA1031
-            }
+            await TryPublishSynapseFailedAsync(function.Name, arriving, causeAddress, error).ConfigureAwait(true);
             throw;
         }
-
-        await PublishEphemeral(new SynapseFinished(neuron, function.Name, outcome, clock.Elapsed.TotalMilliseconds)).ConfigureAwait(true);
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Rendering initial synapse view failed.")]
-    private static partial void Warn_Rendering_initial_synapse_view_faile(ILogger logger, Exception exception);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Publishing SynapseFailed signal failed.")]
-    private static partial void Warn_Publishing_SynapseFailed_signal_fail(ILogger logger, Exception exception);
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Signal publication failure must not mask the original error.")]
+    private async Task TryPublishSynapseFailedAsync(string functionName, string arriving, string? causeAddress, Exception error)
+    {
+        if (string.Equals(arriving, "synapse.failed", StringComparison.Ordinal)) { return; }
+        var message = error.Message.Length > 500 ? error.Message[..500] : error.Message;
+        try { await Publish(new SynapseFailed(Functions.Alias, functionName, arriving, causeAddress, error.GetType().Name, message)).ConfigureAwait(true); }
+        catch (Exception publishError) when (publishError is not OutOfMemoryException) { UnitLog.PublishSynapseFailed(_logger, publishError); }
+    }
 }

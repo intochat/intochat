@@ -5,7 +5,6 @@ using DigitalBrain.Capabilities.Identity;
 
 namespace DigitalBrain.Capabilities.Identity.Tests.Unit;
 
-// 09-03 (D-08): the auth-driven identity@1 members, outside the per-implementation kit.
 public sealed class AuthAdditionsFacts
 {
     [Theory]
@@ -58,10 +57,9 @@ public sealed class AuthAdditionsFacts
     private static Member Member() => new() { PrincipalId = "p", AccountId = "a", BrainId = "b", Role = MemberRole.Owner, DisplayName = "P" };
 }
 
-// T-09-09: the external sign-in ticket keeps the os wire format, a 60 s lifetime, the audience check and the size cap.
 public sealed class ExternalSignInTicketFacts
 {
-    private const string Audience = "https://test.intochat.io";
+    private const string Audience = "https://test.example.com";
     private static readonly DateTimeOffset Now = new(2026, 10, 25, 12, 0, 0, TimeSpan.Zero);
 
     private static ExternalSignInClaims Claims(DateTimeOffset? expires = null) =>
@@ -86,7 +84,7 @@ public sealed class ExternalSignInTicketFacts
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var ticket = ExternalSignInTicket.Sign(Claims(), key, Clock(Now));
-        Assert.Null(ExternalSignInTicket.Verify(ticket, _ => (key, "https://os.intochat.io"), Clock(Now)));
+        Assert.Null(ExternalSignInTicket.Verify(ticket, _ => (key, "https://os.example.com"), Clock(Now)));
         Assert.Null(ExternalSignInTicket.Verify(ticket, _ => (key, Audience), Clock(Now.AddSeconds(31))));
         Assert.Null(ExternalSignInTicket.Verify(ticket, _ => null, Clock(Now)));
         Assert.Null(ExternalSignInTicket.Verify(new string('a', ExternalSignInTicket.MaxTokenLength + 1), _ => (key, Audience), Clock(Now)));
@@ -103,8 +101,6 @@ public sealed class ExternalSignInTicketFacts
         Assert.Throws<ArgumentException>(() => ExternalSignInTicket.Sign(Claims(Now.AddSeconds(61)), key, Clock(Now)));
     }
 
-    // Byte compatibility with the os issuer: the header and payload JSON are exactly the os bytes, base64url without padding,
-    // and the signature is a 64-byte IEEE P1363 ES256 signature over "header.payload".
     [Fact]
     public void Wire_format_matches_the_os_bytes()
     {
@@ -113,7 +109,7 @@ public sealed class ExternalSignInTicketFacts
         Assert.Equal(3, parts.Length);
         Assert.Equal("""{"alg":"ES256","typ":"JWT","kid":"cloud"}""", Encoding.UTF8.GetString(Decode(parts[0])));
         Assert.Equal(
-            """{"iss":"cloud","aud":"https://test.intochat.io","exp":""" + Now.AddSeconds(30).ToUnixTimeSeconds()
+            """{"iss":"cloud","aud":"https://test.example.com","exp":""" + Now.AddSeconds(30).ToUnixTimeSeconds()
             + ""","jti":"jti-1","email":"Ada@Example.com","name":"Ada","email_verified":true,"amr":"google"}""",
             Encoding.UTF8.GetString(Decode(parts[1])));
         var signature = Decode(parts[2]);

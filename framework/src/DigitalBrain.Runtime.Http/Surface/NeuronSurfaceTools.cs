@@ -1,8 +1,5 @@
 namespace DigitalBrain.Runtime.Http.Surface;
 
-/// <summary>
-/// Canonical tool names and descriptions for the neuron surface, shared across agent and MCP hosts.
-/// </summary>
 public static class NeuronSurfaceTools
 {
     public const string ListName = "neurons_list";

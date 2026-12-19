@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigitalBrain.Runtime.Orleans;
 
-/// <summary>Logs every topology warning once at host start (deprecated spellings, an unset cloud key vault).</summary>
 internal sealed partial class TopologyWarningLog(TopologySettings settings, ILoggerFactory? loggers = null) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)

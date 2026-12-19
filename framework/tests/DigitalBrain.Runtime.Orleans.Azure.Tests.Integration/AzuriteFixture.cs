@@ -6,26 +6,14 @@ using Azure.Storage.Blobs;
 
 namespace DigitalBrain.Runtime.Orleans.Azure.Tests.Integration;
 
-/// <summary>How the Azurite facts get a storage emulator.</summary>
 public enum AzuriteMode
 {
-    /// <summary>AZURITE_CONNECTION_STRING is set (CI service container, 03-09).</summary>
     UseConfigured,
-
-    /// <summary>Start mcr.microsoft.com/azure-storage/azurite with Docker for this run.</summary>
     StartContainer,
-
-    /// <summary>Locally without Docker: skip with the named reason.</summary>
     Skip,
-
-    /// <summary>In CI without Azurite: fail, never skip.</summary>
     Fail,
 }
 
-/// <summary>
-/// One Azurite for the assembly. AZURITE_CONNECTION_STRING wins; otherwise Docker starts the image on random loopback ports
-/// and removes it on dispose. Locally without Docker the facts skip with <see cref="SkipReason"/>; with CI=true they fail.
-/// </summary>
 public sealed class AzuriteFixture : IAsyncLifetime
 {
     public const string ConnectionVariable = "AZURITE_CONNECTION_STRING";
@@ -36,25 +24,20 @@ public sealed class AzuriteFixture : IAsyncLifetime
     private string? _container;
     private string? _failure;
 
-    /// <summary>The connection string, or null when skipped.</summary>
     public string? ConnectionString { get; private set; }
 
     public AzuriteMode Mode { get; private set; }
 
-    /// <summary>The fixture's decision, pure so the CI rule is a fact.</summary>
     public static AzuriteMode Decide(string? configured, bool ci, bool dockerAvailable)
         => !string.IsNullOrWhiteSpace(configured) ? AzuriteMode.UseConfigured
             : dockerAvailable ? AzuriteMode.StartContainer
             : ci ? AzuriteMode.Fail
             : AzuriteMode.Skip;
 
-    /// <summary>The connection string for the facts; skips or fails per <see cref="Mode"/>.</summary>
     public string Require()
     {
         if (ConnectionString is { } value) { return value; }
-#pragma warning disable RS0030 // The symbol 'Assert.Skip(string)' is banned in E2E tests, but this is the integration fixture
         if (Mode == AzuriteMode.Skip) { Assert.Skip(SkipReason); }
-#pragma warning restore RS0030
         throw new InvalidOperationException(_failure ?? "Azurite is required in CI (CI=true) but is unreachable.");
     }
 
@@ -113,15 +96,16 @@ public sealed class AzuriteFixture : IAsyncLifetime
     private static async Task WaitReady(string connection)
     {
         var client = new BlobServiceClient(connection);
-        var deadline = DateTime.UtcNow.AddSeconds(60);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
         while (true)
         {
             try
             {
-                await client.GetPropertiesAsync();
+                await client.GetPropertiesAsync(cts.Token);
                 return;
             }
-            catch (Exception) when (DateTime.UtcNow < deadline) { await Task.Delay(500); }
+            catch (Exception) when (!cts.IsCancellationRequested && await timer.WaitForNextTickAsync(cts.Token)) { }
         }
     }
 
@@ -151,7 +135,6 @@ public sealed class AzuriteFixture : IAsyncLifetime
         }
         var output = await stdout;
         var error = await stderr;
-        // Docker writes image-pull progress to stderr even on success; only stdout contains the container id or port.
         return (process.ExitCode, process.ExitCode == 0 ? output : output + error);
     }
 }

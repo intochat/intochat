@@ -5,14 +5,11 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers;
 
-/// <summary>DB0001: a concrete Module subclass carries [Module(id)] and a public static ModuleManifest Manifest.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ModuleShapeAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.ModuleShape);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
@@ -39,14 +36,11 @@ public sealed class ModuleShapeAnalyzer : DiagnosticAnalyzer
     }
 }
 
-/// <summary>DB0003: Orleans attributes are banned on types that carry a DigitalBrain identity attribute.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class OrleansAttributeAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.OrleansOnIdentity);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);

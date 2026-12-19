@@ -3,12 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace DigitalBrain.Signals.Watch;
 
-// The stream behind brain.On<T>: a hand-written enumerator, not a compiler iterator, because a
-// consumer may dispose it while a read is in flight (a primed enumerator, a break, a failing
-// handler). Disposal cancels the pending read, lets it settle, and only then releases the
-// subscription, so an early exit never throws and never leaks the watch.
-// One stream serves every client; a client with no extra tokens passes default.
-// Runtime SPI: constructed by clients, never by scripts.
 [SuppressMessage("Design", "CA1068", Justification = "The constructor takes two cancellation tokens by contract; the surface is kept as is.")]
 public sealed class WatchStream<T>(Func<CancellationToken, Task<(IAsyncEnumerable<T> Signals, IAsyncDisposable Handle)>> open,
     CancellationToken subscriptionCancellation, CancellationToken behaviorCancellation, Func<Task> onSubscribed) : IAsyncEnumerable<T>
@@ -50,7 +44,6 @@ public sealed class WatchStream<T>(Func<CancellationToken, Task<(IAsyncEnumerabl
             }
             catch (OperationCanceledException) when (_disposing)
             {
-                // Disposal ended the read; the consumer asked for that, so it is not an error.
                 return false;
             }
         }
@@ -62,12 +55,10 @@ public sealed class WatchStream<T>(Func<CancellationToken, Task<(IAsyncEnumerabl
             await _lifetime.CancelAsync().ConfigureAwait(false);
             if (_inFlight is { } inFlight)
             {
-                // The read already reported to its awaiter; disposal only waits for it to settle.
                 await Task.WhenAny(inFlight).ConfigureAwait(false);
             }
             if (_signals is { } signals)
             {
-                // A settled iterator disposes; a faulted one has nothing left to release.
                 await Task.WhenAny(signals.DisposeAsync().AsTask()).ConfigureAwait(false);
             }
             if (_handle is { } handle) { await handle.DisposeAsync().ConfigureAwait(false); }

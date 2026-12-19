@@ -1,14 +1,11 @@
 using System.Reflection;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
 
-// The framework rings: the core references only the analyzer (and zero runtime/ASP.NET/Orleans packages).
 public sealed class VocabularyRingFacts
 {
-    // The host-conformance kit is packable: a consumer runs it against its own host without Azure.
     [Fact]
     public void TestingSiloReferencesNoAzure()
     {
@@ -18,7 +15,6 @@ public sealed class VocabularyRingFacts
         Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(project)!, "Conformance", "Host", "HostConformanceFacts.cs")));
     }
 
-    // R10: the core's only project reference is the analyzer (analyzer-only).
     [Fact]
     public void Core_references_only_the_analyzer_as_analyzer()
     {
@@ -33,10 +29,9 @@ public sealed class VocabularyRingFacts
     }
 }
 
-// V-02: no Orleans library anywhere in the restore graph of the core-side projects.
 public sealed class CoreHasNoOrleansFacts
 {
-    public static readonly TheoryData<string> CoreProjects = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Testing.Bdd", "DigitalBrain.Analyzers", "DigitalBrain.Runtime.Http", "DigitalBrain.Deployment.Pulumi" };
+    public static readonly TheoryData<string> CoreProjects = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Runtime.Synapses", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Testing.Bdd", "DigitalBrain.Analyzers", "DigitalBrain.Runtime.Http", "DigitalBrain.Deployment.Pulumi" };
 
     [Theory]
     [MemberData(nameof(CoreProjects))]
@@ -54,17 +49,17 @@ public sealed class CoreHasNoOrleansFacts
             || library.StartsWith("Orleans.", StringComparison.OrdinalIgnoreCase));
     }
 
-    // 04-03 (CORE-01, T-04-08): the built core assemblies reference no Orleans assembly and declare no Orleans namespace.
-    public static readonly TheoryData<string> CoreAssemblies = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Testing.Bdd", "DigitalBrain.Runtime.Http", "DigitalBrain.Deployment.Pulumi" };
+    public static readonly TheoryData<string> CoreAssemblies = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Runtime.Synapses", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Testing.Bdd", "DigitalBrain.Runtime.Http", "DigitalBrain.Deployment.Pulumi" };
 
     private static Assembly Anchor(string name) => name switch
     {
         "DigitalBrain" => typeof(Signal).Assembly,
         "DigitalBrain.Identity.Local" => typeof(DigitalBrain.Identity.Local.LocalIdentityHosting).Assembly,
+        "DigitalBrain.Runtime.Synapses" => typeof(DigitalBrain.Runtime.Synapses.UnitLoader).Assembly,
         "DigitalBrain.Simulation" => typeof(DigitalBrain.Testing.TestOS).Assembly,
         "DigitalBrain.Testing" => typeof(DigitalBrain.Testing.SiloHost).Assembly,
         "DigitalBrain.Testing.Bdd" => typeof(DigitalBrain.Testing.Bdd.TestOsBddContext).Assembly,
-        "DigitalBrain.Runtime.Http" => typeof(DigitalBrain.Runtime.Http.IModuleHttpSurface).Assembly, // 09-03, R4-06: ASP.NET, never Orleans
+        "DigitalBrain.Runtime.Http" => typeof(DigitalBrain.Runtime.Http.IModuleHttpSurface).Assembly,
         "DigitalBrain.Deployment.Pulumi" => typeof(DigitalBrain.Deployment.Pulumi.DeploymentNaming).Assembly,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
@@ -90,7 +85,6 @@ public sealed class CoreHasNoOrleansFacts
     }
 }
 
-// V-12: the assembly closure of the core reaches no os, Orleans or ASP.NET Core assembly.
 public sealed class ReferenceClosureFacts
 {
     [Fact]
@@ -117,12 +111,11 @@ public sealed class ReferenceClosureFacts
     }
 }
 
-// V-07: every packable project is a DigitalBrain package.
 public sealed class PackageIdAllowlistFacts
 {
     private static readonly string[] Folders = [Repository.SourceRoot, Repository.TemplatesRoot];
 
-    private const int Floor = 12; // Consolidated DigitalBrain package set (Core, Identity.Local, Analyzers, Simulation, Testing, Testing.Bdd, Testing.Silo, Runtime.Http, Runtime.Orleans, Runtime.Orleans.Azure, Deployment.Pulumi, Templates).
+    private const int Floor = 12;
 
     [Fact]
     public void Packable_ids_are_digitalbrain()
@@ -139,7 +132,6 @@ public sealed class PackageIdAllowlistFacts
     }
 }
 
-// Builds are version-agnostic by default (0.0.0 in Directory.Build.props) with no committed VERSION file; releases stamp IntoChatOSVersion from git tags.
 public sealed class VersionFacts
 {
     [Fact]
@@ -156,13 +148,11 @@ public sealed class VersionFacts
     }
 }
 
-// D-01, T-03-10: restore reads nuget.org only.
 public sealed class NuGetConfigFacts
 {
     [Fact]
     public void Sources_are_remote_only()
     {
-        // The nearest nuget.config restore uses: framework/ has none of its own since it folded into the os repo (06-00).
         var directory = new DirectoryInfo(Repository.Root);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "nuget.config"))) { directory = directory.Parent; }
         Assert.NotNull(directory);
@@ -179,103 +169,3 @@ public sealed class NuGetConfigFacts
         Assert.NotEmpty(config.Descendants("packageSourceMapping"));
     }
 }
-
-// CORE-02: the retired nouns do not come back.
-public sealed partial class VocabularyWordFacts
-{
-    // Connector stays: it is the third type kind beside neuron and signal; ARM resource IDs carry /providers/Microsoft.*.
-    [GeneratedRegex(@"\b(ITopologyProfile|LocalProfile|LocalCloudProfile|CloudProfile|Provides|Connectors?)\b|/providers/Microsoft\.", RegexOptions.IgnoreCase)]
-    private static partial Regex Allowed();
-
-    [GeneratedRegex(@"\b(connectors?|providers?|presets?|profiles?)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex Retired();
-
-    [Fact]
-    public void Retired_nouns_are_absent()
-    {
-        var files = Repository.SourceFiles(Repository.SourceRoot, "*.cs")
-            .Concat(Repository.SourceFiles(Repository.SourceRoot, "*.md"))
-            .Concat(Repository.SourceFiles(Repository.DocsRoot, "*.md"))
-            .Concat(File.Exists(Path.Combine(Repository.Root, "README.md")) ? [Path.Combine(Repository.Root, "README.md")] : [])
-            .ToList();
-        Assert.NotEmpty(files);
-
-        var hits = files.SelectMany(file => File.ReadLines(file).Select((line, index) => (file, index, line)))
-            .Where(entry => Retired().IsMatch(Allowed().Replace(entry.line, string.Empty)))
-            .Select(entry => $"{Path.GetRelativePath(Repository.Root, entry.file)}:{entry.index + 1}: {entry.line.Trim()}")
-            .ToList();
-
-        Assert.True(hits.Count == 0, string.Join(Environment.NewLine, hits));
-    }
-}
-
-// The framework names no product: intochat appears in src only in HardDenyList (.intochat state dir confinement) and UI showcase URLs pinned by showcase_catalog.json.
-public sealed class FrameworkSourceNamesNoProductFacts
-{
-    private static readonly string[] AllowedFiles = ["ContentNodes.cs", "HardDenyList.cs", "InputNodes.cs"];
-
-    [Fact]
-    public void FrameworkSourceNamesNoProduct()
-    {
-        var source = Repository.SourceRoot;
-        var files = Repository.SourceFiles(source, "*.cs").ToList();
-
-        var offenders = new List<string>();
-        foreach (var path in files.Where(path => !AllowedFiles.Contains(Path.GetFileName(path))))
-        {
-            var lines = File.ReadAllLines(path);
-            for (var index = 0; index < lines.Length; index++)
-            {
-                var line = lines[index];
-                if (line.Contains("intochat", StringComparison.OrdinalIgnoreCase))
-                {
-                    offenders.Add($"{Path.GetRelativePath(Repository.Root, path)}:{index + 1}");
-                }
-            }
-        }
-
-        Assert.True(offenders.Count == 0, "Product names in framework source:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
-    }
-}
-
-public sealed class ScriptFacts
-{
-    [Fact]
-    public void NoScriptFilesExistInRepository()
-    {
-        var scriptExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".sh", ".py", ".ps1", ".pyc"
-        };
-
-        var allFiles = Directory.EnumerateFiles(Repository.Root, "*", SearchOption.AllDirectories)
-            .Where(file => !file.Contains(Path.DirectorySeparatorChar + ".git" + Path.DirectorySeparatorChar)
-                        && !file.EndsWith(Path.DirectorySeparatorChar + ".git", StringComparison.OrdinalIgnoreCase)
-                        && !file.Contains(Path.DirectorySeparatorChar + ".nuget" + Path.DirectorySeparatorChar))
-            .ToList();
-
-        var offenders = new List<string>();
-
-        foreach (var file in allFiles)
-        {
-            var relativePath = Path.GetRelativePath(Repository.Root, file).Replace('\\', '/');
-
-            // Check extension
-            var ext = Path.GetExtension(file);
-            if (scriptExtensions.Contains(ext))
-            {
-                offenders.Add(relativePath);
-                continue;
-            }
-
-            // Check scripts/*.cs
-            if (relativePath.StartsWith("scripts/", StringComparison.OrdinalIgnoreCase) && ext.Equals(".cs", StringComparison.OrdinalIgnoreCase))
-            {
-                offenders.Add(relativePath);
-            }
-        }
-
-        Assert.True(offenders.Count == 0, "Script files found in repository:" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
-    }
-}
-

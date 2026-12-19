@@ -4,17 +4,11 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Screens;
 
-/// <summary>
-/// DB0027: a concrete screen type has a sibling AdditionalFiles entry named <c>&lt;Type&gt;.spec.md</c>
-/// (or <c>&lt;file&gt;.spec.md</c>).
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SpecCommentAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(ScreenRules.MissingSpec);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);

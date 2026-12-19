@@ -13,7 +13,6 @@ public static class TraceContext
 
     public static Trace? Current => s_requestContextGet?.Invoke(RequestContextKey) as Trace ?? Ambient.Value;
 
-    /// <summary>Registers a static host request-context bridge (e.g. Orleans <c>RequestContext</c>) without runtime reflection.</summary>
     public static void RegisterRequestContextAccessor(
         Func<string, object?> get,
         Action<string, object> set,

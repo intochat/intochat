@@ -1,27 +1,16 @@
-#pragma warning disable CA2263
 using System.Text.Json;
 using DigitalBrain.Invocation;
 using DigitalBrain.Units;
 
 namespace DigitalBrain.Runtime.Orleans;
 
-/// <summary>A journaled signal or state payload could not be encoded or decoded (unknown alias, malformed or too deep JSON).</summary>
 public sealed class JournalPayloadException : IOException
 {
-    /// <summary>Creates the exception with its message.</summary>
     public JournalPayloadException(string message) : base(message) { }
-
-    /// <summary>Creates the exception with its message and cause.</summary>
     public JournalPayloadException(string message, Exception inner) : base(message, inner) { }
-
-    /// <summary>Creates the exception.</summary>
     public JournalPayloadException() { }
 }
 
-/// <summary>
-/// Signal and grain-state payloads as JSON through <see cref="RuntimeProtocol.Json"/> (06 D-14): module records need no Orleans
-/// attributes. Signals carry their frozen <c>[Signal]</c> alias and decode only through the closed <see cref="SignalTypeMap"/>.
-/// </summary>
 internal sealed class JournalPayloads(SignalTypeMap types)
 {
     public SignalTypeMap Types { get; } = types;
@@ -44,7 +33,6 @@ internal sealed class JournalPayloads(SignalTypeMap types)
     public JournaledSignalPayload EncodeSignal(Signal signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        // An emitted signal (a view activation) has no record type: it is journaled under its alias with its JSON payload as is.
         if (signal is EmittedSignal emitted) { return new JournaledSignalPayload(emitted.Alias, RuntimeProtocol.SerializeToUtf8Bytes(emitted.Payload, typeof(JsonElement))); }
         var type = signal.GetType();
         if (!Types.TryAliasOf(type, out var alias))

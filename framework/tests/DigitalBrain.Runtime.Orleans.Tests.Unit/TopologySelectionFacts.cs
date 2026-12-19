@@ -29,18 +29,18 @@ public sealed class TopologySelectionFacts : IDisposable
     [Fact]
     public void Settings_and_implementation_issues_are_thrown_once_together()
     {
-        var builder = Builder((RuntimeOptions.Default.TopologyKey, "local"), ("IntoChatOS:Preset", "x"));
-        var local = new FakeTopology(Topology.Local, issues: new TopologyIssue("IntoChatOS:Sample", "is wrong."));
+        var builder = Builder((RuntimeOptions.Default.TopologyKey, "local"), ("ProductOS:Preset", "x"));
+        var local = new FakeTopology(Topology.Local, issues: new TopologyIssue("ProductOS:Sample", "is wrong."));
 
-        var thrown0 = Assert.Throws<InvalidOperationException>(() => builder.UseTopology([], [new("IntoChatOS:Preset", "IntoChatOS:Topology")], local));
-        Assert.Contains("IntoChatOS:Preset", thrown0.Message, StringComparison.Ordinal);
-        Assert.Contains("IntoChatOS:Sample: is wrong.", thrown0.Message, StringComparison.Ordinal);
+        var thrown0 = Assert.Throws<InvalidOperationException>(() => builder.UseTopology([], [new("ProductOS:Preset", "ProductOS:Topology")], local));
+        Assert.Contains("ProductOS:Preset", thrown0.Message, StringComparison.Ordinal);
+        Assert.Contains("ProductOS:Sample: is wrong.", thrown0.Message, StringComparison.Ordinal);
         Assert.False(local.ServicesConfigured);
 
         var second = Builder((RuntimeOptions.Default.TopologyKey, "local"));
-        var unbound = new FakeTopology(Topology.Local, Bindings.Unbound, issues: new TopologyIssue("IntoChatOS:Sample", "is wrong."));
+        var unbound = new FakeTopology(Topology.Local, Bindings.Unbound, issues: new TopologyIssue("ProductOS:Sample", "is wrong."));
         var thrown = Assert.Throws<InvalidOperationException>(() => second.UseTopology([Manifests.Needing("m", Need.Http)], [], unbound));
-        Assert.Contains("IntoChatOS:Sample: is wrong.", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("ProductOS:Sample: is wrong.", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("module m", thrown.Message, StringComparison.Ordinal);
         Assert.False(unbound.ServicesConfigured);
     }
@@ -48,7 +48,6 @@ public sealed class TopologySelectionFacts : IDisposable
     [Fact]
     public void Settings_issue_and_implementation_issue_appear_in_one_exception()
     {
-        // Home relative: a settings issue that does not block selection of the topology.
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Configuration.AddInMemoryCollection([new(RuntimeOptions.Default.HomeKey, "relative/home")]);
 

@@ -6,11 +6,6 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace DigitalBrain.Analyzers.Log;
 
-/// <summary>
-/// DB0030: bans direct <c>NullLogger.Instance</c> / <c>NullLogger&lt;T&gt;.Instance</c> logging invocations
-/// and unconditional <c>NullLogger</c> field/property assignments outside test projects.
-/// Coalescing fallbacks (<c>logger ?? NullLogger&lt;T&gt;.Instance</c> or conditional ternaries) remain allowed at library boundaries.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class NullLoggerAnalyzer : DiagnosticAnalyzer
 {
@@ -18,15 +13,13 @@ public sealed class NullLoggerAnalyzer : DiagnosticAnalyzer
     private const string GenericNullLoggerMetadataName = "Microsoft.Extensions.Logging.Abstractions.NullLogger`1";
     private const string NullLoggerFactoryMetadataName = "Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory";
 
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.DirectNullLogger);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.RegisterCompilationStartAction(static start =>
         {
             if (TestProjectExclusion.IsTestProject(start.Compilation, start.Options))
             {
@@ -46,18 +39,14 @@ public sealed class NullLoggerAnalyzer : DiagnosticAnalyzer
     {
         var invocation = (IInvocationOperation)context.Operation;
         var method = invocation.TargetMethod;
+        if (!IsLoggingMethod(method))
+        {
+            return;
+        }
 
         if (invocation.Instance is not null && IsDirectNullLoggerValue(invocation.Instance))
         {
-            if (IsLoggingMethod(method))
-            {
-                Report(context, invocation.Instance.Syntax.GetLocation());
-                return;
-            }
-        }
-
-        if (!IsLoggingMethod(method))
-        {
+            Report(context, invocation.Instance.Syntax.GetLocation());
             return;
         }
 
@@ -109,12 +98,7 @@ public sealed class NullLoggerAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeMethodBody(OperationAnalysisContext context)
     {
-        if (context.ContainingSymbol is not IMethodSymbol { MethodKind: MethodKind.PropertyGet } getter)
-        {
-            return;
-        }
-
-        if (!IsLoggerType(getter.ReturnType))
+        if (context.ContainingSymbol is not IMethodSymbol { MethodKind: MethodKind.PropertyGet } getter || !IsLoggerType(getter.ReturnType))
         {
             return;
         }
@@ -136,13 +120,7 @@ public sealed class NullLoggerAnalyzer : DiagnosticAnalyzer
             return true;
         }
 
-        if (containing is "Microsoft.Extensions.Logging.ILogger"
-            or "Microsoft.Extensions.Logging.LoggerExtensions")
-        {
-            return method.Name.StartsWith("Log", StringComparison.Ordinal) || method.Name == "BeginScope";
-        }
-
-        if (IsNullLoggerType(method.ContainingType))
+        if (containing is "Microsoft.Extensions.Logging.ILogger" or "Microsoft.Extensions.Logging.LoggerExtensions" || IsNullLoggerType(method.ContainingType))
         {
             return method.Name.StartsWith("Log", StringComparison.Ordinal) || method.Name == "BeginScope";
         }
@@ -153,57 +131,37 @@ public sealed class NullLoggerAnalyzer : DiagnosticAnalyzer
     private static bool IsLoggerType(ITypeSymbol? type)
     {
         var name = Rules.FullName((type as INamedTypeSymbol)?.OriginalDefinition);
-        return name is "Microsoft.Extensions.Logging.ILogger"
-            or "Microsoft.Extensions.Logging.ILogger`1"
-            || IsNullLoggerType(type as INamedTypeSymbol);
+        return name is "Microsoft.Extensions.Logging.ILogger" or "Microsoft.Extensions.Logging.ILogger`1" || IsNullLoggerType(type as INamedTypeSymbol);
     }
 
     private static bool IsDirectNullLoggerValue(IOperation? operation)
     {
-        while (operation is IConversionOperation { Operand: var operand })
-        {
-            operation = operand;
-        }
-
+        operation = UnwrapConversion(operation);
         if (operation is null)
         {
             return false;
         }
 
-        // NullLogger.Instance (property) or NullLogger<T>.Instance (static readonly field)
-        if (operation is IPropertyReferenceOperation prop && prop.Property.Name == "Instance" && IsNullLoggerType(prop.Property.ContainingType))
+        return operation switch
         {
-            return true;
-        }
+            IPropertyReferenceOperation { Property.Name: "Instance" } p => IsNullLoggerType(p.Property.ContainingType),
+            IFieldReferenceOperation { Field.Name: "Instance" } f => IsNullLoggerType(f.Field.ContainingType),
+            IObjectCreationOperation c => IsNullLoggerType(c.Type as INamedTypeSymbol),
+            IInvocationOperation { TargetMethod.Name: "CreateLogger", Instance: { } fi } => IsNullLoggerFactoryInstance(fi),
+            _ => false,
+        };
+    }
 
-        if (operation is IFieldReferenceOperation field && field.Field.Name == "Instance" && IsNullLoggerType(field.Field.ContainingType))
+    private static bool IsNullLoggerFactoryInstance(IOperation factoryInstance)
+    {
+        var unwrapped = UnwrapConversion(factoryInstance);
+        var factoryType = unwrapped switch
         {
-            return true;
-        }
-
-        // new NullLogger<T>()
-        if (operation is IObjectCreationOperation creation && IsNullLoggerType(creation.Type as INamedTypeSymbol))
-        {
-            return true;
-        }
-
-        // NullLoggerFactory.Instance.CreateLogger(...)
-        if (operation is IInvocationOperation { TargetMethod.Name: "CreateLogger", Instance: { } factoryInstance })
-        {
-            var unwrapped = UnwrapConversion(factoryInstance);
-            var factoryType = unwrapped switch
-            {
-                IPropertyReferenceOperation { Property.Name: "Instance" } p => p.Property.ContainingType,
-                IFieldReferenceOperation { Field.Name: "Instance" } f => f.Field.ContainingType,
-                _ => null,
-            };
-            if (Rules.FullName(factoryType?.OriginalDefinition) == NullLoggerFactoryMetadataName)
-            {
-                return true;
-            }
-        }
-
-        return false;
+            IPropertyReferenceOperation { Property.Name: "Instance" } p => p.Property.ContainingType,
+            IFieldReferenceOperation { Field.Name: "Instance" } f => f.Field.ContainingType,
+            _ => null,
+        };
+        return Rules.FullName(factoryType?.OriginalDefinition) == NullLoggerFactoryMetadataName;
     }
 
     private static IOperation? UnwrapConversion(IOperation? operation)
@@ -212,6 +170,7 @@ public sealed class NullLoggerAnalyzer : DiagnosticAnalyzer
         {
             operation = operand;
         }
+
         return operation;
     }
 

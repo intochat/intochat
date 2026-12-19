@@ -1,17 +1,12 @@
-// One spec-comment extractor for the runtime, the catalogue, the baseline test and the analyzers (08-CONTEXT D-02,
-// RESEARCH pitfall 10). This file is compiled into DigitalBrain (public) and linked into DigitalBrain.Analyzers
-// (internal, DIGITALBRAIN_ANALYZERS) so the analyzer has no project reference; keep it netstandard2.0-safe and
-// dependency-free: no records, ranges, spans or BCL members newer than netstandard2.0.
-#pragma warning disable CA1510, CA1865, CA1866, CA1867, CA1847, CA1307, CA1309, CA1310 // netstandard2.0 overloads (shared with the analyzer)
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 
 namespace DigitalBrain.Screens;
 
-/// <summary>Where an app sits in a brain, read from the <c>Role:</c> header line of its spec comment.</summary>
 #if DIGITALBRAIN_ANALYZERS
 internal
 #else
@@ -19,20 +14,12 @@ public
 #endif
 enum AppRole
 {
-    /// <summary>Part of the workspace frame.</summary>
     Shell,
-
-    /// <summary>Installed in every new brain.</summary>
     Default,
-
-    /// <summary>Offered in Settings.</summary>
     Optional,
-
-    /// <summary>A canonical script the fast path and templates learn from.</summary>
     Example,
 }
 
-/// <summary>A problem found while parsing a spec comment; <see cref="Line"/> is 1-based within the comment text.</summary>
 #if DIGITALBRAIN_ANALYZERS
 internal
 #else
@@ -40,33 +27,18 @@ public
 #endif
 sealed class SpecCommentError
 {
-    /// <summary>Creates an error.</summary>
-    /// <param name="line">The 1-based line within the comment text, or 0 for the whole comment.</param>
-    /// <param name="message">What is wrong; names the header, never echoes the value.</param>
     public SpecCommentError(int line, string message)
     {
         Line = line;
         Message = message;
     }
 
-    /// <summary>The 1-based line within the comment text, or 0 for the whole comment.</summary>
     public int Line { get; }
-
-    /// <summary>What is wrong.</summary>
     public string Message { get; }
 
-    /// <inheritdoc />
     public override string ToString() => Line > 0 ? "line " + Line.ToString(CultureInfo.InvariantCulture) + ": " + Message : Message;
 }
 
-/// <summary>
-/// The spec comment of an app: <c># Title</c>, the header lines <c>Role:</c>, <c>Shipped:</c> and optionally
-/// <c>Operations:</c>, the description and the <c>## Scenario:</c> sections (handbook app-convention).
-/// </summary>
-/// <remarks>
-/// Untrusted input: the grammar is strict line by line, an unknown <c>Role</c> or <c>Shipped</c> value is an error
-/// and never a default, and text beyond <see cref="MaxLength"/> is not read. <see cref="Role"/> never grants trust.
-/// </remarks>
 #if DIGITALBRAIN_ANALYZERS
 internal
 #else
@@ -74,9 +46,7 @@ public
 #endif
 sealed class SpecComment
 {
-    /// <summary>The longest spec comment read, in characters (64 KiB); longer text is cut and reported.</summary>
     public const int MaxLength = 64 * 1024;
-
     private static readonly string[] InvokeVerbs = ["invoking", "invokes", "invoke", "posts", "requests", "requesting"];
 
     private SpecComment(string text, string? title, string description, AppRole? role, bool? shipped, IList<string> operations,
@@ -93,39 +63,17 @@ sealed class SpecComment
         Errors = new ReadOnlyCollection<SpecCommentError>(errors);
     }
 
-    /// <summary>The comment text that was parsed (without delimiters, cut at <see cref="MaxLength"/>).</summary>
     public string Text { get; }
-
-    /// <summary>The <c># Title</c> line without the marker, or null.</summary>
     public string? Title { get; }
-
-    /// <summary>The prose between the header lines and the first <c>##</c> section.</summary>
     public string Description { get; }
-
-    /// <summary>The <c>Role:</c> header, or null when absent or invalid (see <see cref="Errors"/>).</summary>
     public AppRole? Role { get; }
-
-    /// <summary>The <c>Shipped:</c> header, or null when absent or invalid (see <see cref="Errors"/>).</summary>
     public bool? Shipped { get; }
-
-    /// <summary>
-    /// The operations the comment describes, normalized with <see cref="NormalizeOperation"/>: the
-    /// <c>Operations:</c> header when present, else every name quoted after an invoke verb
-    /// (<c>Invoking "add"</c>, <c>posts "clear"</c>).
-    /// </summary>
     public IReadOnlyList<string> Operations { get; }
-
-    /// <summary>True when the comment has an explicit <c>Operations:</c> header.</summary>
     public bool OperationsDeclared { get; }
-
-    /// <summary>The titles of the <c>## Scenario:</c> sections, in order.</summary>
     public IReadOnlyList<string> Scenarios { get; }
-
-    /// <summary>Grammar errors; empty when the comment is well formed.</summary>
     public IReadOnlyList<SpecCommentError> Errors { get; }
 
-    /// <summary>The operation name as the runtime matches it: lower case, dashes and underscores removed.</summary>
-    /// <param name="name">An operation or <c>[On]</c> method name.</param>
+    [SuppressMessage("Design", "CA1510:Use ArgumentNullException.ThrowIfNull", Justification = "Shared with netstandard2.0 analyzer.")]
     public static string NormalizeOperation(string name)
     {
         if (name is null) { throw new ArgumentNullException(nameof(name)); }
@@ -133,113 +81,97 @@ sealed class SpecComment
         foreach (var c in name)
         {
             if (c == '-' || c == '_' || char.IsWhiteSpace(c)) { continue; }
-            text.Append(char.ToLowerInvariant(c));
+            _ = text.Append(char.ToLowerInvariant(c));
         }
         return text.ToString();
     }
 
-    /// <summary>True when the comment describes <paramref name="operation"/> (normalized), or quotes it anywhere.</summary>
-    /// <param name="operation">An operation or <c>[On]</c> method name.</param>
     public bool Describes(string operation)
     {
         var key = NormalizeOperation(operation);
-        foreach (var described in Operations)
-        {
-            if (described == key) { return true; }
-        }
+        foreach (var described in Operations) { if (described == key) { return true; } }
         if (OperationsDeclared) { return false; }
-        foreach (var quoted in Quoted(Text))
-        {
-            if (NormalizeOperation(quoted) == key) { return true; }
-        }
+        foreach (var quoted in Quoted(Text)) { if (NormalizeOperation(quoted) == key) { return true; } }
         return false;
     }
 
-    /// <summary>Parses a spec comment (the text inside the delimiters, or a <c>.spec.md</c> file).</summary>
-    /// <param name="text">The comment text.</param>
+    [SuppressMessage("Design", "CA1510:Use ArgumentNullException.ThrowIfNull", Justification = "Shared with netstandard2.0 analyzer.")]
+    [SuppressMessage("Performance", "CA1865:Use char overload", Justification = "Shared with netstandard2.0 analyzer.")]
+    [SuppressMessage("Globalization", "CA1307:Specify StringComparison", Justification = "Shared with netstandard2.0 analyzer.")]
     public static SpecComment Parse(string text)
     {
         if (text is null) { throw new ArgumentNullException(nameof(text)); }
-        var errors = new List<SpecCommentError>();
+        var state = new ParseState();
         if (text.Length > MaxLength)
         {
-            errors.Add(new SpecCommentError(0, "the spec comment is longer than 64 KiB; the rest is not read"));
+            state.Errors.Add(new SpecCommentError(0, "the spec comment is longer than 64 KiB; the rest is not read"));
             text = text.Substring(0, MaxLength);
         }
         text = text.Replace("\r\n", "\n");
-
-        string? title = null;
-        AppRole? role = null;
-        bool? shipped = null;
-        var roleSeen = false;
-        var shippedSeen = false;
-        var declared = false;
-        var operations = new List<string>();
-        var scenarios = new List<string>();
-        var description = new StringBuilder();
-        var inSections = false;
-
         var lines = text.Split('\n');
-        for (var n = 0; n < lines.Length; n++)
-        {
-            var line = lines[n].Trim();
-            var number = n + 1;
-            if (line.StartsWith("## ", StringComparison.Ordinal))
-            {
-                inSections = true;
-                var heading = line.Substring(3).Trim();
-                if (heading.StartsWith("Scenario:", StringComparison.OrdinalIgnoreCase))
-                {
-                    scenarios.Add(heading.Substring("Scenario:".Length).Trim());
-                }
-                continue;
-            }
-            if (inSections) { continue; }
-            if (title is null && line.StartsWith("# ", StringComparison.Ordinal))
-            {
-                title = line.Substring(2).Trim();
-                continue;
-            }
-            if (Header(line, "Role", out var roleText))
-            {
-                if (roleSeen) { errors.Add(new SpecCommentError(number, "Role is declared twice")); continue; }
-                roleSeen = true;
-                if (ParseRole(roleText, out var parsed)) { role = parsed; }
-                else { errors.Add(new SpecCommentError(number, "Role is not one of Shell, Default, Optional, Example")); }
-                continue;
-            }
-            if (Header(line, "Shipped", out var shippedText))
-            {
-                if (shippedSeen) { errors.Add(new SpecCommentError(number, "Shipped is declared twice")); continue; }
-                shippedSeen = true;
-                if (string.Equals(shippedText, "true", StringComparison.Ordinal)) { shipped = true; }
-                else if (string.Equals(shippedText, "false", StringComparison.Ordinal)) { shipped = false; }
-                else { errors.Add(new SpecCommentError(number, "Shipped is not true or false")); }
-                continue;
-            }
-            if (Header(line, "Operations", out var operationsText))
-            {
-                if (declared) { errors.Add(new SpecCommentError(number, "Operations is declared twice")); continue; }
-                declared = true;
-                foreach (var part in operationsText.Split(','))
-                {
-                    var name = NormalizeOperation(part.Trim().Trim('`', '"'));
-                    if (name.Length > 0 && !operations.Contains(name)) { operations.Add(name); }
-                }
-                continue;
-            }
-            if (description.Length > 0 || line.Length > 0) { description.Append(line).Append('\n'); }
-        }
+        for (var n = 0; n < lines.Length; n++) { ParseLine(lines[n].Trim(), n + 1, ref state); }
+        if (!state.Declared) { foreach (var name in Invoked(text)) { if (!state.Operations.Contains(name)) { state.Operations.Add(name); } } }
+        return new SpecComment(text, state.Title, state.Description.ToString().Trim(), state.Role, state.Shipped, state.Operations, state.Declared, state.Scenarios, state.Errors);
+    }
 
-        if (!declared)
-        {
-            foreach (var name in Invoked(text))
-            {
-                if (!operations.Contains(name)) { operations.Add(name); }
-            }
-        }
+    private struct ParseState
+    {
+        public string? Title;
+        public AppRole? Role;
+        public bool? Shipped;
+        public bool RoleSeen;
+        public bool ShippedSeen;
+        public bool Declared;
+        public bool InSections;
+        public readonly List<string> Operations = new List<string>();
+        public readonly List<string> Scenarios = new List<string>();
+        public readonly List<SpecCommentError> Errors = new List<SpecCommentError>();
+        public readonly StringBuilder Description = new StringBuilder();
+        public ParseState() { }
+    }
 
-        return new SpecComment(text, title, description.ToString().Trim(), role, shipped, operations, declared, scenarios, errors);
+    private static void ParseLine(string line, int number, ref ParseState state)
+    {
+        if (line.StartsWith("## ", StringComparison.Ordinal))
+        {
+            state.InSections = true;
+            var heading = line.Substring(3).Trim();
+            if (heading.StartsWith("Scenario:", StringComparison.OrdinalIgnoreCase)) { state.Scenarios.Add(heading.Substring("Scenario:".Length).Trim()); }
+            return;
+        }
+        if (state.InSections) { return; }
+        if (state.Title is null && line.StartsWith("# ", StringComparison.Ordinal)) { state.Title = line.Substring(2).Trim(); return; }
+        if (ParseHeader(line, number, ref state)) { return; }
+        if (state.Description.Length > 0 || line.Length > 0) { _ = state.Description.Append(line).Append('\n'); }
+    }
+
+    private static bool ParseHeader(string line, int number, ref ParseState state)
+    {
+        if (Header(line, "Role", out var roleText))
+        {
+            if (state.RoleSeen) { state.Errors.Add(new SpecCommentError(number, "Role is declared twice")); return true; }
+            state.RoleSeen = true;
+            if (ParseRole(roleText, out var parsed)) { state.Role = parsed; }
+            else { state.Errors.Add(new SpecCommentError(number, "Role is not one of Shell, Default, Optional, Example")); }
+            return true;
+        }
+        if (Header(line, "Shipped", out var shippedText))
+        {
+            if (state.ShippedSeen) { state.Errors.Add(new SpecCommentError(number, "Shipped is declared twice")); return true; }
+            state.ShippedSeen = true;
+            if (string.Equals(shippedText, "true", StringComparison.Ordinal)) { state.Shipped = true; }
+            else if (string.Equals(shippedText, "false", StringComparison.Ordinal)) { state.Shipped = false; }
+            else { state.Errors.Add(new SpecCommentError(number, "Shipped is not true or false")); }
+            return true;
+        }
+        if (Header(line, "Operations", out var opsText))
+        {
+            if (state.Declared) { state.Errors.Add(new SpecCommentError(number, "Operations is declared twice")); return true; }
+            state.Declared = true;
+            foreach (var part in opsText.Split(',')) { var n = NormalizeOperation(part.Trim().Trim('`', '"')); if (n.Length > 0 && !state.Operations.Contains(n)) { state.Operations.Add(n); } }
+            return true;
+        }
+        return false;
     }
 
     private static bool Header(string line, string name, out string value)
@@ -262,7 +194,6 @@ sealed class SpecComment
         }
     }
 
-    // Names quoted right after an invoke verb: `Invoking "add"`, `posts "clear"`.
     private static IEnumerable<string> Invoked(string text)
     {
         var lower = text.ToLowerInvariant();
@@ -285,12 +216,13 @@ sealed class SpecComment
         }
     }
 
+    [SuppressMessage("Performance", "CA1861:Avoid constant arrays as arguments", Justification = "Shared with netstandard2.0 analyzer.")]
     private static IEnumerable<string> Quoted(string text)
     {
         var at = 0;
         while (at < text.Length)
         {
-            var open = text.IndexOfAny(['"', '`'], at);
+            var open = text.IndexOfAny(new[] { '"', '`' }, at);
             if (open < 0) { yield break; }
             var close = text.IndexOf(text[open], open + 1);
             if (close < 0) { yield break; }
@@ -301,10 +233,7 @@ sealed class SpecComment
 
     private static bool IsName(string name)
     {
-        foreach (var c in name)
-        {
-            if (!char.IsLetterOrDigit(c)) { return false; }
-        }
+        foreach (var c in name) { if (!char.IsLetterOrDigit(c)) { return false; } }
         return true;
     }
 }

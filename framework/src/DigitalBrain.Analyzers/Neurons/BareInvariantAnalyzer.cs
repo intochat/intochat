@@ -6,21 +6,14 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Neurons;
 
-/// <summary>
-/// DB0040 (opt-in): <c>throw new InvalidOperationException("...")</c> (or ArgumentException, InvalidDataException) with a message in a
-/// public or [On] method of a neuron or app states an invariant that belongs in a Rule judged by Check. Guard calls (ThrowIf*),
-/// rethrows inside catch, static and [Scenario] methods (verification, not behavior), UnauthorizedAccessException and nameof-only ArgumentException are not invariants.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class BareInvariantAnalyzer : DiagnosticAnalyzer
 {
     private static readonly ImmutableHashSet<string> Invariants = ImmutableHashSet.Create(
         "System.InvalidOperationException", "System.ArgumentException", "System.IO.InvalidDataException");
 
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.BareInvariant);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
@@ -45,12 +38,11 @@ public sealed class BareInvariantAnalyzer : DiagnosticAnalyzer
         if (context.SemanticModel.GetDeclaredSymbol(declaration, context.CancellationToken) is not { } method) { return; }
         if (method.DeclaredAccessibility != Accessibility.Public && !Rules.Has(method, "DigitalBrain.OnAttribute")) { return; }
         if (method.IsStatic || Rules.Has(method, "DigitalBrain.ScenarioAttribute")) { return; }
-        var owner = method.ContainingType;
-        if (!Rules.DerivesFrom(owner, "DigitalBrain.Neuron")) { return; }
+        if (!Rules.DerivesFrom(method.ContainingType, "DigitalBrain.Neuron")) { return; }
         context.ReportDiagnostic(Diagnostic.Create(Rules.BareInvariant, context.Node.GetLocation(), method.Name, exception.Name));
     }
 
     internal static bool IsMessage(ExpressionSyntax expression)
         => expression is InterpolatedStringExpressionSyntax
-            || expression is LiteralExpressionSyntax literal && literal.IsKind(SyntaxKind.StringLiteralExpression);
+            || (expression is LiteralExpressionSyntax literal && literal.IsKind(SyntaxKind.StringLiteralExpression));
 }

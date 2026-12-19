@@ -1,11 +1,11 @@
-#pragma warning disable CA2263
+using System.Diagnostics.CodeAnalysis;
 using DigitalBrain.Neurons;
 using System.Text.Json;
 using DigitalBrain.Invocation;
 
 namespace DigitalBrain.Kernel;
 
-/// <summary>The single write pipeline of a hosted neuron across all runtimes.</summary>
+[SuppressMessage("Usage", "CA2263:Prefer generic overload when type is known", Justification = "RuntimeProtocol deserialization uses runtime Type dispatch.")]
 internal sealed class KernelState(
     NeuronId id,
     string stateName,

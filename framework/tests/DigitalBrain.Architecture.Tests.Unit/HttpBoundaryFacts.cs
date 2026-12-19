@@ -5,9 +5,6 @@ using System.Xml.Linq;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
 
-// 09-03 (Phase 5 D-15, 09-CONTEXT R4-06): ASP.NET Core lives in DigitalBrain.Runtime.Http only. The core, the UI view model,
-// Testing and the capability contracts stay free of ASP.NET Core (and of Orleans, CoreHasNoOrleansFacts); Runtime.Http itself
-// is Orleans-free and references the ASP.NET Core shared framework plus the identity contract only.
 public sealed partial class HttpBoundaryFacts
 {
     private const string HttpProject = "DigitalBrain.Runtime.Http";

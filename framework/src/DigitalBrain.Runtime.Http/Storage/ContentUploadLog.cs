@@ -2,7 +2,6 @@ using DigitalBrain.Operations;
 
 namespace DigitalBrain.Runtime.Http.Storage;
 
-/// <summary>Upload failures the gateway reports as <see cref="OperationDone"/>.</summary>
 public sealed class ContentUploadLog
 {
     private readonly List<OperationDone> _done = [];

@@ -25,6 +25,7 @@ public static class ServiceDefaultsExtensions
         where TBuilder : IHostApplicationBuilder
     {
         ArgumentNullException.ThrowIfNull(builder);
+        Configuration.IntoChatOSHostConventions.EnsureRegistered();
         OpenPostureLoopback.Validate(builder.Configuration);
         BindPolicyKestrel.Validate(builder.Configuration);
         builder.Services.AddOpenPostureBackstop();

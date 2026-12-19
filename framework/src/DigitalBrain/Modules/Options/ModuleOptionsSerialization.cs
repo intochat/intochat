@@ -12,9 +12,6 @@ public static class ModuleOptionsSerialization
 {
     public const string OptionsKeySuffix = ":Options";
 
-    // Options are ordinary configuration: every property flattens to a key under
-    // {Root}:Modules:{Name}:Options, so a host's own configuration (env, args, files)
-    // overrides a code-declared default by standard precedence — no side channel.
     public static Dictionary<string, string?> FlattenOptions<TOptions>(TOptions options, string moduleName)
         where TOptions : class
         => ModuleConfiguration.Flatten(options!, OptionsKey(moduleName));
@@ -65,95 +62,54 @@ public static class ModuleOptionsSerialization
     {
         var type = targetType is null ? null : (Nullable.GetUnderlyingType(targetType) ?? targetType);
         var children = section.GetChildren().ToArray();
-
-        if (children.Length == 0)
-        {
-            WriteScalarJson(writer, section.Value, type);
-            return;
-        }
-
-        var isIndexedArray = children.All(static c => int.TryParse(c.Key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _))
-            && (type is null || (type != typeof(string) && (type.IsArray || (type.IsGenericType && !typeof(System.Collections.IDictionary).IsAssignableFrom(type)
-                && type.GetInterfaces().Any(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))
-                && !type.GetInterfaces().Any(static i => i.IsGenericType && (i.GetGenericTypeDefinition() == typeof(IDictionary<,>) || i.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)))))));
-
-        if (isIndexedArray)
+        if (children.Length == 0) { WriteScalarJson(writer, section.Value, type); return; }
+        if (IsIndexedArray(children, type))
         {
             var elementType = type?.IsArray == true
                 ? type.GetElementType()
                 : type?.GetInterfaces().FirstOrDefault(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GetGenericArguments()[0];
             writer.WriteStartArray();
-            foreach (var child in children.OrderBy(static c => int.Parse(c.Key, System.Globalization.CultureInfo.InvariantCulture)))
-            {
-                WriteSectionJson(writer, child, elementType);
-            }
-
+            foreach (var child in children.OrderBy(static c => int.Parse(c.Key, System.Globalization.CultureInfo.InvariantCulture))) { WriteSectionJson(writer, child, elementType); }
             writer.WriteEndArray();
             return;
         }
+        WriteObjectJson(writer, children, type);
+    }
 
-        Type? dictValType = null;
-        if (type is not null)
-        {
-            var dictFace = new[] { type }.Concat(type.GetInterfaces()).FirstOrDefault(static i =>
-                i.IsGenericType && (i.GetGenericTypeDefinition() == typeof(IDictionary<,>) || i.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)));
-            if (dictFace is not null)
-            {
-                dictValType = dictFace.GetGenericArguments()[1];
-            }
-        }
-
-        var props = dictValType is null && type is not null
-            ? type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            : [];
-
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Module option types and nested properties are preserved at compile time by AotPreservationGenerator.")]
+    private static void WriteObjectJson(Utf8JsonWriter writer, IConfigurationSection[] children, Type? type)
+    {
+        var dictFace = type is null ? null : new[] { type }.Concat(type.GetInterfaces()).FirstOrDefault(static i =>
+            i.IsGenericType && (i.GetGenericTypeDefinition() == typeof(IDictionary<,>) || i.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)));
+        var dictValType = dictFace?.GetGenericArguments()[1];
+        var props = dictValType is null && type is not null ? type.GetProperties(BindingFlags.Public | BindingFlags.Instance) : [];
         writer.WriteStartObject();
         foreach (var child in children)
         {
             var prop = props.FirstOrDefault(p => string.Equals(p.Name, child.Key, StringComparison.OrdinalIgnoreCase));
-            var jsonKey = prop is not null ? (prop.GetCustomAttribute<System.Text.Json.Serialization.JsonPropertyNameAttribute>()?.Name ?? prop.Name) : child.Key;
-            writer.WritePropertyName(jsonKey);
+            writer.WritePropertyName(prop?.GetCustomAttribute<System.Text.Json.Serialization.JsonPropertyNameAttribute>()?.Name ?? prop?.Name ?? child.Key);
             WriteSectionJson(writer, child, dictValType ?? prop?.PropertyType);
         }
-
         writer.WriteEndObject();
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Collection type check for configuration sections.")]
+    private static bool IsIndexedArray(IConfigurationSection[] children, Type? type)
+        => children.All(static c => int.TryParse(c.Key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _))
+           && (type is null || (type != typeof(string) && (type.IsArray || (type.IsGenericType && !typeof(System.Collections.IDictionary).IsAssignableFrom(type)
+               && type.GetInterfaces().Any(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+               && !type.GetInterfaces().Any(static i => i.IsGenericType && (i.GetGenericTypeDefinition() == typeof(IDictionary<,>) || i.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)))))));
+
     private static void WriteScalarJson(Utf8JsonWriter writer, string? raw, Type? type)
     {
-        if (raw is null)
-        {
-            writer.WriteNullValue();
-            return;
-        }
-
-        if (type == typeof(bool) && bool.TryParse(raw, out var b))
-        {
-            writer.WriteBooleanValue(b);
-            return;
-        }
-
+        if (raw is null) { writer.WriteNullValue(); return; }
+        if (type == typeof(bool) && bool.TryParse(raw, out var b)) { writer.WriteBooleanValue(b); return; }
         if ((type == typeof(int) || type == typeof(long) || type == typeof(short) || type == typeof(byte))
-            && long.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var l))
-        {
-            writer.WriteNumberValue(l);
-            return;
-        }
-
+            && long.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var l)) { writer.WriteNumberValue(l); return; }
         if ((type == typeof(uint) || type == typeof(ulong) || type == typeof(ushort))
-            && ulong.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var ul))
-        {
-            writer.WriteNumberValue(ul);
-            return;
-        }
-
+            && ulong.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var ul)) { writer.WriteNumberValue(ul); return; }
         if ((type == typeof(double) || type == typeof(float) || type == typeof(decimal))
-            && decimal.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dec))
-        {
-            writer.WriteNumberValue(dec);
-            return;
-        }
-
+            && decimal.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dec)) { writer.WriteNumberValue(dec); return; }
         writer.WriteStringValue(raw);
     }
 
@@ -173,8 +129,6 @@ public static class ModuleOptionsSerialization
         }
     }
 
-    // Eager, at bind time: a [Setting(Required = true)] member that is null, default or blank fails
-    // before Validate(). The message names the configuration key, never a value.
     [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Value-type option properties always have default value constructors.")]
     public static void ValidateRequired<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TOptions>(TOptions options, string moduleName) where TOptions : class
     {

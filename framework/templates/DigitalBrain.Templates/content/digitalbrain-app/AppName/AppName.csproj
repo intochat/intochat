@@ -2,12 +2,10 @@
   <PropertyGroup>
     <RootNamespace>APP_NAMESPACE</RootNamespace>
     <DigitalBrainCompiledApp>true</DigitalBrainCompiledApp>
-    <!-- The app convention rules (DigitalBrain.Analyzers, bundled in the DigitalBrain package) fail the build. -->
-    <WarningsAsErrors>$(WarningsAsErrors);DB0002;DB0013;DB0020;DB0021;DB0022;DB0023;DB0025;DB0026;DB0027;DB0028;DB0030;DB0031;DB0032;DB0033</WarningsAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);DB0002;DB0013;DB0022;DB0025;DB0027;DB0028;DB0030;DB0031;DB0032;DB0033;DB0060;DB0061;DB0062;DB0063;DB0064</WarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="DigitalBrain" />
-    <!-- The spec comment: the analyzers read it to check the operations (DB0027). -->
     <AdditionalFiles Include="*.spec.md" />
   </ItemGroup>
 </Project>

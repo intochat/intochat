@@ -1,15 +1,7 @@
-using DigitalBrain.Capabilities;
 using DigitalBrain.Operations;
 
 namespace DigitalBrain.Capabilities.Storage;
 
-/// <summary>
-/// A move or copy between two storage connections (D-04): copy each item (stream read on the source, streaming write on the
-/// target), verify each copied file (size and hash when both connections report a comparable one, else a byte compare), and for a
-/// move delete the source to the trash only after every item verified. Any failure or cancellation before the delete leaves the
-/// source untouched and removes the partial copy best-effort. A source delete that fails after a verified copy ends
-/// <c>source-delete-failed</c>: both copies exist and nothing is lost.
-/// </summary>
 internal sealed class CrossConnectionMove(
     CapabilityConnection<IStorage> source, CapabilityConnection<IStorage> target, WritePlan plan, IOperation operation, StorageWriteRunner runner)
 {
@@ -19,116 +11,121 @@ internal sealed class CrossConnectionMove(
     public async Task<OperationResult> Run()
     {
         var ct = operation.Cancellation;
-        var a = source.Capability;
-        var b = target.Capability;
-        var root = await a.Stat(plan.Source!.Value, ct).ConfigureAwait(false);
+        var root = await source.Capability.Stat(plan.Source!.Value, ct).ConfigureAwait(false);
         var tree = new List<Node>();
-        await Collect(a, root, -1, tree, ct).ConfigureAwait(false);
+        await Collect(source.Capability, root, -1, tree, ct).ConfigureAwait(false);
+        var (name, policy, folder, conflictResult) = await ResolveConflictAsync(root.Name, ct).ConfigureAwait(false);
+        if (conflictResult is not null) { return conflictResult; }
+        var move = plan.Kind == WriteKind.Move;
+        if (plan.DryRun) { return new OperationResult.Planned(Steps(tree, name, move)); }
+        var stageResult = await ExecuteTransferAsync(tree, folder, name, policy, move, root, ct).ConfigureAwait(false);
+        if (stageResult is not null) { return stageResult; }
+        if (move && await TryDeleteSourceAsync(root, name).ConfigureAwait(false) is { } deleteFailure) { return deleteFailure; }
+        await operation.Report(1).ConfigureAwait(false);
+        return new OperationResult.Succeeded();
+    }
 
+    private async Task<(string Name, ConflictPolicy Policy, ItemId Folder, OperationResult? Conflict)> ResolveConflictAsync(string rootName, CancellationToken ct)
+    {
         var folder = plan.TargetFolder!.Value;
-        var taken = (await StorageWriteRunner.Children(b, folder, ct).ConfigureAwait(false)).Select(item => item.Name).ToList();
-        var name = root.Name;
+        var taken = (await StorageWriteRunner.Children(target.Capability, folder, ct).ConfigureAwait(false)).Select(i => i.Name).ToList();
+        string name = rootName;
         var policy = plan.Conflict;
         if (taken.Contains(name, StringComparer.OrdinalIgnoreCase))
         {
-            switch (plan.Conflict)
-            {
-                case ConflictPolicy.Fail:
-                    return new OperationResult.Failed("conflict", $"storage conflict: {target.ConnectionKey}:{name}");
-                case ConflictPolicy.Rename:
-                    name = StorageWriteRunner.FreeName(name, taken);
-                    policy = ConflictPolicy.Fail;
-                    break;
-            }
+            if (policy == ConflictPolicy.Fail) { return (name, policy, folder, new OperationResult.Failed("conflict", $"storage conflict: {target.ConnectionKey}:{name}")); }
+            if (policy == ConflictPolicy.Rename) { name = StorageWriteRunner.FreeName(name, taken); policy = ConflictPolicy.Fail; }
         }
-        var move = plan.Kind == WriteKind.Move;
-        if (plan.DryRun) { return new OperationResult.Planned(Steps(tree, name, move)); }
+        return (name, policy, folder, null);
+    }
 
-        // Never overwrite the destination before verification: cleanup must only touch this operation's new staging item.
-        var replacing = policy == ConflictPolicy.Overwrite;
+    private async Task<OperationResult?> ExecuteTransferAsync(
+        List<Node> tree, ItemId folder, string name, ConflictPolicy policy, bool move, Item root, CancellationToken ct)
+    {
+        bool replacing = policy == ConflictPolicy.Overwrite;
         var stagedName = replacing ? ".digitalbrain-transfer-" + Guid.NewGuid().ToString("N") : name;
-
-        var total = tree.Count + (move ? 1 : 0);
         try
         {
-            var ids = new ItemId[tree.Count];
-            for (var i = 0; i < tree.Count; i++)
-            {
-                ct.ThrowIfCancellationRequested();
-                var node = tree[i];
-                var parent = i == 0 ? folder : ids[node.Parent];
-                var itemName = i == 0 ? stagedName : node.Item.Name;
-                var itemPolicy = i == 0 && !replacing ? policy : ConflictPolicy.Fail;
-                if (node.Item.Kind == ItemKind.Folder)
-                {
-                    var made = await runner.Write(b, WritePlan.CreateFolder(parent, itemName, itemPolicy), ct).ConfigureAwait(false);
-                    if (made is not OperationResult.Succeeded) { return await Undo(made).ConfigureAwait(false); }
-                    ids[i] = (await StorageWriteRunner.Children(b, parent, ct).ConfigureAwait(false))
-                        .First(item => item.Kind == ItemKind.Folder && string.Equals(item.Name, itemName, StringComparison.OrdinalIgnoreCase)).Id;
-                    if (i == 0) { _created = ids[i]; }
-                }
-                else
-                {
-                    ids[i] = await CopyFile(a, b, node.Item.Id, parent, itemName, itemPolicy, ct).ConfigureAwait(false);
-                    if (i == 0) { _created = ids[i]; }
-                    if (!await Verified(a, b, node.Item, ids[i], ct).ConfigureAwait(false))
-                    {
-                        return await Undo(new OperationResult.Failed("verify-failed", $"storage verify-failed: {target.ConnectionKey}:{ids[i].Value}")).ConfigureAwait(false);
-                    }
-                }
-                await operation.Report((i + 1) / (double)total).ConfigureAwait(false);
-            }
+            var (ids, failure) = await CopyAndVerifyTreeAsync(tree, folder, stagedName, policy, replacing, tree.Count + (move ? 1 : 0), ct).ConfigureAwait(false);
+            if (failure is not null) { return failure; }
             ct.ThrowIfCancellationRequested();
-            if (move)
-            {
-                bool unchanged;
-                try { unchanged = await SourceStillMatches(a, b, tree, ids, ct).ConfigureAwait(false); }
-                catch (StorageException error)
-                {
-                    return new OperationResult.Failed("source-check-failed",
-                        $"copied to {target.ConnectionKey}:{stagedName}; checking {source.ConnectionKey}:{root.Id.Value} failed: {error.Code}; both copies were kept");
-                }
-                if (!unchanged)
-                {
-                    // The verified copy remains available, but new source work must never be moved to the trash unseen.
-                    return new OperationResult.Failed("source-changed",
-                        $"copied to {target.ConnectionKey}:{stagedName}; {source.ConnectionKey}:{root.Id.Value} changed during the transfer and was kept");
-                }
-            }
+            if (move && await VerifySourceUnchangedAsync(tree, ids, root, stagedName, ct).ConfigureAwait(false) is { } changed) { return changed; }
             ct.ThrowIfCancellationRequested();
-            if (replacing)
-            {
-                _publishingReplacement = true;
-                var published = await runner.Write(b, WritePlan.Rename(ids[0], name, ConflictPolicy.Overwrite), ct).ConfigureAwait(false);
-                if (published is not OperationResult.Succeeded) { return published; }
-                // The replacement is now verified and published. A later error must not delete it during cleanup.
-                _created = null;
-            }
+            return replacing ? await PublishReplacementAsync(ids[0], name, ct).ConfigureAwait(false) : null;
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return await Undo(new OperationResult.Cancelled()).ConfigureAwait(false); }
+        catch (StorageException error) { return await Undo(new OperationResult.Failed(error.Code, error.Message)).ConfigureAwait(false); }
+    }
+
+    private async Task<(ItemId[] Ids, OperationResult? Failure)> CopyAndVerifyTreeAsync(
+        List<Node> tree, ItemId folder, string stagedName, ConflictPolicy policy, bool replacing, int total, CancellationToken ct)
+    {
+        var ids = new ItemId[tree.Count];
+        for (var i = 0; i < tree.Count; i++)
         {
-            return await Undo(new OperationResult.Cancelled()).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            var node = tree[i];
+            var parent = i == 0 ? folder : ids[node.Parent];
+            var itemName = i == 0 ? stagedName : node.Item.Name;
+            var itemPolicy = i == 0 && !replacing ? policy : ConflictPolicy.Fail;
+            var (id, err) = await TransferNodeAsync(node, parent, itemName, itemPolicy, i == 0, ct).ConfigureAwait(false);
+            if (err is not null) { return (ids, err); }
+            ids[i] = id;
+            await operation.Report((i + 1) / (double)total).ConfigureAwait(false);
         }
+        return (ids, null);
+    }
+
+    private async Task<(ItemId Id, OperationResult? Failure)> TransferNodeAsync(
+        Node node, ItemId parent, string itemName, ConflictPolicy itemPolicy, bool isRoot, CancellationToken ct)
+    {
+        IStorage a = source.Capability, b = target.Capability;
+        if (node.Item.Kind == ItemKind.Folder)
+        {
+            var made = await runner.Write(b, WritePlan.CreateFolder(parent, itemName, itemPolicy), ct).ConfigureAwait(false);
+            if (made is not OperationResult.Succeeded) { return (default, await Undo(made).ConfigureAwait(false)); }
+            var id = (await StorageWriteRunner.Children(b, parent, ct).ConfigureAwait(false))
+                .First(i => i.Kind == ItemKind.Folder && string.Equals(i.Name, itemName, StringComparison.OrdinalIgnoreCase)).Id;
+            if (isRoot) { _created = id; }
+            return (id, null);
+        }
+        var copyId = await CopyFile(a, b, node.Item.Id, parent, itemName, itemPolicy, ct).ConfigureAwait(false);
+        if (isRoot) { _created = copyId; }
+        if (!await Verified(a, b, node.Item, copyId, ct).ConfigureAwait(false))
+        {
+            return (copyId, await Undo(new OperationResult.Failed("verify-failed", $"storage verify-failed: {target.ConnectionKey}:{copyId.Value}")).ConfigureAwait(false));
+        }
+        return (copyId, null);
+    }
+
+    private async Task<OperationResult?> VerifySourceUnchangedAsync(List<Node> tree, ItemId[] ids, Item root, string stagedName, CancellationToken ct)
+    {
+        bool unchanged;
+        try { unchanged = await SourceStillMatches(source.Capability, target.Capability, tree, ids, ct).ConfigureAwait(false); }
         catch (StorageException error)
         {
-            return await Undo(new OperationResult.Failed(error.Code, error.Message)).ConfigureAwait(false);
+            return new OperationResult.Failed("source-check-failed", $"copied to {target.ConnectionKey}:{stagedName}; checking {source.ConnectionKey}:{root.Id.Value} failed: {error.Code}; both copies were kept");
         }
+        return unchanged ? null : new OperationResult.Failed("source-changed", $"copied to {target.ConnectionKey}:{stagedName}; {source.ConnectionKey}:{root.Id.Value} changed during the transfer and was kept");
+    }
 
-        if (move)
-        {
-            // From here the copy is verified and kept whatever happens: a failed delete leaves two copies, never none.
-            OperationResult deleted;
-            try { deleted = await runner.Write(a, WritePlan.Delete(root.Id), CancellationToken.None).ConfigureAwait(false); }
-            catch (StorageException error) { deleted = new OperationResult.Failed(error.Code, error.Message); }
-            if (deleted is not OperationResult.Succeeded)
-            {
-                var code = deleted is OperationResult.Failed failed ? failed.Code : deleted is OperationResult.Cancelled ? "cancelled" : "not-applied";
-                return new OperationResult.Failed("source-delete-failed",
-                    $"copied to {target.ConnectionKey}:{name} and verified; deleting {source.ConnectionKey}:{root.Id.Value} failed: {code}");
-            }
-        }
-        await operation.Report(1).ConfigureAwait(false);
-        return new OperationResult.Succeeded();
+    private async Task<OperationResult?> PublishReplacementAsync(ItemId stagedRoot, string name, CancellationToken ct)
+    {
+        _publishingReplacement = true;
+        var published = await runner.Write(target.Capability, WritePlan.Rename(stagedRoot, name, ConflictPolicy.Overwrite), ct).ConfigureAwait(false);
+        if (published is not OperationResult.Succeeded) { return published; }
+        _created = null;
+        return null;
+    }
+
+    private async Task<OperationResult?> TryDeleteSourceAsync(Item root, string name)
+    {
+        OperationResult deleted;
+        try { deleted = await runner.Write(source.Capability, WritePlan.Delete(root.Id), CancellationToken.None).ConfigureAwait(false); }
+        catch (StorageException error) { deleted = new OperationResult.Failed(error.Code, error.Message); }
+        if (deleted is OperationResult.Succeeded) { return null; }
+        var code = deleted is OperationResult.Failed failed ? failed.Code : deleted is OperationResult.Cancelled ? "cancelled" : "not-applied";
+        return new OperationResult.Failed("source-delete-failed", $"copied to {target.ConnectionKey}:{name} and verified; deleting {source.ConnectionKey}:{root.Id.Value} failed: {code}");
     }
 
     private static async Task Collect(IStorage storage, Item item, int parent, List<Node> into, CancellationToken ct)
@@ -136,44 +133,31 @@ internal sealed class CrossConnectionMove(
         into.Add(new Node(item, parent));
         if (item.Kind != ItemKind.Folder) { return; }
         var self = into.Count - 1;
-        foreach (var child in await StorageWriteRunner.Children(storage, item.Id, ct).ConfigureAwait(false))
-        {
-            await Collect(storage, child, self, into, ct).ConfigureAwait(false);
-        }
+        foreach (var child in await StorageWriteRunner.Children(storage, item.Id, ct).ConfigureAwait(false)) { await Collect(storage, child, self, into, ct).ConfigureAwait(false); }
     }
 
     private static async Task<ItemId> CopyFile(IStorage a, IStorage b, ItemId from, ItemId folder, string name, ConflictPolicy policy, CancellationToken ct)
     {
-        var read = await a.OpenRead(from, null, ct).ConfigureAwait(false);
-        await using (read.ConfigureAwait(false))
-        {
-            var write = await b.OpenWrite(WritePlan.WriteFile(folder, name, null, policy), ct).ConfigureAwait(false);
-            await using (write.ConfigureAwait(false))
-            {
-                await read.Content.CopyToAsync(write.Content, ct).ConfigureAwait(false);
-                return await write.Commit(ct).ConfigureAwait(false);
-            }
-        }
+        await using var read = await a.OpenRead(from, null, ct).ConfigureAwait(false);
+        await using var write = await b.OpenWrite(WritePlan.WriteFile(folder, name, null, policy), ct).ConfigureAwait(false);
+        await read.Content.CopyToAsync(write.Content, ct).ConfigureAwait(false);
+        return await write.Commit(ct).ConfigureAwait(false);
     }
 
     private static async Task<bool> Verified(IStorage a, IStorage b, Item original, ItemId copy, CancellationToken ct)
     {
         var copied = await b.Stat(copy, ct).ConfigureAwait(false);
         if (original.Size is { } expected && copied.Size is { } actual && expected != actual) { return false; }
-        if (Algorithm(original.Hash) is { } left && left == Algorithm(copied.Hash))
-        {
-            return string.Equals(original.Hash, copied.Hash, StringComparison.OrdinalIgnoreCase);
-        }
+        if (Algorithm(original.Hash) is { } left && left == Algorithm(copied.Hash)) { return string.Equals(original.Hash, copied.Hash, StringComparison.OrdinalIgnoreCase); }
         await using var x = await a.OpenRead(original.Id, null, ct).ConfigureAwait(false);
         await using var y = await b.OpenRead(copy, null, ct).ConfigureAwait(false);
-        var leftBytes = new byte[64 * 1024];
-        var rightBytes = new byte[leftBytes.Length];
+        byte[] leftBytes = new byte[64 * 1024], rightBytes = new byte[64 * 1024];
         while (true)
         {
-            var leftCount = await x.Content.ReadAtLeastAsync(leftBytes, leftBytes.Length, throwOnEndOfStream: false, ct).ConfigureAwait(false);
-            var rightCount = await y.Content.ReadAtLeastAsync(rightBytes, rightBytes.Length, throwOnEndOfStream: false, ct).ConfigureAwait(false);
-            if (leftCount != rightCount || !leftBytes.AsSpan(0, leftCount).SequenceEqual(rightBytes.AsSpan(0, rightCount))) { return false; }
-            if (leftCount == 0) { return true; }
+            int l = await x.Content.ReadAtLeastAsync(leftBytes, leftBytes.Length, false, ct).ConfigureAwait(false);
+            int r = await y.Content.ReadAtLeastAsync(rightBytes, rightBytes.Length, false, ct).ConfigureAwait(false);
+            if (l != r || !leftBytes.AsSpan(0, l).SequenceEqual(rightBytes.AsSpan(0, r))) { return false; }
+            if (l == 0) { return true; }
         }
     }
 
@@ -186,49 +170,34 @@ internal sealed class CrossConnectionMove(
         var positions = original.Select((node, index) => (node.Item.Id, index)).ToDictionary(pair => pair.Id, pair => pair.index);
         foreach (var node in current)
         {
-            if (!positions.TryGetValue(node.Item.Id, out var index)) { return false; }
-            var before = original[index];
-            if (node.Item.Name != before.Item.Name || node.Item.Kind != before.Item.Kind || node.Item.Target != before.Item.Target
-                || (node.Parent < 0 ? (ItemId?)null : current[node.Parent].Item.Id) != (before.Parent < 0 ? null : original[before.Parent].Item.Id))
-            { return false; }
-            if (node.Item.Kind != ItemKind.Folder)
-            {
-                // Refresh metadata rather than trusting the original listing's hash. Storage connections without comparable hashes
-                // use the same bounded stream comparison as initial verification.
-                Item fresh;
-                try { fresh = await source.Stat(node.Item.Id, ct).ConfigureAwait(false); }
-                catch (NotFound) { return false; }
-                if (!await Verified(source, target, fresh, copies[index], ct).ConfigureAwait(false)) { return false; }
-            }
+            if (!positions.TryGetValue(node.Item.Id, out var index) || !NodeMatches(node, original[index], current, original)) { return false; }
+            if (node.Item.Kind != ItemKind.Folder && !await VerifyFreshFileAsync(source, target, node.Item.Id, copies[index], ct).ConfigureAwait(false)) { return false; }
         }
-        // storage@1 has no conditional delete: this detects observed transfer-time changes, not an atomic source lock.
         return true;
     }
 
-    private static string? Algorithm(string? hash)
+    private static bool NodeMatches(Node node, Node before, List<Node> current, List<Node> original)
+        => node.Item.Name == before.Item.Name && node.Item.Kind == before.Item.Kind && node.Item.Target == before.Item.Target
+            && (node.Parent < 0 ? (ItemId?)null : current[node.Parent].Item.Id) == (before.Parent < 0 ? null : original[before.Parent].Item.Id);
+
+    private static async Task<bool> VerifyFreshFileAsync(IStorage source, IStorage target, ItemId id, ItemId copy, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(hash)) { return null; }
-        var colon = hash.IndexOf(':', StringComparison.Ordinal);
-        return colon > 0 ? hash[..colon].ToUpperInvariant() : null;
+        Item fresh;
+        try { fresh = await source.Stat(id, ct).ConfigureAwait(false); }
+        catch (NotFound) { return false; }
+        return await Verified(source, target, fresh, copy, ct).ConfigureAwait(false);
     }
 
-    // Removes the partial copy best-effort (permanently, falling back to the trash) and returns the result unchanged.
+    private static string? Algorithm(string? hash)
+        => string.IsNullOrEmpty(hash) || hash.IndexOf(':', StringComparison.Ordinal) is not (> 0 and var colon) ? null : hash[..colon].ToUpperInvariant();
+
     private async Task<OperationResult> Undo(OperationResult result)
     {
         if (_publishingReplacement || _created is not { } created) { return result; }
         foreach (var permanent in new[] { true, false })
         {
-            try
-            {
-                if (await runner.Write(target.Capability, WritePlan.Delete(created, permanent), CancellationToken.None).ConfigureAwait(false) is OperationResult.Succeeded)
-                {
-                    break;
-                }
-            }
-            catch (StorageException)
-            {
-                // Best effort: the source is intact either way.
-            }
+            try { if (await runner.Write(target.Capability, WritePlan.Delete(created, permanent), CancellationToken.None).ConfigureAwait(false) is OperationResult.Succeeded) { break; } }
+            catch (StorageException error) { _ = error; }
         }
         return result;
     }
@@ -239,15 +208,8 @@ internal sealed class CrossConnectionMove(
         foreach (var (node, index) in tree.Select((node, index) => (node, index)))
         {
             var itemName = index == 0 ? name : node.Item.Name;
-            if (node.Item.Kind == ItemKind.Folder)
-            {
-                steps.Add($"create-folder {target.ConnectionKey}:{itemName}");
-            }
-            else
-            {
-                steps.Add($"copy {source.ConnectionKey}:{node.Item.Id.Value} -> {target.ConnectionKey}:{itemName}");
-                steps.Add($"verify {target.ConnectionKey}:{itemName}");
-            }
+            if (node.Item.Kind == ItemKind.Folder) { steps.Add($"create-folder {target.ConnectionKey}:{itemName}"); }
+            else { steps.Add($"copy {source.ConnectionKey}:{node.Item.Id.Value} -> {target.ConnectionKey}:{itemName}"); steps.Add($"verify {target.ConnectionKey}:{itemName}"); }
         }
         if (move) { steps.Add($"delete {source.ConnectionKey}:{tree[0].Item.Id.Value} to-trash"); }
         return steps;

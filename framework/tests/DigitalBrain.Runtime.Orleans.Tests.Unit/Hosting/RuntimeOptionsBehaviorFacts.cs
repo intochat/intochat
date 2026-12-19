@@ -24,9 +24,9 @@ public sealed class RuntimeOptionsBehaviorFacts : IDisposable
     }
 
     [Fact]
-    public void Parse_ignores_the_IntoChat_spelling_under_default_options()
+    public void Parse_ignores_product_prefix_under_default_options()
     {
-        var settings = TopologySettings.Parse(Config.Of(("IntoChatOS:Topology", "cloud"), ("IntoChatOS:Home", "relative")), [], RuntimeOptions.Default);
+        var settings = TopologySettings.Parse(Config.Of(("ProductOS:Topology", "cloud"), ("ProductOS:Home", "relative")), [], RuntimeOptions.Default);
 
         Assert.Equal(Topology.Local, settings.Topology);
         Assert.True(settings.IsValid);
@@ -37,7 +37,7 @@ public sealed class RuntimeOptionsBehaviorFacts : IDisposable
     public void UseTopology_resolves_the_home_from_the_options_home_key()
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
-        builder.Configuration.AddInMemoryCollection([new("DigitalBrain:Home", _home), new("DigitalBrain:Topology", "local"), new("IntoChatOS:Home", "relative")]);
+        builder.Configuration.AddInMemoryCollection([new("DigitalBrain:Home", _home), new("DigitalBrain:Topology", "local"), new("ProductOS:Home", "relative")]);
         builder.UseRuntimeOptions(RuntimeOptions.Default);
         builder.UseClusterStore(new BrainStorageRegistration());
 
@@ -83,10 +83,10 @@ public sealed class RuntimeOptionsBehaviorFacts : IDisposable
         builder.Configuration.AddInMemoryCollection([new("DigitalBrain:Home", _home)]);
         builder.UseRuntimeOptions(RuntimeOptions.Default);
 
-        var other = new RuntimeOptions { TopologyKey = "IntoChatOS:Topology", DefaultHomeDirectoryName = ".intochat" };
+        var other = new RuntimeOptions { TopologyKey = "ProductOS:Topology", DefaultHomeDirectoryName = ".producto" };
         var thrown = Assert.Throws<InvalidOperationException>(() => builder.UseTopology([], [], new LocalProfile(other)));
 
-        Assert.Contains("IntoChatOS:Topology", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("ProductOS:Topology", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("DigitalBrain:Topology", thrown.Message, StringComparison.Ordinal);
     }
 

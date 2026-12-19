@@ -3,20 +3,12 @@ namespace DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 
-/// <summary>
-/// Capability binding for <see cref="ISessions"/> and <see cref="IIdentityProvider"/> over an <see cref="IIdentitySessionPort"/>,
-/// reading the stamped caller from an <see cref="ICallerAmbient"/>.
-/// </summary>
 public sealed class BoundSessions : ISessions, IIdentityProvider
 {
     private readonly IIdentitySessionPort _port;
     private readonly Action<string?, CapabilityId, string>? _requirePrivileged;
     private readonly ICallerAmbient _callers;
 
-    /// <summary>Creates a new instance of <see cref="BoundSessions"/>.</summary>
-    /// <param name="port">The underlying session port.</param>
-    /// <param name="callers">The ambient the stamped caller is read from.</param>
-    /// <param name="requirePrivileged">Optional callback validating privileged callers; it receives the id of the calling module or the key of the calling app, and null for any other caller.</param>
     public BoundSessions(IIdentitySessionPort port, ICallerAmbient callers, Action<string?, CapabilityId, string>? requirePrivileged = null)
     {
         ArgumentNullException.ThrowIfNull(port);
@@ -26,7 +18,6 @@ public sealed class BoundSessions : ISessions, IIdentityProvider
         _requirePrivileged = requirePrivileged;
     }
 
-    /// <inheritdoc />
     public Task<SessionIssued> Issue(SessionRequest request, CancellationToken cancellationToken = default)
     {
         Privileged(nameof(Issue));
@@ -34,7 +25,6 @@ public sealed class BoundSessions : ISessions, IIdentityProvider
         return _port.Issue(request, cancellationToken);
     }
 
-    /// <inheritdoc />
     public Task End(string sessionId, CancellationToken cancellationToken = default)
     {
         Privileged(nameof(End));
@@ -42,7 +32,6 @@ public sealed class BoundSessions : ISessions, IIdentityProvider
         return _port.End(sessionId, cancellationToken);
     }
 
-    /// <inheritdoc />
     public Task<Member?> Validate(string sessionId, CancellationToken cancellationToken = default)
     {
         Privileged(nameof(Validate));
@@ -50,7 +39,6 @@ public sealed class BoundSessions : ISessions, IIdentityProvider
         return _port.Validate(sessionId, cancellationToken);
     }
 
-    /// <inheritdoc />
     public IdentityProviderDescriptor Describe() => _port.Describe();
 
     private void Privileged(string member)

@@ -1,12 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigitalBrain.Confirmation;
 
-/// <summary>
-/// Adapter implementing <see cref="IConfirmations"/> over <see cref="IConfirmationRequests"/> and <see cref="IConfirmationInbox"/>
-/// for callers expecting a blocking asynchronous task.
-/// </summary>
 public sealed partial class AwaitedConfirmations(
     IConfirmationRequests requests,
     IConfirmationInbox inbox,
@@ -25,46 +22,35 @@ public sealed partial class AwaitedConfirmations(
     {
         ArgumentNullException.ThrowIfNull(plan);
         ct.ThrowIfCancellationRequested();
-
         var immediate = await requests.Request(plan).WaitAsync(ct).ConfigureAwait(false);
-        if (immediate is not null)
-        {
-            return immediate;
-        }
-
-        try
-        {
-            var outcome = await requests.Outcome(plan.Id).WaitAsync(ct).ConfigureAwait(false);
-            if (outcome is not null)
-            {
-                return outcome;
-            }
-
-            var waitTask = _waiters.WaitFor(plan.Id, ct);
-            while (!waitTask.IsCompleted)
-            {
-                var check = await requests.Outcome(plan.Id).WaitAsync(ct).ConfigureAwait(false);
-                if (check is not null)
-                {
-                    _waiters.Complete(plan.Id, check);
-                    return check;
-                }
-                await Task.WhenAny(waitTask, Task.Delay(TimeSpan.FromMilliseconds(50), _time, ct)).ConfigureAwait(false);
-            }
-            return await waitTask.ConfigureAwait(false);
-        }
+        if (immediate is not null) { return immediate; }
+        try { return await WaitForOutcomeAsync(plan.Id, ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             _waiters.Cancel(plan.Id);
-#pragma warning disable CA1031
-            try { await requests.Withdraw(plan.Id).ConfigureAwait(false); }
-            catch (Exception error) when (error is not OutOfMemoryException)
-            {
-                Warn_Withdrawing_canceled_confirmation_re(_logger, error);
-            }
-#pragma warning restore CA1031
+            await WithdrawOnCancelAsync(plan.Id).ConfigureAwait(false);
             throw;
         }
+    }
+
+    private async Task<ConfirmationResult> WaitForOutcomeAsync(string planId, CancellationToken ct)
+    {
+        if (await requests.Outcome(planId).WaitAsync(ct).ConfigureAwait(false) is { } outcome) { return outcome; }
+        var waitTask = _waiters.WaitFor(planId, ct);
+        while (!waitTask.IsCompleted)
+        {
+            var check = await requests.Outcome(planId).WaitAsync(ct).ConfigureAwait(false);
+            if (check is not null) { _waiters.Complete(planId, check); return check; }
+            _ = await Task.WhenAny(waitTask, Task.Delay(TimeSpan.FromMilliseconds(50), _time, ct)).ConfigureAwait(false);
+        }
+        return await waitTask.ConfigureAwait(false);
+    }
+
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Withdrawal failure during cancellation must not mask OperationCanceledException.")]
+    private async Task WithdrawOnCancelAsync(string planId)
+    {
+        try { await requests.Withdraw(planId).ConfigureAwait(false); }
+        catch (Exception error) when (error is not OutOfMemoryException) { Warn_Withdrawing_canceled_confirmation_re(_logger, error); }
     }
 
     public Task Resolve(string planId, bool approve, CancellationToken ct = default)

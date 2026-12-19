@@ -3,7 +3,6 @@ using DigitalBrain.Access;
 
 namespace DigitalBrain.Capabilities.Connections.Sealing;
 
-// Seals and opens secrets inside a ConnectionNeuron activation without going over a grain call.
 [Internal]
 public interface ISecretSealer
 {

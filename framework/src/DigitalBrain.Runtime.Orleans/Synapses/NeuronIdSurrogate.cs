@@ -2,7 +2,6 @@ using Orleans;
 
 namespace DigitalBrain.Runtime.Orleans.Synapses;
 
-/// <summary>Orleans wire form of <see cref="NeuronId"/>; the core stays Orleans-free.</summary>
 [GenerateSerializer]
 internal struct NeuronIdSurrogate
 {

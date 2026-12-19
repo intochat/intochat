@@ -4,10 +4,6 @@ using DigitalBrain.Contracts;
 
 namespace DigitalBrain.Runtime.Orleans.Brain;
 
-/// <summary>
-/// The kernel grains' way into the brain neuron: one-way and unstamped, since the
-/// brain neuron's own first write is registered through the same directory that announces it.
-/// </summary>
 [NeuronAlias("kernel.announcer"), DefaultNeuronType(DigitalBrain.Brains.IBrain.Type), Internal]
 public interface IBrainAnnouncer
 {

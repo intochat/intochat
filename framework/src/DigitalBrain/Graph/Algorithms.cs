@@ -1,49 +1,56 @@
 namespace DigitalBrain.Graph;
 
-/// <summary>PageRank with a uniform or a personal teleport vector. Dangling mass follows the teleport vector.</summary>
 internal static class PageRank
 {
     public static float[] Compute(GraphSnapshot g, float[]? teleport = null, float damping = 0.85f, int iterations = 20)
     {
         var n = g.NodeCount;
-        var rank = new float[n];
-        if (n == 0) { return rank; }
-        var tele = new float[n];
-        var sum = 0f;
-        if (teleport is not null)
-        {
-            for (var i = 0; i < n; i++) { tele[i] = Math.Max(0f, teleport[i]); sum += tele[i]; }
-        }
-        if (sum <= 0f) { Array.Fill(tele, 1f / n); }
-        else { for (var i = 0; i < n; i++) { tele[i] /= sum; } }
-        Array.Copy(tele, rank, n);
-        var outWeight = new float[n];
-        for (var from = 0; from < n; from++)
-        {
-            for (var e = g.RowStart[from]; e < g.RowStart[from + 1]; e++) { outWeight[from] += g.Weights[e]; }
-        }
+        if (n == 0) { return []; }
+        var tele = BuildTeleport(n, teleport);
+        var rank = (float[])tele.Clone();
+        var outWeight = ComputeOutWeights(g, n);
         var next = new float[n];
         for (var it = 0; it < iterations; it++)
         {
-            Array.Clear(next);
-            var dangling = 0f;
-            for (var from = 0; from < n; from++)
-            {
-                if (outWeight[from] <= 0f) { dangling += rank[from]; continue; }
-                var share = rank[from] / outWeight[from];
-                for (var e = g.RowStart[from]; e < g.RowStart[from + 1]; e++) { next[g.Col[e]] += share * g.Weights[e]; }
-            }
-            for (var i = 0; i < n; i++) { next[i] = damping * (next[i] + dangling * tele[i]) + (1f - damping) * tele[i]; }
+            StepRank(g, rank, outWeight, tele, damping, next);
             (rank, next) = (next, rank);
         }
         return rank;
     }
+
+    private static float[] BuildTeleport(int n, float[]? teleport)
+    {
+        var tele = new float[n];
+        var sum = 0f;
+        if (teleport is not null) { for (var i = 0; i < n; i++) { tele[i] = Math.Max(0f, teleport[i]); sum += tele[i]; } }
+        if (sum <= 0f) { Array.Fill(tele, 1f / n); }
+        else { for (var i = 0; i < n; i++) { tele[i] /= sum; } }
+        return tele;
+    }
+
+    private static float[] ComputeOutWeights(GraphSnapshot g, int n)
+    {
+        var outWeight = new float[n];
+        for (var from = 0; from < n; from++) { for (var e = g.RowStart[from]; e < g.RowStart[from + 1]; e++) { outWeight[from] += g.Weights[e]; } }
+        return outWeight;
+    }
+
+    private static void StepRank(GraphSnapshot g, float[] rank, float[] outWeight, float[] tele, float damping, float[] next)
+    {
+        Array.Clear(next);
+        var dangling = 0f;
+        for (var from = 0; from < g.NodeCount; from++)
+        {
+            if (outWeight[from] <= 0f) { dangling += rank[from]; continue; }
+            var share = rank[from] / outWeight[from];
+            for (var e = g.RowStart[from]; e < g.RowStart[from + 1]; e++) { next[g.Col[e]] += share * g.Weights[e]; }
+        }
+        for (var i = 0; i < g.NodeCount; i++) { next[i] = damping * (next[i] + dangling * tele[i]) + (1f - damping) * tele[i]; }
+    }
 }
 
-/// <summary>Breadth-first walks in either direction.</summary>
 internal static class Walks
 {
-    /// <summary>Every node within <paramref name="hops"/> of <paramref name="start"/>, start included.</summary>
     public static int[] Hops(GraphSnapshot g, int start, int hops)
     {
         var (inStart, inSource, _) = Csr.Reverse(g);
@@ -71,7 +78,6 @@ internal static class Walks
         }
     }
 
-    /// <summary>The shortest path from <paramref name="from"/> to <paramref name="to"/> ignoring direction, or null; at most <paramref name="maxHops"/> edges.</summary>
     public static GraphPath? Shortest(GraphSnapshot g, int from, int to, int maxHops)
     {
         if (from == to) { return new GraphPath([g.Ids[from]], []); }
@@ -88,39 +94,29 @@ internal static class Walks
         {
             var v = queue.Dequeue();
             if (distance[v] >= maxHops) { continue; }
-            for (var e = g.RowStart[v]; e < g.RowStart[v + 1]; e++)
-            {
-                if (Reach(g.Col[e], v, e)) { return Trace(); }
-            }
-            for (var e = inStart[v]; e < inStart[v + 1]; e++)
-            {
-                if (Reach(inSource[e], v, inEdge[e])) { return Trace(); }
-            }
+            for (var e = g.RowStart[v]; e < g.RowStart[v + 1]; e++) { if (TryReach(g.Col[e], v, e, to, distance, previous, via, queue)) { return TracePath(g, to, previous, via); } }
+            for (var e = inStart[v]; e < inStart[v + 1]; e++) { if (TryReach(inSource[e], v, inEdge[e], to, distance, previous, via, queue)) { return TracePath(g, to, previous, via); } }
         }
         return null;
+    }
 
-        bool Reach(int w, int v, int edge)
-        {
-            if (distance[w] >= 0) { return false; }
-            distance[w] = distance[v] + 1;
-            previous[w] = v;
-            via[w] = edge;
-            queue.Enqueue(w);
-            return w == to;
-        }
+    private static bool TryReach(int w, int v, int edge, int to, int[] distance, int[] previous, int[] via, Queue<int> queue)
+    {
+        if (distance[w] >= 0) { return false; }
+        distance[w] = distance[v] + 1;
+        previous[w] = v;
+        via[w] = edge;
+        queue.Enqueue(w);
+        return w == to;
+    }
 
-        GraphPath Trace()
-        {
-            var nodes = new List<string>();
-            var edges = new List<GraphEdgeKind>();
-            for (var v = to; v != -1; v = previous[v])
-            {
-                nodes.Add(g.Ids[v]);
-                if (previous[v] != -1) { edges.Add(g.EdgeKinds[via[v]]); }
-            }
-            nodes.Reverse();
-            edges.Reverse();
-            return new GraphPath([.. nodes], [.. edges]);
-        }
+    private static GraphPath TracePath(GraphSnapshot g, int to, int[] previous, int[] via)
+    {
+        var nodes = new List<string>();
+        var edges = new List<GraphEdgeKind>();
+        for (var v = to; v != -1; v = previous[v]) { nodes.Add(g.Ids[v]); if (previous[v] != -1) { edges.Add(g.EdgeKinds[via[v]]); } }
+        nodes.Reverse();
+        edges.Reverse();
+        return new GraphPath([.. nodes], [.. edges]);
     }
 }

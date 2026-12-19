@@ -65,7 +65,6 @@ internal static class Reactions
 {
     public static async Task Dispatch(Neuron neuron, JournaledSignal signal, CancellationToken ct)
     {
-        // Every delivery path runs inside its own scope: the reaction (and only this neuron's) can ask who published.
         using var scope = DeliveryScope.Enter(neuron, signal.Publisher);
         if (neuron is ISynapseReceiver receiver)
         {
@@ -82,11 +81,6 @@ internal static class Reactions
     }
 }
 
-/// <summary>
-/// The publisher of the signal a delivery hands to a neuron, scoped to that delivery's async flow (an AsyncLocal, not neuron state), so
-/// interleaved deliveries each see their own. It answers only for the neuron the delivery targets: a call that reaction makes into
-/// another neuron sees none.
-/// </summary>
 internal static class DeliveryScope
 {
     private static readonly AsyncLocal<Frame?> Current = new();
@@ -100,7 +94,6 @@ internal static class DeliveryScope
         return new Exit(outer);
     }
 
-    /// <summary>The publisher of the signal being delivered to <paramref name="neuron"/>, or null outside such a delivery.</summary>
     public static NeuronId? PublisherFor(object neuron) => Current.Value is { } frame && ReferenceEquals(frame.Neuron, neuron) ? frame.Publisher : null;
 
     private sealed class Exit(Frame? outer) : IDisposable

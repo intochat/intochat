@@ -7,7 +7,7 @@ namespace DigitalBrain.Tests.Unit.Units;
 public sealed class UnitResolverFreshnessFacts
 {
     private const string SourceKey = "Me.Test";
-    private const string Alias = "week";
+    private const string Alias = "unit-freshness-week";
 
     private static readonly BrainId Brain = NeuronId.Parse("uf/x/y").Brain;
 
@@ -113,8 +113,6 @@ public sealed class UnitResolverFreshnessFacts
     [Fact]
     public async Task TheLoaderRefusesAnImageWhoseAbiIsNotCurrentAndTheResolverMarksItStale()
     {
-        // The stored build claims the current ABI, but the bytes were compiled against another one: the loader refuses
-        // the image, the resolver marks it stale and rebuilds from source rather than loading stale code.
         var deployment = new FakeDeployment(Build("new", "abi-2"), fresh: Build("rebuilt", "abi-2"));
         deployment.SetFreshOnRebuild(Build("rebuilt", "abi-2"));
         var rebuilder = new FakeRebuilder(deployment);

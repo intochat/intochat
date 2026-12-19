@@ -3,8 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace DigitalBrain.UI;
 
-/// <summary>Marks a concrete <see cref="Node"/> record with its wire discriminator <paramref name="kind"/> for schema generation.</summary>
-/// <param name="kind">The polymorphic <c>kind</c> discriminator written in JSON.</param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
 public sealed class ViewNodeAttribute(string kind) : Attribute
 {
@@ -85,24 +83,18 @@ public sealed class ViewNodeAttribute(string kind) : Attribute
         ["searchBoxView"] = typeof(Controls.SearchBoxView),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary>The polymorphic <c>kind</c> discriminator written in JSON.</summary>
     public string Kind { get; } = string.IsNullOrWhiteSpace(kind)
         ? throw new ArgumentException("A view node kind cannot be empty.", nameof(kind))
         : kind;
 
-    /// <summary>Returns every concrete <see cref="Node"/> type in <c>DigitalBrain.UI</c> keyed by its <see cref="Kind"/> discriminator (AOT-safe static registry).</summary>
     public static IReadOnlyDictionary<string, Type> DiscoverAll() => KnownNodes;
 }
 
-/// <summary>A screen an app returns: a title and a tree of nodes. Renderer-neutral.</summary>
 public sealed record View(string Title, Node Root)
 {
-    /// <summary>The value of the wire field <c>acts</c> on a view whose commands all go to the act route. Only the host that serves a
-    /// screen's view writes it into the outgoing JSON; a view has no such property, so app code cannot set it.</summary>
     public const string ActRoute = "act";
 }
 
-/// <summary>A node of a view.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(Column), "column")]
 [JsonDerivedType(typeof(Row), "row")]

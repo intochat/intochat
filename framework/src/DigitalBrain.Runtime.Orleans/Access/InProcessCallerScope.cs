@@ -2,11 +2,6 @@ using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Access;
 
-/// <summary>
-/// Marks async execution originating in-process on the Silo host (outside any grain turn).
-/// In-process Silo callers have SourceId starting with sys.client/hosted- or null in Orleans, but hold valid cluster/kernel authority.
-/// ProcessSecretToken exists only in local silo memory and can never be forged or sent by external clients over network RPC.
-/// </summary>
 internal static class InProcessCallerScope
 {
     private const string RequestContextKey = "db.internal.inprocess_scope";

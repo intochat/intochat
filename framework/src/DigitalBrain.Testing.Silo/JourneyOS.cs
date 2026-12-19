@@ -3,10 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Testing;
 
-/// <summary>
-/// A journey test harness hosting modules and shared edge fakes on either <see cref="NeuronRuntimeKind.TestOS"/>
-/// or <see cref="NeuronRuntimeKind.Silo"/>, with named people owning separate brains.
-/// </summary>
 public sealed class JourneyOS : IAsyncDisposable
 {
     private readonly JourneyFixture _fixture;
@@ -21,7 +17,6 @@ public sealed class JourneyOS : IAsyncDisposable
         EnvironmentName = environmentName;
     }
 
-    /// <summary>Starts a new <see cref="JourneyOS"/> on <paramref name="kind"/> with <paramref name="modules"/> and optional <paramref name="fakes"/>.</summary>
     public static Task<JourneyOS> Start(
         NeuronRuntimeKind kind,
         IReadOnlyList<Type> modules,
@@ -29,7 +24,6 @@ public sealed class JourneyOS : IAsyncDisposable
         CancellationToken ct = default)
         => Start(kind, modules, JourneyEnvironment.Test("test", fakes ?? (static _ => { })), ct);
 
-    /// <summary>Starts a new <see cref="JourneyOS"/> on <paramref name="kind"/> with <paramref name="modules"/> and a named <paramref name="environment"/>.</summary>
     public static async Task<JourneyOS> Start(
         NeuronRuntimeKind kind,
         IReadOnlyList<Type> modules,
@@ -54,30 +48,20 @@ public sealed class JourneyOS : IAsyncDisposable
         }
     }
 
-    /// <summary>The name of the <see cref="JourneyEnvironment"/> this harness was started with.</summary>
     public string EnvironmentName { get; }
-
-    /// <summary>The underlying neuron runtime.</summary>
     public INeuronRuntime Runtime { get; }
 
-    /// <summary>Returns the registered fake of type <typeparamref name="TFake"/>.</summary>
-    /// <exception cref="InvalidOperationException">No fake of type <typeparamref name="TFake"/> was added.</exception>
     public TFake Fake<TFake>() where TFake : class => _fakes.Get<TFake>();
 
-    /// <summary>Returns the named person (idempotent; account and brain both equal <paramref name="name"/>).</summary>
     public Person Person(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         return _people.GetOrAdd(name, n => new Person(Runtime, n));
     }
 
-    /// <summary>Lets queued turns, deliveries and ticks finish.</summary>
     public Task Idle() => Runtime.Idle();
-
-    /// <summary>Advances time on the underlying runtime (<see cref="TestOS"/> virtual clock or Silo clock).</summary>
     public Task Elapse(TimeSpan by, CancellationToken ct = default) => Runtime.Elapse(by, ct);
 
-    /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
         await Runtime.DisposeAsync().ConfigureAwait(false);
@@ -87,9 +71,7 @@ public sealed class JourneyOS : IAsyncDisposable
     private sealed class JourneyFixture(IReadOnlyList<Type> modules, FakeSet fakes) : BothRuntimesFixture
     {
         protected override IReadOnlyList<Type> Modules { get; } = modules;
-
         protected override void ConfigureTestOS(IServiceCollection services) => fakes.Apply(services);
-
         protected override void ConfigureSilo(IServiceCollection services) => fakes.Apply(services);
     }
 }

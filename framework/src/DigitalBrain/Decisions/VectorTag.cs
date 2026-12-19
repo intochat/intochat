@@ -1,11 +1,5 @@
 namespace DigitalBrain.Decisions;
 
-/// <summary>
-/// Provenance metadata binding an embedding vector or slab to its exact encoder,
-/// reader revision, representation schema, dimensionality, and source fields.
-/// Mismatched <see cref="ReaderRevision"/>, <see cref="Representation"/>, or <see cref="Dimensions"/>
-/// are rejected hard rather than silently compared across incompatible vector spaces.
-/// </summary>
 public sealed record VectorTag(
     string Encoder,
     int ReaderRevision,
@@ -41,35 +35,13 @@ public sealed record VectorTag(
 
     public void EnsureCompatible(VectorTag? other)
     {
-        if (other is null)
+        if (other is null) { throw new InvalidOperationException("VectorTag provenance cannot be null when validating slab compatibility."); }
+        if (ReaderRevision != other.ReaderRevision) { throw new InvalidOperationException($"VectorTag ReaderRevision mismatch: expected {ReaderRevision}, got {other.ReaderRevision}."); }
+        if (!string.Equals(Representation, other.Representation, StringComparison.Ordinal)) { throw new InvalidOperationException($"VectorTag Representation mismatch: expected '{Representation}', got '{other.Representation}'."); }
+        if (Dimensions != other.Dimensions) { throw new InvalidOperationException($"VectorTag Dimensions mismatch: expected {Dimensions}, got {other.Dimensions}."); }
+        if (!string.IsNullOrWhiteSpace(Encoder) && !string.IsNullOrWhiteSpace(other.Encoder) && !string.Equals(Encoder, other.Encoder, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("VectorTag provenance cannot be null when validating slab compatibility.");
-        }
-
-        if (ReaderRevision != other.ReaderRevision)
-        {
-            throw new InvalidOperationException(
-                $"VectorTag ReaderRevision mismatch: expected {ReaderRevision}, got {other.ReaderRevision}.");
-        }
-
-        if (!string.Equals(Representation, other.Representation, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                $"VectorTag Representation mismatch: expected '{Representation}', got '{other.Representation}'.");
-        }
-
-        if (Dimensions != other.Dimensions)
-        {
-            throw new InvalidOperationException(
-                $"VectorTag Dimensions mismatch: expected {Dimensions}, got {other.Dimensions}.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(Encoder)
-            && !string.IsNullOrWhiteSpace(other.Encoder)
-            && !string.Equals(Encoder, other.Encoder, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                $"VectorTag Encoder mismatch: expected '{Encoder}', got '{other.Encoder}'.");
+            throw new InvalidOperationException($"VectorTag Encoder mismatch: expected '{Encoder}', got '{other.Encoder}'.");
         }
     }
 }

@@ -9,16 +9,12 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 
 namespace DigitalBrain.Runtime.Orleans.Signalling;
 
-/// <summary>Reads a plain neuron's <c>[Signal]</c> records from its brain log and follows them on a session synapse.</summary>
 public static class SignalLog
 {
-    /// <summary>The alias a session yields when history was trimmed past the subscriber's cursor.</summary>
     public const string GapAlias = "synapse.gap";
 
-    /// <summary>Whether <paramref name="signal"/> is a trim gap rather than a published record.</summary>
     public static bool IsGap(SessionSignal signal) => signal.Alias == GapAlias;
 
-    /// <summary>The frozen <c>[Signal]</c> alias of <paramref name="signal"/>.</summary>
     public static string Alias(Type signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
@@ -26,7 +22,6 @@ public static class SignalLog
             ?? throw new ArgumentException($"{signal.Name} is not a [Signal] record.", nameof(signal));
     }
 
-    /// <summary>The newest held signal of <paramref name="alias"/> that <paramref name="publisher"/> published, or null.</summary>
     public static async Task<SessionSignal?> Newest(IBrainJournalWriter journal, NeuronId publisher, string alias, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(journal);
@@ -43,7 +38,6 @@ public static class SignalLog
         }
     }
 
-    /// <summary>Signals of <paramref name="aliases"/> published by <paramref name="source"/> after the subscription is registered.</summary>
     public static async IAsyncEnumerable<SessionSignal> Live(IServiceProvider services, NeuronId source, string[] aliases, string session, Func<Task> onSubscribed,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -72,7 +66,6 @@ public static class SignalLog
         }
     }
 
-    /// <summary>A journal entry as the session's signal shape. The alias is the journal type.</summary>
     public static SessionSignal ToSignal(JournalSignalEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);

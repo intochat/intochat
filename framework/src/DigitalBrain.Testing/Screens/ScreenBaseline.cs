@@ -9,33 +9,21 @@ using Xunit;
 
 namespace DigitalBrain.Testing;
 
-/// <summary>
-/// A single baseline test case for an [On] signal handled by a screen.
-/// </summary>
 public sealed record ScreenOperationCase(Type ScreenType, string Signal, Action<TestOS>? Fakes = null)
 {
-    /// <summary>Human-readable display name for theory runners.</summary>
     public string DisplayName => $"{ScreenType.Name}/{Signal}";
 
-    /// <inheritdoc />
     public override string ToString() => DisplayName;
 }
 
-/// <summary>A failure observed during a screen baseline execution.</summary>
 public sealed class ScreenBaselineException(string message, Exception? inner = null) : Exception(message, inner);
 
-/// <summary>
-/// Automated baseline theory runner for screen classes.
-/// </summary>
 public static class ScreenBaseline
 {
-    /// <summary>How long one row may take. Generous enough for a full-solution run on a loaded machine.</summary>
     public static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
 
-    /// <summary>One row per [On] reaction of <paramref name="screenType"/>.</summary>
     public static IEnumerable<TheoryDataRow<ScreenOperationCase>> Cases(Type screenType) => Cases(screenType, fakes: null);
 
-    /// <summary>One row per [On] reaction of <paramref name="screenType"/> with fakes bound by <paramref name="fakes"/>.</summary>
     public static IEnumerable<TheoryDataRow<ScreenOperationCase>> Cases(Type screenType, Action<TestOS>? fakes)
     {
         ArgumentNullException.ThrowIfNull(screenType);
@@ -57,10 +45,6 @@ public static class ScreenBaseline
         });
     }
 
-    /// <summary>
-    /// Executes one baseline row: ensures initial view exists, requests the signal with empty input, asserts non-null view,
-    /// verifies state inspectability round-trip, and validates the unknown-child refusal.
-    /// </summary>
     public static async Task RunAsync(ScreenOperationCase operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
@@ -71,60 +55,59 @@ public static class ScreenBaseline
         operation.Fakes?.Invoke(os);
         os.Register(operation.ScreenType.Assembly);
 
-        var screenAlias = PlainNeuronContracts.TypeOf(operation.ScreenType)
-            ?? operation.ScreenType.GetCustomAttribute<NeuronAttribute>()?.Type
-            ?? operation.ScreenType.Name;
-        var screenId = new NeuronId(new BrainId("test"), screenAlias, "default");
+        var screenId = new NeuronId(new BrainId("test"), ResolveAlias(operation.ScreenType), "default");
         var screen = os.Get<IScreen>(screenId);
-        // The baseline presses the screen as a person of its brain, as the shell does for its user.
         using var person = os.Edge.Enter(os.Edge.Person("baseline", "baseline-account", screenId.Brain));
 
-        // 1. Initial activation: Read should return the initial published view
-        var initialView = await Within(screen.Read(), name, "initial read", watch).ConfigureAwait(false);
-        if (initialView is null)
-        {
-            throw new ScreenBaselineException($"Baseline {name}: the screen presented no initial view upon activation.");
-        }
+        _ = await Within(screen.Read(), name, "initial read", watch).ConfigureAwait(false)
+            ?? throw new ScreenBaselineException($"Baseline {name}: the screen presented no initial view upon activation.");
 
-        // 2. Request the operation signal with empty JSON object {}
+        await RequestEmptyAsync(screen, operation.Signal, name, watch).ConfigureAwait(false);
+        await Within(os.Idle(), name, "idle", watch).ConfigureAwait(false);
+        AssertNoFailures(os, name);
+        await VerifyViewAndStateAsync(os, screen, screenId, operation.Signal, name, watch).ConfigureAwait(false);
+    }
+
+    private static string ResolveAlias(Type screenType)
+        => PlainNeuronContracts.TypeOf(screenType)
+            ?? screenType.GetCustomAttribute<NeuronAttribute>()?.Type
+            ?? screenType.Name;
+
+    private static async Task RequestEmptyAsync(IScreen screen, string signal, string name, Stopwatch watch)
+    {
         try
         {
             using var emptyDoc = JsonDocument.Parse("{}");
-            await Within(screen.Request(operation.Signal, emptyDoc.RootElement), name, operation.Signal, watch).ConfigureAwait(false);
+            await Within(screen.Request(signal, emptyDoc.RootElement), name, signal, watch).ConfigureAwait(false);
         }
         catch (ScreenBaselineException) { throw; }
         catch (Exception error)
         {
-            throw new ScreenBaselineException($"Baseline {name}: requesting '{operation.Signal}' with empty input threw {error.GetType().Name}: {error.Message}", error);
+            throw new ScreenBaselineException($"Baseline {name}: requesting '{signal}' with empty input threw {error.GetType().Name}: {error.Message}", error);
         }
+    }
 
-        await Within(os.Idle(), name, "idle", watch).ConfigureAwait(false);
-
+    private static void AssertNoFailures(TestOS os, string name)
+    {
         if (os.Failures.Count > 0)
         {
             var failure = os.Failures.First();
             throw new ScreenBaselineException($"Baseline {name}: a neuron failed: {failure.GetType().Name}: {failure.Message}", failure);
         }
+    }
 
-        // 3. View assertion
-        var currentView = await screen.Read().ConfigureAwait(false);
-        if (currentView is null)
-        {
-            throw new ScreenBaselineException($"Baseline {name}: the screen presented no view after request.");
-        }
+    private static async Task VerifyViewAndStateAsync(TestOS os, IScreen screen, NeuronId screenId, string signal, string name, Stopwatch watch)
+    {
+        _ = await screen.Read().ConfigureAwait(false)
+            ?? throw new ScreenBaselineException($"Baseline {name}: the screen presented no view after request.");
 
-        // 4. State round-trip check
         if (os.Get<IStateInspectable>(screenId) is { } inspectable)
         {
-            var inspected = await inspectable.InspectState(CancellationToken.None).ConfigureAwait(false);
-            if (inspected is null)
-            {
-                throw new ScreenBaselineException($"Baseline {name}: inspectable state returned null.");
-            }
+            _ = await inspectable.InspectState(CancellationToken.None).ConfigureAwait(false)
+                ?? throw new ScreenBaselineException($"Baseline {name}: inspectable state returned null.");
         }
 
-        // 5. Refusal invariant: a command to a child key the view does not show is refused before any handler runs.
-        await Assert.ThrowsAsync<ActivationRefusedException>(() => screen.Dispatch(new DigitalBrain.UI.Command("nonexistent-child-key", operation.Signal))).ConfigureAwait(false);
+        await Assert.ThrowsAsync<ActivationRefusedException>(() => screen.Dispatch(new DigitalBrain.UI.Command("nonexistent-child-key", signal))).ConfigureAwait(false);
 
         if (watch.Elapsed > Budget)
         {

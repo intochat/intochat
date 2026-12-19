@@ -1,8 +1,5 @@
 namespace DigitalBrain.Caching;
 
-/// <summary>
-/// A count-bounded least-recently-used cache. A full cache evicts its single least-recently-used entry, never the lot.
-/// </summary>
 public sealed class BoundedCache<TKey, TValue> where TKey : notnull
 {
     private readonly int capacity;
@@ -54,7 +51,6 @@ public sealed class BoundedCache<TKey, TValue> where TKey : notnull
         }
     }
 
-    // The factory runs outside the lock, so two callers racing on one key may both build; the later write wins.
     public TValue GetOrAdd(TKey key, Func<TKey, TValue> factory)
     {
         if (TryGet(key, out var known)) { return known; }

@@ -6,81 +6,59 @@ using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Units;
 
-/// <summary>
-/// The installs neuron of a brain: derives an app's needs from the catalog or proposed build, asks a person once per distinct needs,
-/// records the approval with its bindings and schedules, and wires the host through <see cref="IInstallHooks"/>.
-/// </summary>
-/// <remarks>
-/// An install is two-phase: <see cref="Install"/> records a <see cref="PendingInstall"/>, asks without awaiting the answer and returns
-/// <see cref="InstallStatus.Pending"/>; the neuron's brain-wide synapse on <see cref="ConfirmationResolved"/> completes it. A plan id
-/// that is not pending is ignored.
-/// </remarks>
-/// <param name="catalog">The synapse catalog source.</param>
-/// <param name="hooks">The host's install hooks.</param>
-/// <param name="loggerFactory">The logger factory.</param>
-/// <param name="units">The unit resolver for dynamic units, if available.</param>
+internal static class InstallsHelper
+{
+    public static bool CheckResolved(SynapseCatalog? source, string alias, string expectedHash, out SynapseNeeds? needs, out string? denyReason)
+    {
+        if (source is null || !source.States.ContainsKey(alias)) { needs = null; denyReason = "unknown alias"; return false; }
+        needs = source.NeedsOf(alias);
+        if (!string.Equals(needs.Hash(), expectedHash, StringComparison.Ordinal)) { needs = null; denyReason = "superseded"; return false; }
+        denyReason = null;
+        return true;
+    }
+}
+
 [Neuron("synapse.installs")]
 public sealed partial class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks hooks, ILoggerFactory loggerFactory, UnitResolver? units = null) : Neuron<InstallsState>, IInstalls
 {
     private readonly ILogger _logger = (loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory))).CreateLogger("DigitalBrain.Synapses");
-    /// <inheritdoc />
     public async Task<InstallOutcome> Install(InstallRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         var (sentence, problem, sourceCatalog) = await Check(request, ct).ConfigureAwait(true);
-        if (problem is not null)
-        {
-            return new InstallOutcome(InstallStatus.Refused, sentence, problem);
-        }
-
-        var alias = request.Alias;
-        var bindings = request.Bindings ?? new Dictionary<string, string>();
+        if (problem is not null) { return new InstallOutcome(InstallStatus.Refused, sentence, problem); }
+        var (alias, bindings) = (request.Alias, request.Bindings ?? new Dictionary<string, string>());
         var needs = sourceCatalog!.NeedsOf(alias);
         var hash = needs.Hash();
-        var existing = State.FindRecord(alias);
-        if (existing is not null && existing.NeedsHash == hash)
+        if (State.FindRecord(alias) is { } existing && existing.NeedsHash == hash)
         {
             var status = InstallStatus.Unchanged;
-            if (!InstallsState.HasSameBindings(existing.Bindings, bindings))
-            {
-                await Save(State.Rebind(existing, bindings), [new Installed(alias, hash)]).ConfigureAwait(true);
-                status = InstallStatus.Updated;
-            }
-
+            if (!InstallsState.HasSameBindings(existing.Bindings, bindings)) { await Save(State.Rebind(existing, bindings), [new Installed(alias, hash)]).ConfigureAwait(true); status = InstallStatus.Updated; }
             return new InstallOutcome(status, sentence, await Wire(alias, needs, ct, sourceCatalog).ConfigureAwait(true));
         }
-
-        var plan = new ConfirmationPlan($"install:{alias}:{Guid.NewGuid():N}", ConfirmationAction.Other, Destructive: false, Title: alias, Body: sentence,
-            ApproveLabel: "Allow", DenyLabel: "Deny", TargetLabel: alias)
-        { RequiresPerson = true, Kind = ConfirmationPlan.SynapseInstallKind, Subject = alias };
+        var plan = new ConfirmationPlan($"install:{alias}:{Guid.NewGuid():N}", ConfirmationAction.Other, Destructive: false, Title: alias, Body: sentence, ApproveLabel: "Allow", DenyLabel: "Deny", TargetLabel: alias) { RequiresPerson = true, Kind = ConfirmationPlan.SynapseInstallKind, Subject = alias };
         var pending = new PendingInstall(plan.Id, alias, new Dictionary<string, string>(bindings, StringComparer.Ordinal), hash, sentence);
         await Save(State.StagePending(pending), [new InstallRequested(alias, plan.Id)]).ConfigureAwait(true);
-        var requests = Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain));
-        var immediate = await requests.Request(plan).ConfigureAwait(true);
-        if (immediate is not null)
+        var immediate = await Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain)).Request(plan).ConfigureAwait(true);
+        if (immediate is null) { return new InstallOutcome(InstallStatus.Pending, sentence, plan.Id); }
+        if (!immediate.Approved)
         {
-            if (!immediate.Approved)
-            {
-                var reason = immediate.Outcome == ConfirmationOutcome.Expired ? ConfirmationDenyReason.Expired.ToString() : immediate.Reason.ToString();
-                await Save(State.RemovePendingPlan(pending.PlanId), [new InstallDenied(alias, pending.PlanId, reason)]).ConfigureAwait(true);
-                return new InstallOutcome(InstallStatus.Denied, sentence, reason);
-            }
-            var needsResolved = sourceCatalog.NeedsOf(alias);
-            _ = await Wire(alias, needsResolved, ct, sourceCatalog).ConfigureAwait(true);
-            await Save(State.CompleteInstall(pending, needsResolved, Context.Time.GetUtcNow()), [new Installed(alias, pending.NeedsHash)]).ConfigureAwait(true);
-            return new InstallOutcome(InstallStatus.Installed, sentence, null);
+            var reason = immediate.Outcome == ConfirmationOutcome.Expired ? ConfirmationDenyReason.Expired.ToString() : immediate.Reason.ToString();
+            await Save(State.RemovePendingPlan(pending.PlanId), [new InstallDenied(alias, pending.PlanId, reason)]).ConfigureAwait(true);
+            return new InstallOutcome(InstallStatus.Denied, sentence, reason);
         }
-        return new InstallOutcome(InstallStatus.Pending, sentence, plan.Id);
+        var needsResolved = sourceCatalog.NeedsOf(alias);
+        _ = await Wire(alias, needsResolved, ct, sourceCatalog).ConfigureAwait(true);
+        await Save(State.CompleteInstall(pending, needsResolved, Context.Time.GetUtcNow()), [new Installed(alias, pending.NeedsHash)]).ConfigureAwait(true);
+        return new InstallOutcome(InstallStatus.Installed, sentence, null);
     }
 
-    /// <inheritdoc />
     public async Task<string?> Validate(InstallRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         return (await Check(request, ct).ConfigureAwait(true)).Problem;
     }
 
-    // Why the request would be refused (unknown alias), or null; with the needs sentence.
     private async Task<(string Sentence, string? Problem, SynapseCatalog? Source)> Check(InstallRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(catalog);
@@ -100,51 +78,32 @@ public sealed partial class InstallsNeuron(ISynapseCatalogSource catalog, IInsta
         return (sentence, null, source);
     }
 
-    /// <summary>Completes a pending install when its plan is resolved.</summary>
-    /// <param name="resolved">The resolution.</param>
-    /// <param name="ct">Cancellation.</param>
     [On]
     public async Task OnResolved(ConfirmationResolved resolved, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(resolved);
         ArgumentNullException.ThrowIfNull(catalog);
         if (State.FindPendingByPlan(resolved.PlanId) is not { } pending) { return; }
-        var alias = pending.Alias;
-
-        var requests = Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain));
-        var outcome = await requests.Outcome(resolved.PlanId).ConfigureAwait(true);
+        var outcome = await Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain)).Outcome(resolved.PlanId).ConfigureAwait(true);
         if (outcome is null) { return; }
-
         if (!outcome.Approved)
         {
             var reason = outcome.Outcome == ConfirmationOutcome.Expired ? ConfirmationDenyReason.Expired.ToString() : outcome.Reason.ToString();
-            await Save(State.RemovePendingPlan(pending.PlanId), [new InstallDenied(alias, pending.PlanId, reason)]).ConfigureAwait(true);
+            await Save(State.RemovePendingPlan(pending.PlanId), [new InstallDenied(pending.Alias, pending.PlanId, reason)]).ConfigureAwait(true);
             return;
         }
-
-        using var handle = units is not null
-            ? (await units.Resolve(Id.Brain, alias, UnitView.Proposed, ct).ConfigureAwait(true)
-               ?? await units.Resolve(Id.Brain, alias, UnitView.Live, ct).ConfigureAwait(true))
-            : null;
+        var alias = pending.Alias;
+        using var handle = units is not null ? (await units.Resolve(Id.Brain, alias, UnitView.Proposed, ct).ConfigureAwait(true) ?? await units.Resolve(Id.Brain, alias, UnitView.Live, ct).ConfigureAwait(true)) : null;
         var source = handle?.Catalog ?? (catalog.Static.States.ContainsKey(alias) ? catalog.Static : null);
-        if (source is null || !source.States.ContainsKey(alias))
+        if (!InstallsHelper.CheckResolved(source, alias, pending.NeedsHash, out var needs, out var denyReason))
         {
-            await Save(State.RemovePendingPlan(pending.PlanId), [new InstallDenied(alias, pending.PlanId, "unknown alias")]).ConfigureAwait(true);
+            await Save(State.RemovePendingPlan(pending.PlanId), [new InstallDenied(alias, pending.PlanId, denyReason!)]).ConfigureAwait(true);
             return;
         }
-
-        var needs = source.NeedsOf(alias);
-        if (!string.Equals(needs.Hash(), pending.NeedsHash, StringComparison.Ordinal))
-        {
-            await Save(State.RemovePendingPlan(pending.PlanId), [new InstallDenied(alias, pending.PlanId, "superseded")]).ConfigureAwait(true);
-            return;
-        }
-
-        _ = await Wire(alias, needs, ct, source).ConfigureAwait(true);
-        await Save(State.CompleteInstall(pending, needs, Context.Time.GetUtcNow()), [new Installed(alias, pending.NeedsHash)]).ConfigureAwait(true);
+        _ = await Wire(alias, needs!, ct, source).ConfigureAwait(true);
+        await Save(State.CompleteInstall(pending, needs!, Context.Time.GetUtcNow()), [new Installed(alias, pending.NeedsHash)]).ConfigureAwait(true);
     }
 
-    /// <inheritdoc />
     public async Task Rewire(string alias, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(alias);
@@ -161,7 +120,6 @@ public sealed partial class InstallsNeuron(ISynapseCatalogSource catalog, IInsta
         }
     }
 
-    /// <inheritdoc />
     public async Task CancelPending(string alias, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(alias);
@@ -170,7 +128,6 @@ public sealed partial class InstallsNeuron(ISynapseCatalogSource catalog, IInsta
         await Save(next, signals).ConfigureAwait(true);
     }
 
-    /// <inheritdoc />
     public async Task Retire(string alias, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(hooks);
@@ -194,10 +151,8 @@ public sealed partial class InstallsNeuron(ISynapseCatalogSource catalog, IInsta
         }
     }
 
-    /// <inheritdoc />
     public Task Uninstall(string alias, CancellationToken ct = default) => Retire(alias, ct);
 
-    /// <inheritdoc />
     public async Task BindComponent(ComponentId component, Binding[] bindings, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(component.Value, nameof(component));
@@ -205,25 +160,20 @@ public sealed partial class InstallsNeuron(ISynapseCatalogSource catalog, IInsta
         await Save(State.BindComponent(component, bindings, Context.Time.GetUtcNow()), [new ComponentBound(component)]).ConfigureAwait(true);
     }
 
-    /// <inheritdoc />
     [ReadOnlyCall]
     public Task<InstallRecord?> Describe(string alias, CancellationToken ct) => Task.FromResult(State.FindRecord(alias));
 
-    /// <inheritdoc />
     [ReadOnlyCall]
     public Task<IReadOnlyList<InstallRecord>> List(CancellationToken ct) => Task.FromResult(State.Records);
 
-    /// <inheritdoc />
     [ReadOnlyCall]
     public Task<IReadOnlyList<PendingInstall>> Pending(CancellationToken ct) => Task.FromResult(State.Pending);
 
-    /// <inheritdoc />
     protected override Task OnActivate(CancellationToken cancellationToken)
         => Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain));
 
     private NeuronId StateOf(string alias) => new(Id.Brain, alias, "default");
 
-    // Runs the hooks; a failure comes back as a reason. The next Install of the alias retries.
     private async Task<string?> Wire(string alias, SynapseNeeds needs, CancellationToken ct, SynapseCatalog? sourceCatalog = null)
     {
         ArgumentNullException.ThrowIfNull(hooks);

@@ -13,54 +13,61 @@ using Orleans.Hosting;
 
 namespace DigitalBrain.Runtime.Orleans.Signalling;
 
-/// <summary>Hosts the runtime services (04-13): the session synapse neuron, the brain listener neuron and the operation entity. <c>AddDigitalBrainRuntime</c> calls it.</summary>
 internal static class RuntimeServicesHosting
 {
     internal static ISiloBuilder AddRuntimeServices(this ISiloBuilder silo)
     {
-        silo.AddNeuronHosting(typeof(RuntimeServicesHosting).Assembly);
-        silo.Services.AddOptions<SessionSynapseOptions>().BindConfiguration(RuntimeOptions.From(silo.Services).SignallingSection);
-        silo.Services.TryAddSingleton(TimeProvider.System);
-        silo.Services.AddSingleton<RuntimeClock>();
-        silo.Services.AddSingleton<BrainListeners>();
-        silo.Services.AddSingleton<IBrainListeners>(sp => sp.GetRequiredService<BrainListeners>());
-        silo.Services.AddSingleton<ClusterListeners>();
-        silo.Services.AddSingleton<DigitalBrain.Kernel.IClusterListeners>(sp => sp.GetRequiredService<ClusterListeners>());
-        silo.Services.AddNeuronProxies();
-        silo.Services.TryAddSingleton<DeliveryHub>();
-        silo.Services.TryAddSingleton<IBrainObserver, ClusterBrainObserver>();
-        silo.Services.AddSingleton<OperationRegistry>();
-        silo.Services.TryAddSingleton<IOperationDriverLifetime, SiloDriverLifetime>();
-        silo.Services.TryAddSingleton<IStorageOwnerSource, BrokerStorageOwners>();
-        silo.Services.TryAddSingleton<IOperationHandler<WritePlan>, StorageWriteHandler>();
-        silo.Services.AddSingleton(sp =>
+        _ = silo.AddNeuronHosting(typeof(RuntimeServicesHosting).Assembly);
+        _ = silo.Services.AddOptions<SessionSynapseOptions>().BindConfiguration(RuntimeOptions.From(silo.Services).SignallingSection);
+        RegisterCoreServices(silo.Services);
+        RegisterOperations(silo.Services);
+        RegisterNeuronBindings(silo.Services);
+        _ = silo.Services.AddJournalPayloads(typeof(OperationStarted).Assembly);
+        return silo;
+    }
+
+    private static void RegisterCoreServices(IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        _ = services.AddSingleton<RuntimeClock>();
+        _ = services.AddSingleton<BrainListeners>();
+        _ = services.AddSingleton<IBrainListeners>(sp => sp.GetRequiredService<BrainListeners>());
+        _ = services.AddSingleton<ClusterListeners>();
+        _ = services.AddSingleton<IClusterListeners>(sp => sp.GetRequiredService<ClusterListeners>());
+        services.AddNeuronProxies();
+        services.TryAddSingleton<DeliveryHub>();
+        services.TryAddSingleton<IBrainObserver, ClusterBrainObserver>();
+        services.TryAddSingleton(sp => new AskProgressHub(sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.TryAddSingleton<IAskProgress>(sp => sp.GetRequiredService<AskProgressHub>());
+        services.TryAddSingleton<ApprovalWaiters>();
+    }
+
+    private static void RegisterOperations(IServiceCollection services)
+    {
+        _ = services.AddSingleton<OperationRegistry>();
+        services.TryAddSingleton<IOperationDriverLifetime, SiloDriverLifetime>();
+        services.TryAddSingleton<IStorageOwnerSource, BrokerStorageOwners>();
+        services.TryAddSingleton<IOperationHandler<WritePlan>, StorageWriteHandler>();
+        _ = services.AddSingleton(sp =>
         {
             var handlers = new OperationHandlers();
-            var storageHandler = sp.GetService<IOperationHandler<WritePlan>>();
-            if (storageHandler is not null)
-            {
-                handlers.Register(storageHandler);
-            }
+            if (sp.GetService<IOperationHandler<WritePlan>>() is { } storageHandler) { handlers.Register(storageHandler); }
             return handlers;
         });
-        silo.Services.AddJournalPayloads(typeof(OperationStarted).Assembly);
+    }
 
-        silo.Services.TryAddSingleton(sp => new AskProgressHub(sp.GetService<TimeProvider>() ?? TimeProvider.System));
-        silo.Services.TryAddSingleton<IAskProgress>(sp => sp.GetRequiredService<AskProgressHub>());
-        silo.Services.TryAddSingleton<ApprovalWaiters>();
-        silo.Services.AddSingleton(new NeuronBinding(typeof(IOperations), (sp, id) => new NeuronOperations(sp, id.Brain, id.ToString(), sp.GetService<ILogger<NeuronOperations>>())));
-        silo.Services.AddSingleton(new NeuronBinding(typeof(IOperationsQuery), (sp, id) => new NeuronOperationsQuery(sp, id.Brain)));
-        silo.Services.AddSingleton(new NeuronBinding(typeof(ISignalHistory), (sp, id) => (sp.GetService<Func<BrainId, ISignalHistory>>()
+    private static void RegisterNeuronBindings(IServiceCollection services)
+    {
+        _ = services.AddSingleton(new NeuronBinding(typeof(IOperations), (sp, id) => new NeuronOperations(sp, id.Brain, id.ToString(), sp.GetService<ILogger<NeuronOperations>>())));
+        _ = services.AddSingleton(new NeuronBinding(typeof(IOperationsQuery), (sp, id) => new NeuronOperationsQuery(sp, id.Brain)));
+        _ = services.AddSingleton(new NeuronBinding(typeof(ISignalHistory), (sp, id) => (sp.GetService<Func<BrainId, ISignalHistory>>()
             ?? throw new InvalidOperationException("Signal history needs BrainStorageRegistration."))(id.Brain)));
-        silo.Services.AddSingleton(new NeuronBinding(typeof(IConfirmations), (sp, id) =>
+        _ = services.AddSingleton(new NeuronBinding(typeof(IConfirmations), (sp, id) =>
         {
             var req = NeuronHosting.Get<IConfirmationRequests>(sp, IConfirmationRequests.Of(id.Brain));
             var inbox = NeuronHosting.Get<IConfirmationInbox>(sp, IConfirmationRequests.Of(id.Brain));
             var policy = (sp.GetService(typeof(ConfirmationPolicies)) as ConfirmationPolicies)?.For(id.Brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
-            var waiters = sp.GetService<ApprovalWaiters>();
-            return new AwaitedConfirmations(req, inbox, policy, waiters, logger: sp.GetService<ILogger<AwaitedConfirmations>>());
+            return new AwaitedConfirmations(req, inbox, policy, sp.GetService<ApprovalWaiters>(), logger: sp.GetService<ILogger<AwaitedConfirmations>>());
         }));
-
-        return silo;
     }
 }

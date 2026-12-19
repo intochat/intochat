@@ -1,5 +1,4 @@
 using DigitalBrain.Modules;
-using DigitalBrain.Runtime.Orleans.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -10,28 +9,16 @@ using Orleans.Storage;
 
 namespace DigitalBrain.Runtime.Orleans.Azure;
 
-/// <summary>
-/// Hosted in the cloud: Azure Table clustering and reminders, Azure Blob grain storage for <c>platform</c> and every module grain
-/// store, and Azure Append-Blob WAL journaling (<c>DurableGrain</c>).
-/// </summary>
 public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
 {
     private readonly HashSet<string> _reserved;
     private readonly RuntimeOptions _options;
     private readonly Action<IConfigurationBuilder, Uri>? _keyVaultSource;
 
-    /// <summary>The production topology: Key Vault through <c>DefaultAzureCredential</c>, <see cref="RuntimeOptions.Default"/> names.</summary>
     public CloudProfile() : this(RuntimeOptions.Default, null) { }
 
-    /// <summary>
-    /// A cloud topology whose Key Vault source is replaced (tests on Azurite only; production code never passes one).
-    /// Null keeps the production source.
-    /// </summary>
     public CloudProfile(Action<IConfigurationBuilder, Uri>? keyVaultSource) : this(RuntimeOptions.Default, keyVaultSource) { }
 
-    /// <summary>A cloud topology with the key and store names the host chose.</summary>
-    /// <param name="options">The runtime's key and store names.</param>
-    /// <param name="keyVaultSource">Replaces the production Key Vault source (tests on Azurite only); null keeps it.</param>
     public CloudProfile(RuntimeOptions options, Action<IConfigurationBuilder, Uri>? keyVaultSource)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -40,17 +27,12 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
         Services = ServicesFor(_options);
     }
 
-    /// <summary>The Azure resource kinds the cloud topology needs.</summary>
     public static IReadOnlyList<string> AzureResourceKinds { get; } =
         ["Microsoft.Storage/storageAccounts", "Microsoft.KeyVault/vaults", "Microsoft.App/managedEnvironments"];
 
-    /// <inheritdoc />
     public RuntimeOptions Options => _options;
-
-    /// <inheritdoc />
     public Topology Topology => Topology.Cloud;
 
-    /// <summary>The cloud bindings.</summary>
     public static Bindings CloudBindings { get; } = new(
         ClusteringBinding.AzureTable,
         GrainStoreBinding.AzureBlob,
@@ -62,13 +44,9 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
         UiBinding.HostedWeb)
     { ClusterStore = ClusterStoreBinding.HostBound };
 
-    /// <inheritdoc />
     public Bindings Bindings => CloudBindings;
-
-    /// <summary>The cloud process shape with the <see cref="RuntimeOptions.Default"/> environment names.</summary>
     public static Services CloudServices { get; } = ServicesFor(RuntimeOptions.Default);
 
-    /// <summary>The cloud process shape for <paramref name="options"/>.</summary>
     public static Services ServicesFor(RuntimeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -82,13 +60,9 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
             AzureResourceKinds);
     }
 
-    /// <inheritdoc />
     public Services Services { get; }
-
-    /// <inheritdoc />
     public IReadOnlyDictionary<string, string?> Defaults { get; } = new Dictionary<string, string?>();
 
-    /// <inheritdoc />
     public IEnumerable<TopologyIssue> Validate(IConfiguration configuration, IReadOnlyList<ModuleManifest> modules)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -108,10 +82,6 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
         return issues;
     }
 
-    /// <summary>The key vault URI, or null with an issue naming the cloud key vault key.</summary>
-    /// <param name="value">The configured value.</param>
-    /// <param name="issue">The issue when the value is missing or invalid.</param>
-    /// <param name="options">Names the key vault key; null means <see cref="RuntimeOptions.Default"/>.</param>
     public static Uri? KeyVault(string? value, out TopologyIssue? issue, RuntimeOptions? options = null)
     {
         var key = (options ?? RuntimeOptions.Default).CloudKeyVaultKey;
@@ -126,75 +96,71 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
         return null;
     }
 
-    /// <inheritdoc />
-    /// <remarks>
-    /// A Key Vault secret named like the master key with <c>--</c> for <c>:</c> maps to <see cref="RuntimeOptions.MasterKeyKey"/>; secrets load once (no reload interval).
-    /// Without <see cref="RuntimeOptions.CloudKeyVaultKey"/> (contributor runs on Azurite, 04-CONTEXT R4-08) secrets come from the machine key,
-    /// as on local; the topology settings carry the warning.
-    /// </remarks>
     public void ConfigureConfiguration(IConfigurationBuilder builder, TopologyContext context)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(context);
         if (string.IsNullOrWhiteSpace(context.Configuration[_options.CloudKeyVaultKey]))
         {
-            builder.Add(new MachineKeyConfigurationSource(context.Home, context.Configuration, options: _options));
+            _ = builder.Add(new MachineKeyConfigurationSource(context.Home, context.Configuration, options: _options));
             return;
         }
+
         var vault = KeyVault(context.Configuration[_options.CloudKeyVaultKey], out var issue, _options)
             ?? throw new InvalidOperationException($"{issue!.Key}: {issue.Message}");
         if (_keyVaultSource is { } replace) { replace(builder, vault); }
-        else { builder.AddAzureKeyVault(vault, CloudStorageAccount.Credential()); }
+        else { _ = builder.AddAzureKeyVault(vault, CloudStorageAccount.Credential()); }
     }
 
-    /// <inheritdoc />
     public void ConfigureSilo(ISiloBuilder silo, TopologyContext context)
     {
         ArgumentNullException.ThrowIfNull(silo);
         ArgumentNullException.ThrowIfNull(context);
         var account = CloudStorageAccount.Parse(context.Configuration[_options.CloudStorageKey], _options);
         silo.Services.TryAddSingleton(account);
+        ConfigureClustering(silo, context, account);
+        _ = silo.UseAzureTableReminderService(options => options.Configure(o => o.TableServiceClient = account.Tables()));
+        ConfigureBlobStores(silo, context, account);
+        _ = silo.AddAzureBlobJournalStorage(options =>
+        {
+            options.ContainerName = $"{_options.GrainStateContainer}-wal";
+            options.BlobServiceClient = account.Blobs();
+        });
+        _ = silo.Services.AddKeyedSingleton<IGrainStorage>(_options.ClusterGrainStorage, new UnregisteredClusterStorage());
+    }
+
+    private static void ConfigureClustering(ISiloBuilder silo, TopologyContext context, CloudStorageAccount account)
+    {
         if (context.GatewayPort == TopologyContext.NoGateway)
         {
-            silo.UseLocalhostClustering(context.SiloPort, TopologyContext.NoGateway);
+            _ = silo.UseLocalhostClustering(context.SiloPort, TopologyContext.NoGateway);
+            return;
         }
-        else
+
+        _ = silo.Configure<EndpointOptions>(options =>
         {
-            silo.Configure<EndpointOptions>(options =>
-            {
-                options.SiloPort = context.SiloPort;
-                options.GatewayPort = context.GatewayPort;
-            });
-            silo.UseAzureStorageClustering(options => options.Configure(o => o.TableServiceClient = account.Tables()));
-        }
+            options.SiloPort = context.SiloPort;
+            options.GatewayPort = context.GatewayPort;
+        });
+        _ = silo.UseAzureStorageClustering(options => options.Configure(o => o.TableServiceClient = account.Tables()));
+    }
 
-        silo.UseAzureTableReminderService(options => options.Configure(o => o.TableServiceClient = account.Tables()));
-
+    private void ConfigureBlobStores(ISiloBuilder silo, TopologyContext context, CloudStorageAccount account)
+    {
         var stores = new List<string> { _options.PlatformGrainStorage };
         stores.AddRange(context.Modules.SelectMany(m => m.Needs)
             .Where(n => n.Kind == NeedKind.State && n.Name is not null && n.Name != _options.ClusterGrainStorage && !_reserved.Contains(n.Name))
             .Select(n => n.Name!));
         foreach (var name in stores.Distinct(StringComparer.Ordinal))
         {
-            silo.AddAzureBlobGrainStorage(name, options => options.Configure(o =>
+            _ = silo.AddAzureBlobGrainStorage(name, options => options.Configure(o =>
             {
                 o.BlobServiceClient = account.Blobs();
                 o.ContainerName = _options.GrainStateContainer;
             }));
         }
-
-        // Official Orleans DurableGrain WAL over Azure Append Blobs
-        silo.AddAzureBlobJournalStorage(options =>
-        {
-            options.ContainerName = $"{_options.GrainStateContainer}-wal";
-            options.BlobServiceClient = account.Blobs();
-        });
-
-        // Replaced by the host-bound registration, which ConfigureTopologySilo runs after this.
-        silo.Services.AddKeyedSingleton<IGrainStorage>(_options.ClusterGrainStorage, new UnregisteredClusterStorage());
     }
 
-    /// <inheritdoc />
     public void ConfigureServices(IServiceCollection services, TopologyContext context)
     {
         ArgumentNullException.ThrowIfNull(services);

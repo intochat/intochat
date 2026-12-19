@@ -5,33 +5,28 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DigitalBrain.Hosting;
 
-/// <summary>Compile-time descriptor for an embedding compass model participating in multi-model centroid entry.</summary>
 public interface IEmbeddingCompassCard
 {
     static abstract string ModelId { get; }
     static abstract int Dimensions { get; }
 }
 
-/// <summary>Compile-time descriptor for a language/reasoning model assigned to a cognitive tier.</summary>
 public interface ICognitiveModelCard
 {
     static abstract string ModelId { get; }
     static abstract string Vendor { get; }
 }
 
-/// <summary>Compile-time descriptor for speech-to-text recognition.</summary>
 public interface ISpeechHearCard
 {
     static abstract string ModelId { get; }
 }
 
-/// <summary>Compile-time descriptor for text-to-speech synthesis.</summary>
 public interface ISpeechSpeakCard
 {
     static abstract string ModelId { get; }
 }
 
-/// <summary>Cognitive model role within a composed DigitalBrain instance.</summary>
 public enum CognitiveModelRole
 {
     Fast = 0,
@@ -39,7 +34,6 @@ public enum CognitiveModelRole
     Reasoning = 2,
 }
 
-/// <summary>Configuration options for the Graph B sparse wave resonance and anti-seizure Hebbian plasticity engine.</summary>
 public sealed class ResonanceEngineOptions
 {
     public int MaxPropagationHops { get; set; } = 3;
@@ -52,13 +46,11 @@ public sealed class ResonanceEngineOptions
     public float PatternMergeOverlapThreshold { get; set; } = 0.80f;
 }
 
-/// <summary>Out-of-process or WASM-jailed evaluator for 5-10 LOC pure C# fractal RuleExpressions.</summary>
 public interface IRuleExpressionEvaluator
 {
     ValueTask<object?> EvaluateAsync(string ruleId, string csharpExpression, IReadOnlyDictionary<string, string> bindings, long seed, CancellationToken ct = default);
 }
 
-/// <summary>Immutable snapshot of the cognitive capabilities declared on an <see cref="IDigitalBrainBuilder"/>.</summary>
 public sealed record DigitalBrainBlueprint(
     string Name,
     IReadOnlyList<(string ModelId, int Dimensions)> Compasses,
@@ -68,7 +60,6 @@ public sealed record DigitalBrainBlueprint(
     string? StorageSuiteName,
     ResonanceEngineOptions Resonance);
 
-/// <summary>Fluent, type-safe composition builder for a pure DigitalBrain cognitive and actor runtime.</summary>
 public interface IDigitalBrainBuilder
 {
     string Name { get; }

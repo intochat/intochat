@@ -1,9 +1,5 @@
 namespace DigitalBrain.Neurons;
 
-/// <summary>
-/// Test/diagnostic hook that observes neuron activations within an async flow without requiring
-/// individual neuron subclasses to report their own activation.
-/// </summary>
 public static class NeuronActivationScope
 {
     private static readonly AsyncLocal<Action<Neuron>?> Observer = new();

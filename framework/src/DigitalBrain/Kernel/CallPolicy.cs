@@ -7,19 +7,12 @@ using DigitalBrain.Neurons;
 
 namespace DigitalBrain.Kernel;
 
-/// <summary>
-/// Domain rules for method call properties, interleaving rules ([InterleavesWhen]), reentrancy rules,
-/// default timeouts, and call admission classification.
-/// A collectible class is never cached in static dictionaries to prevent load context leaks.
-/// </summary>
 internal static class CallPolicy
 {
     private static readonly ConcurrentDictionary<(Type Class, string Contract), Type?> Contracts = new();
     private static readonly ConcurrentDictionary<(Type Class, MethodInfo Method), bool> Methods = new();
     private static readonly ConcurrentDictionary<Type, Func<RuntimeInvocation, bool>?> Predicates = new();
 
-    /// <summary>Binds a call to the contract interface on the neuron class.</summary>
-    /// <exception cref="BindingException">The class does not implement the contract, or the call does not bind.</exception>
     public static CallDescriptor Bind(NeuronBinder binder, Type neuronClass, RuntimeInvocation call)
     {
         ArgumentNullException.ThrowIfNull(binder);
@@ -34,14 +27,12 @@ internal static class CallPolicy
         return binder.Bind(contract, call);
     }
 
-    /// <summary>Whether <paramref name="call"/> may run while another turn of its neuron is suspended.</summary>
     public static bool MayInterleave(Type neuronClass, CallDescriptor descriptor, RuntimeInvocation call)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         return MayInterleave(neuronClass, descriptor.Method, call);
     }
 
-    /// <summary>Whether <paramref name="call"/> on <paramref name="method"/> may run while another turn of its neuron is suspended.</summary>
     public static bool MayInterleave(Type neuronClass, MethodInfo method, RuntimeInvocation call)
     {
         ArgumentNullException.ThrowIfNull(neuronClass);
@@ -61,28 +52,22 @@ internal static class CallPolicy
         catch (Exception error) when (error is not OutOfMemoryException) { return false; }
     }
 
-    /// <summary>The class's <see cref="InterleavesWhenAttribute"/> predicate, or null when it declares none.</summary>
-    /// <exception cref="InvalidOperationException">The named predicate is not a static bool P(RuntimeInvocation) on the class or a base.</exception>
     public static Func<RuntimeInvocation, bool>? PredicateOf(Type neuronClass)
     {
         ArgumentNullException.ThrowIfNull(neuronClass);
         return neuronClass.IsCollectible ? Resolve(neuronClass) : Predicates.GetOrAdd(neuronClass, Resolve);
     }
 
-    /// <summary>Whether <paramref name="method"/> carries <see cref="OneWayCallAttribute"/>.</summary>
     public static bool IsOneWay(MethodInfo method) => IsOneWay(method, implementation: null);
 
-    /// <summary>Whether the contract method or its implementation carries <see cref="OneWayCallAttribute"/>.</summary>
     internal static bool IsOneWay(MethodInfo method, MethodInfo? implementation)
     {
         ArgumentNullException.ThrowIfNull(method);
         return Marked<OneWayCallAttribute>(method, implementation);
     }
 
-    /// <summary>Gets the declared timeout override for the method, or null.</summary>
     public static TimeSpan? TimeoutOf(MethodInfo method) => TimeoutOf(method, implementation: null);
 
-    /// <summary>The contract method's timeout override, else its implementation's, else null.</summary>
     internal static TimeSpan? TimeoutOf(MethodInfo method, MethodInfo? implementation)
     {
         ArgumentNullException.ThrowIfNull(method);
@@ -90,17 +75,14 @@ internal static class CallPolicy
             ?? implementation?.GetCustomAttribute<CallTimeoutAttribute>()?.Timeout;
     }
 
-    /// <summary>Whether the contract method or its implementation carries <typeparamref name="TAttribute"/> (not inherited).</summary>
     internal static bool Marked<TAttribute>(MethodInfo contractMethod, MethodInfo? implementationMethod) where TAttribute : Attribute
         => contractMethod.IsDefined(typeof(TAttribute), false)
         || (implementationMethod?.IsDefined(typeof(TAttribute), false) ?? false);
 
-    /// <summary>Whether <paramref name="method"/> or <paramref name="contract"/> requires a direct person or kernel caller.</summary>
     internal static bool IsPersonOnly(Type contract, MethodInfo method, MethodInfo? implementation)
         => Marked<PersonOnlyAttribute>(method, implementation)
         || contract.IsDefined(typeof(PersonOnlyAttribute), inherit: false);
 
-    /// <summary>Resolves the access level required to invoke <paramref name="method"/> on <paramref name="contract"/>.</summary>
     public static OperationAccess AccessOf(Type contract, MethodInfo method)
         => AccessOf(contract, method, implementation: null);
 
@@ -123,7 +105,6 @@ internal static class CallPolicy
         };
     }
 
-    /// <summary>Finds the contract interface implemented by <paramref name="key"/>.Class matching name <paramref name="key"/>.Contract.</summary>
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2080", Justification = "Neuron classes and contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     public static Type? FindContract((Type Class, string Contract) key)
         => key.Class.GetInterfaces().FirstOrDefault(face => NeuronProxy.ContractName(face) == key.Contract);
@@ -156,33 +137,21 @@ internal static class CallPolicy
         var ifaceParams = interfaceMethod.GetParameters();
         var ifaceFullName = interfaceMethod.DeclaringType?.FullName;
         var explicitSuffix = "." + interfaceMethod.Name;
-
         for (var level = targetClass; level is not null && level != typeof(object); level = level.BaseType)
         {
             foreach (var candidate in level.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
-                if ((ifaceFullName is not null && candidate.Name == ifaceFullName + explicitSuffix)
-                    || candidate.Name.EndsWith(explicitSuffix, StringComparison.Ordinal))
-                {
-                    if (ParametersEqual(candidate.GetParameters(), ifaceParams))
-                    {
-                        return candidate;
-                    }
-                }
+                if (((ifaceFullName is not null && candidate.Name == ifaceFullName + explicitSuffix) || candidate.Name.EndsWith(explicitSuffix, StringComparison.Ordinal))
+                    && ParametersEqual(candidate.GetParameters(), ifaceParams)) { return candidate; }
             }
         }
-
         for (var level = targetClass; level is not null && level != typeof(object); level = level.BaseType)
         {
             foreach (var candidate in level.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
-                if (candidate.Name == interfaceMethod.Name && ParametersEqual(candidate.GetParameters(), ifaceParams))
-                {
-                    return candidate;
-                }
+                if (candidate.Name == interfaceMethod.Name && ParametersEqual(candidate.GetParameters(), ifaceParams)) { return candidate; }
             }
         }
-
         return null;
     }
 

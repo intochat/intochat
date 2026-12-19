@@ -1,15 +1,15 @@
 using System.Net;
 using DigitalBrain.Modules.Configuration;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Runtime.Http.Surface;
 
-// The ingress is trusted only when an operator has named its proxy or network. Empty lists ignore forwarding.
-// Keys under the section: ForwardLimit (1-5), KnownProxies[], KnownNetworks[] (CIDR), AllowedHosts[] (exact host names).
 public sealed class ForwardedHeadersSetup(IConfiguration configuration, string? section = null) : IStartupFilter
 {
     public static string DefaultSection => $"{ModuleConfigurationOptions.Current.Root}:ForwardedHeaders";
@@ -25,18 +25,32 @@ public sealed class ForwardedHeadersSetup(IConfiguration configuration, string? 
         ArgumentNullException.ThrowIfNull(configuration);
         var resolvedSection = section ?? DefaultSection;
         var options = new ForwardedHeadersOptions { ForwardLimit = 1 };
-        var hasConfiguredLimit = false;
-        if (configuration[resolvedSection + ":ForwardLimit"] is { } configuredLimit)
-        {
-            if (!int.TryParse(configuredLimit, out var limit) || limit is < 1 or > 5)
-            {
-                throw new InvalidOperationException($"{resolvedSection}:ForwardLimit must be between 1 and 5.");
-            }
-            options.ForwardLimit = limit;
-            hasConfiguredLimit = true;
-        }
+        var hasConfiguredLimit = TryApplyForwardLimit(configuration, resolvedSection, options);
         options.KnownProxies.Clear();
         options.KnownIPNetworks.Clear();
+        AddKnownProxiesAndNetworks(configuration, resolvedSection, options);
+        AddAllowedHosts(configuration, resolvedSection, options);
+        if (hasConfiguredLimit || options.KnownProxies.Count > 0 || options.KnownIPNetworks.Count > 0)
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            if (options.AllowedHosts.Count > 0) { options.ForwardedHeaders |= ForwardedHeaders.XForwardedHost; }
+        }
+        return options;
+    }
+
+    private static bool TryApplyForwardLimit(IConfiguration configuration, string resolvedSection, ForwardedHeadersOptions options)
+    {
+        if (configuration[resolvedSection + ":ForwardLimit"] is not { } configuredLimit) { return false; }
+        if (!int.TryParse(configuredLimit, out var limit) || limit is < 1 or > 5)
+        {
+            throw new InvalidOperationException($"{resolvedSection}:ForwardLimit must be between 1 and 5.");
+        }
+        options.ForwardLimit = limit;
+        return true;
+    }
+
+    private static void AddKnownProxiesAndNetworks(IConfiguration configuration, string resolvedSection, ForwardedHeadersOptions options)
+    {
         foreach (var item in configuration.GetSection(resolvedSection + ":KnownProxies").GetChildren())
         {
             if (!IPAddress.TryParse(item.Value, out var address)) { throw new InvalidOperationException($"Invalid {resolvedSection}:KnownProxies entry."); }
@@ -47,6 +61,10 @@ public sealed class ForwardedHeadersSetup(IConfiguration configuration, string? 
             if (!System.Net.IPNetwork.TryParse(item.Value, out var network)) { throw new InvalidOperationException($"Invalid {resolvedSection}:KnownNetworks entry."); }
             options.KnownIPNetworks.Add(network);
         }
+    }
+
+    private static void AddAllowedHosts(IConfiguration configuration, string resolvedSection, ForwardedHeadersOptions options)
+    {
         foreach (var item in configuration.GetSection(resolvedSection + ":AllowedHosts").GetChildren())
         {
             if (string.IsNullOrWhiteSpace(item.Value) || Uri.CheckHostName(item.Value) == UriHostNameType.Unknown || item.Value.Contains('*'))
@@ -55,14 +73,36 @@ public sealed class ForwardedHeadersSetup(IConfiguration configuration, string? 
             }
             options.AllowedHosts.Add(item.Value);
         }
-        if (hasConfiguredLimit || options.KnownProxies.Count > 0 || options.KnownIPNetworks.Count > 0)
+    }
+}
+
+internal sealed class BrainExceptionHandler : IExceptionHandler
+{
+    public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
+    {
+        var (statusCode, title, detail) = MapException(exception);
+        await Results.Problem(detail: detail, instance: httpContext.Request.Path, statusCode: statusCode, title: title).ExecuteAsync(httpContext).ConfigureAwait(false);
+        return true;
+    }
+
+    internal static (int StatusCode, string Title, string? Detail) MapException(Exception? exception)
+    {
+        var statusCode = exception switch
         {
-            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-            // A front proxy may route the upstream Host to the backend name. Restore a public Host only when
-            // the exact host name is pinned; an empty allowlist never enables forwarded Host.
-            if (options.AllowedHosts.Count > 0) { options.ForwardedHeaders |= ForwardedHeaders.XForwardedHost; }
-        }
-        return options;
+            UnauthorizedAccessException => StatusCodes.Status403Forbidden,
+            ArgumentException => StatusCodes.Status400BadRequest,
+            KeyNotFoundException => StatusCodes.Status404NotFound,
+            _ => StatusCodes.Status500InternalServerError,
+        };
+        var title = statusCode switch
+        {
+            StatusCodes.Status400BadRequest => "Bad Request",
+            StatusCodes.Status403Forbidden => "Forbidden",
+            StatusCodes.Status404NotFound => "Not Found",
+            _ => "An unexpected error occurred.",
+        };
+        var detail = statusCode == StatusCodes.Status500InternalServerError ? "An unexpected server error occurred." : exception?.Message;
+        return (statusCode, title, detail);
     }
 }
 
@@ -71,38 +111,16 @@ public static class ProblemDetailsExceptionHandling
     public static IApplicationBuilder UseProblemDetailsExceptionHandler(this IApplicationBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        return app.UseExceptionHandler(static errorApp =>
+        if (app.ApplicationServices.GetService<IExceptionHandler>() is not null)
         {
-            errorApp.Run(static async context =>
-            {
-                var exception = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
-                var statusCode = exception switch
-                {
-                    UnauthorizedAccessException => Microsoft.AspNetCore.Http.StatusCodes.Status403Forbidden,
-                    ArgumentException => Microsoft.AspNetCore.Http.StatusCodes.Status400BadRequest,
-                    KeyNotFoundException => Microsoft.AspNetCore.Http.StatusCodes.Status404NotFound,
-                    _ => Microsoft.AspNetCore.Http.StatusCodes.Status500InternalServerError,
-                };
-
-                var title = statusCode switch
-                {
-                    Microsoft.AspNetCore.Http.StatusCodes.Status400BadRequest => "Bad Request",
-                    Microsoft.AspNetCore.Http.StatusCodes.Status403Forbidden => "Forbidden",
-                    Microsoft.AspNetCore.Http.StatusCodes.Status404NotFound => "Not Found",
-                    _ => "An unexpected error occurred.",
-                };
-
-                var detail = statusCode == Microsoft.AspNetCore.Http.StatusCodes.Status500InternalServerError
-                    ? "An unexpected server error occurred."
-                    : exception?.Message;
-
-                await Microsoft.AspNetCore.Http.Results.Problem(
-                    detail: detail,
-                    instance: context.Request.Path,
-                    statusCode: statusCode,
-                    title: title).ExecuteAsync(context).ConfigureAwait(false);
-            });
-        });
+            return app.UseExceptionHandler(static _ => { });
+        }
+        return app.UseExceptionHandler(static errorApp => errorApp.Run(static async context =>
+        {
+            var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+            var (statusCode, title, detail) = BrainExceptionHandler.MapException(exception);
+            await Results.Problem(detail: detail, instance: context.Request.Path, statusCode: statusCode, title: title).ExecuteAsync(context).ConfigureAwait(false);
+        }));
     }
 }
 
@@ -113,16 +131,15 @@ public static class ForwardedHeadersHosting
         public string? Section { get; } = section;
     }
 
-    // Applies forwarded headers first in the pipeline, from the named configuration section.
     public static IServiceCollection AddForwardedHeadersSetup(this IServiceCollection services, string? section = null)
     {
         ArgumentNullException.ThrowIfNull(services);
-        if (services.Any(descriptor => descriptor.ImplementationInstance is Registration existing
-            && string.Equals(existing.Section, section, StringComparison.Ordinal)))
+        if (services.Any(d => d.ImplementationInstance is Registration existing && string.Equals(existing.Section, section, StringComparison.Ordinal)))
         {
             return services;
         }
-
+        services.AddProblemDetails();
+        services.AddExceptionHandler<BrainExceptionHandler>();
         services.AddSingleton(new Registration(section));
         return services.AddSingleton<IStartupFilter>(sp => new ForwardedHeadersSetup(sp.GetRequiredService<IConfiguration>(), section));
     }

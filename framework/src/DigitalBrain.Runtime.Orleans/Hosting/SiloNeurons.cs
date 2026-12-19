@@ -6,26 +6,17 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>
-/// Reaches a hosted plain neuron from outside any neuron (a host edge or a test harness on an in-process silo): the call goes
-/// to the neuron's host grain by the runtime's hosting policy and carries no neuron caller.
-/// </summary>
 public static class SiloNeurons
 {
-    /// <summary>A typed proxy to the neuron <paramref name="id"/> hosted in the silo of <paramref name="services"/>.</summary>
-    /// <exception cref="InvalidOperationException">The services are not a silo's that hosts plain neurons.</exception>
     public static T Get<T>(IServiceProvider services, NeuronId id) where T : class
     {
         ArgumentNullException.ThrowIfNull(services);
         return NeuronHosting.Get<T>(services, id);
     }
 
-    /// <summary>A typed proxy of <typeparamref name="T"/> for the os key <c>{brain}/{key}</c>. <typeparamref name="T"/> names its neuron type with <see cref="DefaultNeuronTypeAttribute"/>.</summary>
-    /// <exception cref="ArgumentException"><typeparamref name="T"/> names no neuron type, or <paramref name="fullKey"/> names no brain.</exception>
     public static T Get<T>(IServiceProvider services, string fullKey) where T : class
         => Get<T>(services, IdOf(typeof(T), fullKey));
 
-    /// <summary><see cref="Get{T}(IServiceProvider, NeuronId)"/> for a contract known only at runtime.</summary>
     public static object Get(IServiceProvider services, Type contract, NeuronId id)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -33,12 +24,9 @@ public static class SiloNeurons
         return NeuronHosting.Get(services, contract, id);
     }
 
-    /// <summary><see cref="Get{T}(IServiceProvider, string)"/> for a contract known only at runtime.</summary>
     public static object Get(IServiceProvider services, Type contract, string fullKey)
         => Get(services, contract, IdOf(contract, fullKey));
 
-    /// <summary>The runtime neuron id the os full key names for <paramref name="contract"/>.</summary>
-    /// <exception cref="ArgumentException"><paramref name="contract"/> names no neuron type, or <paramref name="fullKey"/> names no brain.</exception>
     public static NeuronId IdOf(Type contract, string fullKey)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -61,10 +49,6 @@ public static class SiloNeurons
         return brain;
     }
 
-    /// <summary>
-    /// Asks <paramref name="authorize"/> before a stream starts on a proxy from <see cref="Get{T}(IServiceProvider, NeuronId)"/>.
-    /// A host grain's stream passes no incoming call filter, so an edge policy registers here.
-    /// </summary>
     public static void AuthorizeStreams(IServiceCollection services, Func<IServiceProvider, NeuronId, RuntimeInvocation, Task> authorize)
     {
         ArgumentNullException.ThrowIfNull(services);

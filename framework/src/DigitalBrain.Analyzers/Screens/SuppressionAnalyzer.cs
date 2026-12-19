@@ -8,21 +8,14 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Screens;
 
-/// <summary>
-/// DB0028: in a file that declares a screen, <c>#pragma warning disable|restore</c> naming a <c>DBnnnn</c> id and
-/// <c>[SuppressMessage]</c> / <c>[UnconditionalSuppressMessage]</c> with a DigitalBrain category or a DB check id.
-/// The diagnostic sits on the directive itself, so the directive cannot hide it.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SuppressionAnalyzer : DiagnosticAnalyzer
 {
     private const string SuppressMessage = "System.Diagnostics.CodeAnalysis.SuppressMessageAttribute";
     private const string UnconditionalSuppressMessage = "System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute";
 
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(ScreenRules.Suppression);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
@@ -36,6 +29,12 @@ public sealed class SuppressionAnalyzer : DiagnosticAnalyzer
         var root = model.SyntaxTree.GetRoot(context.CancellationToken);
         if (!DeclaresScreen(model, root, context)) { return; }
 
+        CheckPragmas(context, root);
+        CheckAttributes(context, model, root);
+    }
+
+    private static void CheckPragmas(SemanticModelAnalysisContext context, SyntaxNode root)
+    {
         foreach (var trivia in root.DescendantTrivia(descendIntoTrivia: true))
         {
             if (trivia.GetStructure() is not PragmaWarningDirectiveTriviaSyntax pragma) { continue; }
@@ -48,14 +47,19 @@ public sealed class SuppressionAnalyzer : DiagnosticAnalyzer
                 }
             }
         }
+    }
 
+    private static void CheckAttributes(SemanticModelAnalysisContext context, SemanticModel model, SyntaxNode root)
+    {
         foreach (var attribute in root.DescendantNodes().OfType<AttributeSyntax>())
         {
             var type = model.GetTypeInfo(attribute, context.CancellationToken).Type as INamedTypeSymbol;
             var name = Rules.FullName(type);
             if (name != SuppressMessage && name != UnconditionalSuppressMessage) { continue; }
+
             var arguments = attribute.ArgumentList?.Arguments;
             if (arguments is null || arguments.Value.Count < 2) { continue; }
+
             var category = model.GetConstantValue(arguments.Value[0].Expression, context.CancellationToken).Value as string ?? string.Empty;
             var checkId = model.GetConstantValue(arguments.Value[1].Expression, context.CancellationToken).Value as string ?? string.Empty;
             var colon = checkId.IndexOf(':');

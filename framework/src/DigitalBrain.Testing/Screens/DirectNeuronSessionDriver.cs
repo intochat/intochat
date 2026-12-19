@@ -6,10 +6,6 @@ using DigitalBrain.Units;
 
 namespace DigitalBrain.Testing;
 
-/// <summary>
-/// An <see cref="IAppSessionDriver"/> that drives an <see cref="IScreen"/> neuron directly against any
-/// <see cref="INeuronRuntime"/> (in-memory <see cref="TestOS"/> or Orleans silo) or <see cref="TestOS"/>.
-/// </summary>
 public sealed class DirectNeuronSessionDriver : IAppSessionDriver
 {
     private readonly IScreen _screen;
@@ -19,10 +15,6 @@ public sealed class DirectNeuronSessionDriver : IAppSessionDriver
     private PublishedView? _lastView;
     private bool _disposed;
 
-    /// <summary>Creates a driver targeting <paramref name="screenType"/> on <paramref name="runtime"/>.</summary>
-    /// <param name="runtime">The neuron runtime.</param>
-    /// <param name="screenType">The concrete screen type.</param>
-    /// <param name="key">Optional screen neuron key; when omitted, an isolated unique key is generated.</param>
     public DirectNeuronSessionDriver(INeuronRuntime runtime, Type screenType, string? key = null)
         : this(
             runtime ?? throw new ArgumentNullException(nameof(runtime)),
@@ -33,12 +25,6 @@ public sealed class DirectNeuronSessionDriver : IAppSessionDriver
     {
     }
 
-    /// <summary>Creates a driver targeting <paramref name="screenType"/> on <paramref name="runtime"/> for a specific <paramref name="brain"/> and <paramref name="caller"/>.</summary>
-    /// <param name="runtime">The neuron runtime.</param>
-    /// <param name="screenType">The concrete screen type.</param>
-    /// <param name="key">Optional screen neuron key; when omitted, an isolated unique key is generated.</param>
-    /// <param name="brain">The brain hosting the screen.</param>
-    /// <param name="caller">The caller stamped on screen operations.</param>
     public DirectNeuronSessionDriver(INeuronRuntime runtime, Type screenType, string? key, BrainId brain, Caller caller)
     {
         ArgumentNullException.ThrowIfNull(runtime);
@@ -47,37 +33,36 @@ public sealed class DirectNeuronSessionDriver : IAppSessionDriver
 
         var alias = ResolveScreenAlias(screenType);
         var screenKey = string.IsNullOrWhiteSpace(key) ? $"session-{Guid.NewGuid():N}" : key;
-        var screenId = new NeuronId(brain, alias, screenKey);
+        ScreenId = new NeuronId(brain, alias, screenKey);
 
-        _screen = runtime.Get<IScreen>(screenId);
+        _screen = runtime.Get<IScreen>(ScreenId);
         _idle = runtime.Idle;
         _edge = runtime.Edge;
         _person = caller;
     }
 
-    /// <summary>Creates a driver targeting <paramref name="screenType"/> on <paramref name="os"/>.</summary>
-    /// <param name="os">The in-memory <see cref="TestOS"/>.</param>
-    /// <param name="screenType">The concrete screen type.</param>
-    /// <param name="key">Optional screen neuron key; when omitted, an isolated unique key is generated.</param>
-    /// <param name="brain">Optional brain id; defaults to <c>"test"</c>.</param>
     public DirectNeuronSessionDriver(TestOS os, Type screenType, string? key = null, BrainId? brain = null)
+        : this(os, ResolveScreenAlias(screenType ?? throw new ArgumentNullException(nameof(screenType))), key, brain)
+    {
+    }
+
+    public DirectNeuronSessionDriver(TestOS os, string neuronType, string? key = null, BrainId? brain = null)
     {
         ArgumentNullException.ThrowIfNull(os);
-        ArgumentNullException.ThrowIfNull(screenType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(neuronType);
 
         var brainId = brain ?? new BrainId("test");
-        var alias = ResolveScreenAlias(screenType);
         var screenKey = string.IsNullOrWhiteSpace(key) ? $"session-{Guid.NewGuid():N}" : key;
-        var screenId = new NeuronId(brainId, alias, screenKey);
+        ScreenId = new NeuronId(brainId, neuronType, screenKey);
 
-        _screen = os.Get<IScreen>(screenId);
+        _screen = os.Get<IScreen>(ScreenId);
         _idle = () => os.Idle();
         _edge = os.Edge;
-        // The shell session of the brain's owner, stood as the edge stands them.
         _person = _edge.Stand(_edge.Person("app-session", "app-session-account", brainId), Standing.Owner);
     }
 
-    /// <inheritdoc />
+    internal NeuronId ScreenId { get; }
+
     public async Task<PublishedView> ReadViewAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -90,7 +75,6 @@ public sealed class DirectNeuronSessionDriver : IAppSessionDriver
         return view;
     }
 
-    /// <inheritdoc />
     public async Task<PublishedView> ClickAsync(string key, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -106,7 +90,6 @@ public sealed class DirectNeuronSessionDriver : IAppSessionDriver
         return await ReadViewAsync(ct).ConfigureAwait(false);
     }
 
-    /// <inheritdoc />
     public async Task<PublishedView> TypeAsync(string key, string text, CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -123,7 +106,6 @@ public sealed class DirectNeuronSessionDriver : IAppSessionDriver
         return await ReadViewAsync(ct).ConfigureAwait(false);
     }
 
-    /// <inheritdoc />
     public async Task<PublishedView> SendAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -140,7 +122,6 @@ public sealed class DirectNeuronSessionDriver : IAppSessionDriver
         return await ReadViewAsync(ct).ConfigureAwait(false);
     }
 
-    /// <inheritdoc />
     public async Task WaitForIdleAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -148,7 +129,6 @@ public sealed class DirectNeuronSessionDriver : IAppSessionDriver
         await _idle().ConfigureAwait(false);
     }
 
-    /// <inheritdoc />
     public ValueTask DisposeAsync()
     {
         _disposed = true;

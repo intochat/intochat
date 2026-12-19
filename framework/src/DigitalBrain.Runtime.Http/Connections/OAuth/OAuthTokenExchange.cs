@@ -40,8 +40,6 @@ public sealed class OAuthTokenExchange(
     internal string TokenEndpoint(string connectorId, OAuthMethod method)
         => options.Value.TokenEndpoints.TryGetValue(connectorId, out var endpoint) ? endpoint : method.TokenEndpoint;
 
-    // The integration handle releases only under kernel scope; the client values never leave this method. A public client
-    // reads its id from the integration's public settings and has no secret when none is configured.
     internal async Task<(string Id, string? Secret)> ClientAsync(OAuthMethod method, CancellationToken ct)
     {
         var integration = integrations.Get(method.IntegrationId);
@@ -49,16 +47,18 @@ public sealed class OAuthTokenExchange(
         if (snapshot.Status != IntegrationStatus.Ready)
         {
             if (method.PublicClient && snapshot.Settings.TryGetValue(method.ClientIdField, out var publicId) && !string.IsNullOrWhiteSpace(publicId))
-            { return (publicId.Trim(), null); }
+            {
+                return (publicId.Trim(), null);
+            }
             throw new InvalidOperationException($"Integration '{method.IntegrationId}' is not configured.");
         }
         var released = await integration.ReleaseAsync(ct).ConfigureAwait(false);
-        // An optional client field can be missing from a Ready integration; refuse before any redirect.
         if (!released.Values.TryGetValue(method.ClientIdField, out var id) || string.IsNullOrWhiteSpace(id))
-        { throw new InvalidOperationException($"Integration '{method.IntegrationId}' has no OAuth client configured."); }
+        {
+            throw new InvalidOperationException($"Integration '{method.IntegrationId}' has no OAuth client configured.");
+        }
         var hasSecret = released.Values.TryGetValue(method.ClientSecretField, out var secret) && !string.IsNullOrWhiteSpace(secret);
-        if (!hasSecret && !method.PublicClient)
-        { throw new InvalidOperationException($"Integration '{method.IntegrationId}' has no OAuth client configured."); }
+        if (!hasSecret && !method.PublicClient) { throw new InvalidOperationException($"Integration '{method.IntegrationId}' has no OAuth client configured."); }
         return (id, hasSecret ? secret : null);
     }
 
@@ -66,39 +66,40 @@ public sealed class OAuthTokenExchange(
     {
         var (brain, connectorId, _) = ConnectionKeys.Parse(connectionKey);
         var caller = edge.Current ?? throw new UnauthorizedAccessException("The token exchange runs only for a stamped caller.");
-        if (brain != caller.Brain.Value)
-        { throw new UnauthorizedAccessException("The connection must belong to the current brain."); }
+        if (brain != caller.Brain.Value) { throw new UnauthorizedAccessException("The connection must belong to the current brain."); }
         var method = Method(connectorId, authMethodId);
-        var operation = refreshGrant ? method.ExternalOperations?.Refresh : method.ExternalOperations?.CodeExchange;
-        if (operation is not null)
-        {
-            var trace = TraceContext.Current;
-            if (trace is null || trace.BrainId != brain || trace.PayerAccountId != (caller.For?.Account ?? caller.Brain.Value))
-            { throw new UnauthorizedAccessException("The token exchange requires the current owner's compute trace."); }
-            if (operations.GetOperation(operation).Integration != method.IntegrationId)
-            { throw new InvalidOperationException("The OAuth operation must belong to its declared integration."); }
-        }
+        var operation = ValidateComputeTrace(refreshGrant, method, brain, caller);
         var (id, secret) = await ClientAsync(method, ct).ConfigureAwait(false);
         form["client_id"] = id;
         if (secret is not null) { form["client_secret"] = secret; }
         var clientName = operation is null ? options.Value.ResolvedHttpClientName : options.Value.ResolvedMeteredHttpClientName;
-        var response = await OAuthHttpProtocol.PostFormAsync(
-            clients,
-            clientName,
-            new Uri(TokenEndpoint(connectorId, method)),
-            form,
-            clock,
-            operation is not null
-                ? request => request.SetExternalCall(new(operation, Funding.OwnConnection, new(Neuron: connectionKey), Guid.NewGuid().ToString("N")))
-                : null,
-            ct).ConfigureAwait(false);
-        using var json = OAuthHttpProtocol.ParseJsonObject(response.Body);
-        var root = json.RootElement;
-        if (!response.IsSuccessStatusCode)
+        var (response, json) = await OAuthHttpProtocol.PostFormJsonDocumentAsync(clients, clientName, new Uri(TokenEndpoint(connectorId, method)), form, clock,
+            operation is not null ? request => request.SetExternalCall(new(operation, Funding.OwnConnection, new(Neuron: connectionKey), Guid.NewGuid().ToString("N"))) : (Action<HttpRequestMessage>?)null, ct).ConfigureAwait(false);
+        using (json)
         {
-            var rejected = root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String && error.GetString() == "invalid_grant";
-            throw new OAuthTokenExchangeException(rejected ? OAuthTokenFailure.ReconsentRequired : OAuthTokenFailure.Unavailable);
+            var root = json.RootElement;
+            if (!response.IsSuccessStatusCode)
+            {
+                var rejected = root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String && error.GetString() == "invalid_grant";
+                throw new OAuthTokenExchangeException(rejected ? OAuthTokenFailure.ReconsentRequired : OAuthTokenFailure.Unavailable);
+            }
+            return OAuthHttpProtocol.ParseTokenGrant(root, response.Body, authMethodId, method.Scopes, target, clock);
         }
-        return OAuthHttpProtocol.ParseTokenGrant(root, response.Body, authMethodId, method.Scopes, target, clock);
+    }
+
+    private string? ValidateComputeTrace(bool refreshGrant, OAuthMethod method, string brain, Caller caller)
+    {
+        var operation = refreshGrant ? method.ExternalOperations?.Refresh : method.ExternalOperations?.CodeExchange;
+        if (operation is null) { return null; }
+        var trace = TraceContext.Current;
+        if (trace is null || trace.BrainId != brain || trace.PayerAccountId != (caller.For?.Account ?? caller.Brain.Value))
+        {
+            throw new UnauthorizedAccessException("The token exchange requires the current owner's compute trace.");
+        }
+        if (operations.GetOperation(operation).Integration != method.IntegrationId)
+        {
+            throw new InvalidOperationException("The OAuth operation must belong to its declared integration.");
+        }
+        return operation;
     }
 }

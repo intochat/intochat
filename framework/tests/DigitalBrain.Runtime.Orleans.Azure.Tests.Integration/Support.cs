@@ -42,7 +42,6 @@ public sealed class DriveModule : Module
     public static ModuleManifest Manifest { get; } = new([], [], [Need.State("drive")], [], []);
 }
 
-/// <summary>A stand-in for BrainLog (os AddBrainStorage): the host's cluster store registration.</summary>
 public sealed class FakeClusterStore : IClusterStoreRegistration, IGrainStorage
 {
     public int Registered { get; private set; }
@@ -65,14 +64,12 @@ internal static class CloudHosts
     public const string Vault = "https://test-vault.vault.azure.net/";
     public const string MasterKey = "test-master-key-from-the-in-memory-vault";
 
-    /// <summary>Replaces Key Vault with an in-memory source holding the master key (tests only).</summary>
     public static CloudProfile Profile() => new((builder, _) => builder.AddInMemoryCollection(
         new Dictionary<string, string?> { [RuntimeOptions.Default.MasterKeyKey] = MasterKey }));
 
     public static IHost Build(string storage, string home, IClusterStoreRegistration? cluster, string clusterId, params Type[] modules)
         => Build(storage, home, cluster, clusterId, Vault, production: false, modules);
 
-    /// <summary>A null vault leaves DigitalBrain:Cloud:KeyVault unset; production uses the real profile (no vault source swap).</summary>
     public static IHost Build(string storage, string home, IClusterStoreRegistration? cluster, string clusterId, string? vault, bool production, params Type[] modules)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
@@ -128,7 +125,8 @@ internal sealed class TempHome : IDisposable
             }
             catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < 9)
             {
-                Thread.Sleep(150);
+                using var pause = new ManualResetEventSlim(initialState: false);
+                pause.Wait(150);
             }
         }
     }

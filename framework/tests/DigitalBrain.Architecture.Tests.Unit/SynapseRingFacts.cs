@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
 
-// The synapse types live in the core: they reference no runtime and no test host.
 public sealed partial class SynapseRingFacts
 {
     [GeneratedRegex(@"\bDigitalBrain\s*\.\s*(Runtime|Testing)\b")]

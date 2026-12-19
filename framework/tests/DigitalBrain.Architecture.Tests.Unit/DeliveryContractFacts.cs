@@ -1,6 +1,5 @@
 namespace DigitalBrain.Architecture.Tests.Unit;
 
-// RT-03, 04 D-07: the delivery contract exists before stream code and names every guarantee.
 public sealed class DeliveryContractFacts
 {
     private static readonly string[] Headings =

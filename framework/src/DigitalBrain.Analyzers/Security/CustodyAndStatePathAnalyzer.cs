@@ -6,11 +6,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Security;
 
-/// <summary>
-/// DB0052: refuses direct instantiation of <c>KeyFileMachineKeyProtector</c> outside the legacy
-/// <c>MachineKeyProtectors</c> platform selector, and refuses <c>Path.GetTempPath()</c> / literal <c>/tmp</c>
-/// storage roots inside key-custody, secret-vault, or secret-sealer types.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CustodyAndStatePathAnalyzer : DiagnosticAnalyzer
 {

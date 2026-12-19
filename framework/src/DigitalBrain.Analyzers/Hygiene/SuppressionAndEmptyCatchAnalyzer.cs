@@ -22,30 +22,23 @@ public sealed class SuppressionAndEmptyCatchAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeTree(SyntaxTreeAnalysisContext context)
     {
         var path = context.Tree.FilePath;
-        if (GeneratedFileFilter.IsGeneratedPath(path) ||
-            GeneratedFileFilter.IsBehaviorScriptPath(path) ||
-            GeneratedFileFilter.IsAnalyzerPayloadFile(path))
+        if (GeneratedFileFilter.IsGeneratedPath(path) || GeneratedFileFilter.IsBehaviorScriptPath(path) || GeneratedFileFilter.IsAnalyzerPayloadFile(path))
         {
             return;
         }
 
         var root = context.Tree.GetRoot(context.CancellationToken);
-
         foreach (var trivia in root.DescendantTrivia(descendIntoTrivia: true))
         {
-            if (trivia.GetStructure() is PragmaWarningDirectiveTriviaSyntax pragma &&
-                pragma.DisableOrRestoreKeyword.IsKind(SyntaxKind.DisableKeyword))
+            if (trivia.GetStructure() is PragmaWarningDirectiveTriviaSyntax pragma && pragma.DisableOrRestoreKeyword.IsKind(SyntaxKind.DisableKeyword))
             {
                 context.ReportDiagnostic(Diagnostic.Create(Rules.SuppressionAndEmptyCatch, pragma.GetLocation(), "#pragma warning disable"));
             }
         }
 
-        foreach (var clause in root.DescendantNodes().OfType<CatchClauseSyntax>())
+        foreach (var clause in root.DescendantNodes().OfType<CatchClauseSyntax>().Where(static c => c.Block.Statements.Count == 0))
         {
-            if (clause.Block.Statements.Count == 0)
-            {
-                context.ReportDiagnostic(Diagnostic.Create(Rules.SuppressionAndEmptyCatch, clause.CatchKeyword.GetLocation(), "empty catch"));
-            }
+            context.ReportDiagnostic(Diagnostic.Create(Rules.SuppressionAndEmptyCatch, clause.CatchKeyword.GetLocation(), "empty catch"));
         }
     }
 }

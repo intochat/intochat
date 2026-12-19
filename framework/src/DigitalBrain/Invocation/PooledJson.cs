@@ -3,10 +3,6 @@ using System.Text.Json;
 
 namespace DigitalBrain.Invocation;
 
-/// <summary>
-/// Encodes a value once into a per-thread reused buffer and writer, then keeps the bytes as a self-owned <see cref="JsonElement"/>:
-/// one encoding pass, no per-call writer or growth buffers.
-/// </summary>
 internal static class PooledJson
 {
     [ThreadStatic]
@@ -15,7 +11,6 @@ internal static class PooledJson
     [ThreadStatic]
     private static Utf8JsonWriter? _writer;
 
-    // Buffers above this size are dropped after use instead of being kept per thread.
     private const int KeepBytes = 256 * 1024;
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported; AOT uses RuntimeTypeInfoResolver.WriteAotValue.")]

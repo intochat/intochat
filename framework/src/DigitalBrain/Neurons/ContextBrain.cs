@@ -6,7 +6,6 @@ using DigitalBrain.Kernel;
 
 namespace DigitalBrain.Neurons;
 
-/// <summary>Resolves <see cref="IBrain"/> contract addresses consistently across runtimes, simulation, and edge clients.</summary>
 internal static class BrainAddress
 {
     public static NeuronId IdOf(BrainId brain, Type contract)
@@ -104,7 +103,6 @@ internal static class BrainAddress
     }
 }
 
-/// <summary>Streams <see cref="BrainEvent{TSignal}"/> entries from an <see cref="ISignalHistory"/> journal.</summary>
 internal static class BrainSignalStream
 {
     public static IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(
@@ -172,33 +170,17 @@ internal static class BrainSignalStream
     }
 
     private static async IAsyncEnumerable<BrainEvent<Signal>> StreamMulti(
-        ISignalHistory history,
-        Task<SignalPage> head,
-        Type[] accepted,
-        string? from,
-        [EnumeratorCancellation] CancellationToken ct)
+        ISignalHistory history, Task<SignalPage> head, Type[] accepted, string? from, [EnumeratorCancellation] CancellationToken ct)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var since = (await head.ConfigureAwait(false)).Last;
         await foreach (var entry in history.Watch(since, linked.Token).ConfigureAwait(false))
         {
-            if (!MatchesPublisher(entry.Publisher, from))
-            {
-                continue;
-            }
+            if (!MatchesPublisher(entry.Publisher, from)) { continue; }
             var signalType = entry.Signal.GetType();
-            for (var i = 0; i < accepted.Length; i++)
+            if (Array.Exists(accepted, type => type.IsAssignableFrom(signalType)))
             {
-                if (accepted[i].IsAssignableFrom(signalType))
-                {
-                    yield return new BrainEvent<Signal>(
-                        entry.Sequence,
-                        entry.Publisher,
-                        entry.TraceId ?? string.Empty,
-                        entry.At,
-                        entry.Signal);
-                    break;
-                }
+                yield return new BrainEvent<Signal>(entry.Sequence, entry.Publisher, entry.TraceId ?? string.Empty, entry.At, entry.Signal);
             }
         }
     }
@@ -210,7 +192,6 @@ internal static class BrainSignalStream
     }
 }
 
-/// <summary><see cref="IBrain"/> implementation backed by an attached <see cref="INeuronContext"/>.</summary>
 internal sealed class ContextBrain(INeuronContext context) : IBrain
 {
     public BrainId Id => context.Id.Brain;

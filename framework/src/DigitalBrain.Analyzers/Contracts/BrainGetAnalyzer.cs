@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -7,9 +6,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Contracts;
 
-/// <summary>
-/// DB0034: validates <c>IBrain.Get&lt;TContract&gt;(...)</c> and <c>IBrain.On&lt;TSignal&gt;(...)</c> invocations at compile time.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class BrainGetAnalyzer : DiagnosticAnalyzer
 {
@@ -21,10 +17,8 @@ public sealed class BrainGetAnalyzer : DiagnosticAnalyzer
     private const string NeuronAliasAttr = "DigitalBrain.Contracts.NeuronAliasAttribute";
     private const string ConnectionContractAttr = "DigitalBrain.Contracts.ConnectionContractAttribute";
 
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.BrainGetContract);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
@@ -35,12 +29,8 @@ public sealed class BrainGetAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context)
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
-        if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method)
-        {
-            return;
-        }
-
-        if (Rules.FullName(method.ContainingType) != BrainInterface)
+        if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method
+            || Rules.FullName(method.ContainingType) != BrainInterface)
         {
             return;
         }
@@ -48,10 +38,8 @@ public sealed class BrainGetAnalyzer : DiagnosticAnalyzer
         if (method.Name == "Get" && method.TypeArguments.Length == 1)
         {
             AnalyzeGet(context, invocation, method, method.TypeArguments[0]);
-            return;
         }
-
-        if (method.Name == "On")
+        else if (method.Name == "On")
         {
             AnalyzeOn(context, invocation, method);
         }
@@ -64,73 +52,55 @@ public sealed class BrainGetAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var caller = EnclosingName(context);
         if (contract.TypeKind != TypeKind.Interface || contract is not INamedTypeSymbol named)
         {
-            context.ReportDiagnostic(Diagnostic.Create(
-                Rules.BrainGetContract,
-                invocation.GetLocation(),
-                caller,
-                contract.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
-                "Get",
-                "type argument must be a contract interface, not a concrete class or value type"));
+            Report(context, invocation.GetLocation(), contract.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), "Get",
+                "type argument must be a contract interface, not a concrete class or value type");
             return;
         }
 
         if (method.Parameters.Length == 0)
         {
-            var full = Rules.FullName(named);
-            if (full == ScreenInterface)
-            {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    Rules.BrainGetContract,
-                    invocation.GetLocation(),
-                    caller,
-                    named.Name,
-                    "Get",
-                    "IScreen requires an explicit screen key; call Get<IScreen>(key)"));
-                return;
-            }
-
-            if (IsConnectionContract(named))
-            {
-                if (!DeclaresDefaultKey(named))
-                {
-                    context.ReportDiagnostic(Diagnostic.Create(
-                        Rules.BrainGetContract,
-                        invocation.GetLocation(),
-                        caller,
-                        named.Name,
-                        "Get",
-                        "connection contracts without [DefaultNeuronKey] require an explicit connection key"));
-                }
-                return;
-            }
-
-            if (!DeclaresNeuronType(named))
-            {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    Rules.BrainGetContract,
-                    invocation.GetLocation(),
-                    caller,
-                    named.Name,
-                    "Get",
-                    "contract declares no [DefaultNeuronType] attribute for parameterless resolution"));
-            }
+            AnalyzeParameterlessGet(context, invocation, named);
         }
         else if (method.Parameters.Length == 1 && method.Parameters[0].Type.SpecialType == SpecialType.System_String)
         {
-            var full = Rules.FullName(named);
-            if (full != ScreenInterface && full != ViewReaderInterface && !IsConnectionContract(named) && !DeclaresNeuronType(named))
+            AnalyzeStringKeyedGet(context, invocation, named);
+        }
+    }
+
+    private static void AnalyzeParameterlessGet(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation, INamedTypeSymbol named)
+    {
+        var full = Rules.FullName(named);
+        if (full == ScreenInterface)
+        {
+            Report(context, invocation.GetLocation(), named.Name, "Get", "IScreen requires an explicit screen key; call Get<IScreen>(key)");
+            return;
+        }
+
+        if (Rules.Has(named, ConnectionContractAttr))
+        {
+            if (!DeclaresDefaultKey(named))
             {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    Rules.BrainGetContract,
-                    invocation.GetLocation(),
-                    caller,
-                    named.Name,
-                    "Get",
-                    "contract declares no [DefaultNeuronType] attribute; pass a NeuronId or annotate the contract with [DefaultNeuronType]"));
+                Report(context, invocation.GetLocation(), named.Name, "Get", "connection contracts without [DefaultNeuronKey] require an explicit connection key");
             }
+
+            return;
+        }
+
+        if (!DeclaresNeuronType(named))
+        {
+            Report(context, invocation.GetLocation(), named.Name, "Get", "contract declares no [DefaultNeuronType] attribute for parameterless resolution");
+        }
+    }
+
+    private static void AnalyzeStringKeyedGet(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation, INamedTypeSymbol named)
+    {
+        var full = Rules.FullName(named);
+        if (full != ScreenInterface && full != ViewReaderInterface && !Rules.Has(named, ConnectionContractAttr) && !DeclaresNeuronType(named))
+        {
+            Report(context, invocation.GetLocation(), named.Name, "Get",
+                "contract declares no [DefaultNeuronType] attribute; pass a NeuronId or annotate the contract with [DefaultNeuronType]");
         }
     }
 
@@ -138,24 +108,7 @@ public sealed class BrainGetAnalyzer : DiagnosticAnalyzer
     {
         if (method.TypeArguments.Length > 0)
         {
-            foreach (var signal in method.TypeArguments)
-            {
-                if (signal.TypeKind is TypeKind.TypeParameter or TypeKind.Error)
-                {
-                    continue;
-                }
-
-                if (!Rules.IsOrDerivesFrom(signal, Rules.SignalType))
-                {
-                    context.ReportDiagnostic(Diagnostic.Create(
-                        Rules.BrainGetContract,
-                        invocation.GetLocation(),
-                        EnclosingName(context),
-                        signal.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
-                        "On",
-                        "type argument must derive from DigitalBrain.Signal"));
-                }
-            }
+            AnalyzeOnTypeArguments(context, invocation, method.TypeArguments);
             return;
         }
 
@@ -166,29 +119,42 @@ public sealed class BrainGetAnalyzer : DiagnosticAnalyzer
 
         foreach (var node in invocation.ArgumentList.Arguments[0].Expression.DescendantNodesAndSelf())
         {
-            if (node is not TypeOfExpressionSyntax typeOfSyntax)
+            if (node is TypeOfExpressionSyntax typeOfSyntax)
             {
-                continue;
-            }
-
-            var info = context.SemanticModel.GetTypeInfo(typeOfSyntax.Type, context.CancellationToken).Type;
-            if (info is null || info.TypeKind is TypeKind.TypeParameter or TypeKind.Error)
-            {
-                continue;
-            }
-
-            if (!Rules.IsOrDerivesFrom(info, Rules.SignalType))
-            {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    Rules.BrainGetContract,
-                    typeOfSyntax.GetLocation(),
-                    EnclosingName(context),
-                    info.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
-                    "On",
-                    "every watched type must derive from DigitalBrain.Signal"));
+                AnalyzeOnTypeOf(context, typeOfSyntax);
             }
         }
     }
+
+    private static void AnalyzeOnTypeArguments(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation, ImmutableArray<ITypeSymbol> typeArguments)
+    {
+        foreach (var signal in typeArguments)
+        {
+            if (signal.TypeKind is not (TypeKind.TypeParameter or TypeKind.Error) && !Rules.IsOrDerivesFrom(signal, Rules.SignalType))
+            {
+                Report(context, invocation.GetLocation(), signal.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                    "On", "type argument must derive from DigitalBrain.Signal");
+            }
+        }
+    }
+
+    private static void AnalyzeOnTypeOf(SyntaxNodeAnalysisContext context, TypeOfExpressionSyntax typeOfSyntax)
+    {
+        var info = context.SemanticModel.GetTypeInfo(typeOfSyntax.Type, context.CancellationToken).Type;
+        if (info is null || info.TypeKind is TypeKind.TypeParameter or TypeKind.Error)
+        {
+            return;
+        }
+
+        if (!Rules.IsOrDerivesFrom(info, Rules.SignalType))
+        {
+            Report(context, typeOfSyntax.GetLocation(), info.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                "On", "every watched type must derive from DigitalBrain.Signal");
+        }
+    }
+
+    private static void Report(SyntaxNodeAnalysisContext context, Location location, string target, string method, string detail)
+        => context.ReportDiagnostic(Diagnostic.Create(Rules.BrainGetContract, location, EnclosingName(context), target, method, detail));
 
     private static bool DeclaresNeuronType(INamedTypeSymbol iface)
     {
@@ -207,8 +173,6 @@ public sealed class BrainGetAnalyzer : DiagnosticAnalyzer
 
         return false;
     }
-
-    private static bool IsConnectionContract(INamedTypeSymbol iface) => Rules.Has(iface, ConnectionContractAttr);
 
     private static bool DeclaresDefaultKey(INamedTypeSymbol iface)
     {

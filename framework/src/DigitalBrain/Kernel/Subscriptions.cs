@@ -12,7 +12,6 @@ internal sealed record Subscription(NeuronId? Source, ImmutableSortedSet<string>
     public bool Covers(NeuronId subscriber, NeuronId publisher)
         => Source is null || BrainSourceFilter.MatchesNeuronId(publisher, Source.Value);
 
-    // The one alias rule of every subscription: a held alias wants its own signals and those whose type derives from its type.
     public bool Wants(NeuronId subscriber, NeuronId publisher, string alias, Func<string, Type?> typeOf)
         => Covers(subscriber, publisher)
            && (Aliases.Contains(alias) || (typeOf(alias) is { } type && Aliases.Any(held => typeOf(held)?.IsAssignableFrom(type) == true)));
@@ -69,7 +68,6 @@ internal sealed record Subscriptions(NeuronId Subscriber, ImmutableList<Subscrip
         return position == held.Cursor ? this : this with { Entries = Entries.Replace(held, held with { Cursor = position, At = now }) };
     }
 
-    /// <summary>Marks the cursor of <paramref name="entry"/> as reported at <paramref name="now"/> without moving it: a live reader keeps pinning.</summary>
     public Subscriptions Renew(Subscription entry, DateTimeOffset now)
         => Of(entry.Source) is { } held && held.At < now ? this with { Entries = Entries.Replace(held, held with { At = now }) } : this;
 
@@ -84,59 +82,42 @@ internal sealed record Subscriptions(NeuronId Subscriber, ImmutableList<Subscrip
         try
         {
             using var doc = JsonDocument.Parse(bytes);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return None(subscriber);
-            }
-
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) { return None(subscriber); }
             if (doc.RootElement.TryGetProperty("Sources", out var sourcesProp) || doc.RootElement.TryGetProperty("sources", out sourcesProp))
             {
-                var entries = new List<Subscription>();
-                if (sourcesProp.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var s in sourcesProp.EnumerateArray())
-                    {
-                        var srcStr = s.TryGetProperty("Source", out var sp) || s.TryGetProperty("source", out sp) ? sp.GetString() : null;
-                        var isWide = srcStr == "*" || string.IsNullOrEmpty(srcStr);
-                        NeuronId? sourceId = isWide ? null : (NeuronId.TryParse(srcStr, out var parsed) ? parsed : null);
-                        if (!isWide && sourceId is null) { continue; }
-                        if (sourceId == subscriber || (sourceId is { } src && src.Brain != subscriber.Brain)) { continue; }
-
-                        var aliasesList = new List<string>();
-                        if (s.TryGetProperty("Aliases", out var ap) || s.TryGetProperty("aliases", out ap))
-                        {
-                            if (ap.ValueKind == JsonValueKind.Array)
-                            {
-                                foreach (var a in ap.EnumerateArray())
-                                {
-                                    var str = a.GetString();
-                                    if (!string.IsNullOrWhiteSpace(str)) { aliasesList.Add(str); }
-                                }
-                            }
-                        }
-                        var aliases = ImmutableSortedSet.CreateRange(StringComparer.Ordinal, aliasesList);
-                        if (aliases.IsEmpty) { continue; }
-
-                        long cursor = 0;
-                        if ((s.TryGetProperty("Cursor", out var cp) || s.TryGetProperty("cursor", out cp)) && cp.TryGetInt64(out var cVal))
-                        {
-                            cursor = cVal;
-                        }
-                        entries.Add(new Subscription(sourceId, aliases, new Position(cursor), DateTimeOffset.UtcNow));
-                    }
-                }
-                return new Subscriptions(subscriber, [.. entries]);
+                return DecodeLegacySources(subscriber, sourcesProp);
             }
-
             var decoded = JsonSerializer.Deserialize(bytes.Span, RuntimeJsonContext.Default.Subscriptions) ?? None(subscriber);
             if (decoded.Entries is null) { return None(subscriber); }
             var valid = decoded.Entries.Where(e => e.Source is null || (e.Source.Value.Brain == subscriber.Brain && e.Source.Value != subscriber));
             return new Subscriptions(subscriber, [.. valid]);
         }
-        catch (Exception)
+        catch (Exception) { return None(subscriber); }
+    }
+
+    private static Subscriptions DecodeLegacySources(NeuronId subscriber, JsonElement sourcesProp)
+    {
+        if (sourcesProp.ValueKind != JsonValueKind.Array) { return None(subscriber); }
+        var entries = new List<Subscription>();
+        foreach (var s in sourcesProp.EnumerateArray())
         {
-            return None(subscriber);
+            if (TryDecodeLegacyEntry(subscriber, s) is { } entry) { entries.Add(entry); }
         }
+        return new Subscriptions(subscriber, [.. entries]);
+    }
+
+    private static Subscription? TryDecodeLegacyEntry(NeuronId subscriber, JsonElement s)
+    {
+        var srcStr = s.TryGetProperty("Source", out var sp) || s.TryGetProperty("source", out sp) ? sp.GetString() : null;
+        var isWide = srcStr == "*" || string.IsNullOrEmpty(srcStr);
+        NeuronId? sourceId = isWide ? null : (NeuronId.TryParse(srcStr, out var parsed) ? parsed : null);
+        if ((!isWide && sourceId is null) || sourceId == subscriber || (sourceId is { } src && src.Brain != subscriber.Brain)) { return null; }
+        if (!s.TryGetProperty("Aliases", out var ap) && !s.TryGetProperty("aliases", out ap)) { return null; }
+        if (ap.ValueKind != JsonValueKind.Array) { return null; }
+        var aliases = ImmutableSortedSet.CreateRange(StringComparer.Ordinal, ap.EnumerateArray().Select(a => a.GetString()).Where(static str => !string.IsNullOrWhiteSpace(str)).Cast<string>());
+        if (aliases.IsEmpty) { return null; }
+        long cursor = (s.TryGetProperty("Cursor", out var cp) || s.TryGetProperty("cursor", out cp)) && cp.TryGetInt64(out var cVal) ? cVal : 0;
+        return new Subscription(sourceId, aliases, new Position(cursor), DateTimeOffset.UtcNow);
     }
 
     private static ImmutableSortedSet<string> Named(IEnumerable<string> aliases)

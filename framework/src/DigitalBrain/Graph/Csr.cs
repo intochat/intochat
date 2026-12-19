@@ -2,12 +2,10 @@ using System.Runtime.CompilerServices;
 
 namespace DigitalBrain.Graph;
 
-/// <summary>Builds and reads compressed sparse row snapshots.</summary>
 internal static class Csr
 {
     private static readonly ConditionalWeakTable<GraphSnapshot, Tuple<int[], int[], int[]>> Reversed = new();
 
-    /// <summary>Builds a snapshot from a sink. Duplicate edges (same from, to and kind) collapse into one with summed weight.</summary>
     public static GraphSnapshot Build(long revision, GraphSink sink)
     {
         var n = sink.Nodes.Count;
@@ -23,25 +21,12 @@ internal static class Csr
         var col = new int[ordered.Length];
         var kinds = new GraphEdgeKind[ordered.Length];
         var weights = new float[ordered.Length];
-        for (var e = 0; e < ordered.Length; e++)
-        {
-            col[e] = ordered[e].Key.Item2;
-            kinds[e] = ordered[e].Key.Item3;
-            weights[e] = ordered[e].Value;
-        }
+        for (var e = 0; e < ordered.Length; e++) { col[e] = ordered[e].Key.Item2; kinds[e] = ordered[e].Key.Item3; weights[e] = ordered[e].Value; }
         return new GraphSnapshot(
-            revision,
-            [.. sink.Nodes.Select(node => node.Id)],
-            [.. sink.Nodes.Select(node => node.Kind)],
-            [.. sink.Nodes.Select(node => node.Label)],
-            rowStart,
-            col,
-            kinds,
-            weights);
+            revision, [.. sink.Nodes.Select(node => node.Id)], [.. sink.Nodes.Select(node => node.Kind)],
+            [.. sink.Nodes.Select(node => node.Label)], rowStart, col, kinds, weights);
     }
 
-    /// <summary>In-edges as row starts and sources, so walks can go against the arrows.</summary>
-    /// <remarks>Memoized per snapshot instance; callers must treat the arrays as read-only.</remarks>
     public static (int[] RowStart, int[] Source, int[] Edge) Reverse(GraphSnapshot g)
     {
         var reversed = Reversed.GetValue(g, static s => BuildReverse(s));

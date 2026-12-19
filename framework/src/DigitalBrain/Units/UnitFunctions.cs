@@ -58,39 +58,35 @@ internal sealed class BoundFunction
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(_budget);
         var token = budget.Token;
+        var arguments = BuildArguments(call, state, token);
+        if (Shape.PerAnswer && call.Signal is Answered answered) { return InvokePerAnswer(answered, state, arguments, token); }
+        var returned = InvokeStatic(arguments);
+        if (returned is not Task task) { return returned; }
+        await task.WaitAsync(token).ConfigureAwait(true);
+        return await TaskBoxing.ResultAsync(task, _awaited).ConfigureAwait(true);
+    }
 
+    private object?[] BuildArguments(UnitCall call, object state, CancellationToken token)
+    {
         var arguments = new object?[_takes.Length];
         for (var i = 0; i < _takes.Length; i++)
         {
             arguments[i] = _takes[i] switch
             {
-                Take.State => state,
-                Take.Signal => call.Signal,
-                Take.Envelope => call.Envelope,
-                Take.Cancellation => token,
-                _ => null
+                Take.State => state, Take.Signal => call.Signal, Take.Envelope => call.Envelope, Take.Cancellation => token, _ => null
             };
         }
+        return arguments;
+    }
 
-        if (Shape.PerAnswer && call.Signal is Answered answered)
-        {
-            return InvokePerAnswer(answered, state, arguments, token);
-        }
-
-        object? returned;
-        try
-        {
-            returned = Shape.Function.Invoke(null, BindingFlags.DoNotWrapExceptions, null, arguments, null);
-        }
+    private object? InvokeStatic(object?[] arguments)
+    {
+        try { return Shape.Function.Invoke(null, BindingFlags.DoNotWrapExceptions, null, arguments, null); }
         catch (TargetInvocationException ex) when (ex.InnerException is not null)
         {
             ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
             throw;
         }
-
-        if (returned is not Task task) { return returned; }
-        await task.WaitAsync(token).ConfigureAwait(true);
-        return await TaskBoxing.ResultAsync(task, _awaited).ConfigureAwait(true);
     }
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reaction<T> properties are preserved for compiled and collectible synapse units.")]
@@ -100,43 +96,35 @@ internal sealed class BoundFunction
         var signals = new List<Signal>();
         var asks = new List<Ask>();
         var touched = false;
-
         foreach (var answer in answered.Answers)
         {
             token.ThrowIfCancellationRequested();
             arguments[_answerIndex] = answer;
             arguments[_stateIndex] = current;
-            object? step;
-            try
-            {
-                step = Shape.Function.Invoke(null, BindingFlags.DoNotWrapExceptions, null, arguments, null);
-            }
-            catch (TargetInvocationException ex) when (ex.InnerException is not null)
-            {
-                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
-                throw;
-            }
-
-            if (step is null) continue;
-            var stepType = step.GetType();
-            if (stepType.IsGenericType && stepType.GetGenericTypeDefinition() == typeof(Reaction<>))
-            {
-                var next = stepType.GetProperty("Next")!.GetValue(step)!;
-                var sigs = (IReadOnlyList<Signal>)stepType.GetProperty("Signals")!.GetValue(step)!;
-                var ak = (IReadOnlyList<Ask>)stepType.GetProperty("Asks")!.GetValue(step)!;
-                touched |= !ReferenceEquals(next, current) || sigs.Count > 0 || ak.Count > 0;
-                current = next;
-                signals.AddRange(sigs);
-                asks.AddRange(ak);
-            }
-            else
-            {
-                touched |= !ReferenceEquals(step, current);
-                current = step;
-            }
+            if (InvokeStatic(arguments) is not { } step) { continue; }
+            touched |= AccumulateAnswerStep(step, ref current, signals, asks);
         }
-
         return touched ? CreateReaction(current, signals, asks) : state;
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reaction<T> properties are preserved for compiled and collectible synapse units.")]
+    private static bool AccumulateAnswerStep(object step, ref object current, List<Signal> signals, List<Ask> asks)
+    {
+        var stepType = step.GetType();
+        if (stepType.IsGenericType && stepType.GetGenericTypeDefinition() == typeof(Reaction<>))
+        {
+            var next = stepType.GetProperty("Next")!.GetValue(step)!;
+            var sigs = (IReadOnlyList<Signal>)stepType.GetProperty("Signals")!.GetValue(step)!;
+            var ak = (IReadOnlyList<Ask>)stepType.GetProperty("Asks")!.GetValue(step)!;
+            var changed = !ReferenceEquals(next, current) || sigs.Count > 0 || ak.Count > 0;
+            current = next;
+            signals.AddRange(sigs);
+            asks.AddRange(ak);
+            return changed;
+        }
+        var diff = !ReferenceEquals(step, current);
+        current = step;
+        return diff;
     }
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reaction<T> constructors and properties are preserved for synapse units.")]

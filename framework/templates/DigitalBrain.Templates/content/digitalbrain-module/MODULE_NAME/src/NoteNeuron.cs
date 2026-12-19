@@ -1,10 +1,9 @@
-using DigitalBrain.Neurons;
 using DigitalBrain;
+using DigitalBrain.Neurons;
 using MODULE_NAMESPACE.Contracts;
 
 namespace MODULE_NAMESPACE;
 
-/// <summary>Published when a note is recorded.</summary>
 [Signal("MODULE_ID.recorded")]
 public sealed record Recorded(string Text) : Signal;
 

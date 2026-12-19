@@ -524,7 +524,7 @@
         "label": "Copy link",
         "intent": {
           "intentKind": "Copy",
-          "arg": "https://intochat.io"
+          "arg": "https://example.com"
         },
         "automationName": "Copy link",
         "tooltip": "Copies the link"
@@ -3475,7 +3475,7 @@
     "examples": [
       {
         "kind": "markdown",
-        "value": "## Release notes\n\n- **Faster** sync\n- A new `Card` footer\n\nSee [the docs](https://intochat.io)."
+        "value": "## Release notes\n\n- **Faster** sync\n- A new `Card` footer\n\nSee [the docs](https://example.com)."
       }
     ]
   },

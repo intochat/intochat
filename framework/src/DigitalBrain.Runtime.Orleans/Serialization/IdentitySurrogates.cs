@@ -1,9 +1,9 @@
 using DigitalBrain.Capabilities.Identity;
 using Orleans;
+using IdentityBrainEntry = DigitalBrain.Capabilities.Identity.BrainEntry;
 
 namespace DigitalBrain.Runtime.Orleans.Serialization;
 
-/// <summary>Orleans wire form of <see cref="Account"/>.</summary>
 [GenerateSerializer, Alias("identity.account")]
 internal struct AccountSurrogate
 {
@@ -33,7 +33,6 @@ internal sealed class AccountSurrogateConverter : IConverter<Account, AccountSur
     };
 }
 
-/// <summary>Orleans wire form of <see cref="Member"/>.</summary>
 [GenerateSerializer, Alias("identity.member")]
 internal struct MemberSurrogate
 {
@@ -69,7 +68,6 @@ internal sealed class MemberSurrogateConverter : IConverter<Member, MemberSurrog
     };
 }
 
-/// <summary>Orleans wire form of <see cref="DigitalBrain.Capabilities.Identity.BrainEntry"/>.</summary>
 [GenerateSerializer, Alias("identity.brain-entry")]
 internal struct BrainEntrySurrogate
 {
@@ -78,19 +76,18 @@ internal struct BrainEntrySurrogate
 }
 
 [RegisterConverter]
-internal sealed class BrainEntrySurrogateConverter : IConverter<DigitalBrain.Capabilities.Identity.BrainEntry, BrainEntrySurrogate>
+internal sealed class BrainEntrySurrogateConverter : IConverter<IdentityBrainEntry, BrainEntrySurrogate>
 {
-    public DigitalBrain.Capabilities.Identity.BrainEntry ConvertFromSurrogate(in BrainEntrySurrogate surrogate)
+    public IdentityBrainEntry ConvertFromSurrogate(in BrainEntrySurrogate surrogate)
         => new(surrogate.Id ?? "", surrogate.Kind);
 
-    public BrainEntrySurrogate ConvertToSurrogate(in DigitalBrain.Capabilities.Identity.BrainEntry value) => new()
+    public BrainEntrySurrogate ConvertToSurrogate(in IdentityBrainEntry value) => new()
     {
         Id = value.Id,
         Kind = value.Kind,
     };
 }
 
-/// <summary>Orleans wire form of <see cref="BrainProvision"/>.</summary>
 [GenerateSerializer, Alias("identity.brain-provision")]
 internal struct BrainProvisionSurrogate
 {
@@ -111,7 +108,6 @@ internal sealed class BrainProvisionSurrogateConverter : IConverter<BrainProvisi
     };
 }
 
-/// <summary>Orleans wire form of <see cref="CallDecision"/>.</summary>
 [GenerateSerializer, Alias("enforcement.call-decision")]
 internal struct CallDecisionSurrogate
 {
@@ -141,7 +137,6 @@ internal sealed class CallDecisionSurrogateConverter : IConverter<CallDecision, 
     };
 }
 
-/// <summary>Orleans wire form of <see cref="Grant"/>.</summary>
 [GenerateSerializer, Alias("identity.grant")]
 internal struct GrantSurrogate
 {
@@ -202,56 +197,4 @@ internal sealed class GrantSurrogateConverter : IConverter<Grant, GrantSurrogate
         Expires = value.Expires,
         Delegable = value.Delegable,
     };
-}
-
-/// <summary>Orleans wire form of <see cref="DigitalBrain.Capabilities.Mesh.ShardCid"/>.</summary>
-[GenerateSerializer, Alias("mesh.shard-cid")]
-internal struct ShardCidSurrogate
-{
-    [Id(0)] public string Value;
-}
-
-[RegisterConverter]
-internal sealed class ShardCidSurrogateConverter : IConverter<DigitalBrain.Capabilities.Mesh.ShardCid, ShardCidSurrogate>
-{
-    public DigitalBrain.Capabilities.Mesh.ShardCid ConvertFromSurrogate(in ShardCidSurrogate surrogate)
-        => string.IsNullOrEmpty(surrogate.Value) ? default : new DigitalBrain.Capabilities.Mesh.ShardCid(surrogate.Value);
-
-    public ShardCidSurrogate ConvertToSurrogate(in DigitalBrain.Capabilities.Mesh.ShardCid value)
-        => new() { Value = value.Value };
-}
-
-/// <summary>Orleans wire form of <see cref="DigitalBrain.Capabilities.Mesh.CapabilityGrantDecision"/>.</summary>
-[GenerateSerializer, Alias("mesh.grant-decision")]
-internal struct CapabilityGrantDecisionSurrogate
-{
-    [Id(0)] public bool Allowed;
-    [Id(1)] public DigitalBrain.Capabilities.Mesh.CapabilityGrantFailure Failure;
-}
-
-[RegisterConverter]
-internal sealed class CapabilityGrantDecisionSurrogateConverter : IConverter<DigitalBrain.Capabilities.Mesh.CapabilityGrantDecision, CapabilityGrantDecisionSurrogate>
-{
-    public DigitalBrain.Capabilities.Mesh.CapabilityGrantDecision ConvertFromSurrogate(in CapabilityGrantDecisionSurrogate surrogate)
-        => new(surrogate.Allowed, surrogate.Failure);
-
-    public CapabilityGrantDecisionSurrogate ConvertToSurrogate(in DigitalBrain.Capabilities.Mesh.CapabilityGrantDecision value)
-        => new() { Allowed = value.Allowed, Failure = value.Failure };
-}
-
-/// <summary>Orleans wire form of <see cref="DigitalBrain.BrainId"/>.</summary>
-[GenerateSerializer, Alias("brain.id")]
-internal struct BrainIdSurrogate
-{
-    [Id(0)] public string Value;
-}
-
-[RegisterConverter]
-internal sealed class BrainIdSurrogateConverter : IConverter<DigitalBrain.BrainId, BrainIdSurrogate>
-{
-    public DigitalBrain.BrainId ConvertFromSurrogate(in BrainIdSurrogate surrogate)
-        => string.IsNullOrEmpty(surrogate.Value) ? default : new DigitalBrain.BrainId(surrogate.Value);
-
-    public BrainIdSurrogate ConvertToSurrogate(in DigitalBrain.BrainId value)
-        => new() { Value = value.Value };
 }

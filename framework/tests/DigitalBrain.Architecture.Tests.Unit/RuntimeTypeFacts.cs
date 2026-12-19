@@ -4,15 +4,10 @@ using System.Text.RegularExpressions;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
 
-// 04 D-06, 06 specifics (keys never move), T-04-50, T-04-52: grain types, serializer and interface aliases, runtime neuron types
-// and the framework's synapse signals are persisted (grain ids, state stores, journal entries), so every one of them is pinned
-// in ContractManifest.json. Adding or renaming one in source without updating the manifest fails here and names the difference.
-// Read from source text: this project does not reference the runtime.
 public sealed partial class RuntimeTypeFacts
 {
     private static readonly string[] Scanned = ["DigitalBrain", "DigitalBrain.Runtime.Orleans"];
 
-    // The names this phase added (04-16 must-haves); the namespace prefix is pinned under "streams".
     private static readonly string[] PhaseNames =
     [
         "neuron.host", "neuron.host.reentrant", "neuron.host.stateless",
@@ -33,11 +28,9 @@ public sealed partial class RuntimeTypeFacts
     private static IEnumerable<string> Files()
         => Scanned.SelectMany(name => Repository.SourceFiles(Path.Combine(Repository.SourceRoot, name), "*.cs"));
 
-    // Source without comment lines: doc text such as <c>[Signal(alias)]</c> is not a declaration.
     private static string Code(string path)
         => string.Join('\n', File.ReadAllLines(path).Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));
 
-    // const string Name = "value", keyed by bare name and by Type.Name of the type declared before it.
     private static Dictionary<string, List<string>> Constants()
     {
         var constants = new Dictionary<string, List<string>>(StringComparer.Ordinal);
@@ -64,13 +57,7 @@ public sealed partial class RuntimeTypeFacts
     private static SortedSet<string> Captured(string kind)
     {
         var constants = Constants();
-        var pattern = kind switch
-        {
-            "grainTypes" => GrainTypePattern(),
-            "aliases" => AliasPattern(),
-            "neurons" => NeuronPattern(),
-            _ => SignalPattern(),
-        };
+        var pattern = PatternFor(kind);
         var names = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var path in Files())
         {
@@ -84,17 +71,26 @@ public sealed partial class RuntimeTypeFacts
                 names.Add(values![0]);
             }
         }
-        // Runtime neuron types and the framework's own signals are the ones pinned; module neurons belong to modules.
-        return kind switch
-        {
-            "neurons" => new(names.Where(name => name.StartsWith("runtime.", StringComparison.Ordinal) || name.StartsWith("unit.", StringComparison.Ordinal) || name == "policies"), StringComparer.Ordinal),
-            "signals" => new(names.Where(name => name.StartsWith("synapse.", StringComparison.Ordinal)
-                || name.StartsWith("brain.", StringComparison.Ordinal)
-                || name.StartsWith("kernel.", StringComparison.Ordinal)
-                || name.StartsWith("policy.", StringComparison.Ordinal)), StringComparer.Ordinal),
-            _ => names,
-        };
+        return FilterKind(kind, names);
     }
+
+    private static Regex PatternFor(string kind) => kind switch
+    {
+        "grainTypes" => GrainTypePattern(),
+        "aliases" => AliasPattern(),
+        "neurons" => NeuronPattern(),
+        _ => SignalPattern(),
+    };
+
+    private static SortedSet<string> FilterKind(string kind, SortedSet<string> names) => kind switch
+    {
+        "neurons" => new(names.Where(name => name.StartsWith("runtime.", StringComparison.Ordinal) || name.StartsWith("unit.", StringComparison.Ordinal) || name == "policies"), StringComparer.Ordinal),
+        "signals" => new(names.Where(name => name.StartsWith("synapse.", StringComparison.Ordinal)
+            || name.StartsWith("brain.", StringComparison.Ordinal)
+            || name.StartsWith("kernel.", StringComparison.Ordinal)
+            || name.StartsWith("policy.", StringComparison.Ordinal)), StringComparer.Ordinal),
+        _ => names,
+    };
 
     [Fact]
     public void Every_runtime_grain_type_alias_neuron_type_and_synapse_signal_is_pinned_in_ContractManifest()

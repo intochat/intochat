@@ -4,11 +4,6 @@ using DigitalBrain.Kernel;
 
 namespace DigitalBrain.Testing;
 
-/// <summary>
-/// <see cref="IClusterListeners"/> of a <see cref="TestOS"/> (04-19): every journal append of any brain is offered to the
-/// handlers, one signal at a time in append order, as tracked work (so <see cref="TestOS.Idle"/> waits for it). Registrations
-/// belong to the test host and survive <see cref="TestOS.Restart"/>, as a host's start-up registration would be made again.
-/// </summary>
 internal sealed class TestClusterListeners(TestOS os) : IClusterListeners
 {
     private readonly ConcurrentDictionary<(string Listener, Type Signal), Handler> _handlers = new();
@@ -16,7 +11,6 @@ internal sealed class TestClusterListeners(TestOS os) : IClusterListeners
     private Task _tail = Task.CompletedTask;
     private long _failures;
 
-    /// <summary>Handlers that threw.</summary>
     internal long Failures => Interlocked.Read(ref _failures);
 
     public Task<IAsyncDisposable> Listen<TSignal>(string listener, Func<NeuronId, TSignal, CancellationToken, Task> handler) where TSignal : Signal

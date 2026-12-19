@@ -8,21 +8,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigitalBrain.Runtime.Orleans.Capabilities;
 
-/// <summary>
-/// secrets@1 over the host's <see cref="ISecretVaultPort"/> (R4-02, D-02, D-15). A thin adapter: every member reads the caller
-/// stamped on the call (<see cref="ICallerAmbient"/>), which the port reads as well, and maps the port's NotFound/Denied to
-/// <see cref="SecretNotFound"/>/<see cref="SecretDenied"/>. A call with no stamped caller is denied
-/// (<see cref="UnauthorizedAccessException"/>), never defaulted. Logs carry names and references, never values. Named lookups
-/// and named references (<see cref="SecretRef.NamedPrefix"/>) require the caller's module to declare the secret in its
-/// manifest (<see cref="Declarations"/>, fail closed) before the port is called.
-/// </summary>
 public sealed partial class SecretsCapability : ISecrets
 {
     private readonly ISecretVaultPort _port;
     private readonly ILogger _logger;
     private readonly ICallerAmbient _callers;
 
-    /// <summary>Creates the capability over <paramref name="port"/>; <paramref name="callers"/> is the silo's ambient when null.</summary>
     public SecretsCapability(ISecretVaultPort port, ILogger<SecretsCapability>? logger = null, ICallerAmbient? callers = null)
     {
         ArgumentNullException.ThrowIfNull(port);
@@ -31,10 +22,8 @@ public sealed partial class SecretsCapability : ISecrets
         _callers = callers ?? OrleansCallerAmbient.Instance;
     }
 
-    /// <summary>The module declarations named secrets are checked against; <see cref="ModuleDeclarations.None"/> by default.</summary>
     public ModuleDeclarations Declarations { get; init; } = ModuleDeclarations.None;
 
-    /// <inheritdoc />
     public async Task<SecretRef> Set(string name, string label, string value, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -56,7 +45,6 @@ public sealed partial class SecretsCapability : ISecrets
         }
     }
 
-    /// <inheritdoc />
     public async Task Remove(string name, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -73,7 +61,6 @@ public sealed partial class SecretsCapability : ISecrets
         Removed(_logger, name, caller.For?.Principal ?? string.Empty);
     }
 
-    /// <inheritdoc />
     public async Task<string> Resolve(SecretRef secret, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(secret);
@@ -96,7 +83,6 @@ public sealed partial class SecretsCapability : ISecrets
         }
     }
 
-    /// <inheritdoc />
     public async Task<SealedSecret> Seal(string context, ReadOnlyMemory<byte> plaintext, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(context);
@@ -113,7 +99,6 @@ public sealed partial class SecretsCapability : ISecrets
         return sealedSecret;
     }
 
-    /// <inheritdoc />
     public async Task<byte[]> Open(string context, SealedSecret sealedSecret, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(context);
@@ -131,7 +116,6 @@ public sealed partial class SecretsCapability : ISecrets
         return plaintext;
     }
 
-    /// <inheritdoc />
     public async Task<SecretRef> Named(string name, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

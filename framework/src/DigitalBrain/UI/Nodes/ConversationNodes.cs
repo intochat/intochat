@@ -15,10 +15,8 @@ public sealed record Conversation(
     EmptyStateNode? Empty = null,
     string AutomationName = "") : Node
 {
-    /// <summary>The accessible name: the given one, or <see cref="Key"/> when none was given.</summary>
     public string AutomationName { get; init; } = !string.IsNullOrWhiteSpace(AutomationName) ? AutomationName : Key ?? "";
 
-    /// <inheritdoc />
     public bool Equals(Conversation? other) =>
         other is not null
         && Key == other.Key
@@ -31,11 +29,9 @@ public sealed record Conversation(
         && Equals(Stop, other.Stop)
         && Equals(Empty, other.Empty);
 
-    /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(Key, Messages.Count, Status);
 }
 
-/// <summary>One message in a <see cref="Conversation"/>.</summary>
 public sealed record MessageNode(
     string Id,
     string Role,
@@ -51,7 +47,6 @@ public sealed record MessageNode(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SenderIdentity? Sender = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AttachmentNode>? Attachments = null)
 {
-    /// <inheritdoc />
     public bool Equals(MessageNode? other) =>
         other is not null
         && Id == other.Id
@@ -68,14 +63,12 @@ public sealed record MessageNode(
         && Equals(Sender, other.Sender)
         && SequenceEquals(Attachments, other.Attachments);
 
-    /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(Id, Role, Text, Status);
 
     private static bool SequenceEquals<T>(IReadOnlyList<T>? a, IReadOnlyList<T>? b) =>
         ReferenceEquals(a, b) || (a is not null && b is not null && a.SequenceEqual(b));
 }
 
-/// <summary>One structured attachment or playable voice-note clip carried by a <see cref="MessageNode"/>.</summary>
 public sealed record AttachmentNode(
     string Id,
     string Kind,
@@ -86,7 +79,6 @@ public sealed record AttachmentNode(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DurationMs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Transcript = null);
 
-/// <summary>One tool / activity step inside a <see cref="MessageNode"/>.</summary>
 public sealed record ActivityNode(
     string Id,
     string Title,
@@ -95,8 +87,6 @@ public sealed record ActivityNode(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Category = null);
 
-/// <summary>The message input composer at the bottom of a <see cref="Conversation"/>.</summary>
-/// <remarks>A send carries <c>OnSubmit</c> with the typed text as <c>value</c>.</remarks>
 public sealed record ComposerNode(
     string Key,
     Command OnSubmit,
@@ -108,8 +98,5 @@ public sealed record ComposerNode(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActiveContextLabel = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Command? OnClearContext = null);
 
-/// <summary>An addressable model-picker activation target drawn by a chat thread.</summary>
-/// <param name="Key">The node's activation key.</param>
-/// <param name="OnSubmit">The command a pick sends, with the chosen model id as <c>value</c>.</param>
 public sealed record ModelSelectNode(string Key, Command OnSubmit);
 

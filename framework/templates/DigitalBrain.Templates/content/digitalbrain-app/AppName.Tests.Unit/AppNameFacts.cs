@@ -9,14 +9,12 @@ namespace APP_NAMESPACE.Tests.Unit;
 
 public sealed class APP_CLASSFacts
 {
-    // The generated baseline: one row per operation, the empty input, a fake for every required capability, under 30 s. Keep it.
     public static IEnumerable<TheoryDataRow<ScreenOperationCase>> Operations => ScreenBaseline.Cases(typeof(APP_CLASS));
 
     [Theory]
     [MemberData(nameof(Operations))]
     public Task Baseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
 
-    // Scenario: Opening shows the start view. Add one fact per scenario in the spec comment.
     [Fact]
     public async Task Opening_shows_the_start_view()
     {

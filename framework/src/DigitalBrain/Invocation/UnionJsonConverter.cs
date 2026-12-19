@@ -8,8 +8,6 @@ using System.Text.Json.Serialization;
 
 namespace DigitalBrain.Invocation;
 
-// A C# union is written as its case's object with a "$case" member naming the case type; plain System.Text.Json writes the
-// case's members only, so the case is lost on the way back.
 internal sealed class UnionJsonConverterFactory : JsonConverterFactory
 {
     public override bool CanConvert(Type typeToConvert) =>
@@ -84,7 +82,6 @@ internal sealed class UnionJsonConverter<T> : JsonConverter<T> where T : IUnion
         tagged.WriteTo(writer, options);
     }
 
-    // Stored unions need concrete cases: a runtime subtype of a case parameter (an Outcome's Refusal) could not be read back.
     private static string CaseName(Type type) =>
         Cases.TryGetValue(type.Name, out var constructor) && constructor.GetParameters()[0].ParameterType == type
             ? type.Name

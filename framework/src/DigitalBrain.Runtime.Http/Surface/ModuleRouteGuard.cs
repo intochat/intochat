@@ -1,11 +1,9 @@
-using DigitalBrain;
 using DigitalBrain.Errors;
 using DigitalBrain.Neurons;
 using Microsoft.AspNetCore.Http;
 
 namespace DigitalBrain.Runtime.Http.Surface;
 
-// The map from a module route's exceptions to HTTP; a group that throws plain neuron errors adds it once.
 public static class ModuleRouteGuard
 {
     public static async ValueTask<object?> Guard(EndpointFilterInvocationContext context, EndpointFilterDelegate next)

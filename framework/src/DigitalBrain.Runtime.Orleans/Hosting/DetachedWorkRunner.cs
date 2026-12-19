@@ -2,9 +2,6 @@ using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>
-/// Runs detached background work for a hosted neuron while keeping the grain alive and ensuring the keep-alive timer is always cleaned up.
-/// </summary>
 internal sealed partial class DetachedWorkRunner(IHostTicks ticks, ILogger logger)
 {
     private static readonly TimeSpan KeepAliveWindow = TimeSpan.FromSeconds(30);

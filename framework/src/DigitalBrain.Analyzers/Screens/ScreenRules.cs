@@ -3,7 +3,6 @@ using Microsoft.CodeAnalysis;
 
 namespace DigitalBrain.Analyzers.Screens;
 
-/// <summary>The screen rule descriptors DB0022, DB0025, DB0027, DB0028.</summary>
 public static class ScreenRules
 {
     public const string Category = "DigitalBrain.Screens";
@@ -36,7 +35,6 @@ public static class ScreenRules
         return null;
     }
 
-    /// <summary>A class that derives from Screen&lt;TState&gt;.</summary>
     internal static bool IsScreen(INamedTypeSymbol? type)
     {
         if (type is not { TypeKind: TypeKind.Class }) { return false; }
@@ -50,7 +48,6 @@ public static class ScreenRules
         return false;
     }
 
-    /// <summary>The innermost containing screen type of <paramref name="symbol"/>, or null.</summary>
     internal static INamedTypeSymbol? ContainingScreen(ISymbol? symbol)
     {
         for (var type = symbol as INamedTypeSymbol ?? symbol?.ContainingType; type is not null; type = type.ContainingType)

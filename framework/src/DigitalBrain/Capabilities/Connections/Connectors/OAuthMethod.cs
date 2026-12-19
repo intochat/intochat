@@ -1,7 +1,5 @@
 namespace DigitalBrain.Capabilities.Connections.Connectors;
 
-// One browser-authorized method of a connector. The client id and secret live in the named
-// Integration; the Platform owns the redirect, the callback, the code exchange and refresh.
 public sealed record OAuthMethod(
     string Id,
     string AuthorizationEndpoint,
@@ -12,12 +10,9 @@ public sealed record OAuthMethod(
     string ClientSecretField = "ClientSecret",
     bool Pkce = true)
 {
-    // Extra query parameters on the authorization URL (Google's access_type=offline).
     public Dictionary<string, string> AuthorizationParameters { get; init; } = new(StringComparer.Ordinal);
     public OAuthExternalOperations? ExternalOperations { get; init; }
 
-    // A public PKCE client: the authorization server accepts the code and refresh grants without a client secret, so a host that holds
-    // only the public client id (a desktop) can sign in. A configured secret is still sent.
     public bool PublicClient { get; init; }
 }
 

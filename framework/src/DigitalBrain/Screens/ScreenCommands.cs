@@ -5,13 +5,8 @@ using DigitalBrain.UI;
 
 namespace DigitalBrain;
 
-/// <summary>Commands a view carries: a typed signal sent back to the view's own neuron.</summary>
 public static class ScreenCommands
 {
-    /// <summary>
-    /// The command that brings <paramref name="signal"/> to the <c>[On]</c> reaction of the view's own neuron ("."). Null members are
-    /// left out of its args, so the view stays small and never names a reserved member ("by", "value") it does not set.
-    /// </summary>
     public static Command Sends<TSignal>(TSignal signal) where TSignal : Signal
     {
         ArgumentNullException.ThrowIfNull(signal);

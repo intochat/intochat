@@ -108,7 +108,7 @@ public sealed class ConversationNodeFacts
     {
         var diff = Ui.DiffCard(
             "pr-42",
-            "intochat/os",
+            "example/app",
             "main",
             "a1b2c3d",
             filesChanged: 1,
@@ -132,7 +132,7 @@ public sealed class ConversationNodeFacts
         Assert.Equal(view, back);
 
         var presented = PresentedView.From(new PublishedView("app.f2pr", 1, wire));
-        Assert.Contains("intochat/os", presented.Texts);
+        Assert.Contains("example/app", presented.Texts);
         Assert.Contains("src/App.cs", presented.Texts);
     }
 

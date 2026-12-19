@@ -35,8 +35,6 @@ public static class SecretReferences
         && reference.StartsWith("secret://", StringComparison.Ordinal)
         && reference.Length > "secret://".Length;
 
-    // Rebuilds the handle from the reference a vault returned, so a raw secret value can be posted
-    // once to the vault and only the reference travels onward.
     public static SecretRef FromReference(string reference, string label = "")
     {
         if (!IsReference(reference))

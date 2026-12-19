@@ -16,11 +16,6 @@ internal interface IHostNeuronContext
     string Silo { get; }
 }
 
-/// <summary>
-/// Thin Orleans adapter between a plain <see cref="Neuron"/> and its hosting grain.
-/// Delegates persistence/telemetry to <see cref="INeuronStore"/>, proxy creation to <see cref="NeuronProxyFactory"/>,
-/// detached work to <see cref="DetachedWorkRunner"/>, and synapse validation to <see cref="SynapseSubscription"/>.
-/// </summary>
 internal sealed class HostNeuronContext(
     NeuronId id,
     NeuronRegistration registration,

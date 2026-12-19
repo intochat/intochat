@@ -4,48 +4,26 @@ using DigitalBrain.Operations;
 
 namespace DigitalBrain.Capabilities.Storage;
 
-/// <summary>
-/// Capability handler for executing storage <see cref="WritePlan"/> operations.
-/// </summary>
 public sealed class StorageWriteHandler(IStorageOwnerSource ownerSource, StorageWriteResult? writeResult = null) : IOperationHandler<WritePlan>
 {
     private readonly IStorageOwnerSource _ownerSource = ownerSource ?? throw new ArgumentNullException(nameof(ownerSource));
     private readonly StorageWriteResult? _writeResult = writeResult;
 
-    /// <inheritdoc />
     public async Task<OperationApproval?> Describe(WritePlan plan, OperationScope scope, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(scope);
-        if (plan.DryRun)
-        {
-            return null;
-        }
-
+        if (plan.DryRun) { return null; }
         var owner = _ownerSource.For(scope.Brain, scope.Origin);
         var resultHandler = _writeResult ?? (scope.Services.GetService(typeof(StorageWriteResult)) as StorageWriteResult) ?? Awaited(scope);
-        var runner = new StorageWriteRunner(owner, resultHandler);
-        var question = await runner.Confirmation(plan, ct).ConfigureAwait(false);
+        var question = await new StorageWriteRunner(owner, resultHandler).Confirmation(plan, ct).ConfigureAwait(false);
         if (plan.RequiresPerson) { question = question with { RequiresPerson = true }; }
-
-        var policies = scope.Services.GetService(typeof(ConfirmationPolicies)) as ConfirmationPolicies;
-        var policy = policies?.For(scope.Brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
-
-        if (!ConfirmationRules.Asks(policy, question))
-        {
-            return null;
-        }
-
-        string? guard = null;
-        if (plan.Source is { } item)
-        {
-            guard = await Stamp(owner, item, ct).ConfigureAwait(false);
-        }
-
+        var policy = (scope.Services.GetService(typeof(ConfirmationPolicies)) as ConfirmationPolicies)?.For(scope.Brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
+        if (!ConfirmationRules.Asks(policy, question)) { return null; }
+        var guard = plan.Source is { } item ? await Stamp(owner, item, ct).ConfigureAwait(false) : null;
         return new OperationApproval(question, guard);
     }
 
-    /// <inheritdoc />
     public async Task<OperationResult> Run(WritePlan plan, IOperationNeuron operation, OperationScope scope, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -84,8 +62,6 @@ public sealed class StorageWriteHandler(IStorageOwnerSource ownerSource, Storage
         }
     }
 
-    // A storage write starts its own operation; its outcome is that operation's result. Without a query to wait on, the old
-    // refusal stays (before this, every operation-driven write reported "unsupported" even when the file was written).
     private static StorageWriteResult Awaited(OperationScope scope) => scope.Operations is { } query
         ? async (storage, id, ct) => (await OperationWait.For(query, id, ct).ConfigureAwait(false)).Result!
         : DefaultResult;

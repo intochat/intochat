@@ -2,12 +2,10 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain.UI;
 using DigitalBrain.Units;
 
 namespace DigitalBrain.Testing.Views;
 
-/// <summary>Writes and verifies deterministic JSON view fixtures.</summary>
 public static class ViewFixtures
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -18,7 +16,6 @@ public static class ViewFixtures
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// <summary>Writes a JSON file for <paramref name="view"/>.</summary>
     public static void Write(PublishedView view, string directory)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -30,7 +27,6 @@ public static class ViewFixtures
         File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
-    /// <summary>Verifies that <paramref name="view"/> matches the fixture in <paramref name="directory"/>, or writes it when <c>DIGITALBRAIN_UPDATE_VIEWS=1</c>.</summary>
     public static void Verify(PublishedView view, string directory)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -42,10 +38,8 @@ public static class ViewFixtures
             return;
         }
 
-        var fileName = $"{Slug(view.Alias)}.json";
-        var path = Path.Combine(directory, fileName);
+        var path = Path.Combine(directory, $"{Slug(view.Alias)}.json");
         var actualJson = NormalizeLineEndings(JsonSerializer.Serialize(view.View, JsonOptions));
-
         if (!File.Exists(path))
         {
             throw new ViewFixtureMismatchException(
@@ -60,7 +54,6 @@ public static class ViewFixtures
         }
     }
 
-    /// <summary>Converts a scenario title to its lowercase ASCII kebab-case file slug.</summary>
     public static string Slug(string title)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -101,8 +94,7 @@ public static class ViewFixtures
             var a = i < actualLines.Length ? actualLines[i] : "<eof>";
             if (!string.Equals(e, a, StringComparison.Ordinal))
             {
-                var diffLine = i + 1;
-                return $"View fixture mismatch for app '{appId}', scenario '{scenario}' at {path}:{diffLine}:\n  expected: {e}\n  actual:   {a}";
+                return $"View fixture mismatch for app '{appId}', scenario '{scenario}' at {path}:{i + 1}:\n  expected: {e}\n  actual:   {a}";
             }
         }
         return $"View fixture mismatch for app '{appId}', scenario '{scenario}' at {path}.";

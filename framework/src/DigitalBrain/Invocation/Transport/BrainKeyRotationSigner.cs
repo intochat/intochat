@@ -4,14 +4,10 @@ using System.Text;
 
 namespace DigitalBrain.Invocation;
 
-/// <summary>
-/// Creates and verifies signed <see cref="BrainKeyRotationProof"/> records for explicit key rotation.
-/// </summary>
 public static class BrainKeyRotationSigner
 {
     private static ReadOnlySpan<byte> DomainSeparator => "DigitalBrain.BrainKeyRotation.v1"u8;
 
-    /// <summary>Signs a key rotation proof using the brain's previous key pair.</summary>
     public static BrainKeyRotationProof Sign(
         BrainId brainId,
         BrainKeyPair previousKeys,
@@ -27,7 +23,6 @@ public static class BrainKeyRotationSigner
         return new BrainKeyRotationProof(brainId, prevPublic, newKeys, rotatedAtUtc, signature);
     }
 
-    /// <summary>Verifies that <paramref name="proof"/> was signed by <paramref name="currentPinnedKeys"/>.</summary>
     public static bool Verify(BrainKeyRotationProof? proof, BrainPublicKeys? currentPinnedKeys)
     {
         if (proof is null
@@ -70,12 +65,12 @@ public static class BrainKeyRotationSigner
 
         var buffer = new byte[total];
         var offset = 0;
-        BrainEnvelopeSealer.WriteLengthPrefixed(buffer, ref offset, DomainSeparator);
-        BrainEnvelopeSealer.WriteLengthPrefixed(buffer, ref offset, brainBytes);
-        BrainEnvelopeSealer.WriteLengthPrefixed(buffer, ref offset, previousKeys.SigningKey);
-        BrainEnvelopeSealer.WriteLengthPrefixed(buffer, ref offset, previousKeys.ExchangeKey);
-        BrainEnvelopeSealer.WriteLengthPrefixed(buffer, ref offset, newKeys.SigningKey);
-        BrainEnvelopeSealer.WriteLengthPrefixed(buffer, ref offset, newKeys.ExchangeKey);
+        BinaryFrameWriter.WriteLengthPrefixed(buffer, ref offset, DomainSeparator);
+        BinaryFrameWriter.WriteLengthPrefixed(buffer, ref offset, brainBytes);
+        BinaryFrameWriter.WriteLengthPrefixed(buffer, ref offset, previousKeys.SigningKey);
+        BinaryFrameWriter.WriteLengthPrefixed(buffer, ref offset, previousKeys.ExchangeKey);
+        BinaryFrameWriter.WriteLengthPrefixed(buffer, ref offset, newKeys.SigningKey);
+        BinaryFrameWriter.WriteLengthPrefixed(buffer, ref offset, newKeys.ExchangeKey);
         BinaryPrimitives.WriteInt64BigEndian(buffer.AsSpan(offset, 8), rotatedAtUtc.ToUnixTimeMilliseconds());
         return buffer;
     }

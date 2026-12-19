@@ -15,41 +15,18 @@ internal static class UiStyleWire
 
     internal static string RequireToken(string value, string paramName)
     {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            throw new ArgumentException("Style token cannot be null or whitespace.", paramName);
-        }
-
+        if (string.IsNullOrWhiteSpace(value)) { throw new ArgumentException("Style token cannot be null or whitespace.", paramName); }
         return value.Trim();
     }
 
     internal static void WriteStyle(Utf8JsonWriter writer, UiStyle value)
     {
-        if (value.IsVariantOnly)
-        {
-            writer.WriteStringValue(value.Variant);
-            return;
-        }
-
+        if (value.IsVariantOnly) { writer.WriteStringValue(value.Variant); return; }
         writer.WriteStartObject();
-        if (value.Variant is not null)
-        {
-            writer.WriteString("variant", value.Variant);
-        }
-
+        if (value.Variant is not null) { writer.WriteString("variant", value.Variant); }
         WriteCommonProperties(
-            writer,
-            value.Tone,
-            value.Typography,
-            value.Elevation,
-            value.Icon,
-            value.Motion,
-            value.PaddingX,
-            value.PaddingY,
-            value.Gap,
-            value.Radius,
-            value.Scale);
-
+            writer, value.Tone, value.Typography, value.Elevation, value.Icon, value.Motion,
+            value.PaddingX, value.PaddingY, value.Gap, value.Radius, value.Scale);
         WriteOverride(writer, "hover", value.Hover);
         WriteOverride(writer, "press", value.Press);
         WriteOverride(writer, "focus", value.Focus);
@@ -58,157 +35,36 @@ internal static class UiStyleWire
 
     internal static UiStyle? ReadStyle(ref Utf8JsonReader reader)
     {
-        if (reader.TokenType == JsonTokenType.Null)
-        {
-            return null;
-        }
-
-        if (reader.TokenType == JsonTokenType.String)
-        {
-            return UiStyle.FromVariant(reader.GetString() ?? string.Empty);
-        }
-
-        if (reader.TokenType != JsonTokenType.StartObject)
-        {
-            throw new JsonException($"Expected string or object for UiStyle, got {reader.TokenType}.");
-        }
-
-        string? variant = null;
-        string? tone = null;
-        string? typography = null;
-        string? elevation = null;
-        string? icon = null;
-        string? motion = null;
-        double? paddingX = null;
-        double? paddingY = null;
-        double? gap = null;
-        double? radius = null;
-        double? scale = null;
-        UiStyleStateOverride? hover = null;
-        UiStyleStateOverride? press = null;
-        UiStyleStateOverride? focus = null;
-
+        if (reader.TokenType == JsonTokenType.Null) { return null; }
+        if (reader.TokenType == JsonTokenType.String) { return UiStyle.FromVariant(reader.GetString() ?? string.Empty); }
+        if (reader.TokenType != JsonTokenType.StartObject) { throw new JsonException($"Expected string or object for UiStyle, got {reader.TokenType}."); }
+        var state = default(TokenBuffer);
         while (reader.Read())
         {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                return new UiStyle
-                {
-                    Variant = variant,
-                    Tone = tone,
-                    Typography = typography,
-                    Elevation = elevation,
-                    Icon = icon,
-                    Motion = motion,
-                    PaddingX = paddingX,
-                    PaddingY = paddingY,
-                    Gap = gap,
-                    Radius = radius,
-                    Scale = scale,
-                    Hover = hover is { IsEmpty: false } ? hover : null,
-                    Press = press is { IsEmpty: false } ? press : null,
-                    Focus = focus is { IsEmpty: false } ? focus : null,
-                };
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName)
-            {
-                throw new JsonException($"Expected property name in UiStyle, got {reader.TokenType}.");
-            }
-
+            if (reader.TokenType == JsonTokenType.EndObject) { return state.ToStyle(); }
+            if (reader.TokenType != JsonTokenType.PropertyName) { throw new JsonException($"Expected property name in UiStyle, got {reader.TokenType}."); }
             var name = reader.GetString();
-            reader.Read();
-            switch (name)
-            {
-                case "variant":
-                    variant = ReadNullableString(ref reader);
-                    break;
-                case "tone":
-                    tone = ReadNullableString(ref reader);
-                    break;
-                case "typography":
-                    typography = ReadNullableString(ref reader);
-                    break;
-                case "elevation":
-                    elevation = ReadNullableString(ref reader);
-                    break;
-                case "icon":
-                    icon = ReadNullableString(ref reader);
-                    break;
-                case "motion":
-                    motion = ReadNullableString(ref reader);
-                    break;
-                case "paddingX":
-                case "px":
-                    paddingX = ReadNullableDouble(ref reader);
-                    break;
-                case "paddingY":
-                case "py":
-                    paddingY = ReadNullableDouble(ref reader);
-                    break;
-                case "gap":
-                    gap = ReadNullableDouble(ref reader);
-                    break;
-                case "radius":
-                    radius = ReadNullableDouble(ref reader);
-                    break;
-                case "scale":
-                    scale = ReadNullableDouble(ref reader);
-                    break;
-                case "hover":
-                    hover = ReadOverride(ref reader);
-                    break;
-                case "press":
-                    press = ReadOverride(ref reader);
-                    break;
-                case "focus":
-                    focus = ReadOverride(ref reader);
-                    break;
-                default:
-                    reader.Skip();
-                    break;
-            }
+            _ = reader.Read();
+            state.ReadProperty(name, ref reader, allowStyleFields: true);
         }
-
         throw new JsonException("Unexpected end of JSON while reading UiStyle.");
     }
 
     private static void WriteOverride(Utf8JsonWriter writer, string propertyName, UiStyleStateOverride? stateOverride)
     {
-        if (stateOverride is null || stateOverride.IsEmpty)
-        {
-            return;
-        }
-
+        if (stateOverride is null || stateOverride.IsEmpty) { return; }
         writer.WritePropertyName(propertyName);
         writer.WriteStartObject();
         WriteCommonProperties(
-            writer,
-            stateOverride.Tone,
-            stateOverride.Typography,
-            stateOverride.Elevation,
-            stateOverride.Icon,
-            stateOverride.Motion,
-            stateOverride.PaddingX,
-            stateOverride.PaddingY,
-            stateOverride.Gap,
-            stateOverride.Radius,
-            stateOverride.Scale);
+            writer, stateOverride.Tone, stateOverride.Typography, stateOverride.Elevation, stateOverride.Icon,
+            stateOverride.Motion, stateOverride.PaddingX, stateOverride.PaddingY, stateOverride.Gap,
+            stateOverride.Radius, stateOverride.Scale);
         writer.WriteEndObject();
     }
 
     private static void WriteCommonProperties(
-        Utf8JsonWriter writer,
-        string? tone,
-        string? typography,
-        string? elevation,
-        string? icon,
-        string? motion,
-        double? paddingX,
-        double? paddingY,
-        double? gap,
-        double? radius,
-        double? scale)
+        Utf8JsonWriter writer, string? tone, string? typography, string? elevation, string? icon,
+        string? motion, double? paddingX, double? paddingY, double? gap, double? radius, double? scale)
     {
         if (tone is not null) writer.WriteString("tone", tone);
         if (typography is not null) writer.WriteString("typography", typography);
@@ -224,111 +80,90 @@ internal static class UiStyleWire
 
     private static UiStyleStateOverride? ReadOverride(ref Utf8JsonReader reader)
     {
-        if (reader.TokenType == JsonTokenType.Null)
-        {
-            return null;
-        }
-
-        if (reader.TokenType != JsonTokenType.StartObject)
-        {
-            throw new JsonException($"Expected object for UiStyleStateOverride, got {reader.TokenType}.");
-        }
-
-        string? tone = null;
-        string? typography = null;
-        string? elevation = null;
-        string? icon = null;
-        string? motion = null;
-        double? paddingX = null;
-        double? paddingY = null;
-        double? gap = null;
-        double? radius = null;
-        double? scale = null;
-
+        if (reader.TokenType == JsonTokenType.Null) { return null; }
+        if (reader.TokenType != JsonTokenType.StartObject) { throw new JsonException($"Expected object for UiStyleStateOverride, got {reader.TokenType}."); }
+        var state = default(TokenBuffer);
         while (reader.Read())
         {
-            if (reader.TokenType == JsonTokenType.EndObject)
-            {
-                return new UiStyleStateOverride
-                {
-                    Tone = tone,
-                    Typography = typography,
-                    Elevation = elevation,
-                    Icon = icon,
-                    Motion = motion,
-                    PaddingX = paddingX,
-                    PaddingY = paddingY,
-                    Gap = gap,
-                    Radius = radius,
-                    Scale = scale,
-                };
-            }
-
-            if (reader.TokenType != JsonTokenType.PropertyName)
-            {
-                throw new JsonException($"Expected property name in UiStyleStateOverride, got {reader.TokenType}.");
-            }
-
+            if (reader.TokenType == JsonTokenType.EndObject) { return state.ToOverride(); }
+            if (reader.TokenType != JsonTokenType.PropertyName) { throw new JsonException($"Expected property name in UiStyleStateOverride, got {reader.TokenType}."); }
             var name = reader.GetString();
-            reader.Read();
-            switch (name)
-            {
-                case "tone":
-                    tone = ReadNullableString(ref reader);
-                    break;
-                case "typography":
-                    typography = ReadNullableString(ref reader);
-                    break;
-                case "elevation":
-                    elevation = ReadNullableString(ref reader);
-                    break;
-                case "icon":
-                    icon = ReadNullableString(ref reader);
-                    break;
-                case "motion":
-                    motion = ReadNullableString(ref reader);
-                    break;
-                case "paddingX":
-                case "px":
-                    paddingX = ReadNullableDouble(ref reader);
-                    break;
-                case "paddingY":
-                case "py":
-                    paddingY = ReadNullableDouble(ref reader);
-                    break;
-                case "gap":
-                    gap = ReadNullableDouble(ref reader);
-                    break;
-                case "radius":
-                    radius = ReadNullableDouble(ref reader);
-                    break;
-                case "scale":
-                    scale = ReadNullableDouble(ref reader);
-                    break;
-                default:
-                    reader.Skip();
-                    break;
-            }
+            _ = reader.Read();
+            state.ReadProperty(name, ref reader, allowStyleFields: false);
         }
-
         throw new JsonException("Unexpected end of JSON while reading UiStyleStateOverride.");
     }
 
-    private static string? ReadNullableString(ref Utf8JsonReader reader) =>
-        reader.TokenType == JsonTokenType.Null ? null : reader.GetString();
+    private static string? ReadNullableString(ref Utf8JsonReader reader) => reader.TokenType == JsonTokenType.Null ? null : reader.GetString();
+    private static double? ReadNullableDouble(ref Utf8JsonReader reader) => reader.TokenType == JsonTokenType.Null ? null : reader.GetDouble();
 
-    private static double? ReadNullableDouble(ref Utf8JsonReader reader) =>
-        reader.TokenType == JsonTokenType.Null ? null : reader.GetDouble();
+    private struct TokenBuffer
+    {
+        private string? _variant, _tone, _typography, _elevation, _icon, _motion;
+        private double? _paddingX, _paddingY, _gap, _radius, _scale;
+        private UiStyleStateOverride? _hover, _press, _focus;
+
+        public void ReadProperty(string? name, ref Utf8JsonReader reader, bool allowStyleFields)
+        {
+            switch (name)
+            {
+                case "variant" when allowStyleFields: _variant = ReadNullableString(ref reader); break;
+                case "tone": _tone = ReadNullableString(ref reader); break;
+                case "typography": _typography = ReadNullableString(ref reader); break;
+                case "elevation": _elevation = ReadNullableString(ref reader); break;
+                case "icon": _icon = ReadNullableString(ref reader); break;
+                case "motion": _motion = ReadNullableString(ref reader); break;
+                case "paddingX" or "px": _paddingX = ReadNullableDouble(ref reader); break;
+                case "paddingY" or "py": _paddingY = ReadNullableDouble(ref reader); break;
+                case "gap": _gap = ReadNullableDouble(ref reader); break;
+                case "radius": _radius = ReadNullableDouble(ref reader); break;
+                case "scale": _scale = ReadNullableDouble(ref reader); break;
+                case "hover" when allowStyleFields: _hover = ReadOverride(ref reader); break;
+                case "press" when allowStyleFields: _press = ReadOverride(ref reader); break;
+                case "focus" when allowStyleFields: _focus = ReadOverride(ref reader); break;
+                default: reader.Skip(); break;
+            }
+        }
+
+        public readonly UiStyle ToStyle() => new()
+        {
+            Variant = _variant,
+            Tone = _tone,
+            Typography = _typography,
+            Elevation = _elevation,
+            Icon = _icon,
+            Motion = _motion,
+            PaddingX = _paddingX,
+            PaddingY = _paddingY,
+            Gap = _gap,
+            Radius = _radius,
+            Scale = _scale,
+            Hover = _hover is { IsEmpty: false } ? _hover : null,
+            Press = _press is { IsEmpty: false } ? _press : null,
+            Focus = _focus is { IsEmpty: false } ? _focus : null,
+        };
+
+        public readonly UiStyleStateOverride ToOverride() => new()
+        {
+            Tone = _tone,
+            Typography = _typography,
+            Elevation = _elevation,
+            Icon = _icon,
+            Motion = _motion,
+            PaddingX = _paddingX,
+            PaddingY = _paddingY,
+            Gap = _gap,
+            Radius = _radius,
+            Scale = _scale,
+        };
+    }
 }
 
-/// <summary>Serializes <see cref="UiStyle"/> as either a plain variant string or a compact JSON style block.</summary>
 public sealed class UiStyleJsonConverter : JsonConverter<UiStyle>
 {
-    /// <inheritdoc />
     public override UiStyle? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         => UiStyleWire.ReadStyle(ref reader);
 
-    /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, UiStyle value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
@@ -337,14 +172,11 @@ public sealed class UiStyleJsonConverter : JsonConverter<UiStyle>
     }
 }
 
-/// <summary>Serializes <see cref="UiStyleBuilder"/> identically to its materialized <see cref="UiStyle"/>.</summary>
 public sealed class UiStyleBuilderJsonConverter : JsonConverter<UiStyleBuilder>
 {
-    /// <inheritdoc />
     public override UiStyleBuilder? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         => UiStyleWire.ReadStyle(ref reader)?.ToBuilder();
 
-    /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, UiStyleBuilder value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);

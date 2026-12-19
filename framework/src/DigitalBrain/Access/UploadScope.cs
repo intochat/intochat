@@ -2,7 +2,6 @@ using System.Text.Json;
 
 namespace DigitalBrain.Access;
 
-// The owner key an upload session is bound to: who the stamped caller is, so only the same caller continues the upload.
 public static class UploadScope
 {
     public static string Of(Caller? caller)

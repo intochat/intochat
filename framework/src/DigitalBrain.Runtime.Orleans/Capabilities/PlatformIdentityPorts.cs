@@ -5,10 +5,6 @@ using DigitalBrain.Runtime.Orleans.Access;
 
 namespace DigitalBrain.Runtime.Orleans.Capabilities;
 
-/// <summary>
-/// Wraps an <see cref="IIdentityDirectoryPort"/> so the platform's directory members run as the kernel. The members that decide
-/// by the caller pass through under the caller the runtime stamped.
-/// </summary>
 internal sealed class PlatformIdentityDirectoryPort(IIdentityDirectoryPort inner) : IIdentityDirectoryPort
 {
     public IIdentityDirectoryPort Inner { get; } = inner ?? throw new ArgumentNullException(nameof(inner));
@@ -144,10 +140,6 @@ internal sealed class PlatformIdentityDirectoryPort(IIdentityDirectoryPort inner
         => Inner.RevokeAsOwner(appId, semanticTypeId, mode, cancellationToken);
 }
 
-/// <summary>
-/// Wraps an <see cref="IIdentitySessionPort"/> so session store invocations run as the kernel; the privileged check already ran
-/// against the stamped caller.
-/// </summary>
 internal sealed class PlatformIdentitySessionPort(IIdentitySessionPort inner) : IIdentitySessionPort
 {
     public IIdentitySessionPort Inner { get; } = inner ?? throw new ArgumentNullException(nameof(inner));
@@ -181,6 +173,5 @@ internal sealed class PlatformIdentitySessionPort(IIdentitySessionPort inner) : 
 
 file static class PlatformScope
 {
-    // The kernel of the system brain: the platform reaching its own identity store.
     internal static IDisposable Kernel() => OrleansCallerAmbient.Instance.Enter(Caller.OfKernel(BrainId.Kernel));
 }

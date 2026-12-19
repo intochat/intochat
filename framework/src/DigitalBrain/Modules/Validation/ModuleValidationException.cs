@@ -19,7 +19,6 @@ public sealed class ModuleValidationException : InvalidOperationException
 
     public ValidationIssue[] Issues { get; }
 
-    // A rule name is "code:path"; a name without a colon has no path.
     private static ValidationIssue[] IssuesOf(Rejected rejected)
     {
         ArgumentNullException.ThrowIfNull(rejected);

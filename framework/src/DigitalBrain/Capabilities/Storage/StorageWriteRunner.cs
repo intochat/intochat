@@ -4,75 +4,45 @@ using DigitalBrain.Operations;
 
 namespace DigitalBrain.Capabilities.Storage;
 
-/// <summary>The storage connection that owns <paramref name="item"/>.</summary>
-/// <exception cref="StorageException">No connection owns the item (for example <see cref="NotFound"/> or <see cref="Unavailable"/>).</exception>
 public delegate Task<CapabilityConnection<IStorage>> StorageOwner(ItemId item, CancellationToken ct);
 
-/// <summary>Waits for the result of the operation a storage connection's <see cref="IStorage.Write"/> started.</summary>
 public delegate Task<OperationResult> StorageWriteResult(IStorage storage, OperationId operation, CancellationToken ct);
 
-/// <summary>
-/// Carries out a <see cref="WritePlan"/> as an operation (D-04), the same way on the runtime and in TestOS. A dry run lists one
-/// step per primitive action and changes nothing. The conflict policy is checked before anything is written:
-/// <see cref="ConflictPolicy.Fail"/> (the default) ends <see cref="OperationResult.Failed"/> with code <c>conflict</c>,
-/// <see cref="ConflictPolicy.Rename"/> picks the first free <c>name (n)</c>, <see cref="ConflictPolicy.Overwrite"/> replaces only
-/// when the plan says so. A move or copy between two connections copies, verifies, and (for a move) only then deletes the source
-/// to the trash; see <see cref="Run"/>. Storage errors end the operation <see cref="OperationResult.Failed"/> with their code.
-/// </summary>
-/// <param name="owner">Finds the connection owning an item (the broker, for the operation's own brain).</param>
-/// <param name="result">Waits for the result of a connection's own write operation.</param>
 public sealed class StorageWriteRunner(StorageOwner owner, StorageWriteResult result)
 {
     private readonly StorageOwner _owner = owner ?? throw new ArgumentNullException(nameof(owner));
     private readonly StorageWriteResult _result = result ?? throw new ArgumentNullException(nameof(result));
 
-    /// <summary>
-    /// Runs <paramref name="plan"/>, reporting progress to and observing cancellation of <paramref name="operation"/>, and returns
-    /// how it ended; the caller completes the operation with it. A move between connections that copied and verified but could not
-    /// delete the source ends <see cref="OperationResult.Failed"/> with code <c>source-delete-failed</c>: both copies exist.
-    /// </summary>
     public async Task<OperationResult> Run(WritePlan plan, IOperation operation)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(operation);
         var ct = operation.Cancellation;
-        try
-        {
-            ct.ThrowIfCancellationRequested();
-            var source = plan.Source is { } from ? await _owner(from, ct).ConfigureAwait(false) : null;
-            var target = plan.TargetFolder is { } folder ? await _owner(folder, ct).ConfigureAwait(false) : null;
-            if (plan.Kind is WriteKind.Move or WriteKind.Copy && source is not null && target is not null
-                && !string.Equals(source.ConnectionKey, target.ConnectionKey, StringComparison.Ordinal))
-            {
-                return await new CrossConnectionMove(source, target, plan, operation, this).Run().ConfigureAwait(false);
-            }
-            var connection = source ?? target ?? throw new ArgumentException("The plan names neither a source nor a target folder.", nameof(plan));
-            if (plan.DryRun) { return new OperationResult.Planned([Step(plan, connection.ConnectionKey)]); }
-            var effective = await ApplyConflict(connection.Capability, plan, ct).ConfigureAwait(false);
-            if (effective is null)
-            {
-                return new OperationResult.Failed("conflict", $"storage conflict: {plan.Name ?? plan.Source?.Value}");
-            }
-            await operation.Report(0).ConfigureAwait(false);
-            var done = await Write(connection.Capability, effective, ct).ConfigureAwait(false);
-            if (done is OperationResult.Succeeded) { await operation.Report(1).ConfigureAwait(false); }
-            return done;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            return new OperationResult.Cancelled();
-        }
-        catch (StorageException error)
-        {
-            return new OperationResult.Failed(error.Code, error.Message);
-        }
+        try { return await ExecutePlanAsync(plan, operation, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return new OperationResult.Cancelled(); }
+        catch (StorageException error) { return new OperationResult.Failed(error.Code, error.Message); }
     }
 
-    /// <summary>
-    /// The confirmation question for <paramref name="plan"/> (07 D-03): resolves the owning connections to tell a move between
-    /// connections from one within a connection, and names the item, storages and folder by display name. An item the connection
-    /// cannot stat is named "this item".
-    /// </summary>
+    private async Task<OperationResult> ExecutePlanAsync(WritePlan plan, IOperation operation, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var source = plan.Source is { } from ? await _owner(from, ct).ConfigureAwait(false) : null;
+        var target = plan.TargetFolder is { } folder ? await _owner(folder, ct).ConfigureAwait(false) : null;
+        if (plan.Kind is WriteKind.Move or WriteKind.Copy && source is not null && target is not null
+            && !string.Equals(source.ConnectionKey, target.ConnectionKey, StringComparison.Ordinal))
+        {
+            return await new CrossConnectionMove(source, target, plan, operation, this).Run().ConfigureAwait(false);
+        }
+        var connection = source ?? target ?? throw new ArgumentException("The plan names neither a source nor a target folder.", nameof(plan));
+        if (plan.DryRun) { return new OperationResult.Planned([Step(plan, connection.ConnectionKey)]); }
+        var effective = await ApplyConflict(connection.Capability, plan, ct).ConfigureAwait(false);
+        if (effective is null) { return new OperationResult.Failed("conflict", $"storage conflict: {plan.Name ?? plan.Source?.Value}"); }
+        await operation.Report(0).ConfigureAwait(false);
+        var done = await Write(connection.Capability, effective, ct).ConfigureAwait(false);
+        if (done is OperationResult.Succeeded) { await operation.Report(1).ConfigureAwait(false); }
+        return done;
+    }
+
     public async Task<DigitalBrain.Confirmation.ConfirmationPlan> Confirmation(WritePlan plan, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -111,7 +81,6 @@ public sealed class StorageWriteRunner(StorageOwner owner, StorageWriteResult re
         }
     }
 
-    /// <summary>The first name of <c>stem (n).ext</c>, n from 1, that is not in <paramref name="taken"/> (case-insensitive).</summary>
     public static string FreeName(string name, IEnumerable<string> taken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -127,14 +96,12 @@ public sealed class StorageWriteRunner(StorageOwner owner, StorageWriteResult re
         }
     }
 
-    // Starts a connection's own write and waits for how it ended.
     internal async Task<OperationResult> Write(IStorage storage, WritePlan plan, CancellationToken ct)
     {
         var id = await storage.Write(plan, ct).ConfigureAwait(false);
         return await _result(storage, id, ct).ConfigureAwait(false);
     }
 
-    // Every item of a folder, all pages.
     internal static async Task<List<Item>> Children(IStorage storage, ItemId folder, CancellationToken ct)
     {
         var all = new List<Item>();
@@ -149,45 +116,35 @@ public sealed class StorageWriteRunner(StorageOwner owner, StorageWriteResult re
         return all;
     }
 
-    // The plan to send after the conflict policy; null when it fails on conflict.
     private static async Task<WritePlan?> ApplyConflict(IStorage storage, WritePlan plan, CancellationToken ct)
     {
-        ItemId folder;
-        string name;
-        ItemId? self = null;
-        switch (plan.Kind)
-        {
-            case WriteKind.CreateFolder or WriteKind.WriteFile:
-                folder = plan.TargetFolder!.Value;
-                name = plan.Name!;
-                break;
-            case WriteKind.Rename:
-                {
-                    var chain = await storage.Ancestors(plan.Source!.Value, ct).ConfigureAwait(false);
-                    if (chain.Count == 0) { return plan; }
-                    folder = chain[^1].Id;
-                    name = plan.Name!;
-                    self = plan.Source;
-                    break;
-                }
-            case WriteKind.Move or WriteKind.Copy:
-                folder = plan.TargetFolder!.Value;
-                name = (await storage.Stat(plan.Source!.Value, ct).ConfigureAwait(false)).Name;
-                self = plan.Kind == WriteKind.Move ? plan.Source : null;
-                break;
-            default:
-                return plan;
-        }
-        var taken = (await Children(storage, folder, ct).ConfigureAwait(false)).Where(item => item.Id != self).Select(item => item.Name).ToList();
-        if (!taken.Contains(name, StringComparer.OrdinalIgnoreCase)) { return plan; }
+        if (await ResolveConflictTargetAsync(storage, plan, ct).ConfigureAwait(false) is not { } target) { return plan; }
+        var taken = (await Children(storage, target.Folder, ct).ConfigureAwait(false)).Where(item => item.Id != target.Self).Select(item => item.Name).ToList();
+        if (!taken.Contains(target.Name, StringComparer.OrdinalIgnoreCase)) { return plan; }
         return plan.Conflict switch
         {
             ConflictPolicy.Fail => null,
-            // Move and copy carry no name: the connection picks the free name under its own Rename rule.
             ConflictPolicy.Rename when plan.Kind is WriteKind.Move or WriteKind.Copy => plan,
-            ConflictPolicy.Rename => plan with { Name = FreeName(name, taken), Conflict = ConflictPolicy.Fail },
+            ConflictPolicy.Rename => plan with { Name = FreeName(target.Name, taken), Conflict = ConflictPolicy.Fail },
             _ => plan,
         };
+    }
+
+    private static async Task<(ItemId Folder, string Name, ItemId? Self)?> ResolveConflictTargetAsync(IStorage storage, WritePlan plan, CancellationToken ct)
+    {
+        switch (plan.Kind)
+        {
+            case WriteKind.CreateFolder or WriteKind.WriteFile:
+                return (plan.TargetFolder!.Value, plan.Name!, null);
+            case WriteKind.Rename:
+                var chain = await storage.Ancestors(plan.Source!.Value, ct).ConfigureAwait(false);
+                return chain.Count == 0 ? null : (chain[^1].Id, plan.Name!, plan.Source);
+            case WriteKind.Move or WriteKind.Copy:
+                var name = (await storage.Stat(plan.Source!.Value, ct).ConfigureAwait(false)).Name;
+                return (plan.TargetFolder!.Value, name, plan.Kind == WriteKind.Move ? plan.Source : null);
+            default:
+                return null;
+        }
     }
 
     internal static string Step(WritePlan plan, string connection)

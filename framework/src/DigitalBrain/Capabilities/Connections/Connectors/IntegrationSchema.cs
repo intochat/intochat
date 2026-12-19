@@ -4,8 +4,6 @@ using DigitalBrain.Modules.Configuration;
 
 namespace DigitalBrain.Capabilities.Connections.Connectors;
 
-// The Integration Neuron reads its configured fields from host configuration under
-// "<Root>:Integrations:<id>:<field>". Every integration uses the same key layout.
 public sealed record IntegrationSchema(string Id, string DisplayName, string[] SecretFields, string[] SettingFields)
 {
     private static readonly Regex SafeId = new("^[a-z][a-z0-9.-]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));

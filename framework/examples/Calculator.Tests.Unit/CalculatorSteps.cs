@@ -1,20 +1,17 @@
 using DigitalBrain;
 using DigitalBrain.Examples.Calculator;
+using DigitalBrain.Testing;
 using DigitalBrain.Testing.Bdd;
+using DigitalBrain.Units;
 using Reqnroll;
 
 namespace Calculator.Tests.Unit;
 
 [Binding]
-public sealed class CalculatorSteps
+public sealed class CalculatorSteps(TestOsBddContext context)
 {
     private static readonly BrainId CalculatorBrain = new("test");
-    private readonly TestOsBddContext _context;
-
-    public CalculatorSteps(TestOsBddContext context)
-    {
-        _context = context ?? throw new ArgumentNullException(nameof(context));
-    }
+    private readonly TestOsBddContext _context = context ?? throw new ArgumentNullException(nameof(context));
 
     [Given(@"the Calculator screen is open")]
     public async Task GivenTheCalculatorScreenIsOpen()
@@ -33,7 +30,7 @@ public sealed class CalculatorSteps
         using (EnterPerson())
         {
             var session = await EnsureSessionAsync().ConfigureAwait(false);
-            await session.RequestAsync(new CalculatorPress(key)).ConfigureAwait(false);
+            await _context.Os.Get<IScreen>(session.ScreenId!.Value).Request(new CalculatorPress(key)).ConfigureAwait(false);
         }
         await _context.IdleAsync().ConfigureAwait(false);
     }
@@ -45,7 +42,7 @@ public sealed class CalculatorSteps
         using (EnterPerson())
         {
             var session = await EnsureSessionAsync().ConfigureAwait(false);
-            await session.RequestAsync(new CalculatorClear()).ConfigureAwait(false);
+            await _context.Os.Get<IScreen>(session.ScreenId!.Value).Request(new CalculatorClear()).ConfigureAwait(false);
         }
         await _context.IdleAsync().ConfigureAwait(false);
     }
@@ -57,7 +54,7 @@ public sealed class CalculatorSteps
         using (EnterPerson())
         {
             var session = await EnsureSessionAsync().ConfigureAwait(false);
-            _ = await session.RefreshAsync().ConfigureAwait(false);
+            _ = await session.Refresh().ConfigureAwait(false);
             session.ShouldDisplayText(expectedDisplay);
         }
     }
@@ -83,7 +80,7 @@ public sealed class CalculatorSteps
         });
     }
 
-    private Task<BddScreenSession> EnsureSessionAsync()
+    private Task<AppSession<IScreen>> EnsureSessionAsync()
         => _context.ActiveScreen is { } active
             ? Task.FromResult(active)
             : _context.OpenScreenAsync("app.calculator", "default", CalculatorBrain);

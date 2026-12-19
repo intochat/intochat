@@ -11,7 +11,6 @@ public sealed record ExternalCallRequest
     public CostSubject? Subject { get; init; }
 }
 
-// An opaque capability validated by Authority against its durable reservation.
 public readonly record struct ExternalCallHandle(string Value);
 
 public enum ExternalCallOutcomeKind

@@ -4,10 +4,6 @@ using Xunit;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
 
-/// <summary>
-/// The context map of DigitalBrain.dll as data. Every DigitalBrain namespace belongs to one context; a context mentions, in base
-/// types and signatures of any visibility, only itself and the contexts listed for it. Method bodies are not read.
-/// </summary>
 public sealed class ContextMapFacts
 {
     private sealed record Context(string Name, string[] Namespaces, string[] MayUse);
@@ -51,7 +47,6 @@ public sealed class ContextMapFacts
         new("Graph", ["DigitalBrain.Graph"], ["Authoring", "Kernel", "Neurons", "Capabilities", "Modules", "Work", "Units"]),
     ];
 
-    // Mentions against the map that exist during migration, as "Type -> Type". It may only shrink.
     private static readonly HashSet<string> Known = new(StringComparer.Ordinal)
     {
         "DigitalBrain.Access.AccessGate -> DigitalBrain.Kernel.CallDescriptor",
@@ -84,8 +79,6 @@ public sealed class ContextMapFacts
         "DigitalBrain.Units.InstallsNeuron+<OnResolved>d__8 -> DigitalBrain.Confirmation.IConfirmationRequests",
     };
 
-    // Compiler-embedded and source-generated top-level types (e.g. the JSON source contexts) are not ours;
-    // nested compiler-generated state machines stay included so AContextMentionsOnlyItselfAndTheContextsItMayUse still checks them.
     private static IEnumerable<Type> Ours => typeof(Signal).Assembly.GetTypes()
         .Where(type => type.Namespace is { } ns && ns.StartsWith("DigitalBrain", StringComparison.Ordinal))
         .Where(type => type.DeclaringType is not null || !type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false));

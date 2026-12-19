@@ -3,10 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace DigitalBrain.Capabilities.Mesh;
 
-/// <summary>
-/// Content-addressed identifier (<c>SHA-256</c> lowercase hex, 64 characters) of an encrypted Mesh shard.
-/// Strictly validated so it can never carry path separators or traversal sequences.
-/// </summary>
 public readonly record struct ShardCid
 {
     public const int HexLength = 64;
@@ -68,9 +64,6 @@ public readonly record struct ShardCid
     public override string ToString() => Value ?? string.Empty;
 }
 
-/// <summary>
-/// Capability scopes granted by a brain owner to a Mesh peer (Friend's PC, NAS, or Cloud replica).
-/// </summary>
 public static class MeshScopes
 {
     public const string ShardReadWrite = "mesh.shard.rw";
@@ -81,10 +74,6 @@ public static class MeshScopes
     public const string OwnerEdgeTunnel = "mesh.owner.edge";
 }
 
-/// <summary>
-/// Stateless NIST P-256 ECDSA signed capability token binding a specific peer's mTLS SPKI public key
-/// to bounded scopes, byte quota, request rate, expiry, and revocation epoch.
-/// </summary>
 public sealed record PeerCapabilityGrant(
     string GrantId,
     string IssuerBrainId,
@@ -99,10 +88,6 @@ public sealed record PeerCapabilityGrant(
     long RevocationEpoch,
     byte[] IssuerSignature);
 
-/// <summary>
-/// Owner-signed replication manifest ordering encrypted <see cref="ShardCid"/> chunks for a brain.
-/// Contains zero plaintext metadata beyond shard hashes and monotonic sequence number.
-/// </summary>
 public sealed record EncryptedBrainManifest(
     string BrainId,
     long Sequence,
@@ -112,9 +97,6 @@ public sealed record EncryptedBrainManifest(
     byte[] OwnerPublicKeySpki,
     byte[] OwnerSignature);
 
-/// <summary>
-/// Opt-in sandboxed compute request sent over the Mesh when explicitly granted <c>mesh.compute.*</c>.
-/// </summary>
 public sealed record MeshComputeRequest(
     string RequestId,
     string Scope,
@@ -122,9 +104,6 @@ public sealed record MeshComputeRequest(
     string[] Inputs,
     int MaxTokens = 512);
 
-/// <summary>
-/// Result returned from a sandboxed Mesh compute peer.
-/// </summary>
 public sealed record MeshComputeResponse(
     string RequestId,
     string OutputText,
@@ -133,9 +112,6 @@ public sealed record MeshComputeResponse(
     int? PromptTokens = null,
     int? CompletionTokens = null);
 
-/// <summary>
-/// Token-by-token NDJSON streaming frame returned from <c>POST /mesh/v1/compute/stream</c> for &lt;40ms TTFT generation.
-/// </summary>
 public sealed record MeshComputeStreamDelta(
     string RequestId,
     string? TextDelta,
@@ -144,15 +120,8 @@ public sealed record MeshComputeStreamDelta(
     int? CompletionTokens = null,
     bool PreemptedByOwner = false);
 
-/// <summary>
-/// Pre-flight 32-byte random challenge issued to <c>POST /mesh/v1/attestation/quote</c> before sending any prompt or shard.
-/// </summary>
 public sealed record ConfidentialAttestationChallenge(byte[] Nonce32);
 
-/// <summary>
-/// Dual-silicon Confidential Cloud hardware attestation bundle combining CPU TEE evidence (<c>amd-sev-snp</c> or <c>intel-tdx</c>)
-/// and GPU Confidential Computing SPDM evidence (<c>nvidia-cc-h200</c> or <c>nvidia-cc-b200</c>) bound to the TLS 1.3 peer SPKI.
-/// </summary>
 public sealed record ConfidentialEnclaveQuoteBundle(
     string CpuTeeKind,
     byte[] CpuAttestationReport,
@@ -163,9 +132,6 @@ public sealed record ConfidentialEnclaveQuoteBundle(
     string ExpectedDmVerityRootHash,
     byte[] BoundServerMtlsSpki);
 
-/// <summary>
-/// Enclave-side hardware quote collection port invoked by <c>POST /mesh/v1/attestation/quote</c>.
-/// </summary>
 public interface IMeshQuoteCollector
 {
     Task<ConfidentialEnclaveQuoteBundle> CollectQuoteAsync(

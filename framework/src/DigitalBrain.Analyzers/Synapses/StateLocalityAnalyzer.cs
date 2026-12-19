@@ -4,14 +4,11 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Synapses;
 
-/// <summary>DB0042: a <c>[Synapse]</c> function's state record is declared in the same assembly as the function.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class StateLocalityAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.StateLocality);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);

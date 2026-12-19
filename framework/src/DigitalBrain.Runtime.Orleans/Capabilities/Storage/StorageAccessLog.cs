@@ -3,7 +3,6 @@ using DigitalBrain.Capabilities.Storage;
 
 namespace DigitalBrain.Runtime.Orleans.Capabilities.Storage;
 
-/// <summary>One recorded storage call. Item ids that look like filesystem paths are stored as <c>redacted</c>.</summary>
 internal sealed record StorageAccessRow(
     string App,
     string Brain,
@@ -14,11 +13,6 @@ internal sealed record StorageAccessRow(
     string Outcome,
     DateTimeOffset At);
 
-/// <summary>
-/// Append-only access log for storage@1. Rows stay in memory for the process.
-/// <see cref="Journal"/> is the brain-journal port: the host sets it to append the row onto <c>BrainLog</c>.
-/// The row never carries an absolute path or an exception message.
-/// </summary>
 internal sealed class StorageAccessLog
 {
     internal static readonly ActivitySource Activity = new("DigitalBrain.Storage");
@@ -35,7 +29,6 @@ internal sealed class StorageAccessLog
         lock (_rows) { _rows.Clear(); }
     }
 
-    /// <summary>Invoked after each row is kept. The host binds this to the brain journal.</summary>
     internal Action<StorageAccessRow>? Journal { get; set; }
 
     internal static void Stamp(StorageAccessLog log, string app, string brain, string moduleKind, string connectionKey, ItemId? item, string op, string outcome)

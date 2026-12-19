@@ -4,10 +4,6 @@ using System.Threading.Channels;
 
 namespace DigitalBrain.Kernel;
 
-/// <summary>
-/// Synchronous-registration channel fan-out for <see cref="SignalDelivery"/> streams: registers the listener channel before
-/// returning <see cref="IAsyncEnumerable{SignalDelivery}"/> so callers never miss deliveries emitted immediately after subscribing.
-/// </summary>
 internal sealed class DeliverySubscriptions
 {
     private readonly ConcurrentDictionary<int, (string? Brain, Channel<SignalDelivery> Channel)> _listeners = new();
@@ -32,7 +28,6 @@ internal sealed class DeliverySubscriptions
             return Canceled(cancellationToken);
         }
 
-        // Register synchronously so deliveries emitted immediately after Listen() returns are never missed.
         return new DeliveryStream(this, brain, Subscribe(brain), cancellationToken);
     }
 

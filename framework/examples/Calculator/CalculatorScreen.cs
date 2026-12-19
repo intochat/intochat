@@ -14,19 +14,16 @@ public sealed record CalculatorClear : Signal;
 [Signal("calculator.press")]
 public sealed record CalculatorPress(string Key = "0") : Signal;
 
-/// <summary>The immutable turn state of <see cref="CalculatorScreen"/>.</summary>
 public sealed record CalculatorState(
     string Display,
     double? Accumulator = null,
     string? PendingOperator = null,
     bool ResetNext = false)
 {
-    /// <summary>Initial state with `"0"` on the display.</summary>
     public CalculatorState() : this("0")
     {
     }
 
-    /// <summary>Applies one keypad press and returns the next state.</summary>
     public CalculatorState Apply(string? key)
     {
         if (string.IsNullOrWhiteSpace(key))
@@ -46,30 +43,14 @@ public sealed record CalculatorState(
             return this with { Display = nextDisplay, ResetNext = false };
         }
 
-        if (token is "+" or "-" or "*" or "/")
+        return token switch
         {
-            var current = double.TryParse(Display, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0d;
-            var value = PendingOperator is not null && Accumulator is { } acc && !ResetNext
-                ? Evaluate(acc, current, PendingOperator)
-                : current;
-            return new CalculatorState(
-                Format(value),
-                value,
-                token,
-                ResetNext: true);
-        }
-
-        if (token == "=" && PendingOperator is { } op && Accumulator is { } left)
-        {
-            var right = double.TryParse(Display, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0d;
-            var result = Evaluate(left, right, op);
-            return new CalculatorState(Format(result));
-        }
-
-        return this;
+            "+" or "-" or "*" or "/" => ApplyOperator(token),
+            "=" => ApplyEquals(),
+            _ => this,
+        };
     }
 
-    /// <summary>The pending operator and divisor that pressing <paramref name="key"/> would evaluate, or none when it evaluates nothing.</summary>
     internal (string? Operator, double Divisor) Pending(string? key)
     {
         var token = key?.Trim();
@@ -79,6 +60,29 @@ public sealed record CalculatorState(
             ? (PendingOperator, divisor)
             : (null, 1d);
     }
+
+    private CalculatorState ApplyOperator(string token)
+    {
+        var current = ParseDisplay();
+        var value = PendingOperator is not null && Accumulator is { } acc && !ResetNext
+            ? Evaluate(acc, current, PendingOperator)
+            : current;
+        return new CalculatorState(Format(value), value, token, ResetNext: true);
+    }
+
+    private CalculatorState ApplyEquals()
+    {
+        if (PendingOperator is not { } op || Accumulator is not { } left)
+        {
+            return this;
+        }
+
+        var right = ParseDisplay();
+        return new CalculatorState(Format(Evaluate(left, right, op)));
+    }
+
+    private double ParseDisplay()
+        => double.TryParse(Display, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0d;
 
     private static double Evaluate(double left, double right, string op) => op switch
     {
@@ -92,23 +96,18 @@ public sealed record CalculatorState(
     private static string Format(double value) => value.ToString("G15", CultureInfo.InvariantCulture);
 }
 
-/// <summary>Reference calculator screen built on <see cref="Screen{TState}"/>.</summary>
 [Neuron("app.calculator")]
 public sealed class CalculatorScreen : Screen<CalculatorState>
 {
-    /// <summary>Renders the calculator view from <see cref="Screen{TState}.State"/>.</summary>
     protected override View Render(CalculatorState state)
         => new("Calculator", new Column([new Text(state.Display)]));
 
-    /// <summary>Opens the calculator without resetting its current state.</summary>
     [On]
     public Task Open(CalculatorOpen signal) => Show(State);
 
-    /// <summary>Resets the calculator state to <c>0</c>.</summary>
     [On]
     public Task Clear(CalculatorClear signal) => Show(new CalculatorState());
 
-    /// <summary>Applies a digit or operator key to the calculator.</summary>
     [On]
     public async Task Press(CalculatorPress signal)
     {

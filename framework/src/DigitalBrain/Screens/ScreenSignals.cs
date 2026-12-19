@@ -5,17 +5,14 @@ using DigitalBrain.Neurons;
 
 namespace DigitalBrain.Kernel;
 
-/// <summary>A compile-time signal handler binding for a screen: its concrete signal type and direct-call dispatcher.</summary>
 public sealed record ScreenSignalHandler(Type SignalType, Func<object, Signal, CancellationToken, Task> Dispatch);
 
-/// <summary>The signals a screen class reacts to, mapped by journal alias.</summary>
 public static class ScreenSignals
 {
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, Type>> ByAlias = new();
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, ScreenSignalHandler>> Registered = new();
     private static readonly ConditionalWeakTable<Type, IReadOnlyDictionary<string, ScreenSignalHandler>> CollectibleRegistered = new();
 
-    /// <summary>Registers compile-time generated signal handlers for <paramref name="screenType"/>.</summary>
     public static void Register(Type screenType, IReadOnlyDictionary<string, ScreenSignalHandler> handlers)
     {
         ArgumentNullException.ThrowIfNull(screenType);
@@ -31,7 +28,6 @@ public static class ScreenSignals
         ByAlias[screenType] = BuildAliasMap(screenType, handlers);
     }
 
-    /// <summary>Returns the compile-time registered handler for <paramref name="alias"/> on <paramref name="screen"/>, or <c>null</c> if none.</summary>
     public static ScreenSignalHandler? FindHandler(Type screen, string alias)
     {
         ArgumentNullException.ThrowIfNull(screen);
@@ -42,7 +38,6 @@ public static class ScreenSignals
             : null;
     }
 
-    /// <summary>Returns all signal types handled by <paramref name="screen"/>, mapped by alias.</summary>
     public static IReadOnlyDictionary<string, Type> For(Type screen)
     {
         ArgumentNullException.ThrowIfNull(screen);
@@ -60,7 +55,6 @@ public static class ScreenSignals
                 : Scan(type));
     }
 
-    /// <summary>Finds the Signal type matching <paramref name="alias"/> for <paramref name="screen"/>.</summary>
     public static Type? Find(Type screen, string alias)
     {
         ArgumentNullException.ThrowIfNull(screen);
@@ -86,8 +80,6 @@ public static class ScreenSignals
             signals[alias] = handler.SignalType;
         }
 
-        // If the screen inherits through an intermediate base class (such as an OS screen base in another assembly),
-        // merge any non-public [On] signals declared on that base chain that were invisible to the source generator.
         if (screen.BaseType is { } baseType && !IsDirectScreenBase(baseType))
         {
             foreach (var (alias, signalType) in Scan(baseType))
