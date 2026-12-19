@@ -20,7 +20,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../IntoChat.OS.Tests.Support/IntoChat.OS.Tests.Support.csproj" />
-    <ProjectReference Include="../../src/IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />

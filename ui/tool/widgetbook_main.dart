@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-// ignore: depend_on_referenced_packages
+import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
+import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
+import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
 import 'package:widgetbook/widgetbook.dart';
-
-import 'src/theme/colors/ui_colors.dart';
-import 'src/theme/mix/ui_theme.dart';
-import 'src/theme/tokens/ui_tokens.dart';
 
 void main() {
   runApp(const IntoChatWidgetbookApp());
@@ -14,110 +12,99 @@ class IntoChatWidgetbookApp extends StatelessWidget {
   const IntoChatWidgetbookApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Widgetbook.material(
-      addons: [
-        MaterialThemeAddon(
-          themes: [
-            WidgetbookTheme(
-              name: 'Warm Paper Dark',
-              data: UiTheme.dark('warm-paper'),
-            ),
-            WidgetbookTheme(
-              name: 'Warm Paper Light',
-              data: UiTheme.light('warm-paper'),
-            ),
-            WidgetbookTheme(
-              name: 'IntoChat Dark',
-              data: UiTheme.dark('intochat'),
-            ),
-            WidgetbookTheme(
-              name: 'IntoChat Light',
-              data: UiTheme.light('intochat'),
-            ),
-            WidgetbookTheme(
-              name: 'Linear Carbon',
-              data: UiTheme.dark('linear-carbon'),
-            ),
-            WidgetbookTheme(
-              name: 'Fluent Acrylic',
-              data: UiTheme.dark('fluent-acrylic'),
-            ),
-            WidgetbookTheme(
-              name: 'Spatial Glass',
-              data: UiTheme.dark('spatial-glass'),
-            ),
-            WidgetbookTheme(
-              name: 'Nordic Tactical',
-              data: UiTheme.dark('nordic-tactical'),
-            ),
-          ],
-        ),
-        TextScaleAddon(min: 0.85, max: 1.5),
-      ],
-      directories: [
-        WidgetbookFolder(
-          name: '1. Tokens (UiColors & UiTokens)',
-          children: [
-            WidgetbookComponent(
-              name: 'Semantic Colors',
-              useCases: [
-                WidgetbookUseCase(
-                  name: 'All Roles',
-                  builder: (_) => const _ColorTokensShowcase(),
-                ),
-              ],
-            ),
-            WidgetbookComponent(
-              name: 'Typography & Radii',
-              useCases: [
-                WidgetbookUseCase(
-                  name: 'Scale',
-                  builder: (_) => const _TypographyAndRadiiShowcase(),
-                ),
-              ],
-            ),
-          ],
-        ),
-        WidgetbookFolder(
-          name: '2. Core Components',
-          children: [
-            WidgetbookComponent(
-              name: 'Buttons & Inputs',
-              useCases: [
-                WidgetbookUseCase(
-                  name: 'Interactive Playground',
-                  builder: (context) => _ControlsPlayground(
-                    label: context.knobs.string(
-                      label: 'Button Label',
-                      initialValue: 'Launch Studio',
-                    ),
-                    disabled: context.knobs.boolean(
-                      label: 'Disabled',
-                      initialValue: false,
-                    ),
-                    hintText: context.knobs.string(
-                      label: 'Input Placeholder',
-                      initialValue: 'Search apps, = calculate, or ask Ino...',
-                    ),
+  Widget build(BuildContext context) => Widgetbook.material(
+    addons: [
+      MaterialThemeAddon(themes: _themes()),
+      TextScaleAddon(min: 0.85, max: 1.5),
+    ],
+    directories: [
+      WidgetbookFolder(
+        name: '1. Tokens (UiColors & UiTokens)',
+        children: [
+          WidgetbookComponent(
+            name: 'Semantic Colors',
+            useCases: [
+              WidgetbookUseCase(
+                name: 'All Roles',
+                builder: (_) => const _ColorTokensShowcase(),
+              ),
+            ],
+          ),
+          WidgetbookComponent(
+            name: 'Typography & Radii',
+            useCases: [
+              WidgetbookUseCase(
+                name: 'Scale',
+                builder: (_) => const _TypographyAndRadiiShowcase(),
+              ),
+            ],
+          ),
+        ],
+      ),
+      WidgetbookFolder(
+        name: '2. Core Components',
+        children: [
+          WidgetbookComponent(
+            name: 'Buttons & Inputs',
+            useCases: [
+              WidgetbookUseCase(
+                name: 'Interactive Playground',
+                builder: (context) => _ControlsPlayground(
+                  label: context.knobs.string(
+                    label: 'Button Label',
+                    initialValue: 'Launch Studio',
+                  ),
+                  disabled: context.knobs.boolean(
+                    label: 'Disabled',
+                    initialValue: false,
+                  ),
+                  hintText: context.knobs.string(
+                    label: 'Input Placeholder',
+                    initialValue: 'Search apps, = calculate, or ask Ino...',
                   ),
                 ),
-              ],
-            ),
-            WidgetbookComponent(
-              name: 'Cards & Status Pills',
-              useCases: [
-                WidgetbookUseCase(
-                  name: 'Surface Hierarchy',
-                  builder: (_) => const _SurfaceHierarchyShowcase(),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ],
-    );
-  }
+              ),
+            ],
+          ),
+          WidgetbookComponent(
+            name: 'Cards & Status Pills',
+            useCases: [
+              WidgetbookUseCase(
+                name: 'Surface Hierarchy',
+                builder: (_) => const _SurfaceHierarchyShowcase(),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+
+  List<WidgetbookTheme<ThemeData>> _themes() => [
+    WidgetbookTheme(name: 'Warm Paper Dark', data: UiTheme.dark('warm-paper')),
+    WidgetbookTheme(
+      name: 'Warm Paper Light',
+      data: UiTheme.light('warm-paper'),
+    ),
+    WidgetbookTheme(name: 'IntoChat Dark', data: UiTheme.dark('intochat')),
+    WidgetbookTheme(name: 'IntoChat Light', data: UiTheme.light('intochat')),
+    WidgetbookTheme(
+      name: 'Linear Carbon',
+      data: UiTheme.dark('linear-carbon'),
+    ),
+    WidgetbookTheme(
+      name: 'Fluent Acrylic',
+      data: UiTheme.dark('fluent-acrylic'),
+    ),
+    WidgetbookTheme(
+      name: 'Spatial Glass',
+      data: UiTheme.dark('spatial-glass'),
+    ),
+    WidgetbookTheme(
+      name: 'Nordic Tactical',
+      data: UiTheme.dark('nordic-tactical'),
+    ),
+  ];
 }
 
 class _ColorTokensShowcase extends StatelessWidget {
@@ -157,46 +144,45 @@ class _ColorTokensShowcase extends StatelessWidget {
           childAspectRatio: 1.5,
         ),
         itemCount: swatches.length,
-        itemBuilder: (context, i) {
-          final (name, color) = swatches[i];
-          final hex =
-              '#${color.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}';
-          return Container(
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(t.card),
-              border: Border.all(color: c.hairline),
+        itemBuilder: (context, i) => _swatchCard(swatches[i], c, t),
+      ),
+    );
+  }
+
+  Widget _swatchCard((String, Color) item, UiColors c, UiTokens t) {
+    final (name, color) = item;
+    final hex =
+        '#${color.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}';
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(t.card),
+        border: Border.all(color: c.hairline),
+      ),
+      padding: EdgeInsets.all(t.p8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(t.sm),
+                border: Border.all(color: c.hairline),
+              ),
             ),
-            padding: EdgeInsets.all(t.p8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(t.sm),
-                      border: Border.all(color: c.hairline),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  name,
-                  style: TextStyle(
-                    color: c.strong,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  hex,
-                  style: TextStyle(color: c.muted, fontSize: 11),
-                ),
-              ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            name,
+            style: TextStyle(
+              color: c.strong,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
-          );
-        },
+          ),
+          Text(hex, style: TextStyle(color: c.muted, fontSize: 11)),
+        ],
       ),
     );
   }

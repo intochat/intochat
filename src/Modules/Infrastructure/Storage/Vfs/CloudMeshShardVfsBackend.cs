@@ -18,7 +18,10 @@ public sealed class CloudMeshShardVfsBackend : HttpChunkedVfsBackendBase
     private readonly byte[] _encryptionKey32;
     private readonly Func<ECDsa> _signingKeyFactory;
     private readonly string? _bearerToken;
+    private readonly ShardProtectionMode _protectionMode;
     private readonly ConcurrentDictionary<string, string> _chunkToCid = new(StringComparer.OrdinalIgnoreCase);
+
+    public ShardProtectionMode ProtectionMode => _protectionMode;
 
     public CloudMeshShardVfsBackend(
         string backendId,
@@ -28,7 +31,8 @@ public sealed class CloudMeshShardVfsBackend : HttpChunkedVfsBackendBase
         ReadOnlySpan<byte> encryptionKey32,
         Func<ECDsa> signingKeyFactory,
         string? bearerToken = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ShardProtectionMode protectionMode = ShardProtectionMode.PersonalAeadV2)
         : base(backendId, BackendKind, httpClientFactory, clock)
     {
         ArgumentNullException.ThrowIfNull(cloudBaseUri);
@@ -43,6 +47,7 @@ public sealed class CloudMeshShardVfsBackend : HttpChunkedVfsBackendBase
         _encryptionKey32 = encryptionKey32[..32].ToArray();
         _signingKeyFactory = signingKeyFactory;
         _bearerToken = bearerToken;
+        _protectionMode = protectionMode;
     }
 
     public override Task PutChunkAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
@@ -50,7 +55,9 @@ public sealed class CloudMeshShardVfsBackend : HttpChunkedVfsBackendBase
 
     public override async Task<string?> PutChunkWithCidAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
     {
-        var (cid, cipher) = ZeroKnowledgeShardSealer.SealShard(_encryptionKey32, _brainId, DeriveShardIndex(chunkSha256), bytes.Span);
+        var (cid, payload) = _protectionMode == ShardProtectionMode.PublicSignedV1
+            ? (ShardCid.Compute(bytes.Span), bytes.ToArray())
+            : ZeroKnowledgeShardSealer.SealShard(_encryptionKey32, _brainId, DeriveShardIndex(chunkSha256), bytes.Span);
         _chunkToCid[chunkSha256.ToLowerInvariant()] = cid.Value;
 
         var shardUri = CombineEndpointUri(_cloudBaseUri, $"mesh/v1/shards/{cid.Value}");
@@ -64,7 +71,7 @@ public sealed class CloudMeshShardVfsBackend : HttpChunkedVfsBackendBase
         }
 
         using var putReq = CreateAuthenticatedRequest(HttpMethod.Put, shardUri, [MeshScopes.ShardReadWrite]);
-        AttachBinaryOrJsonContent(putReq, cipher, "application/octet-stream");
+        AttachBinaryOrJsonContent(putReq, payload, "application/octet-stream");
         await SendPutBytesAsync(putReq, ct).ConfigureAwait(false);
         return cid.Value;
     }
@@ -78,15 +85,23 @@ public sealed class CloudMeshShardVfsBackend : HttpChunkedVfsBackendBase
             ? cipherCid.Trim().ToLowerInvariant()
             : (_chunkToCid.GetValueOrDefault(chunkSha256.ToLowerInvariant()) ?? chunkSha256.ToLowerInvariant());
         using var req = CreateAuthenticatedRequest(HttpMethod.Get, CombineEndpointUri(_cloudBaseUri, $"mesh/v1/shards/{cidHex}"), [MeshScopes.ShardRead]);
-        var cipher = await SendAndReadOrNullAsync(req, ct).ConfigureAwait(false);
-        if (cipher is null)
+        var payload = await SendAndReadOrNullAsync(req, ct).ConfigureAwait(false);
+        if (payload is null)
         {
             return null;
         }
 
-        var plain = ZeroKnowledgeShardSealer.OpenShard(_encryptionKey32, _brainId, DeriveShardIndex(chunkSha256), ShardCid.Parse(cidHex), cipher);
+        var expectedCid = ShardCid.Parse(cidHex);
+        var plain = _protectionMode == ShardProtectionMode.PublicSignedV1
+            ? VerifyPublicShard(expectedCid, payload)
+            : ZeroKnowledgeShardSealer.OpenShard(_encryptionKey32, _brainId, DeriveShardIndex(chunkSha256), expectedCid, payload);
         return LocalConfinedVfsBackend.SliceRange(plain, range);
     }
+
+    private static byte[] VerifyPublicShard(ShardCid expectedCid, byte[] payload)
+        => ShardCid.Compute(payload) == expectedCid
+            ? payload
+            : throw new CryptographicException($"Public shard CID mismatch for '{expectedCid}'.");
 
     public override async Task<VfsCatalogManifest?> StatManifestAsync(string brainId, CancellationToken ct = default)
     {

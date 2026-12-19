@@ -6,7 +6,7 @@ using System.Runtime.Versioning;
 namespace IntoChat.OS.Host.Execution;
 
 [SupportedOSPlatform("windows")]
-internal static class KillWithParentJob
+internal static partial class KillWithParentJob
 {
     private static readonly Lazy<IntPtr> Job = new(Create, LazyThreadSafetyMode.ExecutionAndPublication);
 
@@ -45,15 +45,15 @@ internal static class KillWithParentJob
         finally { Marshal.FreeHGlobal(buffer); }
     }
 
-    [DllImport("kernel32.dll", SetLastError = true)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    private static partial bool AssignProcessToJobObject(IntPtr job, IntPtr process);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsProcessInJob(
+    private static partial bool IsProcessInJob(
         IntPtr process,
         IntPtr job,
         [MarshalAs(UnmanagedType.Bool)] out bool result);

@@ -151,7 +151,7 @@ internal static class Gf256MatrixOps
         return m;
     }
 
-    private static byte GfMul(byte a, byte b) => a == 0 || b == 0 ? (byte)0 : ExpTable[LogTable[a] + LogTable[b]];
+    internal static byte GfMul(byte a, byte b) => a == 0 || b == 0 ? (byte)0 : ExpTable[LogTable[a] + LogTable[b]];
 
-    private static byte GfInv(byte a) => ExpTable[255 - LogTable[a]];
+    internal static byte GfInv(byte a) => ExpTable[255 - LogTable[a]];
 }

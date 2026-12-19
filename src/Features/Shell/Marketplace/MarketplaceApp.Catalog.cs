@@ -1,3 +1,4 @@
+using DigitalBrain.Graph;
 using IntoChat.Mesh;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Installations;
@@ -152,6 +153,30 @@ public sealed partial class MarketplaceApp
         };
 
         return [.. skills.OrderBy(static s => Priority(s.SkillId)).ThenBy(static s => s.Title, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    public static IReadOnlyList<(KnowledgePackManifest Pack, double TrustScore)> RankKnowledgePacksByTrust(
+        IReadOnlyList<KnowledgePackManifest> packs,
+        IReadOnlyList<TrustEdge> positiveEdges,
+        IReadOnlyList<TrustEdge> negativeEdges,
+        IReadOnlySet<int> revokedNodes,
+        ReadOnlySpan<double> preTrust)
+    {
+        ArgumentNullException.ThrowIfNull(packs);
+        if (packs.Count == 0)
+        {
+            return [];
+        }
+
+        var scores = TrustGraphRanking.ComputeEigenTrust(packs.Count, positiveEdges, negativeEdges, revokedNodes, preTrust);
+        var ranked = new (KnowledgePackManifest Pack, double TrustScore)[packs.Count];
+        for (var i = 0; i < packs.Count; i++)
+        {
+            ranked[i] = (packs[i], scores[i]);
+        }
+
+        Array.Sort(ranked, static (a, b) => b.TrustScore.CompareTo(a.TrustScore));
+        return ranked;
     }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional Marketplace query skipped for '{Operation}'.")]

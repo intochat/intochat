@@ -1,13 +1,12 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace IntoChat.OS.Host.Execution;
 
 [SupportedOSPlatform("windows")]
-internal static class WindowsConfinementNative
+internal static partial class WindowsConfinementNative
 {
     public const int PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002;
     public const int PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES = 0x00020009;
@@ -141,98 +140,75 @@ internal static class WindowsConfinementNative
         public IntPtr CompletionPort;
     }
 
-    [DllImport("userenv.dll", CharSet = CharSet.Unicode)]
-    public static extern int CreateAppContainerProfile(
-        string pszAppContainerName,
-        string pszDisplayName,
-        string pszDescription,
-        IntPtr pCapabilities,
-        uint dwCapabilityCount,
-        out IntPtr ppSidAppContainerSid);
+    [LibraryImport("userenv.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int CreateAppContainerProfile(string pszAppContainerName, string pszDisplayName, string pszDescription, IntPtr pCapabilities, uint dwCapabilityCount, out IntPtr ppSidAppContainerSid);
 
-    [DllImport("userenv.dll", CharSet = CharSet.Unicode)]
-    public static extern int DeriveAppContainerSidFromAppContainerName(
-        string pszAppContainerName,
-        out IntPtr ppsidAppContainerSid);
+    [LibraryImport("userenv.dll", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int DeriveAppContainerSidFromAppContainerName(string pszAppContainerName, out IntPtr ppsidAppContainerSid);
 
-    [DllImport("advapi32.dll")]
-    public static extern IntPtr FreeSid(IntPtr pSid);
+    [LibraryImport("advapi32.dll")]
+    public static partial IntPtr FreeSid(IntPtr pSid);
 
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    public static extern bool ConvertStringSidToSidW(string StringSid, out IntPtr Sid);
+    [LibraryImport("advapi32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ConvertStringSidToSidW(string StringSid, out IntPtr Sid);
 
-    [DllImport("kernel32.dll")]
-    public static extern IntPtr LocalFree(IntPtr hMem);
+    [LibraryImport("kernel32.dll")]
+    public static partial IntPtr LocalFree(IntPtr hMem);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool InitializeProcThreadAttributeList(IntPtr lpAttributeList, int dwAttributeCount, int dwFlags, ref IntPtr lpSize);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool InitializeProcThreadAttributeList(IntPtr lpAttributeList, int dwAttributeCount, int dwFlags, ref IntPtr lpSize);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern void DeleteProcThreadAttributeList(IntPtr lpAttributeList);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial void DeleteProcThreadAttributeList(IntPtr lpAttributeList);
 
-    [DllImport("kernel32.dll", EntryPoint = "UpdateProcThreadAttribute", SetLastError = true)]
-    public static extern bool UpdateProcThreadAttribute(
-        IntPtr lpAttributeList,
-        uint dwFlags,
-        nint Attribute,
-        IntPtr lpValue,
-        nint cbSize,
-        IntPtr lpPreviousValue,
-        IntPtr lpReturnSize);
+    [LibraryImport("kernel32.dll", EntryPoint = "UpdateProcThreadAttribute", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UpdateProcThreadAttribute(IntPtr lpAttributeList, uint dwFlags, nint Attribute, IntPtr lpValue, nint cbSize, IntPtr lpPreviousValue, IntPtr lpReturnSize);
 
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    public static extern bool CreateProcessW(
-        string? lpApplicationName,
-        StringBuilder lpCommandLine,
-        IntPtr lpProcessAttributes,
-        IntPtr lpThreadAttributes,
-        bool bInheritHandles,
-        uint dwCreationFlags,
-        IntPtr lpEnvironment,
-        string? lpCurrentDirectory,
-        ref STARTUPINFOEX lpStartupInfo,
-        out PROCESS_INFORMATION lpProcessInformation);
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CreateProcessW(string? lpApplicationName, char[] lpCommandLine, IntPtr lpProcessAttributes, IntPtr lpThreadAttributes, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles, uint dwCreationFlags, IntPtr lpEnvironment, string? lpCurrentDirectory, ref STARTUPINFOEX lpStartupInfo, out PROCESS_INFORMATION lpProcessInformation);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool CreatePipe(out IntPtr hReadPipe, out IntPtr hWritePipe, ref SECURITY_ATTRIBUTES lpPipeAttributes, int nSize);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CreatePipe(out IntPtr hReadPipe, out IntPtr hWritePipe, ref SECURITY_ATTRIBUTES lpPipeAttributes, int nSize);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool SetHandleInformation(IntPtr hObject, uint dwMask, uint dwFlags);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetHandleInformation(IntPtr hObject, uint dwMask, uint dwFlags);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool CloseHandle(IntPtr hObject);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CloseHandle(IntPtr hObject);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool GetExitCodeProcess(SafeProcessHandle hProcess, out uint lpExitCode);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetExitCodeProcess(SafeProcessHandle hProcess, out uint lpExitCode);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern uint WaitForSingleObject(SafeProcessHandle hHandle, uint dwMilliseconds);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial uint WaitForSingleObject(SafeProcessHandle hHandle, uint dwMilliseconds);
 
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    public static extern IntPtr CreateJobObjectW(IntPtr lpJobAttributes, string? lpName);
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial IntPtr CreateJobObjectW(IntPtr lpJobAttributes, string? lpName);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool SetInformationJobObject(IntPtr hJob, int JobObjectInformationClass, IntPtr lpJobObjectInformation, int cbJobObjectInformationLength);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetInformationJobObject(IntPtr hJob, int JobObjectInformationClass, IntPtr lpJobObjectInformation, int cbJobObjectInformationLength);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool QueryInformationJobObject(
-        IntPtr hJob,
-        int JobObjectInformationClass,
-        IntPtr lpJobObjectInformation,
-        int cbJobObjectInformationLength,
-        out uint lpReturnLength);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool QueryInformationJobObject(IntPtr hJob, int JobObjectInformationClass, IntPtr lpJobObjectInformation, int cbJobObjectInformationLength, out uint lpReturnLength);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool TerminateJobObject(IntPtr hJob, uint uExitCode);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool TerminateJobObject(IntPtr hJob, uint uExitCode);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern IntPtr CreateIoCompletionPort(IntPtr FileHandle, IntPtr ExistingCompletionPort, UIntPtr CompletionKey, uint NumberOfConcurrentThreads);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial IntPtr CreateIoCompletionPort(IntPtr FileHandle, IntPtr ExistingCompletionPort, UIntPtr CompletionKey, uint NumberOfConcurrentThreads);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool GetQueuedCompletionStatus(
-        IntPtr CompletionPort,
-        out uint lpNumberOfBytesTransferred,
-        out IntPtr lpCompletionKey,
-        out IntPtr lpOverlapped,
-        uint dwMilliseconds);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetQueuedCompletionStatus(IntPtr CompletionPort, out uint lpNumberOfBytesTransferred, out IntPtr lpCompletionKey, out IntPtr lpOverlapped, uint dwMilliseconds);
 }

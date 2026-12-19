@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-import '../src/browser/ino_browser_panel.dart';
+import '../features/browser/ino_browser_panel.dart';
 import 'chat/chat_workspace_controller.dart';
 import 'chat/chat_workspace_window.dart';
 import 'codebase/codebase_workspace_window.dart';
@@ -54,6 +54,15 @@ abstract final class AppSurfaceFactory {
           key: ValueKey('$keyPrefix:browser:$windowId'),
           apiBaseUrl:
               session.client?.baseUri.toString() ?? 'http://127.0.0.1:5000',
+        );
+      case 'mesh':
+        surface = MeshWorkspaceView(
+          key: ValueKey('$keyPrefix:mesh:$windowId'),
+          apiBaseUrl:
+              session.client?.baseUri.toString() ?? 'http://127.0.0.1:5000',
+          localBrainId: MeshBrainId(
+            session.brainId.isEmpty ? 'local-brain' : session.brainId,
+          ),
         );
       case 'files':
         surface = FilesWorkspaceWindow(

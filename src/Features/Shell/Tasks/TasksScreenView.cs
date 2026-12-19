@@ -17,75 +17,6 @@ internal static class TasksScreenView
         Func<string, StepperProps, Node> Stepper,
         Func<string, QueryTableProps, Node> Table);
 
-    private static readonly KanbanColumnItem[] BoardColumns =
-    [
-        new("backlog", "Backlog", "list-todo"),
-        new("in-progress", "In Progress", "play"),
-        new("review", "Review", "eye"),
-        new("done", "Done", "circle-check"),
-    ];
-
-    private static readonly QueryTableColumn[] TableColumns =
-    [
-        new("id", "ID"),
-        new("title", "Title"),
-        new("stage", "Stage"),
-        new("owner", "Owner"),
-        new("tag", "Kind"),
-    ];
-
-    private static TabStripProps TabsOf(TasksWorkspaceState state) => new(
-        [new("board", "Board"), new("table", "Table"), new("approvals", "Approvals")],
-        AutomationName: "Tasks views",
-        SelectedId: TasksWorkspaceState.UiTabId(state.ActiveTab));
-
-    private static KanbanProps BoardOf(TasksWorkspaceState state, TaskWorkItem[] visible)
-    {
-        KanbanCardItem[] cards =
-        [
-            .. TasksWorkspaceState.StageIds.SelectMany(stage => visible
-                .Where(t => string.Equals(t.Stage, stage, StringComparison.Ordinal))
-                .Select(t => new KanbanCardItem(
-                    t.Id,
-                    stage,
-                    t.Title,
-                    string.IsNullOrWhiteSpace(t.Description) ? null : t.Description,
-                    t.Tag,
-                    ActorDisplay.Name(t.Owner)))),
-        ];
-        var selected = cards.Any(c => string.Equals(c.Id, state.SelectedTaskId, StringComparison.Ordinal))
-            ? state.SelectedTaskId
-            : cards.FirstOrDefault()?.Id;
-        return new KanbanProps("Tasks Board", BoardColumns, cards, SelectedCardId: selected);
-    }
-
-    private static StepperProps LifecycleOf(TaskWorkItem? selected)
-    {
-        var activeStage = selected?.Stage ?? "backlog";
-        var activeIdx = Math.Max(0, Array.IndexOf(TasksWorkspaceState.StageIds, activeStage));
-        StepperItem[] steps =
-        [
-            .. TasksWorkspaceState.StageIds.Select((stageId, idx) => new StepperItem(
-                stageId,
-                TasksWorkspaceState.StageTitle(stageId),
-                activeStage == "done" || idx < activeIdx ? StepperStatus.Done
-                    : idx == activeIdx ? StepperStatus.Active
-                    : StepperStatus.Pending)),
-        ];
-        var title = selected is { } task ? $"Lifecycle · {task.Title}" : "Task Lifecycle";
-        return new StepperProps(steps, title, ActiveStepId: activeStage);
-    }
-
-    private static QueryTableProps TableOf(TasksWorkspaceState state, TaskWorkItem[] visible)
-    {
-        QueryTableRow[] rows =
-        [
-            .. visible.Select(t => new QueryTableRow(t.Id, [t.Id, t.Title, TasksWorkspaceState.StageTitle(t.Stage), ActorDisplay.Name(t.Owner), t.Tag])),
-        ];
-        var selected = rows.Any(r => string.Equals(r.Id, state.SelectedTaskId, StringComparison.Ordinal)) ? state.SelectedTaskId : null;
-        return new QueryTableProps("Tasks", TableColumns, Rows: rows, SelectedRowId: selected);
-    }
-
     internal static Node RenderRootCore(
         TasksChildren controls,
         TasksWorkspaceState state,
@@ -103,9 +34,9 @@ internal static class TasksScreenView
             : null;
         var body = activeTab switch
         {
-            "table" or "list" => RenderFullBleedStage(controls.Table(TasksApp.TableKey, TableOf(state, visible)), lastRejection),
+            "table" or "list" => RenderFullBleedStage(controls.Table(TasksApp.TableKey, TasksScreenViewProps.TableOf(state, visible)), lastRejection),
             "approvals" or "details" => TasksApprovalViews.RenderApprovalsAndDetailsTab(state, board, lastRejection, approvals, confirmations),
-            _ => RenderFullBleedStage(controls.Kanban(TasksApp.KanbanKey, BoardOf(state, visible)), lastRejection),
+            _ => RenderFullBleedStage(controls.Kanban(TasksApp.KanbanKey, TasksScreenViewProps.BoardOf(state, visible)), lastRejection),
         };
 
         return BindOwner(
@@ -125,7 +56,7 @@ internal static class TasksScreenView
         var pendingGates = approvals.Length;
         List<Node?> items =
         [
-            controls.Tabs(TasksApp.TabsKey, TabsOf(state)),
+            controls.Tabs(TasksApp.TabsKey, TasksScreenViewProps.TabsOf(state)),
             RenderFilterPills(state),
             pendingGates > 0 ? StatusPill(StatusKind.NeedsYou, string.Create(CultureInfo.InvariantCulture, $"{pendingGates} Gate(s)")) : null,
             FlexSpacer(),
@@ -209,7 +140,7 @@ internal static class TasksScreenView
         List<Node?> children =
         [
             VStack(Space.Xs)[SectionHeader("Inspector"), MutedText(selectedTask?.Title ?? "Select a task")],
-            controls.Stepper(TasksApp.StepperKey, LifecycleOf(selectedTask)),
+            controls.Stepper(TasksApp.StepperKey, TasksScreenViewProps.LifecycleOf(selectedTask)),
             RenderInspectorActions(board, state.SelectedTaskId),
         ];
 

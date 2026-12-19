@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/src/components/browser/embedded_browser_windows.dart';
+import 'package:intochat_os_flutter_shell/features/browser/embedded_browser_windows.dart';
 import 'package:webview_windows/webview_windows.dart';
 
 void main() {

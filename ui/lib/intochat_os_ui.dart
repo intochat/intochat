@@ -4,10 +4,10 @@ export 'src/chat/conversation_controller.dart';
 export 'src/chat/conversation_view.dart';
 export 'src/chat/model_picker.dart';
 export 'src/chat/ui_copyable_message.dart';
-export 'src/components/browser/ui_web_browser.dart';
+export 'features/browser/ui_web_browser.dart';
 export 'src/nodes/core/window_status_scope.dart';
 export 'src/design/patterns/patterns.dart';
-export 'src/components/browser/open_in_browser.dart';
+export 'features/browser/open_in_browser.dart';
 export 'src/theme/icons/ui_icon.dart'
     show uiIcon, uiIconSize, UiIconEntry, uiIconCatalog, uiIconCategories;
 export 'src/components/image/ui_image.dart';
@@ -67,3 +67,9 @@ export 'src/brain_viz/brain_viz_models.dart';
 export 'src/brain_viz/brain_viz.dart';
 
 export 'src/design/cards/cards.dart';
+export 'src/mesh/knowledge_pack_browser.dart';
+export 'src/mesh/mesh_models.dart';
+export 'src/mesh/mesh_offline_outbox.dart';
+export 'src/mesh/mesh_pairing_panel.dart';
+export 'src/mesh/mesh_workspace_client.dart';
+export 'src/mesh/mesh_workspace_view.dart';

@@ -23,7 +23,6 @@
     <Project Path="src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
     <Project Path="src/IntoChat.OS.SkillVerifier/IntoChat.OS.SkillVerifier.csproj" />
     <Project Path="src/IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
-    <Project Path="src/IntoChat.OS/IntoChat.OS.csproj" />
   </Folder>
   <Folder Name="/src/Components/ComputeFabric/">
     <Project Path="src/Components/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />

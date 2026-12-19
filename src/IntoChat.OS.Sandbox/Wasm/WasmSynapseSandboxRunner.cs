@@ -44,8 +44,37 @@ public sealed class WasmFuelMeter(ulong fuelLimit)
     }
 }
 
-public static class WasmSynapseSandboxRunner
+public sealed class WasmSynapseSandboxRunner
 {
+    public WasmSynapseExecutionResult ExecuteBase64(
+        string moduleId,
+        string wasmBinaryBase64,
+        string entrypoint,
+        ulong maxFuel,
+        bool requireOutOfProcessIsolation = true)
+    {
+        if (string.IsNullOrWhiteSpace(moduleId) || string.IsNullOrWhiteSpace(wasmBinaryBase64) || string.IsNullOrWhiteSpace(entrypoint))
+        {
+            return new WasmSynapseExecutionResult(false, 0, maxFuel, "ModuleId, WasmBinaryBase64, and Entrypoint are required.");
+        }
+
+        byte[] binary;
+        try
+        {
+            binary = Convert.FromBase64String(wasmBinaryBase64);
+        }
+        catch (FormatException)
+        {
+            return new WasmSynapseExecutionResult(false, 0, maxFuel, "Invalid base64 WasmBinaryBase64 payload.");
+        }
+
+        var request = new WasmSynapseExecutionRequest(moduleId, binary, entrypoint, maxFuel, requireOutOfProcessIsolation);
+        return ExecuteGuarded(request, static meter =>
+        {
+            meter.ConsumeOrThrow(1UL);
+            return 0d;
+        });
+    }
     public const ulong MaxAllowedFuel = 10_000_000UL;
     public const ulong InstantiationFuelCost = 10UL;
     public const int CanonicalFloat32NanBits = 0x7FC00000;

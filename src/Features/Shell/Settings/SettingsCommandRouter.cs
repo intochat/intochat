@@ -81,7 +81,7 @@ internal sealed class SettingsCommandRouter
         [typeof(SettingsSetToggle)] = On<SettingsSetToggle>(async (t, s, r) => new(await HandleSetToggleAsync(t, s, r), ForceShow: true)),
         [typeof(SettingsInlineSave)] = On<SettingsInlineSave>(HandleInlineSaveAsync),
         [typeof(SettingsSubmitForm)] = On<SettingsSubmitForm>(HandleSubmitFormAsync),
-        [typeof(SettingsSubmitSheet)] = On<SettingsSubmitSheet>((t, s, r) => WrapRejection(HandleSubmitSheetAsync(t, s, r))),
+        [typeof(SettingsSubmitSheet)] = On<SettingsSubmitSheet>((t, s, r) => WrapRejection(SettingsSheetSubmitter.SubmitAsync(this, t, s, r))),
     };
 
     private static ISettingsCommandHandler On<TSignal>(Func<SettingsTurn, SettingsAppState, TSignal, Task<SettingsCommandOutcome>> fn) where TSignal : Signal
@@ -162,7 +162,7 @@ internal sealed class SettingsCommandRouter
             case "install-model": return new(await Models.InstallModelAsync(turn, state, string.IsNullOrWhiteSpace(val) ? null : val), ForceShow: true);
             case "friend-handle": return WrapOutcome(await Workspace.LookupHandleAsync(turn, state, new SettingsLookupHandle(val)));
             case "friend-redeem": var (fn, fr) = await Workspace.RedeemFriendCodeAsync(turn, state, new SettingsRedeemFriendCode(val)); return new(fn, Rejection: fr);
-            case "ollama-endpoint": var (on, or) = await HandleSubmitSheetAsync(turn, state, new SettingsSubmitSheet("ollama-config", new Dictionary<string, string> { ["endpoint"] = val })); return new(on, Rejection: or);
+            case "ollama-endpoint": var (on, or) = await SettingsSheetSubmitter.SubmitAsync(this, turn, state, new SettingsSubmitSheet("ollama-config", new Dictionary<string, string> { ["endpoint"] = val })); return new(on, Rejection: or);
             case "sovereign-mesh-invite": return WrapOutcome(await Devices.AcceptSovereignMeshInviteAsync(turn, state, new SettingsAcceptSovereignMeshInvite(val)));
             default: return new();
         }
@@ -186,81 +186,6 @@ internal sealed class SettingsCommandRouter
 
     private static SettingsCommandOutcome WrapOutcome((SettingsAppState Next, SettingsActionResult Outcome) result)
         => new(result.Next, result.Outcome);
-
-    private async Task<(SettingsAppState Next, Rejected? Rejection)> HandleSubmitSheetAsync(SettingsTurn turn, SettingsAppState state, SettingsSubmitSheet request)
-    {
-        var sheet = string.IsNullOrWhiteSpace(request.Sheet) ? (state.Sheet ?? "") : request.Sheet.Trim();
-        string Val(string key) => request.Values is not null && request.Values.TryGetValue(key, out var v) ? v?.Trim() ?? "" : "";
-        return sheet switch
-        {
-            "install-link" => await SubmitInstallLinkAsync(turn, state, Val("link")),
-            "ollama-config" => await SubmitOllamaConfigAsync(turn, state, Val("endpoint"), Val("reasoningEffort")),
-            "invite" => await SubmitInviteAsync(turn, state, Val("handle"), Val("role")),
-            "export-archive" => await SubmitExportArchiveAsync(turn, state, Val("archiveJson")),
-            "confirm-delete" => await SubmitConfirmDeleteAsync(turn, state, Val("confirmation")),
-            "conflict" => await HandleSetConflictPolicyAsync(turn, state, new SettingsSetConflictPolicy(Val("policy"))),
-            _ => await SubmitCustomSheetAsync(turn, state, sheet, Val("value")),
-        };
-    }
-
-    private static async Task<(SettingsAppState, Rejected?)> SubmitInstallLinkAsync(SettingsTurn turn, SettingsAppState state, string link)
-    {
-        if (Decision.Check("install-link", SettingsRules.InstallLinkUrlRule(link)) is { } refused) { return (state, refused.Rejection); }
-        await turn.UserSettings.SetVariable("apps.last-install-link", link);
-        return (state with { Sheet = null, Status = $"Inspecting Smart App manifest from {link}." }, null);
-    }
-
-    private async Task<(SettingsAppState, Rejected?)> SubmitOllamaConfigAsync(SettingsTurn turn, SettingsAppState state, string endpoint, string rawEffort)
-    {
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
-        {
-            return (state, new Rejected("ollama-config", ["invalid_endpoint"], ["Local server endpoint must be an absolute http or https URL."]));
-        }
-
-        if (turn.BrainId is { Value.Length: > 0 } nodeBrain)
-        {
-            try { await turn.Brain.Get<IInferenceConnection>(IInferenceConnection.NeuronIdOf(nodeBrain, "local-ollama")).ConfigureNode(new InferenceNodeConfig(endpoint, "Local Ollama / OpenAI Server", InferenceNodeKind.LocalServer)); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "ConfigureNode optional."); }
-        }
-
-        if (SettingsControls.TryNormalizeReasoningEffort(rawEffort) is { } effort) { await turn.UserSettings.SetVariable(SettingsControls.ReasoningEffortVariable, effort); }
-        return ((await SyncActiveSectionAsync(turn, state, state)) with { Sheet = null, Status = $"Saved local model endpoint {endpoint}." }, null);
-    }
-
-    private async Task<(SettingsAppState, Rejected?)> SubmitInviteAsync(SettingsTurn turn, SettingsAppState state, string handle, string role)
-    {
-        if (string.IsNullOrWhiteSpace(handle)) { return (state, new Rejected("invite-teammate", ["handle_required"], ["Enter a teammate @handle to invite."])); }
-        if (!string.IsNullOrWhiteSpace(role)) { await turn.UserSettings.SetVariable("team.last-invite-role", role); }
-        var (teamState, _) = await Workspace.LookupHandleAsync(turn, state, new SettingsLookupHandle(handle));
-        return (teamState with { Section = "team", Sheet = null, Status = $"Looked up {handle} for invite." }, null);
-    }
-
-    private async Task<(SettingsAppState, Rejected?)> SubmitExportArchiveAsync(SettingsTurn turn, SettingsAppState state, string json)
-    {
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            var (exp, expRes) = await Danger.ExportBrainAsync(turn, state);
-            return (exp with { Section = "danger", Sheet = null, Status = expRes.Status }, null);
-        }
-
-        var (imp, impRes) = await Danger.ImportBrainAsync(turn, state, new SettingsImportBrain(json));
-        return impRes.Rejection is { } rej ? (imp, rej) : (imp with { Section = "danger", Sheet = null, Status = impRes.Status }, null);
-    }
-
-    private async Task<(SettingsAppState, Rejected?)> SubmitConfirmDeleteAsync(SettingsTurn turn, SettingsAppState state, string confirmation)
-    {
-        if (Decision.Check("confirm-delete", SettingsRules.SheetResetConfirmationRule(confirmation)) is { } refused) { return (state, refused.Rejection); }
-        var afterStop = state;
-        try { (afterStop, _) = await Danger.StopInoAsync(turn, state, new SettingsStopIno(CancelFlows: true, Confirmed: true)); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Security posture stop optional during brain reset confirmation."); }
-        return (afterStop with { Sheet = null, Status = "Brain reset confirmed." }, null);
-    }
-
-    private static async Task<(SettingsAppState, Rejected?)> SubmitCustomSheetAsync(SettingsTurn turn, SettingsAppState state, string sheet, string value)
-    {
-        if (!string.IsNullOrWhiteSpace(sheet) && !string.IsNullOrWhiteSpace(value)) { await turn.UserSettings.SetVariable($"settings.sheet.{SettingsControls.SheetFormKey(sheet)}", value); }
-        return (state with { Sheet = null, Status = $"Applied {sheet} configuration." }, null);
-    }
 
     private async Task<SettingsAppState> HydrateModelsAndVaultAsync(
         SettingsTurn turn, SettingsAppState next, string normalized, string? subPage, UserSettingsState? user, bool resolveAutomaticModel)

@@ -145,7 +145,7 @@ internal static class WindowsAppContainerAttributes
         startup.StartupInfo.hStdError = childStdErr;
         startup.lpAttributeList = attrList;
 
-        var mutableCmd = new StringBuilder(commandLineText);
+        var mutableCmd = (commandLineText + '\0').ToCharArray();
         var creationFlags = Native.EXTENDED_STARTUPINFO_PRESENT | Native.CREATE_UNICODE_ENVIRONMENT | Native.CREATE_NO_WINDOW;
         Native.CheckWin32(
             Native.CreateProcessW(null, mutableCmd, IntPtr.Zero, IntPtr.Zero, true, creationFlags, envBlockPtr, workDir, ref startup, out var info),

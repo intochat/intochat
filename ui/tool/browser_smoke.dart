@@ -4,7 +4,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:intochat_os_flutter_shell/src/components/browser/embedded_browser_windows.dart';
+import 'package:intochat_os_flutter_shell/features/browser/embedded_browser_windows.dart';
 import 'package:flutter/material.dart';
 
 void main() {

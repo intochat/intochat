@@ -10,7 +10,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
-    <ProjectReference Include="../../../IntoChat.OS/IntoChat.OS.csproj" />
+    <ProjectReference Include="../../../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <ProjectReference Include="../../Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="../../AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
     <ProjectReference Include="../../Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />

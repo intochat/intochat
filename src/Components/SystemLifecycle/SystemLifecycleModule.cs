@@ -99,6 +99,11 @@ public sealed class SystemLifecycleModule : Module, IHttpModule
         services.TryAddSingleton<PortablePartitionExpander>();
         services.TryAddSingleton<BareMetalNvmeInstaller>();
         services.TryAddSingleton<SovereignSiliconDiagnosticRunner>();
+        services.TryAddSingleton<SovereignImageContainerBuilder>();
+        services.TryAddSingleton<LoaderEntryOneShotPlanner>();
+        services.TryAddSingleton(static _ => new Tpm2PolicyAuthorizePlan());
+        services.TryAddSingleton(static _ => new Pid1Supervisor(Pid1Supervisor.CreateDefaultSovereignServices()));
+        services.TryAddSingleton<IKernelSupervisor, KernelSupervisor>();
 
         var isSovereign = IntoChatOSNames.IsSovereignTopology(configuration[IntoChatOSNames.TopologyKey]);
         services.TryAddSingleton<ISystemUpdateApplier>(sp => CreateApplier(sp, configuration, isSovereign));

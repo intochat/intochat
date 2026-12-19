@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../primitives/primitives.dart';
-import '../../theme/colors/ui_colors.dart';
-import '../../theme/mix/ui_theme.dart';
-import '../../theme/tokens/ui_tokens.dart';
+import '../../src/primitives/primitives.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
 
 class WaylandDmaBufCompartment extends StatefulWidget {
   const WaylandDmaBufCompartment({

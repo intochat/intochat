@@ -31,8 +31,9 @@ public sealed record SovereignImagePlan(
     IReadOnlyList<SovereignPartitionPlan> GptPartitions,
     IReadOnlyList<string> BuildSteps);
 
-public static class SovereignImageContainerBuilder
+public sealed class SovereignImageContainerBuilder
 {
+    public SovereignImagePlan Build(SovereignImageSpec spec) => BuildPlan(spec);
     private const string EfiSystemPartitionGuid = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
     private const string LinuxRootX64Guid = "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709";
     private const string LinuxVerityX64Guid = "2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5";

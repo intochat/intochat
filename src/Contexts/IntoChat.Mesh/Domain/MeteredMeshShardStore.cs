@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using DigitalBrain;
 using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Capabilities.Mesh;
 
@@ -9,12 +10,14 @@ public sealed class MeteredMeshShardStore(
     IMeshShardStore inner,
     ICostMeter meter,
     Funding funding,
-    string storageItemName = "confidential-mesh-shard-gib") : IMeshShardStore
+    string storageItemName = "confidential-mesh-shard-gib",
+    ReciprocityLedger? reciprocityLedger = null) : IMeshShardStore
 {
     public const decimal BytesPerGiB = 1_073_741_824m;
 
     private readonly IMeshShardStore _inner = inner ?? throw new ArgumentNullException(nameof(inner));
     private readonly ICostMeter _meter = meter ?? throw new ArgumentNullException(nameof(meter));
+    private readonly ReciprocityLedger? _reciprocityLedger = reciprocityLedger;
 
     public async ValueTask PutShardAsync(
         string ownerScopeId, ShardCid cid, ReadOnlyMemory<byte> ciphertext, long quotaBytes, CancellationToken ct = default)
@@ -26,11 +29,28 @@ public sealed class MeteredMeshShardStore(
             var gibQuantity = ciphertext.Length / BytesPerGiB;
             var ownerHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ownerScopeId)))[..16];
             _ = await _meter.RecordAsync(CostKind.Storage, storageItemName, gibQuantity, "gib", funding, $"shard:{ownerHash}:{cid.Value[..24]}", ct).ConfigureAwait(false);
+            _ = _reciprocityLedger?.RecordWorkReceipt(new WorkReceipt(
+                $"put:{ownerHash}:{cid.Value[..16]}",
+                new BrainId("local-host"),
+                "local",
+                new BrainId(ownerScopeId),
+                ownerScopeId,
+                ReciprocityResourceKind.StorageBytes,
+                ciphertext.Length,
+                DateTimeOffset.UtcNow));
         }
     }
 
     public ValueTask<byte[]?> GetShardAsync(string ownerScopeId, ShardCid cid, CancellationToken ct = default)
-        => _inner.GetShardAsync(ownerScopeId, cid, ct);
+    {
+        if (_reciprocityLedger is not null
+            && !_reciprocityLedger.IsWithinDebtQuota(new BrainId(ownerScopeId), ownerScopeId, ReciprocityResourceKind.StorageBytes))
+        {
+            throw new InvalidOperationException("Peer exceeded reciprocity storage debt quota.");
+        }
+
+        return _inner.GetShardAsync(ownerScopeId, cid, ct);
+    }
 
     public ValueTask<bool> HasShardAsync(string ownerScopeId, ShardCid cid, CancellationToken ct = default)
         => _inner.HasShardAsync(ownerScopeId, cid, ct);

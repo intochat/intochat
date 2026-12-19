@@ -18,7 +18,10 @@ public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
     private readonly Func<IReadOnlyList<MeshPeerTarget>> _peersSource;
     private readonly byte[] _encryptionKey32;
     private readonly Func<ECDsa> _signingKeyFactory;
+    private readonly ShardProtectionMode _protectionMode;
     private readonly ConcurrentDictionary<string, string> _chunkToCipherCid = new(StringComparer.OrdinalIgnoreCase);
+
+    public ShardProtectionMode ProtectionMode => _protectionMode;
 
     public MeshPeerCasVfsBackend(
         BrainId brainId,
@@ -26,7 +29,8 @@ public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
         Func<HttpClient> httpClientFactory,
         ReadOnlySpan<byte> encryptionKey32,
         Func<ECDsa> signingKeyFactory,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ShardProtectionMode protectionMode = ShardProtectionMode.PersonalAeadV2)
         : base(DefaultBackendId, BackendKind, httpClientFactory, clock)
     {
         ArgumentNullException.ThrowIfNull(peersSource);
@@ -40,6 +44,7 @@ public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
         _peersSource = peersSource;
         _encryptionKey32 = encryptionKey32[..32].ToArray();
         _signingKeyFactory = signingKeyFactory;
+        _protectionMode = protectionMode;
     }
 
     public override bool IsConnected => _peersSource().Count > 0;
@@ -49,7 +54,9 @@ public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
 
     public override async Task<string?> PutChunkWithCidAsync(string chunkSha256, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
     {
-        var (cid, sealedFrame) = ZeroKnowledgeShardSealer.SealShard(_encryptionKey32, _brainId, DeriveShardIndex(chunkSha256), bytes.Span);
+        var (cid, payload) = _protectionMode == ShardProtectionMode.PublicSignedV1
+            ? (ShardCid.Compute(bytes.Span), bytes.ToArray())
+            : ZeroKnowledgeShardSealer.SealShard(_encryptionKey32, _brainId, DeriveShardIndex(chunkSha256), bytes.Span);
         _chunkToCipherCid[chunkSha256.ToLowerInvariant()] = cid.Value;
 
         foreach (var peer in _peersSource())
@@ -59,7 +66,7 @@ public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
                 continue;
             }
 
-            await PutShardToPeerAsync(peer, baseUri, cid.Value, sealedFrame, ct).ConfigureAwait(false);
+            await PutShardToPeerAsync(peer, baseUri, cid.Value, payload, ct).ConfigureAwait(false);
         }
 
         return cid.Value;
@@ -84,18 +91,23 @@ public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
             using var grantKey = _signingKeyFactory();
             var grant = MintPeerGrant(peer, grantKey, [MeshScopes.ShardRead]);
             using var getReq = CreateGrantRequest(HttpMethod.Get, CombineEndpointUri(baseUri, $"mesh/v1/shards/{cidHex}"), grant);
-            var cipher = await SendAndReadOrNullAsync(getReq, ct).ConfigureAwait(false);
-            if (cipher is null)
+            var payload = await SendAndReadOrNullAsync(getReq, ct).ConfigureAwait(false);
+            if (payload is null)
             {
                 continue;
             }
 
-            var plain = ZeroKnowledgeShardSealer.OpenShard(_encryptionKey32, _brainId, DeriveShardIndex(chunkSha256), ShardCid.Parse(cidHex), cipher);
+            var plain = UnsealOrVerifyShard(chunkSha256, ShardCid.Parse(cidHex), payload);
             return LocalConfinedVfsBackend.SliceRange(plain, range);
         }
 
         return null;
     }
+
+    private byte[] UnsealOrVerifyShard(string chunkSha256, ShardCid expectedCid, byte[] payload)
+        => _protectionMode == ShardProtectionMode.PublicSignedV1
+            ? (ShardCid.Compute(payload) == expectedCid ? payload : throw new CryptographicException($"Public shard CID mismatch for '{expectedCid}'."))
+            : ZeroKnowledgeShardSealer.OpenShard(_encryptionKey32, _brainId, DeriveShardIndex(chunkSha256), expectedCid, payload);
 
     public override async Task<VfsCatalogManifest?> StatManifestAsync(string brainId, CancellationToken ct = default)
     {

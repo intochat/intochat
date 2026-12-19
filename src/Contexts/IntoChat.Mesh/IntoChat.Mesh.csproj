@@ -24,7 +24,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Components\Mesh\Contracts\IntoChat.Mesh.Contracts.csproj" />
-    <ProjectReference Include="..\..\IntoChat.OS\IntoChat.OS.csproj" />
+    <ProjectReference Include="..\..\IntoChat.OS.Contracts\IntoChat.OS.Contracts.csproj" />
     <ProjectReference Include="..\..\IntoChat.OS.Host\IntoChat.OS.Host.csproj" />
     <ProjectReference Include="..\..\Modules\AI\Contracts\IntoChat.OS.Modules.AI.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Workspace\Contracts\IntoChat.OS.Modules.Workspace.Contracts.csproj" />

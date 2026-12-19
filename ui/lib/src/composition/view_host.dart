@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../components/browser/ui_web_browser.dart';
+import '../../features/browser/ui_web_browser.dart';
 import '../components/workspace/ui_workspace_components.dart';
 import '../core/friendly_error_formatter.dart';
 import '../core/neuron_method_caller.dart';

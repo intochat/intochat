@@ -209,10 +209,22 @@ internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
         var state = await server.ReadState(cancellationToken).ConfigureAwait(false);
         if (!serverOptions.Enabled) { if (state.Connected) { await server.DisconnectServer(cancellationToken).ConfigureAwait(false); } return; }
         var title = string.IsNullOrWhiteSpace(serverOptions.Title) ? name : serverOptions.Title.Trim();
-        if (!state.Connected || !string.Equals(state.Url, serverOptions.Url, StringComparison.Ordinal)
+        var url = !string.IsNullOrWhiteSpace(serverOptions.Command)
+            ? McpClientSession.ValidateEndpoint(serverOptions.Url, serverOptions.Command).AbsoluteUri
+            : serverOptions.Url;
+        if (!state.Connected || !string.Equals(state.Url, url, StringComparison.Ordinal)
             || !SameTools(state.AllowedTools, serverOptions.AllowedTools) || state.ConfirmationMode != serverOptions.ConfirmationMode)
         {
-            await server.ConnectServer(new McpConnectionConfig(serverOptions.Url, title, AllowedTools: serverOptions.AllowedTools, ConfirmationMode: serverOptions.ConfirmationMode), cancellationToken).ConfigureAwait(false);
+            await server.ConnectServer(
+                new McpConnectionConfig(
+                    url,
+                    title,
+                    AllowedTools: serverOptions.AllowedTools,
+                    ConfirmationMode: serverOptions.ConfirmationMode,
+                    Command: serverOptions.Command,
+                    Arguments: serverOptions.Arguments,
+                    WorkingDirectory: serverOptions.WorkingDirectory),
+                cancellationToken).ConfigureAwait(false);
         }
     }
 

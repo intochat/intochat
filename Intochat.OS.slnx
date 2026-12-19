@@ -47,7 +47,6 @@
     <Project Path="src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
     <Project Path="src/IntoChat.OS.SkillVerifier/IntoChat.OS.SkillVerifier.csproj" />
     <Project Path="src/IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
-    <Project Path="src/IntoChat.OS/IntoChat.OS.csproj" />
   </Folder>
   <Folder Name="/src/Components/Aspire/">
     <Project Path="src/Components/Aspire/IntoChat.Components.Aspire.csproj" />

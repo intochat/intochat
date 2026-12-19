@@ -6,10 +6,10 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
     show resolveArtCraftWebUrl;
 
-import '../../primitives/actions/button.dart';
-import '../../theme/colors/ui_colors.dart';
-import '../../theme/mix/ui_theme.dart';
-import '../../theme/tokens/ui_tokens.dart';
+import '../../src/primitives/actions/button.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
 import 'open_in_browser.dart';
 import 'embedded_browser_stub.dart'
     if (dart.library.io) 'embedded_browser_windows.dart'

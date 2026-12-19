@@ -42,6 +42,7 @@ const Set<String> compiledOsAppIds = {
   'friends',
   'vault',
   'browser',
+  'mesh',
 };
 
 String normalizeOsAppId(String app) {
@@ -230,6 +231,7 @@ String calmSurfaceForApp(String appId, {ServerAppManifest? manifest}) {
     'browser' => 'Workspace',
     'settings' ||
     'marketplace' ||
+    'mesh' ||
     'usage' ||
     'vault' ||
     'devui' ||

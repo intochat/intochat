@@ -1,5 +1,7 @@
+using System.Security.Cryptography;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Mesh;
+using DigitalBrain.Graph;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
@@ -34,6 +36,7 @@ public sealed class MeshModule : Module
         _ = services.AddOptions<MeshOptions>().BindConfiguration(section);
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<MeshOptions>>().Value);
         RegisterShardAndTrustServices(services);
+        RegisterDecentralizedMeshServices(services);
         RegisterMeshClientAndSupervisors(services);
     }
 
@@ -63,6 +66,34 @@ public sealed class MeshModule : Module
                 issuerTrustPredicate: trust.IsTrustedGrantIssuer,
                 minimumRevocationEpochLookup: trust.GetMinimumRevocationEpoch);
         });
+    }
+
+    private static void RegisterDecentralizedMeshServices(IServiceCollection services)
+    {
+        services.TryAddSingleton<ICapabilityChainVerifier>(sp =>
+        {
+            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
+            return new UcanCapabilityChainVerifier(brainId => trust.GetMinimumRevocationEpoch(brainId.Value));
+        });
+
+        services.TryAddSingleton<SystematicReedSolomonCodec>();
+        services.TryAddSingleton<IProofOfStorageVerifier>(sp => sp.GetRequiredService<SystematicReedSolomonCodec>());
+        services.TryAddSingleton<ReciprocityLedger>();
+        services.TryAddSingleton(sp =>
+        {
+            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
+            return new SplitKeyspaceKadRouter(SHA256.HashData(trust.LocalNodeTlsSpki));
+        });
+        services.TryAddSingleton(sp =>
+        {
+            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
+            return new TreeKemSharedSpaceCoordinator("default-mesh-space", trust.LocalBrainDid.Value);
+        });
+        services.TryAddSingleton<QuicMeshTransport>();
+        services.TryAddSingleton<FeldmanVssRecovery>();
+        services.TryAddSingleton<CasRepairCoordinator>();
+        services.TryAddSingleton<SovereignCasGarbageCollector>();
+        services.TryAddSingleton<IKnowledgeOverlayGraph>(_ => new TwoTierKnowledgeOverlayGraph());
     }
 
     private static void RegisterMeshClientAndSupervisors(IServiceCollection services)

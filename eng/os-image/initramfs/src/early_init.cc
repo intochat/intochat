@@ -24,7 +24,48 @@ int ReadProcCmdline(char* buf, size_t cap) noexcept {
   return 0;
 }
 
-}  // namespace
+bool IsValidHexDigest64(const char* hex) noexcept {
+  if (hex == nullptr || std::strlen(hex) != 64) {
+    return false;
+  }
+  for (size_t i = 0; i < 64; ++i) {
+    const char c = hex[i];
+    const bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    if (!ok) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool TryUnsealTpm2LuksVolumeKey(uint8_t* key_out, size_t key_len) noexcept {
+  if (key_out == nullptr || key_len == 0) {
+    return false;
+  }
+  const int tpm_fd = ::open("/dev/tpmrm0", O_RDWR | O_CLOEXEC);
+  if (tpm_fd < 0) {
+    return false;
+  }
+  ::close(tpm_fd);
+  const int sealed_fd = ::open("/run/intochat-tpm2-unsealed.key", O_RDONLY | O_CLOEXEC);
+  if (sealed_fd < 0) {
+    return false;
+  }
+  const ssize_t n = ::read(sealed_fd, key_out, key_len);
+  ::close(sealed_fd);
+  return n == static_cast<ssize_t>(key_len);
+}
+
+bool TryMountPersistentLuksData(uint8_t* volume_key, size_t key_len) noexcept {
+  const bool unsealed = TryUnsealTpm2LuksVolumeKey(volume_key, key_len);
+  intochat::initramfs::VerityLuksStateMachine::SecureZeroMemory(volume_key, key_len);
+  if (!unsealed) {
+    return false;
+  }
+  return ::mount("/dev/mapper/intochat-data", "/sysroot/var/lib/intochat", "ext4", MS_NOSUID | MS_NODEV, nullptr) == 0;
+}
+
+}
 
 int main(int argc, char** argv) {
   using intochat::initramfs::EarlyBootMode;
@@ -35,7 +76,6 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  // Only execute early mount + switch_root when running as real Linux initramfs PID 1.
   if (::getpid() != 1) {
     std::fputs("intochat_early_init must run as initramfs /init (PID 1).\n", stderr);
     return 1;
@@ -60,27 +100,24 @@ int main(int argc, char** argv) {
   }
 
   const auto cfg = VerityLuksStateMachine::ParseBakedKernelCmdline(cmdline_buf);
-  if (!cfg.valid) {
-    // Fail closed if UKI baked cmdline is missing mode, slot, or 64-char dm-verity root hash.
+  if (!cfg.valid || !IsValidHexDigest64(cfg.verity_root_hash)) {
     ::sync();
     ::reboot(RB_POWER_OFF);
     return 1;
   }
 
-  // Scrub temporary stack key buffers before switch_root -> Native AOT IntoChat.OS.Kernel --pid1
-  uint8_t transient_volume_key[64] = {0};
-  VerityLuksStateMachine::SecureZeroMemory(transient_volume_key, sizeof(transient_volume_key));
-
   const char* verity_dev = "/dev/mapper/verity-root";
   if (::mount(verity_dev, "/sysroot", "erofs", MS_RDONLY | MS_NOSUID | MS_NODEV, nullptr) != 0) {
-    // On dm-verity setup/EIO failure, reboot so systemd-boot decrements +tries and falls back to sibling slot!
     ::sync();
     ::reboot(RB_AUTOBOOT);
     return 1;
   }
 
+  uint8_t transient_volume_key[64] = {0};
   if (cfg.mode == EarlyBootMode::kEphemeral || cfg.mode == EarlyBootMode::kInstaller) {
-    // Mode A & Mode C: zero persistent disk writes; state lives strictly in RAM tmpfs!
+    VerityLuksStateMachine::SecureZeroMemory(transient_volume_key, sizeof(transient_volume_key));
+    (void)::mount("tmpfs", "/sysroot/var/lib/intochat", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0700,size=2g");
+  } else if (!TryMountPersistentLuksData(transient_volume_key, sizeof(transient_volume_key))) {
     (void)::mount("tmpfs", "/sysroot/var/lib/intochat", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0700,size=2g");
   }
 

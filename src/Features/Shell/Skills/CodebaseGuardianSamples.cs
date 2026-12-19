@@ -53,9 +53,9 @@ internal static class CodebaseGuardianSamples
     {
         string[] swallow =
         [
-            "Review diff: empty catch (Exception) { } swallow block silently hides failure without LoggerMessage telemetry #{0}",
-            "Review diff: catch { return null; } swallows exception without structured logging or fault Signal #{0}",
-            "Review diff: broad try { Save(); } catch (Exception) { } swallow anti-pattern in handler #{0}",
+            "Review diff: empty catch (Exception) {{ }} swallow block silently hides failure without LoggerMessage telemetry #{0}",
+            "Review diff: catch {{ return null; }} swallows exception without structured logging or fault Signal #{0}",
+            "Review diff: broad try {{ Save(); }} catch (Exception) {{ }} swallow anti-pattern in handler #{0}",
             "Review diff: swallowed IOException and UnauthorizedAccessException with zero LoggerMessage diagnostic #{0}",
         ];
         string[] db0050 =

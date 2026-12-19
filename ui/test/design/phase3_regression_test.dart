@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/desktop/bar/os_bar.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/src/components/browser/embedded_browser_windows.dart';
+import 'package:intochat_os_flutter_shell/features/browser/embedded_browser_windows.dart';
 import 'package:intochat_os_flutter_shell/src/wire/wire_control_parsers.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_call_coordinator.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_thread_view.dart';

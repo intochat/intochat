@@ -1,9 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:intochat_os_flutter_shell/src/mesh/knowledge_pack_browser.dart';
 import 'package:intochat_os_flutter_shell/src/mesh/mesh_models.dart';
 import 'package:intochat_os_flutter_shell/src/mesh/mesh_offline_outbox.dart';
 import 'package:intochat_os_flutter_shell/src/mesh/mesh_pairing_panel.dart';
+import 'package:intochat_os_flutter_shell/src/mesh/mesh_workspace_client.dart';
+import 'package:intochat_os_flutter_shell/src/mesh/mesh_workspace_view.dart';
 import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
 import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
 
@@ -208,6 +214,85 @@ void main() {
 
       expect(toggledPack?.cid, pack.cid);
       expect(toggledState, isTrue);
+    });
+  });
+
+  group('MeshWorkspaceView', () {
+    testWidgets('loads peers, packs, and outbox from MeshWorkspaceClient', (
+      tester,
+    ) async {
+      final mockHttp = MockClient((request) async {
+        return switch (request.url.path) {
+          '/api/mesh/lan/peers' => http.Response(
+            jsonEncode(<String, Object?>{
+              'peers': <Map<String, Object?>>[
+                <String, Object?>{
+                  'brainId': 'brain-peer-99',
+                  'displayName': 'Lab Node',
+                  'transport': 'mdns',
+                  'isOnline': true,
+                },
+              ],
+            }),
+            200,
+          ),
+          '/api/mesh/skills/search' => http.Response(
+            jsonEncode(<String, Object?>{
+              'packs': <Map<String, Object?>>[
+                <String, Object?>{
+                  'cid': 'bafy-pack-01',
+                  'name': 'Sovereign Core',
+                  'eigenTrustScore': 0.91,
+                  'sizeBytes': 2048,
+                  'isMounted': false,
+                },
+              ],
+            }),
+            200,
+          ),
+          '/api/mesh/outbox' => http.Response(
+            jsonEncode(<String, Object?>{'entries': const <Object>[]}),
+            200,
+          ),
+          _ => http.Response('{}', 200),
+        };
+      });
+
+      final client = MeshWorkspaceClient(
+        apiBaseUrl: 'http://127.0.0.1:5000',
+        httpClient: mockHttp,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            useMaterial3: true,
+            extensions: <ThemeExtension<dynamic>>[
+              UiColors.warmPaperLight,
+              UiTokens.defaults,
+            ],
+          ),
+          home: Scaffold(
+            body: MeshWorkspaceView(
+              apiBaseUrl: 'http://127.0.0.1:5000',
+              localBrainId: const MeshBrainId('brain-local-01'),
+              client: client,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sovereign Mesh'), findsOneWidget);
+      expect(find.text('Lab Node'), findsOneWidget);
+
+      await tester.tap(find.text('Knowledge Packs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sovereign Core'), findsOneWidget);
+
+      await tester.tap(find.text('Outbox (0)'));
+      await tester.pumpAndSettle();
+      expect(find.text('No pending offline mutations.'), findsOneWidget);
     });
   });
 }

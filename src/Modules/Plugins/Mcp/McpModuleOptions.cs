@@ -11,6 +11,9 @@ public sealed class McpServerOptions
     public bool Enabled { get; set; } = true;
     public string[]? AllowedTools { get; set; }
     public McpConfirmationMode ConfirmationMode { get; set; } = McpConfirmationMode.None;
+    public string? Command { get; set; }
+    public string[]? Arguments { get; set; }
+    public string? WorkingDirectory { get; set; }
 }
 
 public sealed partial class McpModuleOptions : IModuleOptions
@@ -37,16 +40,32 @@ public sealed partial class McpModuleOptions : IModuleOptions
             throw new ArgumentException($"MCP server name '{name}' must match ^[a-z0-9][a-z0-9-]{{0,31}}$.");
         }
         if (server is null) { throw new ArgumentException($"MCP server '{name}' options cannot be null."); }
-        if (!server.Enabled && string.IsNullOrWhiteSpace(server.Url)) { return; }
-        if (!Uri.TryCreate(server.Url, UriKind.Absolute, out var uri)
-            || !string.IsNullOrEmpty(uri.UserInfo)
-            || string.IsNullOrWhiteSpace(uri.Host))
+        if (!server.Enabled && string.IsNullOrWhiteSpace(server.Url) && string.IsNullOrWhiteSpace(server.Command)) { return; }
+        if (!string.IsNullOrWhiteSpace(server.Command))
         {
-            throw new ArgumentException($"MCP server '{name}' URL must be an absolute https URL (http is allowed only for loopback) without credentials.");
+            if (!string.IsNullOrWhiteSpace(server.Url)
+                && (!Uri.TryCreate(server.Url.Trim(), UriKind.Absolute, out var stdioUri)
+                    || !string.Equals(stdioUri.Scheme, "stdio", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new ArgumentException($"MCP server '{name}' URL must use the stdio:// scheme when Command is specified.");
+            }
+            if (server.Arguments is not null && server.Arguments.Any(static a => a is null))
+            {
+                throw new ArgumentException($"MCP server '{name}' Arguments entries cannot be null.");
+            }
         }
-        if (!HttpsEndpoint.IsValid(uri, requireHttps: true, allowLoopbackHttp: true))
+        else
         {
-            throw new ArgumentException($"MCP server '{name}' URL must use https (http is allowed only for loopback).");
+            if (!Uri.TryCreate(server.Url, UriKind.Absolute, out var uri)
+                || !string.IsNullOrEmpty(uri.UserInfo)
+                || string.IsNullOrWhiteSpace(uri.Host))
+            {
+                throw new ArgumentException($"MCP server '{name}' URL must be an absolute https URL (http is allowed only for loopback) without credentials.");
+            }
+            if (!HttpsEndpoint.IsValid(uri, requireHttps: true, allowLoopbackHttp: true))
+            {
+                throw new ArgumentException($"MCP server '{name}' URL must use https (http is allowed only for loopback).");
+            }
         }
         if (server.AllowedTools is not null && server.AllowedTools.Any(string.IsNullOrWhiteSpace))
         {

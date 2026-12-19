@@ -17,7 +17,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Modules\Roslyn\Contracts\IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
     <ProjectReference Include="..\..\IntoChat.OS.Contracts\IntoChat.OS.Contracts.csproj" />
-    <ProjectReference Include="..\..\IntoChat.OS\IntoChat.OS.csproj" />
     <ProjectReference Include="..\..\..\framework\src\DigitalBrain\DigitalBrain.csproj" />
     <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Runtime.Orleans\DigitalBrain.Runtime.Orleans.csproj" />
   </ItemGroup>

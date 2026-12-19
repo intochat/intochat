@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/desktop/windowing/window_models.dart';
 import 'package:intochat_os_flutter_shell/desktop/windowing/window_testing_menu.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/src/components/browser/wayland_dmabuf_compartment.dart';
+import 'package:intochat_os_flutter_shell/features/browser/wayland_dmabuf_compartment.dart';
 import 'package:intochat_os_flutter_shell/workspace/files/artcraft_file_routing.dart';
 import 'package:intochat_os_flutter_shell/workspace/media/media_gallery_client.dart';
 import 'package:intochat_os_flutter_shell/workspace/media/media_gallery_controller.dart';

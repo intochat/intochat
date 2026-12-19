@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:webview_windows/webview_windows.dart';
 
-import '../../design/artcraft_web_url.dart' show resolveHttpOrigin;
+import '../../src/design/artcraft_web_url.dart' show resolveHttpOrigin;
 import 'embedded_browser_drm.dart';
 
 

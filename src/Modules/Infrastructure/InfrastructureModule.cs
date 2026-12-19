@@ -7,6 +7,7 @@ using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
+using IntoChat.OS.Modules.Infrastructure.Storage;
 using IntoChat.OS.Modules.Microsoft.Windows;
 using IntoChat.OS.Modules.Postgres.Tables;
 using Microsoft.Extensions.Configuration;
@@ -33,6 +34,11 @@ public sealed class InfrastructureModule : DigitalBrain.Modules.Module
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton<IHardwareProbe, HardwareProbe>();
+        services.TryAddSingleton(sp =>
+        {
+            var home = sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration);
+            return new AtomicSqliteNeuronStore(Path.Combine(home.RootPath, "neurons.atomic.db"));
+        });
         services.TryAddSingleton<IGraphBCsrStore>(sp =>
             sp.GetService<SovereignGraphBCsrStore>()
             ?? new SovereignGraphBCsrStore(

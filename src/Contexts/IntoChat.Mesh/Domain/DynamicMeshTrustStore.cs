@@ -25,6 +25,13 @@ public sealed class DynamicMeshTrustStore(TimeProvider? clock = null, IMasterKey
 
     public byte[] LocalNodeTlsSpki { get { _ = EnsureLocalCertificate(); return _localTlsSpki; } }
 
+    public BrainId LocalBrainId => DynamicMeshIdentityHelper.DeriveGenesisBrainId(LocalNodeTlsSpki);
+
+    public BrainDid LocalBrainDid => BrainDid.FromBrainId(LocalBrainId);
+
+    public bool VerifyPeerIdentityProof(BrainIdentityProof proof)
+        => DynamicMeshIdentityHelper.VerifyIdentityProof(proof);
+
     public X509Certificate2 GetOrCreateLocalNodeCertificate(
         out byte[]? newlySealedPkcs8, string nodeCommonName = "sovereign-mesh-node", byte[]? sealedPkcs8 = null)
     {

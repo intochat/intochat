@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/host_environment.dart';
+import '../../src/core/host_environment.dart';
 
 Future<bool> launchWebUrl(Uri url) async {
   if (IntoChatOSHostEnv.isSovereignBareMetal()) {
